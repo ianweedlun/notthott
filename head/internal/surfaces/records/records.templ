@@ -173,17 +173,22 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 					</div>
 				</div>
 			} else {
-				<div class="space-y-2">
-					<div class="flex flex-wrap items-center gap-2 text-xs">
-						<span class="badge badge-sm badge-outline font-mono">{ vm.Meta.Upper } #{ vm.ID }</span>
-						if vm.TargetBuild != "" {
-							<span class="font-mono text-[11px] text-base-content/65">Build { vm.TargetBuild }</span>
+				<div class="flex items-start gap-3">
+					if vm.IconID > 0 {
+						@render.IconTile(vm.IconID, heroName(vm))
+					}
+					<div class="space-y-2">
+						<div class="flex flex-wrap items-center gap-2 text-xs">
+							<span class="badge badge-sm badge-outline font-mono">{ vm.Meta.Upper } #{ vm.ID }</span>
+							if vm.TargetBuild != "" {
+								<span class="font-mono text-[11px] text-base-content/65">Build { vm.TargetBuild }</span>
+							}
+						</div>
+						<h1 class="text-2xl font-semibold tracking-tight">{ heroName(vm) }</h1>
+						if vm.SummaryLine != "" {
+							<p class="text-sm text-base-content/80">{ vm.SummaryLine }</p>
 						}
 					</div>
-					<h1 class="text-2xl font-semibold tracking-tight">{ heroName(vm) }</h1>
-					if vm.SummaryLine != "" {
-						<p class="text-sm text-base-content/80">{ vm.SummaryLine }</p>
-					}
 				</div>
 			}
 

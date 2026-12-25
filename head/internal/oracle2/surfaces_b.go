@@ -472,14 +472,15 @@ SELECT d.entity_id,
 		venRows, err := pool.Query(ctx, `
 SELECT v.entity_id,
        COALESCE(n.value_json #>> '{}', ''),
-       v.value_json::text
+       COALESCE(vp.pos::text, '[]')
   FROM public.v_field_provenance v
+  CROSS JOIN LATERAL (SELECT `+jsonbArrayExpr("v.value_json")+` AS pos) vp
   LEFT JOIN public.v_field_provenance n
     ON n.kind = 'vendor' AND n.entity_id = v.entity_id AND n.property = 'name'
  WHERE v.kind = 'vendor' AND v.property = 'positions'
-   AND jsonb_typeof(v.value_json) = 'array'
+   AND vp.pos IS NOT NULL
    AND EXISTS (
-     SELECT 1 FROM jsonb_array_elements(v.value_json) el
+     SELECT 1 FROM jsonb_array_elements(vp.pos) el
       WHERE (el ->> 'ui_map') = $1
    )
  ORDER BY (CASE WHEN v.entity_id ~ '^[0-9]+$' THEN v.entity_id::bigint ELSE 0 END) ASC`, uimap)
@@ -1100,7 +1101,7 @@ SELECT DISTINCT (value_json #>> '{}')::bigint
 	listSQL := fmt.Sprintf(`
 SELECT e.id,
        COALESCE(n.value_json #>> '{}', ''),
-       COALESCE(CASE WHEN jsonb_typeof(mem.value_json) = 'array' THEN jsonb_array_length(mem.value_json) ELSE 0 END, 0),
+       COALESCE(jsonb_array_length(`+jsonbArrayExpr("mem.value_json")+`), 0),
        COALESCE(ic.value_json #>> '{}', ''),
        sk.value_json #>> '{}'
 %s

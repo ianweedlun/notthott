@@ -663,8 +663,22 @@ func QueryBrowseRecords(ctx context.Context, pool *pgxpool.Pool, kind string, f 
 			where = append(where, fmt.Sprintf("(zn.value_json #>> '{}') = %s", addArg(f.Zone)))
 		}
 
+	case "spell":
+		joins = append(joins,
+			"LEFT JOIN public.v_field_provenance ic ON ic.kind = e.kind AND ic.entity_id = e.id AND ic.property = 'icon_id'",
+		)
+		selectCols = append(selectCols,
+			"NULL::text AS quality",
+			"NULL::text AS level",
+			"NULL::text AS zone_id",
+			"NULL::text AS slot",
+			"NULL::text AS side",
+			"'' AS subname",
+			"ic.value_json #>> '{}' AS icon_id",
+		)
+
 	default:
-		// Any other kind (e.g. spell) has no kind-specific index columns; emit
+		// Any other kind has no kind-specific index columns; emit
 		// the generic NULL set so the row scan shape stays constant.
 		selectCols = append(selectCols,
 			"NULL::text AS quality",
@@ -758,4 +772,14 @@ func DecodeJSONString(raw string) (string, bool) {
 		return s, true
 	}
 	return raw, true
+}
+
+// jsonbArrayExpr returns a SQL expression that yields a jsonb array for both
+// the canonical JSONB array shape and the legacy double-encoded JSON-string-
+// of-array shape, and NULL for anything else. Callers guard with IS NOT NULL
+// (or COALESCE) so a scalar or malformed value is never cast blindly.
+func jsonbArrayExpr(col string) string {
+	return fmt.Sprintf(`(CASE WHEN jsonb_typeof(%[1]s) = 'array' THEN %[1]s
+  WHEN jsonb_typeof(%[1]s) = 'string' AND (%[1]s #>> '{}') IS JSON ARRAY THEN (%[1]s #>> '{}')::jsonb
+  ELSE NULL END)`, col)
 }

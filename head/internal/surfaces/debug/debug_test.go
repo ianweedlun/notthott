@@ -205,7 +205,7 @@ func TestLivePGDebugFields(t *testing.T) {
 	if !strings.Contains(bodyText, "Jitters' Growling Gut") {
 		t.Fatalf("expected quest 5 title in rendered table")
 	}
-	if !strings.Contains(bodyText, `normal:world:polestar="[[72,25]]"`) {
+	if !strings.Contains(bodyText, `normal:world:polestar=[[72, 25]]`) {
 		t.Fatalf("expected quest 5 conflict evidence with actual other_value in rendered table")
 	}
 }

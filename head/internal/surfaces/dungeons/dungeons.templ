@@ -215,22 +215,30 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 									<th>Property</th>
 									<th>Value</th>
 									<th>Status</th>
+									<th class="w-64">Provenance</th>
 								</tr>
 							</thead>
 							<tbody>
 								for _, f := range vm.Fields {
-									<tr>
+									<tr data-field={ f.Property }>
 										<td class="font-mono">{ f.Label }</td>
 										<td>{ f.Text }</td>
 										<td><span class="badge badge-xs badge-ghost font-mono">{ f.Status }</span></td>
+										<td>
+											if f.HasProv {
+												@render.ProvenanceDrawer(f.ProvRow, f.Stmts)
+											} else {
+												<span class="font-mono text-[11px] text-base-content/55">no statement</span>
+											}
+										</td>
 									</tr>
 								}
 							</tbody>
-						</table>
-					</div>
-					<p class="text-xs text-base-content/65">
-						Every row above is read from the statement model (public.v_field_provenance); the value is the winning statement, and missing means no statement carries that property.
-					</p>
+							</table>
+							</div>
+							<p class="text-xs text-base-content/65">
+							Every row above is read from the statement model (public.v_field_provenance); expand a row for its layer/source/build provenance. The value is the winning statement, and missing means no statement carries that property.
+							</p>
 				}
 			</section>
 

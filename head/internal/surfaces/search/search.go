@@ -74,6 +74,10 @@ func handleSearch(w http.ResponseWriter, r *http.Request) {
 	}
 
 	rawQuery := strings.TrimSpace(r.URL.Query().Get("q"))
+	if err := oracle2.ValidateSearchQuery(rawQuery); err != nil {
+		http.Error(w, "invalid_query: query must be valid UTF-8 without NUL bytes", http.StatusBadRequest)
+		return
+	}
 	kindFilter := strings.TrimSpace(r.URL.Query().Get("kind"))
 	limit := 50
 	if rawLimit := strings.TrimSpace(r.URL.Query().Get("limit")); rawLimit != "" {

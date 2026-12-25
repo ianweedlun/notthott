@@ -59,6 +59,9 @@ type Store interface {
 	BuildInfo(ctx context.Context) (BuildInfo, error)
 	EntityExists(ctx context.Context, kind, entityID string) (bool, error)
 	FieldProvenance(ctx context.Context, kind, entityID string) ([]oracle2.FieldRow, error)
+	// EntityStatements returns every statement row for an entity, including
+	// losing conflict rows (which carry the conflict_with_layer qualifier).
+	EntityStatements(ctx context.Context, kind, entityID string) ([]oracle2.StatementRow, error)
 	Search(ctx context.Context, query string, limit int) (SearchPage, error)
 	Browse(ctx context.Context, kind string, f oracle2.BrowseFilter) (oracle2.BrowseResult, error)
 	AskStore(ctx context.Context) askengine.Store
@@ -87,11 +90,32 @@ func (l livePGStore) BuildInfo(ctx context.Context) (BuildInfo, error) {
 	}
 	return BuildInfo{
 		Version:        meta.TargetBuild,
+		BuildKey:       servedBuildKeyFor(meta.TargetBuild),
 		Locale:         "enUS",
 		Source:         "statement-model",
 		HotfixStatus:   "not_recorded",
 		StatementCount: meta.StatementCount,
 	}, nil
+}
+
+// servedBuildKeyFor resolves the pinned client build_key for the served build
+// from the attached data-release index (the same metadata the /data-releases
+// surface reads). It returns "" when no release matches the served version.
+func servedBuildKeyFor(version string) string {
+	if version == "" {
+		return ""
+	}
+	rels, err := oracle2.LoadReleaseIndex(oracle2.ResolveReleaseIndexPath())
+	if err != nil {
+		return ""
+	}
+	key := ""
+	for _, r := range rels {
+		if r.Build.Version == version && r.Build.BuildKey != "" {
+			key = r.Build.BuildKey
+		}
+	}
+	return key
 }
 
 func (l livePGStore) EntityExists(ctx context.Context, kind, entityID string) (bool, error) {
@@ -100,6 +124,10 @@ func (l livePGStore) EntityExists(ctx context.Context, kind, entityID string) (b
 
 func (l livePGStore) FieldProvenance(ctx context.Context, kind, entityID string) ([]oracle2.FieldRow, error) {
 	return oracle2.QueryFieldProvenance(ctx, l.pool, kind, entityID)
+}
+
+func (l livePGStore) EntityStatements(ctx context.Context, kind, entityID string) ([]oracle2.StatementRow, error) {
+	return oracle2.QueryEntityStatements(ctx, l.pool, kind, entityID)
 }
 
 func (l livePGStore) Search(ctx context.Context, query string, limit int) (SearchPage, error) {
@@ -541,17 +569,106 @@ func provenanceMap(rows []oracle2.FieldRow, info BuildInfo) map[string]any {
 	return prov
 }
 
+// observedLayers derives the API layers map from v_field_provenance rows using
+// the raw layer names the record-page drawer and v_field_provenance show.
 func observedLayers(rows []oracle2.FieldRow) map[string]string {
 	layers := map[string]string{}
 	for _, r := range rows {
 		if r.Layer != "" {
-			layers[provLayer(r.Layer)] = "available"
+			layers[r.Layer] = "available"
 		}
 	}
 	if len(layers) == 0 {
 		layers["client"] = "available"
 	}
 	return layers
+}
+
+// observedLayersFromStatements derives the API layers map from ALL statement
+// rows for an entity, including losing conflict rows that never win a field
+// in v_field_provenance. Keys are the raw statement layer names.
+func observedLayersFromStatements(stmts []oracle2.StatementRow) map[string]string {
+	layers := map[string]string{}
+	for _, s := range stmts {
+		if s.Layer != "" {
+			layers[s.Layer] = "available"
+		}
+	}
+	if len(layers) == 0 {
+		layers["client"] = "available"
+	}
+	return layers
+}
+
+// recordConflicts maps every conflict statement (a statement carrying the
+// conflict_with_layer qualifier) to the OpenAPI Conflict shape:
+// field + the winning (chosen) value as `client` + the losing value as
+// `secondary`. The conflict statement's own value_json is the losing value;
+// the winner comes from v_field_provenance for the same (entity, property).
+// Entries are sorted by field then GUID so the payload is deterministic.
+func recordConflicts(rows []oracle2.FieldRow, stmts []oracle2.StatementRow) (conflicts []map[string]any, conflictedFields map[string]bool) {
+	conflictedFields = map[string]bool{}
+	winners := make(map[string]oracle2.FieldRow, len(rows))
+	for _, r := range rows {
+		winners[r.Property] = r
+	}
+	losing := make([]oracle2.StatementRow, 0)
+	for _, s := range stmts {
+		if strings.TrimSpace(s.ConflictValue) != "" {
+			losing = append(losing, s)
+		}
+	}
+	sort.SliceStable(losing, func(i, j int) bool {
+		if losing[i].Property != losing[j].Property {
+			return losing[i].Property < losing[j].Property
+		}
+		return losing[i].GUID < losing[j].GUID
+	})
+	conflicts = make([]map[string]any, 0, len(losing))
+	for _, s := range losing {
+		var primary any
+		if w, ok := winners[s.Property]; ok {
+			primary = decodeFieldValue(w.ValueJSON)
+		}
+		conflicts = append(conflicts, map[string]any{
+			"field":     s.Property,
+			"client":    primary,
+			"secondary": decodeFieldValue(s.ValueJSON),
+		})
+		conflictedFields[s.Property] = true
+	}
+	return conflicts, conflictedFields
+}
+
+// applyNameConflict exposes the OpenAPI name_conflict field for npc/object
+// records when a name statement is contested, with a derived provenance entry
+// (the provenance is computed from statement rows, not a stored statement).
+func applyNameConflict(kind string, rec map[string]any, info BuildInfo, conflictedFields map[string]bool) {
+	if kind != "npc" && kind != "object" {
+		return
+	}
+	fields, _ := rec["fields"].(map[string]any)
+	if fields == nil {
+		return
+	}
+	conflict := conflictedFields["name"]
+	fields["name_conflict"] = conflict
+	prov, _ := rec["provenance"].(map[string]any)
+	if prov == nil {
+		prov = map[string]any{}
+		rec["provenance"] = prov
+	}
+	build := info.Version
+	if build == "" {
+		build = "1.60.1.71619"
+	}
+	prov["name_conflict"] = map[string]any{
+		"layer":  "derived",
+		"source": "derived: statement conflict_with_layer on name",
+		"build":  build,
+		"locale": info.Locale,
+		"status": "available",
+	}
 }
 
 func baseRecord(kind string, id int64, info BuildInfo) map[string]any {
@@ -680,14 +797,30 @@ func normalizeRecordFields(kind string, rows []oracle2.FieldRow) (fields map[str
 		addNull("zone_name")
 		addNull("zone_name_source")
 	case "dungeon":
-		for _, key := range []string{"name", "instance_type", "instance_type_id", "zone_id", "zone_name",
+		dungeonKeys := []string{"name", "instance_type", "instance_type_id", "zone_id", "zone_name",
 			"zone_name_source", "encounters", "encounter_count", "group_finder_activities",
-			"min_level", "max_level_suggestion", "max_players", "entrance", "dungeon_zones"} {
+			"min_level", "max_level_suggestion", "max_players", "entrance", "dungeon_zones"}
+		for _, key := range dungeonKeys {
 			addNull(key)
 		}
 		if v, ok := fields["zone_name"]; ok && v != nil {
 			if _, has := fields["zone_name_source"]; !has || fields["zone_name_source"] == nil {
 				fields["zone_name_source"] = "client:AreaTable.AreaName_lang"
+			}
+		}
+		if fields["zone_id"] == nil || fields["zone_name"] == nil || fields["zone_name_source"] == nil {
+			addGap("zone_not_recorded")
+		}
+		if fields["min_level"] == nil || fields["max_level_suggestion"] == nil || fields["max_players"] == nil {
+			addGap("group_finder_not_recorded")
+		}
+		for _, key := range dungeonKeys {
+			if fields[key] == nil {
+				missing = append(missing, key)
+				if key != "zone_id" && key != "zone_name" && key != "zone_name_source" &&
+					key != "min_level" && key != "max_level_suggestion" && key != "max_players" {
+					addGap("field_not_recorded:" + key)
+				}
 			}
 		}
 	case "item_set":
@@ -704,3 +837,73 @@ func normalizeRecordFields(kind string, rows []oracle2.FieldRow) (fields map[str
 
 // unused guard to keep fmt imported for error details in sibling files.
 var _ = fmt.Sprintf
+
+type dungeonFieldSource struct {
+	layer  string
+	source string
+}
+
+var dungeonFieldSources = map[string]dungeonFieldSource{
+	"name":                    {"client", "client:Map.MapName_lang"},
+	"instance_type":           {"client", "client:Map.InstanceType"},
+	"instance_type_id":        {"client", "client:Map.InstanceType"},
+	"zone_id":                 {"client", "client:Map.AreaTableID"},
+	"zone_name":               {"client", "client:AreaTable.AreaName_lang"},
+	"zone_name_source":        {"derived", "derived:client:AreaTable.AreaName_lang"},
+	"encounters":              {"client", "client:DungeonEncounter"},
+	"encounter_count":         {"client", "client:DungeonEncounter"},
+	"group_finder_activities": {"client", "client:GroupFinderActivity"},
+	"min_level":               {"client", "client:GroupFinderActivity.MinLevel"},
+	"max_level_suggestion":    {"client", "client:GroupFinderActivity.MaxLevelSuggestion"},
+	"max_players":             {"client", "client:GroupFinderActivity.MaxPlayers"},
+	"entrance":                {"community:foreverdb", "cjber/tweaks-forever"},
+	"dungeon_zones":           {"community:foreverdb", "cjber/tweaks-forever"},
+}
+
+// completeDungeonProvenance adds an explicit provenance entry for every
+// normalized dungeon field that has no statement-backed row. Derived fields
+// (zone_name_source when a zone is present) are marked derived/available;
+// null placeholders are marked not_available with a stable reason code, so no
+// field is returned without provenance.
+func completeDungeonProvenance(fields, prov map[string]any, info BuildInfo) {
+	keys := make([]string, 0, len(fields))
+	for k := range fields {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	for _, key := range keys {
+		if _, ok := prov[key]; ok {
+			continue
+		}
+		src, ok := dungeonFieldSources[key]
+		if !ok {
+			src = dungeonFieldSource{"client", "client:" + key}
+		}
+		entry := map[string]any{
+			"layer":  src.layer,
+			"source": src.source,
+			"build":  info.Version,
+			"locale": info.Locale,
+			"status": "available",
+		}
+		if fields[key] == nil {
+			if key == "zone_name_source" {
+				entry["layer"] = "client"
+				entry["source"] = "client:AreaTable.AreaName_lang"
+			}
+			entry["status"] = "not_available"
+			switch key {
+			case "zone_id", "zone_name", "zone_name_source":
+				entry["reason_code"] = "zone_not_recorded"
+				entry["reason"] = "No zone statement is recorded for this map in the pinned build."
+			case "min_level", "max_level_suggestion", "max_players":
+				entry["reason_code"] = "group_finder_not_recorded"
+				entry["reason"] = "No GroupFinderActivity statement carries this field for this map in the pinned build."
+			default:
+				entry["reason_code"] = "field_not_recorded"
+				entry["reason"] = "No statement carries this field for this map in the pinned build."
+			}
+		}
+		prov[key] = entry
+	}
+}

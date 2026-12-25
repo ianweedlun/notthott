@@ -295,7 +295,7 @@ func QueryVendorsSoldBy(ctx context.Context, pool *pgxpool.Pool, itemID int64) (
 	rows, err := pool.Query(ctx, `
 SELECT s.entity_id,
        COALESCE(n.value_json #>> '{}', ''),
-       s.value_json::text,
+       COALESCE(`+jsonbArrayExpr("s.value_json")+`::text, '[]'),
        s.layer,
        COALESCE(s.source, ''),
        COALESCE(s.target_build, '')
@@ -304,7 +304,7 @@ SELECT s.entity_id,
     ON n.kind = 'vendor' AND n.entity_id = s.entity_id AND n.property = 'name'
  WHERE s.kind = 'vendor'
    AND s.property = 'stock'
-   AND s.value_json @> jsonb_build_array(jsonb_build_object('item_id', $1::bigint))
+   AND `+jsonbArrayExpr("s.value_json")+` @> jsonb_build_array(jsonb_build_object('item_id', $1::bigint))
  ORDER BY (CASE WHEN s.entity_id ~ '^[0-9]+$' THEN s.entity_id::bigint ELSE 0 END) ASC`, itemID)
 	if err != nil {
 		return nil, fmt.Errorf("query vendors sold_by: %w", err)

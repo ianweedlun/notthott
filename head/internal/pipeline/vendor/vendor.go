@@ -243,7 +243,7 @@ func ToStatements(rows []VendorRow, targetBuild string) ([]oracle2.StatementInpu
 			Layer:        Layer,
 			Source:       Source,
 			SourceCommit: eglink.SourceCommit,
-			TargetBuild:  targetBuild,
+			TargetBuild:  eglink.TargetBuild,
 		})
 		return nil
 	}

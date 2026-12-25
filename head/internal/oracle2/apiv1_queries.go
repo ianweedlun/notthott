@@ -319,7 +319,7 @@ type questRepProjection struct {
 }
 
 func queryQuestRepProjections(ctx context.Context, pool *pgxpool.Pool, factionID *int64) ([]questRepProjection, error) {
-	const base = `
+	base := `
 SELECT q.entity_id,
        COALESCE(t.value_json #>> '{}', ''),
        COALESCE(l.value_json #>> '{}', ''),
@@ -327,7 +327,7 @@ SELECT q.entity_id,
        COALESCE(zn.value_json #>> '{}', ''),
        COALESCE(g.value_json #>> '{}', '[]'),
        COALESCE(f.value_json #>> '{}', '[]'),
-       q.value_json::text,
+       COALESCE(qr.rewards::text, '[]'),
        EXISTS(SELECT 1 FROM public.statements cs
                WHERE cs.kind = 'quest' AND cs.entity_id = q.entity_id AND cs.layer = 'client'),
        EXISTS(SELECT 1 FROM public.qualifiers cq
@@ -336,6 +336,7 @@ SELECT q.entity_id,
                  AND cs2.kind = 'quest' AND cs2.entity_id = q.entity_id
                  AND cs2.property = 'reputation_rewards')
   FROM public.v_field_provenance q
+  CROSS JOIN LATERAL (SELECT ` + jsonbArrayExpr("q.value_json") + ` AS rewards) qr
   LEFT JOIN public.v_field_provenance t
     ON t.kind = 'quest' AND t.entity_id = q.entity_id AND t.property = 'title'
   LEFT JOIN public.v_field_provenance l
@@ -349,14 +350,14 @@ SELECT q.entity_id,
   LEFT JOIN public.v_field_provenance f
     ON f.kind = 'quest' AND f.entity_id = q.entity_id AND f.property = 'finishers'
  WHERE q.kind = 'quest' AND q.property = 'reputation_rewards'
-   AND jsonb_typeof(q.value_json) = 'array'`
+   AND qr.rewards IS NOT NULL`
 
 	var sqlStr string
 	var args []any
 	if factionID != nil {
 		sqlStr = base + `
    AND EXISTS (
-     SELECT 1 FROM jsonb_array_elements(q.value_json) el
+     SELECT 1 FROM jsonb_array_elements(qr.rewards) el
       WHERE (el->>'faction') ~ '^-?[0-9]+$' AND (el->>'faction')::bigint = $1
    )
  ORDER BY (CASE WHEN q.entity_id ~ '^[0-9]+$' THEN q.entity_id::bigint ELSE 0 END) ASC`
@@ -510,7 +511,7 @@ SELECT e.id,
        COALESCE(MAX(CASE WHEN v.property = 'sources' THEN v.value_json #>> '{}' END), ''),
        COALESCE(MAX(CASE WHEN v.property = 'last_seen' THEN v.value_json #>> '{}' END), ''),
        COALESCE(MAX(CASE WHEN v.property = 'repairs' THEN v.value_json #>> '{}' END), 'false'),
-       COALESCE(MAX(CASE WHEN v.property = 'positions' THEN jsonb_array_length(v.value_json)::text END), '0'),
+       COALESCE(MAX(CASE WHEN v.property = 'positions' THEN COALESCE(jsonb_array_length(`+jsonbArrayExpr("v.value_json")+`), 0)::text END), '0'),
        COALESCE(MAX(v.layer), ''),
        COALESCE(MAX(v.target_build), '')
   FROM public.entities e

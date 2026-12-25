@@ -1,0 +1,298 @@
+package layerindex
+
+import (
+	"fmt"
+
+	"github.com/ianweedlun/notthott/head/internal/render"
+)
+
+// TrainerDetailPage renders /trainers/{id}: the trainer surface with the EG
+// Link recorded tier and the cjber annotation tier kept strictly separate.
+templ TrainerDetailPage(vm TrainerDetailVM) {
+	@render.Shell(vm.Meta) {
+		<div class="wrap-detail space-y-6">
+			<div class="breadcrumbs text-xs text-base-content/70">
+				<ul>
+					<li><a href="/">Home</a></li>
+					<li><a href="/trainers">Trainers</a></li>
+					<li>#{ fmt.Sprintf("%d", vm.ID) }</li>
+				</ul>
+			</div>
+			<div class="space-y-2">
+				<div class="flex flex-wrap items-center gap-2 text-xs">
+					<span class="badge badge-sm badge-outline font-mono">TRAINER #{ fmt.Sprintf("%d", vm.ID) }</span>
+					if vm.Availability != "" {
+						<span class="badge badge-sm badge-ghost font-mono">{ vm.Availability }</span>
+					}
+					if vm.TargetBuild != "" {
+						<span class="font-mono text-[11px] text-base-content/65">Build { vm.TargetBuild }</span>
+					}
+				</div>
+				<h1 class="text-2xl font-semibold tracking-tight">
+					if vm.Name != "" {
+						{ vm.Name }
+					} else {
+						Trainer #{ fmt.Sprintf("%d", vm.ID) }
+					}
+				</h1>
+				<p class="text-sm text-base-content/80">
+					<a href={ templ.SafeURL(fmt.Sprintf("/npcs/%d", vm.ID)) }>NPC #{ fmt.Sprintf("%d", vm.ID) } record</a>
+					for _, l := range vm.Layers {
+						<span> · <span class="font-mono text-xs">{ l.Layer }</span> { l.Status }</span>
+					}
+				</p>
+			</div>
+
+			<section class="space-y-3" id="eg-recorded">
+				<h2 class="text-lg font-semibold">Recorded services (EG Link)</h2>
+				if !vm.HasRecorded {
+					<p class="empty-note text-sm text-base-content/70">
+						No EG Link recorded services for this trainer in the held trainer layer.
+					</p>
+				} else {
+					<p class="text-xs text-base-content/70">
+						Services observed by { vm.SourcesPlayers } player(s); sample, not a complete spell list.
+						trainer_type <span class="font-mono">{ vm.TrainerType }</span> · tradeskill { vm.Tradeskill } · last seen { vm.LastSeen }.
+					</p>
+					if vm.RecordedEmpty {
+						<p class="empty-note text-sm text-base-content/70">No services recorded for this trainer in EG Link.</p>
+					} else {
+						<div class="overflow-x-auto">
+							<table class="table table-zebra w-full text-sm">
+								<thead>
+									<tr>
+										<th>Spell</th>
+										<th>Rank</th>
+										<th>Level</th>
+										<th>Skill</th>
+										<th>Recorded costs</th>
+										<th>Recorded by</th>
+									</tr>
+								</thead>
+								<tbody>
+									for _, s := range vm.Services {
+										<tr>
+											<td>
+												if s.Name != "" {
+													@render.RecordLink(fmt.Sprintf("/spells/%d", s.SpellID), s.Name, nil)
+												} else {
+													<a class="link link-hover font-mono" href={ templ.SafeURL(fmt.Sprintf("/spells/%d", s.SpellID)) }>spell #{ fmt.Sprintf("%d", s.SpellID) }</a>
+												}
+											</td>
+											<td>{ s.Rank }</td>
+											<td class="font-mono">{ s.Level }</td>
+											<td class="font-mono">{ s.Skill }</td>
+											<td>{ s.Costs }</td>
+											<td class="font-mono">{ s.Recorded }</td>
+										</tr>
+									}
+								</tbody>
+							</table>
+						</div>
+						if vm.ServicesTotal > vm.ServicesShown {
+							<p class="text-xs text-base-content/70">
+								Showing first { fmt.Sprintf("%d", vm.ServicesShown) } of { fmt.Sprintf("%d", vm.ServicesTotal) } —
+								full list in JSON (<a class="link link-primary" href={ templ.SafeURL(vm.JSONHref) }>{ vm.JSONHref }</a>).
+							</p>
+						}
+					}
+					if len(vm.Positions) > 0 {
+						<h3 class="text-sm font-semibold">Recorded positions</h3>
+						<ul class="text-sm text-base-content/80 space-y-1">
+							for _, p := range vm.Positions {
+								<li><span class="font-mono">UiMap #{ p.UIMap }</span> · { p.Zone } · <span class="font-mono">{ p.Coords }</span></li>
+							}
+						</ul>
+					}
+				}
+			</section>
+
+			if vm.HasClassTrainer {
+				<section class="space-y-2" id="cjber-class">
+					<h2 class="text-lg font-semibold">Class trainer list (cjber)</h2>
+					<p class="text-xs text-base-content/70">
+						Class <span class="font-mono">{ vm.ClassName }</span>
+						· trainer index <span class="font-mono">{ vm.ClassTrainerIdx }</span>
+						· { fmt.Sprintf("%d", vm.ClassSpellCount) } class spells
+						· { vm.ClassConfidence }.
+					</p>
+					<details class="text-sm">
+						<summary>Class spell list with level and fee ({ fmt.Sprintf("%d", vm.ClassSpellCount) } spells; class-level, not per-NPC)</summary>
+						if vm.ClassCaveat != "" {
+							<p class="text-xs text-base-content/70 mt-2">{ vm.ClassCaveat }</p>
+						}
+						<div class="overflow-x-auto mt-2">
+							<table class="table table-zebra w-full text-sm">
+								<thead>
+									<tr>
+										<th>Spell</th>
+										<th>Level</th>
+										<th>Fee</th>
+										<th>Skill line</th>
+									</tr>
+								</thead>
+								<tbody>
+									for _, s := range vm.ClassSpells {
+										<tr>
+											<td>
+												if s.Name != "" {
+													@render.RecordLink(fmt.Sprintf("/spells/%d", s.SpellID), s.Name, nil)
+												} else {
+													<a class="link link-hover font-mono" href={ templ.SafeURL(fmt.Sprintf("/spells/%d", s.SpellID)) }>spell #{ fmt.Sprintf("%d", s.SpellID) }</a>
+												}
+											</td>
+											<td class="font-mono">{ s.Level }</td>
+											<td class="font-mono">{ s.Fee }</td>
+											<td class="font-mono">{ s.SkillLine }</td>
+										</tr>
+									}
+								</tbody>
+							</table>
+						</div>
+						if vm.ClassSpellCount > vm.ClassSpellsShown {
+							<p class="text-xs text-base-content/70">
+								Showing first { fmt.Sprintf("%d", vm.ClassSpellsShown) } of { fmt.Sprintf("%d", vm.ClassSpellCount) } —
+								full list in JSON (<a class="link link-primary" href={ templ.SafeURL(vm.JSONHref) }>{ vm.JSONHref }</a>).
+							</p>
+						}
+					</details>
+				</section>
+			}
+
+			if len(vm.TrainerSets) > 0 {
+				<section class="space-y-3" id="cjber-sets">
+					<h2 class="text-lg font-semibold">Profession trainer set (cjber)</h2>
+					for _, st := range vm.TrainerSets {
+						<h3 class="text-sm font-semibold">
+							Set #{ fmt.Sprintf("%d", st.SetID) }
+							if st.Confidence != "" {
+								<span class="font-mono text-[11px] text-base-content/65">({ st.Confidence })</span>
+							}
+						</h3>
+						if len(st.NPCs) > 0 {
+							<p class="text-xs text-base-content/75">
+								Co-set trainer NPCs:
+								for i, n := range st.NPCs {
+									if i > 0 {
+										<span>, </span>
+									}
+									@render.RecordLink(fmt.Sprintf("/trainers/%d", n.NPCID), n.Name, nil)
+								}
+							</p>
+						}
+						<div class="overflow-x-auto">
+							<table class="table table-zebra w-full text-sm">
+								<thead>
+									<tr>
+										<th>Recipe spell</th>
+										<th>Fee</th>
+										<th>Required skill</th>
+										<th>Required level</th>
+										<th>Confidence</th>
+									</tr>
+								</thead>
+								<tbody>
+									for _, rc := range st.Recipes {
+										<tr>
+											<td>
+												if rc.Resolved && rc.Name != "" {
+													@render.RecordLink(fmt.Sprintf("/spells/%d", rc.SpellID), rc.Name, nil)
+												} else {
+													<span class="font-mono">unresolved spell id { fmt.Sprintf("%d", rc.SpellID) }</span>
+												}
+											</td>
+											<td class="font-mono">{ rc.Fee }</td>
+											<td class="font-mono">{ rc.RequiredSkill }</td>
+											<td class="font-mono">{ rc.RequiredLevel }</td>
+											<td class="text-xs">{ rc.Confidence }</td>
+										</tr>
+									}
+								</tbody>
+							</table>
+						</div>
+						if st.RecipesTotal > len(st.Recipes) {
+							<p class="text-xs text-base-content/70">
+								Showing first { fmt.Sprintf("%d", len(st.Recipes)) } of { fmt.Sprintf("%d", st.RecipesTotal) } —
+								full list in JSON (<a class="link link-primary" href={ templ.SafeURL(vm.JSONHref) }>{ vm.JSONHref }</a>).
+							</p>
+						}
+					}
+				</section>
+			}
+
+			if len(vm.Abilities) > 0 {
+				<section class="space-y-2" id="cjber-abilities">
+					<h2 class="text-lg font-semibold">Trainer ability requirements (cjber)</h2>
+					<ul class="text-sm text-base-content/80 space-y-1">
+						for _, ab := range vm.Abilities {
+							<li>
+								Requires spell
+								if ab.Name != "" {
+									@render.RecordLink(fmt.Sprintf("/spells/%d", ab.SpellID), ab.Name, nil)
+								} else {
+									<a class="link link-hover font-mono" href={ templ.SafeURL(fmt.Sprintf("/spells/%d", ab.SpellID)) }>spell #{ fmt.Sprintf("%d", ab.SpellID) }</a>
+								}
+								<span class="text-xs text-base-content/65">({ ab.Confidence })</span>
+							</li>
+						}
+					</ul>
+				</section>
+			}
+
+			<details class="prov-drawer text-xs">
+				<summary class="cursor-pointer select-none text-base-content/70 hover:text-base-content font-mono text-[11px]">Where this came from</summary>
+				<div class="mt-2 p-2.5 rounded bg-base-300/60 border border-neutral space-y-2 font-mono text-[11px] text-base-content/85">
+					for _, l := range vm.Layers {
+						<div>
+							<span class="text-base-content/60">layer:</span> { l.Layer } · <span class="text-base-content/60">status:</span> { l.Status }
+							if l.Attribution != "" {
+								<span> · { l.Attribution }</span>
+							}
+						</div>
+					}
+					for _, p := range vm.Provenance {
+						<div>
+							<span class="text-base-content/60">field:</span> { p.Field } · <span class="text-base-content/60">layer:</span> { p.Layer } · <span class="text-base-content/60">source:</span> { p.Source } · <span class="text-base-content/60">status:</span> { p.Status }
+						</div>
+					}
+					if len(vm.Missing) > 0 {
+						<div><span class="text-base-content/60">missing:</span> { fmt.Sprintf("%v", vm.Missing) }</div>
+					}
+					if len(vm.Gaps) > 0 {
+						<div><span class="text-base-content/60">gaps:</span> { fmt.Sprintf("%v", vm.Gaps) }</div>
+					}
+					<div>
+						<span class="text-base-content/60">statement build:</span> { vm.TargetBuild } · <span class="text-base-content/60">statements:</span> { fmt.Sprintf("%d", vm.StatementCnt) }
+					</div>
+				</div>
+			</details>
+
+			<div class="flex flex-wrap items-center gap-3 text-sm">
+				<a class="link link-primary font-mono" href={ templ.SafeURL(vm.JSONHref) }>JSON</a>
+				<a class="btn btn-xs btn-outline border-neutral" href="/trainers">All trainers</a>
+			</div>
+		</div>
+	}
+}
+
+templ TrainerNotFoundPage(meta render.PageMeta, id int64) {
+	@render.Shell(meta) {
+		<div class="wrap-detail space-y-4">
+			<div class="breadcrumbs text-xs text-base-content/70">
+				<ul>
+					<li><a href="/">Home</a></li>
+					<li><a href="/trainers">Trainers</a></li>
+					<li>#{ fmt.Sprintf("%d", id) }</li>
+				</ul>
+			</div>
+			<h1 class="text-2xl font-semibold tracking-tight">Trainer not available</h1>
+			<p class="text-sm text-base-content/80">
+				No trainer with ID #{ fmt.Sprintf("%d", id) } is recorded in the held trainer layer.
+				The <a class="link link-primary" href={ templ.SafeURL(fmt.Sprintf("/npcs/%d", id)) }>NPC #{ fmt.Sprintf("%d", id) } record</a> may still exist.
+			</p>
+			<div class="flex flex-wrap items-center gap-3 text-sm">
+				<a class="btn btn-xs btn-outline border-neutral" href="/trainers">All trainers</a>
+			</div>
+		</div>
+	}
+}

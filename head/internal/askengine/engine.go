@@ -2,7 +2,6 @@ package askengine
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"fmt"
 	"regexp"
@@ -55,6 +54,7 @@ func Ask(ctx context.Context, store Store, query string, state *SessionState) Re
 		if resp.Build == "" && store != nil {
 			resp.Build = store.BuildMeta(ctx)
 		}
+		normalizeView(resp.View)
 		return resp
 	}
 
@@ -97,6 +97,7 @@ func Ask(ctx context.Context, store Store, query string, state *SessionState) Re
 	if resp.Build == "" && store != nil {
 		resp.Build = store.BuildMeta(ctx)
 	}
+	normalizeView(resp.View)
 	return resp
 }
 
@@ -116,6 +117,7 @@ func dispatch(ctx context.Context, store Store, text string, sess *SessionState)
 						Reason:  "diff_layer_unavailable",
 						Fields:  map[string]any{"url": "/diff"},
 						Missing: []string{"diff_layer"},
+						View:    diffView(),
 					}
 				}
 				return Response{Status: "error", Intent: "diff", Reason: err.Error()}
@@ -210,7 +212,7 @@ func dispatch(ctx context.Context, store Store, text string, sess *SessionState)
 	for i, pat := range rarePatterns {
 		if m := pat.FindStringSubmatch(text); m != nil {
 			if i == 1 {
-				return Response{Status: "clarify", Intent: "npc.rare", Reason: "rare_zone_required"}
+				return Response{Status: "clarify", Intent: "npc.rare", Reason: "rare_zone_required", View: rareClarifyView("rare_zone_required")}
 			}
 			zoneQ := strings.TrimSpace(m[1])
 			r, err := store.QueryRareNPCs(ctx, zoneQ)
@@ -710,6 +712,7 @@ func answerRecord(rec *RecordData, query, intent string) Response {
 		Missing:    missing,
 		EmptyText:  emptyText,
 		Provenance: rec.Provenance,
+		Layers:     rec.Layers,
 		Build:      rec.Build,
 	}
 }
@@ -719,35 +722,7 @@ func itemAnswer(ctx context.Context, store Store, query string) Response {
 	if res.status != "ok" {
 		return Response{Status: res.status, Intent: "item.fact", Reason: res.reason, Candidates: res.candidates}
 	}
-	mergeItemClientDescription(res.record)
 	return answerRecord(res.record, query, "item.fact")
-}
-
-// mergeItemClientDescription fills a missing item description from the pinned
-// client export (ItemSparse.Description_lang). The PG statement model does not
-// carry item descriptions, and the eval expects the client text rather than an
-// empty/missing one.
-func mergeItemClientDescription(rec *RecordData) {
-	if rec == nil || rec.Kind != "item" {
-		return
-	}
-	if v, ok := rec.Fields["description"]; ok && v != nil {
-		if s, isStr := v.(string); isStr && strings.TrimSpace(s) != "" {
-			return
-		}
-	}
-	hl := openHeldLayers()
-	db := hl.clientDB()
-	if db == nil {
-		return
-	}
-	var desc sql.NullString
-	if err := db.QueryRow(`SELECT Description_lang FROM ItemSparse WHERE ID = ?`, rec.ID).Scan(&desc); err != nil {
-		return
-	}
-	if desc.Valid && strings.TrimSpace(desc.String) != "" {
-		rec.Fields["description"] = desc.String
-	}
 }
 
 func spellAnswer(ctx context.Context, store Store, query string) Response {
@@ -787,7 +762,7 @@ func worldAnswer(ctx context.Context, store Store, kind, query string) Response 
 	if res.status != "ok" {
 		return Response{Status: res.status, Intent: intent, Reason: res.reason, Candidates: res.candidates}
 	}
-	return answerRecord(mergeWorldRecord(res.record, kind), query, intent)
+	return answerRecord(res.record, query, intent)
 }
 
 func compareAnswer(ctx context.Context, store Store, query string, sess *SessionState) Response {
@@ -1235,4 +1210,38 @@ func touchSession(sess *SessionState, event string, resp *Response, query string
 		st.History = st.History[len(st.History)-20:]
 	}
 	return st
+}
+
+// diffView is the minimal typed view for the /diff pointer intent.
+func diffView() *ViewPayload {
+	v := &ViewPayload{
+		Kind: "diff", Alt: "Build diff", TotalMatch: intPtr(1), Cap: 1,
+		Rows: []map[string]any{{"url": "/diff"}}, Provenance: []string{}, Gaps: []GapEntry{},
+	}
+	normalizeView(v)
+	v.Zone = nil
+	v.ZoneCandidates = []ViewZone{}
+	v.Filters = nil
+	v.ByLevelBand = []ViewAreaBand{}
+	v.Suggestions = []ViewAreaSuggestion{}
+	return v
+}
+
+// rareClarifyView is the typed rare view carried by clarify exits (the engine
+// view keeps its kind so eval can assert it; the HTTP envelope nulls it off
+// answered/partial).
+func rareClarifyView(gapCode string) *ViewPayload {
+	v := &ViewPayload{
+		Kind: "rare", Cap: viewCapRare, Provenance: []string{}, Rows: []map[string]any{},
+		ZoneCandidates: []ViewZone{}, ByLevelBand: []ViewAreaBand{}, Suggestions: []ViewAreaSuggestion{},
+		Alt: "",
+	}
+	if gapCode != "" {
+		v.Gaps = []GapEntry{{Code: gapCode, Count: nil}}
+	} else {
+		v.Gaps = []GapEntry{}
+	}
+	normalizeView(v)
+	v.Filters = &ViewAreaFilters{}
+	return v
 }

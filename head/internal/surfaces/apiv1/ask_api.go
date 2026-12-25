@@ -111,6 +111,12 @@ type askRank struct {
 	Rows           []askRankRow   `json:"rows"`
 }
 
+type askLayer struct {
+	Layer  string  `json:"layer"`
+	Build  *string `json:"build,omitempty"`
+	Source *string `json:"source,omitempty"`
+}
+
 type askEnvelope struct {
 	Query       string          `json:"query"`
 	Status      string          `json:"status"`
@@ -127,6 +133,8 @@ type askEnvelope struct {
 	SessionNote string          `json:"session_note"`
 	Build       askBuild        `json:"build"`
 	Hotfix      askHotfix       `json:"hotfix"`
+	Provenance  []string        `json:"provenance"`
+	Layers      []askLayer      `json:"layers"`
 	ExportedAt  any             `json:"exported_at"`
 }
 
@@ -282,6 +290,8 @@ func buildAskEnvelope(ctx context.Context, query string, resp askengine.Response
 		SessionNote: "HTTP ask is single-turn; follow-up/correction resolution is CLI-only (--session). No LLM or freeform generation is used.",
 		Build:       buildFromInfo(info, resp.Build),
 		Hotfix:      hotfixFromInfo(info),
+		Provenance:  []string{},
+		Layers:      []askLayer{},
 		ExportedAt:  exportedAtValue(info),
 	}
 
@@ -297,59 +307,138 @@ func buildAskEnvelope(ctx context.Context, query string, resp askengine.Response
 		name = fmt.Sprintf("%s %d", kind, resp.Entity.ID)
 	}
 
-	switch resp.Status {
-	case "not_found":
-		suggestions := resp.Suggestions
-		if len(suggestions) == 0 {
-			if got, err := store.AskSuggestions(ctx, query); err == nil {
-				suggestions = got
-			}
-		}
-		env.Main, env.Body = notFoundAskView(query, resp, info, suggestions)
-		for _, s := range suggestions {
-			if len(env.Suggestions) >= 3 {
-				break
-			}
-			env.Suggestions = append(env.Suggestions, askSuggestion{Kind: s.Kind, ID: s.ID, Name: s.Name})
-		}
-		env.Trace = notFoundTrace(query, resp, info)
-	case "ambiguous":
+	if resp.Status == "ambiguous" {
 		env.Candidates = nil
-		for _, c := range resp.Candidates {
-			fields, err := store.AskCandidateFields(ctx, c.Kind, c.ID)
-			if err != nil {
-				fields = nil
+		if len(resp.Candidates) > 0 {
+			for _, c := range resp.Candidates {
+				fields, err := store.AskCandidateFields(ctx, c.Kind, c.ID)
+				if err != nil {
+					fields = nil
+				}
+				env.Candidates = append(env.Candidates, makeAskCandidate(c, fields))
 			}
-			env.Candidates = append(env.Candidates, makeAskCandidate(c, fields))
 		}
-		env.Main, env.Body = ambiguousAskView(env.Candidates, info)
-		env.Trace = ambiguousTrace(resp, info)
-	case "clarify":
-		env.Main, env.Body = clarifyAskView(resp)
-		env.Trace = clarifyTrace(resp, info)
-	case "answered", "partial":
-		switch resp.Intent {
-		case "compare.items", "compare.spells":
-			env.Main, env.Body = compareAskView(resp)
-			env.Trace = compareTrace(resp, info)
-		case "rank.items":
-			env.Main, env.Body, env.Rank = rankAskView(resp)
-			env.Trace = rankTrace(resp, info)
-		case "item.fact", "spell.fact", "quest.fact", "npc.fact", "object.fact":
-			env.Main, env.Body = factAskView(ctx, resp, info, store)
-			env.Trace = factTrace(resp, info)
+	}
+
+	handled := false
+	switch resp.Intent {
+	case "area", "map_locate", "chain", "route_flight", "npc.rare",
+		"dungeon.level", "item_set", "diff", "item.sources",
+		"vendors.sold_by", "trainers.taught_by", "reputation":
+		env.Main, env.Body = askengine.Headline(resp)
+		env.Trace = intentTrace(resp, info)
+		handled = true
+	}
+	if !handled {
+		switch resp.Status {
+		case "not_found":
+			suggestions := resp.Suggestions
+			if len(suggestions) == 0 {
+				if got, err := store.AskSuggestions(ctx, query); err == nil {
+					suggestions = got
+				}
+			}
+			env.Main, env.Body = notFoundAskView(query, resp, info, suggestions)
+			for _, s := range suggestions {
+				if len(env.Suggestions) >= 3 {
+					break
+				}
+				env.Suggestions = append(env.Suggestions, askSuggestion{Kind: s.Kind, ID: s.ID, Name: s.Name})
+			}
+			env.Trace = notFoundTrace(query, resp, info)
+		case "ambiguous":
+			env.Main, env.Body = ambiguousAskView(env.Candidates, info)
+			env.Trace = ambiguousTrace(resp, info)
+		case "clarify":
+			env.Main, env.Body = clarifyAskView(resp)
+			env.Trace = clarifyTrace(resp, info)
+		case "answered", "partial":
+			switch resp.Intent {
+			case "compare.items", "compare.spells":
+				env.Main, env.Body = compareAskView(resp)
+				env.Trace = compareTrace(resp, info)
+			case "rank.items":
+				env.Main, env.Body, env.Rank = rankAskView(resp)
+				env.Trace = rankTrace(resp, info)
+			case "item.fact", "spell.fact", "quest.fact", "npc.fact", "object.fact":
+				env.Main, env.Body = factAskView(ctx, resp, info, store)
+				env.Trace = factTrace(resp, info)
+			default:
+				env.Main, env.Body = askengine.Headline(resp)
+				env.Trace = intentTrace(resp, info)
+			}
 		default:
 			env.Main, env.Body = clarifyAskView(resp)
 			env.Trace = clarifyTrace(resp, info)
 		}
-	default:
-		env.Main, env.Body = clarifyAskView(resp)
-		env.Trace = clarifyTrace(resp, info)
+	}
+	if (resp.Status == "answered" || resp.Status == "partial") && resp.View != nil {
+		env.View = resp.View
+	} else {
+		env.View = nil
 	}
 	if env.Trace == nil {
 		env.Trace = []string{}
 	}
+	env.Provenance, env.Layers = envelopeProvenance(resp, info)
+	if len(env.Provenance) > 0 {
+		env.Trace = append(env.Trace, "layers · "+strings.Join(env.Provenance, " · "))
+	}
 	return env
+}
+
+// envelopeProvenance surfaces the source layers and pinned builds that backed
+// an answer: the engine's structured Layer refs first, then any provenance
+// strings, with the statement-model build as the baseline when a response
+// carries no row-level layers.
+func envelopeProvenance(resp askengine.Response, info BuildInfo) ([]string, []askLayer) {
+	prov := []string{}
+	layers := []askLayer{}
+	seen := map[string]bool{}
+	add := func(layer, build, source string) {
+		if layer == "" {
+			return
+		}
+		label := layer
+		if build != "" {
+			label = layer + " (" + build + ")"
+		}
+		if seen[label] {
+			return
+		}
+		seen[label] = true
+		prov = append(prov, label)
+		l := askLayer{Layer: layer}
+		if build != "" {
+			b := build
+			l.Build = &b
+		}
+		if source != "" {
+			s := source
+			l.Source = &s
+		}
+		layers = append(layers, l)
+	}
+	for _, l := range resp.Layers {
+		add(l.Layer, l.Build, l.Source)
+	}
+	for _, p := range resp.Provenance {
+		layer, build := parseProvenanceLabel(p)
+		add(layer, build, "")
+	}
+	if len(prov) == 0 {
+		add("statement-model", info.Version, "")
+	}
+	return prov, layers
+}
+
+// parseProvenanceLabel splits "layer (build)" provenance strings.
+func parseProvenanceLabel(s string) (string, string) {
+	s = strings.TrimSpace(s)
+	if i := strings.LastIndex(s, " ("); i > 0 && strings.HasSuffix(s, ")") {
+		return strings.TrimSpace(s[:i]), strings.TrimSpace(s[i+2 : len(s)-1])
+	}
+	return s, ""
 }
 
 func buildFromInfo(info BuildInfo, engineBuild string) askBuild {
@@ -947,4 +1036,28 @@ func makeAskCandidate(c askengine.Candidate, fields map[string]any) askCandidate
 		}
 	}
 	return row
+}
+
+func intentTrace(resp askengine.Response, info BuildInfo) []string {
+	trace := []string{}
+	if resp.Entity != nil {
+		trace = append(trace, fmt.Sprintf("%s · %d", resp.Entity.Kind, resp.Entity.ID))
+	}
+	if resp.View != nil {
+		if resp.View.TotalMatch != nil {
+			trace = append(trace, fmt.Sprintf("count · %d", *resp.View.TotalMatch))
+		}
+		for _, g := range resp.View.Gaps {
+			if g.Count != nil {
+				trace = append(trace, fmt.Sprintf("gap · %s (%d)", g.Code, *g.Count))
+			} else {
+				trace = append(trace, "gap · "+g.Code)
+			}
+		}
+	}
+	if resp.Reason != "" {
+		trace = append(trace, "reason · "+resp.Reason)
+	}
+	trace = append(trace, "build · "+buildVersion(info, resp.Build), "hotfix · "+hotfixFromInfo(info).Status)
+	return trace
 }

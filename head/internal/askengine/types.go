@@ -49,39 +49,235 @@ type SessionState struct {
 // GapEntry records an explicit data gap in a typed view.
 type GapEntry struct {
 	Code  string `json:"code"`
-	Count *int   `json:"count,omitempty"`
+	Count *int   `json:"count"`
 }
 
-// ViewPayload carries typed view data for structured intents (area, route, chain, map, rare, etc.).
+// ViewZone carries the zone/Candidate fields a typed view frames on.
+// It matches both AskAreaZone and AskMapZone (map kinds populate the UiMap
+// fields; area kinds leave them null).
+type ViewZone struct {
+	ID               int64    `json:"id"`
+	Name             string   `json:"name"`
+	ContinentID      *int64   `json:"continent_id"`
+	ParentAreaID     *int64   `json:"parent_area_id"`
+	FactionGroupMask *int64   `json:"faction_group_mask"`
+	UIMapID          *int64   `json:"uimap_id"`
+	UIMapName        *string  `json:"uimap_name"`
+	ParentUIMapID    *int64   `json:"parent_uimap_id"`
+	Art              *ViewArt `json:"art"`
+	QuestCount       *int     `json:"quest_count,omitempty"`
+}
+
+// ViewArt describes the map-art sidecar geometry for a UiMap.
+type ViewArt struct {
+	Kind       string  `json:"kind"`
+	Key        int64   `json:"key"`
+	Width      int     `json:"width"`
+	Height     int     `json:"height"`
+	Build      *string `json:"build"`
+	Provenance string  `json:"provenance"`
+}
+
+// ViewAreaFilters records the resolved zone and level band of an area query.
+type ViewAreaFilters struct {
+	ZoneID   *int64 `json:"zone_id"`
+	Level    *int64 `json:"level"`
+	LevelMin *int64 `json:"level_min"`
+	LevelMax *int64 `json:"level_max"`
+}
+
+// ViewAreaBand is one 5-level bucket of area quests.
+type ViewAreaBand struct {
+	Min   int64 `json:"min"`
+	Max   int64 `json:"max"`
+	Count int   `json:"count"`
+}
+
+// ViewAreaSuggestion is a neighbouring zone chip on a zero-match area query.
+type ViewAreaSuggestion struct {
+	ZoneID      int64  `json:"zone_id"`
+	Name        string `json:"name"`
+	CountInBand int    `json:"count_in_band"`
+}
+
+// ViewEntityRef addresses one record inside a typed view.
+type ViewEntityRef struct {
+	Kind string `json:"kind"`
+	ID   int64  `json:"id"`
+}
+
+// ViewMapFocus is the focus record of a map view.
+type ViewMapFocus struct {
+	Entity ViewEntityRef `json:"entity"`
+	Label  string        `json:"label"`
+}
+
+// ViewMapPoint is one projected pin (UiMap percent coordinates).
+type ViewMapPoint struct {
+	X         float64 `json:"x"`
+	Y         float64 `json:"y"`
+	Precision string  `json:"precision"`
+	Source    string  `json:"source"`
+}
+
+// ViewMapLayer is one pin layer of a map view.
+type ViewMapLayer struct {
+	ID         string         `json:"id"`
+	Kind       string         `json:"kind"`
+	Label      string         `json:"label"`
+	Entity     ViewEntityRef  `json:"entity"`
+	Roles      []string       `json:"roles"`
+	Provenance string         `json:"provenance"`
+	Precision  string         `json:"precision"`
+	Points     []ViewMapPoint `json:"points"`
+	Shown      int            `json:"shown"`
+	Total      int            `json:"total"`
+	Truncated  bool           `json:"truncated"`
+}
+
+// ViewRoutePoint is one projected taxi path point [x%, y%].
+type ViewRoutePoint struct {
+	X float64
+	Y float64
+}
+
+// ViewRouteLeg is one flight leg with its projected path points.
+type ViewRouteLeg struct {
+	PathID        int64       `json:"path_id"`
+	FromNode      int64       `json:"from_node"`
+	ToNode        int64       `json:"to_node"`
+	Cost          *int64      `json:"cost"`
+	NodeCount     int         `json:"node_count"`
+	LengthYards3D float64     `json:"length_yards_3d"`
+	Points        [][]float64 `json:"points"`
+}
+
+// ViewRouteEndpoint is one flight endpoint projected onto the UiMap.
+type ViewRouteEndpoint struct {
+	TaxiNode int64   `json:"taxi_node"`
+	Name     string  `json:"name"`
+	X        float64 `json:"x"`
+	Y        float64 `json:"y"`
+}
+
+// ViewUiMap is the continent UiMap a route is projected onto.
+type ViewUiMap struct {
+	ID   int64    `json:"id"`
+	Name string   `json:"name"`
+	Art  *ViewArt `json:"art"`
+}
+
+// ViewChainQuest is the focus/reference quest of a chain view.
+type ViewChainQuest struct {
+	ID    int64  `json:"id"`
+	Title string `json:"title"`
+	Level *int64 `json:"level"`
+	Zone  *int64 `json:"zone"`
+}
+
+// ViewChainNode is one layered node of a chain DAG.
+type ViewChainNode struct {
+	ID    int64  `json:"id"`
+	Title string `json:"title"`
+	Level *int64 `json:"level"`
+	Zone  *int64 `json:"zone"`
+	Col   int    `json:"col"`
+	Row   int    `json:"row"`
+}
+
+// ViewChainEdge is one oriented quest-relation edge.
+type ViewChainEdge struct {
+	From     int64  `json:"from"`
+	To       int64  `json:"to"`
+	Relation string `json:"relation"`
+	Style    string `json:"style"`
+}
+
+// ViewItemRef names the item a sources view is about.
+type ViewItemRef struct {
+	ID   int64  `json:"id"`
+	Name string `json:"name"`
+}
+
+// ViewRepFaction carries the faction metadata block of a reputation view.
+type ViewRepFaction struct {
+	ID               int64            `json:"id"`
+	Name             string           `json:"name"`
+	Description      *string          `json:"description"`
+	DescriptionState string           `json:"description_state"`
+	ReputationIndex  *int64           `json:"reputation_index"`
+	ParentID         int64            `json:"parent_id"`
+	ParentName       *string          `json:"parent_name"`
+	TemplateRows     int              `json:"template_rows"`
+	ItemLinkRows     int              `json:"item_link_rows"`
+	ItemLinks        []map[string]any `json:"item_links"`
+}
+
+// ViewPayload carries typed view data for structured intents (area, route, chain,
+// map, rare, reputation, item_sources, ...). JSON field names follow the
+// authored OpenAPI Ask*View schemas.
 type ViewPayload struct {
-	Kind         string           `json:"kind"`
-	Mode         string           `json:"mode,omitempty"`
-	Availability string           `json:"availability,omitempty"`
-	Zone         *Entity          `json:"zone,omitempty"`
-	UIMapID      *int64           `json:"uimap_id,omitempty"`
-	FocusKind    string           `json:"focus_kind,omitempty"`
-	FocusID      *int64           `json:"focus_id,omitempty"`
-	PinCount     *int             `json:"pin_count,omitempty"`
-	PathID       string           `json:"path_id,omitempty"`
-	PathPoints   *int             `json:"path_points,omitempty"`
-	NodeCount    *int             `json:"node_count,omitempty"`
-	EdgeCount    *int             `json:"edge_count,omitempty"`
-	TotalMatch   *int             `json:"total_matching,omitempty"`
-	Truncated    bool             `json:"truncated,omitempty"`
-	GapCodes     []string         `json:"gap_codes,omitempty"`
-	Gaps         []GapEntry       `json:"gaps,omitempty"`
-	QuestIDs     []int64          `json:"quest_ids,omitempty"`
-	LevelMin     *int             `json:"level_min,omitempty"`
-	LevelMax     *int             `json:"level_max,omitempty"`
-	SuggestZones []int64          `json:"suggestion_zone_ids,omitempty"`
-	CandZones    []int64          `json:"candidate_zone_ids,omitempty"`
-	RareIDs      []int64          `json:"rare_ids,omitempty"`
-	RareListed   *int             `json:"rare_listed,omitempty"`
-	RareDrawn    *int             `json:"rare_drawn,omitempty"`
-	RareNoSpawn  *int             `json:"rare_no_spawn,omitempty"`
-	Rows         []map[string]any `json:"rows,omitempty"`
-	Provenance   []string         `json:"provenance,omitempty"`
-	Alt          string           `json:"alt,omitempty"`
+	Kind           string               `json:"kind"`
+	Mode           string               `json:"mode,omitempty"`
+	Alt            string               `json:"alt"`
+	TotalMatch     *int                 `json:"total_matching"`
+	Cap            int                  `json:"cap"`
+	Truncated      bool                 `json:"truncated"`
+	Provenance     []string             `json:"provenance"`
+	Gaps           []GapEntry           `json:"gaps"`
+	Rows           []map[string]any     `json:"rows"`
+	Zone           *ViewZone            `json:"zone"`
+	ZoneCandidates []ViewZone           `json:"zone_candidates"`
+	Filters        *ViewAreaFilters     `json:"filters"`
+	ByLevelBand    []ViewAreaBand       `json:"by_level_band"`
+	Suggestions    []ViewAreaSuggestion `json:"suggestions"`
+	SourceFragment *string              `json:"source_fragment"`
+
+	// map locate
+	Focus      *ViewMapFocus  `json:"focus,omitempty"`
+	Projection string         `json:"projection,omitempty"`
+	Layers     []ViewMapLayer `json:"layers,omitempty"`
+
+	// route
+	UIMap *ViewUiMap         `json:"uimap,omitempty"`
+	From  *ViewRouteEndpoint `json:"from,omitempty"`
+	To    *ViewRouteEndpoint `json:"to,omitempty"`
+	Legs  []ViewRouteLeg     `json:"legs,omitempty"`
+
+	// chain
+	FocusQuest *ViewChainQuest `json:"focus_quest,omitempty"`
+	Nodes      []ViewChainNode `json:"nodes,omitempty"`
+	Edges      []ViewChainEdge `json:"edges,omitempty"`
+	HasCycle   bool            `json:"has_cycle"`
+
+	// rare
+	Listed     *int   `json:"listed,omitempty"`
+	Drawn      *int   `json:"drawn,omitempty"`
+	NoSpawn    *int   `json:"no_spawn,omitempty"`
+	RareSrc    string `json:"rare_src,omitempty"`
+	RareBuild  string `json:"rare_build,omitempty"`
+	RareCommit string `json:"rare_commit,omitempty"`
+	Note       string `json:"note,omitempty"`
+
+	// reputation / item_sources availability
+	Availability       string           `json:"availability,omitempty"`
+	ServedLayer        string           `json:"served_layer,omitempty"`
+	Faction            *ViewRepFaction  `json:"faction"`
+	CapConflict        int              `json:"conflict_cap"`
+	Conflicts          []map[string]any `json:"conflicts"`
+	ConflictsTotal     *int             `json:"conflicts_total"`
+	ConflictsTruncated bool             `json:"conflicts_truncated"`
+	Item               *ViewItemRef     `json:"item,omitempty"`
+	Designed           []map[string]any `json:"designed,omitempty"`
+	Recorded           []map[string]any `json:"recorded,omitempty"`
+}
+
+// LayerRef names one source layer and its pinned build that contributed to an
+// answer (surfaced in the API envelope's provenance/layers blocks).
+type LayerRef struct {
+	Layer  string `json:"layer"`
+	Build  string `json:"build,omitempty"`
+	Source string `json:"source,omitempty"`
 }
 
 // Response is the deterministic typed answer returned by Ask.
@@ -101,6 +297,7 @@ type Response struct {
 	Suggestions   []Candidate      `json:"suggestions,omitempty"`
 	View          *ViewPayload     `json:"view,omitempty"`
 	Provenance    []string         `json:"provenance,omitempty"`
+	Layers        []LayerRef       `json:"layers,omitempty"`
 	Build         string           `json:"build,omitempty"`
 	Session       *SessionState    `json:"session,omitempty"`
 	SessionEvent  string           `json:"session_event,omitempty"`

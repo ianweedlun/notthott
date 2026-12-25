@@ -29,33 +29,33 @@ const (
 )
 
 var datasetFiles = map[string]string{
-	"broadcast_text.enUS":  "broadcast_text.enUS.json",
-	"character_stats":      "character_stats.json",
+	"broadcast_text.enUS":   "broadcast_text.enUS.json",
+	"character_stats":       "character_stats.json",
 	"creature_details.enUS": "creature_details.enUS.json",
-	"creatures":            "creatures.json",
-	"durability":           "durability.json",
-	"encounters":           "encounters.json",
-	"flights":              "flights.json",
-	"game_rules":           "game_rules.json",
-	"hotfixes.enUS":        "hotfixes.enUS.json",
-	"item_hotfixes.enUS":   "item_hotfixes.enUS.json",
-	"item_uses":            "item_uses.json",
-	"loot":                 "loot.json",
-	"npcs":                 "npcs.json",
-	"object_details.enUS":  "object_details.enUS.json",
-	"objectives":           "objectives.json",
-	"probes":               "probes.json",
-	"quest_prerequisites":  "quest_prerequisites.json",
-	"quest_scan":           "quest_scan.json",
-	"quests.enUS":          "quests.enUS.json",
-	"rank_scan.enUS":       "rank_scan.enUS.json",
-	"stat_scan.enUS":       "stat_scan.enUS.json",
-	"talent_scan.enUS":     "talent_scan.enUS.json",
-	"texts.enUS":           "texts.enUS.json",
-	"tooltip_scan.enUS":    "tooltip_scan.enUS.json",
-	"trainers":             "trainers.json",
-	"turn_ins":             "turn_ins.json",
-	"vendors":              "vendors.json",
+	"creatures":             "creatures.json",
+	"durability":            "durability.json",
+	"encounters":            "encounters.json",
+	"flights":               "flights.json",
+	"game_rules":            "game_rules.json",
+	"hotfixes.enUS":         "hotfixes.enUS.json",
+	"item_hotfixes.enUS":    "item_hotfixes.enUS.json",
+	"item_uses":             "item_uses.json",
+	"loot":                  "loot.json",
+	"npcs":                  "npcs.json",
+	"object_details.enUS":   "object_details.enUS.json",
+	"objectives":            "objectives.json",
+	"probes":                "probes.json",
+	"quest_prerequisites":   "quest_prerequisites.json",
+	"quest_scan":            "quest_scan.json",
+	"quests.enUS":           "quests.enUS.json",
+	"rank_scan.enUS":        "rank_scan.enUS.json",
+	"stat_scan.enUS":        "stat_scan.enUS.json",
+	"talent_scan.enUS":      "talent_scan.enUS.json",
+	"texts.enUS":            "texts.enUS.json",
+	"tooltip_scan.enUS":     "tooltip_scan.enUS.json",
+	"trainers":              "trainers.json",
+	"turn_ins":              "turn_ins.json",
+	"vendors":               "vendors.json",
 }
 
 // Options configures an EG Link import run.
@@ -130,6 +130,37 @@ type LootSourceRow struct {
 	Items     map[string]LootItem
 }
 
+// TrainerServiceRow holds one trainer service (spell) for a trainer NPC.
+type TrainerServiceRow struct {
+	SpellID      int64
+	RankText     *string
+	Level        *int64
+	Skill        any
+	SkillRank    *int64
+	Costs        map[string]any
+	EntrySources *int64
+}
+
+// TrainerRow holds one EG Link trainer NPC and its services (sorted by spell id).
+type TrainerRow struct {
+	NPCID    int64
+	Name     *string
+	LastSeen *string
+	Services []TrainerServiceRow
+}
+
+// TrainerService is one entry in trainers.json services for the SQL payload.
+type TrainerService struct {
+	NPCID        int64          `json:"npc_id"`
+	SpellID      int64          `json:"spell_id"`
+	RankText     *string        `json:"rank_text,omitempty"`
+	Level        *int64         `json:"level,omitempty"`
+	Skill        any            `json:"skill,omitempty"`
+	SkillRank    *int64         `json:"skill_rank,omitempty"`
+	Costs        map[string]any `json:"costs,omitempty"`
+	EntrySources *int64         `json:"entry_sources,omitempty"`
+}
+
 // Data holds parsed EG Link tables and provenance.
 type Data struct {
 	Layer          string
@@ -143,6 +174,7 @@ type Data struct {
 	Objects        []ObjectRow
 	NPCs           []NPCRow
 	LootSources    []LootSourceRow
+	Trainers       []TrainerRow
 }
 
 // Report summarizes an EG Link import.
@@ -229,6 +261,10 @@ func Load(opts Options) (*Data, *Report, error) {
 	if err := loadLoot(filepath.Join(srcDir, "loot.json"), d); err != nil {
 		return nil, nil, err
 	}
+	// 6. trainers.json
+	if err := loadTrainers(filepath.Join(srcDir, "trainers.json"), d); err != nil {
+		return nil, nil, err
+	}
 
 	counts := map[string]int64{
 		"quests":           int64(len(d.Quests)),
@@ -236,6 +272,7 @@ func Load(opts Options) (*Data, *Report, error) {
 		"object_details":   int64(len(d.Objects)),
 		"npcs":             int64(len(d.NPCs)),
 		"loot_sources":     int64(len(d.LootSources)),
+		"trainers":         int64(len(d.Trainers)),
 	}
 	rep := &Report{
 		Source:          Layer,
@@ -492,4 +529,75 @@ func ImportToPG(ctx context.Context, pool *pgxpool.Pool, opts Options) (*Report,
 	}
 	rep.StatementsLoaded = n
 	return rep, nil
+}
+
+func loadTrainers(path string, d *Data) error {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return fmt.Errorf("read trainers.json: %w", err)
+	}
+	type rawSvc struct {
+		SpellID   *int64         `json:"spellId"`
+		RankText  *string        `json:"rankText"`
+		Level     *int64         `json:"level"`
+		Skill     any            `json:"skill"`
+		SkillRank *int64         `json:"skillRank"`
+		Costs     map[string]any `json:"costs"`
+		Sources   *int64         `json:"sources"`
+	}
+	type rawTrainer struct {
+		Name     *string           `json:"name"`
+		LastSeen *string           `json:"lastSeen"`
+		Services map[string]rawSvc `json:"services"`
+	}
+	var doc struct {
+		Trainers map[string]rawTrainer `json:"trainers"`
+	}
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		return fmt.Errorf("parse trainers.json: %w", err)
+	}
+	d.Trainers = make([]TrainerRow, 0, len(doc.Trainers))
+	for k, tr := range doc.Trainers {
+		nid, err := strconv.ParseInt(k, 10, 64)
+		if err != nil {
+			return fmt.Errorf("trainers.json bad npc id %q: %w", k, err)
+		}
+		row := TrainerRow{NPCID: nid, Name: tr.Name, LastSeen: tr.LastSeen}
+		type svcPair struct {
+			spell int64
+			svc   rawSvc
+		}
+		pairs := make([]svcPair, 0, len(tr.Services))
+		for sk, svc := range tr.Services {
+			sid := int64(0)
+			if svc.SpellID != nil {
+				sid = *svc.SpellID
+			} else if v, err := strconv.ParseInt(sk, 10, 64); err == nil {
+				sid = v
+			} else {
+				continue
+			}
+			pairs = append(pairs, svcPair{spell: sid, svc: svc})
+		}
+		sort.Slice(pairs, func(i, j int) bool { return pairs[i].spell < pairs[j].spell })
+		seen := make(map[int64]bool, len(pairs))
+		for _, p := range pairs {
+			if seen[p.spell] {
+				continue
+			}
+			seen[p.spell] = true
+			row.Services = append(row.Services, TrainerServiceRow{
+				SpellID:      p.spell,
+				RankText:     p.svc.RankText,
+				Level:        p.svc.Level,
+				Skill:        p.svc.Skill,
+				SkillRank:    p.svc.SkillRank,
+				Costs:        p.svc.Costs,
+				EntrySources: p.svc.Sources,
+			})
+		}
+		d.Trainers = append(d.Trainers, row)
+	}
+	sort.Slice(d.Trainers, func(i, j int) bool { return d.Trainers[i].NPCID < d.Trainers[j].NPCID })
+	return nil
 }

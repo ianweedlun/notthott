@@ -2,136 +2,18 @@ package askengine
 
 import (
 	"context"
-	"database/sql"
 	"encoding/json"
 	"fmt"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 )
 
-// ---------------------------------------------------------------- held-backed layers
+// ---------------------------------------------------------------- PG-backed layers
 //
-// These handlers read the pinned held exports (oracle items/trainers/quests and
-// the world npc/quest tables) that the 13-kind PG statement model does not
-// carry. All reads are deterministic and read-only.
-
-// worldNPCByID returns the held world record for an npc id.
-func worldNPCByID(id int64) (map[string]any, bool) {
-	hl := openHeldLayers()
-	db := hl.worldDB()
-	if db == nil {
-		return nil, false
-	}
-	var name, zone, spawns, level sql.NullString
-	err := db.QueryRow(`SELECT name, zone, spawns, level FROM npcs WHERE id = ?`, id).
-		Scan(&name, &zone, &spawns, &level)
-	if err != nil {
-		return nil, false
-	}
-	rec := map[string]any{}
-	if name.Valid {
-		rec["name"] = name.String
-	}
-	if zone.Valid {
-		if z, err := strconv.ParseInt(zone.String, 10, 64); err == nil {
-			rec["zone"] = z
-		}
-	}
-	if level.Valid {
-		if l, err := strconv.Atoi(level.String); err == nil {
-			rec["level"] = l
-		}
-	}
-	if spawns.Valid {
-		rec["spawns"] = spawns.String
-	}
-	return rec, len(rec) > 0
-}
-
-// worldQuestByID returns the held world quest record for an id.
-func worldQuestByID(id int64) (map[string]any, bool) {
-	hl := openHeldLayers()
-	db := hl.worldDB()
-	if db == nil {
-		return nil, false
-	}
-	var title, objective, description, givers, finishers, prereq, zone sql.NullString
-	var level int64
-	err := db.QueryRow(`SELECT title, COALESCE(objective_text,''), COALESCE(description,''),
-		COALESCE(giver_npcs,''), COALESCE(finisher_npcs,''), COALESCE(prereq,''), zone, level
-		FROM quests WHERE id = ?`, id).
-		Scan(&title, &objective, &description, &givers, &finishers, &prereq, &zone, &level)
-	if err != nil {
-		return nil, false
-	}
-	rec := map[string]any{}
-	if title.Valid {
-		rec["title"] = title.String
-	}
-	if level != 0 {
-		rec["level"] = level
-	}
-	if zone.Valid {
-		if z, err := strconv.ParseInt(zone.String, 10, 64); err == nil {
-			rec["zone"] = z
-		}
-	}
-	// Keep the world objectives authoritative: an empty world objective is a
-	// real gap and must surface as partial, not be replaced by a PG value.
-	rec["objective_text"] = nullIfEmpty(objective.String)
-	rec["description"] = nullIfEmpty(description.String)
-	if givers.Valid {
-		rec["givers"] = parseIDList(givers.String)
-	}
-	if finishers.Valid {
-		rec["finishers"] = parseIDList(finishers.String)
-	}
-	if prereq.Valid {
-		rec["prereq"] = parseIDList(prereq.String)
-	}
-	return rec, len(rec) > 0
-}
-
-func nullIfEmpty(s string) any {
-	if s == "" {
-		return nil
-	}
-	return s
-}
-
-// mergeWorldRecord overlays held world data onto a PG record for npc/quest facts.
-func mergeWorldRecord(rec *RecordData, kind string) *RecordData {
-	if rec == nil {
-		return rec
-	}
-	if kind == "npc" {
-		if w, ok := worldNPCByID(rec.ID); ok {
-			for k, v := range w {
-				if _, exists := rec.Fields[k]; !exists || v == nil {
-					rec.Fields[k] = v
-				}
-			}
-			// The world level is authoritative when present.
-			if lvl, ok := w["level"]; ok {
-				rec.Fields["level"] = lvl
-			}
-			if zone, ok := w["zone"]; ok {
-				rec.Fields["zone"] = zone
-			}
-		}
-	}
-	if kind == "quest" {
-		if w, ok := worldQuestByID(rec.ID); ok {
-			for k, v := range w {
-				if k == "objective_text" || k == "description" || k == "title" || k == "level" || k == "zone" || k == "givers" || k == "finishers" || k == "prereq" {
-					rec.Fields[k] = v
-				}
-			}
-		}
-	}
-	return rec
-}
+// Every held-table value the Python head read is rebuilt into the PG statement
+// model by the Go cookbook; the helpers here read those statement kinds.
 
 // ---------------------------------------------------------------- trainers
 //
@@ -144,35 +26,8 @@ type trainerServiceRow struct {
 	Ranks    []string
 }
 
-func queryTrainersForSpell(ctx context.Context, spellID int64) (*trainerServiceRow, error) {
-	hl := openHeldLayers()
-	db := hl.oracleDB()
-	if db == nil {
-		return nil, nil
-	}
-	rows, err := db.Query(`SELECT npc_id, rank_text FROM oracle_trainer_services WHERE spell_id = ? ORDER BY npc_id`, spellID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	out := &trainerServiceRow{}
-	seen := map[int64]bool{}
-	for rows.Next() {
-		var npcID int64
-		var rank sql.NullString
-		if err := rows.Scan(&npcID, &rank); err != nil {
-			continue
-		}
-		if !seen[npcID] {
-			seen[npcID] = true
-			out.NPCIDs = append(out.NPCIDs, npcID)
-		}
-		if rank.Valid {
-			out.Ranks = append(out.Ranks, rank.String)
-		}
-	}
-	out.NPCCount = len(out.NPCIDs)
-	return out, rows.Err()
+func (s *Oracle2Store) queryTrainersForSpell(ctx context.Context, spellID int64) (*trainerServiceRow, *layerSet, error) {
+	return pgTrainersForSpell(ctx, s.pool, spellID)
 }
 
 // QueryTrainersTaughtBy answers "who teaches / where do I train <spell>".
@@ -180,7 +35,7 @@ func (s *Oracle2Store) QueryTrainersTaughtBy(ctx context.Context, rec *RecordDat
 	if rec == nil {
 		return nil, nil
 	}
-	tr, err := queryTrainersForSpell(ctx, rec.ID)
+	tr, layers, err := s.queryTrainersForSpell(ctx, rec.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -191,10 +46,9 @@ func (s *Oracle2Store) QueryTrainersTaughtBy(ctx context.Context, rec *RecordDat
 	names := make([]string, 0, tr.NPCCount)
 	for _, id := range tr.NPCIDs {
 		name := ""
-		if w, ok := worldNPCByID(id); ok {
-			if n, ok := w["name"].(string); ok {
-				name = n
-			}
+		if n, nls, nerr := pgNPCNameAny(ctx, s.pool, id); nerr == nil {
+			name = n
+			layers.merge(nls)
 		}
 		if name == "" {
 			name = fmt.Sprintf("NPC %d", id)
@@ -206,12 +60,36 @@ func (s *Oracle2Store) QueryTrainersTaughtBy(ctx context.Context, rec *RecordDat
 		"recorded_count": tr.NPCCount,
 		"trainers":       names,
 	}
+	trainerRows := make([]map[string]any, 0, len(tr.NPCIDs))
+	for i, id := range tr.NPCIDs {
+		name := ""
+		if i < len(names) {
+			name = names[i]
+		}
+		trainerRows = append(trainerRows, map[string]any{
+			"npc_id": id, "name": name, "href": fmt.Sprintf("/npcs/%d", id),
+		})
+	}
+	view := &ViewPayload{
+		Kind: "trainers_taught_by", Alt: fmt.Sprintf("%d recorded trainer(s) teach %s (#%d)", tr.NPCCount, rec.Name, rec.ID),
+		TotalMatch: intPtr(tr.NPCCount), Cap: 200, Rows: trainerRows,
+		Provenance: layers.provenance(), Gaps: []GapEntry{},
+	}
+	normalizeView(view)
+	view.Zone = nil
+	view.ZoneCandidates = []ViewZone{}
+	view.Filters = nil
+	view.ByLevelBand = []ViewAreaBand{}
+	view.Suggestions = []ViewAreaSuggestion{}
 	return &Response{
-		Status:   "answered",
-		Intent:   "trainers.taught_by",
-		Entity:   &Entity{Kind: "spell", ID: rec.ID, Name: rec.Name, Href: kindHref("spell", rec.ID)},
-		Entities: entities,
-		Fields:   fields,
+		Status:     "answered",
+		Intent:     "trainers.taught_by",
+		Entity:     &Entity{Kind: "spell", ID: rec.ID, Name: rec.Name, Href: kindHref("spell", rec.ID)},
+		Entities:   entities,
+		Fields:     fields,
+		View:       view,
+		Provenance: layers.provenance(),
+		Layers:     layers.refs(),
 	}, nil
 }
 
@@ -225,73 +103,10 @@ type reputationCounts struct {
 	ConflictCount int
 }
 
-func oracleReputationCounts(faction int64) reputationCounts {
-	hl := openHeldLayers()
-	db := hl.oracleDB()
-	if db == nil {
-		return reputationCounts{}
-	}
-	counts := reputationCounts{}
-	// Quest count: the chosen-layer quests that reward the faction.
-	qrows, err := db.Query(`SELECT reputation_rewards FROM quests`)
-	if err != nil {
-		return reputationCounts{QuestCount: reputationQuestCount(db, faction)}
-	}
-	defer qrows.Close()
-	for qrows.Next() {
-		var raw sql.NullString
-		if err := qrows.Scan(&raw); err != nil {
-			continue
-		}
-		if raw.Valid && reputationArrayHasFaction(raw.String, faction) {
-			counts.QuestCount++
-		}
-	}
-	// Conflict count: every quest reputation conflict where the faction appears
-	// in either layer and the amounts differ. The other layer may carry the
-	// faction even when the chosen-layer quest row omits it, so conflicts are
-	// counted from the conflict rows themselves rather than only from chosen
-	// quests that happen to list the faction.
-	confRows, err := db.Query(`SELECT entity_id, chosen_value, other_value FROM oracle_conflicts
-		WHERE kind='quest' AND field='reputation_rewards'`)
-	if err != nil {
-		return counts
-	}
-	defer confRows.Close()
-	for confRows.Next() {
-		var eid int64
-		var chosen, other sql.NullString
-		if err := confRows.Scan(&eid, &chosen, &other); err != nil {
-			continue
-		}
-		cv, ov := chosen.String, other.String
-		if !reputationArrayHasFaction(cv, faction) && !reputationArrayHasFaction(ov, faction) {
-			continue
-		}
-		if factionAmountDiffers(cv, ov, faction) {
-			counts.ConflictCount++
-		}
-	}
-	return counts
-}
-
-func reputationQuestCount(db *sql.DB, faction int64) int {
-	rows, err := db.Query(`SELECT reputation_rewards FROM quests`)
-	if err != nil {
-		return 0
-	}
-	defer rows.Close()
-	n := 0
-	for rows.Next() {
-		var raw sql.NullString
-		if err := rows.Scan(&raw); err != nil {
-			continue
-		}
-		if raw.Valid && reputationArrayHasFaction(raw.String, faction) {
-			n++
-		}
-	}
-	return n
+// oracleReputationCounts reads the faction's statement-model counts (the same
+// rows /api/v1/factions/{id} serves): rep_quest_count + conflict_quest_count.
+func (s *Oracle2Store) oracleReputationCounts(ctx context.Context, faction int64) (reputationCounts, *layerSet, error) {
+	return pgReputationCounts(ctx, s.pool, faction)
 }
 
 // reputationArrayHasFaction reports whether a stored reputation_rewards JSON
@@ -394,7 +209,7 @@ func (s *Oracle2Store) QueryReputation(ctx context.Context, target string) (*Res
 				WHERE kind='reputation' AND property='name' AND entity_id::bigint = $1 LIMIT 1`, id).Scan(&name)
 			name = strings.Trim(name, "\"")
 			rec := &RecordData{Kind: "reputation", ID: id, Name: name, Fields: map[string]any{"name": name}}
-			return buildReputationResponse(ctx, rec)
+			return s.buildReputationResponse(ctx, rec)
 		}
 	}
 	// Resolve by name among PG reputation entities.
@@ -452,7 +267,7 @@ func (s *Oracle2Store) QueryReputation(ctx context.Context, target string) (*Res
 		name = strings.Trim(name, "\"")
 	}
 	rec := &RecordData{Kind: "reputation", ID: ids[0], Name: name, Fields: map[string]any{"name": name}}
-	return buildReputationResponse(ctx, rec)
+	return s.buildReputationResponse(ctx, rec)
 }
 
 func reputationCandidates(ids []int64) []Candidate {
@@ -463,8 +278,11 @@ func reputationCandidates(ids []int64) []Candidate {
 	return out
 }
 
-func buildReputationResponse(ctx context.Context, rec *RecordData) (*Response, error) {
-	counts := oracleReputationCounts(rec.ID)
+func (s *Oracle2Store) buildReputationResponse(ctx context.Context, rec *RecordData) (*Response, error) {
+	counts, layers, err := s.oracleReputationCounts(ctx, rec.ID)
+	if err != nil {
+		return nil, err
+	}
 	status := "answered"
 	if counts.ConflictCount > 0 {
 		status = "partial"
@@ -473,11 +291,15 @@ func buildReputationResponse(ctx context.Context, rec *RecordData) (*Response, e
 		"rep_quest_count": counts.QuestCount,
 		"conflict_count":  counts.ConflictCount,
 	}
+	view := buildReputationView(ctx, s.pool, rec.ID, rec.Name, counts, layers)
 	return &Response{
-		Status: status,
-		Intent: "reputation",
-		Entity: &Entity{Kind: "reputation", ID: rec.ID, Name: rec.Name, Href: kindHref("reputation", rec.ID)},
-		Fields: fields,
+		Status:     status,
+		Intent:     "reputation",
+		Entity:     &Entity{Kind: "reputation", ID: rec.ID, Name: rec.Name, Href: kindHref("reputation", rec.ID)},
+		Fields:     fields,
+		View:       view,
+		Provenance: layers.provenance(),
+		Layers:     layers.refs(),
 	}, nil
 }
 
@@ -499,74 +321,115 @@ func (s *Oracle2Store) RankItems(ctx context.Context, req RankRequest) (*RankRes
 		v := 5
 		req.InventoryType = &v
 	}
-	// Rank against the pinned client export (Item/ItemSparse), which carries
-	// ClassID/SubclassID and the display fields. The PG statement model does
-	// not carry item class/subclass and the held oracle items table lacks
-	// them, so the held items table cannot answer class-scoped ranks. This
-	// mirrors the Python head's rank query (Item JOIN ItemSparse).
-	hl := openHeldLayers()
-	db := hl.clientDB()
-	if db == nil {
-		return nil, ErrLayerUnavailable
-	}
-	where := `s.ItemLevel IS NOT NULL AND s.Display_lang IS NOT NULL AND s.Display_lang NOT LIKE '%DEPRECATED%'`
-	args := make([]any, 0, 4)
-	if req.ClassID != nil {
-		where += ` AND i.ClassID = ?`
-		args = append(args, *req.ClassID)
-	}
-	if req.SubclassID != nil {
-		where += ` AND i.SubclassID = ?`
-		args = append(args, *req.SubclassID)
-	}
-	if req.InventoryType != nil {
-		where += ` AND s.InventoryType = ?`
-		args = append(args, *req.InventoryType)
-	}
-	if req.MaxReqLevel != nil {
-		where += ` AND s.RequiredLevel IS NOT NULL AND s.RequiredLevel <= ?`
-		args = append(args, *req.MaxReqLevel)
-	}
-	base := `SELECT s.ID, s.Display_lang, s.ItemLevel, s.RequiredLevel, i.InventoryType, i.ClassID, i.SubclassID
-	  FROM Item i JOIN ItemSparse s ON s.ID = i.ID WHERE ` + where
-	countQuery := `SELECT COUNT(*) FROM Item i JOIN ItemSparse s ON s.ID = i.ID WHERE ` + where
-	var total int64
-	if err := db.QueryRow(countQuery, args...).Scan(&total); err != nil {
-		return nil, err
-	}
-	query := base + ` ORDER BY s.ItemLevel DESC, s.ID ASC LIMIT ?`
-	rows, err := db.Query(query, append(args, req.Limit)...)
+	// Rank against the statement model (kind item + kind item_detail): the
+	// pinned client Item/ItemSparse values are rebuilt as statements (item_level,
+	// required_level, inventory_type, name; class_id/subclass_id in item_detail),
+	// so the rank query reads PG with the same filters/order the held client
+	// export served.
+	rows, err := s.pool.Query(ctx, `
+SELECT DISTINCT ON (kind, entity_id, property)
+       kind, entity_id, property, value_json #>> '{}'
+  FROM public.statements
+ WHERE (kind = 'item' AND property IN ('name', 'item_level', 'required_level', 'inventory_type'))
+    OR (kind = 'item_detail' AND property IN ('class_id', 'subclass_id'))
+ ORDER BY kind, entity_id, property, rank DESC, guid ASC`)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	res := &RankResult{TotalMatching: int(total)}
+	type itemRank struct {
+		id            int64
+		name          string
+		ilvl, req     *int64
+		inv, cls, sub *int64
+	}
+	items := map[int64]*itemRank{}
 	for rows.Next() {
-		var id, ilvl, reqLevel, invType, classID, subClass sql.NullInt64
-		var name sql.NullString
-		if err := rows.Scan(&id, &name, &ilvl, &reqLevel, &invType, &classID, &subClass); err != nil {
+		var kind, eid, prop, val string
+		if err := rows.Scan(&kind, &eid, &prop, &val); err != nil {
+			return nil, err
+		}
+		id, err := strconv.ParseInt(eid, 10, 64)
+		if err != nil {
 			continue
 		}
-		fields := map[string]any{}
-		if name.Valid {
-			fields["name"] = name.String
+		it := items[id]
+		if it == nil {
+			it = &itemRank{id: id}
+			items[id] = it
 		}
-		if ilvl.Valid {
-			fields["item_level"] = ilvl.Int64
+		ptr := func() *int64 {
+			if n, ok := jsonScalarInt(val); ok {
+				return &n
+			}
+			return nil
 		}
-		if reqLevel.Valid {
-			fields["required_level"] = reqLevel.Int64
+		switch prop {
+		case "name":
+			it.name = jsonScalarString(val)
+		case "item_level":
+			it.ilvl = ptr()
+		case "required_level":
+			it.req = ptr()
+		case "inventory_type":
+			it.inv = ptr()
+		case "class_id":
+			it.cls = ptr()
+		case "subclass_id":
+			it.sub = ptr()
 		}
-		if invType.Valid {
-			fields["inventory_type"] = invType.Int64
-		}
-		if classID.Valid {
-			fields["class_id"] = classID.Int64
-		}
-		if subClass.Valid {
-			fields["subclass_id"] = subClass.Int64
-		}
-		res.Rows = append(res.Rows, RecordData{Kind: "item", ID: id.Int64, Name: name.String, Fields: fields})
 	}
-	return res, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	var matched []*itemRank
+	for _, it := range items {
+		if it.ilvl == nil || it.name == "" || strings.Contains(strings.ToLower(it.name), "deprecated") {
+			continue
+		}
+		if req.ClassID != nil && (it.cls == nil || *it.cls != int64(*req.ClassID)) {
+			continue
+		}
+		if req.SubclassID != nil && (it.sub == nil || *it.sub != int64(*req.SubclassID)) {
+			continue
+		}
+		if req.InventoryType != nil && (it.inv == nil || *it.inv != int64(*req.InventoryType)) {
+			continue
+		}
+		if req.MaxReqLevel != nil && (it.req == nil || *it.req > int64(*req.MaxReqLevel)) {
+			continue
+		}
+		matched = append(matched, it)
+	}
+	sort.Slice(matched, func(i, j int) bool {
+		if *matched[i].ilvl != *matched[j].ilvl {
+			return *matched[i].ilvl > *matched[j].ilvl
+		}
+		return matched[i].id < matched[j].id
+	})
+	res := &RankResult{TotalMatching: len(matched)}
+	limit := req.Limit
+	if limit <= 0 {
+		limit = 5
+	}
+	for i, it := range matched {
+		if i >= limit {
+			break
+		}
+		fields := map[string]any{"name": it.name, "item_level": *it.ilvl}
+		if it.req != nil {
+			fields["required_level"] = *it.req
+		}
+		if it.inv != nil {
+			fields["inventory_type"] = *it.inv
+		}
+		if it.cls != nil {
+			fields["class_id"] = *it.cls
+		}
+		if it.sub != nil {
+			fields["subclass_id"] = *it.sub
+		}
+		res.Rows = append(res.Rows, RecordData{Kind: "item", ID: it.id, Name: it.name, Fields: fields})
+	}
+	return res, nil
 }

@@ -54,11 +54,12 @@ createdb -U notthott oracle_v2_dev
 ```bash
 cd head
 go run ./cmd/notthott oracle build \
-  --client /home/ian/notthott-data/wowf-1.60.1.71542.sqlite \
+  --client /home/ian/notthott-data/wowf-1.60.1.71619.sqlite \
   --questie-dir /home/ian/notthott-data/questiedb-clean-5a68449a377a \
   --polestar-dir /home/ian/notthott-external/polestar-2026.12.1/forever-db \
   --eglink-dir /home/ian/notthott-external/eglink \
   --cjber-dir /home/ian/notthott-external/cjber \
+  --rare-artifact /home/ian/notthott-external/forever.json.gz \
   --target-build 1.60.1.71619 \
   --dsn "dbname=oracle_v2_dev user=notthott host=/var/run/postgresql"
 ```
@@ -80,9 +81,9 @@ go run ./cmd/oracle2load \
   --dsn "dbname=oracle_v2_dev user=notthott host=/var/run/postgresql"
 ```
 
-Expected counts (canonical Go cookbook, 11+2 kinds):
-- `entities`: `105039` (`spell`: 33200, `item`: 32104, `npc`: 15816, `object`: 14716, `quest`: 6362, `zone`: 1460, `item_set`: 545, `faction`: 253, `reputation`: 253, `item_source`: 121, `zone_level`: 93, `vendor`: 68, `dungeon`: 48)
-- `statements`: `573612`
+Expected counts (canonical Go cookbook, 20 kinds incl. the D2 ask-support kinds):
+- `entities`: `171192` (`spell`: 33200, `item`: 32104, `item_detail`: 25305, `npc_rare`: 15829, `npc`: 15817, `object`: 14716, `npc_spawn`: 10631, `object_spawn`: 7677, `quest`: 6362, `quest_relation`: 3320, `item_source`: 2379, `zone`: 1460, `trainer_service`: 703, `item_set`: 545, `taxi_path`: 328, `reputation`: 253, `faction`: 253, `taxi_node`: 101, `zone_level`: 93, `vendor`: 68, `dungeon`: 48)
+- `statements`: `713466`
 - `qualifiers`: `5560`
 - `target_build`: `1.60.1.71619`
 
@@ -100,12 +101,19 @@ go run ./cmd/reprohash \
 
 #### Expected reprohash
 
-- **Canonical reprohash (S5b-STACK full 11-kind statement model, Go cookbook):** `32c12b4c5dfab0533e597772db5b9f8036b9afe02a341cdb367f4d281d3e2530`
-- *Dated note (2026-12-24, S5b-STACK):* supersedes `de3a7a622dd493e60e0b3f18b6f91bdce5681f955a6d6da5e2c0b6355d132630` (`69,212` entities / `380,319` statements / `5,560` qualifiers), adding D7(a) statement kinds (`spell`, `item_set`, `zone`, `faction`, `reputation`, `vendor`, `dungeon`) via the Go cookbook (`105,039` entities / `573,612` statements / `5,560` qualifiers).
+- **Canonical reprohash (D3 ask typed-view geometry rebuild, 2026-12-25):** `f3d30488ec06a3cc1fb3e2c4db43767b257b8130c12b0653d3d5243344e1ae10`
+- *Dated note (2026-12-25, D3 RED-3/RED-4 typed-view rebuild):* supersedes `6616b591a676a53e56917f65495a319be3a0df52f268d5143c02a0e9021e40b1`. Adds 5,630 client zone-placement statements to the `zone` kind from the same pinned `wowf-1.60.1.71619.sqlite` (UiMapAssignment region boxes `region_0`/`region_1`/`region_3`/`region_4` for 1,066 mapped areas = 4,264, `parent_uimap_id` 1,066, and continent UiMap frame `continent_uimap_id`/`continent_uimap_name`/`continent_region_0/1/3/4` on the 50 top-level zones per continent = 300) so map/route views project world coordinates onto UiMap percent without opening SQLite at runtime. Statements `713,466` (`+5,630`), entities unchanged `171,192`, qualifiers unchanged `5,560`, kinds unchanged 20. Partial-cookbook `oracle_test` hash is now `a3866204fa991b1973b15976980c1529e4166b2167225e75b51cf1e5c7fc481e`. Two fresh rebuilds produce the identical hash. The `NOTTHOTT_CANON_REPROHASH` ops pin in D2's staged deploy env moves to this value.
+- *Dated note (2026-12-25, D2 ask-engine PG data source rebuild):* `6616b591a676a53e56917f65495a319be3a0df52f268d5143c02a0e9021e40b1`
+- *Dated note (2026-12-25, D2 RED-2 rebuild):* supersedes `d8610a9d4e556fa19f8f5aab9dc305cfa25058cf745a4f65e2c76c0fbdaa4439`. Adds the ask-support statement kinds the Go cookbook now rebuilds from the same pinned sources: `npc_spawn` 10,631 (questie zone-percent points, polestar fill) + `object_spawn` 7,677, `npc_rare` 15,829 (`community:foreverdb` rarenpc status, commit `c739c0ab`, artifact `forever.json.gz`), `quest_relation` 3,320 (questie static relations, 6,451 edges), `item_detail` 25,305 (client ItemSparse description + Item class/subclass), `taxi_node` 101 + `taxi_path` 328 (client TaxiNodes/TaxiPath/TaxiPathNode geometry), `trainer_service` 703 spells (EG Link trainers.json services), full `item_source` rollup (`designed`/`recorded`/`recorded_base_sources` per item, 2,379 items), `npc.level` for 13,418 NPCs (Q→P→client→E), and `zone.zone_name` 1,421. Statements `707,836` (`+133,556`), entities `171,192` (`+66,153`), qualifiers unchanged `5,560`. Two fresh rebuilds produce the identical hash. `head/README.md` command now passes `--rare-artifact`.
+- *Dated note (2026-12-25, D1 provenance/JSONB rebuild):* `d8610a9d4e556fa19f8f5aab9dc305cfa25058cf745a4f65e2c76c0fbdaa4439`
+- *Dated note (2026-12-25, D1 RED-1/RED-5 rebuild):* supersedes `32c12b4c5dfab0533e597772db5b9f8036b9afe02a341cdb367f4d281d3e2530` (`105,039` entities / `573,612` statements / `5,560` qualifiers). Same entities, qualifiers and kind counts; statements `574,280`: +634 conflict-winner base statements (the chosen side of every conflict ledger row: npc.level 360, item_source.chance 121, zone_level.level_range 93, quest.giver_npcs 24, object.quest_links 23, quest.finisher_npcs 13) and +34 client ItemSparse statements from the pinned `wowf-1.60.1.71619.sqlite` export (5 items only in 71619). Statements now carry the importer layer (world:questie / world:polestar / world:eglink / annot:cjber) and its pinned build (1.60.1.69893 / 1.60.1.71346 / 1.60.1.71542 / 1.60.1.71542) instead of client/1.60.1.71619; array/object values are stored as JSONB arrays/objects rather than JSON strings. Two fresh rebuilds produce the identical hash.
+- *Dated note (2026-12-24, S5b-STACK):* adds D7(a) statement kinds (`spell`, `item_set`, `zone`, `faction`, `reputation`, `vendor`, `dungeon`) via the Go cookbook (`105,039` entities / `573,612` statements / `5,560` qualifiers).
 - *Dated note (2026-12-24, S2-FIX):* supersedes the pre-`icon_id` canonical baseline (`348,239` statements / `64,273` entities / `5d6c24660eac80265c73a6cacb403c246a895634a5e6bce5f66f316150e5b874`), adding `32,080` non-null `items.icon_id` statements (`+4,939` icon-only item entities) with `layer = 'client'` and `source = icon_src`.
 - *Dated note (2026-12-24, R1-FIX):* spike baseline `4816a379…` is superseded by the canonical conflict mapping.
 
 - **S4-C data path (decision, 2026-12-24):** `/diff` and `/data-releases` read the held diff artifact read-only (`/home/ian/notthott-data/diff-forever-1601-71619-vs-era-1159.sqlite` via `modernc.org/sqlite`, env `NOTTHOTT_DIFF_DB`) and the release index JSON (`/home/ian/notthott-data/release-index-2026-12-23.json`, env `NOTTHOTT_RELEASE_INDEX`) as a pinned display layer — no diff is recomputed from PostgreSQL; unattached artifacts serve an explicit 503, never fake completeness; `/corrections` reads the append-only audit log (`corrections.jsonl`, env `NOTTHOTT_AUDIT_LOG`).
+
+- **D2 ask runtime data source (2026-12-25, Q1 RED-2):** the ask engine reads PostgreSQL only (`head/internal/askengine/pg_layers.go`); the held SQLite exports (`oracle-v1.4-2026-12-23.sqlite`, `world-questie-5a68449a377a-v2.sqlite`, `rare-annotation-c739c0ab.sqlite`, `wowf-1.60.1.71542.sqlite`) are no longer opened at runtime and the pinned client export `wowf-1.60.1.71619.sqlite` is a **build-time input only** — `/proc/<go pid>/fd` shows no SQLite fds (`scripts/verify_d2_ask_pg.sh` probes it after exercising every ask intent). `/api/v1/ask` envelopes carry `build` (`version`, `build_key` from the pinned release index, `source: statement-model`), `provenance` (`"layer (build)"` strings) and `layers` (`{layer, build, source}`), and `/ask` appends a `layers · …` trace line. Servicing-unit pins staged for `deploy.env` (ops, `apply-d2-ops.sh`): `NOTTHOTT_CLIENT_SQLITE=/home/ian/notthott-data/wowf-1.60.1.71619.sqlite`, `NOTTHOTT_CLIENT_BUILD=1.60.1.71619`, `NOTTHOTT_CLIENT_BUILD_KEY=2544a6cbf19971cf97258bcc87b3285c`, `NOTTHOTT_ASK_DATA_SOURCE=statement-model`, `NOTTHOTT_CANON_REPROHASH=6616b591a676a53e56917f65495a319be3a0df52f268d5143c02a0e9021e40b1`.
 
 ### 4. Run the head server
 

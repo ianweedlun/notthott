@@ -2,8 +2,8 @@ package askengine
 
 import (
 	"context"
-	"database/sql"
 	"fmt"
+	"math"
 	"regexp"
 	"sort"
 	"strconv"
@@ -17,12 +17,9 @@ var regexpMustCompile = regexp.MustCompile
 // ---------------------------------------------------------------------------
 // View intents: map_locate, chain, route_flight, npc.rare.
 //
-// The 13-kind PG statement model does not carry NPC spawn points, quest
-// relations, taxi/flight geometry or rare flags. Those live in the pinned held
-// exports (see held.go): the world export (npcs/objects/quests/quest_relations),
-// the rare annotation export and the client export (AreaTable/TaxiNodes/
-// TaxiPath/TaxiPathNode/UiMap). The Python engine reads the same pinned files,
-// so these queries mirror its semantics while staying deterministic.
+// Every input comes from the PG statement model (pg_layers.go): spawn points,
+// quest relations, taxi geometry and zone UiMap placements. No SQLite file is
+// opened at runtime.
 
 type mapCandidate struct {
 	Kind string
@@ -53,44 +50,32 @@ func candidatesResponse(intent, reason string, cands []mapCandidate) *Response {
 	return &Response{Status: "ambiguous", Intent: intent, Reason: reason, Entities: ents, Candidates: candsOut}
 }
 
-func entityResponse(intent, reason string, e Entity) *Response {
-	return &Response{Status: "answered", Intent: intent, Entity: &e, View: &ViewPayload{Kind: "map"}}
-}
-
 // ---------------------------------------------------------------- map_locate
 
 var (
 	locateGiverRe  = regexpMustCompile(`(?i)^where\s+is\s+the\s+giver\s+of\s+(?:quest\s+)?(.+?)\s*[?.!]*$`)
+	locateFinishRe = regexpMustCompile(`(?i)^where\s+is\s+the\s+(?:finisher|turn-?in)\s+of\s+(?:quest\s+)?(.+?)\s*[?.!]*$`)
 	locateFlightRe = regexpMustCompile(`(?i)^where\s+is\s+the\s+flight\s+master\s+in\s+(.+?)\s*[?.!]*$`)
-	locateNPCIPRe  = regexpMustCompile(`(?i)^npc\s+#?(\d+)\s*[?.!]*$`)
+	locateNPCIPRe  = regexpMustCompile(`(?i)^(?:(?:where\s+is\s+)?npc\s+#?(\d+)|where\s+is\s+(?:the\s+)?npc\s+#?(\d+))\s*[?.!]*$`)
 )
 
 func queryMapLocate(ctx context.Context, pool *pgxpool.Pool, text string) (*Response, error) {
-	_ = ctx
-	_ = pool
 	trimmed := strings.TrimSpace(text)
 
-	// "where is the giver of quest N" / "where is the giver of <name>".
+	// "where is the giver/finisher of quest N".
 	if m := locateGiverRe.FindStringSubmatch(trimmed); m != nil {
-		frag := strings.TrimSpace(m[1])
-		if qid, ok := parseQuestID(frag); ok {
-			if _, ok := worldQuestFromHeld(qid); ok {
-				return entityResponse("map_locate", "", Entity{Kind: "quest", ID: qid, Href: fmt.Sprintf("/quests/%d", qid)}), nil
-			}
-			return &Response{Status: "not_found", Intent: "map_locate", Reason: "quest_not_found"}, nil
-		}
-		if qid, ok := resolveQuestByTitle(frag); ok {
-			return entityResponse("map_locate", "", Entity{Kind: "quest", ID: qid, Href: fmt.Sprintf("/quests/%d", qid)}), nil
-		}
-		return &Response{Status: "not_found", Intent: "map_locate", Reason: "quest_not_found"}, nil
+		return locateQuestFrag(ctx, pool, m[1], "giver")
+	}
+	if m := locateFinishRe.FindStringSubmatch(trimmed); m != nil {
+		return locateQuestFrag(ctx, pool, m[1], "finisher")
 	}
 
-	// "where is the flight master in <zone>" -> the zone place.
+	// "where is the flight master in <zone>" -> the zone's flight masters.
 	if m := locateFlightRe.FindStringSubmatch(trimmed); m != nil {
-		zid, cands := resolveZoneFragment(m[1])
+		zid, cands := resolveZoneFragment(ctx, pool, m[1])
 		switch {
 		case zid != 0:
-			return entityResponse("map_locate", "", Entity{Kind: "zone", ID: zid, Name: zoneName(zid), Href: fmt.Sprintf("/zones/%d", zid)}), nil
+			return buildLocateZoneView(ctx, pool, zid), nil
 		case len(cands) > 1:
 			return candidatesResponse("map_locate", "locate_ambiguous", cands), nil
 		default:
@@ -100,47 +85,40 @@ func queryMapLocate(ctx context.Context, pool *pgxpool.Pool, text string) (*Resp
 
 	// "what do I kill/need/collect/do for quest N" -> the quest's objectives.
 	if m := locateObjectiveRe.FindStringSubmatch(trimmed); m != nil {
-		frag := strings.TrimSpace(m[1])
-		if qid, ok := parseQuestID(frag); ok {
-			if _, ok := worldQuestFromHeld(qid); ok {
-				return entityResponse("map_locate", "", Entity{Kind: "quest", ID: qid, Href: fmt.Sprintf("/quests/%d", qid)}), nil
-			}
-			return &Response{Status: "not_found", Intent: "map_locate", Reason: "quest_not_found"}, nil
-		}
-		if qid, ok := resolveQuestByTitle(frag); ok {
-			return entityResponse("map_locate", "", Entity{Kind: "quest", ID: qid, Href: fmt.Sprintf("/quests/%d", qid)}), nil
-		}
-		return &Response{Status: "not_found", Intent: "map_locate", Reason: "quest_not_found"}, nil
+		return locateQuestFrag(ctx, pool, m[1], "full")
 	}
 
-	// "where is NPC <id>" -> that NPC, or npc_not_found.
+	// "where is NPC <id>".
 	if m := locateNPCIPRe.FindStringSubmatch(trimmed); m != nil {
-		id, _ := strconv.ParseInt(m[1], 10, 64)
-		if _, ok := worldNPCFromHeld(id); ok {
-			n, _ := worldNPCFromHeld(id)
-			return entityResponse("map_locate", "", Entity{Kind: "npc", ID: id, Name: n.Name, Href: fmt.Sprintf("/npcs/%d", id)}), nil
+		num := m[1]
+		if num == "" {
+			num = m[2]
+		}
+		id, _ := strconv.ParseInt(num, 10, 64)
+		if n, ok, err := pgWorldNPCName(ctx, pool, id); ok {
+			_ = err
+			return buildLocateNPCView(ctx, pool, id, n.Name), nil
 		}
 		return &Response{Status: "not_found", Intent: "map_locate", Reason: "npc_not_found"}, nil
 	}
 
-	// Generic "where is <fragment>": exact NPC name, else the declared pool
-	// (NPC word-prefix, taxi head, pool areas).
+	// Generic "where is <fragment>": exact NPC name, else the declared pool.
 	frag := locateFragment(trimmed)
 	if frag == "" {
 		return &Response{Status: "not_found", Intent: "map_locate", Reason: "place_not_found"}, nil
 	}
 	if m := regexpMustCompile(`(?i)^npc\s+#?(\d+)$`).FindStringSubmatch(frag); m != nil {
 		id, _ := strconv.ParseInt(m[1], 10, 64)
-		if _, ok := worldNPCFromHeld(id); ok {
-			n, _ := worldNPCFromHeld(id)
-			return entityResponse("map_locate", "", Entity{Kind: "npc", ID: id, Name: n.Name, Href: fmt.Sprintf("/npcs/%d", id)}), nil
+		if n, ok, err := pgWorldNPCName(ctx, pool, id); ok {
+			_ = err
+			return buildLocateNPCView(ctx, pool, id, n.Name), nil
 		}
 		return &Response{Status: "not_found", Intent: "map_locate", Reason: "npc_not_found"}, nil
 	}
-	if n, ok := exactNPC(frag); ok {
-		return entityResponse("map_locate", "", Entity{Kind: "npc", ID: n.ID, Name: n.Name, Href: fmt.Sprintf("/npcs/%d", n.ID)}), nil
+	if id, name, ok := exactNPC(ctx, pool, frag); ok {
+		return buildLocateNPCView(ctx, pool, id, name), nil
 	}
-	cands := locatePool(frag)
+	cands := locatePool(ctx, pool, frag)
 	switch {
 	case len(cands) > 1:
 		return candidatesResponse("map_locate", "locate_ambiguous", cands), nil
@@ -148,12 +126,13 @@ func queryMapLocate(ctx context.Context, pool *pgxpool.Pool, text string) (*Resp
 		c := cands[0]
 		switch c.Kind {
 		case "npc":
-			return entityResponse("map_locate", "", Entity{Kind: "npc", ID: c.ID, Name: c.Name, Href: fmt.Sprintf("/npcs/%d", c.ID)}), nil
+			return buildLocateNPCView(ctx, pool, c.ID, c.Name), nil
 		case "zone":
-			return entityResponse("map_locate", "", Entity{Kind: "zone", ID: c.ID, Name: c.Name, Href: fmt.Sprintf("/zones/%d", c.ID)}), nil
+			return buildLocateZoneView(ctx, pool, c.ID), nil
 		default:
-			if zid, ok := taxiHeadZone(c.Name); ok {
-				return entityResponse("map_locate", "", Entity{Kind: "zone", ID: zid, Name: zoneName(zid), Href: fmt.Sprintf("/zones/%d", zid)}), nil
+			// Taxi node: resolve the zone through its name suffix.
+			if bf, ok := flightZoneByName(ctx, pool, c.Name); ok {
+				return buildLocateZoneView(ctx, pool, bf), nil
 			}
 			return candidatesResponse("map_locate", "locate_ambiguous", []mapCandidate{c}), nil
 		}
@@ -162,9 +141,25 @@ func queryMapLocate(ctx context.Context, pool *pgxpool.Pool, text string) (*Resp
 	}
 }
 
-var (
-	locateObjectiveRe = regexpMustCompile(`(?i)^what\s+do\s+i\s+(?:kill|need|collect|do)\s+for\s+(.+?)\s*[?.!]*$`)
-)
+func locateQuestFrag(ctx context.Context, pool *pgxpool.Pool, frag, scope string) (*Response, error) {
+	frag = strings.TrimSpace(frag)
+	var qid int64
+	var ok bool
+	if id, isID := parseQuestID(frag); isID {
+		qid, ok = id, worldQuestExists(ctx, pool, id)
+	} else {
+		qid, ok = resolveQuestByTitle(ctx, pool, frag)
+	}
+	if !ok {
+		if scope == "full" && locateObjectiveRe.MatchString(frag) {
+			return &Response{Status: "not_found", Intent: "map_locate", Reason: "quest_not_found"}, nil
+		}
+		return &Response{Status: "not_found", Intent: "map_locate", Reason: "quest_not_found"}, nil
+	}
+	return buildLocateQuestView(ctx, pool, qid, scope), nil
+}
+
+var locateObjectiveRe = regexpMustCompile(`(?i)^what\s+do\s+i\s+(?:kill|need|collect|do)\s+for\s+(.+?)\s*[?.!]*$`)
 
 func locateFragment(text string) string {
 	f := text
@@ -184,86 +179,57 @@ func parseQuestID(frag string) (int64, bool) {
 	return 0, false
 }
 
-func resolveQuestByTitle(frag string) (int64, bool) {
+func resolveQuestByTitle(ctx context.Context, pool *pgxpool.Pool, frag string) (int64, bool) {
 	want := areaKey(frag)
 	if want == "" {
 		return 0, false
 	}
-	edges, ok := worldRelations()
-	if !ok {
-		return 0, false
-	}
-	_ = edges
-	hl := openHeldLayers()
-	db := hl.worldDB()
-	if db == nil {
-		return 0, false
-	}
-	rows, err := db.Query(`SELECT id, title FROM quests WHERE title IS NOT NULL ORDER BY id`)
+	titles, err := pgQuestTitles(ctx, pool)
 	if err != nil {
 		return 0, false
 	}
-	defer rows.Close()
-	type hit struct {
-		id    int64
-		title string
-	}
-	var matches []hit
-	for rows.Next() {
-		var id int64
-		var title string
-		if err := rows.Scan(&id, &title); err != nil {
-			return 0, false
+	var matches []int64
+	for _, q := range titles {
+		if !q.WorldExport {
+			continue
 		}
-		if areaKey(title) == want {
-			matches = append(matches, hit{id: id, title: title})
+		if areaKey(q.Title) == want {
+			matches = append(matches, q.ID)
 		}
 	}
 	if len(matches) == 0 {
 		return 0, false
 	}
-	sort.Slice(matches, func(i, j int) bool { return matches[i].id < matches[j].id })
-	return matches[0].id, true
+	sort.Slice(matches, func(i, j int) bool { return matches[i] < matches[j] })
+	return matches[0], true
 }
 
-// exactNPC returns the unique NPC whose normalized name equals frag.
-func exactNPC(frag string) (worldNPC, bool) {
+// exactNPC returns the unique world-export NPC whose normalized name equals frag.
+func exactNPC(ctx context.Context, pool *pgxpool.Pool, frag string) (int64, string, bool) {
 	key := areaKey(frag)
 	if key == "" {
-		return worldNPC{}, false
+		return 0, "", false
 	}
-	hl := openHeldLayers()
-	db := hl.worldDB()
-	if db == nil {
-		return worldNPC{}, false
-	}
-	rows, err := db.Query(`SELECT id, name, zone, level, spawns FROM npcs`)
+	names, err := pgWorldNPCNames(ctx, pool)
 	if err != nil {
-		return worldNPC{}, false
+		return 0, "", false
 	}
-	defer rows.Close()
-	var found []worldNPC
-	for rows.Next() {
-		var n worldNPC
-		var spawns string
-		if err := rows.Scan(&n.ID, &n.Name, &n.Zone, &n.Level, &spawns); err != nil {
-			continue
-		}
+	var found []npcNameRow
+	for _, n := range names {
 		if areaKey(n.Name) == key {
-			n.Spawns = parseSpawnsJSON(spawns)
 			found = append(found, n)
 		}
 	}
 	if len(found) == 1 {
-		return found[0], true
+		return found[0].ID, found[0].Name, true
 	}
-	return worldNPC{}, false
+	return 0, "", false
 }
 
 // locatePool builds the declared candidate pool for a generic "where is X":
 // NPCs whose name starts with "<frag> ", taxi nodes whose head equals frag,
 // and areas whose name equals frag or starts with "<frag> ".
-func locatePool(frag string) []mapCandidate {
+func locatePool(ctx context.Context, pool *pgxpool.Pool, frag string) []mapCandidate {
 	low := strings.ToLower(strings.TrimSpace(frag))
 	if low == "" {
 		return nil
@@ -279,70 +245,35 @@ func locatePool(frag string) []mapCandidate {
 		out = append(out, mapCandidate{Kind: kind, ID: id, Name: name})
 	}
 
-	hl := openHeldLayers()
-	if db := hl.worldDB(); db != nil {
-		rows, err := db.Query(`SELECT id, name FROM npcs ORDER BY id`)
-		if err == nil {
-			for rows.Next() {
-				var id int64
-				var name string
-				if err := rows.Scan(&id, &name); err != nil {
-					continue
-				}
-				if strings.ToLower(name) == low || strings.HasPrefix(strings.ToLower(name), low+" ") {
-					add("npc", id, name)
-				}
+	if names, err := pgWorldNPCNames(ctx, pool); err == nil {
+		for _, n := range names {
+			nl := strings.ToLower(n.Name)
+			if nl == low || strings.HasPrefix(nl, low+" ") {
+				add("npc", n.ID, n.Name)
 			}
-			rows.Close()
 		}
 	}
-	if db := hl.clientDB(); db != nil {
-		rows, err := db.Query(`SELECT ID, Name_lang FROM TaxiNodes ORDER BY ID`)
-		if err == nil {
-			for rows.Next() {
-				var id int64
-				var name sql.NullString
-				if err := rows.Scan(&id, &name); err != nil {
-					continue
-				}
-				n := ""
-				if name.Valid {
-					n = name.String
-				}
-				head := n
-				if i := strings.Index(n, ","); i >= 0 {
-					head = n[:i]
-				}
-				if strings.EqualFold(strings.TrimSpace(head), low) {
-					add("taxi_node", id, n)
-				}
-			}
-			rows.Close()
+	if nodes, _, _, ok, err := pgTaxiGraph(ctx, pool); err == nil && ok {
+		ids := make([]int64, 0, len(nodes))
+		for id := range nodes {
+			ids = append(ids, id)
 		}
-		rows, err = db.Query(`SELECT ID, AreaName_lang, ZoneName, ParentAreaID, COALESCE(AreaBit,0), COALESCE(Flags_1,0)
-			FROM AreaTable
-			WHERE AreaName_lang IS NOT NULL AND AreaName_lang != ''
-			  AND COALESCE(AreaBit,0) > 0 AND (COALESCE(Flags_1,0) & 128) = 0
-			ORDER BY ID`)
-		if err == nil {
-			for rows.Next() {
-				var id int64
-				var name, zone sql.NullString
-				var parent sql.NullString
-				var areaBit, flags int64
-				if err := rows.Scan(&id, &name, &zone, &parent, &areaBit, &flags); err != nil {
-					continue
-				}
-				n := ""
-				if name.Valid {
-					n = name.String
-				}
-				if strings.EqualFold(strings.TrimSpace(n), low) ||
-					strings.HasPrefix(strings.ToLower(n), low+" ") {
-					add("zone", id, n)
-				}
+		sort.Slice(ids, func(i, j int) bool { return ids[i] < ids[j] })
+		for _, id := range ids {
+			n := nodes[id]
+			head := n.Name
+			if i := strings.Index(head, ","); i >= 0 {
+				head = head[:i]
 			}
-			rows.Close()
+			if strings.EqualFold(strings.TrimSpace(head), low) {
+				add("taxi_node", id, n.Name)
+			}
+		}
+	}
+	for _, z := range loadAreaPool(ctx, pool) {
+		if strings.EqualFold(strings.TrimSpace(z.Name), low) ||
+			strings.HasPrefix(strings.ToLower(z.Name), low+" ") {
+			add("zone", z.ID, z.Name)
 		}
 	}
 	sort.Slice(out, func(i, j int) bool {
@@ -367,19 +298,17 @@ func kindRank(k string) int {
 }
 
 // resolveZoneFragment resolves a zone name/id to one area id, returning the
-// candidate areas when ambiguous (mirrors the Python unique-shortest-prefix
-// rule, preferring top-level areas).
-func resolveZoneFragment(frag string) (int64, []mapCandidate) {
+// candidate areas when ambiguous (preferring top-level areas).
+func resolveZoneFragment(ctx context.Context, pool *pgxpool.Pool, frag string) (int64, []mapCandidate) {
 	frag = strings.TrimSpace(frag)
 	if id, ok := parseQuestID(frag); ok {
-		// A bare number is a zone id in this vocabulary.
-		if zoneExists(id) {
+		if zoneExists(ctx, pool, id) {
 			return id, nil
 		}
 		return 0, nil
 	}
 	if m := regexpMustCompile(`(?i)^zone\s+#?(\d+)$`).FindStringSubmatch(frag); m != nil {
-		if id, err := strconv.ParseInt(m[1], 10, 64); err == nil && zoneExists(id) {
+		if id, err := strconv.ParseInt(m[1], 10, 64); err == nil && zoneExists(ctx, pool, id) {
 			return id, nil
 		}
 		return 0, nil
@@ -388,43 +317,18 @@ func resolveZoneFragment(frag string) (int64, []mapCandidate) {
 	if key == "" {
 		return 0, nil
 	}
-	hl := openHeldLayers()
-	db := hl.clientDB()
-	if db == nil {
-		return 0, nil
-	}
-	rows, err := db.Query(`SELECT ID, AreaName_lang, ZoneName, ParentAreaID, COALESCE(AreaBit,0), COALESCE(Flags_1,0)
-			FROM AreaTable
-			WHERE AreaName_lang IS NOT NULL AND AreaName_lang != ''
-			  AND COALESCE(AreaBit,0) > 0 AND (COALESCE(Flags_1,0) & 128) = 0
-			ORDER BY ID`)
-	if err != nil {
-		return 0, nil
-	}
-	defer rows.Close()
+	poolZones := loadAreaPool(ctx, pool)
 	type area struct {
 		id     int64
 		name   string
-		parent string
+		parent int64
 	}
-	var pool []area
-	for rows.Next() {
-		var a area
-		var name, zone, parent sql.NullString
-		var areaBit, flags int64
-		if err := rows.Scan(&a.id, &name, &zone, &parent, &areaBit, &flags); err != nil {
-			continue
-		}
-		if name.Valid {
-			a.name = name.String
-		}
-		if parent.Valid {
-			a.parent = parent.String
-		}
-		pool = append(pool, a)
+	var areas []area
+	for _, z := range poolZones {
+		areas = append(areas, area{id: z.ID, name: z.Name, parent: z.Parent})
 	}
 	var exact []area
-	for _, a := range pool {
+	for _, a := range areas {
 		if areaKey(a.name) == key {
 			exact = append(exact, a)
 		}
@@ -440,7 +344,7 @@ func resolveZoneFragment(frag string) (int64, []mapCandidate) {
 		return 0, cands
 	}
 	var prefix []area
-	for _, a := range pool {
+	for _, a := range areas {
 		if strings.HasPrefix(strings.ToLower(a.name), key+" ") {
 			prefix = append(prefix, a)
 		}
@@ -448,7 +352,7 @@ func resolveZoneFragment(frag string) (int64, []mapCandidate) {
 	// Bare zone name => top-level map area, not a subzone sharing the prefix.
 	var top []area
 	for _, a := range prefix {
-		if a.parent == "" || a.parent == "0" {
+		if a.parent == 0 {
 			top = append(top, a)
 		}
 	}
@@ -480,67 +384,560 @@ func resolveZoneFragment(frag string) (int64, []mapCandidate) {
 	return 0, cands
 }
 
-func zoneExists(id int64) bool {
-	hl := openHeldLayers()
-	db := hl.clientDB()
-	if db == nil {
-		return false
-	}
-	var one int64
-	return db.QueryRow(`SELECT ID FROM AreaTable WHERE ID = ?`, id).Scan(&one) == nil
+func zoneExists(ctx context.Context, pool *pgxpool.Pool, id int64) bool {
+	return pgZoneExists(ctx, pool, id)
 }
 
-func zoneName(id int64) string {
-	hl := openHeldLayers()
-	db := hl.clientDB()
-	if db == nil {
-		return ""
-	}
-	var name string
-	if err := db.QueryRow(`SELECT COALESCE(NULLIF(AreaName_lang, ''), ZoneName) FROM AreaTable WHERE ID = ?`, id).Scan(&name); err != nil {
-		return ""
-	}
-	return name
+// ------------------------------------------------------------ locate builders
+
+type spawnPt struct {
+	Zone int64
+	X, Y float64
 }
 
-// taxiHeadZone maps a taxi node name ("Stormwind, Elwynn") to its attributed
-// area id via UiMapAssignment when available.
-func taxiHeadZone(name string) (int64, bool) {
-	hl := openHeldLayers()
-	db := hl.clientDB()
-	if db == nil {
-		return 0, false
+type spawnGroup struct {
+	UIMap  int64
+	Points []spawnPt
+}
+
+func groupSpawnsByUIMap(ctx context.Context, pool *pgxpool.Pool, pts []spawnPoint, geoms map[int64]*zoneGeom) []spawnGroup {
+	groups := map[int64]*spawnGroup{}
+	for _, p := range pts {
+		g, ok := geoms[p.Map]
+		if !ok {
+			g, _ = loadZoneGeom(ctx, pool, p.Map)
+			geoms[p.Map] = g
+		}
+		if g == nil || g.Zone.UIMapID == nil {
+			continue
+		}
+		uid := *g.Zone.UIMapID
+		grp := groups[uid]
+		if grp == nil {
+			grp = &spawnGroup{UIMap: uid}
+			groups[uid] = grp
+		}
+		grp.Points = append(grp.Points, spawnPt{Zone: p.Map, X: p.X, Y: p.Y})
 	}
-	head := name
-	if i := strings.Index(name, ","); i >= 0 {
-		head = name[:i]
+	ids := make([]int64, 0, len(groups))
+	for id := range groups {
+		ids = append(ids, id)
 	}
-	rows, err := db.Query(`SELECT z.ID FROM UiMapAssignment a JOIN AreaTable z ON z.ID = a.UiMapID WHERE z.ZoneName = ? LIMIT 1`, head)
-	if err != nil {
-		return 0, false
+	sort.Slice(ids, func(i, j int) bool { return ids[i] < ids[j] })
+	out := make([]spawnGroup, 0, len(ids))
+	for _, id := range ids {
+		out = append(out, *groups[id])
 	}
-	defer rows.Close()
-	if rows.Next() {
-		var id int64
-		if err := rows.Scan(&id); err == nil {
-			return id, true
+	return out
+}
+
+func buildMapView(zoneID int64, geom *zoneGeom, focus ViewMapFocus, layers []ViewMapLayer, rows []map[string]any, gaps []GapEntry, prov []string, alt string) *ViewPayload {
+	zv := geom.Zone
+	zv.ID = zoneID
+	zv.Art = nil
+	total := 0
+	truncated := false
+	for _, l := range layers {
+		total += l.Total
+		if l.Truncated {
+			truncated = true
 		}
 	}
-	return 0, false
+	if len(rows) > viewCapMap {
+		rows = rows[:viewCapMap]
+	}
+	if alt == "" {
+		alt = fmt.Sprintf("%s: %d pins in %s", focus.Label, total, zv.Name)
+	}
+	if len(alt) > 240 {
+		alt = alt[:240]
+	}
+	v := &ViewPayload{
+		Kind: "map", Mode: "locate", Alt: alt, TotalMatch: intPtr(total),
+		Cap: viewCapMap, Truncated: truncated, Provenance: prov, Gaps: gaps,
+		Rows: rows, Zone: &zv, Focus: &focus, Projection: "uimap-percent",
+		Layers: layers,
+	}
+	normalizeView(v)
+	return v
+}
+
+func buildLocateNPCView(ctx context.Context, pool *pgxpool.Pool, npcID int64, name string) *Response {
+	if name == "" {
+		name = fmt.Sprintf("NPC %d", npcID)
+	}
+	pts, ls, ok := pgSpawnPoints(ctx, pool, "npc", npcID)
+	geoms := map[int64]*zoneGeom{}
+	groups := groupSpawnsByUIMap(ctx, pool, pts, geoms)
+	if !ok || len(groups) == 0 {
+		return &Response{Status: "not_found", Intent: "map_locate", Reason: "map_zone_not_found"}
+	}
+	grp := groups[0]
+	spawnZone := grp.Points[0].Zone
+	geom := geoms[spawnZone]
+	if geom == nil {
+		geom, _ = loadZoneGeom(ctx, pool, spawnZone)
+	}
+	layer := ViewMapLayer{
+		ID: "pins", Kind: "pins", Label: name,
+		Entity: ViewEntityRef{Kind: "npc", ID: npcID}, Roles: []string{"npc"},
+		Precision: "approx", Provenance: "world:questie",
+	}
+	rows := make([]map[string]any, 0, len(grp.Points))
+	for i, pt := range grp.Points {
+		if i >= viewCapMap {
+			layer.Truncated = true
+			break
+		}
+		layer.Points = append(layer.Points, ViewMapPoint{X: pt.X, Y: pt.Y, Precision: "approx", Source: "world:questie"})
+		rows = append(rows, map[string]any{
+			"label": name, "kind": "npc", "id": npcID, "role": "npc",
+			"roles": []string{"npc"}, "zone": pt.Zone, "x": pt.X, "y": pt.Y,
+			"precision": "approx", "source": "world:questie",
+		})
+	}
+	layer.Shown = len(layer.Points)
+	layer.Total = len(grp.Points)
+	if layer.Truncated {
+		layer.Total = len(grp.Points) + 0
+	}
+	prov := ls.provenance()
+	alt := fmt.Sprintf("%s: %d pin%s in %s (UiMap %d).", name, layer.Total, plural(layer.Total), geom.Zone.Name, grp.UIMap)
+	focus := ViewMapFocus{Entity: ViewEntityRef{Kind: "npc", ID: npcID}, Label: name}
+	view := buildMapView(spawnZone, geom, focus, []ViewMapLayer{layer}, rows, []GapEntry{}, prov, alt)
+	return &Response{
+		Status: "answered", Intent: "map_locate",
+		Entity: &Entity{Kind: "npc", ID: npcID, Name: name, Href: fmt.Sprintf("/npcs/%d", npcID)},
+		View:   view, Provenance: prov, Layers: ls.refs(),
+	}
+}
+
+type flightPin struct {
+	NodeID int64
+	Name   string
+	X, Y   float64
+}
+
+// flightSuffixAreaIDs resolves a TaxiNodes name suffix ("Redridge") to the
+// client AreaTable candidate ids, mirroring the Python _flight_area_ids rule.
+func flightSuffixAreaIDs(areas []areaZone, suffix string, continent int64) []int64 {
+	key := areaKey(suffix)
+	if key == "" {
+		return nil
+	}
+	var exact []areaZone
+	for _, a := range areas {
+		if areaKey(a.Name) == key {
+			exact = append(exact, a)
+		}
+	}
+	cands := exact
+	if len(cands) == 0 {
+		var prefix []areaZone
+		for _, a := range areas {
+			if strings.HasPrefix(areaKey(a.Name), key+" ") {
+				prefix = append(prefix, a)
+			}
+		}
+		if len(prefix) == 0 {
+			return nil
+		}
+		shortest := len(areaKey(prefix[0].Name))
+		for _, a := range prefix[1:] {
+			if l := len(areaKey(a.Name)); l < shortest {
+				shortest = l
+			}
+		}
+		for _, a := range prefix {
+			if len(areaKey(a.Name)) == shortest {
+				cands = append(cands, a)
+			}
+		}
+	}
+	if len(cands) > 1 {
+		var sameCont []areaZone
+		for _, a := range cands {
+			if a.Continent == continent {
+				sameCont = append(sameCont, a)
+			}
+		}
+		if len(sameCont) > 0 {
+			cands = sameCont
+		}
+	}
+	ids := make([]int64, 0, len(cands))
+	for _, a := range cands {
+		ids = append(ids, a.ID)
+	}
+	sort.Slice(ids, func(i, j int) bool { return ids[i] < ids[j] })
+	return ids
+}
+
+func flightPinsForZone(ctx context.Context, pool *pgxpool.Pool, zoneID int64, geom *zoneGeom) ([]flightPin, *layerSet) {
+	ls := newLayerSet()
+	if geom == nil || !geom.HasRegion {
+		return nil, ls
+	}
+	nodes, _, _, ok, err := pgTaxiGraph(ctx, pool)
+	if err != nil || !ok {
+		return nil, ls
+	}
+	areas := loadAreaPool(ctx, pool)
+	byID := make(map[int64]areaZone, len(areas))
+	for _, a := range areas {
+		byID[a.ID] = a
+	}
+	zoneChain := zoneRegionChain(areas, zoneID)
+	ids := make([]int64, 0, len(nodes))
+	for id := range nodes {
+		ids = append(ids, id)
+	}
+	sort.Slice(ids, func(i, j int) bool { return ids[i] < ids[j] })
+	var pins []flightPin
+	for _, id := range ids {
+		n := nodes[id]
+		if i := strings.Index(n.Name, ","); i < 0 {
+			continue
+		}
+		parts := strings.SplitN(n.Name, ",", 2)
+		suffix := strings.TrimSpace(parts[1])
+		areaIDs := flightSuffixAreaIDs(areas, suffix, n.Continent)
+		if len(areaIDs) == 0 {
+			continue
+		}
+		hit := false
+		for _, aid := range areaIDs {
+			chain := zoneRegionChain(areas, aid)
+			for z := range chain {
+				if zoneChain[z] {
+					hit = true
+					break
+				}
+			}
+			if hit {
+				break
+			}
+		}
+		if !hit {
+			continue
+		}
+		xp, yp := worldToUIMapPct(geom.R0, geom.R1, geom.R3, geom.R4, n.X, n.Y)
+		if xp < 0 || xp > 100 || yp < 0 || yp > 100 {
+			continue
+		}
+		pins = append(pins, flightPin{NodeID: id, Name: n.Name, X: round2(xp), Y: round2(yp)})
+		ls.add("client", "1.60.1.71619", "")
+	}
+	return pins, ls
+}
+
+func flightZoneByName(ctx context.Context, pool *pgxpool.Pool, nodeName string) (int64, bool) {
+	if i := strings.Index(nodeName, ","); i < 0 {
+		return 0, false
+	}
+	suffix := strings.TrimSpace(nodeName[strings.Index(nodeName, ",")+1:])
+	areas := loadAreaPool(ctx, pool)
+	ids := flightSuffixAreaIDs(areas, suffix, -1)
+	if len(ids) == 0 {
+		return 0, false
+	}
+	return ids[0], true
+}
+
+func buildLocateZoneView(ctx context.Context, pool *pgxpool.Pool, zoneID int64) *Response {
+	geom, _ := loadZoneGeom(ctx, pool, zoneID)
+	zName := geom.Zone.Name
+	if zName == "" {
+		zName = fmt.Sprintf("zone %d", zoneID)
+	}
+	pins, fl := flightPinsForZone(ctx, pool, zoneID, geom)
+	layer := ViewMapLayer{
+		ID: "flight", Kind: "flight", Label: "Flight masters",
+		Entity: ViewEntityRef{Kind: "zone", ID: zoneID}, Roles: []string{"flight"},
+		Precision: "client", Provenance: "client TaxiNodes",
+	}
+	rows := make([]map[string]any, 0, len(pins))
+	for i, p := range pins {
+		if i >= viewCapMap {
+			layer.Truncated = true
+			break
+		}
+		layer.Points = append(layer.Points, ViewMapPoint{X: p.X, Y: p.Y, Precision: "client", Source: "client TaxiNodes"})
+		rows = append(rows, map[string]any{
+			"label": p.Name, "kind": "taxi_node", "id": p.NodeID, "role": "flight",
+			"roles": []string{"flight"}, "zone": zoneID, "x": p.X, "y": p.Y,
+			"precision": "client", "source": "client TaxiNodes",
+		})
+	}
+	layer.Shown = len(layer.Points)
+	layer.Total = len(pins)
+	status := "answered"
+	gaps := []GapEntry{}
+	if len(pins) == 0 {
+		status = "partial"
+		gaps = append(gaps, GapEntry{Code: "map_no_flight_master", Count: intPtr(1)})
+	}
+	prov := []string{"client TaxiNodes (name-suffix -> AreaTable)"}
+	alt := fmt.Sprintf("Flight master in %s", zName)
+	focus := ViewMapFocus{Entity: ViewEntityRef{Kind: "zone", ID: zoneID}, Label: zName}
+	view := buildMapView(zoneID, geom, focus, []ViewMapLayer{layer}, rows, gaps, prov, alt)
+	_ = fl
+	return &Response{
+		Status: status, Intent: "map_locate",
+		Entity: &Entity{Kind: "zone", ID: zoneID, Name: zName, Href: fmt.Sprintf("/zones/%d", zoneID)},
+		View:   view, Provenance: prov,
+	}
+}
+
+type locateGroup struct {
+	Kind  string
+	ID    int64
+	Name  string
+	Roles []string
+}
+
+func addLocateEntity(list []locateGroup, idx map[string]int, ref locateRef, role string) ([]locateGroup, map[string]int) {
+	kind := ref.Kind
+	if kind != "object" {
+		kind = "npc"
+	}
+	if ref.Kind == "item" {
+		kind = "item"
+	}
+	key := fmt.Sprintf("%s:%d", kind, ref.ID)
+	if i, ok := idx[key]; ok {
+		for _, r := range list[i].Roles {
+			if r == role {
+				return list, idx
+			}
+		}
+		list[i].Roles = append(list[i].Roles, role)
+		return list, idx
+	}
+	idx[key] = len(list)
+	list = append(list, locateGroup{Kind: kind, ID: ref.ID, Roles: []string{role}})
+	return list, idx
+}
+
+func buildLocateQuestView(ctx context.Context, pool *pgxpool.Pool, qid int64, scope string) *Response {
+	info, ok := pgQuestLocate(ctx, pool, qid)
+	if !ok || !info.WorldExport {
+		if !ok {
+			return &Response{Status: "not_found", Intent: "map_locate", Reason: "quest_not_found"}
+		}
+	}
+	title := info.Title
+	if title == "" {
+		title = fmt.Sprintf("Quest %d", qid)
+	}
+	var questGeom *zoneGeom
+	questZone := int64(0)
+	if info.Zone != nil && *info.Zone > 0 {
+		questZone = *info.Zone
+		questGeom, _ = loadZoneGeom(ctx, pool, questZone)
+	}
+	// Entities in declared order: givers, finishers, objective targets (full).
+	var groups []locateGroup
+	idx := map[string]int{}
+	if scope == "full" || scope == "giver" {
+		for _, r := range info.Givers {
+			groups, idx = addLocateEntity(groups, idx, r, "giver")
+		}
+	}
+	if scope == "full" || scope == "finisher" {
+		for _, r := range info.Finishers {
+			groups, idx = addLocateEntity(groups, idx, r, "finisher")
+		}
+	}
+	if scope == "full" {
+		for _, r := range info.Targets {
+			groups, idx = addLocateEntity(groups, idx, r, "target")
+		}
+	}
+	// Resolve spawn points per group.
+	geoms := map[int64]*zoneGeom{}
+	if questZone != 0 && questGeom != nil {
+		geoms[questZone] = questGeom
+	}
+	npcNames := map[int64]string{}
+	if names, err := pgWorldNPCNames(ctx, pool); err == nil {
+		for _, n := range names {
+			npcNames[n.ID] = n.Name
+		}
+	}
+	type resolvedGroup struct {
+		g      locateGroup
+		name   string
+		groups []spawnGroup
+	}
+	resolved := make([]resolvedGroup, 0, len(groups))
+	allGroups := map[int64]bool{}
+	for _, g := range groups {
+		rg := resolvedGroup{g: g, name: npcNames[g.ID]}
+		if g.Kind == "npc" || g.Kind == "object" {
+			pts, ls, _ := pgSpawnPoints(ctx, pool, g.Kind, g.ID)
+			_ = ls
+			rg.groups = groupSpawnsByUIMap(ctx, pool, pts, geoms)
+			for _, sg := range rg.groups {
+				allGroups[sg.UIMap] = true
+			}
+		}
+		resolved = append(resolved, rg)
+	}
+	// Primary UiMap: quest zone's map when it has pins, else first entity map.
+	uimap := int64(0)
+	if questGeom != nil && questGeom.Zone.UIMapID != nil && allGroups[*questGeom.Zone.UIMapID] {
+		uimap = *questGeom.Zone.UIMapID
+	}
+	if uimap == 0 {
+		var ids []int64
+		for id := range allGroups {
+			ids = append(ids, id)
+		}
+		sort.Slice(ids, func(i, j int) bool { return ids[i] < ids[j] })
+		if len(ids) > 0 {
+			uimap = ids[0]
+		}
+	}
+	if uimap == 0 {
+		return &Response{Status: "not_found", Intent: "map_locate", Reason: "map_zone_not_found"}
+	}
+	viewZone := int64(0)
+	var geom *zoneGeom
+	if questGeom != nil && questGeom.Zone.UIMapID != nil && *questGeom.Zone.UIMapID == uimap {
+		viewZone = questZone
+		geom = questGeom
+	} else {
+		for _, rg := range resolved {
+			for _, sg := range rg.groups {
+				if sg.UIMap == uimap && len(sg.Points) > 0 {
+					viewZone = sg.Points[0].Zone
+					geom = geoms[viewZone]
+					break
+				}
+			}
+			if viewZone != 0 {
+				break
+			}
+		}
+	}
+	if viewZone == 0 || geom == nil {
+		return &Response{Status: "not_found", Intent: "map_locate", Reason: "map_zone_not_found"}
+	}
+
+	roleLabels := map[string]string{"giver": "Quest giver", "finisher": "Quest finisher", "target": "Objective target"}
+	layers := make([]ViewMapLayer, 0, len(resolved))
+	rows := make([]map[string]any, 0)
+	targetMissing, noSpawns := 0, 0
+	for _, rg := range resolved {
+		var points []spawnPt
+		if rg.g.Kind == "npc" || rg.g.Kind == "object" {
+			for _, sg := range rg.groups {
+				if sg.UIMap == uimap {
+					points = sg.Points
+					break
+				}
+			}
+		}
+		role := rg.g.Roles[0]
+		label := roleLabels[role]
+		if label == "" {
+			label = role
+		}
+		if len(rg.g.Roles) > 1 {
+			label = fmt.Sprintf("%s (%s)", label, strings.Join(rg.g.Roles, ", "))
+		}
+		lid := fmt.Sprintf("%s-%d", role, rg.g.ID)
+		if len(rg.g.Roles) > 1 {
+			lid = fmt.Sprintf("%s-%d", rg.g.Kind, rg.g.ID)
+		}
+		layer := ViewMapLayer{
+			ID: lid, Kind: "pins", Label: label,
+			Entity: ViewEntityRef{Kind: rg.g.Kind, ID: rg.g.ID}, Roles: rg.g.Roles,
+			Precision: "approx", Provenance: "world:questie",
+		}
+		name := rg.name
+		if name == "" {
+			name = fmt.Sprintf("%s %d", rg.g.Kind, rg.g.ID)
+		}
+		for i, pt := range points {
+			if i >= viewCapMap {
+				layer.Truncated = true
+				break
+			}
+			layer.Points = append(layer.Points, ViewMapPoint{X: pt.X, Y: pt.Y, Precision: "approx", Source: "world:questie"})
+			rows = append(rows, map[string]any{
+				"label": name, "kind": rg.g.Kind, "id": rg.g.ID, "role": role,
+				"roles": append([]string{}, rg.g.Roles...), "zone": pt.Zone,
+				"x": pt.X, "y": pt.Y, "precision": "approx", "source": "world:questie",
+			})
+		}
+		layer.Shown = len(layer.Points)
+		layer.Total = len(points)
+		layers = append(layers, layer)
+		if len(points) == 0 {
+			if len(rg.g.Roles) == 1 && rg.g.Roles[0] == "target" {
+				targetMissing++
+			} else {
+				noSpawns++
+			}
+		}
+	}
+	gaps := []GapEntry{}
+	if scope == "full" && !info.HasObj {
+		gaps = append(gaps, GapEntry{Code: "quest_objectives_missing", Count: intPtr(1)})
+	}
+	if targetMissing > 0 {
+		gaps = append(gaps, GapEntry{Code: "target_npc_missing", Count: intPtr(targetMissing)})
+	}
+	if noSpawns > 0 {
+		gaps = append(gaps, GapEntry{Code: "map_no_spawn_points", Count: intPtr(noSpawns)})
+	}
+	prov := info.Layers.provenance()
+	alt := fmt.Sprintf("Quest %s (#%d): %s", title, qid, "objective pins")
+	focus := ViewMapFocus{Entity: ViewEntityRef{Kind: "quest", ID: qid}, Label: title}
+	view := buildMapView(viewZone, geom, focus, layers, rows, gaps, prov, alt)
+	status := "answered"
+	total := 0
+	if view.TotalMatch != nil {
+		total = *view.TotalMatch
+	}
+	if total == 0 {
+		status = "partial"
+	}
+	return &Response{
+		Status: status, Intent: "map_locate",
+		Entity: &Entity{Kind: "quest", ID: qid, Name: title, Href: fmt.Sprintf("/quests/%d", qid)},
+		View:   view, Provenance: prov, Layers: info.Layers.refs(),
+	}
+}
+
+func plural(n int) string {
+	if n == 1 {
+		return ""
+	}
+	return "s"
 }
 
 // ------------------------------------------------------------------- chain
 
 var (
-	chainAfterRe  = regexpMustCompile(`(?i)^what(?:'s|\s+is)?\s+(?:next|after)\s+(.+?)\s*[?.!]*$`)
+	chainAfterRe  = regexpMustCompile(`(?i)^what(?:'s|\s+is)?\s+(?:next|after|comes\s+after)\s+(.+?)\s*[?.!]*$`)
 	chainBeforeRe = regexpMustCompile(`(?i)^what\s+(?:comes\s+)?before\s+(.+?)\s*[?.!]*$`)
 	chainLeadsRe  = regexpMustCompile(`(?i)^what\s+chain\s+leads\s+to\s+(.+?)\s*[?.!]*$`)
 	chainQuestRe  = regexpMustCompile(`(?i)^(.+?)\s+quest\s+chain\s*[?.!]*$`)
 )
 
+type chainEdge struct {
+	From, To int64
+	Relation string
+	Style    string
+}
+
+var chainRelPriority = map[string]int{"next_in_chain": 0, "pre_quest_single": 1, "breadcrumb": 2, "breadcrumb_for": 3}
+var chainRelStyle = map[string]string{"next_in_chain": "solid", "pre_quest_single": "solid", "breadcrumb": "dashed", "breadcrumb_for": "dashed"}
+
 func queryQuestChain(ctx context.Context, pool *pgxpool.Pool, text string) (*Response, error) {
-	_ = ctx
-	_ = pool
 	trimmed := strings.TrimSpace(text)
 	direction := ""
 	fragment := ""
@@ -558,7 +955,7 @@ func queryQuestChain(ctx context.Context, pool *pgxpool.Pool, text string) (*Res
 	}
 	fragment = strings.TrimSpace(strings.Trim(fragment, " ?.!\"'"))
 
-	focus, outcome := resolveChainFocus(fragment)
+	focus, outcome := resolveChainFocus(ctx, pool, fragment)
 	switch outcome {
 	case "ambiguous":
 		cands := make([]mapCandidate, 0, len(focus.cands))
@@ -570,13 +967,25 @@ func queryQuestChain(ctx context.Context, pool *pgxpool.Pool, text string) (*Res
 		return &Response{Status: "not_found", Intent: "chain", Reason: "quest_not_found"}, nil
 	}
 
-	view := buildChainView(focus.id, direction)
+	titles, _ := pgQuestTitles(ctx, pool)
+	quests := map[int64]questTitleRow{}
+	for _, q := range titles {
+		if q.WorldExport {
+			quests[q.ID] = q
+		}
+	}
+	focusTitle := quests[focus.id].Title
+	if focusTitle == "" {
+		focusTitle = fmt.Sprintf("quest %d", focus.id)
+	}
+	view, layers := buildChainView(ctx, pool, focus.id, focusTitle, direction, focus.series, quests)
 	return &Response{
 		Status:     "answered",
 		Intent:     "chain",
-		Entity:     &Entity{Kind: "quest", ID: focus.id, Href: fmt.Sprintf("/quests/%d", focus.id)},
+		Entity:     &Entity{Kind: "quest", ID: focus.id, Name: focusTitle, Href: fmt.Sprintf("/quests/%d", focus.id)},
 		View:       view,
-		Provenance: []string{"held:world-questie quest_relations"},
+		Provenance: layers.provenance(),
+		Layers:     layers.refs(),
 	}, nil
 }
 
@@ -586,9 +995,9 @@ type chainFocus struct {
 	series bool
 }
 
-func resolveChainFocus(fragment string) (chainFocus, string) {
+func resolveChainFocus(ctx context.Context, pool *pgxpool.Pool, fragment string) (chainFocus, string) {
 	if id, ok := parseQuestID(fragment); ok {
-		if _, ok := worldQuestFromHeld(id); ok {
+		if worldQuestExists(ctx, pool, id) {
 			return chainFocus{id: id}, "ok"
 		}
 		return chainFocus{}, "not_found"
@@ -597,28 +1006,19 @@ func resolveChainFocus(fragment string) (chainFocus, string) {
 	if key == "" {
 		return chainFocus{}, "not_found"
 	}
-	hl := openHeldLayers()
-	db := hl.worldDB()
-	if db == nil {
-		return chainFocus{}, "not_found"
-	}
-	rows, err := db.Query(`SELECT id, title FROM quests WHERE title IS NOT NULL ORDER BY id`)
-	if err != nil {
-		return chainFocus{}, "not_found"
-	}
-	defer rows.Close()
+	cleaned := regexpMustCompile(`(?i)^quest\s+`).ReplaceAllString(strings.TrimSpace(fragment), "")
+	key = areaKey(cleaned)
 	type qhit struct {
 		id    int64
 		title string
 	}
 	var qhits []qhit
-	for rows.Next() {
-		var id int64
-		var title string
-		if err := rows.Scan(&id, &title); err != nil {
-			continue
+	if titles, err := pgQuestTitles(ctx, pool); err == nil {
+		for _, q := range titles {
+			if q.WorldExport {
+				qhits = append(qhits, qhit{id: q.ID, title: q.Title})
+			}
 		}
-		qhits = append(qhits, qhit{id: id, title: title})
 	}
 	var exactQ []qhit
 	var subQ []qhit
@@ -630,31 +1030,24 @@ func resolveChainFocus(fragment string) (chainFocus, string) {
 			subQ = append(subQ, q)
 		}
 	}
-	// Item hits from the client export (ItemSparse.Display_lang).
+	// Item hits from the client layer (ItemSparse.Display_lang).
 	var itemHits []mapCandidate
-	if cdb := hl.clientDB(); cdb != nil {
-		irows, err := cdb.Query(`SELECT ID, Display_lang FROM ItemSparse WHERE Display_lang IS NOT NULL ORDER BY ID`)
-		if err == nil {
-			for irows.Next() {
-				var id int64
-				var name sql.NullString
-				if err := irows.Scan(&id, &name); err != nil {
-					continue
-				}
-				if !name.Valid {
-					continue
-				}
-				n := name.String
-				if areaKey(n) == key || strings.Contains(areaKey(n), key) {
-					itemHits = append(itemHits, mapCandidate{Kind: "item", ID: id, Name: n})
+	var exactItems []mapCandidate
+	if items, err := pgClientItemNames(ctx, pool); err == nil {
+		for _, it := range items {
+			if areaKey(it.Name) == key || strings.Contains(areaKey(it.Name), key) {
+				cand := mapCandidate{Kind: "item", ID: it.ID, Name: it.Name}
+				itemHits = append(itemHits, cand)
+				if areaKey(it.Name) == key {
+					exactItems = append(exactItems, cand)
 				}
 			}
-			irows.Close()
 		}
 	}
-	if len(exactQ) > 0 && len(itemHits) > 0 {
+	if len(exactItems) > 0 && len(exactQ) > 0 {
+		sort.Slice(exactQ, func(i, j int) bool { return exactQ[i].id < exactQ[j].id })
 		cands := []mapCandidate{{Kind: "quest", ID: exactQ[0].id, Name: exactQ[0].title}}
-		cands = append(cands, itemHits[0])
+		cands = append(cands, exactItems...)
 		return chainFocus{cands: cands}, "ambiguous"
 	}
 	if len(exactQ) > 0 {
@@ -669,12 +1062,12 @@ func resolveChainFocus(fragment string) (chainFocus, string) {
 	}
 	if len(subQ) > 0 {
 		sort.Slice(subQ, func(i, j int) bool { return subQ[i].id < subQ[j].id })
-		titles := map[string]bool{}
+		titlesSeen := map[string]bool{}
 		for _, q := range subQ {
-			titles[areaKey(q.title)] = true
+			titlesSeen[areaKey(q.title)] = true
 		}
-		if len(subQ) == 1 || len(titles) == 1 {
-			return chainFocus{id: subQ[0].id, series: len(subQ) > 1}, "ok"
+		if len(subQ) == 1 || len(titlesSeen) == 1 {
+			return chainFocus{id: subQ[0].id, series: len(titlesSeen) == 1 && len(subQ) > 1}, "ok"
 		}
 		cands := make([]mapCandidate, 0, len(subQ))
 		for _, q := range subQ {
@@ -688,97 +1081,425 @@ func resolveChainFocus(fragment string) (chainFocus, string) {
 	return chainFocus{}, "not_found"
 }
 
-type chainNode struct {
-	ID    int64
-	Title string
-}
+func buildChainView(ctx context.Context, pool *pgxpool.Pool, focusID int64, focusTitle, direction string, series bool, quests map[int64]questTitleRow) (*ViewPayload, *layerSet) {
+	layers := newLayerSet()
+	relRows, relLayers, ok, err := pgQuestRelations(ctx, pool)
+	if err != nil || !ok {
+		return &ViewPayload{Kind: "chain", Alt: "Quest chain unavailable", FocusQuest: &ViewChainQuest{ID: focusID, Title: focusTitle}, Nodes: []ViewChainNode{}, Edges: []ViewChainEdge{}, Gaps: []GapEntry{{Code: "chain_layer_unavailable", Count: intPtr(1)}}}, layers
+	}
+	layers.merge(relLayers)
 
-func buildChainView(focusID int64, direction string) *ViewPayload {
-	edges, ok := worldRelations()
-	if !ok {
-		return &ViewPayload{Kind: "chain", FocusID: &focusID, GapCodes: []string{"chain_layer_unavailable"}}
-	}
-	orient := func(e worldEdge) (int64, int64) {
-		switch e.Relation {
-		case "next_in_chain", "breadcrumb":
-			return e.From, e.To
-		case "pre_quest_single", "breadcrumb_for":
-			return e.To, e.From
-		}
-		return 0, 0
-	}
-	// Dedupe pairs by (min,max) with relation priority.
-	prio := map[string]int{"next_in_chain": 0, "breadcrumb": 1, "pre_quest_single": 2, "breadcrumb_for": 3}
+	// Dedupe mirrored pairs by unordered quest pair; corroborated orientation
+	// wins, ties break toward next_in_chain forward (the declared edge policy).
 	type pairKey struct{ a, b int64 }
-	best := map[pairKey]worldEdge{}
-	for _, e := range edges {
-		a, b := orient(e)
-		if a == 0 || b == 0 || a == b {
+	type orientKey struct{ from, to int64 }
+	pairs := map[pairKey]map[orientKey]map[string]bool{}
+	for _, r := range relRows {
+		from, to := r.From, r.To
+		if from == 0 || to == 0 || from == to {
 			continue
 		}
-		k := pairKey{min64(a, b), max64(a, b)}
-		if cur, ok := best[k]; !ok || prio[e.Relation] < prio[cur.Relation] {
-			best[k] = worldEdge{From: a, To: b, Relation: e.Relation}
+		if _, ok := quests[from]; !ok {
+			continue
 		}
-	}
-	var edgesOut []worldEdge
-	for _, e := range best {
-		edgesOut = append(edgesOut, e)
-	}
-	sort.Slice(edgesOut, func(i, j int) bool {
-		if edgesOut[i].From != edgesOut[j].From {
-			return edgesOut[i].From < edgesOut[j].From
+		if _, ok := quests[to]; !ok {
+			continue
 		}
-		return edgesOut[i].To < edgesOut[j].To
+		var of, ot int64
+		switch r.Relation {
+		case "next_in_chain", "breadcrumb":
+			of, ot = from, to
+		case "pre_quest_single", "breadcrumb_for":
+			of, ot = to, from
+		default:
+			continue
+		}
+		if _, ok := chainRelPriority[r.Relation]; !ok {
+			continue
+		}
+		k := pairKey{min64(from, to), max64(from, to)}
+		if pairs[k] == nil {
+			pairs[k] = map[orientKey]map[string]bool{}
+		}
+		okey := orientKey{of, ot}
+		if pairs[k][okey] == nil {
+			pairs[k][okey] = map[string]bool{}
+		}
+		pairs[k][okey][r.Relation] = true
+	}
+	var edges []chainEdge
+	for _, byOrient := range pairs {
+		var bestOrient orientKey
+		var bestRels map[string]bool
+		bestScoreN, bestScoreP := -1, 99
+		first := true
+		for o, rels := range byOrient {
+			minP := 99
+			for rel := range rels {
+				if p := chainRelPriority[rel]; p < minP {
+					minP = p
+				}
+			}
+			better := false
+			if first {
+				better = true
+			} else if len(rels) > bestScoreN {
+				better = true
+			} else if len(rels) == bestScoreN && minP < bestScoreP {
+				better = true
+			} else if len(rels) == bestScoreN && minP == bestScoreP && (o.from < bestOrient.from || (o.from == bestOrient.from && o.to < bestOrient.to)) {
+				better = true
+			}
+			if better {
+				first = false
+				bestOrient = o
+				bestRels = rels
+				bestScoreN = len(rels)
+				bestScoreP = minP
+			}
+		}
+		rel := ""
+		bestP := 99
+		for r := range bestRels {
+			if p := chainRelPriority[r]; p < bestP {
+				bestP = p
+				rel = r
+			}
+		}
+		edges = append(edges, chainEdge{From: bestOrient.from, To: bestOrient.to, Relation: rel, Style: chainRelStyle[rel]})
+	}
+	sort.Slice(edges, func(i, j int) bool {
+		if edges[i].From != edges[j].From {
+			return edges[i].From < edges[j].From
+		}
+		if edges[i].To != edges[j].To {
+			return edges[i].To < edges[j].To
+		}
+		return edges[i].Relation < edges[j].Relation
 	})
+	outgoing := map[int64][]chainEdge{}
+	incoming := map[int64][]chainEdge{}
+	for _, e := range edges {
+		outgoing[e.From] = append(outgoing[e.From], e)
+		incoming[e.To] = append(incoming[e.To], e)
+	}
 
-	// Restrict to the component containing the focus (limited depth).
-	adj := map[int64][]worldEdge{}
-	radj := map[int64][]worldEdge{}
+	nodeSet := map[int64]bool{focusID: true}
+	var chosen []chainEdge
+	specificGap := ""
+	chosenKeys := map[string]bool{}
+	addChosen := func(e chainEdge) {
+		k := fmt.Sprintf("%d:%d:%s", e.From, e.To, e.Relation)
+		if chosenKeys[k] {
+			return
+		}
+		chosenKeys[k] = true
+		chosen = append(chosen, e)
+	}
+	switch {
+	case direction == "after":
+		for _, e := range outgoing[focusID] {
+			addChosen(e)
+			nodeSet[e.To] = true
+		}
+		if len(outgoing[focusID]) == 0 {
+			specificGap = "chain_no_successors"
+		}
+	case direction == "before":
+		for _, e := range incoming[focusID] {
+			addChosen(e)
+			nodeSet[e.From] = true
+		}
+		if len(incoming[focusID]) == 0 {
+			specificGap = "chain_no_prerequisites"
+		}
+	case series:
+		frontier := []int64{focusID}
+		for len(frontier) > 0 {
+			var following []int64
+			for _, node := range frontier {
+				for _, e := range outgoing[node] {
+					if e.Style != "solid" {
+						continue
+					}
+					addChosen(e)
+					if !nodeSet[e.To] {
+						nodeSet[e.To] = true
+						following = append(following, e.To)
+					}
+				}
+			}
+			frontier = following
+		}
+		if len(chosen) == 0 {
+			specificGap = "chain_no_successors"
+		}
+	default: // leads
+		frontier := []int64{focusID}
+		for len(frontier) > 0 {
+			var following []int64
+			for _, node := range frontier {
+				for _, e := range incoming[node] {
+					if e.Style != "solid" {
+						continue
+					}
+					addChosen(e)
+					if !nodeSet[e.From] {
+						nodeSet[e.From] = true
+						following = append(following, e.From)
+					}
+				}
+			}
+			frontier = following
+		}
+		if len(chosen) == 0 {
+			hasAny := len(outgoing[focusID]) > 0 || len(incoming[focusID]) > 0
+			if hasAny {
+				specificGap = "chain_no_prerequisites"
+			} else {
+				specificGap = "chain_no_relations"
+			}
+		}
+	}
+	var nodeIDs []int64
+	for id := range nodeSet {
+		nodeIDs = append(nodeIDs, id)
+	}
+	sort.Slice(nodeIDs, func(i, j int) bool { return nodeIDs[i] < nodeIDs[j] })
+
+	col, rowOf, edgesOut, hasCycle := chainLayered(nodeIDs, chosen, edges)
+	totalNodes := len(nodeIDs)
+	type layeredNode struct {
+		id, col, row int64
+	}
+	layered := make([]layeredNode, 0, len(nodeIDs))
+	for _, id := range nodeIDs {
+		layered = append(layered, layeredNode{id: id, col: int64(col[id]), row: int64(rowOf[id])})
+	}
+	sort.Slice(layered, func(i, j int) bool {
+		if layered[i].col != layered[j].col {
+			return layered[i].col < layered[j].col
+		}
+		if layered[i].row != layered[j].row {
+			return layered[i].row < layered[j].row
+		}
+		return layered[i].id < layered[j].id
+	})
+	if len(layered) > viewCapChain {
+		layered = layered[:viewCapChain]
+	}
+	shownSet := map[int64]bool{}
+	for _, n := range layered {
+		shownSet[n.id] = true
+	}
+	shownEdges := make([]chainEdge, 0, len(edgesOut))
 	for _, e := range edgesOut {
-		adj[e.From] = append(adj[e.From], e)
-		radj[e.To] = append(radj[e.To], e)
-	}
-	seen := map[int64]bool{focusID: true}
-	queue := []int64{focusID}
-	for len(queue) > 0 {
-		n := queue[0]
-		queue = queue[1:]
-		nexts := adj[n]
-		if direction == "before" || direction == "leads" {
-			nexts = radj[n]
+		if shownSet[e.From] && shownSet[e.To] {
+			shownEdges = append(shownEdges, e)
 		}
-		for _, e := range nexts {
-			nxt := e.To
-			if direction == "before" || direction == "leads" {
-				nxt = e.From
+	}
+	truncated := totalNodes > len(layered)
+	if len(shownEdges) > 400 {
+		shownEdges = shownEdges[:400]
+		truncated = true
+	}
+	questFields := func(qid int64) (string, *int64, *int64) {
+		title := quests[qid].Title
+		var level, zone *int64
+		if rows, err := queryFieldRows(ctx, pool, "quest", strconv.FormatInt(qid, 10), "level", "zone"); err == nil {
+			for _, r := range rows {
+				if n, ok := jsonScalarInt(r.ValueJSON); ok {
+					switch r.Property {
+					case "level":
+						level = int64Ptr(n)
+					case "zone":
+						zone = int64Ptr(n)
+					}
+				}
 			}
-			if !seen[nxt] {
-				seen[nxt] = true
-				queue = append(queue, nxt)
+		}
+		return title, level, zone
+	}
+	fTitle, fLevel, fZone := questFields(focusID)
+	if fTitle == "" {
+		fTitle = focusTitle
+	}
+	focusQuest := &ViewChainQuest{ID: focusID, Title: fTitle, Level: fLevel, Zone: fZone}
+	nodes := make([]ViewChainNode, 0, len(layered))
+	for _, n := range layered {
+		title, level, zone := questFields(n.id)
+		nodes = append(nodes, ViewChainNode{ID: n.id, Title: title, Level: level, Zone: zone, Col: int(n.col), Row: int(n.row)})
+	}
+	edgesPayload := make([]ViewChainEdge, 0, len(shownEdges))
+	for _, e := range shownEdges {
+		edgesPayload = append(edgesPayload, ViewChainEdge{From: e.From, To: e.To, Relation: e.Relation, Style: e.Style})
+	}
+	rowsOut := make([]map[string]any, 0, len(layered))
+	for _, n := range layered {
+		title, level, zone := questFields(n.id)
+		next := []int64{}
+		prev := []int64{}
+		relSet := map[string]bool{}
+		for _, e := range shownEdges {
+			if e.From == n.id {
+				next = append(next, e.To)
+				relSet[e.Relation] = true
+			}
+			if e.To == n.id {
+				prev = append(prev, e.From)
+				relSet[e.Relation] = true
 			}
 		}
+		sort.Slice(next, func(i, j int) bool { return next[i] < next[j] })
+		sort.Slice(prev, func(i, j int) bool { return prev[i] < prev[j] })
+		rels := make([]string, 0, len(relSet))
+		for r := range relSet {
+			rels = append(rels, r)
+		}
+		sort.Strings(rels)
+		var lv, zn any
+		if level != nil {
+			lv = *level
+		}
+		if zone != nil {
+			zn = *zone
+		}
+		rowsOut = append(rowsOut, map[string]any{
+			"id": n.id, "title": title, "level": lv, "zone": zn,
+			"next": next, "prev": prev, "relations": rels,
+		})
 	}
-	nodes := make([]chainNode, 0, len(seen))
-	for id := range seen {
-		if q, ok := worldQuestFromHeld(id); ok {
-			nodes = append(nodes, chainNode{ID: id, Title: q.Title})
+	// Gaps: specific gap, cycle, then static_relation_layer_only.
+	chosenSet := map[string]bool{}
+	for _, e := range chosen {
+		chosenSet[fmt.Sprintf("%d:%d:%s", e.From, e.To, e.Relation)] = true
+	}
+	brokenCount := 0
+	for _, e := range edgesOut {
+		if !chosenSet[fmt.Sprintf("%d:%d:%s", e.From, e.To, e.Relation)] {
+			brokenCount++
 		}
 	}
-	sort.Slice(nodes, func(i, j int) bool { return nodes[i].ID < nodes[j].ID })
-	ids := make([]int64, 0, len(nodes))
-	for _, n := range nodes {
-		ids = append(ids, n.ID)
+	gaps := []GapEntry{}
+	if specificGap != "" {
+		gaps = append(gaps, GapEntry{Code: specificGap, Count: intPtr(1)})
 	}
-	view := &ViewPayload{Kind: "chain", FocusID: &focusID, QuestIDs: ids}
-	if len(nodes) == 1 {
-		if direction == "after" {
-			view.GapCodes = []string{"chain_no_successors"}
-		} else if direction == "before" || direction == "leads" {
-			view.GapCodes = []string{"chain_no_prerequisites"}
+	if hasCycle && brokenCount > 0 {
+		gaps = append(gaps, GapEntry{Code: "chain_cycle", Count: intPtr(brokenCount)})
+	}
+	gaps = append(gaps, GapEntry{Code: "static_relation_layer_only", Count: intPtr(1)})
+
+	alt := fmt.Sprintf("Quest chain %s (#%d): %d quest(s), %d edge(s). Static world relations, not verified requirements.", fTitle, focusID, totalNodes, len(edgesOut))
+	if len(alt) > 240 {
+		alt = alt[:240]
+	}
+	view := &ViewPayload{
+		Kind: "chain", Alt: alt, TotalMatch: intPtr(totalNodes), Cap: viewCapChain,
+		Truncated: truncated, Provenance: layers.provenance(), Gaps: gaps,
+		Rows: rowsOut, FocusQuest: focusQuest, Nodes: nodes, Edges: edgesPayload,
+		HasCycle: hasCycle,
+	}
+	normalizeView(view)
+	// Chain schema has no map layer/zone; keep neutral shared fields empty.
+	view.Zone = nil
+	view.ZoneCandidates = []ViewZone{}
+	view.Filters = nil
+	view.ByLevelBand = []ViewAreaBand{}
+	view.Suggestions = []ViewAreaSuggestion{}
+	return view, layers
+}
+
+// chainLayered computes longest-path layers (col/row), breaking a surviving
+// cycle at its lexicographically smallest remaining edge as a dashed back-edge.
+func chainLayered(nodeIDs []int64, chosen, allEdges []chainEdge) (map[int64]int, map[int64]int, []chainEdge, bool) {
+	remaining := append([]chainEdge{}, chosen...)
+	hasCycle := false
+	var broken []chainEdge
+	col := map[int64]int{}
+	for _, n := range nodeIDs {
+		col[n] = 0
+	}
+	for {
+		indeg := map[int64]int{}
+		outgoing := map[int64][]chainEdge{}
+		inSet := map[int64]bool{}
+		for _, n := range nodeIDs {
+			inSet[n] = true
+		}
+		for _, e := range remaining {
+			if inSet[e.From] && inSet[e.To] {
+				indeg[e.To]++
+				outgoing[e.From] = append(outgoing[e.From], e)
+			}
+		}
+		var ready []int64
+		for _, n := range nodeIDs {
+			if indeg[n] == 0 {
+				ready = append(ready, n)
+			}
+		}
+		sort.Slice(ready, func(i, j int) bool { return ready[i] < ready[j] })
+		if len(ready) == 0 && len(remaining) > 0 {
+			sort.Slice(remaining, func(i, j int) bool {
+				if remaining[i].From != remaining[j].From {
+					return remaining[i].From < remaining[j].From
+				}
+				if remaining[i].To != remaining[j].To {
+					return remaining[i].To < remaining[j].To
+				}
+				return remaining[i].Relation < remaining[j].Relation
+			})
+			back := remaining[0]
+			back.Style = "dashed"
+			broken = append(broken, back)
+			remaining = remaining[1:]
+			hasCycle = true
+			continue
+		}
+		queue := append([]int64{}, ready...)
+		for i := 0; i < len(queue); i++ {
+			node := queue[i]
+			outs := append([]chainEdge{}, outgoing[node]...)
+			sort.Slice(outs, func(a, b int) bool {
+				if outs[a].To != outs[b].To {
+					return outs[a].To < outs[b].To
+				}
+				return outs[a].Relation < outs[b].Relation
+			})
+			for _, e := range outs {
+				if col[node]+1 > col[e.To] {
+					col[e.To] = col[node] + 1
+				}
+				indeg[e.To]--
+				if indeg[e.To] == 0 {
+					queue = append(queue, e.To)
+				}
+			}
+		}
+		break
+	}
+	byCol := map[int][]int64{}
+	for _, n := range nodeIDs {
+		byCol[col[n]] = append(byCol[col[n]], n)
+	}
+	rowOf := map[int64]int{}
+	for _, layer := range byCol {
+		sort.Slice(layer, func(i, j int) bool { return layer[i] < layer[j] })
+		for i, n := range layer {
+			rowOf[n] = i
 		}
 	}
-	return view
+	out := append(remaining, broken...)
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].From != out[j].From {
+			return out[i].From < out[j].From
+		}
+		if out[i].To != out[j].To {
+			return out[i].To < out[j].To
+		}
+		return out[i].Relation < out[j].Relation
+	})
+	return col, rowOf, out, hasCycle
 }
 
 func min64(a, b int64) int64 {
@@ -797,88 +1518,6 @@ func max64(a, b int64) int64 {
 
 // --------------------------------------------------------------- route_flight
 
-type taxiNode struct {
-	ID   int64
-	Name string
-	X    float64
-	Y    float64
-}
-
-type taxiPath struct {
-	ID        int64
-	From, To  int64
-	Cost      int64
-	HasPoints bool
-}
-
-func loadTaxiGraph() (map[int64]taxiNode, []taxiPath, bool) {
-	hl := openHeldLayers()
-	db := hl.clientDB()
-	if db == nil {
-		return nil, nil, false
-	}
-	rows, err := db.Query(`SELECT ID, Name_lang, Pos_0, Pos_1 FROM TaxiNodes ORDER BY ID`)
-	if err != nil {
-		return nil, nil, false
-	}
-	nodes := map[int64]taxiNode{}
-	for rows.Next() {
-		var n taxiNode
-		var name sql.NullString
-		var x, y sql.NullFloat64
-		if err := rows.Scan(&n.ID, &name, &x, &y); err != nil {
-			continue
-		}
-		if name.Valid {
-			n.Name = name.String
-		}
-		if x.Valid {
-			n.X = x.Float64
-		}
-		if y.Valid {
-			n.Y = y.Float64
-		}
-		nodes[n.ID] = n
-	}
-	rows.Close()
-
-	withPoints := map[int64]bool{}
-	prows, err := db.Query(`SELECT DISTINCT PathID FROM TaxiPathNode`)
-	if err == nil {
-		for prows.Next() {
-			var id int64
-			if err := prows.Scan(&id); err == nil {
-				withPoints[id] = true
-			}
-		}
-		prows.Close()
-	}
-	prows2, err := db.Query(`SELECT ID, FromTaxiNode, ToTaxiNode, Cost FROM TaxiPath ORDER BY ID`)
-	if err != nil {
-		return nodes, nil, true
-	}
-	var paths []taxiPath
-	for prows2.Next() {
-		var p taxiPath
-		var from, to sql.NullInt64
-		var cost sql.NullInt64
-		if err := prows2.Scan(&p.ID, &from, &to, &cost); err != nil {
-			continue
-		}
-		if !from.Valid || !to.Valid {
-			continue
-		}
-		p.From, p.To = from.Int64, to.Int64
-		if cost.Valid {
-			p.Cost = cost.Int64
-		}
-		p.HasPoints = withPoints[p.ID]
-		paths = append(paths, p)
-	}
-	prows2.Close()
-	return nodes, paths, true
-}
-
 func resolveTaxiPlace(nodes map[int64]taxiNode, frag string) (taxiNode, []taxiNode, bool) {
 	frag = strings.TrimSpace(frag)
 	key := strings.ToLower(strings.TrimSpace(frag))
@@ -894,6 +1533,7 @@ func resolveTaxiPlace(nodes map[int64]taxiNode, frag string) (taxiNode, []taxiNo
 				hits = append(hits, n)
 			}
 		}
+		sort.Slice(hits, func(i, j int) bool { return hits[i].ID < hits[j].ID })
 		if len(hits) == 1 {
 			return hits[0], nil, true
 		}
@@ -907,6 +1547,7 @@ func resolveTaxiPlace(nodes map[int64]taxiNode, frag string) (taxiNode, []taxiNo
 			sub = append(sub, n)
 		}
 	}
+	sort.Slice(sub, func(i, j int) bool { return sub[i].ID < sub[j].ID })
 	if len(sub) == 1 {
 		return sub[0], nil, true
 	}
@@ -914,21 +1555,32 @@ func resolveTaxiPlace(nodes map[int64]taxiNode, frag string) (taxiNode, []taxiNo
 }
 
 func queryFlightRoute(ctx context.Context, pool *pgxpool.Pool, fromQ, toQ string) (*Response, error) {
-	_ = ctx
-	_ = pool
-	nodes, paths, ok := loadTaxiGraph()
+	nodes, paths, layers, ok, err := pgTaxiGraph(ctx, pool)
+	if err != nil {
+		return nil, err
+	}
 	if !ok {
 		return &Response{Status: "clarify", Intent: "route_flight", Reason: "route_layer_unavailable"}, nil
 	}
 	src, srcCands, srcOK := resolveTaxiPlace(nodes, fromQ)
 	dst, dstCands, dstOK := resolveTaxiPlace(nodes, toQ)
+	if !srcOK && len(srcCands) > 1 {
+		cands := make([]mapCandidate, 0, len(srcCands))
+		for _, c := range srcCands {
+			cands = append(cands, mapCandidate{Kind: "taxi_node", ID: c.ID, Name: c.Name})
+		}
+		return candidatesResponse("route_flight", "route_place_ambiguous", cands), nil
+	}
+	if !dstOK && len(dstCands) > 1 {
+		cands := make([]mapCandidate, 0, len(dstCands))
+		for _, c := range dstCands {
+			cands = append(cands, mapCandidate{Kind: "taxi_node", ID: c.ID, Name: c.Name})
+		}
+		return candidatesResponse("route_flight", "route_place_ambiguous", cands), nil
+	}
 	if !srcOK || !dstOK {
-		_ = srcCands
-		_ = dstCands
 		return &Response{Status: "not_found", Intent: "route_flight", Reason: "route_place_not_found"}, nil
 	}
-	_ = src
-	_ = dst
 	// Adjacency: paths with points, valid endpoints, no self-loops.
 	adj := map[int64][]taxiPath{}
 	for _, p := range paths {
@@ -943,123 +1595,329 @@ func queryFlightRoute(ctx context.Context, pool *pgxpool.Pool, fromQ, toQ string
 		}
 		adj[p.From] = append(adj[p.From], p)
 	}
-	for k := range adj {
-		sort.Slice(adj[k], func(i, j int) bool { return adj[k][i].ID < adj[k][j].ID })
-	}
-	// BFS fewest legs, ties by path id.
+	// BFS fewest legs (max 4), ties by path id.
 	type step struct {
 		node int64
 		path []taxiPath
 	}
+	const maxLegs = 4
 	queue := []step{{node: src.ID}}
 	visited := map[int64]bool{src.ID: true}
-	found := []taxiPath(nil)
+	var found []taxiPath
+	if src.ID == dst.ID {
+		found = []taxiPath{}
+	}
 	for len(queue) > 0 && found == nil {
 		cur := queue[0]
 		queue = queue[1:]
-		// Sort outgoing by path id for determinism (ties by path id).
+		if len(cur.path) >= maxLegs {
+			continue
+		}
 		outs := append([]taxiPath(nil), adj[cur.node]...)
 		sort.Slice(outs, func(i, j int) bool { return outs[i].ID < outs[j].ID })
 		for _, p := range outs {
 			if visited[p.To] {
 				continue
 			}
+			visited[p.To] = true
 			next := step{node: p.To, path: append(append([]taxiPath{}, cur.path...), p)}
 			if p.To == dst.ID {
 				found = next.path
 				queue = nil
 				break
 			}
-			visited[p.To] = true
 			queue = append(queue, next)
 		}
 	}
 	if found == nil {
 		return &Response{Status: "not_found", Intent: "route_flight", Reason: "route_no_path"}, nil
 	}
-	// Project the path points for the view.
-	view := &ViewPayload{Kind: "route", PathID: strconv.FormatInt(found[0].ID, 10)}
-	nodesN, edgesN := len(found)+1, len(found)
-	view.NodeCount = &nodesN
-	view.EdgeCount = &edgesN
-	rows := make([]map[string]any, 0, len(found))
-	totalCost := int64(0)
+	// All endpoints must share one continent with a continent UiMap frame.
+	cont := src.Continent
 	for _, p := range found {
-		totalCost += p.Cost
+		if nodes[p.From].Continent != cont || nodes[p.To].Continent != cont {
+			return &Response{Status: "not_found", Intent: "route_flight", Reason: "route_cross_map"}, nil
+		}
+	}
+	if dst.Continent != cont {
+		return &Response{Status: "not_found", Intent: "route_flight", Reason: "route_cross_map"}, nil
+	}
+	contGeom, _ := loadContinentGeom(ctx, pool, cont)
+	if contGeom == nil || !contGeom.HasContinent {
+		return &Response{Status: "not_found", Intent: "route_flight", Reason: "route_cross_map"}, nil
+	}
+	cR0, cR1, cR3, cR4 := contGeom.CR0, contGeom.CR1, contGeom.CR3, contGeom.CR4
+	build := "1.60.1.71619"
+	legs := make([]ViewRouteLeg, 0, len(found))
+	rows := make([]map[string]any, 0, len(found))
+	for i, p := range found {
+		pts := append([]taxiPathPoint(nil), p.Points...)
+		sort.SliceStable(pts, func(a, b int) bool { return pts[a].NodeIndex < pts[b].NodeIndex })
+		projected := make([][]float64, 0, len(pts))
+		length := 0.0
+		var prev *taxiPathPoint
+		for j := range pts {
+			pt := pts[j]
+			xp, yp := worldToUIMapPct(cR0, cR1, cR3, cR4, pt.X, pt.Y)
+			projected = append(projected, []float64{round2(xp), round2(yp)})
+			if prev != nil {
+				dx := pt.X - prev.X
+				dy := pt.Y - prev.Y
+				dz := pt.Z - prev.Z
+				length += sqrt(dx*dx + dy*dy + dz*dz)
+			}
+			prev = &pts[j]
+		}
+		cost := p.Cost
+		leg := ViewRouteLeg{
+			PathID: p.ID, FromNode: p.From, ToNode: p.To, Cost: &cost,
+			NodeCount: len(projected), LengthYards3D: round1(length), Points: projected,
+		}
+		legs = append(legs, leg)
 		rows = append(rows, map[string]any{
-			"path_id": p.ID, "from": p.From, "to": p.To, "cost": p.Cost,
+			"leg": i + 1, "from": nodes[p.From].Name, "to": nodes[p.To].Name,
+			"path_id": p.ID, "cost": cost, "node_count": len(projected), "length_yards_3d": round1(length),
 		})
 	}
-	view.Rows = rows
-	totalN := len(found)
-	view.TotalMatch = &totalN
-	view.Provenance = []string{"client:wowf-1.60.1.71542 TaxiPath/TaxiPathNode"}
-	_ = totalCost
-	return &Response{Status: "answered", Intent: "route_flight", View: view}, nil
+	projectNode := func(n taxiNode) ViewRouteEndpoint {
+		xp, yp := worldToUIMapPct(cR0, cR1, cR3, cR4, n.X, n.Y)
+		return ViewRouteEndpoint{TaxiNode: n.ID, Name: n.Name, X: round2(xp), Y: round2(yp)}
+	}
+	view := &ViewPayload{
+		Kind: "route", Mode: "flight", Alt: fmt.Sprintf("Flight route from %s to %s: %d leg(s).", src.Name, dst.Name, len(legs)),
+		TotalMatch: intPtr(len(legs)), Cap: viewCapRoute, Truncated: false,
+		Provenance: []string{fmt.Sprintf("client TaxiNodes/TaxiPath/TaxiPathNode %s · client precision", build)},
+		Gaps:       []GapEntry{{Code: "flight_time_unavailable", Count: intPtr(1)}, {Code: "cost_is_currency", Count: intPtr(1)}},
+		Rows:       rows,
+		UIMap:      &ViewUiMap{ID: contGeom.ContinentUIMap, Name: contGeom.ContinentName, Art: artBlock(contGeom.ContinentUIMap, build)},
+		From:       &[]ViewRouteEndpoint{projectNode(src)}[0],
+		To:         &[]ViewRouteEndpoint{projectNode(dst)}[0],
+		Legs:       legs,
+	}
+	if len(view.Alt) > 240 {
+		view.Alt = view.Alt[:240]
+	}
+	normalizeView(view)
+	view.Zone = nil
+	view.ZoneCandidates = []ViewZone{}
+	view.Filters = nil
+	view.ByLevelBand = []ViewAreaBand{}
+	view.Suggestions = []ViewAreaSuggestion{}
+	return &Response{Status: "answered", Intent: "route_flight", View: view,
+		Provenance: layers.provenance(), Layers: layers.refs()}, nil
+}
+
+func sqrt(v float64) float64 {
+	if v <= 0 {
+		return 0
+	}
+	return math.Sqrt(v)
+}
+
+func round1(v float64) float64 { return float64(int(v*10+0.5)) / 10 }
+
+// loadContinentGeom finds the continent UiMap frame emitted on top-level zone
+// statements (continent_uimap_id/continent_region_*).
+func loadContinentGeom(ctx context.Context, pool *pgxpool.Pool, continent int64) (*zoneGeom, *layerSet) {
+	areas := loadAreaPool(ctx, pool)
+	sort.Slice(areas, func(i, j int) bool { return areas[i].ID < areas[j].ID })
+	for _, a := range areas {
+		if a.Continent != continent || a.Parent != 0 {
+			continue
+		}
+		g, ls := loadZoneGeom(ctx, pool, a.ID)
+		if g != nil && g.HasContinent {
+			return g, ls
+		}
+	}
+	return nil, newLayerSet()
 }
 
 // -------------------------------------------------------------------- rare
 
 func queryRareNPCs(ctx context.Context, pool *pgxpool.Pool, zoneQuery string) (*Response, error) {
-	_ = ctx
-	_ = pool
 	text := strings.TrimSpace(zoneQuery)
-	// Optional level band: "rare mobs in Z at level N" / "... levels A-B".
+	view := &ViewPayload{
+		Kind: "rare", Cap: viewCapRare, ZoneCandidates: []ViewZone{},
+		Provenance: []string{}, Gaps: []GapEntry{}, Rows: []map[string]any{},
+		ByLevelBand: []ViewAreaBand{}, Suggestions: []ViewAreaSuggestion{},
+	}
+	src := text
+	view.SourceFragment = &src
+	filters := &ViewAreaFilters{}
+	view.Filters = filters
+	finish := func(status, reason string) *Response {
+		normalizeView(view)
+		if view.Alt == "" {
+			zoneName := "this zone"
+			if view.Zone != nil && view.Zone.Name != "" {
+				zoneName = view.Zone.Name
+			} else if src != "" {
+				zoneName = src
+			}
+			total := 0
+			if view.Listed != nil {
+				total = *view.Listed
+			}
+			view.Alt = fmt.Sprintf("%d listed rare NPCs in %s", total, zoneName)
+			if len(view.Alt) > 240 {
+				view.Alt = view.Alt[:240]
+			}
+		}
+		return &Response{Status: status, Intent: "npc.rare", Reason: reason, View: view}
+	}
+	// Optional level band: "rare mobs in Z at level N".
 	level := 0
 	if m := regexpMustCompile(`(?i)\bat\s+level\s+(\d+)\s*$`).FindStringSubmatch(text); m != nil {
 		level, _ = strconv.Atoi(m[1])
 		text = strings.TrimSpace(regexpMustCompile(`(?i)\s+at\s+level\s+\d+\s*$`).ReplaceAllString(text, ""))
 	}
 	if level > 0 && (level < 1 || level > 60) {
-		return &Response{Status: "clarify", Intent: "npc.rare", Reason: "area_level_out_of_range"}, nil
+		return finish("clarify", "area_level_out_of_range"), nil
 	}
-	zid, cands := resolveRareZone(text)
+	if strings.TrimSpace(text) == "" {
+		view.Gaps = []GapEntry{{Code: "rare_zone_required", Count: nil}}
+		return finish("clarify", "rare_zone_required"), nil
+	}
+	zid, cands := resolveRareZone(ctx, pool, text)
 	if zid == 0 && len(cands) > 1 {
-		return candidatesResponse("npc.rare", "area_zone_ambiguous", cands), nil
+		for _, c := range cands {
+			view.ZoneCandidates = append(view.ZoneCandidates, ViewZone{ID: c.ID, Name: c.Name})
+		}
+		return finish("ambiguous", "area_zone_ambiguous"), nil
 	}
 	if zid == 0 {
-		return &Response{Status: "not_found", Intent: "npc.rare", Reason: "area_zone_not_found"}, nil
+		zero := 0
+		view.TotalMatch = &zero
+		return finish("not_found", "area_zone_not_found"), nil
 	}
-	rareIDs := rareNPCIDsInZone(zid)
+	filters.ZoneID = int64Ptr(zid)
+	var zv ViewZone
+	for _, z := range loadAreaPool(ctx, pool) {
+		if z.ID == zid {
+			zv = areaZoneToView(z)
+			break
+		}
+	}
+	if zv.ID == 0 {
+		zv = ViewZone{ID: zid}
+	}
+	view.Zone = &zv
+	rareIDs, layers, _ := pgRareNPCsInZone(ctx, pool, zid)
+	// Spawn counts for the listed rares (npc_spawn points keyed to this zone).
+	names := map[int64]string{}
+	if nn, err := pgWorldNPCNames(ctx, pool); err == nil {
+		for _, n := range nn {
+			names[n.ID] = n.Name
+		}
+	}
+	rareSrc, rareBuild, rareCommit := pgRareMeta(ctx, pool)
+	rows := make([]map[string]any, 0, len(rareIDs))
+	drawn := 0
+	for i, id := range rareIDs {
+		pts, _, _ := pgSpawnPoints(ctx, pool, "npc", id)
+		spawnCount := 0
+		var firstX, firstY float64
+		hasXY := false
+		for _, p := range pts {
+			if p.Map == zid {
+				spawnCount++
+				if !hasXY {
+					firstX, firstY, hasXY = p.X, p.Y, true
+				}
+			}
+		}
+		if spawnCount > 0 {
+			drawn++
+		}
+		if i >= viewCapRare {
+			continue
+		}
+		name := names[id]
+		if name == "" {
+			name = fmt.Sprintf("NPC %d", id)
+		}
+		rowMap := map[string]any{
+			"id": id, "kind": "npc", "name": name, "href": fmt.Sprintf("/npcs/%d", id),
+			"zone_id": zid, "spawn_count": spawnCount, "has_spawn_points": spawnCount > 0,
+			"rare_status": "listed",
+			"provenance": map[string]any{
+				"source": rareSrc, "target_build": rareBuild, "layer": "community:foreverdb", "commit": rareCommit,
+			},
+		}
+		if hasXY {
+			rowMap["x"] = firstX
+			rowMap["y"] = firstY
+		}
+		rows = append(rows, rowMap)
+	}
 	listed := len(rareIDs)
-	view := &ViewPayload{
-		Kind:       "rare",
-		Zone:       &Entity{Kind: "zone", ID: zid, Name: zoneName(zid), Href: fmt.Sprintf("/zones/%d", zid)},
-		RareIDs:    rareIDs,
-		RareListed: &listed,
-		RareDrawn:  &listed,
+	noSpawn := listed - drawn
+	view.Rows = rows
+	view.TotalMatch = intPtr(listed)
+	view.Listed = intPtr(listed)
+	view.Drawn = intPtr(drawn)
+	view.NoSpawn = intPtr(noSpawn)
+	view.RareSrc = rareSrc
+	view.RareBuild = rareBuild
+	view.RareCommit = rareCommit
+	view.Truncated = listed > len(rows)
+	prov := layers.provenance()
+	if rareCommit != "" {
+		prov = append(prov, "ForeverDB rarenpc commit "+rareCommit)
 	}
+	sort.Strings(prov)
+	view.Provenance = prov
 	if listed == 0 {
-		view.GapCodes = []string{"rare_no_listed"}
+		view.Note = "0 rare NPCs listed in the ForeverDB 414 for this zone; this is a count of the annotation, not a claim that no rare NPCs exist"
+		view.Alt = fmt.Sprintf("0 listed rare NPCs in %s (annotation count, not a claim that no rares exist)", zv.Name)
+	} else {
+		view.Alt = fmt.Sprintf("%d listed rare NPCs in %s (%d drawn / %d no-spawn; ForeverDB rarenpc annotation, not client data)", listed, zv.Name, drawn, noSpawn)
+		if noSpawn > 0 {
+			view.Note = fmt.Sprintf("%d listed rare NPC%s with no spawn points in the world layer for this zone (shown, not drawn)", noSpawn, plural(noSpawn))
+		}
 	}
-	return &Response{Status: "answered", Intent: "npc.rare", View: view,
-		Provenance: []string{"held:rare-annotation npc_rare_status + world npcs zone"}}, nil
+	if len(view.Alt) > 240 {
+		view.Alt = view.Alt[:240]
+	}
+	return finish("answered", ""), nil
+}
+
+func pgRareMeta(ctx context.Context, pool *pgxpool.Pool) (src, build, commit string) {
+	src = "community:foreverdb"
+	if pool == nil {
+		return
+	}
+	_ = pool.QueryRow(ctx, `SELECT COALESCE(source, ''), COALESCE(target_build, ''), COALESCE(source_commit, '')
+		FROM public.statements WHERE kind='npc_rare' AND property='status' ORDER BY guid LIMIT 1`).Scan(&src, &build, &commit)
+	if src == "" {
+		src = "community:foreverdb"
+	}
+	return
 }
 
 // resolveRareZone resolves a rare-query zone fragment, preferring the
-// lowest-ID zone when several pool zones share a display name (the rare
-// layer reports one curated zone, not an ambiguous area pick).
-func resolveRareZone(fragment string) (int64, []mapCandidate) {
+// lowest-ID mapped zone when several pool zones share a display name.
+func resolveRareZone(ctx context.Context, pool *pgxpool.Pool, fragment string) (int64, []mapCandidate) {
 	fragment = strings.TrimSpace(fragment)
 	if m := regexpMustCompile(`(?i)^zone\s+#?(\d+)$`).FindStringSubmatch(fragment); m != nil {
-		if id, err := strconv.ParseInt(m[1], 10, 64); err == nil && areaZoneExists(id) {
+		if id, err := strconv.ParseInt(m[1], 10, 64); err == nil && areaZoneExists(ctx, pool, id) {
 			return id, nil
 		}
 		return 0, nil
 	}
-	if ids := resolveAreaZoneExact(fragment); len(ids) > 0 {
-		return ids[0], nil
+	if ids := resolveAreaZoneExact(ctx, pool, fragment); len(ids) > 0 {
+		return pickMappedZone(ctx, pool, ids), nil
 	}
-	if ids := resolveAreaZonePrefix(fragment); len(ids) > 0 {
-		return ids[0], nil
+	if ids := resolveAreaZonePrefix(ctx, pool, fragment); len(ids) > 0 {
+		return pickMappedZone(ctx, pool, ids), nil
 	}
-	// Substring fallback: display names containing the fragment.
 	key := areaKey(fragment)
 	if key == "" {
 		return 0, nil
 	}
 	var ids []int64
-	for _, z := range loadAreaPool() {
+	for _, z := range loadAreaPool(ctx, pool) {
 		if strings.Contains(areaKey(z.Name), key) {
 			ids = append(ids, z.ID)
 		}
@@ -1068,36 +1926,26 @@ func resolveRareZone(fragment string) (int64, []mapCandidate) {
 	if len(ids) == 0 {
 		return 0, nil
 	}
-	return ids[0], nil
+	return pickMappedZone(ctx, pool, ids), nil
 }
 
-// rareNPCIDsInZone returns the rare NPC ids held in a zone (from the rare
-// annotation status export, joined to the world zone).
-func rareNPCIDsInZone(zoneID int64) []int64 {
-	hl := openHeldLayers()
-	rdb := hl.rareDB()
-	wdb := hl.worldDB()
-	if rdb == nil || wdb == nil {
-		return nil
+// pickMappedZone breaks duplicate AreaTable name ties by preferring the single
+// candidate that carries a UiMap assignment (client data only).
+func pickMappedZone(ctx context.Context, pool *pgxpool.Pool, ids []int64) int64 {
+	if len(ids) == 1 {
+		return ids[0]
 	}
-	// Rare statuses are anything other than the explicit "not_listed".
-	rows, err := rdb.Query(`SELECT id FROM npc_rare_status WHERE COALESCE(rare_status,'') <> 'not_listed' ORDER BY id`)
-	if err != nil {
-		return nil
-	}
-	defer rows.Close()
-	var rareIDs []int64
-	for rows.Next() {
-		var id int64
-		if err := rows.Scan(&id); err != nil {
-			continue
-		}
-		if n, ok := worldNPCFromHeld(id); ok && n.Zone == zoneID {
-			rareIDs = append(rareIDs, id)
+	var mapped []int64
+	for _, id := range ids {
+		g, _ := loadZoneGeom(ctx, pool, id)
+		if g != nil && g.Zone.UIMapID != nil {
+			mapped = append(mapped, id)
 		}
 	}
-	sort.Slice(rareIDs, func(i, j int) bool { return rareIDs[i] < rareIDs[j] })
-	return rareIDs
+	if len(mapped) == 1 {
+		return mapped[0]
+	}
+	return ids[0]
 }
 
 // areaKey normalizes a free-text name for matching: casefold, trim, collapse

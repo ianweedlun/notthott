@@ -18,6 +18,10 @@ func handleSearch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	q := r.URL.Query().Get("q")
+	if err := oracle2.ValidateSearchQuery(q); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid_query", "query must be valid UTF-8 without NUL bytes")
+		return
+	}
 	if strings.TrimSpace(q) == "" {
 		writeError(w, http.StatusBadRequest, "query_required", "")
 		return

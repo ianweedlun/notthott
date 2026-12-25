@@ -28,13 +28,14 @@ const (
 
 // Options configures a full Go oracle build straight to PostgreSQL.
 type Options struct {
-	ClientDB    string
-	QuestieDir  string
-	PolestarDir string
-	EGLinkDir   string
-	CJBErDir    string
-	TargetBuild string
-	RetrievedAt string
+	ClientDB     string
+	QuestieDir   string
+	PolestarDir  string
+	EGLinkDir    string
+	CJBErDir     string
+	RareArtifact string
+	TargetBuild  string
+	RetrievedAt  string
 }
 
 // BuildReport summarizes a full Go oracle build + PG load.
@@ -50,6 +51,8 @@ type builder struct {
 	stmts       []oracle2.StatementInput
 	quals       []oracle2.QualifierInput
 	cSeq        map[string]int
+	layerCommit map[string]string
+	retrievedAt map[string]string
 }
 
 func newBuilder(targetBuild string) *builder {
@@ -58,10 +61,54 @@ func newBuilder(targetBuild string) *builder {
 		stmts:       make([]oracle2.StatementInput, 0, 390000),
 		quals:       make([]oracle2.QualifierInput, 0, 6000),
 		cSeq:        make(map[string]int),
+		layerCommit: map[string]string{rareLayer: rareSourceCommit},
+		retrievedAt: map[string]string{rareLayer: "2026-12-23T15:33:02Z"},
+	}
+}
+
+// layerForSource maps an addBase source descriptor onto the statement layer.
+// Importer layer constants ("world:questie", "world:polestar", "world:eglink",
+// "annot:cjber") win; client descriptors ("client", "client:Table.Column") and
+// derived client-side descriptors keep the client layer.
+func layerForSource(src string) string {
+	switch {
+	case strings.HasPrefix(src, questie.Layer):
+		return questie.Layer
+	case strings.HasPrefix(src, polestar.Layer):
+		return polestar.Layer
+	case strings.HasPrefix(src, eglink.Layer):
+		return eglink.Layer
+	case strings.HasPrefix(src, cjber.Layer):
+		return cjber.Layer
+	case strings.HasPrefix(src, rareLayer):
+		return rareLayer
+	default:
+		return "client"
+	}
+}
+
+// buildForLayer returns the pinned target build for an importer layer, falling
+// back to the model target build for client and derived/oracle layers.
+func buildForLayer(layer, fallback string) string {
+	switch layer {
+	case questie.Layer:
+		return questie.TargetBuild
+	case polestar.Layer:
+		return polestar.TargetBuild
+	case eglink.Layer:
+		return eglink.TargetBuild
+	case cjber.Layer:
+		return cjber.SourceBuild
+	default:
+		return fallback
 	}
 }
 
 func (b *builder) addBase(kind string, id int64, prop string, val any, src string) error {
+	return b.addBaseLayer(kind, id, prop, val, layerForSource(src), src)
+}
+
+func (b *builder) addBaseLayer(kind string, id int64, prop string, val any, layer, src string) error {
 	if val == nil {
 		return nil
 	}
@@ -74,16 +121,26 @@ func (b *builder) addBase(kind string, id int64, prop string, val any, src strin
 	if src != "" {
 		srcArg = src
 	}
+	var commitArg any
+	if c := b.layerCommit[layer]; c != "" {
+		commitArg = c
+	}
+	var retArg any
+	if r := b.retrievedAt[layer]; r != "" {
+		retArg = r
+	}
 	b.stmts = append(b.stmts, oracle2.StatementInput{
-		GUID:        fmt.Sprintf("%s:%s:%s:1", kind, eid, prop),
-		Kind:        kind,
-		EntityID:    eid,
-		Property:    prop,
-		ValueJSON:   vj,
-		Rank:        "normal",
-		Layer:       "client",
-		Source:      srcArg,
-		TargetBuild: b.targetBuild,
+		GUID:         fmt.Sprintf("%s:%s:%s:1", kind, eid, prop),
+		Kind:         kind,
+		EntityID:     eid,
+		Property:     prop,
+		ValueJSON:    vj,
+		Rank:         "normal",
+		Layer:        layer,
+		Source:       srcArg,
+		SourceCommit: commitArg,
+		TargetBuild:  buildForLayer(layer, b.targetBuild),
+		RetrievedAt:  retArg,
 	})
 	return nil
 }
@@ -107,7 +164,7 @@ func (b *builder) addConflict(kind string, id int64, prop, chosenLayer, otherLay
 		Rank:        "normal",
 		Layer:       otherLayer,
 		Source:      nil,
-		TargetBuild: b.targetBuild,
+		TargetBuild: buildForLayer(otherLayer, b.targetBuild),
 	})
 	qvj, err := pipeline.CanonJSON(chosenLayer)
 	if err != nil {
@@ -155,6 +212,10 @@ func BuildToPG(ctx context.Context, pool *pgxpool.Pool, opts Options) (*BuildRep
 	if err != nil {
 		return nil, fmt.Errorf("load cjber: %w", err)
 	}
+	rareSrc, err := loadRareSource(opts.RareArtifact)
+	if err != nil {
+		return nil, fmt.Errorf("load rare annotation: %w", err)
+	}
 
 	targetBuild := opts.TargetBuild
 	if targetBuild == "" {
@@ -186,6 +247,22 @@ func BuildToPG(ctx context.Context, pool *pgxpool.Pool, opts Options) (*BuildRep
 				qQuestRewards[qid] = append(qQuestRewards[qid], it.ID)
 			}
 		}
+	}
+	qRelations := make(map[int64][]questRelationOut)
+	for _, rel := range qData.QuestRelations {
+		qRelations[rel.QuestID] = append(qRelations[rel.QuestID], questRelationOut{
+			RelatedQuestID: rel.Related, RelationType: rel.Relation,
+		})
+	}
+	for qid := range qRelations {
+		arr := qRelations[qid]
+		sort.Slice(arr, func(i, j int) bool {
+			if arr[i].RelationType != arr[j].RelationType {
+				return arr[i].RelationType < arr[j].RelationType
+			}
+			return arr[i].RelatedQuestID < arr[j].RelatedQuestID
+		})
+		qRelations[qid] = arr
 	}
 
 	// Index Polestar
@@ -242,6 +319,7 @@ func BuildToPG(ctx context.Context, pool *pgxpool.Pool, opts Options) (*BuildRep
 	for _, r := range pData.Items {
 		pItems[r.ID] = r
 	}
+	pSpawnNPCs, pSpawnObjects := polestarSpawnPoints(pData.Spawns)
 
 	// Index EGLink
 	eQuests := make(map[int64]eglink.QuestRow, len(eData.Quests))
@@ -419,38 +497,34 @@ func BuildToPG(ctx context.Context, pool *pgxpool.Pool, opts Options) (*BuildRep
 		qGivers := extractQuestieLinks(qq.Starts, true)
 		pGivers := sortUniqueLinks(pStarts[qid])
 		if len(qGivers) > 0 {
-			gJSON, _ := pipeline.CanonJSON(qGivers)
-			_ = b.addBase("quest", qid, "givers", gJSON, questie.Layer)
+			_ = b.addBase("quest", qid, "givers", qGivers, questie.Layer)
 			if len(qq.GiverNPCs) > 0 {
 				pNPCsSet := npcOnlySet(pGivers)
 				qNPCsSet := intSliceToSet(qq.GiverNPCs)
 				if len(pNPCsSet) > 0 && !equalIntSets(qNPCsSet, pNPCsSet) {
-					pStr, _ := pipeline.CanonJSON(sortedSetKeys(pNPCsSet))
-					_ = b.addConflict("quest", qid, "giver_npcs", questie.Layer, polestar.Layer, pStr)
+					_ = b.addBase("quest", qid, "giver_npcs", sortedSetKeys(qNPCsSet), questie.Layer)
+					_ = b.addConflict("quest", qid, "giver_npcs", questie.Layer, polestar.Layer, sortedSetKeys(pNPCsSet))
 				}
 			}
 		} else if len(pGivers) > 0 {
-			gJSON, _ := pipeline.CanonJSON(pGivers)
-			_ = b.addBase("quest", qid, "givers", gJSON, polestar.Layer)
+			_ = b.addBase("quest", qid, "givers", pGivers, polestar.Layer)
 		}
 
 		// finishers: Q ends -> P quest_end
 		qFinishers := extractQuestieLinks(qq.Ends, false)
 		pFinishers := sortUniqueLinks(pEnds[qid])
 		if len(qFinishers) > 0 {
-			fJSON, _ := pipeline.CanonJSON(qFinishers)
-			_ = b.addBase("quest", qid, "finishers", fJSON, questie.Layer)
+			_ = b.addBase("quest", qid, "finishers", qFinishers, questie.Layer)
 			if len(qq.FinisherNPCs) > 0 {
 				pNPCsSet := npcOnlySet(pFinishers)
 				qNPCsSet := intSliceToSet(qq.FinisherNPCs)
 				if len(pNPCsSet) > 0 && !equalIntSets(qNPCsSet, pNPCsSet) {
-					pStr, _ := pipeline.CanonJSON(sortedSetKeys(pNPCsSet))
-					_ = b.addConflict("quest", qid, "finisher_npcs", questie.Layer, polestar.Layer, pStr)
+					_ = b.addBase("quest", qid, "finisher_npcs", sortedSetKeys(qNPCsSet), questie.Layer)
+					_ = b.addConflict("quest", qid, "finisher_npcs", questie.Layer, polestar.Layer, sortedSetKeys(pNPCsSet))
 				}
 			}
 		} else if len(pFinishers) > 0 {
-			fJSON, _ := pipeline.CanonJSON(pFinishers)
-			_ = b.addBase("quest", qid, "finishers", fJSON, polestar.Layer)
+			_ = b.addBase("quest", qid, "finishers", pFinishers, polestar.Layer)
 		}
 
 		// prereq: P only
@@ -469,8 +543,7 @@ func BuildToPG(ctx context.Context, pool *pgxpool.Pool, opts Options) (*BuildRep
 				}
 				arr[i] = prereqOut{Breadcrumb: bc, Mode: pr.Mode, Quest: pr.Pre}
 			}
-			prJSON, _ := pipeline.CanonJSON(arr)
-			_ = b.addBase("quest", qid, "prereq", prJSON, polestar.Layer)
+			_ = b.addBase("quest", qid, "prereq", arr, polestar.Layer)
 		}
 
 		// typed_objectives: P -> E
@@ -506,16 +579,12 @@ func BuildToPG(ctx context.Context, pool *pgxpool.Pool, opts Options) (*BuildRep
 			}
 		}
 		if len(pObjArr) > 0 {
-			oj, _ := pipeline.CanonJSON(pObjArr)
-			_ = b.addBase("quest", qid, "typed_objectives", oj, polestar.Layer)
+			_ = b.addBase("quest", qid, "typed_objectives", pObjArr, polestar.Layer)
 			if len(eObjArr) > 0 && !equalObjTargetCounts(pObjArr, eObjArr) {
-				pairs := sortedObjTargetPairs(eObjArr)
-				ej, _ := pipeline.CanonJSON(pairs)
-				_ = b.addConflict("quest", qid, "typed_objectives", polestar.Layer, eglink.Layer, ej)
+				_ = b.addConflict("quest", qid, "typed_objectives", polestar.Layer, eglink.Layer, sortedObjTargetPairs(eObjArr))
 			}
 		} else if len(eObjArr) > 0 {
-			ej, _ := pipeline.CanonJSON(eObjArr)
-			_ = b.addBase("quest", qid, "typed_objectives", ej, eglink.Layer)
+			_ = b.addBase("quest", qid, "typed_objectives", eObjArr, eglink.Layer)
 		}
 
 		// item_rewards: P (non-rep) -> Q
@@ -544,8 +613,7 @@ func BuildToPG(ctx context.Context, pool *pgxpool.Pool, opts Options) (*BuildRep
 		qItemIDs := qQuestRewards[qid]
 		sort.Slice(qItemIDs, func(i, j int) bool { return qItemIDs[i] < qItemIDs[j] })
 		if len(pItemRew) > 0 {
-			rj, _ := pipeline.CanonJSON(pItemRew)
-			_ = b.addBase("quest", qid, "item_rewards", rj, polestar.Layer)
+			_ = b.addBase("quest", qid, "item_rewards", pItemRew, polestar.Layer)
 			if hasQ && len(qItemIDs) > 0 {
 				pIDs := make(map[int64]bool)
 				for _, r := range pItemRew {
@@ -557,8 +625,7 @@ func BuildToPG(ctx context.Context, pool *pgxpool.Pool, opts Options) (*BuildRep
 					for _, id := range qItemIDs {
 						qRew = append(qRew, rewOut{Count: nil, ID: id, Kind: "item"})
 					}
-					qj, _ := pipeline.CanonJSON(qRew)
-					_ = b.addConflict("quest", qid, "item_rewards", polestar.Layer, questie.Layer, qj)
+					_ = b.addConflict("quest", qid, "item_rewards", polestar.Layer, questie.Layer, qRew)
 				}
 			}
 		} else if len(qItemIDs) > 0 {
@@ -566,8 +633,7 @@ func BuildToPG(ctx context.Context, pool *pgxpool.Pool, opts Options) (*BuildRep
 			for _, id := range qItemIDs {
 				qRew = append(qRew, rewOut{Count: nil, ID: id, Kind: "item"})
 			}
-			qj, _ := pipeline.CanonJSON(qRew)
-			_ = b.addBase("quest", qid, "item_rewards", qj, questie.Layer)
+			_ = b.addBase("quest", qid, "item_rewards", qRew, questie.Layer)
 		}
 
 		// reputation_rewards: Q only
@@ -590,8 +656,7 @@ func BuildToPG(ctx context.Context, pool *pgxpool.Pool, opts Options) (*BuildRep
 					repArr = append(repArr, repOut{Amount: pair[1], Faction: fid})
 				}
 				if len(repArr) > 0 {
-					rj, _ := pipeline.CanonJSON(repArr)
-					_ = b.addBase("quest", qid, "reputation_rewards", rj, questie.Layer)
+					_ = b.addBase("quest", qid, "reputation_rewards", repArr, questie.Layer)
 				}
 			}
 			if len(pRepMap) > 0 {
@@ -601,10 +666,15 @@ func BuildToPG(ctx context.Context, pool *pgxpool.Pool, opts Options) (*BuildRep
 					for _, fid := range sortedMapKeys(pRepMap) {
 						pPairs = append(pPairs, []int64{fid, pRepMap[fid]})
 					}
-					pj, _ := pipeline.CanonJSON(pPairs)
-					_ = b.addConflict("quest", qid, "reputation_rewards", questie.Layer, polestar.Layer, pj)
+					_ = b.addConflict("quest", qid, "reputation_rewards", questie.Layer, polestar.Layer, pPairs)
 				}
 			}
+		}
+
+		// relations: QuestieDB static quest_relations (oriented edges) in their
+		// own ask-support kind so the authored quest record keeps its field set.
+		if rels := qRelations[qid]; len(rels) > 0 {
+			_ = b.addBase("quest_relation", qid, "relations", rels, questie.Layer+" quest_relations")
 		}
 
 		// money: E -> P
@@ -675,12 +745,39 @@ func BuildToPG(ctx context.Context, pool *pgxpool.Pool, opts Options) (*BuildRep
 		if hasP && pn.Subname != nil {
 			_ = b.addBase("npc", nid, "subname", rstrip(*pn.Subname), polestar.Layer)
 		}
-		// npc.level conflict ledger (not stored as base statement in oracle2)
-		if hasQ && qn.Level != "" && hasP && pn.LevelMin != nil && pn.LevelMax != nil {
-			qMin, qMax, ok := parseLevelRange(qn.Level)
-			if ok && (qMin != *pn.LevelMin || qMax != *pn.LevelMax) {
-				_ = b.addConflict("npc", nid, "level", questie.Layer, polestar.Layer, fmt.Sprintf("[%d,%d]", *pn.LevelMin, *pn.LevelMax))
+		// npc.level: Q -> P -> client CreatureDifficulty -> E; the winner is the
+		// base statement and a differing polestar range is the conflict statement
+		// (ledger kind npc.level).
+		var qRange, pRange, eRange []int64
+		if hasQ && qn.Level != "" {
+			if qMin, qMax, ok := parseLevelRange(qn.Level); ok {
+				qRange = []int64{qMin, qMax}
 			}
+		}
+		if hasP && pn.LevelMin != nil && pn.LevelMax != nil {
+			pRange = []int64{*pn.LevelMin, *pn.LevelMax}
+		}
+		if hasEN && len(en.Levels) > 0 {
+			mn, mx := en.Levels[0], en.Levels[0]
+			for _, v := range en.Levels[1:] {
+				if v < mn {
+					mn = v
+				}
+				if v > mx {
+					mx = v
+				}
+			}
+			eRange = []int64{mn, mx}
+		}
+		if lvl, lvlSrc := chooseNPCLevel(qRange, pRange, cl.CreatureDiff, nid, eRange); lvl != nil {
+			_ = b.addBase("npc", nid, "level", lvl, lvlSrc)
+			if lvlSrc == questie.Layer && pRange != nil && (qRange[0] != pRange[0] || qRange[1] != pRange[1]) {
+				_ = b.addConflict("npc", nid, "level", questie.Layer, polestar.Layer, pRange)
+			}
+		}
+		// npc.spawns: questie zone-percent points primary, polestar yard rows fill.
+		if val, src := spawnPayload(qn.Spawns, pSpawnNPCs[nid]); val != nil {
+			_ = b.addBase("npc_spawn", nid, "points", val, src+" npcs.spawns")
 		}
 	}
 
@@ -737,8 +834,7 @@ func BuildToPG(ctx context.Context, pool *pgxpool.Pool, opts Options) (*BuildRep
 			if qids == nil {
 				qids = []int64{}
 			}
-			qj, _ := pipeline.CanonJSON(qids)
-			_ = b.addBase("object", oid, "quest_ids", qj, questie.Layer)
+			_ = b.addBase("object", oid, "quest_ids", qids, questie.Layer)
 			if hasP {
 				qSet := intSliceToSet(qids)
 				if !equalIntSets(qSet, pQSet) && (len(qSet) > 0 || len(pQSet) > 0) {
@@ -746,13 +842,16 @@ func BuildToPG(ctx context.Context, pool *pgxpool.Pool, opts Options) (*BuildRep
 					if keys == nil {
 						keys = []int64{}
 					}
-					pj, _ := pipeline.CanonJSON(keys)
-					_ = b.addConflict("object", oid, "quest_links", questie.Layer, polestar.Layer, pj)
+					_ = b.addBase("object", oid, "quest_links", sortedSetKeys(qSet), questie.Layer)
+					_ = b.addConflict("object", oid, "quest_links", questie.Layer, polestar.Layer, keys)
 				}
 			}
 		} else if len(pQSet) > 0 {
-			pj, _ := pipeline.CanonJSON(sortedSetKeys(pQSet))
-			_ = b.addBase("object", oid, "quest_ids", pj, polestar.Layer)
+			_ = b.addBase("object", oid, "quest_ids", sortedSetKeys(pQSet), polestar.Layer)
+		}
+		// object.spawns: questie zone-percent points primary, polestar yard rows fill.
+		if val, src := spawnPayload(qo.Spawns, pSpawnObjects[oid]); val != nil {
+			_ = b.addBase("object_spawn", oid, "points", val, src+" objects.spawns")
 		}
 	}
 
@@ -811,6 +910,17 @@ func BuildToPG(ctx context.Context, pool *pgxpool.Pool, opts Options) (*BuildRep
 		if hasIcon {
 			_ = b.addBase("item", iid, "icon_id", icon, "client")
 		}
+		// Ask-support client fields live in kind item_detail so the display item
+		// record keeps its authored field set.
+		if hasSp && sp.DescriptionLang != nil {
+			_ = b.addBase("item_detail", iid, "description", *sp.DescriptionLang, "client:ItemSparse.Description_lang")
+		}
+		if hasSp {
+			if cls, ok := cl.ItemClass[iid]; ok {
+				_ = b.addBase("item_detail", iid, "class_id", cls[0], "client:Item.ClassID")
+				_ = b.addBase("item_detail", iid, "subclass_id", cls[1], "client:Item.SubclassID")
+			}
+		}
 	}
 
 	// 5. item_source conflicts (world:polestar vs world:eglink)
@@ -820,6 +930,21 @@ func BuildToPG(ctx context.Context, pool *pgxpool.Pool, opts Options) (*BuildRep
 
 	// 6. zone_level conflicts (annot:cjber vs derived client/quest/npc)
 	if err := addZoneLevelConflicts(b, cl, cData, questZoneMap, qNPCs, pNPCs, eNPCs); err != nil {
+		return nil, err
+	}
+
+	// 6b. Ask-support layers: full item-source rollup, trainer services, taxi
+	// geometry and the community rare annotation status.
+	if err := addItemSourceRollup(b, pData.ItemSources, eData.LootSources); err != nil {
+		return nil, err
+	}
+	if err := addTrainerServices(b, eData.Trainers); err != nil {
+		return nil, err
+	}
+	if err := addTaxiGraph(b, cl); err != nil {
+		return nil, err
+	}
+	if err := addRareStatus(b, npcIDs, rareSrc); err != nil {
 		return nil, err
 	}
 
@@ -1255,6 +1380,7 @@ func addItemSourceConflicts(b *builder, pSources []polestar.ItemSourceRow, eLoot
 		return keys[i].sid < keys[j].sid
 	})
 
+	baseSeen := make(map[int64]bool)
 	for _, k := range keys {
 		pCh := *pMap[k]
 		entries := eMap[k]
@@ -1276,9 +1402,21 @@ func addItemSourceConflicts(b *builder, pSources []polestar.ItemSourceRow, eLoot
 				"source_kind": k.kind,
 				"windows":     sumWindows,
 			}
-			pj, _ := pipeline.CanonJSON(payload)
-			if err := b.addConflict("item_source", k.item, "chance", polestar.Layer, eglink.Layer, pj); err != nil {
+			if err := b.addConflict("item_source", k.item, "chance", polestar.Layer, eglink.Layer, payload); err != nil {
 				return err
+			}
+			// The winning (polestar) chance statement is the rank-data base
+			// row for the same entity; emit it once per item (first source).
+			if !baseSeen[k.item] {
+				baseSeen[k.item] = true
+				chosen := map[string]any{
+					"chance":      pyFloat(pCh),
+					"source_id":   k.sid,
+					"source_kind": k.kind,
+				}
+				if err := b.addBase("item_source", k.item, "chance", chosen, polestar.Layer); err != nil {
+					return err
+				}
 			}
 		}
 	}
@@ -1376,12 +1514,12 @@ func addZoneLevelConflicts(b *builder, cl *client.Data, cData *cjber.Data, quest
 	}
 
 	type cand struct {
-		layer    string
-		minL     int64
-		maxL     int64
-		n        int
-		tier1    bool
-		tieRank  int // higher = preferred: expl(3) > quest(2) > npc(1)
+		layer   string
+		minL    int64
+		maxL    int64
+		n       int
+		tier1   bool
+		tieRank int // higher = preferred: expl(3) > quest(2) > npc(1)
 	}
 
 	for _, aid := range sortedSetKeys(allAreas) {
@@ -1453,13 +1591,28 @@ func addZoneLevelConflicts(b *builder, cl *client.Data, cData *cjber.Data, quest
 			continue
 		}
 
+		var conflicts []cand
 		for _, c := range cands {
 			if c.layer == chosenLayer {
 				continue
 			}
 			if c.minL != chosenMin || c.maxL != chosenMax {
-				_ = b.addConflict("zone_level", aid, "level_range", chosenLayer, c.layer, fmt.Sprintf("%d-%d", c.minL, c.maxL))
+				conflicts = append(conflicts, c)
 			}
+		}
+		if len(conflicts) == 0 {
+			continue
+		}
+
+		// The chosen range is the winning zone_level statement; the losing
+		// candidate layers are conflict rows (ledger kind zone_level.level_range).
+		if err := b.addBaseLayer("zone_level", aid, "level_range",
+			fmt.Sprintf("%d-%d", chosenMin, chosenMax), chosenLayer,
+			"oracle:zone_levels."+chosenLayer); err != nil {
+			return err
+		}
+		for _, c := range conflicts {
+			_ = b.addConflict("zone_level", aid, "level_range", chosenLayer, c.layer, fmt.Sprintf("%d-%d", c.minL, c.maxL))
 		}
 	}
 	return nil

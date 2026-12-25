@@ -113,16 +113,43 @@ type ItemRow struct {
 	QuestRewards []int64
 }
 
+// QuestRelation is one oriented quest edge (quest_id, relation_type, related_quest_id).
+type QuestRelation struct {
+	QuestID  int64
+	Relation string
+	Related  int64
+}
+
 // Data holds all parsed QuestieDB tables and provenance.
 type Data struct {
-	Layer        string
-	SourceCommit string
-	TargetBuild  string
-	RetrievedAt  string
-	Quests       []QuestRow
-	NPCs         []NPCRow
-	Objects      []ObjectRow
-	Items        []ItemRow
+	Layer          string
+	SourceCommit   string
+	TargetBuild    string
+	RetrievedAt    string
+	Quests         []QuestRow
+	QuestRelations []QuestRelation
+	NPCs           []NPCRow
+	Objects        []ObjectRow
+	Items          []ItemRow
+}
+
+// quest relation fields mirror toolkit/notthott/world_questie.py (_LIST_RELATIONS,
+// _SINGLE_RELATIONS): list-valued fields and single-id fields.
+var questListRelationFields = map[string]string{
+	"preQuestGroup":  "pre_quest_group",
+	"preQuestSingle": "pre_quest_single",
+	"childQuests":    "child_quest",
+	"inGroupWith":    "in_group_with",
+	"exclusiveTo":    "exclusive_to",
+	"breadcrumbs":    "breadcrumb",
+}
+
+var questSingleRelationFields = map[string]string{
+	"nextQuestInChain":        "next_in_chain",
+	"parentQuest":             "parent_quest",
+	"breadcrumbForQuestId":    "breadcrumb_for",
+	"availableUntilCompleted": "available_until_completed",
+	"availableStartingWith":   "available_starting_with",
 }
 
 // Report summarizes a QuestieDB import.
@@ -475,6 +502,7 @@ func Load(opts Options) (*Data, *Report, error) {
 	}
 
 	qKeys := entityKeys["quests"]
+	relSet := make(map[QuestRelation]bool)
 	for eid, row := range rawTables["quests"] {
 		name, ok := row[qKeys["name"]].(string)
 		if !ok {
@@ -523,8 +551,41 @@ func Load(opts Options) (*Data, *Report, error) {
 		qr.GiverNPCs = firstIntList(qr.Starts)
 		qr.FinisherNPCs = firstIntList(qr.Ends)
 		d.Quests = append(d.Quests, qr)
+
+		// Oriented quest relations (pre_quest_*, next_in_chain, breadcrumb, ...)
+		for fieldName, relType := range questListRelationFields {
+			idx, ok := qKeys[fieldName]
+			if !ok {
+				continue
+			}
+			for _, rel := range toInt64Slice(row[idx]) {
+				relSet[QuestRelation{QuestID: eid, Relation: relType, Related: rel}] = true
+			}
+		}
+		for fieldName, relType := range questSingleRelationFields {
+			idx, ok := qKeys[fieldName]
+			if !ok {
+				continue
+			}
+			if rel := int64Ptr(row[idx]); rel != nil && *rel > 0 {
+				relSet[QuestRelation{QuestID: eid, Relation: relType, Related: *rel}] = true
+			}
+		}
 	}
 	sort.Slice(d.Quests, func(i, j int) bool { return d.Quests[i].ID < d.Quests[j].ID })
+	for rel := range relSet {
+		d.QuestRelations = append(d.QuestRelations, rel)
+	}
+	sort.Slice(d.QuestRelations, func(i, j int) bool {
+		a, b := d.QuestRelations[i], d.QuestRelations[j]
+		if a.QuestID != b.QuestID {
+			return a.QuestID < b.QuestID
+		}
+		if a.Relation != b.Relation {
+			return a.Relation < b.Relation
+		}
+		return a.Related < b.Related
+	})
 
 	nKeys := entityKeys["npcs"]
 	for eid, row := range rawTables["npcs"] {
