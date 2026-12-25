@@ -27,10 +27,15 @@ import (
 	_ "github.com/ianweedlun/notthott/head/internal/pipeline/spell"
 	"github.com/ianweedlun/notthott/head/internal/platform"
 	"github.com/ianweedlun/notthott/head/internal/surfaces/ask"
+	"github.com/ianweedlun/notthott/head/internal/surfaces/coverage"
 	"github.com/ianweedlun/notthott/head/internal/surfaces/debug"
+	"github.com/ianweedlun/notthott/head/internal/surfaces/dungeons"
 	"github.com/ianweedlun/notthott/head/internal/surfaces/home"
+	"github.com/ianweedlun/notthott/head/internal/surfaces/itemsets"
 	"github.com/ianweedlun/notthott/head/internal/surfaces/records"
+	"github.com/ianweedlun/notthott/head/internal/surfaces/reputation"
 	"github.com/ianweedlun/notthott/head/internal/surfaces/search"
+	"github.com/ianweedlun/notthott/head/internal/surfaces/zones"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/urfave/cli/v3"
 )
@@ -94,6 +99,11 @@ func buildApp() *cli.Command {
 						records.Routes(),
 						search.Routes(),
 						ask.Routes(),
+						zones.Routes(),
+						coverage.Routes(),
+						reputation.Routes(),
+						itemsets.Routes(),
+						dungeons.Routes(),
 					)
 					addr := cmd.String("addr")
 					srv := &http.Server{

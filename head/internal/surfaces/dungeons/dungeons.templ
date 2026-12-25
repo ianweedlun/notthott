@@ -1,0 +1,264 @@
+package dungeons
+
+import (
+	"fmt"
+
+	"github.com/ianweedlun/notthott/head/internal/render"
+)
+
+templ BrowsePage(meta render.PageMeta, vm BrowseViewModel) {
+	@render.Shell(meta) {
+		<div class="wrap-wide space-y-5">
+			<div class="breadcrumbs text-xs text-base-content/70">
+				<ul>
+					<li><a href="/">Home</a></li>
+					<li>Dungeons</li>
+				</ul>
+			</div>
+			<h1 class="text-2xl font-semibold tracking-tight">Dungeons</h1>
+			<form
+				class="bfilters flex flex-wrap items-end gap-3 p-4 rounded-box bg-base-200 border border-neutral"
+				method="get"
+				action="/dungeons"
+				hx-get="/dungeons"
+				hx-target="#browse-results"
+				hx-push-url="true"
+			>
+				for _, ctrl := range vm.Controls {
+					<label class="flex flex-col gap-1 text-xs text-base-content/70">
+						<span>{ ctrl.Label }</span>
+						if ctrl.Type == "select" {
+							<select name={ ctrl.Param } class="select select-xs select-bordered bg-base-100 border-neutral text-base-content">
+								<option value="">Any</option>
+								for _, opt := range ctrl.Options {
+									<option value={ opt.Value } selected?={ ctrl.Value == opt.Value }>{ opt.Label }</option>
+								}
+							</select>
+						} else {
+							<input
+								type="text"
+								name={ ctrl.Param }
+								placeholder="Name…"
+								value={ ctrl.Value }
+								class="input input-xs input-bordered bg-base-100 border-neutral w-44 text-base-content"
+							/>
+						}
+					</label>
+				}
+				<button type="submit" class="bf-btn btn btn-xs btn-primary">Filter</button>
+				if vm.HasFilters {
+					<a class="bf-clear link link-hover text-xs text-base-content/70 pb-1" href="/dungeons">Clear filters</a>
+				}
+			</form>
+			@BrowseResults(vm)
+		</div>
+	}
+}
+
+templ BrowseResults(vm BrowseViewModel) {
+	<div id="browse-results" class="space-y-4">
+		if len(vm.Items) > 0 {
+			<p class="rmeta text-xs text-base-content/75">
+				Showing <strong>{ fmt.Sprintf("%d–%d", vm.Start, vm.End) }</strong> of <strong>{ render.FormatInt(vm.Total) }</strong> results
+			</p>
+			<ul class="results divide-y divide-neutral rounded-box bg-base-200 border border-neutral" role="list">
+				for _, item := range vm.Items {
+					<li class="px-4 py-2.5 flex items-center gap-3 hover:bg-base-300/40 transition-colors">
+						<span class="badge badge-xs badge-outline font-mono text-[11px] shrink-0">DUNGEON</span>
+						<span class="min-w-0 flex-1 flex flex-wrap items-baseline gap-x-2">
+							@render.RecordLink(item.Href, item.Name, nil)
+							if item.Detail != "" {
+								<span class="bdet text-xs text-base-content/70">{ item.Detail }</span>
+							}
+						</span>
+						<span class="id font-mono text-xs text-base-content/60 shrink-0 tabular-nums" aria-hidden="true">#{ item.ID }</span>
+					</li>
+				}
+			</ul>
+		} else if vm.HasFilters {
+			<p class="rmeta text-xs text-base-content/75"><strong>0</strong> results matching these filters</p>
+			<p class="empty-note text-sm text-base-content/70">
+				No dungeons match these filters.
+				<a class="link link-primary" href="/dungeons">Clear the filters</a>
+				to see every dungeon.
+			</p>
+		} else {
+			<p class="rmeta text-xs text-base-content/75"><strong>0</strong> results</p>
+			<p class="empty-note text-sm text-base-content/70">No dungeons in this index — the export holds none of this kind.</p>
+		}
+		if vm.PrevHref != "" || vm.NextHref != "" {
+			<nav class="pager flex items-center gap-3 text-xs" aria-label="Index pages">
+				if vm.PrevHref != "" {
+					<a class="btn btn-xs btn-outline border-neutral" rel="prev" href={ templ.SafeURL(vm.PrevHref) }>‹ Previous</a>
+				}
+				if vm.NextHref != "" {
+					<a class="btn btn-xs btn-outline border-neutral" rel="next" href={ templ.SafeURL(vm.NextHref) }>Next ›</a>
+				}
+				<span class="pmeta text-base-content/70 font-mono">Page { fmt.Sprintf("%d", vm.Page) }</span>
+			</nav>
+		}
+	</div>
+}
+
+templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
+	@render.Shell(meta) {
+		<div class="wrap-detail space-y-6">
+			<div class="breadcrumbs text-xs text-base-content/70">
+				<ul>
+					<li><a href="/">Home</a></li>
+					<li><a href="/dungeons">Dungeons</a></li>
+					<li>#{ vm.ID }</li>
+				</ul>
+			</div>
+
+			<div class="space-y-2">
+				<div class="flex flex-wrap items-center gap-2 text-xs">
+					<span class="badge badge-sm badge-outline font-mono">DUNGEON #{ vm.ID }</span>
+					if vm.InstanceType != "" {
+						<span class="badge badge-sm badge-ghost font-mono">{ vm.InstanceType }</span>
+					}
+					if vm.TargetBuild != "" {
+						<span class="font-mono text-[11px] text-base-content/65">Build { vm.TargetBuild }</span>
+					}
+				</div>
+				<h1 class="text-2xl font-semibold tracking-tight">
+					if vm.Name != "" {
+						{ vm.Name }
+					} else {
+						Dungeon #{ vm.ID }
+					}
+				</h1>
+				<p class="text-sm text-base-content/80">
+					if vm.ZoneName != "" {
+						<span>{ vm.ZoneName }</span>
+						·
+					}
+					if vm.MinLevel != "" && vm.MaxLevel != "" && vm.MinLevel == vm.MaxLevel {
+						<span class="level-range">Level { vm.MinLevel }</span>
+					} else if vm.MinLevel != "" && vm.MaxLevel != "" {
+						<span class="level-range">Level { vm.MinLevel }–{ vm.MaxLevel }</span>
+					} else if vm.MinLevel != "" {
+						<span class="level-range">Level { vm.MinLevel }+</span>
+					} else {
+						<span class="level-range">Level up to { vm.MaxLevel }</span>
+					}
+					if vm.MaxPlayers != "" {
+						<span>· max { vm.MaxPlayers } player(s)</span>
+					}
+				</p>
+			</div>
+
+			<section class="space-y-3" aria-labelledby="encounters-heading">
+				<h2 id="encounters-heading" class="text-lg font-semibold">Encounters</h2>
+				if vm.EncountersEmpty {
+					<p class="empty-note text-sm text-base-content/70">
+						No encounters are recorded for this dungeon in this build.
+					</p>
+				} else {
+					<div class="overflow-x-auto">
+						<table class="table table-zebra w-full text-sm">
+							<thead>
+								<tr>
+									<th>ID</th>
+									<th>Encounter</th>
+									<th>Boss</th>
+								</tr>
+							</thead>
+							<tbody>
+								for _, e := range vm.Encounters {
+									<tr>
+										<td class="font-mono">{ e.ID }</td>
+										<td>
+											if e.Name != "" {
+												{ e.Name }
+											} else {
+												<span class="text-base-content/60">(name not available)</span>
+											}
+										</td>
+										<td>
+											if e.Boss != "" {
+												{ e.Boss }
+											} else {
+												<span class="text-base-content/60">—</span>
+											}
+										</td>
+									</tr>
+								}
+							</tbody>
+						</table>
+					</div>
+				}
+			</section>
+
+			<section class="space-y-3" aria-labelledby="activities-heading">
+				<h2 id="activities-heading" class="text-lg font-semibold">Group-finder activities</h2>
+				if vm.ActivitiesEmpty {
+					<p class="empty-note text-sm text-base-content/70">No group-finder activities are recorded for this dungeon.</p>
+				} else {
+					<ul class="text-sm text-base-content/80 space-y-1">
+						for _, a := range vm.Activities {
+							<li class="font-mono text-xs">{ a }</li>
+						}
+					</ul>
+				}
+			</section>
+
+			<section class="space-y-3" id="fields">
+				<h2 class="text-lg font-semibold">{ vm.FieldsHeading }</h2>
+				if len(vm.Fields) == 0 {
+					<p class="empty-note text-sm text-base-content/70">No field statements are recorded for this dungeon.</p>
+				} else {
+					<div class="overflow-x-auto">
+						<table class="table table-zebra w-full text-sm">
+							<thead>
+								<tr>
+									<th>Property</th>
+									<th>Value</th>
+									<th>Status</th>
+								</tr>
+							</thead>
+							<tbody>
+								for _, f := range vm.Fields {
+									<tr>
+										<td class="font-mono">{ f.Label }</td>
+										<td>{ f.Text }</td>
+										<td><span class="badge badge-xs badge-ghost font-mono">{ f.Status }</span></td>
+									</tr>
+								}
+							</tbody>
+						</table>
+					</div>
+					<p class="text-xs text-base-content/65">
+						Every row above is read from the statement model (public.v_field_provenance); the value is the winning statement, and missing means no statement carries that property.
+					</p>
+				}
+			</section>
+
+			<div class="flex flex-wrap items-center gap-3 text-sm">
+				<a class="btn btn-xs btn-outline border-neutral" href={ templ.SafeURL(vm.JSONHref) }>JSON</a>
+				<a class="btn btn-xs btn-outline border-neutral" href="/dungeons">All dungeons</a>
+			</div>
+		</div>
+	}
+}
+
+templ NotFoundPage(meta render.PageMeta, id string) {
+	@render.Shell(meta) {
+		<div class="wrap-wide space-y-4">
+			<div class="breadcrumbs text-xs text-base-content/70">
+				<ul>
+					<li><a href="/">Home</a></li>
+					<li><a href="/dungeons">Dungeons</a></li>
+					<li>#{ id }</li>
+				</ul>
+			</div>
+			<h1 class="text-2xl font-semibold tracking-tight">Dungeon not available</h1>
+			<p class="text-sm text-base-content/80">
+				No dungeon with ID #{ id } is recorded in this build. A lookup miss is reported as not available — this page does not fabricate a record.
+			</p>
+			<div class="flex flex-wrap items-center gap-3 text-sm">
+				<a class="btn btn-xs btn-outline border-neutral" href="/dungeons">All dungeons</a>
+			</div>
+		</div>
+	}
+}

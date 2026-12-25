@@ -1,0 +1,421 @@
+package dungeons
+
+import (
+	"context"
+	"fmt"
+	"net/http"
+	"net/url"
+	"strconv"
+	"strings"
+
+	"github.com/ianweedlun/notthott/head/internal/oracle2"
+	"github.com/ianweedlun/notthott/head/internal/platform"
+	"github.com/ianweedlun/notthott/head/internal/render"
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+// Querier is the statement-model surface this package reads. Production wires a
+// pool-backed implementation; tests inject a stub so the HTML contract can be
+// asserted without a database.
+type Querier interface {
+	BuildMeta(ctx context.Context) (oracle2.BuildMeta, error)
+	Browse(ctx context.Context, f oracle2.DungeonBrowseFilter) (oracle2.DungeonBrowseResult, error)
+	Detail(ctx context.Context, id string) (*oracle2.DungeonRecord, error)
+}
+
+type poolQuerier struct{ pool *pgxpool.Pool }
+
+func (q poolQuerier) BuildMeta(ctx context.Context) (oracle2.BuildMeta, error) {
+	return oracle2.QueryBuildMeta(ctx, q.pool)
+}
+
+func (q poolQuerier) Browse(ctx context.Context, f oracle2.DungeonBrowseFilter) (oracle2.DungeonBrowseResult, error) {
+	return oracle2.QueryDungeonsBrowse(ctx, q.pool, f)
+}
+
+func (q poolQuerier) Detail(ctx context.Context, id string) (*oracle2.DungeonRecord, error) {
+	n, err := strconv.ParseInt(id, 10, 64)
+	if err != nil {
+		return nil, fmt.Errorf("invalid dungeon id %q", id)
+	}
+	return oracle2.QueryDungeonRecord(ctx, q.pool, n)
+}
+
+type storeKey struct{}
+
+// WithQuerier attaches a Querier to ctx (for tests).
+func WithQuerier(ctx context.Context, q Querier) context.Context {
+	return context.WithValue(ctx, storeKey{}, q)
+}
+
+func querier(ctx context.Context) (Querier, bool) {
+	if q, ok := ctx.Value(storeKey{}).(Querier); ok && q != nil {
+		return q, true
+	}
+	return nil, false
+}
+
+func resolve(ctx context.Context) (Querier, error) {
+	if q, ok := querier(ctx); ok {
+		return q, nil
+	}
+	pool := platform.PoolFromContext(ctx)
+	if pool == nil {
+		return nil, fmt.Errorf("database pool not configured")
+	}
+	return poolQuerier{pool}, nil
+}
+
+// Routes exports the dungeons surface routes (browse, deep record URL).
+func Routes() []platform.Route {
+	return []platform.Route{
+		{Method: http.MethodGet, Pattern: "/dungeons", Handler: handleBrowse},
+		{Method: http.MethodGet, Pattern: "/dungeons/{id}", Handler: handleDetail},
+	}
+}
+
+type FilterControl struct {
+	Param   string
+	Label   string
+	Type    string // "text" | "select"
+	Value   string
+	Options []oracle2.SelectOption
+}
+
+type BrowseItem struct {
+	ID         string
+	Name       string
+	Href       string
+	Detail     string
+	Type       string
+	Encounters int64
+	ZoneID     *int64
+	ZoneName   string
+}
+
+type BrowseViewModel struct {
+	Controls   []FilterControl
+	HasFilters bool
+	Items      []BrowseItem
+	Total      int64
+	Page       int
+	PageSize   int
+	Start      int64
+	End        int64
+	PrevHref   string
+	NextHref   string
+}
+
+type FieldVM struct {
+	Property string
+	Label    string
+	Text     string
+	Status   string
+	HasProv  bool
+	ProvRow  oracle2.FieldRow
+}
+
+type EncounterVM struct {
+	ID   string
+	Name string
+	Boss string
+	Href string
+}
+
+type DetailViewModel struct {
+	ID              string
+	Name            string
+	InstanceType    string
+	ZoneName        string
+	MinLevel        string
+	MaxLevel        string
+	MaxPlayers      string
+	Encounters      []EncounterVM
+	EncountersEmpty bool
+	Activities      []string
+	ActivitiesEmpty bool
+	Fields          []FieldVM
+	FieldsHeading   string
+	JSONHref        string
+	TargetBuild     string
+	StatementCount  int64
+}
+
+func parseFilter(r *http.Request) (oracle2.DungeonBrowseFilter, error) {
+	q := r.URL.Query()
+	f := oracle2.DungeonBrowseFilter{
+		Query:    strings.TrimSpace(q.Get("q")),
+		Type:     strings.TrimSpace(q.Get("type")),
+		Page:     1,
+		PageSize: 50,
+	}
+	if raw := strings.TrimSpace(q.Get("page")); raw != "" {
+		v, err := strconv.Atoi(raw)
+		if err != nil || v < 1 {
+			return f, fmt.Errorf("invalid page %q", raw)
+		}
+		f.Page = v
+	}
+	if raw := strings.TrimSpace(q.Get("page_size")); raw != "" {
+		v, err := strconv.Atoi(raw)
+		if err != nil || v < 1 || v > 100 {
+			return f, fmt.Errorf("invalid page_size %q", raw)
+		}
+		f.PageSize = v
+	}
+	return f, nil
+}
+
+func buildControls(res oracle2.DungeonBrowseResult, f oracle2.DungeonBrowseFilter) ([]FilterControl, bool) {
+	controls := []FilterControl{{Param: "q", Label: "Name", Type: "text", Value: f.Query}}
+	if len(res.TypeOptions) > 0 {
+		opts := make([]oracle2.SelectOption, 0, len(res.TypeOptions))
+		for _, t := range res.TypeOptions {
+			opts = append(opts, oracle2.SelectOption{Value: t, Label: t})
+		}
+		controls = append(controls, FilterControl{Param: "type", Label: "Instance type", Type: "select", Value: f.Type, Options: opts})
+	}
+	has := false
+	for _, c := range controls {
+		if c.Value != "" {
+			has = true
+			break
+		}
+	}
+	return controls, has
+}
+
+func browseHref(f oracle2.DungeonBrowseFilter, page int) string {
+	v := url.Values{}
+	if f.Query != "" {
+		v.Set("q", f.Query)
+	}
+	if f.Type != "" {
+		v.Set("type", f.Type)
+	}
+	v.Set("page", strconv.Itoa(page))
+	if f.PageSize != 50 {
+		v.Set("page_size", strconv.Itoa(f.PageSize))
+	}
+	return "/dungeons?" + v.Encode()
+}
+
+func buildBrowseVM(res oracle2.DungeonBrowseResult, f oracle2.DungeonBrowseFilter) BrowseViewModel {
+	controls, hasFilters := buildControls(res, f)
+	items := make([]BrowseItem, 0, len(res.Rows))
+	for _, row := range res.Rows {
+		bits := make([]string, 0, 3)
+		if row.InstanceType != "" {
+			bits = append(bits, row.InstanceType)
+		}
+		if row.EncounterCount != nil {
+			bits = append(bits, render.FormatInt(*row.EncounterCount)+" encounter(s)")
+		}
+		if row.ZoneName != "" {
+			bits = append(bits, row.ZoneName)
+		}
+		items = append(items, BrowseItem{
+			ID:         row.ID,
+			Name:       row.Name,
+			Href:       "/dungeons/" + url.PathEscape(row.ID),
+			Detail:     strings.Join(bits, " · "),
+			Type:       row.InstanceType,
+			Encounters: derefInt64(row.EncounterCount),
+			ZoneID:     row.ZoneID,
+			ZoneName:   row.ZoneName,
+		})
+	}
+	start, end := int64(0), int64(0)
+	if len(items) > 0 {
+		start = int64(res.Page-1)*int64(res.PageSize) + 1
+		end = start + int64(len(items)) - 1
+	}
+	vm := BrowseViewModel{
+		Controls: controls, HasFilters: hasFilters, Items: items,
+		Total: res.Total, Page: res.Page, PageSize: res.PageSize,
+		Start: start, End: end,
+	}
+	if res.Page > 1 {
+		vm.PrevHref = browseHref(f, res.Page-1)
+	}
+	if int64(res.Page*res.PageSize) < res.Total {
+		vm.NextHref = browseHref(f, res.Page+1)
+	}
+	return vm
+}
+
+func derefInt64(p *int64) int64 {
+	if p == nil {
+		return 0
+	}
+	return *p
+}
+
+func handleBrowse(w http.ResponseWriter, r *http.Request) {
+	f, err := parseFilter(r)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	q, err := resolve(r.Context())
+	if err != nil {
+		http.Error(w, "database pool not configured", http.StatusServiceUnavailable)
+		return
+	}
+	meta, err := q.BuildMeta(r.Context())
+	if err != nil {
+		http.Error(w, "database error: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+	res, err := q.Browse(r.Context(), f)
+	if err != nil {
+		http.Error(w, "database error: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+	vm := buildBrowseVM(res, f)
+	pageMeta := render.PageMeta{Title: "Dungeons", Build: meta.TargetBuild, StatementCount: meta.StatementCount}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	if r.Header.Get("HX-Request") == "true" {
+		if err := BrowseResults(vm).Render(r.Context(), w); err != nil {
+			http.Error(w, "render error: "+err.Error(), http.StatusInternalServerError)
+		}
+		return
+	}
+	if err := BrowsePage(pageMeta, vm).Render(r.Context(), w); err != nil {
+		http.Error(w, "render error: "+err.Error(), http.StatusInternalServerError)
+	}
+}
+
+func handleDetail(w http.ResponseWriter, r *http.Request) {
+	id := strings.TrimSpace(platform.URLParam(r, "id"))
+	if id == "" {
+		http.Error(w, "Invalid dungeon ID.", http.StatusBadRequest)
+		return
+	}
+	q, err := resolve(r.Context())
+	if err != nil {
+		http.Error(w, "database pool not configured", http.StatusServiceUnavailable)
+		return
+	}
+	meta, err := q.BuildMeta(r.Context())
+	if err != nil {
+		http.Error(w, "database error: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+	rec, err := q.Detail(r.Context(), id)
+	if err != nil {
+		http.Error(w, "database error: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+	if rec == nil {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.WriteHeader(http.StatusNotFound)
+		_ = NotFoundPage(render.PageMeta{Title: "Dungeon not available", Build: meta.TargetBuild, StatementCount: meta.StatementCount}, id).Render(r.Context(), w)
+		return
+	}
+	vm := buildDetailVM(rec, meta)
+	title := vm.Name
+	if title == "" {
+		title = "Dungeon #" + id
+	}
+	pageMeta := render.PageMeta{Title: title, Build: meta.TargetBuild, StatementCount: meta.StatementCount}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	if err := DetailPage(pageMeta, vm).Render(r.Context(), w); err != nil {
+		http.Error(w, "render error: "+err.Error(), http.StatusInternalServerError)
+	}
+}
+
+func buildDetailVM(rec *oracle2.DungeonRecord, meta oracle2.BuildMeta) DetailViewModel {
+	vm := DetailViewModel{
+		ID:             strconv.FormatInt(rec.ID, 10),
+		Name:           rec.Name,
+		InstanceType:   rec.InstanceType,
+		ZoneName:       rec.ZoneName,
+		TargetBuild:    meta.TargetBuild,
+		StatementCount: meta.StatementCount,
+		JSONHref:       "/api/v1/dungeons/" + strconv.FormatInt(rec.ID, 10),
+		FieldsHeading:  "Fields & provenance",
+	}
+	if rec.MinLevel != nil {
+		vm.MinLevel = strconv.FormatInt(*rec.MinLevel, 10)
+	}
+	if rec.MaxLevelSuggestion != nil {
+		vm.MaxLevel = strconv.FormatInt(*rec.MaxLevelSuggestion, 10)
+	}
+	if rec.MaxPlayers != nil {
+		vm.MaxPlayers = strconv.FormatInt(*rec.MaxPlayers, 10)
+	}
+	vm.EncountersEmpty = len(rec.Encounters) == 0
+	for _, e := range rec.Encounters {
+		ev := EncounterVM{ID: strconv.FormatInt(e.ID, 10), Name: e.Name}
+		if e.BossNPC != nil {
+			ev.Boss = e.BossNPC.Name
+		}
+		vm.Encounters = append(vm.Encounters, ev)
+	}
+	vm.ActivitiesEmpty = len(rec.GroupFinderActivities) == 0
+	for _, a := range rec.GroupFinderActivities {
+		bits := make([]string, 0, 3)
+		if a.DifficultyName != "" {
+			bits = append(bits, a.DifficultyName)
+		}
+		if a.MinLevel != nil {
+			bits = append(bits, "min level "+strconv.FormatInt(*a.MinLevel, 10))
+		}
+		if a.MaxLevelSuggestion != nil {
+			bits = append(bits, "max level "+strconv.FormatInt(*a.MaxLevelSuggestion, 10))
+		}
+		if a.MaxPlayers != nil {
+			bits = append(bits, render.FormatInt(*a.MaxPlayers)+" player(s)")
+		}
+		vm.Activities = append(vm.Activities, fmt.Sprintf("activity %d: %s", a.ID, strings.Join(bits, " · ")))
+	}
+	for _, r := range rec.Fields {
+		text, status := formatFieldValue(r)
+		vm.Fields = append(vm.Fields, FieldVM{
+			Property: r.Property,
+			Label:    dungeonPropLabel(r.Property),
+			Text:     text,
+			Status:   status,
+			HasProv:  true,
+			ProvRow:  r,
+		})
+	}
+	return vm
+}
+
+func dungeonPropLabel(prop string) string {
+	switch prop {
+	case "name":
+		return "Name"
+	case "instance_type":
+		return "Instance type"
+	case "zone_id":
+		return "Zone ID"
+	case "zone_name":
+		return "Zone name"
+	case "min_level":
+		return "Min level"
+	case "max_level_suggestion":
+		return "Suggested max level"
+	case "max_players":
+		return "Max players"
+	case "encounter_count":
+		return "Encounter count"
+	}
+	return prop
+}
+
+func formatFieldValue(r oracle2.FieldRow) (string, string) {
+	if r.ValueJSON == "" || r.ValueJSON == "null" {
+		return "", "missing"
+	}
+	s, ok := oracle2.DecodeJSONString(r.ValueJSON)
+	if !ok {
+		return "", "missing"
+	}
+	if s == "" {
+		return "", "empty"
+	}
+	return s, "present"
+}

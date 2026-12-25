@@ -1,0 +1,257 @@
+package coverage
+
+import (
+	"fmt"
+
+	"github.com/ianweedlun/notthott/head/internal/render"
+)
+
+func stateClass(state string) string {
+	switch state {
+	case "ok":
+		return "cov-ok text-success font-semibold"
+	case "missing":
+		return "cov-missing text-warning font-semibold"
+	case "held_pending_slice":
+		return "cov-held text-info font-semibold"
+	case "by_design":
+		return "cov-na-design text-base-content/60"
+	}
+	return ""
+}
+
+func countText(c Cell) string { return c.Status }
+
+templ CoveragePage(meta render.PageMeta, rep Report) {
+	@render.Shell(meta) {
+		<div class="wrap-wide space-y-6">
+			<div class="breadcrumbs text-xs text-base-content/70">
+				<ul>
+					<li><a href="/">Home</a></li>
+					<li>Coverage</li>
+				</ul>
+			</div>
+			<h1 class="text-2xl font-semibold tracking-tight">Coverage</h1>
+			<p class="text-sm text-base-content/80 max-w-prose">
+				What this deployment serves, kind by kind and surface by surface — measured live from the
+				statement store. Machine form: <a class="link link-primary" href="/api/v1/coverage">/api/v1/coverage</a>.
+				<code>n/a · by design</code> means the facet does not apply to that kind;
+				<code>n/a · held</code> means the data is held and a slice is planned;
+				<code>missing</code> means expected data is absent.
+			</p>
+
+			<p class="cov-legend flex flex-wrap items-center gap-2 text-xs" aria-label="Cell state counts">
+				<span class="badge badge-sm badge-outline cov-ok text-success">ok { fmt.Sprintf("%d", rep.StateCounts["ok"]) }</span>
+				<span class="badge badge-sm badge-outline cov-na-design">n/a by design { fmt.Sprintf("%d", rep.StateCounts["by_design"]) }</span>
+				<span class="badge badge-sm badge-outline cov-held text-info">n/a held { fmt.Sprintf("%d", rep.StateCounts["held_pending_slice"]) }</span>
+				<span class="badge badge-sm badge-outline cov-missing text-warning">missing { fmt.Sprintf("%d", rep.StateCounts["missing"]) }</span>
+			</p>
+			<p class="text-xs text-base-content/70 font-mono">
+				Build { rep.Build } · retrieved { rep.RetrievedAt } · { render.FormatInt(rep.StatementCount) } statements
+			</p>
+
+			<section aria-label="Kind by surface" class="space-y-2">
+				<h2 class="text-xs font-mono uppercase tracking-wider text-base-content/70">Kind × surface</h2>
+				<div class="cov-scroll overflow-x-auto rounded-box bg-base-200 border border-neutral">
+					<table class="table table-xs cov-table">
+						<thead>
+							<tr class="text-base-content/70 border-neutral">
+								<th>Kind</th>
+								<th>Records</th>
+								for _, s := range surfaces {
+									<th>{ surfaceLabels[s] }</th>
+								}
+							</tr>
+						</thead>
+						<tbody>
+							for _, kind := range kinds {
+								<tr class="border-neutral" data-kind={ kind }>
+									<th class="font-mono text-xs">{ kind }</th>
+									<td class="tabular-nums text-xs">{ rep.Counts[kind] }</td>
+									for _, s := range surfaces {
+										<td data-cell={ kind + "." + s } data-status={ rep.Matrix[kind][s].Status } data-disposition={ rep.Matrix[kind][s].Disposition }>
+											<span class={ stateClass(cellState(rep.Matrix[kind][s])) }>{ stateLabel[cellState(rep.Matrix[kind][s])] }</span>
+										</td>
+									}
+								</tr>
+							}
+						</tbody>
+					</table>
+				</div>
+				<p class="text-xs text-base-content/70">
+					<code>Records</code> is the entity row count in the statement store. <code>0</code> is an empty layer, not an absent one.
+				</p>
+			</section>
+
+			<section aria-label="Missing" class="space-y-2">
+				<h2 class="text-xs font-mono uppercase tracking-wider text-base-content/70">Missing (data absent / gaps)</h2>
+				@nonOKTable(rep.MissingRows, "No missing cells: expected data is present for every in-scope surface.")
+			</section>
+
+			<section aria-label="Held" class="space-y-2">
+				<h2 class="text-xs font-mono uppercase tracking-wider text-base-content/70">Held — not yet surfaced (planned slices)</h2>
+				@nonOKTable(rep.HeldRows, "No held cells: no planned slice is pending on a non-ok surface.")
+			</section>
+
+			<section aria-label="By design" class="space-y-2">
+				<h2 class="text-xs font-mono uppercase tracking-wider text-base-content/70">N/A by design (no work planned)</h2>
+				@nonOKTable(rep.DesignRows, "No by-design cells.")
+			</section>
+
+			<section aria-label="Surface definitions" class="space-y-2">
+				<h2 class="text-xs font-mono uppercase tracking-wider text-base-content/70">What each surface means</h2>
+				<div class="overflow-x-auto rounded-box bg-base-200 border border-neutral">
+					<table class="table table-xs cov-defs max-w-3xl">
+						<tbody>
+							for _, d := range rep.Definitions {
+								<tr class="border-neutral align-top">
+									<th class="w-40 text-xs">{ d.Key }</th>
+									<td class="text-xs">{ d.Value }</td>
+								</tr>
+							}
+						</tbody>
+					</table>
+				</div>
+			</section>
+
+			<section aria-label="Gaps registry" class="space-y-2">
+				<h2 class="text-xs font-mono uppercase tracking-wider text-base-content/70">Manifest gaps</h2>
+				<div class="overflow-x-auto rounded-box bg-base-200 border border-neutral">
+					<table class="table table-xs">
+						<thead>
+							<tr class="text-base-content/70 border-neutral">
+								<th>Counter</th>
+								<th>Count</th>
+								<th>Definition</th>
+							</tr>
+						</thead>
+						<tbody>
+							for _, row := range rep.GapCounterRows {
+								<tr class="border-neutral align-top">
+									<th class="font-mono text-xs">{ row.Name }</th>
+									<td class="tabular-nums text-xs">{ row.Count }</td>
+									<td class="text-xs">{ row.Definition }</td>
+								</tr>
+							}
+						</tbody>
+					</table>
+				</div>
+				<div class="overflow-x-auto rounded-box bg-base-200 border border-neutral">
+					<table class="table table-xs">
+						<thead>
+							<tr class="text-base-content/70 border-neutral">
+								<th>Gap</th>
+								<th>Title</th>
+								<th>Layer</th>
+								<th>Scope</th>
+								<th>Status</th>
+							</tr>
+						</thead>
+						<tbody>
+							for _, g := range rep.GapEntries {
+								<tr class="border-neutral">
+									<td class="font-mono text-xs">{ g.ID }</td>
+									<td class="text-xs">{ g.Title }</td>
+									<td class="text-xs">{ g.Layer }</td>
+									<td class="text-xs">{ g.Scope }</td>
+									<td class="text-xs">{ g.Status }</td>
+								</tr>
+							}
+						</tbody>
+					</table>
+				</div>
+			</section>
+
+			<section aria-label="Serving layers" class="space-y-2">
+				<h2 class="text-xs font-mono uppercase tracking-wider text-base-content/70">Serving layers</h2>
+				<div class="overflow-x-auto rounded-box bg-base-200 border border-neutral">
+					<table class="table table-xs">
+						<tbody>
+							for _, l := range rep.Layers {
+								<tr class="border-neutral">
+									<th class="font-mono text-xs">{ l.Key }</th>
+									<td class="text-xs">{ l.Value }</td>
+								</tr>
+							}
+						</tbody>
+					</table>
+				</div>
+				<p class="text-xs text-base-content/70">
+					Model-detail counts live on <a class="link link-primary" href="/models/coverage">Model coverage</a>; this page carries counts and states only.
+				</p>
+			</section>
+		</div>
+	}
+}
+
+templ nonOKTable(rows []NonOKRow, emptyText string) {
+	if len(rows) == 0 {
+		<p class="text-xs text-base-content/70">{ emptyText }</p>
+	} else {
+		<div class="cov-scroll overflow-x-auto rounded-box bg-base-200 border border-neutral">
+			<table class="table table-xs cov-nonok">
+				<thead>
+					<tr class="text-base-content/70 border-neutral">
+						<th>Cell</th>
+						<th>State</th>
+						<th>Reason / evidence</th>
+					</tr>
+				</thead>
+				<tbody>
+					for _, r := range rows {
+						<tr class="border-neutral align-top">
+							<td class="font-mono text-xs whitespace-nowrap">{ r.Ref }</td>
+							<td class="whitespace-nowrap"><span class={ stateClass(r.State) }>{ r.Label }</span></td>
+							<td class="text-xs">
+								{ r.Detail }
+								if r.Evidence != "" && r.Evidence != r.Detail {
+									<span class="block text-base-content/60">{ r.Evidence }</span>
+								}
+							</td>
+						</tr>
+					}
+				</tbody>
+			</table>
+		</div>
+	}
+}
+
+templ ModelsCoveragePage(meta render.PageMeta) {
+	@render.Shell(meta) {
+		<div class="wrap-wide space-y-4">
+			<div class="breadcrumbs text-xs text-base-content/70">
+				<ul>
+					<li><a href="/">Home</a></li>
+					<li><a href="/coverage">Coverage</a></li>
+					<li>Model coverage</li>
+				</ul>
+			</div>
+			<h1 class="text-2xl font-semibold tracking-tight">Model coverage</h1>
+			<p class="text-sm text-base-content/80 max-w-prose">
+				Model counts are not carried in the statement store: the exported 3D model sidecar
+				(<code>--models-dir</code>) is not wired to this head, so item and NPC model counts are
+				<em>unavailable</em> — not zero.
+			</p>
+			<div class="overflow-x-auto rounded-box bg-base-200 border border-neutral">
+				<table class="table table-sm">
+					<thead>
+						<tr class="text-xs text-base-content/70 border-neutral">
+							<th>Facet</th>
+							<th>State</th>
+						</tr>
+					</thead>
+					<tbody>
+						<tr class="border-neutral">
+							<th class="text-xs">Items</th>
+							<td class="text-xs">unavailable (model sidecar not wired; <code>media_model</code> is missing for item on <a class="link link-primary" href="/coverage">Coverage</a>)</td>
+						</tr>
+						<tr class="border-neutral">
+							<th class="text-xs">NPCs</th>
+							<td class="text-xs">unavailable (model sidecar not wired; <code>media_model</code> is missing for npc on <a class="link link-primary" href="/coverage">Coverage</a>)</td>
+						</tr>
+					</tbody>
+				</table>
+			</div>
+		</div>
+	}
+}
