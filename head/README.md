@@ -80,15 +80,17 @@ go run ./cmd/oracle2load \
   --dsn "dbname=oracle_v2_dev user=notthott host=/var/run/postgresql"
 ```
 
-Expected counts for held `oracle-v1.4-2026-12-23.sqlite`:
-- `entities`: `69212`
-- `statements`: `380319`
+Expected counts (canonical Go cookbook, 11+2 kinds):
+- `entities`: `105039` (`spell`: 33200, `item`: 32104, `npc`: 15816, `object`: 14716, `quest`: 6362, `zone`: 1460, `item_set`: 545, `faction`: 253, `reputation`: 253, `item_source`: 121, `zone_level`: 93, `vendor`: 68, `dungeon`: 48)
+- `statements`: `573612`
 - `qualifiers`: `5560`
 - `target_build`: `1.60.1.71619`
 
+(Legacy held `oracle-v1.4-2026-12-23.sqlite` counts: `69212` entities, `380319` statements, `5560` qualifiers.)
+
 ### 3. Verify reproducibility (`reprohash`)
 
-`cmd/reprohash` computes a deterministic SHA-256 content-hash over `statements` (ordered by `guid`), `qualifiers` (ordered by `guid, qualifier`), and `entities` (ordered by `kind, id`). Rebuilding two fresh databases from the same staging SQLite must produce the exact same `reprohash`:
+`cmd/reprohash` computes a deterministic SHA-256 content-hash over `statements` (ordered by `guid`), `qualifiers` (ordered by `guid, qualifier`), and `entities` (ordered by `kind, id`). Rebuilding two fresh databases from the same pinned sources must produce the exact same `reprohash`:
 
 ```bash
 cd head
@@ -98,7 +100,8 @@ go run ./cmd/reprohash \
 
 #### Expected reprohash
 
-- **Canonical reprohash (held `oracle-v1.4-2026-12-23.sqlite`, including `items.icon_id`):** `de3a7a622dd493e60e0b3f18b6f91bdce5681f955a6d6da5e2c0b6355d132630`
+- **Canonical reprohash (S5b-STACK full 11-kind statement model, Go cookbook):** `32c12b4c5dfab0533e597772db5b9f8036b9afe02a341cdb367f4d281d3e2530`
+- *Dated note (2026-12-24, S5b-STACK):* supersedes `de3a7a622dd493e60e0b3f18b6f91bdce5681f955a6d6da5e2c0b6355d132630` (`69,212` entities / `380,319` statements / `5,560` qualifiers), adding D7(a) statement kinds (`spell`, `item_set`, `zone`, `faction`, `reputation`, `vendor`, `dungeon`) via the Go cookbook (`105,039` entities / `573,612` statements / `5,560` qualifiers).
 - *Dated note (2026-12-24, S2-FIX):* supersedes the pre-`icon_id` canonical baseline (`348,239` statements / `64,273` entities / `5d6c24660eac80265c73a6cacb403c246a895634a5e6bce5f66f316150e5b874`), adding `32,080` non-null `items.icon_id` statements (`+4,939` icon-only item entities) with `layer = 'client'` and `source = icon_src`.
 - *Dated note (2026-12-24, R1-FIX):* spike baseline `4816a379…` is superseded by the canonical conflict mapping.
 
