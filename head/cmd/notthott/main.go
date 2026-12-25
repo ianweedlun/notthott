@@ -27,9 +27,13 @@ import (
 	_ "github.com/ianweedlun/notthott/head/internal/pipeline/spell"
 	"github.com/ianweedlun/notthott/head/internal/platform"
 	"github.com/ianweedlun/notthott/head/internal/surfaces/ask"
+	"github.com/ianweedlun/notthott/head/internal/surfaces/corrections"
 	"github.com/ianweedlun/notthott/head/internal/surfaces/debug"
+	"github.com/ianweedlun/notthott/head/internal/surfaces/diff"
+	"github.com/ianweedlun/notthott/head/internal/surfaces/embed"
 	"github.com/ianweedlun/notthott/head/internal/surfaces/home"
 	"github.com/ianweedlun/notthott/head/internal/surfaces/records"
+	"github.com/ianweedlun/notthott/head/internal/surfaces/releases"
 	"github.com/ianweedlun/notthott/head/internal/surfaces/search"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/urfave/cli/v3"
@@ -94,6 +98,10 @@ func buildApp() *cli.Command {
 						records.Routes(),
 						search.Routes(),
 						ask.Routes(),
+						embed.Routes(),
+						corrections.Routes(),
+						diff.Routes(),
+						releases.Routes(),
 					)
 					addr := cmd.String("addr")
 					srv := &http.Server{
