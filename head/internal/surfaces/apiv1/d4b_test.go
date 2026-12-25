@@ -72,6 +72,57 @@ func TestDungeonProvenanceCoversNormalizedFields(t *testing.T) {
 	if !containsStr(gaps, "group_finder_not_recorded") {
 		t.Errorf("gaps = %v, want group_finder_not_recorded", gaps)
 	}
+
+	layers := rec["layers"].(map[string]string)
+	for _, prop := range []string{"entrance", "dungeon_zones"} {
+		p, ok := prov[prop].(map[string]any)
+		if !ok {
+			t.Fatalf("%s provenance missing", prop)
+		}
+		if p["layer"] != "annot:cjber" {
+			t.Errorf("%s provenance.layer = %v, want annot:cjber", prop, p["layer"])
+		}
+		if _, inLayers := layers[p["layer"].(string)]; !inLayers {
+			t.Errorf("%s provenance.layer %q not in layers map %v", prop, p["layer"], layers)
+		}
+	}
+}
+
+func TestProvenanceLayerMatchesStatementAndOpenAPI(t *testing.T) {
+	// RED-2 regression: provLayer must preserve the statement's actual layer
+	// (annot:cjber, oracle:zone_levels, etc.) and match the OpenAPI Provenance
+	// enum as well as the record's layers map.
+	spec := loadSpecDoc()
+	val, err := newSchemaValidator(spec)
+	if err != nil {
+		t.Fatalf("newSchemaValidator: %v", err)
+	}
+	provSchema := schemaFor("Provenance")
+
+	zoneRows := []oracle2.FieldRow{
+		{Kind: "zone", EntityID: "44", Property: "name", ValueJSON: `"Redridge Mountains"`, Rank: "normal", Layer: "client", Source: "client:AreaTable.AreaName_lang", TargetBuild: "1.60.1.71619", StatementCount: 1},
+		{Kind: "zone", EntityID: "44", Property: "level_range", ValueJSON: `{"min":15,"max":25,"method":"quest_levels"}`, Rank: "normal", Layer: "oracle:zone_levels", Source: "oracle:zone_levels.derived_quest_levels", TargetBuild: "1.60.1.71619", StatementCount: 1},
+	}
+	info := BuildInfo{Version: "1.60.1.71619", Locale: "enUS"}
+	rec := recordPayload("zone", 44, zoneRows, info)
+	prov := rec["provenance"].(map[string]any)
+	layers := rec["layers"].(map[string]string)
+
+	lr, ok := prov["level_range"].(map[string]any)
+	if !ok {
+		t.Fatalf("zone level_range provenance missing")
+	}
+	if lr["layer"] != "oracle:zone_levels" {
+		t.Errorf("zone level_range provenance.layer = %v, want oracle:zone_levels", lr["layer"])
+	}
+	if _, inLayers := layers[lr["layer"].(string)]; !inLayers {
+		t.Errorf("zone level_range provenance.layer %q not in layers map %v", lr["layer"], layers)
+	}
+	for k, entry := range prov {
+		if err := val.validate(entry, provSchema); err != nil {
+			t.Errorf("provenance[%q] failed OpenAPI Provenance schema: %v", k, err)
+		}
+	}
 }
 
 func containsStr(xs []string, want string) bool {

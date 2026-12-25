@@ -101,6 +101,7 @@ func (stubQuerier) QueryFieldProvenance(_ context.Context, kind, entityID string
 		{Kind: "quest", EntityID: entityID, Property: "givers", ValueJSON: `"[{\"id\":16305,\"kind\":\"item\"}]"`, Rank: "normal", Layer: "client", Source: "world:questie", TargetBuild: "1.60.1.71619", StatementCount: 1},
 		{Kind: "quest", EntityID: entityID, Property: "classes", ValueJSON: `0`, Rank: "normal", Layer: "client", Source: "client", TargetBuild: "1.60.1.71619", StatementCount: 1},
 		{Kind: "quest", EntityID: entityID, Property: "typed_objectives", ValueJSON: `"[{\"count\":1,\"kind\":\"item\",\"n\":1,\"target\":5520}]"`, Rank: "normal", Layer: "client", Source: "client", TargetBuild: "1.60.1.71619", StatementCount: 2},
+		{Kind: "quest", EntityID: entityID, Property: "item_rewards", ValueJSON: `[{"id":6414,"kind":"item","count":1}]`, Rank: "normal", Layer: "world:questie", Source: "world:questie", TargetBuild: "1.60.1.69893", StatementCount: 1},
 		{Kind: "quest", EntityID: entityID, Property: "reputation_rewards", ValueJSON: `"[{\"amount\":6.25,\"faction\":47},{\"amount\":25,\"faction\":67}]"`, Rank: "normal", Layer: "client", Source: "world:questie", TargetBuild: "1.60.1.71619", StatementCount: 2},
 	}, nil
 }
@@ -123,6 +124,7 @@ func (stubQuerier) QueryEntityStatements(_ context.Context, kind, entityID strin
 func (stubQuerier) ResolveEntityNames(_ context.Context, refs []oracle2.EntityRef) (map[oracle2.EntityRef]string, error) {
 	return map[oracle2.EntityRef]string{
 		{Kind: "item", ID: "16305"}: "Sharptalon's Claw",
+		{Kind: "item", ID: "6414"}:  "Seal of Sylvanas",
 	}, nil
 }
 
@@ -475,5 +477,30 @@ SELECT e.id
 		if s.kind == "quest" && s.id == "5" {
 			semtest.AssertRawContainsAll(t, body, "6.25")
 		}
+	}
+}
+
+func TestQuestItemRewardsDecodeID(t *testing.T) {
+	// RED-3 regression: item_rewards statements key the item id as "id"
+	// (not "item"), so quest pages must render [Seal of Sylvanas] -> /items/6414
+	// and never [Item 0] -> /items/0.
+	router := newOfflineRouter()
+	req := httptest.NewRequest(http.MethodGet, "/quests/2", nil)
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /quests/2 status = %d, want 200", rec.Code)
+	}
+	body := rec.Body.String()
+	doc := semtest.ParseHTML(t, body)
+	if doc.Find("a[href='/items/0']").Length() != 0 || strings.Contains(body, "[Item 0]") {
+		t.Fatalf("GET /quests/2 rendered dead [Item 0] / /items/0 link")
+	}
+	link := doc.Find("tr[data-field='item_rewards'] a[href='/items/6414']")
+	if link.Length() == 0 {
+		t.Fatalf("GET /quests/2 missing /items/6414 link in item_rewards row")
+	}
+	if got := strings.TrimSpace(link.First().Text()); got != "[Seal of Sylvanas]" {
+		t.Errorf("item_rewards link text = %q, want [Seal of Sylvanas]", got)
 	}
 }
