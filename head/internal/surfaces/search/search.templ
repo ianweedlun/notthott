@@ -1,0 +1,129 @@
+package search
+
+import (
+	"fmt"
+	"strings"
+
+	"github.com/ianweedlun/notthott/head/internal/render"
+)
+
+func tierLabel(tier int) string {
+	switch tier {
+	case 4:
+		return "exact ID"
+	case 3:
+		return "exact name"
+	case 2:
+		return "prefix"
+	case 1:
+		return "match"
+	default:
+		return "record"
+	}
+}
+
+templ SearchPage(meta render.PageMeta, vm SearchViewModel) {
+	@render.Shell(meta) {
+		<div class="max-w-4xl mx-auto space-y-6">
+			<header class="space-y-2">
+				<h1 class="text-2xl font-semibold tracking-tight">Search</h1>
+				<p class="text-sm text-base-content/75">
+					Lookup by exact ID, name prefix, substring, or typo-tolerant trigram match across live statement-model kinds
+					if len(vm.LiveKinds) > 0 {
+						<span> ({ strings.Join(vm.LiveKinds, ", ") })</span>
+					}
+					.
+				</p>
+			</header>
+			<form
+				class="bfilters flex flex-wrap items-center gap-2 bg-base-200 border border-neutral rounded-box p-3"
+				method="get"
+				action="/search"
+				hx-get="/search"
+				hx-target="#search-results"
+				hx-push-url="true"
+			>
+				<input
+					class="input input-sm input-bordered flex-1 min-w-52 bg-base-100 border-neutral"
+					type="search"
+					name="q"
+					value={ vm.Query }
+					placeholder="Name, prefix, typo, or numeric ID…"
+					autocomplete="off"
+					spellcheck="false"
+					aria-label="Search query"
+					hx-get="/search"
+					hx-target="#search-results"
+					hx-trigger="input changed delay:250ms, search"
+					hx-include="closest form"
+					hx-push-url="true"
+				/>
+				<select class="select select-sm select-bordered bg-base-100 border-neutral" name="kind" aria-label="Filter by kind">
+					<option value="" selected?={ vm.KindFilter == "" }>All live kinds</option>
+					for _, k := range vm.LiveKinds {
+						<option value={ k } selected?={ vm.KindFilter == k }>{ k }</option>
+					}
+				</select>
+				<button type="submit" class="btn btn-sm btn-primary">Search</button>
+			</form>
+			<div id="search-results">
+				@SearchResults(vm)
+			</div>
+		</div>
+	}
+}
+
+templ SearchResults(vm SearchViewModel) {
+	if vm.Query == "" {
+		<div class="alert bg-base-200 border border-neutral text-sm">
+			<span>Enter a record name, prefix, or numeric ID (e.g. <code>19019</code> or <code>thunder</code>).</span>
+		</div>
+	} else if vm.ShortCircuited && len(vm.Hits) == 0 {
+		<div class="alert bg-base-200 border border-neutral text-sm">
+			<span>Enter at least 3 characters for substring or typo search; numeric IDs work at any length.</span>
+		</div>
+	} else if len(vm.Hits) == 0 {
+		<div class="alert bg-base-200 border border-neutral text-sm">
+			<span>No matching records found for <strong>{ vm.Query }</strong>.</span>
+		</div>
+	} else {
+		<div class="space-y-2">
+			<div class="text-xs font-mono text-base-content/70">
+				Showing { fmt.Sprintf("%d", len(vm.Hits)) } result(s) for <strong>{ vm.Query }</strong>
+			</div>
+			<div class="overflow-x-auto rounded-box border border-neutral bg-base-200">
+				<table class="table table-sm w-full">
+					<thead>
+						<tr class="border-b border-neutral text-xs font-mono text-base-content/70">
+							<th>Record</th>
+							<th>Kind</th>
+							<th>ID</th>
+							<th>Match</th>
+						</tr>
+					</thead>
+					<tbody>
+						for _, h := range vm.Hits {
+							<tr class="border-b border-neutral/50 last:border-0">
+								<td>
+									<div class="flex items-center gap-2">
+										if h.IconID > 0 {
+											@render.IconTile(h.IconID, h.Name)
+										}
+										if h.Href != "" {
+											@render.RecordLink(h.Href, h.Name, h.Quality)
+										} else {
+											<span>{ h.Name }</span>
+										}
+									</div>
+								</td>
+								<td><span class="badge badge-sm badge-ghost font-mono text-[11px]">{ h.Kind }</span></td>
+								<td class="font-mono text-xs tabular-nums">{ h.ID }</td>
+								<td><span class="badge badge-sm badge-outline font-mono text-[11px]">{ tierLabel(h.Tier) }</span></td>
+							</tr>
+						}
+					</tbody>
+				</table>
+			</div>
+		</div>
+	}
+}

@@ -1,0 +1,210 @@
+package ask
+
+import (
+	"fmt"
+	"strings"
+
+	"github.com/ianweedlun/notthott/head/internal/render"
+)
+
+func statusBadgeClass(status string) string {
+	switch status {
+	case "answered":
+		return "badge-success"
+	case "partial", "ambiguous", "clarify":
+		return "badge-warning"
+	case "not_found", "error":
+		return "badge-error"
+	default:
+		return "badge-ghost"
+	}
+}
+
+templ AskPage(meta render.PageMeta, vm AskViewModel) {
+	@render.Shell(meta) {
+		<div class="max-w-4xl mx-auto space-y-6">
+			<header class="space-y-2">
+				<h1 class="text-2xl font-semibold tracking-tight">Ask</h1>
+				<p class="text-sm text-base-content/75 max-w-prose">
+					Deterministic question answering over the pinned statement model — no LLM, no guessing. Missing values and empty strings are reported explicitly.
+				</p>
+			</header>
+			<form
+				class="bfilters flex flex-wrap items-center gap-2 bg-base-200 border border-neutral rounded-box p-3"
+				method="get"
+				action="/ask"
+				hx-get="/ask"
+				hx-target="#ask-result"
+				hx-push-url="true"
+			>
+				<input
+					class="input input-sm input-bordered flex-1 min-w-56 bg-base-100 border-neutral"
+					type="search"
+					name="q"
+					value={ vm.Query }
+					placeholder="Ask a deterministic question (e.g. What is the item level of item 19019?)…"
+					autocomplete="off"
+					spellcheck="false"
+					aria-label="Ask question"
+				/>
+				<button type="submit" class="btn btn-sm btn-primary">Ask</button>
+			</form>
+			<div class="flex flex-wrap gap-2 text-xs">
+				<a class="btn btn-xs btn-ghost border border-neutral rounded-full" href="/ask?q=What+is+the+item+level+of+item+19019%3F">item 19019 ilvl</a>
+				<a class="btn btn-xs btn-ghost border border-neutral rounded-full" href="/ask?q=Tell+me+about+quest+93.">quest 93</a>
+				<a class="btn btn-xs btn-ghost border border-neutral rounded-full" href="/ask?q=Quests+in+Duskwood">quests in Duskwood</a>
+				<a class="btn btn-xs btn-ghost border border-neutral rounded-full" href="/ask?q=Compare+item+39+and+item+19019.">compare 39 vs 19019</a>
+			</div>
+			<div id="ask-result">
+				@AskResult(vm)
+			</div>
+		</div>
+	}
+}
+
+templ AskResult(vm AskViewModel) {
+	if !vm.HasResult {
+		<div class="alert bg-base-200 border border-neutral text-sm">
+			<span>Ask about an item, quest, NPC, object, zone quests, or comparison.</span>
+		</div>
+	} else {
+		<section class="card bg-base-200 border border-neutral p-5 space-y-4">
+			<div class="flex flex-wrap items-center gap-2">
+				<span class={ "badge badge-sm font-mono text-[11px] " + statusBadgeClass(vm.Resp.Status) }>{ vm.Resp.Status }</span>
+				<span class="badge badge-sm badge-outline font-mono text-[11px]">{ vm.Resp.Intent }</span>
+				if vm.Resp.Reason != "" {
+					<span class="badge badge-sm badge-ghost font-mono text-[11px]">{ vm.Resp.Reason }</span>
+				}
+			</div>
+			if vm.Resp.Entity != nil {
+				<div class="text-base font-medium flex flex-wrap items-center gap-2">
+					if vm.Resp.Entity.Href != "" {
+						@render.RecordLink(vm.Resp.Entity.Href, vm.Resp.Entity.Name, nil)
+					} else {
+						<span>{ vm.Resp.Entity.Name }</span>
+					}
+					<span class="font-mono text-xs text-base-content/70">({ vm.Resp.Entity.Kind } #{ fmt.Sprintf("%d", vm.Resp.Entity.ID) })</span>
+				</div>
+			}
+			if len(vm.Resp.Entities) > 0 {
+				<div class="flex flex-wrap items-center gap-3 text-sm">
+					for i, ent := range vm.Resp.Entities {
+						if i > 0 {
+							<span class="text-base-content/50">vs</span>
+						}
+						if ent.Href != "" {
+							@render.RecordLink(ent.Href, ent.Name, nil)
+						} else {
+							<span>{ ent.Name }</span>
+						}
+					}
+				</div>
+			}
+			if len(vm.FieldPairs) > 0 {
+				<div class="overflow-x-auto">
+					<table class="table table-sm w-full">
+						<tbody>
+							for _, fp := range vm.FieldPairs {
+								<tr class="border-b border-neutral/50 last:border-0">
+									<th class="font-mono text-xs text-base-content/70 w-44">{ fp.Key }</th>
+									<td class="text-sm max-w-prose">@render.ClientText(fp.Value)</td>
+								</tr>
+							}
+						</tbody>
+					</table>
+				</div>
+			}
+			if len(vm.Resp.Comparison) > 0 {
+				<div class="overflow-x-auto">
+					<table class="table table-sm w-full">
+						<thead>
+							<tr class="border-b border-neutral text-xs font-mono text-base-content/70">
+								<th>Entity</th>
+								<th>Item Level</th>
+								<th>Quality</th>
+								<th>Req Level</th>
+							</tr>
+						</thead>
+						<tbody>
+							for i, row := range vm.Resp.Comparison {
+								<tr class="border-b border-neutral/50 last:border-0">
+									<td>
+										if i < len(vm.Resp.Entities) && vm.Resp.Entities[i].Href != "" {
+											@render.RecordLink(vm.Resp.Entities[i].Href, vm.Resp.Entities[i].Name, nil)
+										} else {
+											<span>{ formatFieldVal(row["name"]) }</span>
+										}
+									</td>
+									<td class="font-mono text-xs tabular-nums">{ formatFieldVal(row["item_level"]) }</td>
+									<td class="font-mono text-xs tabular-nums">{ formatFieldVal(row["quality_id"]) }</td>
+									<td class="font-mono text-xs tabular-nums">{ formatFieldVal(row["required_level"]) }</td>
+								</tr>
+							}
+						</tbody>
+					</table>
+				</div>
+			}
+			if vm.Resp.View != nil && vm.Resp.View.Zone != nil {
+				<div class="text-sm space-y-2">
+					<div>
+						<span class="text-base-content/70">Zone: </span>
+						@render.RecordLink(vm.Resp.View.Zone.Href, vm.Resp.View.Zone.Name, nil)
+						if vm.Resp.View.TotalMatch != nil {
+							<span class="ml-2 font-mono text-xs text-base-content/70">({ fmt.Sprintf("%d", *vm.Resp.View.TotalMatch) } matching)</span>
+						}
+					</div>
+					if len(vm.Resp.View.Rows) > 0 {
+						<ul class="space-y-1 text-sm">
+							for _, vr := range vm.Resp.View.Rows {
+								<li class="flex items-center gap-2">
+									if formatFieldVal(vr["href"]) != "" {
+										@render.RecordLink(formatFieldVal(vr["href"]), formatFieldVal(vr["title"]), nil)
+									} else {
+										<span>{ formatFieldVal(vr["title"]) }</span>
+									}
+									if formatFieldVal(vr["level"]) != "" {
+										<span class="font-mono text-xs text-base-content/70">Lv { formatFieldVal(vr["level"]) }</span>
+									}
+								</li>
+							}
+						</ul>
+					}
+				</div>
+			}
+			if len(vm.Resp.Candidates) > 0 {
+				<div class="space-y-1">
+					<div class="text-xs font-mono text-base-content/70">Ambiguous — matching candidates ({ fmt.Sprintf("%d", len(vm.Resp.Candidates)) }):</div>
+					<ul class="flex flex-wrap gap-2">
+						for _, c := range vm.Resp.Candidates {
+							<li>
+								if c.Href != "" {
+									@render.RecordLink(c.Href, c.Name, nil)
+								} else {
+									<span>{ c.Name }</span>
+								}
+							</li>
+						}
+					</ul>
+				</div>
+			}
+			if len(vm.Resp.Missing) > 0 {
+				<div class="text-xs font-mono text-warning">
+					Missing in this build: { strings.Join(vm.Resp.Missing, ", ") }
+				</div>
+			}
+			if len(vm.Resp.EmptyText) > 0 {
+				<div class="text-xs font-mono text-base-content/70">
+					Explicit empty text: { strings.Join(vm.Resp.EmptyText, ", ") }
+				</div>
+			}
+			<div class="pt-2 border-t border-neutral/60 flex flex-wrap gap-3 text-xs font-mono text-base-content/70">
+				if vm.Resp.Build != "" {
+					<span>build: { vm.Resp.Build }</span>
+				}
+				if len(vm.Resp.Provenance) > 0 {
+					<span>layers: { strings.Join(vm.Resp.Provenance, ", ") }</span>
+				}
+			</div>
+		</section>
+	}
+}

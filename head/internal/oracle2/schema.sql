@@ -41,7 +41,11 @@ CREATE TABLE references_ (
   PRIMARY KEY (guid, ref_url, ref_note)
 );
 
+CREATE EXTENSION IF NOT EXISTS pg_trgm;
+
 CREATE INDEX idx_stmt_ent ON statements(kind, entity_id, property);
+CREATE INDEX idx_stmt_name_trgm ON statements USING gin ((value_json #>> '{}') gin_trgm_ops)
+  WHERE property IN ('name', 'title');
 
 -- Provenance view: one row per (entity, property): the top-ranked statement plus its
 -- layer/source/build and the full conflict evidence string. The drawer is a rendering

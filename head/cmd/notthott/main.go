@@ -12,9 +12,11 @@ import (
 	"time"
 
 	"github.com/ianweedlun/notthott/head/internal/platform"
+	"github.com/ianweedlun/notthott/head/internal/surfaces/ask"
 	"github.com/ianweedlun/notthott/head/internal/surfaces/debug"
 	"github.com/ianweedlun/notthott/head/internal/surfaces/home"
 	"github.com/ianweedlun/notthott/head/internal/surfaces/records"
+	"github.com/ianweedlun/notthott/head/internal/surfaces/search"
 )
 
 func main() {
@@ -42,6 +44,8 @@ func main() {
 		debug.Routes(),
 		home.Routes(),
 		records.Routes(),
+		search.Routes(),
+		ask.Routes(),
 	)
 
 	srv := &http.Server{
