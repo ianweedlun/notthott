@@ -23,7 +23,25 @@ type stubQuerier struct {
 func (s *stubQuerier) BuildMeta(context.Context) (oracle2.BuildMeta, error) { return s.meta, nil }
 
 func (s *stubQuerier) Browse(_ context.Context, f oracle2.DungeonBrowseFilter) (oracle2.DungeonBrowseResult, error) {
+	// Realistic stub: pages past the last page return zero rows while the true
+	// total is still reported, as the live query does.
+	if s.total > 0 && f.Page > lastPageNum(s.total, f.PageSize) {
+		return oracle2.DungeonBrowseResult{Total: s.total, Page: f.Page, PageSize: f.PageSize, TypeOptions: s.types}, nil
+	}
+	if s.total == 0 {
+		return oracle2.DungeonBrowseResult{Total: 0, Page: f.Page, PageSize: f.PageSize, TypeOptions: s.types}, nil
+	}
 	return oracle2.DungeonBrowseResult{Rows: s.rows, Total: s.total, Page: f.Page, PageSize: f.PageSize, TypeOptions: s.types}, nil
+}
+
+func lastPageNum(total int64, pageSize int) int {
+	if pageSize < 1 {
+		pageSize = 1
+	}
+	if total <= 0 {
+		return 1
+	}
+	return int((total + int64(pageSize) - 1) / int64(pageSize))
 }
 
 func (s *stubQuerier) Detail(_ context.Context, id string) (*oracle2.DungeonRecord, error) {
@@ -115,6 +133,129 @@ func TestBrowsePageHouseConventions(t *testing.T) {
 		t.Error("browse page does not link the record detail URL")
 	}
 	semtest.AssertRawContainsAll(t, body, "Uldaman", "2 encounter(s)")
+}
+
+func TestBrowseOutOfRangeReturnsHonest404(t *testing.T) {
+	q := &stubQuerier{
+		meta:  oracle2.BuildMeta{TargetBuild: "1.60.1.71619", StatementCount: 573612},
+		rows:  []oracle2.DungeonBrowseRow{{ID: "728", Name: "Uldaman", InstanceType: "5", EncounterCount: int64Ptr(2), ZoneName: "Uldaman"}},
+		total: 120, // page size 50 -> last page 3
+		types: []string{"5"},
+	}
+	do := func(target string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodGet, target, nil)
+		req = req.WithContext(WithQuerier(req.Context(), q))
+		rec := httptest.NewRecorder()
+		handleBrowse(rec, req)
+		return rec
+	}
+
+	rec := do("/dungeons?page=99999")
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("GET /dungeons?page=99999 status = %d, want 404", rec.Code)
+	}
+	body := rec.Body.String()
+	if !strings.Contains(body, "requested page 99999 is beyond the last page 3") {
+		t.Error("out-of-range page missing explicit page/last-page wording")
+	}
+	if strings.Contains(body, "the export holds none of this kind") || strings.Contains(body, "No dungeons in this index") {
+		t.Error("out-of-range page emitted the false zero-results empty state")
+	}
+	doc := semtest.ParseHTML(t, body)
+	link := doc.Find("a.link-primary").First()
+	href, _ := link.Attr("href")
+	if href != "/dungeons?page=3" {
+		t.Errorf("out-of-range link href = %q, want /dungeons?page=3", href)
+	}
+	lrec := do(href)
+	if lrec.Code != http.StatusOK {
+		t.Errorf("valid-page link %s status = %d, want 200", href, lrec.Code)
+	}
+	if !strings.Contains(lrec.Body.String(), "[Uldaman]") {
+		t.Error("last page link did not render the index rows")
+	}
+
+	// page=1 valid-page non-regression.
+	okRec := do("/dungeons")
+	if okRec.Code != http.StatusOK {
+		t.Errorf("GET /dungeons status = %d, want 200", okRec.Code)
+	}
+	if !strings.Contains(okRec.Body.String(), "[Uldaman]") {
+		t.Error("GET /dungeons page=1 missing row")
+	}
+
+	// HX-request out-of-range: honest 404 fragment, not full shell.
+	req := httptest.NewRequest(http.MethodGet, "/dungeons?page=99999", nil)
+	req.Header.Set("HX-Request", "true")
+	req = req.WithContext(WithQuerier(req.Context(), q))
+	hxRec := httptest.NewRecorder()
+	handleBrowse(hxRec, req)
+	if hxRec.Code != http.StatusNotFound {
+		t.Errorf("HX GET /dungeons?page=99999 status = %d, want 404", hxRec.Code)
+	}
+	hxBody := hxRec.Body.String()
+	if !strings.Contains(hxBody, "requested page 99999 is beyond the last page 3") {
+		t.Error("HX out-of-range page missing explicit page/last-page wording")
+	}
+	if strings.Contains(hxBody, "<!DOCTYPE html>") {
+		t.Error("HX out-of-range page rendered the full page shell")
+	}
+	if strings.Contains(hxBody, "the export holds none of this kind") {
+		t.Error("HX out-of-range page emitted the false empty state")
+	}
+	if strings.Contains(hxBody, "page=3") == false {
+		t.Error("HX out-of-range page missing link to the last page")
+	}
+}
+
+func TestBrowseOutOfRangeTotalZeroLinksPageOne(t *testing.T) {
+	q := &stubQuerier{
+		meta:  oracle2.BuildMeta{TargetBuild: "1.60.1.71619", StatementCount: 573612},
+		total: 0,
+	}
+	do := func(target string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodGet, target, nil)
+		req = req.WithContext(WithQuerier(req.Context(), q))
+		rec := httptest.NewRecorder()
+		handleBrowse(rec, req)
+		return rec
+	}
+	rec := do("/dungeons?page=99999")
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("GET /dungeons?page=99999 (total=0) status = %d, want 404", rec.Code)
+	}
+	body := rec.Body.String()
+	if !strings.Contains(body, "requested page 99999 is beyond the last page 1") {
+		t.Error("total=0 out-of-range missing explicit page/last-page wording")
+	}
+	if strings.Contains(body, "the export holds none of this kind") {
+		t.Error("total=0 out-of-range emitted the false empty state")
+	}
+	doc := semtest.ParseHTML(t, body)
+	href, _ := doc.Find("a.link-primary").First().Attr("href")
+	if href != "/dungeons?page=1" {
+		t.Errorf("total=0 out-of-range link href = %q, want /dungeons?page=1", href)
+	}
+	okRec := do("/dungeons")
+	if okRec.Code != http.StatusOK {
+		t.Fatalf("GET /dungeons (total=0) status = %d, want 200", okRec.Code)
+	}
+	if !strings.Contains(okRec.Body.String(), "the export holds none of this kind") {
+		t.Error("total=0 page=1 should render the true empty state")
+	}
+}
+
+func TestBrowseBelowRangePageStillBadRequest(t *testing.T) {
+	q := &stubQuerier{meta: oracle2.BuildMeta{TargetBuild: "1.60.1.71619"}, total: 1}
+	for _, target := range []string{"/dungeons?page=0", "/dungeons?page=-1"} {
+		req := httptest.NewRequest(http.MethodGet, target, nil)
+		req = req.WithContext(WithQuerier(req.Context(), q))
+		rec := httptest.NewRecorder()
+		handleBrowse(rec, req)
+		if rec.Code != http.StatusBadRequest {
+			t.Errorf("GET %s status = %d, want 400", target, rec.Code)
+		}
+	}
 }
 
 func TestDetailPageEncountersAnd404(t *testing.T) {

@@ -331,4 +331,81 @@ else
   fail "C7.2 faction ambiguity ($c7_ambig)"
 fi
 
+# --- C8: browse HTML out-of-range pagination (all eleven indexes) ------------
+c8_res=$(python3 - "$BASE" <<'PY'
+import html, re, sys, urllib.error, urllib.parse, urllib.request
+base = sys.argv[1]
+routes = [
+    "/items", "/quests", "/spells", "/npcs", "/objects",
+    "/dungeons", "/item-sets", "/trainers", "/vendors",
+    "/zones", "/reputation",
+]
+false_empty = [
+    "the export holds none of this kind",
+    "No records in this index",
+    "No dungeons in this index",
+    "No item sets in this index",
+    "No trainers in this index",
+    "No vendors in this index",
+    "No zones in this index",
+    "No factions in this index",
+]
+
+def get(url):
+    try:
+        with urllib.request.urlopen(url, timeout=20) as r:
+            return r.status, r.read().decode("utf-8", "replace")
+    except urllib.error.HTTPError as e:
+        return e.code, e.read().decode("utf-8", "replace")
+
+details = []
+for route in routes:
+    status, body = get(base + route + "?page=99999")
+    if status != 404:
+        print(f"bad_status:{route}?page=99999:{status}")
+        sys.exit(0)
+    m = re.search(r"requested page 99999 is beyond the last page (\d+)", body)
+    if not m:
+        print(f"missing_out_of_range_wording:{route}")
+        sys.exit(0)
+    last_page = int(m.group(1))
+    if last_page < 1:
+        print(f"bad_last_page:{route}:{last_page}")
+        sys.exit(0)
+    for bad in false_empty:
+        if bad in body:
+            print(f"false_empty_state:{route}:{bad}")
+            sys.exit(0)
+    valid = None
+    for h in re.findall(r'href="([^"]+)"', body):
+        h = html.unescape(h)
+        u = urllib.parse.urlparse(h)
+        if u.path != route:
+            continue
+        qs = urllib.parse.parse_qs(u.query)
+        p = qs.get("page", [""])[0]
+        if p == str(last_page):
+            valid = h
+            break
+    if valid is None:
+        print(f"missing_valid_page_link:{route}:last_page={last_page}")
+        sys.exit(0)
+    lstatus, lbody = get(base + valid)
+    if lstatus != 200:
+        print(f"valid_page_link_failed:{route}:{valid}:{lstatus}")
+        sys.exit(0)
+    p1status, p1body = get(base + route + "?page=1")
+    if p1status != 200:
+        print(f"page1_failed:{route}:{p1status}")
+        sys.exit(0)
+    details.append(f"{route}=last:{last_page},link200")
+print(f"ok:routes={len(details)},pages={','.join(details)}")
+PY
+)
+if [[ "$c8_res" == ok:* ]]; then
+  pass "C8.1 browse out-of-range page=99999 honest 404 + valid link (${c8_res#ok:})"
+else
+  fail "C8.1 browse out-of-range pagination ($c8_res)"
+fi
+
 exit "$OVERALL"
