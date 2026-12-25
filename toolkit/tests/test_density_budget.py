@@ -90,6 +90,14 @@ EXPECTED_BUDGET = {
     "/trainers/542": dict(reading=219, map_label_words=0, hidden=507,
                           dom=726, closed=2, max_reading=219,
                           max_map=0, gate="regression"),
+    # rebase S4-C (2026-12-24): guard rows added alongside the Go head's /diff
+    # and /data-releases surfaces (universal 800-word cap; no baseline moved).
+    "/diff": dict(reading=238, map_label_words=0, hidden=1449,
+                  dom=1687, closed=9, max_reading=800,
+                  max_map=0, gate="guard"),
+    "/data-releases": dict(reading=183, map_label_words=0, hidden=47,
+                           dom=230, closed=2, max_reading=800,
+                           max_map=0, gate="guard"),
 }
 
 
