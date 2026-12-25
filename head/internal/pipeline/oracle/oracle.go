@@ -61,7 +61,47 @@ func newBuilder(targetBuild string) *builder {
 	}
 }
 
+// layerForSource maps an addBase source descriptor onto the statement layer.
+// Importer layer constants ("world:questie", "world:polestar", "world:eglink",
+// "annot:cjber") win; client descriptors ("client", "client:Table.Column") and
+// derived client-side descriptors keep the client layer.
+func layerForSource(src string) string {
+	switch {
+	case strings.HasPrefix(src, questie.Layer):
+		return questie.Layer
+	case strings.HasPrefix(src, polestar.Layer):
+		return polestar.Layer
+	case strings.HasPrefix(src, eglink.Layer):
+		return eglink.Layer
+	case strings.HasPrefix(src, cjber.Layer):
+		return cjber.Layer
+	default:
+		return "client"
+	}
+}
+
+// buildForLayer returns the pinned target build for an importer layer, falling
+// back to the model target build for client and derived/oracle layers.
+func buildForLayer(layer, fallback string) string {
+	switch layer {
+	case questie.Layer:
+		return questie.TargetBuild
+	case polestar.Layer:
+		return polestar.TargetBuild
+	case eglink.Layer:
+		return eglink.TargetBuild
+	case cjber.Layer:
+		return cjber.SourceBuild
+	default:
+		return fallback
+	}
+}
+
 func (b *builder) addBase(kind string, id int64, prop string, val any, src string) error {
+	return b.addBaseLayer(kind, id, prop, val, layerForSource(src), src)
+}
+
+func (b *builder) addBaseLayer(kind string, id int64, prop string, val any, layer, src string) error {
 	if val == nil {
 		return nil
 	}
@@ -81,9 +121,9 @@ func (b *builder) addBase(kind string, id int64, prop string, val any, src strin
 		Property:    prop,
 		ValueJSON:   vj,
 		Rank:        "normal",
-		Layer:       "client",
+		Layer:       layer,
 		Source:      srcArg,
-		TargetBuild: b.targetBuild,
+		TargetBuild: buildForLayer(layer, b.targetBuild),
 	})
 	return nil
 }
@@ -107,7 +147,7 @@ func (b *builder) addConflict(kind string, id int64, prop, chosenLayer, otherLay
 		Rank:        "normal",
 		Layer:       otherLayer,
 		Source:      nil,
-		TargetBuild: b.targetBuild,
+		TargetBuild: buildForLayer(otherLayer, b.targetBuild),
 	})
 	qvj, err := pipeline.CanonJSON(chosenLayer)
 	if err != nil {
@@ -419,38 +459,34 @@ func BuildToPG(ctx context.Context, pool *pgxpool.Pool, opts Options) (*BuildRep
 		qGivers := extractQuestieLinks(qq.Starts, true)
 		pGivers := sortUniqueLinks(pStarts[qid])
 		if len(qGivers) > 0 {
-			gJSON, _ := pipeline.CanonJSON(qGivers)
-			_ = b.addBase("quest", qid, "givers", gJSON, questie.Layer)
+			_ = b.addBase("quest", qid, "givers", qGivers, questie.Layer)
 			if len(qq.GiverNPCs) > 0 {
 				pNPCsSet := npcOnlySet(pGivers)
 				qNPCsSet := intSliceToSet(qq.GiverNPCs)
 				if len(pNPCsSet) > 0 && !equalIntSets(qNPCsSet, pNPCsSet) {
-					pStr, _ := pipeline.CanonJSON(sortedSetKeys(pNPCsSet))
-					_ = b.addConflict("quest", qid, "giver_npcs", questie.Layer, polestar.Layer, pStr)
+					_ = b.addBase("quest", qid, "giver_npcs", sortedSetKeys(qNPCsSet), questie.Layer)
+					_ = b.addConflict("quest", qid, "giver_npcs", questie.Layer, polestar.Layer, sortedSetKeys(pNPCsSet))
 				}
 			}
 		} else if len(pGivers) > 0 {
-			gJSON, _ := pipeline.CanonJSON(pGivers)
-			_ = b.addBase("quest", qid, "givers", gJSON, polestar.Layer)
+			_ = b.addBase("quest", qid, "givers", pGivers, polestar.Layer)
 		}
 
 		// finishers: Q ends -> P quest_end
 		qFinishers := extractQuestieLinks(qq.Ends, false)
 		pFinishers := sortUniqueLinks(pEnds[qid])
 		if len(qFinishers) > 0 {
-			fJSON, _ := pipeline.CanonJSON(qFinishers)
-			_ = b.addBase("quest", qid, "finishers", fJSON, questie.Layer)
+			_ = b.addBase("quest", qid, "finishers", qFinishers, questie.Layer)
 			if len(qq.FinisherNPCs) > 0 {
 				pNPCsSet := npcOnlySet(pFinishers)
 				qNPCsSet := intSliceToSet(qq.FinisherNPCs)
 				if len(pNPCsSet) > 0 && !equalIntSets(qNPCsSet, pNPCsSet) {
-					pStr, _ := pipeline.CanonJSON(sortedSetKeys(pNPCsSet))
-					_ = b.addConflict("quest", qid, "finisher_npcs", questie.Layer, polestar.Layer, pStr)
+					_ = b.addBase("quest", qid, "finisher_npcs", sortedSetKeys(qNPCsSet), questie.Layer)
+					_ = b.addConflict("quest", qid, "finisher_npcs", questie.Layer, polestar.Layer, sortedSetKeys(pNPCsSet))
 				}
 			}
 		} else if len(pFinishers) > 0 {
-			fJSON, _ := pipeline.CanonJSON(pFinishers)
-			_ = b.addBase("quest", qid, "finishers", fJSON, polestar.Layer)
+			_ = b.addBase("quest", qid, "finishers", pFinishers, polestar.Layer)
 		}
 
 		// prereq: P only
@@ -469,8 +505,7 @@ func BuildToPG(ctx context.Context, pool *pgxpool.Pool, opts Options) (*BuildRep
 				}
 				arr[i] = prereqOut{Breadcrumb: bc, Mode: pr.Mode, Quest: pr.Pre}
 			}
-			prJSON, _ := pipeline.CanonJSON(arr)
-			_ = b.addBase("quest", qid, "prereq", prJSON, polestar.Layer)
+			_ = b.addBase("quest", qid, "prereq", arr, polestar.Layer)
 		}
 
 		// typed_objectives: P -> E
@@ -506,16 +541,12 @@ func BuildToPG(ctx context.Context, pool *pgxpool.Pool, opts Options) (*BuildRep
 			}
 		}
 		if len(pObjArr) > 0 {
-			oj, _ := pipeline.CanonJSON(pObjArr)
-			_ = b.addBase("quest", qid, "typed_objectives", oj, polestar.Layer)
+			_ = b.addBase("quest", qid, "typed_objectives", pObjArr, polestar.Layer)
 			if len(eObjArr) > 0 && !equalObjTargetCounts(pObjArr, eObjArr) {
-				pairs := sortedObjTargetPairs(eObjArr)
-				ej, _ := pipeline.CanonJSON(pairs)
-				_ = b.addConflict("quest", qid, "typed_objectives", polestar.Layer, eglink.Layer, ej)
+				_ = b.addConflict("quest", qid, "typed_objectives", polestar.Layer, eglink.Layer, sortedObjTargetPairs(eObjArr))
 			}
 		} else if len(eObjArr) > 0 {
-			ej, _ := pipeline.CanonJSON(eObjArr)
-			_ = b.addBase("quest", qid, "typed_objectives", ej, eglink.Layer)
+			_ = b.addBase("quest", qid, "typed_objectives", eObjArr, eglink.Layer)
 		}
 
 		// item_rewards: P (non-rep) -> Q
@@ -544,8 +575,7 @@ func BuildToPG(ctx context.Context, pool *pgxpool.Pool, opts Options) (*BuildRep
 		qItemIDs := qQuestRewards[qid]
 		sort.Slice(qItemIDs, func(i, j int) bool { return qItemIDs[i] < qItemIDs[j] })
 		if len(pItemRew) > 0 {
-			rj, _ := pipeline.CanonJSON(pItemRew)
-			_ = b.addBase("quest", qid, "item_rewards", rj, polestar.Layer)
+			_ = b.addBase("quest", qid, "item_rewards", pItemRew, polestar.Layer)
 			if hasQ && len(qItemIDs) > 0 {
 				pIDs := make(map[int64]bool)
 				for _, r := range pItemRew {
@@ -557,8 +587,7 @@ func BuildToPG(ctx context.Context, pool *pgxpool.Pool, opts Options) (*BuildRep
 					for _, id := range qItemIDs {
 						qRew = append(qRew, rewOut{Count: nil, ID: id, Kind: "item"})
 					}
-					qj, _ := pipeline.CanonJSON(qRew)
-					_ = b.addConflict("quest", qid, "item_rewards", polestar.Layer, questie.Layer, qj)
+					_ = b.addConflict("quest", qid, "item_rewards", polestar.Layer, questie.Layer, qRew)
 				}
 			}
 		} else if len(qItemIDs) > 0 {
@@ -566,8 +595,7 @@ func BuildToPG(ctx context.Context, pool *pgxpool.Pool, opts Options) (*BuildRep
 			for _, id := range qItemIDs {
 				qRew = append(qRew, rewOut{Count: nil, ID: id, Kind: "item"})
 			}
-			qj, _ := pipeline.CanonJSON(qRew)
-			_ = b.addBase("quest", qid, "item_rewards", qj, questie.Layer)
+			_ = b.addBase("quest", qid, "item_rewards", qRew, questie.Layer)
 		}
 
 		// reputation_rewards: Q only
@@ -590,8 +618,7 @@ func BuildToPG(ctx context.Context, pool *pgxpool.Pool, opts Options) (*BuildRep
 					repArr = append(repArr, repOut{Amount: pair[1], Faction: fid})
 				}
 				if len(repArr) > 0 {
-					rj, _ := pipeline.CanonJSON(repArr)
-					_ = b.addBase("quest", qid, "reputation_rewards", rj, questie.Layer)
+					_ = b.addBase("quest", qid, "reputation_rewards", repArr, questie.Layer)
 				}
 			}
 			if len(pRepMap) > 0 {
@@ -601,8 +628,7 @@ func BuildToPG(ctx context.Context, pool *pgxpool.Pool, opts Options) (*BuildRep
 					for _, fid := range sortedMapKeys(pRepMap) {
 						pPairs = append(pPairs, []int64{fid, pRepMap[fid]})
 					}
-					pj, _ := pipeline.CanonJSON(pPairs)
-					_ = b.addConflict("quest", qid, "reputation_rewards", questie.Layer, polestar.Layer, pj)
+					_ = b.addConflict("quest", qid, "reputation_rewards", questie.Layer, polestar.Layer, pPairs)
 				}
 			}
 		}
@@ -675,11 +701,13 @@ func BuildToPG(ctx context.Context, pool *pgxpool.Pool, opts Options) (*BuildRep
 		if hasP && pn.Subname != nil {
 			_ = b.addBase("npc", nid, "subname", rstrip(*pn.Subname), polestar.Layer)
 		}
-		// npc.level conflict ledger (not stored as base statement in oracle2)
+		// npc.level: winning questie range as the base statement; polestar's
+		// differing range is the conflict statement (ledger kind npc.level).
 		if hasQ && qn.Level != "" && hasP && pn.LevelMin != nil && pn.LevelMax != nil {
 			qMin, qMax, ok := parseLevelRange(qn.Level)
 			if ok && (qMin != *pn.LevelMin || qMax != *pn.LevelMax) {
-				_ = b.addConflict("npc", nid, "level", questie.Layer, polestar.Layer, fmt.Sprintf("[%d,%d]", *pn.LevelMin, *pn.LevelMax))
+				_ = b.addBase("npc", nid, "level", []int64{qMin, qMax}, questie.Layer)
+				_ = b.addConflict("npc", nid, "level", questie.Layer, polestar.Layer, []int64{*pn.LevelMin, *pn.LevelMax})
 			}
 		}
 	}
@@ -737,8 +765,7 @@ func BuildToPG(ctx context.Context, pool *pgxpool.Pool, opts Options) (*BuildRep
 			if qids == nil {
 				qids = []int64{}
 			}
-			qj, _ := pipeline.CanonJSON(qids)
-			_ = b.addBase("object", oid, "quest_ids", qj, questie.Layer)
+			_ = b.addBase("object", oid, "quest_ids", qids, questie.Layer)
 			if hasP {
 				qSet := intSliceToSet(qids)
 				if !equalIntSets(qSet, pQSet) && (len(qSet) > 0 || len(pQSet) > 0) {
@@ -746,13 +773,12 @@ func BuildToPG(ctx context.Context, pool *pgxpool.Pool, opts Options) (*BuildRep
 					if keys == nil {
 						keys = []int64{}
 					}
-					pj, _ := pipeline.CanonJSON(keys)
-					_ = b.addConflict("object", oid, "quest_links", questie.Layer, polestar.Layer, pj)
+					_ = b.addBase("object", oid, "quest_links", sortedSetKeys(qSet), questie.Layer)
+					_ = b.addConflict("object", oid, "quest_links", questie.Layer, polestar.Layer, keys)
 				}
 			}
 		} else if len(pQSet) > 0 {
-			pj, _ := pipeline.CanonJSON(sortedSetKeys(pQSet))
-			_ = b.addBase("object", oid, "quest_ids", pj, polestar.Layer)
+			_ = b.addBase("object", oid, "quest_ids", sortedSetKeys(pQSet), polestar.Layer)
 		}
 	}
 
@@ -1255,6 +1281,7 @@ func addItemSourceConflicts(b *builder, pSources []polestar.ItemSourceRow, eLoot
 		return keys[i].sid < keys[j].sid
 	})
 
+	baseSeen := make(map[int64]bool)
 	for _, k := range keys {
 		pCh := *pMap[k]
 		entries := eMap[k]
@@ -1276,9 +1303,21 @@ func addItemSourceConflicts(b *builder, pSources []polestar.ItemSourceRow, eLoot
 				"source_kind": k.kind,
 				"windows":     sumWindows,
 			}
-			pj, _ := pipeline.CanonJSON(payload)
-			if err := b.addConflict("item_source", k.item, "chance", polestar.Layer, eglink.Layer, pj); err != nil {
+			if err := b.addConflict("item_source", k.item, "chance", polestar.Layer, eglink.Layer, payload); err != nil {
 				return err
+			}
+			// The winning (polestar) chance statement is the rank-data base
+			// row for the same entity; emit it once per item (first source).
+			if !baseSeen[k.item] {
+				baseSeen[k.item] = true
+				chosen := map[string]any{
+					"chance":      pyFloat(pCh),
+					"source_id":   k.sid,
+					"source_kind": k.kind,
+				}
+				if err := b.addBase("item_source", k.item, "chance", chosen, polestar.Layer); err != nil {
+					return err
+				}
 			}
 		}
 	}
@@ -1453,13 +1492,28 @@ func addZoneLevelConflicts(b *builder, cl *client.Data, cData *cjber.Data, quest
 			continue
 		}
 
+		var conflicts []cand
 		for _, c := range cands {
 			if c.layer == chosenLayer {
 				continue
 			}
 			if c.minL != chosenMin || c.maxL != chosenMax {
-				_ = b.addConflict("zone_level", aid, "level_range", chosenLayer, c.layer, fmt.Sprintf("%d-%d", c.minL, c.maxL))
+				conflicts = append(conflicts, c)
 			}
+		}
+		if len(conflicts) == 0 {
+			continue
+		}
+
+		// The chosen range is the winning zone_level statement; the losing
+		// candidate layers are conflict rows (ledger kind zone_level.level_range).
+		if err := b.addBaseLayer("zone_level", aid, "level_range",
+			fmt.Sprintf("%d-%d", chosenMin, chosenMax), chosenLayer,
+			"oracle:zone_levels."+chosenLayer); err != nil {
+			return err
+		}
+		for _, c := range conflicts {
+			_ = b.addConflict("zone_level", aid, "level_range", chosenLayer, c.layer, fmt.Sprintf("%d-%d", c.minL, c.maxL))
 		}
 	}
 	return nil

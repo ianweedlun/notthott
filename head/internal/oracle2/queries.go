@@ -759,3 +759,13 @@ func DecodeJSONString(raw string) (string, bool) {
 	}
 	return raw, true
 }
+
+// jsonbArrayExpr returns a SQL expression that yields a jsonb array for both
+// the canonical JSONB array shape and the legacy double-encoded JSON-string-
+// of-array shape, and NULL for anything else. Callers guard with IS NOT NULL
+// (or COALESCE) so a scalar or malformed value is never cast blindly.
+func jsonbArrayExpr(col string) string {
+	return fmt.Sprintf(`(CASE WHEN jsonb_typeof(%[1]s) = 'array' THEN %[1]s
+  WHEN jsonb_typeof(%[1]s) = 'string' AND (%[1]s #>> '{}') IS JSON ARRAY THEN (%[1]s #>> '{}')::jsonb
+  ELSE NULL END)`, col)
+}

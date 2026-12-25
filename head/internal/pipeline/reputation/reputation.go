@@ -15,6 +15,7 @@ import (
 	"github.com/ianweedlun/notthott/head/internal/oracle2"
 	"github.com/ianweedlun/notthott/head/internal/pipeline"
 	"github.com/ianweedlun/notthott/head/internal/pipeline/faction"
+	"github.com/ianweedlun/notthott/head/internal/pipeline/questie"
 	"github.com/jackc/pgx/v5/pgxpool"
 	_ "modernc.org/sqlite"
 )
@@ -26,6 +27,15 @@ const (
 	LayerWorldQ     = "world:questie"
 	LayerDerived    = "derived"
 )
+
+// reputationBuildForLayer pins world:questie aggregate rows to the QuestieDB
+// source build; client and derived rows use the model target build.
+func reputationBuildForLayer(layer, fallback string) string {
+	if layer == LayerWorldQ {
+		return questie.TargetBuild
+	}
+	return fallback
+}
 
 // Options configures reputation statement synthesis.
 type Options struct {
@@ -229,7 +239,7 @@ func BuildStatements(opts Options, questStmts []oracle2.StatementInput) ([]oracl
 			Rank:        "normal",
 			Layer:       layer,
 			Source:      srcArg,
-			TargetBuild: targetBuild,
+			TargetBuild: reputationBuildForLayer(layer, targetBuild),
 		})
 		return nil
 	}

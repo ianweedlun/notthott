@@ -8,7 +8,7 @@ import (
 	_ "modernc.org/sqlite"
 )
 
-const DefaultClientDB = "/home/ian/notthott-data/wowf-1.60.1.71542.sqlite"
+const DefaultClientDB = "/home/ian/notthott-data/wowf-1.60.1.71619.sqlite"
 
 // ItemSparseRow holds client ItemSparse fields.
 type ItemSparseRow struct {

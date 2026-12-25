@@ -54,7 +54,7 @@ createdb -U notthott oracle_v2_dev
 ```bash
 cd head
 go run ./cmd/notthott oracle build \
-  --client /home/ian/notthott-data/wowf-1.60.1.71542.sqlite \
+  --client /home/ian/notthott-data/wowf-1.60.1.71619.sqlite \
   --questie-dir /home/ian/notthott-data/questiedb-clean-5a68449a377a \
   --polestar-dir /home/ian/notthott-external/polestar-2026.12.1/forever-db \
   --eglink-dir /home/ian/notthott-external/eglink \
@@ -82,7 +82,7 @@ go run ./cmd/oracle2load \
 
 Expected counts (canonical Go cookbook, 11+2 kinds):
 - `entities`: `105039` (`spell`: 33200, `item`: 32104, `npc`: 15816, `object`: 14716, `quest`: 6362, `zone`: 1460, `item_set`: 545, `faction`: 253, `reputation`: 253, `item_source`: 121, `zone_level`: 93, `vendor`: 68, `dungeon`: 48)
-- `statements`: `573612`
+- `statements`: `574280`
 - `qualifiers`: `5560`
 - `target_build`: `1.60.1.71619`
 
@@ -100,8 +100,9 @@ go run ./cmd/reprohash \
 
 #### Expected reprohash
 
-- **Canonical reprohash (S5b-STACK full 11-kind statement model, Go cookbook):** `32c12b4c5dfab0533e597772db5b9f8036b9afe02a341cdb367f4d281d3e2530`
-- *Dated note (2026-12-24, S5b-STACK):* supersedes `de3a7a622dd493e60e0b3f18b6f91bdce5681f955a6d6da5e2c0b6355d132630` (`69,212` entities / `380,319` statements / `5,560` qualifiers), adding D7(a) statement kinds (`spell`, `item_set`, `zone`, `faction`, `reputation`, `vendor`, `dungeon`) via the Go cookbook (`105,039` entities / `573,612` statements / `5,560` qualifiers).
+- **Canonical reprohash (D1 provenance/JSONB rebuild, 2026-12-25):** `d8610a9d4e556fa19f8f5aab9dc305cfa25058cf745a4f65e2c76c0fbdaa4439`
+- *Dated note (2026-12-25, D1 RED-1/RED-5 rebuild):* supersedes `32c12b4c5dfab0533e597772db5b9f8036b9afe02a341cdb367f4d281d3e2530` (`105,039` entities / `573,612` statements / `5,560` qualifiers). Same entities, qualifiers and kind counts; statements `574,280`: +634 conflict-winner base statements (the chosen side of every conflict ledger row: npc.level 360, item_source.chance 121, zone_level.level_range 93, quest.giver_npcs 24, object.quest_links 23, quest.finisher_npcs 13) and +34 client ItemSparse statements from the pinned `wowf-1.60.1.71619.sqlite` export (5 items only in 71619). Statements now carry the importer layer (world:questie / world:polestar / world:eglink / annot:cjber) and its pinned build (1.60.1.69893 / 1.60.1.71346 / 1.60.1.71542 / 1.60.1.71542) instead of client/1.60.1.71619; array/object values are stored as JSONB arrays/objects rather than JSON strings. Two fresh rebuilds produce the identical hash.
+- *Dated note (2026-12-24, S5b-STACK):* adds D7(a) statement kinds (`spell`, `item_set`, `zone`, `faction`, `reputation`, `vendor`, `dungeon`) via the Go cookbook (`105,039` entities / `573,612` statements / `5,560` qualifiers).
 - *Dated note (2026-12-24, S2-FIX):* supersedes the pre-`icon_id` canonical baseline (`348,239` statements / `64,273` entities / `5d6c24660eac80265c73a6cacb403c246a895634a5e6bce5f66f316150e5b874`), adding `32,080` non-null `items.icon_id` statements (`+4,939` icon-only item entities) with `layer = 'client'` and `source = icon_src`.
 - *Dated note (2026-12-24, R1-FIX):* spike baseline `4816a379…` is superseded by the canonical conflict mapping.
 

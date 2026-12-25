@@ -36,7 +36,7 @@ func getQuerier(ctx context.Context) Querier {
 // RecordedBaselineReproHash is the canonical Go-cookbook reprohash recorded
 // in head/README.md (S5b-STACK, 11+2 kinds). The cookbook page compares the
 // live PostgreSQL reprohash against this dated baseline.
-const RecordedBaselineReproHash = "32c12b4c5dfab0533e597772db5b9f8036b9afe02a341cdb367f4d281d3e2530"
+const RecordedBaselineReproHash = "d8610a9d4e556fa19f8f5aab9dc305cfa25058cf745a4f65e2c76c0fbdaa4439"
 
 // Routes exports the data-release surface's HTTP routes.
 func Routes() []platform.Route {
@@ -666,7 +666,7 @@ func handleCookbook(w http.ResponseWriter, r *http.Request) {
 		{
 			Title:   "Build & load straight to PostgreSQL from pinned sources (Go cookbook)",
 			Detail:  "Pinned client export + QuestieDB/Polestar/EG Link/CJBEr checkouts; every layer emits provenance statements.",
-			Command: `cd head && go run ./cmd/notthott oracle build --client /home/ian/notthott-data/wowf-1.60.1.71542.sqlite --questie-dir /home/ian/notthott-data/questiedb-clean-5a68449a377a --polestar-dir /home/ian/notthott-external/polestar-2026.12.1/forever-db --eglink-dir /home/ian/notthott-external/eglink --cjber-dir /home/ian/notthott-external/cjber --target-build 1.60.1.71619 --dsn "dbname=oracle_v2_dev user=notthott host=/var/run/postgresql"`,
+			Command: `cd head && go run ./cmd/notthott oracle build --client /home/ian/notthott-data/wowf-1.60.1.71619.sqlite --questie-dir /home/ian/notthott-data/questiedb-clean-5a68449a377a --polestar-dir /home/ian/notthott-external/polestar-2026.12.1/forever-db --eglink-dir /home/ian/notthott-external/eglink --cjber-dir /home/ian/notthott-external/cjber --target-build 1.60.1.71619 --dsn "dbname=oracle_v2_dev user=notthott host=/var/run/postgresql"`,
 		},
 		{
 			Title:   "Verify reproducibility (content hash)",

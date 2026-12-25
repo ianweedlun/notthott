@@ -17,6 +17,15 @@ import (
 
 const testDungeonMapID = 13
 
+// dungeonBuildForLayer pins annot:cjber statements to the annotation source
+// build; client statements use the model target build.
+func dungeonBuildForLayer(layer, fallback string) string {
+	if layer == cjber.Layer {
+		return cjber.SourceBuild
+	}
+	return fallback
+}
+
 // BossNPC is a derived exact-name match against world NPCs.
 type BossNPC struct {
 	ID   int64  `json:"id"`
@@ -341,7 +350,7 @@ func ToStatements(rows []DungeonRow, targetBuild string) ([]oracle2.StatementInp
 			Layer:        layer,
 			Source:       src,
 			SourceCommit: commit,
-			TargetBuild:  targetBuild,
+			TargetBuild:  dungeonBuildForLayer(layer, targetBuild),
 		})
 		return nil
 	}

@@ -27,7 +27,11 @@ func TestBuildToPGCanonicalReprohash(t *testing.T) {
 		t.Fatalf("BuildToPG: %v", err)
 	}
 	t.Logf("stats=%+v reprohash=%+v", rep.Stats, rep.ReproHash)
-	const wantHash = "de3a7a622dd493e60e0b3f18b6f91bdce5681f955a6d6da5e2c0b6355d132630"
+	// Partial-cookbook hash: the oracle package alone registers zone, faction,
+	// reputation, vendor and dungeon; spell and item_set register from their own
+	// packages (imported by cmd/notthott), so this build excludes them. The full
+	// cookbook hash is recorded in head/README.md.
+	const wantHash = "a64f58dbc89226bb9ba7d67570a77edb4ad8a9ceea660f61a7f9edf504899146"
 	if rep.ReproHash.ReproHash != wantHash {
 		t.Fatalf("reprohash = %s, want %s (counts: stmts=%d ents=%d quals=%d)",
 			rep.ReproHash.ReproHash, wantHash, rep.Stats.Statements, rep.Stats.Entities, rep.Stats.Qualifiers)
