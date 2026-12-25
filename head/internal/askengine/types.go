@@ -103,5 +103,6 @@ type Response struct {
 	Provenance   []string         `json:"provenance,omitempty"`
 	Build        string           `json:"build,omitempty"`
 	Session      *SessionState    `json:"session,omitempty"`
-	SessionEvent string           `json:"session_event,omitempty"`
+	SessionEvent string          `json:"session_event,omitempty"`
+	TotalMatching int            `json:"-"`
 }

@@ -239,6 +239,9 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 					</table>
 				</div>
 			</section>
+			<div class="flex justify-end">
+				<a class="link link-primary font-mono" href={ templ.SafeURL("/api/v1/" + vm.Meta.Plural + "/" + fmt.Sprintf("%s", vm.ID)) }>JSON</a>
+			</div>
 		</div>
 	}
 }

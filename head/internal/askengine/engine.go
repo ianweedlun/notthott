@@ -544,6 +544,23 @@ func resolveByName(ctx context.Context, store Store, kind, frag string) resolveR
 	}
 	if len(exact) == 1 {
 		rec := exact[0]
+		if len(recs) > 1 {
+			// A deprecated clone of the same name is a superseded candidate,
+			// never a silent replacement: report ambiguity with both.
+			var extra []RecordData
+			for _, r := range recs {
+				if r.ID == rec.ID {
+					continue
+				}
+				if isDeprecatedName(r.Name) && sameBaseName(r.Name, rec.Name) {
+					extra = append(extra, r)
+				}
+			}
+			if len(extra) > 0 {
+				all := append([]RecordData{rec}, extra...)
+				return resolveResult{status: "ambiguous", candidates: toCandidates(kind, all)}
+			}
+		}
 		return resolveResult{status: "ok", record: &rec}
 	}
 	if len(exact) > 1 {
@@ -595,6 +612,16 @@ func resolveByName(ctx context.Context, store Store, kind, frag string) resolveR
 	}
 
 	return resolveResult{status: "not_found", reason: kind + "_not_found"}
+}
+
+func sameBaseName(a, b string) bool {
+	norm := func(s string) string {
+		s = parenQualRe.ReplaceAllString(s, "")
+		s = strings.TrimSpace(strings.TrimSuffix(s, " DEPRECATED"))
+		s = strings.TrimSpace(strings.TrimSuffix(s, "deprecated"))
+		return strings.ToLower(s)
+	}
+	return norm(a) == norm(b)
 }
 
 func toCandidates(kind string, recs []RecordData) []Candidate {
@@ -805,13 +832,20 @@ func rankAnswer(ctx context.Context, store Store, query string) Response {
 			Name: r.Name,
 			Href: kindHref("item", r.ID),
 		})
-		rows = append(rows, r.Fields)
+		row := make(map[string]any, len(r.Fields)+2)
+		for k, v := range r.Fields {
+			row[k] = v
+		}
+		row["id"] = r.ID
+		row["name"] = r.Name
+		rows = append(rows, row)
 	}
 	return Response{
-		Status:   "answered",
-		Intent:   "rank.items",
-		Entities: entities,
-		RankRows: rows,
+		Status:        "answered",
+		Intent:        "rank.items",
+		Entities:      entities,
+		RankRows:      rows,
+		TotalMatching: res.TotalMatching,
 	}
 }
 

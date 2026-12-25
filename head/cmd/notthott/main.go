@@ -26,6 +26,7 @@ import (
 	"github.com/ianweedlun/notthott/head/internal/pipeline/questie"
 	_ "github.com/ianweedlun/notthott/head/internal/pipeline/spell"
 	"github.com/ianweedlun/notthott/head/internal/platform"
+	"github.com/ianweedlun/notthott/head/internal/surfaces/apiv1"
 	"github.com/ianweedlun/notthott/head/internal/surfaces/ask"
 	"github.com/ianweedlun/notthott/head/internal/surfaces/debug"
 	"github.com/ianweedlun/notthott/head/internal/surfaces/home"
@@ -94,6 +95,7 @@ func buildApp() *cli.Command {
 						records.Routes(),
 						search.Routes(),
 						ask.Routes(),
+				apiv1.Routes(),
 					)
 					addr := cmd.String("addr")
 					srv := &http.Server{

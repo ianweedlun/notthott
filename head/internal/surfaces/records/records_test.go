@@ -200,8 +200,12 @@ func TestOfflineDetailPagesProvenanceEscapesAndEmptyMissing(t *testing.T) {
 		"world:questie",
 		"conflict with layer=",
 	)
-	if strings.Contains(body, "/api/v1/items/10057") {
-		t.Errorf("GET /items/10057 unexpectedly contains dead /api/v1/items/10057 link")
+	// S4-A: the record page carries a live JSON link to /api/v1/{kind}/{id}.
+	if !strings.Contains(body, "/api/v1/items/10057") {
+		t.Errorf("GET /items/10057 missing JSON link /api/v1/items/10057")
+	}
+	if !strings.Contains(body, ">JSON<") {
+		t.Errorf("GET /items/10057 missing JSON link label")
 	}
 	if strings.Contains(body, "conflict_value=") {
 		t.Errorf("GET /items/10057 still contains misleading conflict_value= label")
@@ -218,6 +222,9 @@ func TestOfflineDetailPagesProvenanceEscapesAndEmptyMissing(t *testing.T) {
 		t.Fatalf("GET /quests/2 status = %d", qRec.Code)
 	}
 	qBody := qRec.Body.String()
+	if !strings.Contains(qBody, "/api/v1/quests/2") {
+		t.Errorf("GET /quests/2 missing JSON link /api/v1/quests/2")
+	}
 	qDoc := semtest.ParseHTML(t, qBody)
 	if strings.Contains(qBody, "Bring <claw>") {
 		t.Errorf("client text was not HTML-escaped before $b decode")
@@ -421,8 +428,9 @@ SELECT e.id
 				t.Errorf("live GET /%s/%s missing tr[data-field=%q] for v_field_provenance row", s.plural, s.id, pr.Property)
 			}
 		}
-		if strings.Contains(body, "/api/v1/"+s.plural+"/"+s.id) {
-			t.Errorf("live GET /%s/%s contains dead /api/v1/ link", s.plural, s.id)
+		// S4-A: the JSON link is live, not dead.
+		if !strings.Contains(body, "/api/v1/"+s.plural+"/"+s.id) {
+			t.Errorf("live GET /%s/%s missing live /api/v1/%s/%s JSON link", s.plural, s.id, s.plural, s.id)
 		}
 		if s.kind == "quest" && s.id == "1038" {
 			semtest.AssertRawContainsAll(t, body, "5520", "5521")
