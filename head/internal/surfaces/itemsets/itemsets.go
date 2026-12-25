@@ -21,6 +21,7 @@ type Querier interface {
 	BuildMeta(ctx context.Context) (oracle2.BuildMeta, error)
 	Browse(ctx context.Context, f oracle2.ItemSetBrowseFilter) (oracle2.ItemSetBrowseResult, error)
 	Detail(ctx context.Context, id string) (*oracle2.ItemSetRecord, error)
+	Statements(ctx context.Context, id string) ([]oracle2.StatementRow, error)
 }
 
 type poolQuerier struct{ pool *pgxpool.Pool }
@@ -35,6 +36,10 @@ func (q poolQuerier) Browse(ctx context.Context, f oracle2.ItemSetBrowseFilter) 
 
 func (q poolQuerier) Detail(ctx context.Context, id string) (*oracle2.ItemSetRecord, error) {
 	return oracle2.QueryItemSetRecord(ctx, q.pool, id)
+}
+
+func (q poolQuerier) Statements(ctx context.Context, id string) ([]oracle2.StatementRow, error) {
+	return oracle2.QueryEntityStatements(ctx, q.pool, "item_set", id)
 }
 
 type storeKey struct{}
@@ -309,7 +314,12 @@ func handleDetail(w http.ResponseWriter, r *http.Request) {
 		_ = NotFoundPage(render.PageMeta{Title: "Item set not available", Build: meta.TargetBuild, StatementCount: meta.StatementCount}, id).Render(r.Context(), w)
 		return
 	}
-	vm := buildDetailVM(rec, meta)
+	stmts, err := q.Statements(r.Context(), id)
+	if err != nil {
+		http.Error(w, "database error: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+	vm := buildDetailVM(rec, meta, stmts)
 	title := vm.Name
 	if title == "" {
 		title = "Item set #" + id
@@ -321,7 +331,7 @@ func handleDetail(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func buildDetailVM(rec *oracle2.ItemSetRecord, meta oracle2.BuildMeta) DetailViewModel {
+func buildDetailVM(rec *oracle2.ItemSetRecord, meta oracle2.BuildMeta, stmts []oracle2.StatementRow) DetailViewModel {
 	vm := DetailViewModel{
 		ID:             rec.ID,
 		Name:           rec.Name,
@@ -329,6 +339,10 @@ func buildDetailVM(rec *oracle2.ItemSetRecord, meta oracle2.BuildMeta) DetailVie
 		StatementCount: meta.StatementCount,
 		JSONHref:       "/api/v1/item-sets/" + rec.ID,
 		FieldsHeading:  "Fields & provenance",
+	}
+	stmtsByProp := make(map[string][]oracle2.StatementRow)
+	for _, st := range stmts {
+		stmtsByProp[st.Property] = append(stmtsByProp[st.Property], st)
 	}
 	if rec.RequiredSkill != nil {
 		vm.RequiredSkill = strconv.FormatInt(*rec.RequiredSkill, 10)
@@ -365,9 +379,18 @@ func buildDetailVM(rec *oracle2.ItemSetRecord, meta oracle2.BuildMeta) DetailVie
 			Status:   status,
 			HasProv:  true,
 			ProvRow:  r,
+			Stmts:    stmtsByProp[r.Property],
 		})
 	}
 	return vm
+}
+
+// iconIDValue dereferences an optional icon id, returning 0 when absent.
+func iconIDValue(p *int64) int64 {
+	if p == nil || *p <= 0 {
+		return 0
+	}
+	return *p
 }
 
 func itemSetPropLabel(prop string) string {

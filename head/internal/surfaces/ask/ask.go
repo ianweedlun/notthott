@@ -2,7 +2,7 @@ package ask
 
 import (
 	"context"
-	"fmt"
+	"encoding/json"
 	"net/http"
 	"sort"
 	"strings"
@@ -46,13 +46,26 @@ type AskViewModel struct {
 	HasResult  bool
 	Resp       askengine.Response
 	FieldPairs []FieldPair
+	Main       string
+	Body       string
+	ViewHTML   string
 }
 
+// formatFieldVal renders one field value deterministically: plain strings pass
+// through, everything else is canonical JSON (encoding/json sorts map keys and
+// dereferences pointers) so no Go map syntax or heap pointer ever reaches HTML.
 func formatFieldVal(v any) string {
 	if v == nil {
 		return ""
 	}
-	return fmt.Sprintf("%v", v)
+	if s, ok := v.(string); ok {
+		return s
+	}
+	b, err := json.Marshal(v)
+	if err != nil {
+		return ""
+	}
+	return string(b)
 }
 
 func handleAsk(w http.ResponseWriter, r *http.Request) {
@@ -73,6 +86,8 @@ func handleAsk(w http.ResponseWriter, r *http.Request) {
 		resp := askengine.Ask(ctx, store, q, nil)
 		vm.HasResult = true
 		vm.Resp = resp
+		vm.Main, vm.Body = askengine.Headline(resp)
+		vm.ViewHTML = renderAskView(resp.View)
 		if len(resp.Fields) > 0 {
 			keys := make([]string, 0, len(resp.Fields))
 			for k := range resp.Fields {

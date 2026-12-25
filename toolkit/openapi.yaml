@@ -2074,6 +2074,13 @@ components:
             - $ref: '#/components/schemas/AskMapView'
             - $ref: '#/components/schemas/AskChainView'
             - $ref: '#/components/schemas/AskReputationView'
+            - $ref: '#/components/schemas/AskRareView'
+            - $ref: '#/components/schemas/AskItemSourcesView'
+            - $ref: '#/components/schemas/AskDungeonView'
+            - $ref: '#/components/schemas/AskItemSetView'
+            - $ref: '#/components/schemas/AskVendorsView'
+            - $ref: '#/components/schemas/AskTrainersView'
+            - $ref: '#/components/schemas/AskDiffView'
             - type: 'null'
         session_mode:
           type: string
@@ -2101,6 +2108,31 @@ components:
               type: string
             dbcache_sha256:
               type: [string, 'null']
+        provenance:
+          type: array
+          description: >-
+            Source layers and pinned builds that backed this answer, formatted
+            "layer (build)" (e.g. "world:questie (1.60.1.69893)"). Every value
+            is served from the PG statement model; no held SQLite export is
+            read at runtime. Baseline "statement-model (1.60.1.71619)" when a
+            response carries no row-level layers.
+          items:
+            type: string
+        layers:
+          type: array
+          description: >-
+            Structured provenance for the same answer: one entry per source
+            layer with its pinned build and optional source descriptor.
+          items:
+            type: object
+            required: [layer]
+            properties:
+              layer:
+                type: string
+              build:
+                type: [string, 'null']
+              source:
+                type: [string, 'null']
         exported_at:
           type: [string, 'null']
     AskCandidate:
@@ -2209,6 +2241,263 @@ components:
           type: [integer, 'null']
         quality_id:
           type: [integer, 'null']
+    AskRareView:
+      type: object
+      description: >-
+        Typed `npc.rare` answer: listed rare NPCs for one zone from the
+        curated ForeverDB rarenpc annotation (community:foreverdb), with the
+        listed/drawn/no-spawn split disclosed and pins only for rows that
+        carry spawn points. A zero-listed zone reports 0 (annotation count),
+        not a claim that no rares exist.
+      required: [kind, alt, zone, rows, total_matching, cap, truncated, gaps, provenance]
+      properties:
+        kind:
+          type: string
+          enum: [rare]
+        alt:
+          type: string
+          maxLength: 240
+        zone:
+          anyOf:
+            - $ref: '#/components/schemas/AskAreaZone'
+            - type: 'null'
+        rows:
+          type: array
+          items:
+            type: object
+        total_matching:
+          type: [integer, 'null']
+        cap:
+          type: integer
+        truncated:
+          type: boolean
+        gaps:
+          type: array
+          items:
+            type: object
+            required: [code]
+            properties:
+              code:
+                type: string
+              count:
+                type: [integer, 'null']
+        provenance:
+          type: array
+          items:
+            type: string
+        listed:
+          type: [integer, 'null']
+        drawn:
+          type: [integer, 'null']
+        no_spawn:
+          type: [integer, 'null']
+        note:
+          type: [string, 'null']
+    AskItemSourcesView:
+      type: object
+      description: >-
+        Typed `item.sources` answer: designed drop sources (world:polestar)
+        and player-recorded samples (world:eglink), capped with the truncation
+        total disclosed; an empty rollup says so instead of claiming the item
+        does not drop.
+      required: [kind, alt, item, availability, rows, total_matching, cap, truncated, gaps, provenance]
+      properties:
+        kind:
+          type: string
+          enum: [item_sources]
+        alt:
+          type: string
+          maxLength: 240
+        item:
+          type: [object, 'null']
+        availability:
+          type: string
+        designed:
+          type: array
+          items:
+            type: object
+        recorded:
+          type: array
+          items:
+            type: object
+        rows:
+          type: array
+          items:
+            type: object
+        total_matching:
+          type: [integer, 'null']
+        cap:
+          type: integer
+        truncated:
+          type: boolean
+        gaps:
+          type: array
+          items:
+            type: object
+            required: [code]
+            properties:
+              code:
+                type: string
+              count:
+                type: [integer, 'null']
+        provenance:
+          type: array
+          items:
+            type: string
+    AskDungeonView:
+      type: object
+      description: >-
+        Typed `dungeon.level` answer: client dungeon level band, group size and instance type fields.
+      required: [kind, alt, rows, total_matching, cap, truncated, gaps, provenance]
+      properties:
+        kind:
+          type: string
+          enum: [dungeon_level]
+        alt:
+          type: string
+          maxLength: 240
+        rows:
+          type: array
+          items:
+            type: object
+        total_matching:
+          type: [integer, 'null']
+        cap:
+          type: integer
+        truncated:
+          type: boolean
+        gaps:
+          type: array
+          items:
+            type: object
+            required: [code]
+        provenance:
+          type: array
+          items:
+            type: string
+    AskItemSetView:
+      type: object
+      description: >-
+        Typed `item_set` answer: client item set name, members, bonuses and requirement fields.
+      required: [kind, alt, rows, total_matching, cap, truncated, gaps, provenance]
+      properties:
+        kind:
+          type: string
+          enum: [item_set]
+        alt:
+          type: string
+          maxLength: 240
+        rows:
+          type: array
+          items:
+            type: object
+        total_matching:
+          type: [integer, 'null']
+        cap:
+          type: integer
+        truncated:
+          type: boolean
+        gaps:
+          type: array
+          items:
+            type: object
+            required: [code]
+        provenance:
+          type: array
+          items:
+            type: string
+    AskVendorsView:
+      type: object
+      description: >-
+        Typed `vendors.sold_by` answer: recorded vendor NPCs for an item (world:eglink).
+      required: [kind, alt, rows, total_matching, cap, truncated, gaps, provenance]
+      properties:
+        kind:
+          type: string
+          enum: [vendors_sold_by]
+        alt:
+          type: string
+          maxLength: 240
+        rows:
+          type: array
+          items:
+            type: object
+        total_matching:
+          type: [integer, 'null']
+        cap:
+          type: integer
+        truncated:
+          type: boolean
+        gaps:
+          type: array
+          items:
+            type: object
+            required: [code]
+        provenance:
+          type: array
+          items:
+            type: string
+    AskTrainersView:
+      type: object
+      description: >-
+        Typed `trainers.taught_by` answer: recorded trainer NPCs for a spell (world:eglink).
+      required: [kind, alt, rows, total_matching, cap, truncated, gaps, provenance]
+      properties:
+        kind:
+          type: string
+          enum: [trainers_taught_by]
+        alt:
+          type: string
+          maxLength: 240
+        rows:
+          type: array
+          items:
+            type: object
+        total_matching:
+          type: [integer, 'null']
+        cap:
+          type: integer
+        truncated:
+          type: boolean
+        gaps:
+          type: array
+          items:
+            type: object
+            required: [code]
+        provenance:
+          type: array
+          items:
+            type: string
+    AskDiffView:
+      type: object
+      description: Typed `diff` answer pointer; the build diff itself is served on /diff.
+      required: [kind, alt, rows, total_matching, cap, truncated, gaps, provenance]
+      properties:
+        kind:
+          type: string
+          enum: [diff]
+        alt:
+          type: string
+          maxLength: 240
+        rows:
+          type: array
+          items:
+            type: object
+        total_matching:
+          type: [integer, 'null']
+        cap:
+          type: integer
+        truncated:
+          type: boolean
+        gaps:
+          type: array
+          items:
+            type: object
+            required: [code]
+        provenance:
+          type: array
+          items:
+            type: string
     AskAreaView:
       type: object
       description: >-
@@ -2989,7 +3278,7 @@ components:
       properties:
         code:
           type: string
-          enum: [static_relation_layer_only, chain_no_prerequisites, chain_no_successors, chain_no_relations, chain_cycle]
+          enum: [static_relation_layer_only, chain_no_prerequisites, chain_no_successors, chain_no_relations, chain_cycle, rep_reward_conflicts]
         count:
           type: [integer, 'null']
     Availability:

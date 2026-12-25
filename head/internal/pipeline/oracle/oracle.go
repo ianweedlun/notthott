@@ -28,13 +28,14 @@ const (
 
 // Options configures a full Go oracle build straight to PostgreSQL.
 type Options struct {
-	ClientDB    string
-	QuestieDir  string
-	PolestarDir string
-	EGLinkDir   string
-	CJBErDir    string
-	TargetBuild string
-	RetrievedAt string
+	ClientDB     string
+	QuestieDir   string
+	PolestarDir  string
+	EGLinkDir    string
+	CJBErDir     string
+	RareArtifact string
+	TargetBuild  string
+	RetrievedAt  string
 }
 
 // BuildReport summarizes a full Go oracle build + PG load.
@@ -50,6 +51,8 @@ type builder struct {
 	stmts       []oracle2.StatementInput
 	quals       []oracle2.QualifierInput
 	cSeq        map[string]int
+	layerCommit map[string]string
+	retrievedAt map[string]string
 }
 
 func newBuilder(targetBuild string) *builder {
@@ -58,6 +61,8 @@ func newBuilder(targetBuild string) *builder {
 		stmts:       make([]oracle2.StatementInput, 0, 390000),
 		quals:       make([]oracle2.QualifierInput, 0, 6000),
 		cSeq:        make(map[string]int),
+		layerCommit: map[string]string{rareLayer: rareSourceCommit},
+		retrievedAt: map[string]string{rareLayer: "2026-12-23T15:33:02Z"},
 	}
 }
 
@@ -75,6 +80,8 @@ func layerForSource(src string) string {
 		return eglink.Layer
 	case strings.HasPrefix(src, cjber.Layer):
 		return cjber.Layer
+	case strings.HasPrefix(src, rareLayer):
+		return rareLayer
 	default:
 		return "client"
 	}
@@ -114,16 +121,26 @@ func (b *builder) addBaseLayer(kind string, id int64, prop string, val any, laye
 	if src != "" {
 		srcArg = src
 	}
+	var commitArg any
+	if c := b.layerCommit[layer]; c != "" {
+		commitArg = c
+	}
+	var retArg any
+	if r := b.retrievedAt[layer]; r != "" {
+		retArg = r
+	}
 	b.stmts = append(b.stmts, oracle2.StatementInput{
-		GUID:        fmt.Sprintf("%s:%s:%s:1", kind, eid, prop),
-		Kind:        kind,
-		EntityID:    eid,
-		Property:    prop,
-		ValueJSON:   vj,
-		Rank:        "normal",
-		Layer:       layer,
-		Source:      srcArg,
-		TargetBuild: buildForLayer(layer, b.targetBuild),
+		GUID:         fmt.Sprintf("%s:%s:%s:1", kind, eid, prop),
+		Kind:         kind,
+		EntityID:     eid,
+		Property:     prop,
+		ValueJSON:    vj,
+		Rank:         "normal",
+		Layer:        layer,
+		Source:       srcArg,
+		SourceCommit: commitArg,
+		TargetBuild:  buildForLayer(layer, b.targetBuild),
+		RetrievedAt:  retArg,
 	})
 	return nil
 }
@@ -195,6 +212,10 @@ func BuildToPG(ctx context.Context, pool *pgxpool.Pool, opts Options) (*BuildRep
 	if err != nil {
 		return nil, fmt.Errorf("load cjber: %w", err)
 	}
+	rareSrc, err := loadRareSource(opts.RareArtifact)
+	if err != nil {
+		return nil, fmt.Errorf("load rare annotation: %w", err)
+	}
 
 	targetBuild := opts.TargetBuild
 	if targetBuild == "" {
@@ -226,6 +247,22 @@ func BuildToPG(ctx context.Context, pool *pgxpool.Pool, opts Options) (*BuildRep
 				qQuestRewards[qid] = append(qQuestRewards[qid], it.ID)
 			}
 		}
+	}
+	qRelations := make(map[int64][]questRelationOut)
+	for _, rel := range qData.QuestRelations {
+		qRelations[rel.QuestID] = append(qRelations[rel.QuestID], questRelationOut{
+			RelatedQuestID: rel.Related, RelationType: rel.Relation,
+		})
+	}
+	for qid := range qRelations {
+		arr := qRelations[qid]
+		sort.Slice(arr, func(i, j int) bool {
+			if arr[i].RelationType != arr[j].RelationType {
+				return arr[i].RelationType < arr[j].RelationType
+			}
+			return arr[i].RelatedQuestID < arr[j].RelatedQuestID
+		})
+		qRelations[qid] = arr
 	}
 
 	// Index Polestar
@@ -282,6 +319,7 @@ func BuildToPG(ctx context.Context, pool *pgxpool.Pool, opts Options) (*BuildRep
 	for _, r := range pData.Items {
 		pItems[r.ID] = r
 	}
+	pSpawnNPCs, pSpawnObjects := polestarSpawnPoints(pData.Spawns)
 
 	// Index EGLink
 	eQuests := make(map[int64]eglink.QuestRow, len(eData.Quests))
@@ -633,6 +671,12 @@ func BuildToPG(ctx context.Context, pool *pgxpool.Pool, opts Options) (*BuildRep
 			}
 		}
 
+		// relations: QuestieDB static quest_relations (oriented edges) in their
+		// own ask-support kind so the authored quest record keeps its field set.
+		if rels := qRelations[qid]; len(rels) > 0 {
+			_ = b.addBase("quest_relation", qid, "relations", rels, questie.Layer+" quest_relations")
+		}
+
 		// money: E -> P
 		var money *int64
 		var moneySrc string
@@ -701,14 +745,39 @@ func BuildToPG(ctx context.Context, pool *pgxpool.Pool, opts Options) (*BuildRep
 		if hasP && pn.Subname != nil {
 			_ = b.addBase("npc", nid, "subname", rstrip(*pn.Subname), polestar.Layer)
 		}
-		// npc.level: winning questie range as the base statement; polestar's
-		// differing range is the conflict statement (ledger kind npc.level).
-		if hasQ && qn.Level != "" && hasP && pn.LevelMin != nil && pn.LevelMax != nil {
-			qMin, qMax, ok := parseLevelRange(qn.Level)
-			if ok && (qMin != *pn.LevelMin || qMax != *pn.LevelMax) {
-				_ = b.addBase("npc", nid, "level", []int64{qMin, qMax}, questie.Layer)
-				_ = b.addConflict("npc", nid, "level", questie.Layer, polestar.Layer, []int64{*pn.LevelMin, *pn.LevelMax})
+		// npc.level: Q -> P -> client CreatureDifficulty -> E; the winner is the
+		// base statement and a differing polestar range is the conflict statement
+		// (ledger kind npc.level).
+		var qRange, pRange, eRange []int64
+		if hasQ && qn.Level != "" {
+			if qMin, qMax, ok := parseLevelRange(qn.Level); ok {
+				qRange = []int64{qMin, qMax}
 			}
+		}
+		if hasP && pn.LevelMin != nil && pn.LevelMax != nil {
+			pRange = []int64{*pn.LevelMin, *pn.LevelMax}
+		}
+		if hasEN && len(en.Levels) > 0 {
+			mn, mx := en.Levels[0], en.Levels[0]
+			for _, v := range en.Levels[1:] {
+				if v < mn {
+					mn = v
+				}
+				if v > mx {
+					mx = v
+				}
+			}
+			eRange = []int64{mn, mx}
+		}
+		if lvl, lvlSrc := chooseNPCLevel(qRange, pRange, cl.CreatureDiff, nid, eRange); lvl != nil {
+			_ = b.addBase("npc", nid, "level", lvl, lvlSrc)
+			if lvlSrc == questie.Layer && pRange != nil && (qRange[0] != pRange[0] || qRange[1] != pRange[1]) {
+				_ = b.addConflict("npc", nid, "level", questie.Layer, polestar.Layer, pRange)
+			}
+		}
+		// npc.spawns: questie zone-percent points primary, polestar yard rows fill.
+		if val, src := spawnPayload(qn.Spawns, pSpawnNPCs[nid]); val != nil {
+			_ = b.addBase("npc_spawn", nid, "points", val, src+" npcs.spawns")
 		}
 	}
 
@@ -780,6 +849,10 @@ func BuildToPG(ctx context.Context, pool *pgxpool.Pool, opts Options) (*BuildRep
 		} else if len(pQSet) > 0 {
 			_ = b.addBase("object", oid, "quest_ids", sortedSetKeys(pQSet), polestar.Layer)
 		}
+		// object.spawns: questie zone-percent points primary, polestar yard rows fill.
+		if val, src := spawnPayload(qo.Spawns, pSpawnObjects[oid]); val != nil {
+			_ = b.addBase("object_spawn", oid, "points", val, src+" objects.spawns")
+		}
 	}
 
 	// 4. Items
@@ -837,6 +910,17 @@ func BuildToPG(ctx context.Context, pool *pgxpool.Pool, opts Options) (*BuildRep
 		if hasIcon {
 			_ = b.addBase("item", iid, "icon_id", icon, "client")
 		}
+		// Ask-support client fields live in kind item_detail so the display item
+		// record keeps its authored field set.
+		if hasSp && sp.DescriptionLang != nil {
+			_ = b.addBase("item_detail", iid, "description", *sp.DescriptionLang, "client:ItemSparse.Description_lang")
+		}
+		if hasSp {
+			if cls, ok := cl.ItemClass[iid]; ok {
+				_ = b.addBase("item_detail", iid, "class_id", cls[0], "client:Item.ClassID")
+				_ = b.addBase("item_detail", iid, "subclass_id", cls[1], "client:Item.SubclassID")
+			}
+		}
 	}
 
 	// 5. item_source conflicts (world:polestar vs world:eglink)
@@ -846,6 +930,21 @@ func BuildToPG(ctx context.Context, pool *pgxpool.Pool, opts Options) (*BuildRep
 
 	// 6. zone_level conflicts (annot:cjber vs derived client/quest/npc)
 	if err := addZoneLevelConflicts(b, cl, cData, questZoneMap, qNPCs, pNPCs, eNPCs); err != nil {
+		return nil, err
+	}
+
+	// 6b. Ask-support layers: full item-source rollup, trainer services, taxi
+	// geometry and the community rare annotation status.
+	if err := addItemSourceRollup(b, pData.ItemSources, eData.LootSources); err != nil {
+		return nil, err
+	}
+	if err := addTrainerServices(b, eData.Trainers); err != nil {
+		return nil, err
+	}
+	if err := addTaxiGraph(b, cl); err != nil {
+		return nil, err
+	}
+	if err := addRareStatus(b, npcIDs, rareSrc); err != nil {
 		return nil, err
 	}
 
@@ -1415,12 +1514,12 @@ func addZoneLevelConflicts(b *builder, cl *client.Data, cData *cjber.Data, quest
 	}
 
 	type cand struct {
-		layer    string
-		minL     int64
-		maxL     int64
-		n        int
-		tier1    bool
-		tieRank  int // higher = preferred: expl(3) > quest(2) > npc(1)
+		layer   string
+		minL    int64
+		maxL    int64
+		n       int
+		tier1   bool
+		tieRank int // higher = preferred: expl(3) > quest(2) > npc(1)
 	}
 
 	for _, aid := range sortedSetKeys(allAreas) {

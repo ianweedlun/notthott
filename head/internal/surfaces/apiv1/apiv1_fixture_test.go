@@ -199,6 +199,30 @@ func (s *fixtureStore) FieldProvenance(ctx context.Context, kind, entityID strin
 	return out, nil
 }
 
+// EntityStatements mirrors the live store by projecting the fixture's
+// winning field rows into statement rows at the client layer.
+func (s *fixtureStore) EntityStatements(ctx context.Context, kind, entityID string) ([]oracle2.StatementRow, error) {
+	rows, err := s.FieldProvenance(ctx, kind, entityID)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]oracle2.StatementRow, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, oracle2.StatementRow{
+			GUID:        fmt.Sprintf("%s:%s:%s:1", kind, entityID, r.Property),
+			Kind:        kind,
+			EntityID:    entityID,
+			Property:    r.Property,
+			ValueJSON:   r.ValueJSON,
+			Rank:        "normal",
+			Layer:       r.Layer,
+			Source:      r.Source,
+			TargetBuild: r.TargetBuild,
+		})
+	}
+	return out, nil
+}
+
 type fixtureHit struct {
 	kind    string
 	id      int64

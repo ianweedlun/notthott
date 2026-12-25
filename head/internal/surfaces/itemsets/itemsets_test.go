@@ -34,6 +34,17 @@ func (s *stubQuerier) Detail(_ context.Context, id string) (*oracle2.ItemSetReco
 	return s.rec, nil
 }
 
+func (s *stubQuerier) Statements(_ context.Context, id string) ([]oracle2.StatementRow, error) {
+	if s.rec == nil || id != s.rec.ID {
+		return nil, nil
+	}
+	return []oracle2.StatementRow{
+		{GUID: "item_set:1001:name:1", Kind: "item_set", EntityID: id, Property: "name", ValueJSON: `"Duskweave"`, Rank: "normal", Layer: "client", Source: "client", TargetBuild: "1.60.1.71619"},
+		{GUID: "item_set:1001:name:c1", Kind: "item_set", EntityID: id, Property: "name", ValueJSON: `"Duskweave (alt)"`, Rank: "normal", Layer: "client", Source: "client", TargetBuild: "1.60.1.71619", ConflictValue: `"world:items"`},
+		{GUID: "item_set:1001:icon_id:1", Kind: "item_set", EntityID: id, Property: "icon_id", ValueJSON: "132724", Rank: "normal", Layer: "client", Source: "client", TargetBuild: "1.60.1.71619"},
+	}, nil
+}
+
 func newTestRec() *oracle2.ItemSetRecord {
 	skill := int64(1155)
 	icon := int64(132724)
@@ -88,6 +99,9 @@ func TestBrowsePageHouseConventions(t *testing.T) {
 		t.Error("browse page does not link the record detail URL")
 	}
 	semtest.AssertRawContainsAll(t, rec.Body.String(), "Duskweave", "2 member(s)")
+	if doc.Find("img[src='/icons/132724.png']").Length() == 0 {
+		t.Error("browse row does not render the item-set icon image")
+	}
 }
 
 func TestDetailPageAnd404(t *testing.T) {
@@ -106,6 +120,15 @@ func TestDetailPageAnd404(t *testing.T) {
 	doc := semtest.ParseHTML(t, body)
 	if sel := doc.Find(`a[href="/items/10057"]`); sel.Length() != 1 {
 		t.Errorf("member link renders %d times, want exactly 1 (linked name must not render twice)", sel.Length())
+	}
+	if doc.Find("details.prov-drawer").Length() == 0 {
+		t.Error("item-set detail page renders no per-field provenance drawer")
+	}
+	if doc.Find("img[src='/icons/132724.png']").Length() == 0 {
+		t.Error("item-set detail hero does not render the item-set icon image")
+	}
+	if !strings.Contains(body, "conflict (2)") {
+		t.Error("item-set detail drawer does not surface the conflict statement")
 	}
 
 	rec2 := newDetailReq(t, "/item-sets/999999", q)

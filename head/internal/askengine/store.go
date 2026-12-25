@@ -11,6 +11,7 @@ type RecordData struct {
 	Layer      string
 	Fields     map[string]any // nil value or absent key = missing; "" = present empty text
 	Provenance []string
+	Layers     []LayerRef
 }
 
 // Store abstracts deterministic data access for askengine.

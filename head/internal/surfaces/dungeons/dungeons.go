@@ -21,6 +21,7 @@ type Querier interface {
 	BuildMeta(ctx context.Context) (oracle2.BuildMeta, error)
 	Browse(ctx context.Context, f oracle2.DungeonBrowseFilter) (oracle2.DungeonBrowseResult, error)
 	Detail(ctx context.Context, id string) (*oracle2.DungeonRecord, error)
+	Statements(ctx context.Context, id string) ([]oracle2.StatementRow, error)
 }
 
 type poolQuerier struct{ pool *pgxpool.Pool }
@@ -39,6 +40,10 @@ func (q poolQuerier) Detail(ctx context.Context, id string) (*oracle2.DungeonRec
 		return nil, fmt.Errorf("invalid dungeon id %q", id)
 	}
 	return oracle2.QueryDungeonRecord(ctx, q.pool, n)
+}
+
+func (q poolQuerier) Statements(ctx context.Context, id string) ([]oracle2.StatementRow, error) {
+	return oracle2.QueryEntityStatements(ctx, q.pool, "dungeon", id)
 }
 
 type storeKey struct{}
@@ -113,6 +118,7 @@ type FieldVM struct {
 	Status   string
 	HasProv  bool
 	ProvRow  oracle2.FieldRow
+	Stmts    []oracle2.StatementRow
 }
 
 type EncounterVM struct {
@@ -313,7 +319,12 @@ func handleDetail(w http.ResponseWriter, r *http.Request) {
 		_ = NotFoundPage(render.PageMeta{Title: "Dungeon not available", Build: meta.TargetBuild, StatementCount: meta.StatementCount}, id).Render(r.Context(), w)
 		return
 	}
-	vm := buildDetailVM(rec, meta)
+	stmts, err := q.Statements(r.Context(), id)
+	if err != nil {
+		http.Error(w, "database error: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+	vm := buildDetailVM(rec, meta, stmts)
 	title := vm.Name
 	if title == "" {
 		title = "Dungeon #" + id
@@ -325,7 +336,7 @@ func handleDetail(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func buildDetailVM(rec *oracle2.DungeonRecord, meta oracle2.BuildMeta) DetailViewModel {
+func buildDetailVM(rec *oracle2.DungeonRecord, meta oracle2.BuildMeta, stmts []oracle2.StatementRow) DetailViewModel {
 	vm := DetailViewModel{
 		ID:             strconv.FormatInt(rec.ID, 10),
 		Name:           rec.Name,
@@ -335,6 +346,10 @@ func buildDetailVM(rec *oracle2.DungeonRecord, meta oracle2.BuildMeta) DetailVie
 		StatementCount: meta.StatementCount,
 		JSONHref:       "/api/v1/dungeons/" + strconv.FormatInt(rec.ID, 10),
 		FieldsHeading:  "Fields & provenance",
+	}
+	stmtsByProp := make(map[string][]oracle2.StatementRow)
+	for _, st := range stmts {
+		stmtsByProp[st.Property] = append(stmtsByProp[st.Property], st)
 	}
 	if rec.MinLevel != nil {
 		vm.MinLevel = strconv.FormatInt(*rec.MinLevel, 10)
@@ -379,6 +394,7 @@ func buildDetailVM(rec *oracle2.DungeonRecord, meta oracle2.BuildMeta) DetailVie
 			Status:   status,
 			HasProv:  true,
 			ProvRow:  r,
+			Stmts:    stmtsByProp[r.Property],
 		})
 	}
 	return vm
@@ -397,7 +413,7 @@ func dungeonPropLabel(prop string) string {
 	case "min_level":
 		return "Min level"
 	case "max_level_suggestion":
-		return "Suggested max level"
+		return "Max level suggestion"
 	case "max_players":
 		return "Max players"
 	case "encounter_count":

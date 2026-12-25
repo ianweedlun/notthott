@@ -101,13 +101,26 @@ func (s *Oracle2Store) queryDungeonLevelC(ctx context.Context, target string) (*
 		status = "partial"
 	}
 
+	build := s.BuildMeta(ctx)
+	view := &ViewPayload{
+		Kind: "dungeon_level", Alt: rec.Name, TotalMatch: intPtr(1), Cap: 1,
+		Rows: []map[string]any{fields}, Provenance: []string{"client (" + build + ")"},
+		Gaps: []GapEntry{},
+	}
+	normalizeView(view)
+	view.Zone = nil
+	view.ZoneCandidates = []ViewZone{}
+	view.Filters = nil
+	view.ByLevelBand = []ViewAreaBand{}
+	view.Suggestions = []ViewAreaSuggestion{}
 	return &Response{
 		Status:  status,
 		Intent:  "dungeon.level",
 		Entity:  &Entity{Kind: "dungeon", ID: rec.ID, Name: rec.Name, Href: kindHref("dungeon", rec.ID)},
 		Fields:  fields,
 		Missing: missing,
-		Build:   s.BuildMeta(ctx),
+		View:    view,
+		Build:   build,
 	}, nil
 }
 
@@ -149,6 +162,21 @@ func (s *Oracle2Store) queryVendorsSoldByC(ctx context.Context, item *RecordData
 		missing = []string{"sold_by"}
 	}
 
+	view := &ViewPayload{
+		Kind:       "vendors_sold_by",
+		Alt:        fmt.Sprintf("%d vendor(s) sell %s", len(rows), item.Name),
+		TotalMatch: intPtr(len(rows)),
+		Cap:        200,
+		Rows:       vendorList,
+		Provenance: []string{},
+		Gaps:       []GapEntry{},
+	}
+	normalizeView(view)
+	view.Zone = nil
+	view.ZoneCandidates = []ViewZone{}
+	view.Filters = nil
+	view.ByLevelBand = []ViewAreaBand{}
+	view.Suggestions = []ViewAreaSuggestion{}
 	return &Response{
 		Status:  status,
 		Intent:  "vendors.sold_by",
@@ -160,11 +188,7 @@ func (s *Oracle2Store) queryVendorsSoldByC(ctx context.Context, item *RecordData
 			"buy_price":     buyPrice,
 			"vendors":       vendorList,
 		},
-		View: &ViewPayload{
-			Kind:       "vendors_sold_by",
-			TotalMatch: intPtr(len(rows)),
-			Rows:       vendorList,
-		},
+		View:  view,
 		Build: s.BuildMeta(ctx),
 	}, nil
 }

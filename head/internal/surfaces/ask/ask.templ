@@ -100,6 +100,12 @@ templ AskResult(vm AskViewModel) {
 					}
 				</div>
 			}
+			if vm.Main != "" {
+				<div class="space-y-1">
+					<div class="text-base font-medium">{ vm.Main }</div>
+					<div class="text-sm text-base-content/80">{ vm.Body }</div>
+				</div>
+			}
 			if len(vm.FieldPairs) > 0 {
 				<div class="overflow-x-auto">
 					<table class="table table-sm w-full">
@@ -144,31 +150,9 @@ templ AskResult(vm AskViewModel) {
 					</table>
 				</div>
 			}
-			if vm.Resp.View != nil && vm.Resp.View.Zone != nil {
+			if vm.ViewHTML != "" {
 				<div class="text-sm space-y-2">
-					<div>
-						<span class="text-base-content/70">Zone: </span>
-						@render.RecordLink(vm.Resp.View.Zone.Href, vm.Resp.View.Zone.Name, nil)
-						if vm.Resp.View.TotalMatch != nil {
-							<span class="ml-2 font-mono text-xs text-base-content/70">({ fmt.Sprintf("%d", *vm.Resp.View.TotalMatch) } matching)</span>
-						}
-					</div>
-					if len(vm.Resp.View.Rows) > 0 {
-						<ul class="space-y-1 text-sm">
-							for _, vr := range vm.Resp.View.Rows {
-								<li class="flex items-center gap-2">
-									if formatFieldVal(vr["href"]) != "" {
-										@render.RecordLink(formatFieldVal(vr["href"]), formatFieldVal(vr["title"]), nil)
-									} else {
-										<span>{ formatFieldVal(vr["title"]) }</span>
-									}
-									if formatFieldVal(vr["level"]) != "" {
-										<span class="font-mono text-xs text-base-content/70">Lv { formatFieldVal(vr["level"]) }</span>
-									}
-								</li>
-							}
-						</ul>
-					}
+					@templ.Raw(vm.ViewHTML)
 				</div>
 			}
 			if len(vm.Resp.Candidates) > 0 {

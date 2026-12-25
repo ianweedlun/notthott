@@ -116,6 +116,16 @@ func scoreHit(name, id, query string, sim float64) int {
 	return 0
 }
 
+// ValidateSearchQuery rejects malformed search input (NUL bytes or invalid
+// UTF-8) before it reaches PostgreSQL, where a NUL surfaces as a database
+// error (503) instead of a client input error (400).
+func ValidateSearchQuery(raw string) error {
+	if strings.IndexByte(raw, 0) >= 0 || !utf8.ValidString(raw) {
+		return fmt.Errorf("invalid_query")
+	}
+	return nil
+}
+
 func parseIDOrder(id string) int64 {
 	if n, err := strconv.ParseInt(id, 10, 64); err == nil {
 		return n

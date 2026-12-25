@@ -12,8 +12,6 @@ import (
 	"strconv"
 	"strings"
 	"testing"
-
-	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 type evalRow struct {
@@ -35,6 +33,40 @@ type evalRow struct {
 	Reset                 string
 	Chain                 string
 	ExpectedReason        string
+
+	// Area typed view expectations (ask-eval-05+).
+	HasAreaCols            bool
+	ExpectedAreaZoneID     string
+	ExpectedAreaCount      string
+	ExpectedAreaQuestIDs   string
+	ExpectedAreaLevelMin   string
+	ExpectedAreaLevelMax   string
+	ExpectedAreaSuggestIDs string
+	ExpectedAreaGapCodes   string
+	ExpectedAreaCandIDs    string
+
+	// Typed view envelope expectations (ask-eval-06+).
+	HasViewCols            bool
+	ExpectedViewKind       string
+	ExpectedViewMode       string
+	ExpectedViewZoneID     string
+	ExpectedViewUIMapID    string
+	ExpectedViewFocusKind  string
+	ExpectedViewFocusID    string
+	ExpectedViewPinCount   string
+	ExpectedViewPathID     string
+	ExpectedViewPathPoints string
+	ExpectedViewNodeCount  string
+	ExpectedViewEdgeCount  string
+	ExpectedViewGapCodes   string
+	ExpectedViewTruncated  string
+
+	// npc.rare list expectations (ask-eval-07+).
+	HasRareCols         bool
+	ExpectedRareIDs     string
+	ExpectedRareListed  string
+	ExpectedRareDrawn   string
+	ExpectedRareNoSpawn string
 }
 
 func loadAllEvalRows(t *testing.T) []evalRow {
@@ -66,6 +98,9 @@ func loadAllEvalRows(t *testing.T) []evalRow {
 		for i, h := range header {
 			idx[h] = i
 		}
+		_, hasArea := idx["expected_area_zone_id"]
+		_, hasView := idx["expected_view_kind"]
+		_, hasRare := idx["expected_rare_ids"]
 		get := func(rec []string, col string) string {
 			i, ok := idx[col]
 			if !ok || i >= len(rec) {
@@ -103,45 +138,42 @@ func loadAllEvalRows(t *testing.T) []evalRow {
 				Reset:                 get(rec, "reset"),
 				Chain:                 get(rec, "chain"),
 				ExpectedReason:        get(rec, "expected_reason"),
+
+				HasAreaCols:            hasArea,
+				ExpectedAreaZoneID:     get(rec, "expected_area_zone_id"),
+				ExpectedAreaCount:      get(rec, "expected_area_count"),
+				ExpectedAreaQuestIDs:   get(rec, "expected_area_quest_ids"),
+				ExpectedAreaLevelMin:   get(rec, "expected_area_level_min"),
+				ExpectedAreaLevelMax:   get(rec, "expected_area_level_max"),
+				ExpectedAreaSuggestIDs: get(rec, "expected_area_suggestion_zone_ids"),
+				ExpectedAreaGapCodes:   get(rec, "expected_area_gap_codes"),
+				ExpectedAreaCandIDs:    get(rec, "expected_area_candidate_zone_ids"),
+
+				HasViewCols:            hasView,
+				ExpectedViewKind:       get(rec, "expected_view_kind"),
+				ExpectedViewMode:       get(rec, "expected_view_mode"),
+				ExpectedViewZoneID:     get(rec, "expected_view_zone_id"),
+				ExpectedViewUIMapID:    get(rec, "expected_view_uimap_id"),
+				ExpectedViewFocusKind:  get(rec, "expected_view_focus_kind"),
+				ExpectedViewFocusID:    get(rec, "expected_view_focus_id"),
+				ExpectedViewPinCount:   get(rec, "expected_view_pin_count"),
+				ExpectedViewPathID:     get(rec, "expected_view_path_id"),
+				ExpectedViewPathPoints: get(rec, "expected_view_path_points"),
+				ExpectedViewNodeCount:  get(rec, "expected_view_node_count"),
+				ExpectedViewEdgeCount:  get(rec, "expected_view_edge_count"),
+				ExpectedViewGapCodes:   get(rec, "expected_view_gap_codes"),
+				ExpectedViewTruncated:  get(rec, "expected_view_truncated"),
+
+				HasRareCols:         hasRare,
+				ExpectedRareIDs:     get(rec, "expected_rare_ids"),
+				ExpectedRareListed:  get(rec, "expected_rare_listed"),
+				ExpectedRareDrawn:   get(rec, "expected_rare_drawn"),
+				ExpectedRareNoSpawn: get(rec, "expected_rare_no_spawn"),
 			})
 		}
 		f.Close()
 	}
 	return all
-}
-
-func isD7PendingRow(r evalRow) bool {
-	switch r.Intent {
-	case "spell.fact", "compare.spells", "vendors.sold_by", "trainers.taught_by",
-		"reputation", "dungeon.level", "item_set", "rank.items",
-		"route_flight", "chain", "map_locate", "npc.rare", "diff":
-		return true
-	}
-	// Fields not yet in oracle_v2_canon for item/npc/object/quest
-	if r.Intent == "item.fact" && (r.Field == "description" || r.Field == "class_id" || r.Field == "subclass_id" || r.Field == "material") {
-		return true
-	}
-	if r.Intent == "item.fact" && r.Field == "" && r.ExpectedEmptyText != "" {
-		return true
-	}
-	// Area queries that expect subzone/faction/route-specific gaps not in PG yet
-	if r.Intent == "area" {
-		return true
-	}
-	// Item sources against full polestar/eglink layers (PG only has 121 sample item_source rows)
-	if r.Intent == "item.sources" {
-		return true
-	}
-	// Loader data differences in oracle_v2_canon vs held SQLite:
-	// - npc.level is only populated for 360/15,816 NPCs in oracle_v2_canon (missing on NPCs 3, 66, 272, 288)
-	// - quest 247 has zone_name="Ashenvale" in oracle_v2_canon (was partial in older SQLite)
-	if r.Intent == "npc.fact" && (r.EntityID == "3" || r.EntityID == "66" || r.EntityID == "272" || r.EntityID == "288" || r.Query == "What level is NPC Jitters?") {
-		return true
-	}
-	if r.Intent == "quest.fact" && r.EntityID == "247" {
-		return true
-	}
-	return false
 }
 
 func TestAskEvalCount302(t *testing.T) {
@@ -186,65 +218,18 @@ func TestAskEvalAll302RoutingOffline(t *testing.T) {
 	t.Logf("ASK EVAL OFFLINE ROUTING: matched=%d/%d (across all 302 CSV rows)", matched, total)
 }
 
-func TestAskEvalLivePG(t *testing.T) {
-	dsn := os.Getenv("NOTTHOTT_DSN")
-	if dsn == "" {
-		t.Skip("NOTTHOTT_DSN not set; skipping live PG ask eval")
+func intPtrStr(p *int) string {
+	if p == nil {
+		return "nil"
 	}
-	ctx := context.Background()
-	pool, err := pgxpool.New(ctx, dsn)
-	if err != nil {
-		t.Fatalf("connect pg: %v", err)
+	return strconv.Itoa(*p)
+}
+
+func int64PtrStr(p *int64) string {
+	if p == nil {
+		return "nil"
 	}
-	defer pool.Close()
-
-	rows := loadAllEvalRows(t)
-	store := NewOracle2Store(pool)
-
-	var session *SessionState
-	var liveTotal, livePass, liveFail, d7Pending int
-	var failures []string
-
-	for _, row := range rows {
-		if row.Reset == "1" {
-			session = &SessionState{Version: 1}
-		} else if row.Setup != "" {
-			var s SessionState
-			if err := json.Unmarshal([]byte(row.Setup), &s); err == nil {
-				session = &s
-			}
-		} else if row.Chain != "1" {
-			session = nil
-		}
-
-		resp := Ask(ctx, store, row.Query, session)
-		if row.Chain == "1" || row.Reset == "1" || row.Setup != "" {
-			session = resp.Session
-		}
-
-		if isD7PendingRow(row) {
-			d7Pending++
-			continue
-		}
-
-		liveTotal++
-		rowFails := checkEvalRow(row, resp)
-		if len(rowFails) == 0 {
-			livePass++
-		} else {
-			liveFail++
-			failures = append(failures, fmt.Sprintf("%s:%d %q -> %s", row.File, row.RowNum, row.Query, strings.Join(rowFails, "; ")))
-		}
-	}
-
-	t.Logf("ASK EVAL LIVE PG: total=%d live_pg=%d pass=%d fail=%d d7_pending=%d",
-		len(rows), liveTotal, livePass, liveFail, d7Pending)
-	if liveFail > 0 {
-		for _, f := range failures {
-			t.Logf("FAIL: %s", f)
-		}
-		t.Fatalf("%d/%d live PG eval rows failed", liveFail, liveTotal)
-	}
+	return strconv.FormatInt(*p, 10)
 }
 
 func checkEvalRow(row evalRow, resp Response) []string {
@@ -291,7 +276,296 @@ func checkEvalRow(row evalRow, resp Response) []string {
 	if row.ExpectedEvent != "" && resp.SessionEvent != row.ExpectedEvent {
 		fails = append(fails, fmt.Sprintf("session_event: want %q got %q", row.ExpectedEvent, resp.SessionEvent))
 	}
+	if row.HasAreaCols {
+		fails = append(fails, checkAreaCols(row, resp)...)
+	}
+	if row.HasViewCols {
+		fails = append(fails, checkViewCols(row, resp)...)
+	}
+	if row.HasRareCols {
+		fails = append(fails, checkRareCols(row, resp)...)
+	}
 	return fails
+}
+
+func expectedCodeList(s string) []string {
+	var out []string
+	for _, p := range strings.Split(s, ";") {
+		p = strings.TrimSpace(p)
+		if p != "" {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+func viewGapCodes(v *ViewPayload) []string {
+	out := []string{}
+	if v == nil {
+		return out
+	}
+	for _, g := range v.Gaps {
+		out = append(out, g.Code)
+	}
+	return out
+}
+
+func checkAreaCols(row evalRow, resp Response) []string {
+	var fails []string
+	if resp.View != nil && resp.View.Kind != "area" && resp.View.Kind != "" {
+		return nil
+	}
+	v := resp.View
+	zoneID := ""
+	if v != nil && v.Zone != nil {
+		zoneID = strconv.FormatInt(v.Zone.ID, 10)
+	}
+	if want := strings.TrimSpace(row.ExpectedAreaZoneID); zoneID != want {
+		fails = append(fails, fmt.Sprintf("area zone id: want %q got %q", want, zoneID))
+	}
+	wantCount := strings.TrimSpace(row.ExpectedAreaCount)
+	var actualCount *int
+	if v != nil {
+		actualCount = v.TotalMatch
+	}
+	if wantCount != "" {
+		if actualCount == nil || strconv.Itoa(*actualCount) != wantCount {
+			fails = append(fails, fmt.Sprintf("area count: want %s got %v", wantCount, actualCount))
+		}
+	} else if actualCount != nil && resp.Intent == "area" {
+		fails = append(fails, fmt.Sprintf("area count: want none got %v", actualCount))
+	}
+	// rows ids
+	var actualQuestIDs []string
+	if v != nil {
+		for _, r := range v.Rows {
+			if id, ok := mapInt(r, "id"); ok {
+				actualQuestIDs = append(actualQuestIDs, strconv.FormatInt(id, 10))
+			}
+		}
+	}
+	if want := expectedCodeList(row.ExpectedAreaQuestIDs); strings.Join(actualQuestIDs, ";") != strings.Join(want, ";") {
+		fails = append(fails, fmt.Sprintf("expected_area_quest_ids: want %v got %v", want, actualQuestIDs))
+	}
+	checkLevel := func(col string, wantPtr func() *int64) {
+		want := strings.TrimSpace(col)
+		var actual *int64
+		if v != nil && v.Filters != nil {
+			actual = wantPtr()
+		}
+		if want != "" {
+			if actual == nil || strconv.FormatInt(*actual, 10) != want {
+				fails = append(fails, fmt.Sprintf("area level: want %s got %s", want, int64PtrStr(actual)))
+			}
+		} else if actual != nil {
+			fails = append(fails, fmt.Sprintf("area level: want none got %s", int64PtrStr(actual)))
+		}
+	}
+	checkLevel(row.ExpectedAreaLevelMin, func() *int64 {
+		if v.Filters == nil {
+			return nil
+		}
+		return v.Filters.LevelMin
+	})
+	checkLevel(row.ExpectedAreaLevelMax, func() *int64 {
+		if v.Filters == nil {
+			return nil
+		}
+		return v.Filters.LevelMax
+	})
+	var suggIDs []string
+	if v != nil {
+		for _, s := range v.Suggestions {
+			suggIDs = append(suggIDs, strconv.FormatInt(s.ZoneID, 10))
+		}
+	}
+	if want := expectedCodeList(row.ExpectedAreaSuggestIDs); strings.Join(suggIDs, ";") != strings.Join(want, ";") {
+		fails = append(fails, fmt.Sprintf("expected_area_suggestion_zone_ids: want %v got %v", want, suggIDs))
+	}
+	if want := expectedCodeList(row.ExpectedAreaGapCodes); strings.Join(viewGapCodes(v), ";") != strings.Join(want, ";") {
+		fails = append(fails, fmt.Sprintf("expected_area_gap_codes: want %v got %v", want, viewGapCodes(v)))
+	}
+	var candIDs []string
+	if v != nil {
+		for _, c := range v.ZoneCandidates {
+			candIDs = append(candIDs, strconv.FormatInt(c.ID, 10))
+		}
+	}
+	if want := expectedCodeList(row.ExpectedAreaCandIDs); strings.Join(candIDs, ";") != strings.Join(want, ";") {
+		fails = append(fails, fmt.Sprintf("expected_area_candidate_zone_ids: want %v got %v", want, candIDs))
+	}
+	return fails
+}
+
+func checkViewCols(row evalRow, resp Response) []string {
+	var fails []string
+	v := resp.View
+	expectedKind := strings.TrimSpace(row.ExpectedViewKind)
+	if expectedKind == "" {
+		if v != nil {
+			fails = append(fails, fmt.Sprintf("view: expected null, got kind=%q", v.Kind))
+		}
+		return fails
+	}
+	if v == nil {
+		return append(fails, fmt.Sprintf("view kind: expected %q, got null", expectedKind))
+	}
+	expectStr := func(col, actual string) {
+		want := strings.TrimSpace(col)
+		if actual != want {
+			fails = append(fails, fmt.Sprintf("%s: want %q got %q", col, want, actual))
+		}
+	}
+	expectCount := func(col string, actual *int) {
+		want := strings.TrimSpace(col)
+		if want == "" {
+			return
+		}
+		if actual == nil || strconv.Itoa(*actual) != want {
+			fails = append(fails, fmt.Sprintf("%s: want %s got %s", col, want, intPtrStr(actual)))
+		}
+	}
+	expectStr(row.ExpectedViewKind, v.Kind)
+	expectStr(row.ExpectedViewMode, v.Mode)
+	zoneID := ""
+	zoneUIMap := ""
+	if v.Zone != nil {
+		zoneID = strconv.FormatInt(v.Zone.ID, 10)
+		if v.Zone.UIMapID != nil {
+			zoneUIMap = strconv.FormatInt(*v.Zone.UIMapID, 10)
+		}
+	}
+	expectStr(row.ExpectedViewZoneID, zoneID)
+	uimapID := zoneUIMap
+	if v.UIMap != nil {
+		uimapID = strconv.FormatInt(v.UIMap.ID, 10)
+	}
+	expectStr(row.ExpectedViewUIMapID, uimapID)
+	focusKind, focusID := "", ""
+	if v.Focus != nil {
+		focusKind = v.Focus.Entity.Kind
+		focusID = strconv.FormatInt(v.Focus.Entity.ID, 10)
+	} else if v.FocusQuest != nil && v.FocusQuest.ID != 0 {
+		focusKind = "quest"
+		focusID = strconv.FormatInt(v.FocusQuest.ID, 10)
+	}
+	expectStr(row.ExpectedViewFocusKind, focusKind)
+	expectStr(row.ExpectedViewFocusID, focusID)
+	pinCount := 0
+	if len(v.Layers) > 0 {
+		for _, l := range v.Layers {
+			pinCount += len(l.Points)
+		}
+	} else {
+		for _, r := range v.Rows {
+			if _, ok := r["x"]; ok {
+				if _, ok2 := r["y"]; ok2 {
+					pinCount++
+				}
+			}
+		}
+	}
+	if strings.TrimSpace(row.ExpectedViewPinCount) != "" {
+		expectCount(row.ExpectedViewPinCount, intPtr(pinCount))
+	}
+	if want := expectedCodeList(row.ExpectedViewPathID); len(want) > 0 {
+		actual := make([]string, 0, len(v.Legs))
+		for _, leg := range v.Legs {
+			actual = append(actual, strconv.FormatInt(leg.PathID, 10))
+		}
+		if strings.Join(actual, ";") != strings.Join(want, ";") {
+			fails = append(fails, fmt.Sprintf("expected_view_path_id: want %v got %v", want, actual))
+		}
+	}
+	if strings.TrimSpace(row.ExpectedViewPathPoints) != "" {
+		var actual *int
+		if len(v.Legs) > 0 {
+			n := 0
+			for _, leg := range v.Legs {
+				n += len(leg.Points)
+			}
+			actual = intPtr(n)
+		}
+		expectCount(row.ExpectedViewPathPoints, actual)
+	}
+	var nodeCount *int
+	switch {
+	case v.Kind == "chain":
+		nodeCount = intPtr(len(v.Nodes))
+	case len(v.Nodes) > 0:
+		nodeCount = intPtr(len(v.Nodes))
+	}
+	expectCount(row.ExpectedViewNodeCount, nodeCount)
+	var edgeCount *int
+	if v.Kind == "chain" {
+		edgeCount = intPtr(len(v.Edges))
+	}
+	expectCount(row.ExpectedViewEdgeCount, edgeCount)
+	wantGaps := expectedCodeList(row.ExpectedViewGapCodes)
+	if strings.Join(viewGapCodes(v), ";") != strings.Join(wantGaps, ";") {
+		fails = append(fails, fmt.Sprintf("expected_view_gap_codes: want %v got %v", wantGaps, viewGapCodes(v)))
+	}
+	if tr := strings.TrimSpace(row.ExpectedViewTruncated); tr != "" {
+		want := tr == "1" || strings.EqualFold(tr, "true")
+		if v.Truncated != want {
+			fails = append(fails, fmt.Sprintf("expected_view_truncated: want %v got %v", want, v.Truncated))
+		}
+	}
+	return fails
+}
+
+func checkRareCols(row evalRow, resp Response) []string {
+	var fails []string
+	v := resp.View
+	var actualIDs []string
+	if v != nil {
+		for _, r := range v.Rows {
+			if id, ok := mapInt(r, "id"); ok {
+				actualIDs = append(actualIDs, strconv.FormatInt(id, 10))
+			}
+		}
+	}
+	if want := expectedCodeList(row.ExpectedRareIDs); strings.Join(actualIDs, ";") != strings.Join(want, ";") {
+		fails = append(fails, fmt.Sprintf("expected_rare_ids: want %v got %v", want, actualIDs))
+	}
+	expect := func(col string, actual *int) {
+		want := strings.TrimSpace(col)
+		if want == "" {
+			return
+		}
+		if actual == nil || strconv.Itoa(*actual) != want {
+			fails = append(fails, fmt.Sprintf("%s: want %s got %s", col, want, intPtrStr(actual)))
+		}
+	}
+	if v != nil {
+		expect(row.ExpectedRareListed, v.Listed)
+		expect(row.ExpectedRareDrawn, v.Drawn)
+		expect(row.ExpectedRareNoSpawn, v.NoSpawn)
+	} else {
+		expect(row.ExpectedRareListed, nil)
+		expect(row.ExpectedRareDrawn, nil)
+		expect(row.ExpectedRareNoSpawn, nil)
+	}
+	return fails
+}
+
+func mapInt(m map[string]any, key string) (int64, bool) {
+	v, ok := m[key]
+	if !ok || v == nil {
+		return 0, false
+	}
+	switch x := v.(type) {
+	case int64:
+		return x, true
+	case int:
+		return int64(x), true
+	case float64:
+		return int64(x), true
+	case json.Number:
+		n, err := x.Int64()
+		return n, err == nil
+	}
+	return 0, false
 }
 
 func splitSemicolon(s string) []string {

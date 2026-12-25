@@ -1,0 +1,583 @@
+package askengine
+
+import (
+	"fmt"
+	"sort"
+	"strings"
+)
+
+// Headline returns the deterministic main/body projection shared by the JSON
+// projection and the HTML /ask surface so both agree on the answer wording.
+func Headline(resp Response) (string, string) {
+	switch resp.Intent {
+	case "area":
+		return areaHeadline(resp)
+	case "map_locate":
+		return locateHeadline(resp)
+	case "chain":
+		return chainHeadline(resp)
+	case "route_flight":
+		return routeHeadline(resp)
+	case "npc.rare":
+		return rareHeadline(resp)
+	case "dungeon.level":
+		return dungeonHeadline(resp)
+	case "item_set":
+		return itemSetHeadline(resp)
+	case "diff":
+		return diffHeadline(resp)
+	case "item.sources":
+		return itemSourcesHeadline(resp)
+	case "vendors.sold_by":
+		return vendorsHeadline(resp)
+	case "trainers.taught_by":
+		return trainersHeadline(resp)
+	case "reputation":
+		return reputationHeadline(resp)
+	}
+	return fallbackHeadline(resp)
+}
+
+func gapNote(v *ViewPayload) string {
+	if v == nil || len(v.Gaps) == 0 {
+		return ""
+	}
+	parts := make([]string, 0, len(v.Gaps))
+	for _, g := range v.Gaps {
+		if g.Count != nil {
+			parts = append(parts, fmt.Sprintf("%s (%d)", g.Code, *g.Count))
+		} else {
+			parts = append(parts, g.Code)
+		}
+	}
+	return " Gaps: " + strings.Join(parts, ", ") + "."
+}
+
+func areaHeadline(resp Response) (string, string) {
+	v := resp.View
+	switch resp.Status {
+	case "ambiguous":
+		parts := []string{}
+		if v != nil {
+			for _, c := range v.ZoneCandidates {
+				parts = append(parts, fmt.Sprintf("%s (zone %d)", c.Name, c.ID))
+			}
+		}
+		return "Ambiguous zone", "The zone name matches more than one area: " + strings.Join(parts, ", ") + ". Use a zone ID; no zone was picked."
+	case "clarify":
+		return "Level out of range", "The area level band must be within 1–60. Reason: " + resp.Reason + "."
+	case "not_found":
+		zoneName := "this area"
+		if v != nil && v.Zone != nil && v.Zone.Name != "" {
+			zoneName = v.Zone.Name
+		}
+		band := ""
+		if v != nil && v.Filters != nil && v.Filters.LevelMin != nil && v.Filters.LevelMax != nil {
+			band = fmt.Sprintf(" at levels %d–%d", *v.Filters.LevelMin, *v.Filters.LevelMax)
+		}
+		if v != nil && v.TotalMatch != nil && v.Zone != nil {
+			body := fmt.Sprintf("0 quests in %s%s.", zoneName, band)
+			if len(v.Suggestions) > 0 {
+				sug := make([]string, 0, len(v.Suggestions))
+				for _, s := range v.Suggestions {
+					sug = append(sug, fmt.Sprintf("%s (%d)", s.Name, s.CountInBand))
+				}
+				body += " Neighbouring zones with quests at this level: " + strings.Join(sug, ", ") + "."
+			}
+			return fmt.Sprintf("0 quests in %s%s", zoneName, band), body
+		}
+		return "No matching zone", fmt.Sprintf("No area matches %q in this build. Reported, not guessed.", resp.Query)
+	}
+	if v == nil {
+		return "Area answer", resp.Reason
+	}
+	zoneName := "this area"
+	if v.Zone != nil && v.Zone.Name != "" {
+		zoneName = v.Zone.Name
+	}
+	band := ""
+	if v.Filters != nil && v.Filters.LevelMin != nil && v.Filters.LevelMax != nil {
+		band = fmt.Sprintf(" at levels %d–%d", *v.Filters.LevelMin, *v.Filters.LevelMax)
+	}
+	total := 0
+	if v.TotalMatch != nil {
+		total = *v.TotalMatch
+	}
+	main := fmt.Sprintf("%d quests in %s%s", total, zoneName, band)
+	titles := make([]string, 0, 5)
+	for i, r := range v.Rows {
+		if i >= 5 {
+			break
+		}
+		if t, ok := r["title"].(string); ok && t != "" {
+			titles = append(titles, t)
+		}
+	}
+	body := fmt.Sprintf("%d quest(s) matched in %s%s.", total, zoneName, band)
+	if len(titles) > 0 {
+		body += " First: " + strings.Join(titles, "; ") + "."
+	}
+	if v.Truncated {
+		body += fmt.Sprintf(" Showing first %d of %d.", len(v.Rows), total)
+	}
+	body += gapNote(v)
+	return main, body
+}
+
+func locateHeadline(resp Response) (string, string) {
+	v := resp.View
+	switch resp.Status {
+	case "ambiguous":
+		names := make([]string, 0, len(resp.Candidates))
+		for i, c := range resp.Candidates {
+			if i >= 8 {
+				break
+			}
+			names = append(names, fmt.Sprintf("%s (%s #%d)", c.Name, c.Kind, c.ID))
+		}
+		return "Ambiguous place", "More than one record matches: " + strings.Join(names, ", ") + ". Use a fuller name or an ID; no map was picked."
+	case "not_found":
+		return "No location found", fmt.Sprintf("No map location matches %q in this build. Reason: %s.", resp.Query, resp.Reason)
+	case "clarify":
+		return "Location unavailable", "The locate data is not available in this build. Reason: " + resp.Reason + "."
+	}
+	if v == nil {
+		return "Location", resp.Reason
+	}
+	focusLabel := "Location"
+	focusKind := ""
+	var focusID int64
+	if v.Focus != nil {
+		focusLabel = v.Focus.Label
+		focusKind = v.Focus.Entity.Kind
+		focusID = v.Focus.Entity.ID
+	}
+	zoneName := "this zone"
+	uimap := int64(0)
+	if v.Zone != nil {
+		if v.Zone.Name != "" {
+			zoneName = v.Zone.Name
+		}
+		if v.Zone.UIMapID != nil {
+			uimap = *v.Zone.UIMapID
+		}
+	}
+	pins := 0
+	layerBits := []string{}
+	for _, l := range v.Layers {
+		pins += l.Total
+		src := l.Provenance
+		if src == "" {
+			src = "not recorded"
+		}
+		layerBits = append(layerBits, fmt.Sprintf("%s: %d of %d pins (%s, %s)", l.Label, l.Shown, l.Total, src, l.Precision))
+	}
+	main := fmt.Sprintf("%s — %d pin(s) on %s (UiMap %d)", focusLabel, pins, zoneName, uimap)
+	body := fmt.Sprintf("%s %d (%s) located on %s, UiMap %d: %s.", strings.Title(focusKind), focusID, focusLabel, zoneName, uimap, strings.Join(layerBits, "; "))
+	if focusKind == "quest" {
+		body = fmt.Sprintf("Quest %s (#%d): %s on %s, UiMap %d.", focusLabel, focusID, strings.Join(layerBits, "; "), zoneName, uimap)
+	}
+	body += " Coordinates are zone percent, not yards."
+	body += gapNote(v)
+	return main, body
+}
+
+func chainHeadline(resp Response) (string, string) {
+	v := resp.View
+	switch resp.Status {
+	case "ambiguous":
+		names := make([]string, 0, len(resp.Candidates))
+		for i, c := range resp.Candidates {
+			if i >= 6 {
+				break
+			}
+			names = append(names, fmt.Sprintf("%s (%s #%d)", c.Name, c.Kind, c.ID))
+		}
+		return "Ambiguous chain name", "The name matches more than one record: " + strings.Join(names, ", ") + ". Use a quest ID or a fuller title; no chain was picked."
+	case "not_found":
+		return "No such quest", fmt.Sprintf("No quest title in the pinned world layer matches %q. Reported, not guessed; no chain drawn.", resp.Query)
+	case "clarify":
+		return "Chain layer unavailable", "The quest-chain view needs the world layer, which is not available in this build. No chain was guessed."
+	}
+	if v == nil || v.FocusQuest == nil {
+		return "Quest chain", resp.Reason
+	}
+	fTitle := v.FocusQuest.Title
+	if fTitle == "" {
+		fTitle = fmt.Sprintf("quest %d", v.FocusQuest.ID)
+	}
+	total := len(v.Nodes)
+	if v.TotalMatch != nil {
+		total = *v.TotalMatch
+	}
+	main := fmt.Sprintf("Quest chain for %s (#%d)", fTitle, v.FocusQuest.ID)
+	body := fmt.Sprintf("%d quest(s), %d edge(s). Solid links are next in chain; dashed links are breadcrumbs. Relations are static world-layer data, not verified requirements.", total, len(v.Edges))
+	if len(v.Gaps) > 0 {
+		body += gapNote(v)
+	}
+	return main, body
+}
+
+func routeHeadline(resp Response) (string, string) {
+	v := resp.View
+	switch resp.Status {
+	case "clarify":
+		if resp.Reason == "route_missing_destination" {
+			return "Destination required", "Name the destination: for example, 'how do I get from Stormwind to Ironforge'."
+		}
+		return "Flight route unavailable", "The taxi layer is not available in this build. Reason: " + resp.Reason + "."
+	case "not_found":
+		switch resp.Reason {
+		case "route_no_path":
+			return "No flight path", "No directed taxi path of at most 4 legs connects those places in the pinned client tables. Reported, not guessed."
+		case "route_place_not_found":
+			return "Place not found", "One of the places is not a client TaxiNodes name. Use a flight point name."
+		case "route_cross_map":
+			return "No single-map route", "The endpoints are not on one continent UiMap, so no route line is drawn."
+		}
+		return "No flight route", "Reason: " + resp.Reason + "."
+	case "ambiguous":
+		names := make([]string, 0, len(resp.Candidates))
+		for _, c := range resp.Candidates {
+			names = append(names, fmt.Sprintf("%s (#%d)", c.Name, c.ID))
+		}
+		return "Ambiguous flight point", "Matches: " + strings.Join(names, ", ") + ". Use a fuller name."
+	}
+	if v == nil || v.From == nil || v.To == nil {
+		return "Flight route", resp.Reason
+	}
+	main := fmt.Sprintf("Flight route from %s to %s: %d leg(s)", v.From.Name, v.To.Name, len(v.Legs))
+	bits := []string{}
+	for i, leg := range v.Legs {
+		bits = append(bits, fmt.Sprintf("leg %d: path %d (%d path points, cost %d currency)", i+1, leg.PathID, leg.NodeCount, derefI64(leg.Cost)))
+	}
+	body := strings.Join(bits, "; ") + ". No flight time is recorded in the client tables; Cost is currency, not time."
+	body += gapNote(v)
+	return main, body
+}
+
+func rareHeadline(resp Response) (string, string) {
+	v := resp.View
+	switch resp.Status {
+	case "clarify":
+		if resp.Reason == "rare_zone_required" {
+			return "Which zone?", "Name a zone for rare mobs (for example, 'rare mobs in Duskwood')."
+		}
+		if resp.Reason == "area_level_out_of_range" {
+			return "Level out of range", "The level band must be within 1–60. Reported, not guessed."
+		}
+		return "Rare layer unavailable", "The curated rare annotation is not available in this build. Reason: " + resp.Reason + "."
+	case "not_found":
+		return "No matching zone", fmt.Sprintf("No area matches %q in this build. Reported, not guessed.", resp.Query)
+	case "ambiguous":
+		return "Ambiguous zone", "The zone name matches more than one area. Use a zone ID."
+	}
+	if v == nil {
+		return "Rare NPCs", resp.Reason
+	}
+	zoneName := "this zone"
+	if v.Zone != nil && v.Zone.Name != "" {
+		zoneName = v.Zone.Name
+	}
+	listed, drawn, noSpawn := 0, 0, 0
+	if v.Listed != nil {
+		listed = *v.Listed
+	}
+	if v.Drawn != nil {
+		drawn = *v.Drawn
+	}
+	if v.NoSpawn != nil {
+		noSpawn = *v.NoSpawn
+	}
+	main := fmt.Sprintf("%d listed rare NPCs in %s", listed, zoneName)
+	body := fmt.Sprintf("%d drawn / %d no-spawn. Source: %s ForeverDB rarenpc annotation", drawn, noSpawn, v.RareSrc)
+	if v.RareCommit != "" {
+		body += " commit " + shortCommit(v.RareCommit)
+	}
+	body += " — a count of the annotation, not client data and not a claim that no rares exist."
+	if v.Note != "" {
+		body += " " + v.Note + "."
+	}
+	return main, body
+}
+
+func dungeonHeadline(resp Response) (string, string) {
+	switch resp.Status {
+	case "ambiguous":
+		names := make([]string, 0, len(resp.Candidates))
+		for _, c := range resp.Candidates {
+			names = append(names, fmt.Sprintf("%s (#%d)", c.Name, c.ID))
+		}
+		return "Ambiguous dungeon", "Matches: " + strings.Join(names, ", ") + ". Use a dungeon ID."
+	case "not_found":
+		return "No such dungeon", fmt.Sprintf("No dungeon matches %q in the client tables. Reported, not guessed.", resp.Query)
+	case "clarify":
+		return "Dungeon layer unavailable", "The dungeon layer is not available in this build. Reason: " + resp.Reason + "."
+	}
+	name := ""
+	if resp.Entity != nil && resp.Entity.Name != "" {
+		name = resp.Entity.Name
+	}
+	val := func(k string) string {
+		if v, ok := resp.Fields[k]; ok && v != nil {
+			return fmt.Sprintf("%v", v)
+		}
+		return "not recorded"
+	}
+	minL := val("min_level")
+	maxL := val("max_level_suggestion")
+	main := fmt.Sprintf("%s: level %s–%s", name, minL, maxL)
+	body := fmt.Sprintf("Recommended levels %s–%s; group size up to %s.", minL, maxL, val("max_players"))
+	if len(resp.Missing) > 0 {
+		body += " Not present in this build: " + strings.Join(resp.Missing, ", ") + "."
+	}
+	return main, body
+}
+
+func itemSetHeadline(resp Response) (string, string) {
+	switch resp.Status {
+	case "ambiguous":
+		names := make([]string, 0, len(resp.Candidates))
+		for i, c := range resp.Candidates {
+			if i >= 6 {
+				break
+			}
+			names = append(names, c.Name)
+		}
+		return "Ambiguous item set", "Matches: " + strings.Join(names, ", ") + ". Use the numeric set ID."
+	case "not_found":
+		return "No such item set", fmt.Sprintf("No item set matches %q in this build. Reported, not guessed.", resp.Query)
+	case "clarify":
+		return "Item-set layer unavailable", "The item-set layer is not available in this build. Reason: " + resp.Reason + "."
+	}
+	name := ""
+	if resp.Entity != nil {
+		name = resp.Entity.Name
+	}
+	var members, bonuses int
+	if m, ok := resp.Fields["members"].([]any); ok {
+		members = len(m)
+	}
+	if b, ok := resp.Fields["bonuses"].([]any); ok {
+		bonuses = len(b)
+	}
+	main := fmt.Sprintf("Item set: %s", name)
+	body := fmt.Sprintf("%d member(s), %d bonus tier(s) recorded.", members, bonuses)
+	if len(resp.Missing) > 0 {
+		body += " Not present in this build: " + strings.Join(resp.Missing, ", ") + "."
+	}
+	return main, body
+}
+
+func diffHeadline(resp Response) (string, string) {
+	return "Build diff", "The build-to-build diff is reported on /diff; no diff rows are generated in the ask answer. Reported, not guessed."
+}
+
+func itemSourcesHeadline(resp Response) (string, string) {
+	if resp.Status == "not_found" {
+		return "No such item", fmt.Sprintf("No item matches %q. Reported, not guessed.", resp.Query)
+	}
+	if resp.Status == "ambiguous" {
+		return "Ambiguous item", "More than one item matches; use the numeric item ID."
+	}
+	itemName := "this item"
+	if resp.Entity != nil && resp.Entity.Name != "" {
+		itemName = resp.Entity.Name
+	}
+	v := resp.View
+	designed, recorded := 0, 0
+	if d, ok := mapSliceLen(resp.Fields["designed_count"]); ok {
+		designed = d
+	}
+	if r, ok := mapSliceLen(resp.Fields["recorded_rows"]); ok {
+		recorded = r
+	}
+	main := fmt.Sprintf("Drop sources for %s: %d designed, %d recorded", itemName, designed, recorded)
+	body := ""
+	if v != nil && v.Availability == "empty" {
+		body = fmt.Sprintf("No drop source recorded for %s in this build; this is not a claim that the item does not drop.", itemName)
+		body += gapNote(v)
+		return main, body
+	}
+	body = fmt.Sprintf("%s: %d designed drop source(s), %d recorded sample row(s).", itemName, designed, recorded)
+	if v != nil && v.Truncated {
+		body += fmt.Sprintf(" Showing first %d rows of %d.", len(v.Rows), derefIntPtr(v.TotalMatch))
+	}
+	body += gapNote(v)
+	return main, body
+}
+
+func vendorsHeadline(resp Response) (string, string) {
+	switch resp.Status {
+	case "not_found":
+		return "No such item", fmt.Sprintf("No item matches %q. Reported, not guessed.", resp.Query)
+	case "ambiguous":
+		return "Ambiguous item", "More than one item matches; use the numeric item ID."
+	case "clarify":
+		return "Vendor layer unavailable", "The vendor layer (world:eglink) is not available in this server configuration. Reason: " + resp.Reason + "."
+	}
+	itemName := "this item"
+	if resp.Entity != nil && resp.Entity.Name != "" {
+		itemName = resp.Entity.Name
+	}
+	count := 0
+	if n, ok := mapSliceLen(resp.Fields["sold_by_count"]); ok {
+		count = n
+	}
+	buy := "not recorded"
+	if resp.Fields != nil {
+		if bp, ok := resp.Fields["buy_price"]; ok && bp != nil {
+			buy = fmt.Sprintf("%v", bp)
+		}
+	}
+	if count == 0 {
+		return fmt.Sprintf("No recorded vendor for %s", itemName), fmt.Sprintf("0 vendors recorded in world:eglink for %s; client ItemSparse BuyPrice is %s.", itemName, buy)
+	}
+	names := []string{}
+	if v := resp.View; v != nil {
+		for i, r := range v.Rows {
+			if i >= 6 {
+				break
+			}
+			nm := fmt.Sprintf("%v", r["name"])
+			id := fmt.Sprintf("%v", r["npc_id"])
+			names = append(names, fmt.Sprintf("%s (#%s)", nm, id))
+		}
+	}
+	main := fmt.Sprintf("%d vendors sell %s", count, itemName)
+	body := fmt.Sprintf("Sold by %s. Source: world:eglink; client ItemSparse BuyPrice %s.", strings.Join(names, ", "), buy)
+	return main, body
+}
+
+func trainersHeadline(resp Response) (string, string) {
+	switch resp.Status {
+	case "not_found":
+		return "No such spell", fmt.Sprintf("No spell matches %q. Reported, not guessed.", resp.Query)
+	case "ambiguous":
+		return "Ambiguous spell", "More than one spell matches; use the spell ID or rank."
+	case "clarify":
+		return "Trainer layer unavailable", "The trainer layer is not available in this server configuration. Reason: " + resp.Reason + "."
+	}
+	spellName := "this spell"
+	if resp.Entity != nil && resp.Entity.Name != "" {
+		spellName = resp.Entity.Name
+	}
+	count := 0
+	if n, ok := mapSliceLen(resp.Fields["recorded_count"]); ok {
+		count = n
+	}
+	names := []string{}
+	if v := resp.View; v != nil {
+		for i, r := range v.Rows {
+			if i >= 6 {
+				break
+			}
+			names = append(names, fmt.Sprintf("%v (#%v)", r["name"], r["npc_id"]))
+		}
+	}
+	main := fmt.Sprintf("%d recorded trainer(s) teach %s", count, spellName)
+	body := fmt.Sprintf("Recorded trainers (world:eglink): %s.", strings.Join(names, ", "))
+	return main, body
+}
+
+func reputationHeadline(resp Response) (string, string) {
+	switch resp.Status {
+	case "clarify":
+		return "Which faction?", "Name a faction (by name or ID, for example 'Stormwind reputation' or 'faction 72') to see its reputation overview."
+	case "not_found":
+		return "No such faction", fmt.Sprintf("No faction matches %q in this build. Reported, not guessed.", resp.Query)
+	case "ambiguous":
+		names := make([]string, 0, len(resp.Candidates))
+		for i, c := range resp.Candidates {
+			if i >= 5 {
+				break
+			}
+			names = append(names, c.Name)
+		}
+		return "Which faction?", "Name a faction to see its reputation overview: " + strings.Join(names, ", ") + "."
+	}
+	name := "Faction"
+	if resp.Entity != nil && resp.Entity.Name != "" {
+		name = resp.Entity.Name
+	}
+	quests, conflicts := 0, 0
+	if n, ok := mapSliceLen(resp.Fields["rep_quest_count"]); ok {
+		quests = n
+	}
+	if n, ok := mapSliceLen(resp.Fields["conflict_count"]); ok {
+		conflicts = n
+	}
+	avail := "available"
+	if v := resp.View; v != nil && v.Availability != "" {
+		avail = v.Availability
+	}
+	main := fmt.Sprintf("%s: %d rep quests", name, quests)
+	if conflicts > 0 {
+		main = fmt.Sprintf("%s: %d rep quests (%d per-faction conflicts)", name, quests, conflicts)
+	}
+	body := fmt.Sprintf("Served layer: world:questie (%s).", avail)
+	if conflicts > 0 {
+		body += fmt.Sprintf(" %d quest(s) disagree with Polestar for %s (listed in the per-faction conflict drawer; no layer silently preferred).", conflicts, name)
+	} else if quests == 0 {
+		body = fmt.Sprintf("No quest reputation rewards recorded for %s in world:questie (%s).", name, avail)
+	} else {
+		body += fmt.Sprintf(" All %d quest reward row(s) agree across wired layers.", quests)
+	}
+	if v := resp.View; v != nil {
+		body += gapNote(v)
+	}
+	return main, body
+}
+
+func fallbackHeadline(resp Response) (string, string) {
+	switch resp.Status {
+	case "not_found":
+		return "No match in this build", fmt.Sprintf("No record matched %q in this build. Reported, not guessed.", resp.Query)
+	case "ambiguous":
+		return fmt.Sprintf("%d possible matches", len(resp.Candidates)), "Ambiguous name; see candidates."
+	case "clarify":
+		reason := resp.Reason
+		if reason == "" {
+			reason = "query_not_understood"
+		}
+		return "Clarification needed", "The query could not be answered as asked. Reason: " + reason + "."
+	}
+	return "Answer", "Deterministic answer."
+}
+
+func mapSliceLen(v any) (int, bool) {
+	switch x := v.(type) {
+	case int:
+		return x, true
+	case int64:
+		return int(x), true
+	case float64:
+		return int(x), true
+	case []any:
+		return len(x), true
+	}
+	return 0, false
+}
+
+func derefIntPtr(p *int) int {
+	if p == nil {
+		return 0
+	}
+	return *p
+}
+
+func shortCommit(s string) string {
+	if len(s) > 8 {
+		return s[:8]
+	}
+	return s
+}
+
+var _ = sort.Strings
+
+func derefI64(p *int64) int64 {
+	if p == nil {
+		return 0
+	}
+	return *p
+}

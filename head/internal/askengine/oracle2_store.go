@@ -67,6 +67,22 @@ func (s *Oracle2Store) buildRecordFromRows(ctx context.Context, kind string, id 
 		Fields: make(map[string]any, len(rows)),
 	}
 	provSeen := make(map[string]bool)
+	addProv := func(layer, build, source string) {
+		if layer == "" {
+			return
+		}
+		key := layer + "\x00" + build
+		if provSeen[key] {
+			return
+		}
+		provSeen[key] = true
+		if build != "" {
+			rec.Provenance = append(rec.Provenance, fmt.Sprintf("%s (%s)", layer, build))
+		} else {
+			rec.Provenance = append(rec.Provenance, layer)
+		}
+		rec.Layers = append(rec.Layers, LayerRef{Layer: layer, Build: build, Source: source})
+	}
 	for _, row := range rows {
 		if rec.Build == "" && row.TargetBuild != "" {
 			rec.Build = row.TargetBuild
@@ -74,16 +90,24 @@ func (s *Oracle2Store) buildRecordFromRows(ctx context.Context, kind string, id 
 		if rec.Layer == "" && row.Layer != "" {
 			rec.Layer = row.Layer
 		}
-		if row.Layer != "" && !provSeen[row.Layer] {
-			provSeen[row.Layer] = true
-			if row.TargetBuild != "" {
-				rec.Provenance = append(rec.Provenance, fmt.Sprintf("%s (%s)", row.Layer, row.TargetBuild))
-			} else {
-				rec.Provenance = append(rec.Provenance, row.Layer)
-			}
-		}
+		addProv(row.Layer, row.TargetBuild, row.Source)
 
 		val := decodeJSONAny(row.ValueJSON)
+		// NPC level ranges are [min, max]; single-level NPCs answer as the
+		// scalar level and ranges as "min-max" (matching the world text form).
+		if kind == "npc" && row.Property == "level" {
+			if arr, ok := val.([]any); ok && len(arr) == 2 {
+				lo, ok1 := toInt(arr[0])
+				hi, ok2 := toInt(arr[1])
+				if ok1 && ok2 {
+					if lo == hi {
+						val = int64(lo)
+					} else {
+						val = fmt.Sprintf("%d-%d", lo, hi)
+					}
+				}
+			}
+		}
 		rec.Fields[row.Property] = val
 		if kind == "item" && row.Property == "quality" {
 			rec.Fields["quality_id"] = val
@@ -94,6 +118,27 @@ func (s *Oracle2Store) buildRecordFromRows(ctx context.Context, kind string, id 
 		if (kind == "quest" && row.Property == "title") || (kind != "quest" && row.Property == "name") {
 			if str, ok := val.(string); ok {
 				rec.Name = str
+			}
+		}
+	}
+
+	// Item ask-support client fields (description, class_id, subclass_id) live in
+	// kind item_detail; overlay them without touching the display item record.
+	if kind == "item" {
+		if details, ls, err := pgItemDetailValues(ctx, s.pool, id, "description", "class_id", "subclass_id"); err == nil {
+			for _, prop := range []string{"description", "class_id", "subclass_id"} {
+				v, ok := details[prop]
+				if !ok {
+					continue
+				}
+				if existing, exists := rec.Fields[prop]; !exists || existing == nil {
+					rec.Fields[prop] = v
+				}
+			}
+			if ls != nil {
+				for _, r := range ls.refs() {
+					addProv(r.Layer, r.Build, r.Source)
+				}
 			}
 		}
 	}
@@ -240,106 +285,35 @@ func (s *Oracle2Store) QueryAreaText(ctx context.Context, text string) (*Respons
 }
 
 func (s *Oracle2Store) QueryArea(ctx context.Context, req AreaRequest) (*ViewPayload, string, string, error) {
-	zNames, err := oracle2.QueryZoneNames(ctx, s.pool)
+	text := "quests in " + strings.TrimSpace(req.ZoneQuery)
+	if req.ZoneQuery != "" && isAllDigits(strings.TrimSpace(req.ZoneQuery)) {
+		text = "quests in zone " + strings.TrimSpace(req.ZoneQuery)
+	}
+	if req.LevelMin != nil && req.LevelMax != nil {
+		text += fmt.Sprintf(" at levels %d-%d", *req.LevelMin, *req.LevelMax)
+	} else if req.ExactLvl != nil {
+		text += fmt.Sprintf(" at level %d", *req.ExactLvl)
+	}
+	resp, err := queryAreaText(ctx, s.pool, text)
 	if err != nil {
 		return nil, "error", err.Error(), err
 	}
-	var matched []int
-	qLower := strings.ToLower(strings.TrimSpace(req.ZoneQuery))
-	for zid, zn := range zNames {
-		if strings.EqualFold(zn, req.ZoneQuery) || strings.Contains(strings.ToLower(zn), qLower) {
-			matched = append(matched, zid)
-		}
-	}
-	if len(matched) == 0 {
+	if resp == nil {
 		return &ViewPayload{Kind: "area"}, "not_found", "area_zone_not_found", nil
 	}
-	if len(matched) > 1 {
-		var exact []int
-		for _, zid := range matched {
-			if strings.EqualFold(zNames[zid], req.ZoneQuery) {
-				exact = append(exact, zid)
-			}
-		}
-		if len(exact) == 1 {
-			matched = exact
-		} else {
-			cands := make([]int64, 0, len(matched))
-			for _, zid := range matched {
-				cands = append(cands, int64(zid))
-			}
-			return &ViewPayload{Kind: "area", CandZones: cands}, "ambiguous", "area_zone_ambiguous", nil
-		}
-	}
+	return resp.View, resp.Status, resp.Reason, nil
+}
 
-	zid := matched[0]
-	zname := zNames[zid]
-	rows, err := s.pool.Query(ctx, `
-SELECT q.entity_id,
-       COALESCE(t.value_json #>> '{}', ''),
-       COALESCE(l.value_json #>> '{}', '')
-  FROM public.v_field_provenance q
-  LEFT JOIN public.v_field_provenance t
-    ON t.kind = 'quest' AND t.entity_id = q.entity_id AND t.property = 'title'
-  LEFT JOIN public.v_field_provenance l
-    ON l.kind = 'quest' AND l.entity_id = q.entity_id AND l.property = 'level'
- WHERE q.kind = 'quest' AND q.property = 'zone'
-   AND (q.value_json #>> '{}') = $1
- ORDER BY (CASE WHEN q.entity_id ~ '^[0-9]+$' THEN q.entity_id::bigint ELSE 0 END) ASC`, strconv.Itoa(zid))
-	if err != nil {
-		return nil, "error", err.Error(), err
+func isAllDigits(s string) bool {
+	if s == "" {
+		return false
 	}
-	defer rows.Close()
-
-	var qids []int64
-	var viewRows []map[string]any
-	for rows.Next() {
-		var eid, title, lvlStr string
-		if err := rows.Scan(&eid, &title, &lvlStr); err != nil {
-			return nil, "error", err.Error(), err
-		}
-		lv, hasLv := strconv.Atoi(lvlStr)
-		if req.LevelMin != nil && req.LevelMax != nil {
-			if hasLv != nil || lv < *req.LevelMin || lv > *req.LevelMax {
-				continue
-			}
-		} else if req.ExactLvl != nil {
-			if hasLv != nil || lv != *req.ExactLvl {
-				continue
-			}
-		}
-		qid, _ := strconv.ParseInt(eid, 10, 64)
-		qids = append(qids, qid)
-		if len(viewRows) < 25 {
-			viewRows = append(viewRows, map[string]any{
-				"id":    qid,
-				"title": title,
-				"level": lvlStr,
-				"href":  fmt.Sprintf("/quests/%d", qid),
-			})
+	for _, r := range s {
+		if r < '0' || r > '9' {
+			return false
 		}
 	}
-	if err := rows.Err(); err != nil {
-		return nil, "error", err.Error(), err
-	}
-
-	total := len(qids)
-	status := "answered"
-	reason := ""
-	if total == 0 {
-		status = "partial"
-		reason = "area_no_matches"
-	}
-	return &ViewPayload{
-		Kind:       "area",
-		Zone:       &Entity{Kind: "zone", ID: int64(zid), Name: zname, Href: fmt.Sprintf("/zones/%d", zid)},
-		TotalMatch: &total,
-		QuestIDs:   qids,
-		LevelMin:   req.LevelMin,
-		LevelMax:   req.LevelMax,
-		Rows:       viewRows,
-		Truncated:  total > len(viewRows),
-	}, status, reason, nil
+	return true
 }
 
 func (s *Oracle2Store) QueryDungeonLevel(ctx context.Context, target string) (*Response, error) {
@@ -446,18 +420,30 @@ func (s *Oracle2Store) QueryItemSet(ctx context.Context, target string) (*Respon
 	if len(missing) > 0 {
 		status = "partial"
 	}
+	fields := map[string]any{
+		"name":                rec.Name,
+		"members":             rec.Members,
+		"bonuses":             rec.Bonuses,
+		"required_skill":      rec.RequiredSkill,
+		"required_skill_rank": rec.RequiredSkillRank,
+	}
+	view := &ViewPayload{
+		Kind: "item_set", Alt: rec.Name, TotalMatch: intPtr(len(rec.Members)), Cap: 100,
+		Rows: []map[string]any{fields}, Provenance: []string{}, Gaps: []GapEntry{},
+	}
+	normalizeView(view)
+	view.Zone = nil
+	view.ZoneCandidates = []ViewZone{}
+	view.Filters = nil
+	view.ByLevelBand = []ViewAreaBand{}
+	view.Suggestions = []ViewAreaSuggestion{}
 	return &Response{
 		Status:  status,
 		Intent:  "item_set",
 		Entity:  &Entity{Kind: "item_set", ID: idNum, Name: rec.Name, Href: kindHref("item_set", idNum)},
 		Missing: missing,
-		Fields: map[string]any{
-			"name":                rec.Name,
-			"members":             rec.Members,
-			"bonuses":             rec.Bonuses,
-			"required_skill":      rec.RequiredSkill,
-			"required_skill_rank": rec.RequiredSkillRank,
-		},
+		Fields:  fields,
+		View:    view,
 	}, nil
 }
 
@@ -485,11 +471,23 @@ func clientOnlyItemSet(rec *oracle2.ItemSetRecord) bool {
 }
 
 func (s *Oracle2Store) QueryItemSources(ctx context.Context, item *RecordData) (*Response, error) {
-	counts, ok := queryItemSourcesHeld(item.ID)
-	if !ok {
-		return nil, ErrLayerUnavailable
+	counts, ls, err := pgItemSourceCounts(ctx, s.pool, item.ID)
+	if err != nil {
+		return nil, err
 	}
-	return itemSourcesResponse(item, counts), nil
+	resp := itemSourcesResponse(item, counts)
+	prov := ls.provenance()
+	if len(prov) == 0 {
+		prov = []string{"statement-model"}
+	}
+	if resp.View != nil {
+		// Keep the display cap note on the view; the envelope provenance stays
+		// limited to real source layers.
+		resp.View.Provenance = append(append([]string{}, prov...), resp.View.Provenance...)
+	}
+	resp.Provenance = prov
+	resp.Layers = ls.refs()
+	return resp, nil
 }
 
 func (s *Oracle2Store) QueryVendorsSoldBy(ctx context.Context, item *RecordData) (*Response, error) {

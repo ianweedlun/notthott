@@ -36,7 +36,7 @@ func getQuerier(ctx context.Context) Querier {
 // RecordedBaselineReproHash is the canonical Go-cookbook reprohash recorded
 // in head/README.md (S5b-STACK, 11+2 kinds). The cookbook page compares the
 // live PostgreSQL reprohash against this dated baseline.
-const RecordedBaselineReproHash = "d8610a9d4e556fa19f8f5aab9dc305cfa25058cf745a4f65e2c76c0fbdaa4439"
+const RecordedBaselineReproHash = "f3d30488ec06a3cc1fb3e2c4db43767b257b8130c12b0653d3d5243344e1ae10"
 
 // Routes exports the data-release surface's HTTP routes.
 func Routes() []platform.Route {

@@ -1,0 +1,755 @@
+package ask
+
+import (
+	"fmt"
+	"html"
+	"sort"
+	"strconv"
+	"strings"
+
+	"github.com/ianweedlun/notthott/head/internal/askengine"
+)
+
+func esc(v any) string { return html.EscapeString(fmt.Sprintf("%v", v)) }
+
+func strOf(v any) string {
+	if v == nil {
+		return ""
+	}
+	if s, ok := v.(string); ok {
+		return s
+	}
+	return fmt.Sprintf("%v", v)
+}
+
+func intOf(v any) (int64, bool) {
+	switch x := v.(type) {
+	case int64:
+		return x, true
+	case int:
+		return int64(x), true
+	case float64:
+		return int64(x), true
+	case int32:
+		return int64(x), true
+	}
+	return 0, false
+}
+
+func floatOf(v any) (float64, bool) {
+	switch x := v.(type) {
+	case float64:
+		return x, true
+	case float32:
+		return float64(x), true
+	case int64:
+		return float64(x), true
+	case int:
+		return float64(x), true
+	}
+	return 0, false
+}
+
+func strListOf(v any) []string {
+	switch x := v.(type) {
+	case []string:
+		return x
+	case []any:
+		out := make([]string, 0, len(x))
+		for _, e := range x {
+			out = append(out, strOf(e))
+		}
+		return out
+	}
+	return nil
+}
+
+func intListOf(v any) []int64 {
+	var out []int64
+	switch x := v.(type) {
+	case []int64:
+		return x
+	case []any:
+		for _, e := range x {
+			if n, ok := intOf(e); ok {
+				out = append(out, n)
+			}
+		}
+	}
+	return out
+}
+
+func recLink(href, label string) string {
+	if href == "" {
+		return esc(label)
+	}
+	return fmt.Sprintf(`<a href="%s">[%s]</a>`, html.EscapeString(href), html.EscapeString(label))
+}
+
+func gapsHTML(gaps []askengine.GapEntry) string {
+	if len(gaps) == 0 {
+		return ""
+	}
+	parts := make([]string, 0, len(gaps))
+	for _, g := range gaps {
+		label := strings.ReplaceAll(g.Code, "_", " ")
+		if g.Count != nil {
+			parts = append(parts, fmt.Sprintf("%s (%d)", label, *g.Count))
+		} else {
+			parts = append(parts, label)
+		}
+	}
+	return `<p class="area-gaps">Gaps: ` + html.EscapeString(strings.Join(parts, "; ")) + `.</p>`
+}
+
+func svgGrid(w, h int) string {
+	var b strings.Builder
+	for tick := 0; tick <= 100; tick += 25 {
+		gx := float64(tick) / 100.0 * float64(w)
+		gy := float64(tick) / 100.0 * float64(h)
+		fmt.Fprintf(&b, `<line x1="%.1f" y1="0" x2="%.1f" y2="%d" stroke="#3a4249"/>`, gx, gx, h)
+		fmt.Fprintf(&b, `<line x1="0" y1="%.1f" x2="%d" y2="%.1f" stroke="#3a4249"/>`, gy, w, gy)
+	}
+	return b.String()
+}
+
+func renderAskView(v *askengine.ViewPayload) string {
+	if v == nil {
+		return ""
+	}
+	switch v.Kind {
+	case "area":
+		return renderAreaView(v)
+	case "map":
+		return renderMapView(v)
+	case "route":
+		return renderRouteView(v)
+	case "chain":
+		return renderChainView(v)
+	case "rare":
+		return renderRareView(v)
+	case "item_sources":
+		return renderItemSourcesView(v)
+	case "reputation":
+		return renderReputationView(v)
+	case "vendors_sold_by":
+		return renderRowsTable(v, []string{"npc_id", "name", "stack", "href"}, []string{"NPC", "Name", "Stack", "Record"})
+	case "trainers_taught_by":
+		return renderRowsTable(v, []string{"npc_id", "name"}, []string{"NPC", "Name"})
+	case "dungeon_level", "item_set":
+		return renderGenericView(v)
+	case "diff":
+		return `<p class="diff-note">Build diff: see <a href="/diff">/diff</a>.</p>`
+	}
+	return ""
+}
+
+func renderAreaView(v *askengine.ViewPayload) string {
+	var b strings.Builder
+	b.WriteString(`<div class="area-view">`)
+	if v.Zone != nil {
+		fmt.Fprintf(&b, `<div class="text-sm"><span class="text-base-content/70">Zone: </span>%s</div>`,
+			recLink(fmt.Sprintf("/zones/%d", v.Zone.ID), v.Zone.Name))
+	}
+	if len(v.ZoneCandidates) > 0 {
+		links := make([]string, 0, len(v.ZoneCandidates))
+		for _, c := range v.ZoneCandidates {
+			links = append(links, recLink(fmt.Sprintf("/zones/%d", c.ID), fmt.Sprintf("zone %d — %s", c.ID, c.Name)))
+		}
+		b.WriteString(`<div class="area-sugg">Ambiguous zone name; see zone record: ` + strings.Join(links, ", ") + `</div>`)
+	}
+	if len(v.Suggestions) > 0 {
+		chips := make([]string, 0, len(v.Suggestions))
+		for _, s := range v.Suggestions {
+			chips = append(chips, fmt.Sprintf("%s (%d)", esc(s.Name), s.CountInBand))
+		}
+		b.WriteString(`<div class="area-sugg">Neighbouring zones with quests at this level: ` + strings.Join(chips, ", ") + `</div>`)
+	}
+	if len(v.Rows) > 0 {
+		total := 0
+		if v.TotalMatch != nil {
+			total = *v.TotalMatch
+		}
+		b.WriteString(`<div class="area-tablewrap"><table class="area-table"><caption>`)
+		fmt.Fprintf(&b, "Quests in this area (showing %d of %d).", len(v.Rows), total)
+		b.WriteString(`</caption><thead><tr><th>Title</th><th>Level</th><th>Giver</th><th>Source</th></tr></thead><tbody>`)
+		for _, r := range v.Rows {
+			id, _ := intOf(r["id"])
+			title := strOf(r["title"])
+			if title == "" {
+				title = fmt.Sprintf("Quest %d", id)
+			}
+			level := "not recorded"
+			if lv, ok := intOf(r["level"]); ok {
+				level = strconv.FormatInt(lv, 10)
+			}
+			giver := "not recorded"
+			if gm, ok := r["giver"].(map[string]any); ok {
+				gid, _ := intOf(gm["id"])
+				gname := strOf(gm["name"])
+				if gname == "" {
+					gname = fmt.Sprintf("NPC %d", gid)
+				}
+				giver = recLink(fmt.Sprintf("/npcs/%d", gid), gname)
+			}
+			chip := "world:questie"
+			if pm, ok := r["provenance"].(map[string]any); ok {
+				if s := strOf(pm["source"]); s != "" {
+					chip = s
+				}
+				if tb := strOf(pm["target_build"]); tb != "" {
+					chip += " · " + tb
+				}
+			}
+			fmt.Fprintf(&b, `<tr><td>%s</td><td>%s</td><td>%s</td><td><span class="source-chip">%s</span></td></tr>`,
+				recLink(fmt.Sprintf("/quests/%d", id), title), esc(level), giver, esc(chip))
+		}
+		b.WriteString(`</tbody></table></div>`)
+	}
+	b.WriteString(gapsHTML(v.Gaps))
+	b.WriteString(`</div>`)
+	return b.String()
+}
+
+func renderMapView(v *askengine.ViewPayload) string {
+	if v.Zone == nil || len(v.Layers) == 0 {
+		return gapsHTML(v.Gaps)
+	}
+	const W, H = 1002, 668
+	var b strings.Builder
+	b.WriteString(`<div class="locate-map"><div class="locate-map-frame" style="aspect-ratio:1002/668">`)
+	fmt.Fprintf(&b, `<svg class="locate-svg" style="position:relative" viewBox="0 0 %d %d" preserveAspectRatio="xMidYMid meet" role="img" aria-label="%s">`,
+		W, H, html.EscapeString(v.Alt))
+	fmt.Fprintf(&b, `<rect x="0" y="0" width="%d" height="%d" fill="#181c20"/>`, W, H)
+	b.WriteString(svgGrid(W, H))
+	for _, lay := range v.Layers {
+		for _, pt := range lay.Points {
+			px := pt.X / 100.0 * W
+			py := pt.Y / 100.0 * H
+			role := "pin"
+			if len(lay.Roles) > 0 {
+				role = lay.Roles[0]
+			}
+			title := lay.Label
+			if title == "" {
+				title = lay.Entity.Kind + " pin"
+			}
+			group := ""
+			if lay.Entity.Kind == "npc" {
+				group = fmt.Sprintf(`<a class="locate-pin zone-pin" href="/npcs/%d">`, lay.Entity.ID)
+			} else {
+				group = `<g class="locate-pin zone-pin">`
+			}
+			closeTag := `</g>`
+			if lay.Entity.Kind == "npc" {
+				closeTag = `</a>`
+			}
+			shape := fmt.Sprintf(`<circle cx="%.1f" cy="%.1f" r="20" fill="#2fbf71" stroke="#101418" stroke-width="5"/>`, px, py)
+			switch {
+			case lay.Kind == "flight":
+				shape = fmt.Sprintf(`<polygon points="%.1f,%.1f %.1f,%.1f %.1f,%.1f %.1f,%.1f" fill="#7cc7ff" stroke="#101418" stroke-width="5"/>`,
+					px, py-24, px+24, py, px, py+24, px-24, py)
+			case role == "finisher":
+				shape = fmt.Sprintf(`<polygon points="%.1f,%.1f %.1f,%.1f %.1f,%.1f %.1f,%.1f" fill="#f2c14e" stroke="#101418" stroke-width="5"/>`,
+					px, py-24, px+24, py, px, py+24, px-24, py)
+			case role == "target":
+				shape = fmt.Sprintf(`<polygon points="%.1f,%.1f %.1f,%.1f %.1f,%.1f" fill="#e06c75" stroke="#101418" stroke-width="5"/>`,
+					px, py-26, px+24, py+20, px-24, py+20)
+			}
+			fmt.Fprintf(&b, `%s<title>%s</title>%s%s`, group, html.EscapeString(title), shape, closeTag)
+		}
+	}
+	b.WriteString(`</svg></div>`)
+	uimap := int64(0)
+	if v.Zone.UIMapID != nil {
+		uimap = *v.Zone.UIMapID
+	}
+	fmt.Fprintf(&b, `<p class="locate-cap">Map art unavailable for UiMap %d — schematic grid, not client art. Coordinates are zone percent, not yards.</p>`, uimap)
+	b.WriteString(`<div class="locate-chips">`)
+	for _, lay := range v.Layers {
+		precision := "client precision"
+		if lay.Precision == "approx" {
+			precision = "approximate"
+		}
+		fmt.Fprintf(&b, `<span class="locate-chip">%s: %s · %s · %d of %d pins</span>`,
+			esc(lay.Label), esc(lay.Provenance), esc(precision), lay.Shown, lay.Total)
+	}
+	b.WriteString(`</div></div>`)
+	if len(v.Rows) > 0 {
+		b.WriteString(`<div class="locate-tablewrap"><table class="locate-table"><thead><tr><th>Pin</th><th>Role</th><th>Spawn zone</th><th>X %</th><th>Y %</th><th>Precision</th></tr></thead><tbody>`)
+		for _, r := range v.Rows {
+			label := strOf(r["label"])
+			kind := strOf(r["kind"])
+			id, _ := intOf(r["id"])
+			href := ""
+			if kind == "npc" {
+				href = fmt.Sprintf("/npcs/%d", id)
+			} else if kind == "object" {
+				href = fmt.Sprintf("/objects/%d", id)
+			}
+			role := strings.Join(strListOf(r["roles"]), ", ")
+			x, _ := floatOf(r["x"])
+			y, _ := floatOf(r["y"])
+			prec := strOf(r["precision"])
+			if prec == "approx" {
+				prec = "approximate"
+			} else {
+				prec = "client precision"
+			}
+			fmt.Fprintf(&b, `<tr><td>%s</td><td>%s</td><td>%s</td><td>%.2f</td><td>%.2f</td><td>%s · %s</td></tr>`,
+				recLink(href, label), esc(role), esc(r["zone"]), x, y, esc(prec), esc(r["source"]))
+		}
+		b.WriteString(`</tbody></table></div>`)
+	}
+	b.WriteString(gapsHTML(v.Gaps))
+	return b.String()
+}
+
+func renderRouteView(v *askengine.ViewPayload) string {
+	const W, H = 1002, 668
+	var b strings.Builder
+	b.WriteString(`<div class="route-map"><div class="route-map-frame" style="aspect-ratio:1002/668">`)
+	fmt.Fprintf(&b, `<svg class="route-svg" style="position:relative" viewBox="0 0 %d %d" preserveAspectRatio="xMidYMid meet" role="img" aria-label="%s">`,
+		W, H, html.EscapeString(v.Alt))
+	fmt.Fprintf(&b, `<rect x="0" y="0" width="%d" height="%d" fill="#181c20"/>`, W, H)
+	b.WriteString(svgGrid(W, H))
+	for _, leg := range v.Legs {
+		pts := make([]string, 0, len(leg.Points))
+		for _, pt := range leg.Points {
+			if len(pt) < 2 {
+				continue
+			}
+			pts = append(pts, fmt.Sprintf("%.1f,%.1f", pt[0]/100.0*W, pt[1]/100.0*H))
+		}
+		if len(pts) >= 2 {
+			fmt.Fprintf(&b, `<polyline points="%s" fill="none" stroke="#101418" stroke-width="10" stroke-linejoin="round" stroke-linecap="round"/>`, strings.Join(pts, " "))
+			fmt.Fprintf(&b, `<polyline points="%s" fill="none" stroke="#f2c14e" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/>`, strings.Join(pts, " "))
+		}
+	}
+	if v.From != nil {
+		fx, fy := v.From.X/100.0*W, v.From.Y/100.0*H
+		fmt.Fprintf(&b, `<g><title>%s — flight start</title><circle cx="%.1f" cy="%.1f" r="26" fill="#2fbf71" stroke="#101418" stroke-width="5"/></g>`,
+			html.EscapeString(v.From.Name), fx, fy)
+	}
+	if v.To != nil {
+		tx, ty := v.To.X/100.0*W, v.To.Y/100.0*H
+		fmt.Fprintf(&b, `<g><title>%s — flight destination</title><polygon points="%.1f,%.1f %.1f,%.1f %.1f,%.1f %.1f,%.1f" fill="#e06c75" stroke="#101418" stroke-width="5"/></g>`,
+			html.EscapeString(v.To.Name), tx, ty-28, tx+28, ty, tx, ty+28, tx-28, ty)
+	}
+	b.WriteString(`</svg></div>`)
+	fmt.Fprintf(&b, `<p class="route-cap">Map art unavailable for UiMap %d — schematic grid, not client art. The route line and endpoints are client taxi data projected onto the UiMap frame.</p></div>`,
+		v.UIMap.ID)
+	if len(v.Rows) > 0 {
+		b.WriteString(`<div class="route-tablewrap"><table class="route-table"><thead><tr><th>Leg</th><th>From → To</th><th>Path</th><th>Cost</th><th>Path nodes</th><th>Length</th></tr></thead><tbody>`)
+		for _, r := range v.Rows {
+			fmt.Fprintf(&b, `<tr><td>%s</td><td>%s → %s</td><td>Path %s</td><td>cost %s</td><td>%s path nodes</td><td>%s yards (3D)</td></tr>`,
+				esc(r["leg"]), esc(r["from"]), esc(r["to"]), esc(r["path_id"]), esc(r["cost"]), esc(r["node_count"]), esc(r["length_yards_3d"]))
+		}
+		b.WriteString(`</tbody></table></div>`)
+	}
+	b.WriteString(gapsHTML(v.Gaps))
+	return b.String()
+}
+
+func renderChainView(v *askengine.ViewPayload) string {
+	if len(v.Nodes) == 0 {
+		return gapsHTML(v.Gaps)
+	}
+	const boxW, boxH, gapX, gapY, pad = 176, 36, 34, 22, 12
+	nodes := append([]askengine.ViewChainNode(nil), v.Nodes...)
+	sort.SliceStable(nodes, func(i, j int) bool {
+		if nodes[i].Col != nodes[j].Col {
+			return nodes[i].Col < nodes[j].Col
+		}
+		if nodes[i].Row != nodes[j].Row {
+			return nodes[i].Row < nodes[j].Row
+		}
+		return nodes[i].ID < nodes[j].ID
+	})
+	vcols := 4
+	if len(nodes) < vcols {
+		vcols = len(nodes)
+	}
+	if vcols < 1 {
+		vcols = 1
+	}
+	type pos struct{ x, y, idx int }
+	vpos := map[int64]pos{}
+	for i, n := range nodes {
+		vpos[n.ID] = pos{x: i % vcols, y: i / vcols, idx: i}
+	}
+	vrows := (len(nodes) + vcols - 1) / vcols
+	W := pad*2 + vcols*boxW + maxInt(0, vcols-1)*gapX
+	H := pad*2 + vrows*boxH + maxInt(0, vrows-1)*gapY + 28
+	boxPos := func(id int64) (float64, float64) {
+		p := vpos[id]
+		return float64(pad + p.x*(boxW+gapX)), float64(pad + p.y*(boxH+gapY))
+	}
+	var b strings.Builder
+	b.WriteString(`<div class="chain-dag"><div class="chain-frame">`)
+	fmt.Fprintf(&b, `<svg class="chain-svg" viewBox="0 0 %d %d" preserveAspectRatio="xMidYMid meet" role="img" aria-label="%s">`,
+		W, H, html.EscapeString(v.Alt))
+	b.WriteString(`<defs><marker id="chain-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#c9a86a"/></marker></defs>`)
+	for _, e := range v.Edges {
+		sp, ok1 := vpos[e.From]
+		tp, ok2 := vpos[e.To]
+		if !ok1 || !ok2 {
+			continue
+		}
+		sx, sy := boxPos(e.From)
+		tx, ty := boxPos(e.To)
+		x1, y1 := sx+boxW/2, sy+boxH/2
+		x2, y2 := tx+boxW/2, ty+boxH/2
+		stroke := "#c9a86a"
+		dash := ""
+		if e.Style == "dashed" {
+			stroke = "#8a93a0"
+			dash = ` stroke-dasharray="8 6"`
+		}
+		if tp.y == sp.y && tp.idx > sp.idx {
+			fmt.Fprintf(&b, `<line x1="%.0f" y1="%.0f" x2="%.0f" y2="%.0f" stroke="%s" stroke-width="3"%s marker-end="url(#chain-arrow)"/>`,
+				sx+boxW, y1, tx, y2, stroke, dash)
+		} else if tp.idx > sp.idx {
+			midY := (y1 + y2) / 2
+			fmt.Fprintf(&b, `<path d="M %.0f %.0f C %.0f %.0f, %.0f %.0f, %.0f %.0f" fill="none" stroke="%s" stroke-width="3"%s marker-end="url(#chain-arrow)"/>`,
+				x1, y1, x1, midY, x2, midY, x2, y2, stroke, dash)
+		} else {
+			dip := y1 + 34
+			if y2+34 > dip {
+				dip = y2 + 34
+			}
+			fmt.Fprintf(&b, `<path d="M %.0f %.0f C %.0f %.0f, %.0f %.0f, %.0f %.0f" fill="none" stroke="%s" stroke-width="3"%s marker-end="url(#chain-arrow)"/>`,
+				x1, y1, x1, dip, x2, dip, x2, y2, stroke, dash)
+		}
+	}
+	focusID := int64(0)
+	if v.FocusQuest != nil {
+		focusID = v.FocusQuest.ID
+	}
+	for _, n := range nodes {
+		x, y := boxPos(n.ID)
+		short := n.Title
+		if len([]rune(short)) > 26 {
+			short = string([]rune(short)[:25]) + "…"
+		}
+		label := fmt.Sprintf("#%d %s", n.ID, short)
+		if n.ID == focusID {
+			label += " ●"
+		}
+		strokeC := "#4a545e"
+		fill := "#22282f"
+		if n.ID == focusID {
+			strokeC = "#f2c14e"
+			fill = "#332d18"
+		}
+		inner := fmt.Sprintf(`<g><title>%s: quest %d%s</title><rect x="%.0f" y="%.0f" width="%d" height="%d" rx="8" fill="%s" stroke="%s" stroke-width="%d"/><text x="%.0f" y="%.0f" text-anchor="middle" font-size="15" fill="#ece9e0">%s</text></g>`,
+			html.EscapeString(n.Title), n.ID, map[bool]string{true: " (focus quest)"}[n.ID == focusID],
+			x, y, boxW, boxH, fill, strokeC, map[bool]int{true: 4, false: 2}[n.ID == focusID],
+			x+boxW/2, y+boxH/2+5, html.EscapeString(label))
+		if n.ID != 0 {
+			fmt.Fprintf(&b, `<a href="/quests/%d">%s</a>`, n.ID, inner)
+		} else {
+			b.WriteString(inner)
+		}
+	}
+	b.WriteString(`</svg></div>`)
+	b.WriteString(`<p class="chain-cap">Solid link: next in chain. Dashed link: breadcrumb (or a cycle back-edge, shown dashed). ● marks the focus quest. Relations are static world-layer data, not verified requirements.</p></div>`)
+	if len(v.Rows) > 0 {
+		b.WriteString(`<div class="chain-tablewrap"><table class="chain-table"><thead><tr><th>Quest</th><th>Level</th><th>Zone</th><th>Next</th><th>Previous</th><th>Relations</th></tr></thead><tbody>`)
+		for _, r := range v.Rows {
+			id, _ := intOf(r["id"])
+			title := strOf(r["title"])
+			links := func(ids any) string {
+				vals := intListOf(ids)
+				if len(vals) == 0 {
+					return "none recorded"
+				}
+				parts := make([]string, 0, len(vals))
+				for _, q := range vals {
+					parts = append(parts, fmt.Sprintf(`<a href="/quests/%d">[#%d]</a>`, q, q))
+				}
+				return strings.Join(parts, ", ")
+			}
+			rels := strings.Join(strListOf(r["relations"]), ", ")
+			if rels == "" {
+				rels = "none recorded"
+			}
+			marker := ""
+			if id == focusID {
+				marker = " ●"
+			}
+			fmt.Fprintf(&b, `<tr><td>%s (#%d)%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td></tr>`,
+				recLink(fmt.Sprintf("/quests/%d", id), title), id, marker, esc(r["level"]), esc(r["zone"]),
+				links(r["next"]), links(r["prev"]), esc(rels))
+		}
+		b.WriteString(`</tbody></table></div>`)
+	}
+	b.WriteString(gapsHTML(v.Gaps))
+	return b.String()
+}
+
+func renderRareView(v *askengine.ViewPayload) string {
+	const W, H = 1002, 668
+	var b strings.Builder
+	list, drawn, noSpawn := 0, 0, 0
+	if v.Listed != nil {
+		list = *v.Listed
+	}
+	if v.Drawn != nil {
+		drawn = *v.Drawn
+	}
+	if v.NoSpawn != nil {
+		noSpawn = *v.NoSpawn
+	}
+	fmt.Fprintf(&b, `<p class="rare-counts">%d listed / %d drawn / %d no-spawn (ForeverDB rarenpc annotation, not client data)</p>`, list, drawn, noSpawn)
+	srcLine := "Source: " + v.RareSrc
+	if v.RareCommit != "" {
+		srcLine += " ForeverDB rarenpc commit " + shortCommit(v.RareCommit)
+	}
+	if v.RareBuild != "" {
+		srcLine += " · build " + v.RareBuild
+	}
+	fmt.Fprintf(&b, `<p class="rare-source">%s</p>`, html.EscapeString(srcLine))
+	b.WriteString(`<div class="rare-map"><svg class="rare-svg" viewBox="0 0 1002 668" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Rare NPC pins">`)
+	fmt.Fprintf(&b, `<rect x="0" y="0" width="%d" height="%d" fill="#181c20"/>`, W, H)
+	b.WriteString(svgGrid(W, H))
+	for _, r := range v.Rows {
+		x, okx := floatOf(r["x"])
+		y, oky := floatOf(r["y"])
+		id, _ := intOf(r["id"])
+		if !okx || !oky {
+			continue
+		}
+		px, py := x/100.0*W, y/100.0*H
+		fmt.Fprintf(&b, `<a class="locate-pin zone-pin" href="/npcs/%d"><title>%s</title><circle cx="%.1f" cy="%.1f" r="16" fill="#ef476f" stroke="#101418" stroke-width="4"/></a>`,
+			id, html.EscapeString(strOf(r["name"])), px, py)
+	}
+	b.WriteString(`</svg></div>`)
+	if len(v.Rows) > 0 {
+		b.WriteString(`<div class="area-tablewrap"><table class="area-table"><thead><tr><th>NPC</th><th>ID</th><th>Spawns in this zone</th><th>Source</th></tr></thead><tbody>`)
+		for _, r := range v.Rows {
+			id, _ := intOf(r["id"])
+			name := strOf(r["name"])
+			if name == "" {
+				name = fmt.Sprintf("NPC %d", id)
+			}
+			spawns, _ := intOf(r["spawn_count"])
+			spawnText := "no spawn points in the world layer"
+			if spawns > 0 {
+				spawnText = fmt.Sprintf("%d spawn point(s)", spawns)
+			}
+			chip := "community:foreverdb"
+			if pm, ok := r["provenance"].(map[string]any); ok {
+				if tb := strOf(pm["target_build"]); tb != "" {
+					chip += " · " + tb
+				}
+				if cm := strOf(pm["commit"]); cm != "" {
+					chip += " · commit " + shortCommit(cm)
+				}
+			}
+			fmt.Fprintf(&b, `<tr><td>%s</td><td>%d</td><td>%s</td><td><span class="source-chip">%s</span></td></tr>`,
+				recLink(fmt.Sprintf("/npcs/%d", id), name), id, html.EscapeString(spawnText), html.EscapeString(chip))
+		}
+		b.WriteString(`</tbody></table></div>`)
+	}
+	if v.Note != "" {
+		fmt.Fprintf(&b, `<p class="rare-note">%s</p>`, html.EscapeString(v.Note))
+	}
+	b.WriteString(gapsHTML(v.Gaps))
+	return b.String()
+}
+
+func renderItemSourcesView(v *askengine.ViewPayload) string {
+	var b strings.Builder
+	b.WriteString(`<div class="sources-ask">`)
+	itemName := "item"
+	var itemID int64
+	if v.Item != nil {
+		itemName = v.Item.Name
+		itemID = v.Item.ID
+	}
+	if v.Availability == "empty" {
+		fmt.Fprintf(&b, `<p class="muted">No drop source recorded for %s in this build; this is not a claim that the item does not drop.</p>`, esc(itemName))
+	} else {
+		if len(v.Designed) > 0 {
+			b.WriteString(`<h3>Designed drop sources (world:polestar)</h3><div class="sources-tablewrap"><table class="sources-table"><thead><tr><th>Source</th><th>Type</th><th>Chance</th></tr></thead><tbody>`)
+			for _, r := range v.Designed {
+				sk := strOf(r["source_kind"])
+				sid, _ := intOf(r["source_id"])
+				href := ""
+				if sk == "npc" {
+					href = fmt.Sprintf("/npcs/%d", sid)
+				} else if sk == "object" {
+					href = fmt.Sprintf("/objects/%d", sid)
+				}
+				chance := "chance not recorded"
+				if c, ok := floatOf(r["chance"]); ok {
+					chance = fmt.Sprintf("%g%%", c)
+				}
+				fmt.Fprintf(&b, `<tr><td>%s</td><td>%s</td><td>%s</td></tr>`,
+					recLink(href, fmt.Sprintf("%s %d", sk, sid)), esc(sk), esc(chance))
+			}
+			b.WriteString(`</tbody></table></div>`)
+		}
+		if v.Truncated {
+			total := 0
+			if v.TotalMatch != nil {
+				total = *v.TotalMatch
+			}
+			note := fmt.Sprintf("Showing first %d of %d", v.Cap, total)
+			if itemID != 0 {
+				note += fmt.Sprintf(` — full list in <a href="/api/v1/items/%d">JSON (/api/v1/items/%d)</a>`, itemID, itemID)
+			}
+			b.WriteString(`<div class="capnote">` + note + `.</div>`)
+		}
+		if len(v.Recorded) > 0 {
+			b.WriteString(`<h3>Player-recorded samples (world:eglink)</h3><div class="sources-tablewrap"><table class="sources-table"><thead><tr><th>Source</th><th>Chance</th><th>Windows</th></tr></thead><tbody>`)
+			for _, r := range v.Recorded {
+				sk := strOf(r["source_kind"])
+				sid, _ := intOf(r["source_id"])
+				href := ""
+				if sk == "npc" {
+					href = fmt.Sprintf("/npcs/%d", sid)
+				} else if sk == "object" {
+					href = fmt.Sprintf("/objects/%d", sid)
+				}
+				chance := "—"
+				if c, ok := floatOf(r["chance"]); ok {
+					chance = fmt.Sprintf("%g%%", c)
+				}
+				fmt.Fprintf(&b, `<tr><td>%s</td><td>%s</td><td>%s</td></tr>`,
+					recLink(href, fmt.Sprintf("%s %d", sk, sid)), esc(chance), esc(r["windows"]))
+			}
+			b.WriteString(`</tbody></table></div>`)
+		}
+	}
+	b.WriteString(gapsHTML(v.Gaps))
+	b.WriteString(`</div>`)
+	return b.String()
+}
+
+func renderReputationView(v *askengine.ViewPayload) string {
+	var b strings.Builder
+	b.WriteString(`<div class="reputation-ask">`)
+	fid := int64(0)
+	if v.Faction != nil {
+		fid = v.Faction.ID
+	}
+	fmt.Fprintf(&b, `<p class="muted">Served layer: %s · availability: %s</p>`, esc(v.ServedLayer), esc(v.Availability))
+	if len(v.Rows) > 0 {
+		total := 0
+		if v.TotalMatch != nil {
+			total = *v.TotalMatch
+		}
+		b.WriteString(`<h3>Quest reputation rewards (world:questie)</h3><div class="sources-tablewrap"><table class="sources-table"><thead><tr><th>Quest</th><th>Amount</th><th>Layer</th><th>Status</th></tr></thead><tbody>`)
+		for _, r := range v.Rows {
+			qid, _ := intOf(r["quest_id"])
+			qtitle := strOf(r["quest_title"])
+			if qtitle == "" {
+				qtitle = fmt.Sprintf("Quest %d", qid)
+			}
+			status := "Agreed"
+			if conf, _ := r["conflict"].(bool); conf {
+				status = "Disputed (see drawer)"
+			}
+			fmt.Fprintf(&b, `<tr><td>%s</td><td>%v</td><td>%s</td><td>%s</td></tr>`,
+				recLink(fmt.Sprintf("/quests/%d", qid), qtitle), esc(r["amount"]), esc(r["layer"]), esc(status))
+		}
+		b.WriteString(`</tbody></table></div>`)
+		_ = total
+	}
+	conflicts := 0
+	if v.ConflictsTotal != nil {
+		conflicts = *v.ConflictsTotal
+	}
+	if conflicts > 0 {
+		fmt.Fprintf(&b, `<details class="rep-conflicts-drawer"><summary>Per-faction reward conflicts (%d)</summary>`, conflicts)
+		b.WriteString(`<div class="sources-tablewrap"><table class="sources-table"><thead><tr><th>Quest</th><th>Chosen layer</th><th>Other layer</th></tr></thead><tbody>`)
+		for _, c := range v.Conflicts {
+			qid, _ := intOf(c["quest_id"])
+			qtitle := strOf(c["quest_title"])
+			if qtitle == "" {
+				qtitle = fmt.Sprintf("Quest %d", qid)
+			}
+			fmt.Fprintf(&b, `<tr><td>%s</td><td>%s: %v</td><td>%s: %v</td></tr>`,
+				recLink(fmt.Sprintf("/quests/%d", qid), qtitle), esc(c["chosen_layer"]), esc(c["chosen_amount"]), esc(c["other_layer"]), esc(c["other_amount"]))
+		}
+		b.WriteString(`</tbody></table></div></details>`)
+	}
+	if fid != 0 {
+		fmt.Fprintf(&b, `<p class="muted">Full faction record: <a href="/factions/%d">/factions/%d</a>.</p>`, fid, fid)
+	}
+	b.WriteString(gapsHTML(v.Gaps))
+	b.WriteString(`</div>`)
+	return b.String()
+}
+
+func renderRowsTable(v *askengine.ViewPayload, cols, heads []string) string {
+	var b strings.Builder
+	if len(v.Rows) == 0 {
+		return gapsHTML(v.Gaps)
+	}
+	b.WriteString(`<div class="sources-tablewrap"><table class="sources-table"><thead><tr>`)
+	for _, h := range heads {
+		b.WriteString(`<th>` + html.EscapeString(h) + `</th>`)
+	}
+	b.WriteString(`</tr></thead><tbody>`)
+	for _, r := range v.Rows {
+		b.WriteString(`<tr>`)
+		for _, c := range cols {
+			val := r[c]
+			if c == "href" || c == "name" {
+				if href := strOf(r["href"]); href != "" && c == "name" {
+					fmt.Fprintf(&b, `<td>%s</td>`, recLink(href, strOf(r["name"])))
+					continue
+				}
+			}
+			fmt.Fprintf(&b, `<td>%s</td>`, esc(formatFieldVal(val)))
+		}
+		b.WriteString(`</tr>`)
+	}
+	b.WriteString(`</tbody></table></div>`)
+	b.WriteString(gapsHTML(v.Gaps))
+	return b.String()
+}
+
+func renderGenericView(v *askengine.ViewPayload) string {
+	if len(v.Rows) == 0 {
+		return gapsHTML(v.Gaps)
+	}
+	var b strings.Builder
+	keys := make([]string, 0, len(v.Rows[0]))
+	for k := range v.Rows[0] {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	b.WriteString(`<div class="sources-tablewrap"><table class="sources-table"><thead><tr>`)
+	for _, k := range keys {
+		b.WriteString(`<th>` + html.EscapeString(k) + `</th>`)
+	}
+	b.WriteString(`</tr></thead><tbody>`)
+	for _, r := range v.Rows {
+		b.WriteString(`<tr>`)
+		for _, k := range keys {
+			fmt.Fprintf(&b, `<td>%s</td>`, esc(formatFieldVal(r[k])))
+		}
+		b.WriteString(`</tr>`)
+	}
+	b.WriteString(`</tbody></table></div>`)
+	b.WriteString(gapsHTML(v.Gaps))
+	return b.String()
+}
+
+func maxInt(a, b int) int {
+	if a > b {
+		return a
+	}
+	return b
+}
+
+func shortCommit(s string) string {
+	if len(s) > 8 {
+		return s[:8]
+	}
+	return s
+}

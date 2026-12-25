@@ -46,6 +46,20 @@ func TestMergeSearchHitsTieringAndFairShare(t *testing.T) {
 	}
 }
 
+func TestValidateSearchQueryRejectsMalformedInput(t *testing.T) {
+	bad := []string{"\x00", "fire\x00ball", "\xff", "a\xc3"}
+	for _, q := range bad {
+		if err := ValidateSearchQuery(q); err == nil {
+			t.Errorf("ValidateSearchQuery(%q) = nil, want invalid_query error", q)
+		}
+	}
+	for _, q := range []string{"thunderfury", "#19019", "a b", ""} {
+		if err := ValidateSearchQuery(q); err != nil {
+			t.Errorf("ValidateSearchQuery(%q) = %v, want nil", q, err)
+		}
+	}
+}
+
 func TestSearchEntitiesLivePG(t *testing.T) {
 	dsn := os.Getenv("NOTTHOTT_DSN")
 	if dsn == "" {

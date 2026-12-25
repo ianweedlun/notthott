@@ -814,7 +814,7 @@ func CookbookPage(vm CookbookViewModel) templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 71, "</strong></div><div><span class=\"text-base-content/60\">Recorded baseline reprohash (D1 provenance rebuild):</span> <code class=\"break-all\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 71, "</strong></div><div><span class=\"text-base-content/60\">Recorded baseline reprohash (D2 ask-engine rebuild):</span> <code class=\"break-all\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}

@@ -79,6 +79,20 @@ func TestSearchSurfaceOffline(t *testing.T) {
 	}
 }
 
+func TestSearchSurfaceRejectsNULQuery(t *testing.T) {
+	router := platform.NewRouter(nil, Routes())
+	req := httptest.NewRequest(http.MethodGet, "/search?q=%00", nil)
+	req = req.WithContext(WithQuerier(req.Context(), mockQuerier{}))
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("status=%d, want 400 (body: %s)", rec.Code, rec.Body.String())
+	}
+	if !strings.Contains(rec.Body.String(), "invalid_query") {
+		t.Fatalf("body missing invalid_query: %s", rec.Body.String())
+	}
+}
+
 func TestSearchSurfaceLivePG(t *testing.T) {
 	dsn := os.Getenv("NOTTHOTT_DSN")
 	if dsn == "" {

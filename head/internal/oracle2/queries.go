@@ -663,8 +663,22 @@ func QueryBrowseRecords(ctx context.Context, pool *pgxpool.Pool, kind string, f 
 			where = append(where, fmt.Sprintf("(zn.value_json #>> '{}') = %s", addArg(f.Zone)))
 		}
 
+	case "spell":
+		joins = append(joins,
+			"LEFT JOIN public.v_field_provenance ic ON ic.kind = e.kind AND ic.entity_id = e.id AND ic.property = 'icon_id'",
+		)
+		selectCols = append(selectCols,
+			"NULL::text AS quality",
+			"NULL::text AS level",
+			"NULL::text AS zone_id",
+			"NULL::text AS slot",
+			"NULL::text AS side",
+			"'' AS subname",
+			"ic.value_json #>> '{}' AS icon_id",
+		)
+
 	default:
-		// Any other kind (e.g. spell) has no kind-specific index columns; emit
+		// Any other kind has no kind-specific index columns; emit
 		// the generic NULL set so the row scan shape stays constant.
 		selectCols = append(selectCols,
 			"NULL::text AS quality",

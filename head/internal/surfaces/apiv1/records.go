@@ -50,24 +50,47 @@ func handleRecord(kind, paramName string, minID int) http.HandlerFunc {
 			writeJSON(w, http.StatusNotFound, recordNotFoundFor(kind, id, info))
 			return
 		}
-		fields, missing, gaps := normalizeRecordFields(kind, rows)
-		if missing == nil {
-			missing = []string{}
+		stmts, err := store.EntityStatements(ctx, kind, rawID)
+		if err != nil {
+			writeError(w, http.StatusServiceUnavailable, "unavailable", "database unavailable")
+			return
 		}
-		if gaps == nil {
-			gaps = []string{}
+		rec := recordPayload(kind, id, rows, info)
+		rec["layers"] = observedLayersFromStatements(stmts)
+		conflicts, conflictedFields := recordConflicts(rows, stmts)
+		if len(conflicts) > 0 {
+			rec["conflicts"] = conflicts
 		}
-		rec := baseRecord(kind, id, info)
-		rec["fields"] = fields
-		rec["missing"] = missing
-		rec["gaps"] = gaps
-		rec["provenance"] = provenanceMap(rows, info)
-		rec["layers"] = observedLayers(rows)
-		if len(missing) > 0 || len(gaps) > 0 {
-			rec["availability"] = "partial"
-		}
+		applyNameConflict(kind, rec, info, conflictedFields)
 		writeJSON(w, http.StatusOK, rec)
 	}
+}
+
+// recordPayload assembles a single record response from its field provenance
+// rows. Dungeon records additionally complete provenance for normalized
+// derived/null fields so no returned field is left provenance-less.
+func recordPayload(kind string, id int64, rows []oracle2.FieldRow, info BuildInfo) map[string]any {
+	fields, missing, gaps := normalizeRecordFields(kind, rows)
+	if missing == nil {
+		missing = []string{}
+	}
+	if gaps == nil {
+		gaps = []string{}
+	}
+	prov := provenanceMap(rows, info)
+	if kind == "dungeon" {
+		completeDungeonProvenance(fields, prov, info)
+	}
+	rec := baseRecord(kind, id, info)
+	rec["fields"] = fields
+	rec["missing"] = missing
+	rec["gaps"] = gaps
+	rec["provenance"] = prov
+	rec["layers"] = observedLayers(rows)
+	if len(missing) > 0 || len(gaps) > 0 {
+		rec["availability"] = "partial"
+	}
+	return rec
 }
 
 func handleZone(w http.ResponseWriter, r *http.Request) {
@@ -101,6 +124,11 @@ func handleZone(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rows, err := store.FieldProvenance(ctx, "zone", rawID)
+	if err != nil {
+		writeError(w, http.StatusServiceUnavailable, "unavailable", "database unavailable")
+		return
+	}
+	stmts, err := store.EntityStatements(ctx, "zone", rawID)
 	if err != nil {
 		writeError(w, http.StatusServiceUnavailable, "unavailable", "database unavailable")
 		return
@@ -143,7 +171,11 @@ func handleZone(w http.ResponseWriter, r *http.Request) {
 	rec["gaps"] = gaps
 	rec["level_range"] = levelRange
 	rec["provenance"] = provenanceMap(rows, info)
-	rec["layers"] = observedLayers(rows)
+	rec["layers"] = observedLayersFromStatements(stmts)
+	conflicts, _ := recordConflicts(rows, stmts)
+	if len(conflicts) > 0 {
+		rec["conflicts"] = conflicts
+	}
 	if len(missing) > 0 || len(gaps) > 0 {
 		rec["availability"] = "partial"
 	}
@@ -182,6 +214,11 @@ func handleFaction(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusServiceUnavailable, "unavailable", "database unavailable")
 		return
 	}
+	stmts, err := store.EntityStatements(ctx, "faction", rawID)
+	if err != nil {
+		writeError(w, http.StatusServiceUnavailable, "unavailable", "database unavailable")
+		return
+	}
 	fields, missing, gaps := normalizeRecordFields("faction", rows)
 	if missing == nil {
 		missing = []string{}
@@ -198,7 +235,11 @@ func handleFaction(w http.ResponseWriter, r *http.Request) {
 	rec["missing"] = missing
 	rec["gaps"] = gaps
 	rec["provenance"] = provenanceMap(rows, info)
-	rec["layers"] = observedLayers(rows)
+	rec["layers"] = observedLayersFromStatements(stmts)
+	conflicts, _ := recordConflicts(rows, stmts)
+	if len(conflicts) > 0 {
+		rec["conflicts"] = conflicts
+	}
 	if len(missing) > 0 || len(gaps) > 0 {
 		rec["availability"] = "partial"
 	}

@@ -45,7 +45,7 @@ func (stubQuerier) QueryBrowseRecords(_ context.Context, kind string, f oracle2.
 	slot := 5
 	side := 2
 	var iconID int64
-	if kind == "item" {
+	if kind == "item" || kind == "spell" {
 		iconID = 132724
 	}
 	return oracle2.BrowseResult{
@@ -68,10 +68,19 @@ func (stubQuerier) QueryBrowseRecords(_ context.Context, kind string, f oracle2.
 }
 
 func (stubQuerier) QueryEntityExists(_ context.Context, kind, entityID string) (bool, error) {
+	if kind == "spell" {
+		return entityID == "116", nil
+	}
 	return entityID == "10057" || entityID == "2", nil
 }
 
 func (stubQuerier) QueryFieldProvenance(_ context.Context, kind, entityID string) ([]oracle2.FieldRow, error) {
+	if kind == "spell" {
+		return []oracle2.FieldRow{
+			{Kind: "spell", EntityID: entityID, Property: "name", ValueJSON: `"Fireball"`, Rank: "normal", Layer: "client", Source: "client:SpellName.Name_lang", TargetBuild: "1.60.1.71619", StatementCount: 1},
+			{Kind: "spell", EntityID: entityID, Property: "icon_id", ValueJSON: "135812", Rank: "normal", Layer: "client", Source: "client:SpellMisc.SpellIconFileDataID", TargetBuild: "1.60.1.71619", StatementCount: 1},
+		}, nil
+	}
 	if kind == "item" {
 		return []oracle2.FieldRow{
 			{Kind: "item", EntityID: entityID, Property: "name", ValueJSON: `"Duskwoven Tunic"`, Rank: "normal", Layer: "client", Source: "client", TargetBuild: "1.60.1.71619", StatementCount: 2, AllStatements: `normal:client="Duskwoven Tunic" | normal:client="world:questie"`},
@@ -123,6 +132,34 @@ func newOfflineRouter() http.Handler {
 		ctx := records.WithQuerier(r.Context(), stubQuerier{})
 		base.ServeHTTP(w, r.WithContext(ctx))
 	})
+}
+
+func TestRecordsRoutesDoNotOwnTrainerDetail(t *testing.T) {
+	for _, r := range records.Routes() {
+		if r.Pattern == "/trainers/{id}" {
+			t.Fatal("records.Routes() must not own /trainers/{id}; layerindex renders the trainer surface")
+		}
+	}
+}
+
+func TestSpellBrowseAndDetailRenderIcons(t *testing.T) {
+	router := newOfflineRouter()
+	cases := map[string]string{
+		"/spells":     "img[src='/icons/132724.png']",
+		"/spells/116": "img[src='/icons/135812.png']",
+	}
+	for path, sel := range cases {
+		req := httptest.NewRequest(http.MethodGet, path, nil)
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("GET %s status = %d, want 200", path, rec.Code)
+		}
+		doc := semtest.ParseHTML(t, rec.Body.String())
+		if doc.Find(sel).Length() == 0 {
+			t.Errorf("GET %s does not render the spell icon image (%s)", path, sel)
+		}
+	}
 }
 
 func TestOfflineBrowsePagesAndFilters(t *testing.T) {

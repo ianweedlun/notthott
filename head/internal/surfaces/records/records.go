@@ -54,9 +54,6 @@ func Routes() []platform.Route {
 		{Method: http.MethodGet, Pattern: "/npcs/{id}", Handler: handleDetail("npc")},
 		{Method: http.MethodGet, Pattern: "/objects/{id}", Handler: handleDetail("object")},
 		{Method: http.MethodGet, Pattern: "/vendors/{id}", Handler: handleDetail("vendor")},
-		// A trainer is an NPC in the held EG Link layer; the record page renders
-		// that NPC's record (the trainer layer is the index's source).
-		{Method: http.MethodGet, Pattern: "/trainers/{id}", Handler: handleDetail("npc")},
 	}
 }
 
@@ -865,6 +862,9 @@ func buildDetailViewModel(kind, id string, fieldRows []oracle2.FieldRow, stmts [
 		name, nameStatus, _ := getStr("name")
 		vm.Name = name
 		vm.NameStatus = nameStatus
+		if ic, ok := getInt("icon_id"); ok && ic > 0 {
+			vm.IconID = int64(ic)
+		}
 		subj := name
 		if subj == "" {
 			subj = "This spell"

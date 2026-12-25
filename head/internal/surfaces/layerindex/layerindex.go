@@ -19,6 +19,7 @@ func Routes() []platform.Route {
 	return []platform.Route{
 		{Method: http.MethodGet, Pattern: "/vendors", Handler: handleVendors},
 		{Method: http.MethodGet, Pattern: "/trainers", Handler: handleTrainers},
+		{Method: http.MethodGet, Pattern: "/trainers/{id}", Handler: handleTrainerDetail},
 	}
 }
 

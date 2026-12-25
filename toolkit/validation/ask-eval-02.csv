@@ -129,7 +129,7 @@ who teaches Divine Shield rank 2?,trainers.taught_by,spell,1020,recorded_count,a
 where do I train Frostbolt rank 1?,trainers.taught_by,spell,116,recorded_count,answered,2,,,,,,,,,,,QA-41 YELLOW-2: Frostbolt Rank 1 resolves via #204 _resolve_spell_named_rank to spell 116 (exact Name_lang+Rank 1; 6949/29163 are Weak/Copy of Frostbolt)
 Frostbolt rank 2,spell.fact,spell,205,name,answered,Frostbolt,,,,,,,,,,,QA-41 YELLOW-2: <spell> rank N resolves via NameSubtext_lang
 which faction and what rewards?,reputation,,,,clarify,,,,,,,,,,faction_not_specified,,Card 7 (identify.reputation.overview): no faction named -> clarify with faction candidates
-Stormwind reputation,reputation,faction,72,conflict_count,partial,612,,,,,,,,,,,Card 7 (identify.reputation.overview): Stormwind resolves to 72 with per-faction conflict count 612
+Stormwind reputation,reputation,faction,72,conflict_count,partial,658,,,,,,,,,,,Card 7 (identify.reputation.overview): Stormwind resolves to 72 with per-faction conflict count 658 (SUPERSEDED 2026-12-25 by D2 t_4f84145e: was 612 from the stale held oracle-v1.4 SQLite; now the PG statement-model faction conflict_quest_count 658, matching /api/v1/factions/72 and Q1 RED-2; see ASK-EVAL-RUN-05-SUPERSESSION.md)
 faction 72,reputation,faction,72,rep_quest_count,partial,700,,,,,,,,,,,Card 7 (identify.reputation.overview): faction 72 rep_quest_count=700
 What rewards does Hydraxian Waterlords give?,reputation,faction,749,conflict_count,answered,0,,,,,,,,,,,Card 7 (identify.reputation.overview): clean faction with 0 per-faction conflicts
 which quests give Wildhammer Clan reputation?,reputation,faction,471,rep_quest_count,answered,8,,,,,,,,,,,Card 7 (identify.reputation.overview): Wildhammer Clan clean 8 rep quests

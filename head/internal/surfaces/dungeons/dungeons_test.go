@@ -33,6 +33,16 @@ func (s *stubQuerier) Detail(_ context.Context, id string) (*oracle2.DungeonReco
 	return s.rec, nil
 }
 
+func (s *stubQuerier) Statements(_ context.Context, id string) ([]oracle2.StatementRow, error) {
+	if s.rec == nil || s.rec.ID != parseInt(id) {
+		return nil, nil
+	}
+	return []oracle2.StatementRow{
+		{GUID: "dungeon:728:name:1", Kind: "dungeon", EntityID: id, Property: "name", ValueJSON: `"Uldaman"`, Rank: "normal", Layer: "client", Source: "client:Map.MapName_lang", TargetBuild: "1.60.1.71619"},
+		{GUID: "dungeon:728:max_level_suggestion:1", Kind: "dungeon", EntityID: id, Property: "max_level_suggestion", ValueJSON: "45", Rank: "normal", Layer: "client", Source: "client:GroupFinderActivity.MaxLevelSuggestion", TargetBuild: "1.60.1.71619"},
+	}, nil
+}
+
 func parseInt(s string) int64 {
 	var n int64
 	for _, r := range s {
@@ -62,6 +72,7 @@ func newTestRec() *oracle2.DungeonRecord {
 		Fields: []oracle2.FieldRow{
 			{Kind: "dungeon", EntityID: "728", Property: "name", ValueJSON: `"Uldaman"`, Rank: "normal", Layer: "client", Source: "client", TargetBuild: "1.60.1.71619", StatementCount: 2},
 			{Kind: "dungeon", EntityID: "728", Property: "instance_type", ValueJSON: `"5"`, Rank: "normal", Layer: "client", Source: "client", TargetBuild: "1.60.1.71619", StatementCount: 1},
+			{Kind: "dungeon", EntityID: "728", Property: "max_level_suggestion", ValueJSON: "45", Rank: "normal", Layer: "client", Source: "client:GroupFinderActivity.MaxLevelSuggestion", TargetBuild: "1.60.1.71619", StatementCount: 1},
 		},
 	}
 }
@@ -114,14 +125,23 @@ func TestDetailPageEncountersAnd404(t *testing.T) {
 		t.Fatalf("detail status = %d, want 200 (body: %s)", rec.Code, rec.Body.String())
 	}
 	body := rec.Body.String()
-	for _, want := range []string{"Uldaman", "Sentinel of the Deeps", "Shadow Guardian", "activity 1:", "/api/v1/dungeons/728", "Fields"} {
+	for _, want := range []string{"Uldaman", "Sentinel of the Deeps", "Shadow Guardian", "activity 1:", "/api/v1/dungeons/728", "Fields", "Max level suggestion"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("detail page missing %q", want)
 		}
 	}
+	if strings.Contains(body, "Suggested max level") {
+		t.Error("detail page renders the stale label 'Suggested max level' instead of the API key-aligned 'Max level suggestion'")
+	}
 	doc := semtest.ParseHTML(t, body)
 	if doc.Find(`a[href="/dungeons/728"]`).Length() != 0 {
 		t.Error("detail page must not link its own name twice")
+	}
+	if doc.Find("details.prov-drawer").Length() == 0 {
+		t.Error("dungeon detail page renders no per-field provenance drawer")
+	}
+	if doc.Find(`tr[data-field='max_level_suggestion']`).Length() != 1 {
+		t.Error("dungeon detail rows do not expose the API field key in data-field")
 	}
 
 	empty := &oracle2.DungeonRecord{ID: 999, Name: "No Data Dungeon", Fields: nil}
