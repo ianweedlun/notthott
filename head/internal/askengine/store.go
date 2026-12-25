@@ -35,6 +35,10 @@ type Store interface {
 	// QueryArea executes an area quest/level query.
 	QueryArea(ctx context.Context, req AreaRequest) (*ViewPayload, string, string, error)
 
+	// QueryAreaText executes an area query from the raw text (zone IDs,
+	// level bands and ambiguity rules live with the intent).
+	QueryAreaText(ctx context.Context, text string) (*Response, error)
+
 	// QueryDungeonLevel looks up a dungeon's level range.
 	QueryDungeonLevel(ctx context.Context, query string) (*Response, error)
 

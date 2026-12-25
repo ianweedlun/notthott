@@ -14,6 +14,10 @@ type memStore struct {
 	records map[string]map[int64]*RecordData
 }
 
+func (m *memStore) QueryAreaText(ctx context.Context, text string) (*Response, error) {
+	return nil, nil
+}
+
 func (m *memStore) BuildMeta(_ context.Context) string { return m.build }
 
 func (m *memStore) GetRecord(_ context.Context, kind string, id int64) (*RecordData, error) {
@@ -69,10 +73,10 @@ func (m *memStore) QueryItemSet(_ context.Context, _ string) (*Response, error) 
 
 func (m *memStore) QueryItemSources(_ context.Context, item *RecordData) (*Response, error) {
 	return &Response{
-		Status: "partial",
-		Intent: "item.sources",
-		Reason: "drop_sources_not_recorded",
-		Entity: &Entity{Kind: "item", ID: item.ID, Name: item.Name, Href: kindHref("item", item.ID)},
+		Status:  "partial",
+		Intent:  "item.sources",
+		Reason:  "drop_sources_not_recorded",
+		Entity:  &Entity{Kind: "item", ID: item.ID, Name: item.Name, Href: kindHref("item", item.ID)},
 		Missing: []string{"drop_sources"},
 	}, nil
 }

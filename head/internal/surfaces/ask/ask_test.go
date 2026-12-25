@@ -15,6 +15,10 @@ import (
 
 type stubStore struct{}
 
+func (s stubStore) QueryAreaText(ctx context.Context, text string) (*askengine.Response, error) {
+	return nil, nil
+}
+
 func (stubStore) BuildMeta(_ context.Context) string { return "1.60.1.71619" }
 func (stubStore) GetRecord(_ context.Context, kind string, id int64) (*askengine.RecordData, error) {
 	if kind == "item" && id == 19019 {
@@ -26,16 +30,24 @@ func (stubStore) GetRecord(_ context.Context, kind string, id int64) (*askengine
 	}
 	return nil, nil
 }
-func (stubStore) SearchRecordsByName(_ context.Context, _, _ string) ([]askengine.RecordData, error) { return nil, nil }
-func (stubStore) AllNames(_ context.Context, _ string) ([]askengine.Candidate, error)             { return nil, nil }
+func (stubStore) SearchRecordsByName(_ context.Context, _, _ string) ([]askengine.RecordData, error) {
+	return nil, nil
+}
+func (stubStore) AllNames(_ context.Context, _ string) ([]askengine.Candidate, error) {
+	return nil, nil
+}
 func (stubStore) RankItems(_ context.Context, _ askengine.RankRequest) (*askengine.RankResult, error) {
 	return nil, askengine.ErrLayerUnavailable
 }
 func (stubStore) QueryArea(_ context.Context, _ askengine.AreaRequest) (*askengine.ViewPayload, string, string, error) {
 	return nil, "", "", askengine.ErrLayerUnavailable
 }
-func (stubStore) QueryDungeonLevel(_ context.Context, _ string) (*askengine.Response, error) { return nil, askengine.ErrLayerUnavailable }
-func (stubStore) QueryItemSet(_ context.Context, _ string) (*askengine.Response, error)      { return nil, askengine.ErrLayerUnavailable }
+func (stubStore) QueryDungeonLevel(_ context.Context, _ string) (*askengine.Response, error) {
+	return nil, askengine.ErrLayerUnavailable
+}
+func (stubStore) QueryItemSet(_ context.Context, _ string) (*askengine.Response, error) {
+	return nil, askengine.ErrLayerUnavailable
+}
 func (stubStore) QueryItemSources(_ context.Context, _ *askengine.RecordData) (*askengine.Response, error) {
 	return nil, askengine.ErrLayerUnavailable
 }
@@ -45,14 +57,24 @@ func (stubStore) QueryVendorsSoldBy(_ context.Context, _ *askengine.RecordData) 
 func (stubStore) QueryTrainersTaughtBy(_ context.Context, _ *askengine.RecordData) (*askengine.Response, error) {
 	return nil, askengine.ErrLayerUnavailable
 }
-func (stubStore) QueryReputation(_ context.Context, _ string) (*askengine.Response, error)   { return nil, askengine.ErrLayerUnavailable }
-func (stubStore) QueryRareNPCs(_ context.Context, _ string) (*askengine.Response, error)     { return nil, askengine.ErrLayerUnavailable }
+func (stubStore) QueryReputation(_ context.Context, _ string) (*askengine.Response, error) {
+	return nil, askengine.ErrLayerUnavailable
+}
+func (stubStore) QueryRareNPCs(_ context.Context, _ string) (*askengine.Response, error) {
+	return nil, askengine.ErrLayerUnavailable
+}
 func (stubStore) QueryFlightRoute(_ context.Context, _, _ string) (*askengine.Response, error) {
 	return nil, askengine.ErrLayerUnavailable
 }
-func (stubStore) QueryQuestChain(_ context.Context, _ string) (*askengine.Response, error)   { return nil, askengine.ErrLayerUnavailable }
-func (stubStore) QueryMapLocate(_ context.Context, _ string) (*askengine.Response, error)    { return nil, askengine.ErrLayerUnavailable }
-func (stubStore) QueryDiff(_ context.Context, _ string) (*askengine.Response, error)         { return nil, askengine.ErrLayerUnavailable }
+func (stubStore) QueryQuestChain(_ context.Context, _ string) (*askengine.Response, error) {
+	return nil, askengine.ErrLayerUnavailable
+}
+func (stubStore) QueryMapLocate(_ context.Context, _ string) (*askengine.Response, error) {
+	return nil, askengine.ErrLayerUnavailable
+}
+func (stubStore) QueryDiff(_ context.Context, _ string) (*askengine.Response, error) {
+	return nil, askengine.ErrLayerUnavailable
+}
 
 func TestAskSurfaceOffline(t *testing.T) {
 	router := platform.NewRouter(nil, Routes())
