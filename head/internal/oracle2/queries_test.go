@@ -3,6 +3,7 @@ package oracle2
 import (
 	"context"
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -39,6 +40,14 @@ func TestLivePGWindowViewParity500(t *testing.T) {
 		t.Fatalf("pgxpool.New: %v", err)
 	}
 	defer pool.Close()
+
+	var viewDef string
+	if err := pool.QueryRow(ctx, `SELECT pg_get_viewdef('public.v_field_provenance'::regclass, true)`).Scan(&viewDef); err != nil {
+		t.Fatalf("query view definition: %v", err)
+	}
+	if !strings.Contains(viewDef, "row_number() OVER") {
+		t.Fatalf("v_field_provenance is not the window-function form; definition:\n%s", viewDef)
+	}
 
 	var naiveCnt, winCnt, inNaiveOnly, inWinOnly int64
 	err = pool.QueryRow(ctx, `

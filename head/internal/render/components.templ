@@ -30,14 +30,12 @@ templ RecordLink(href string, name string, qualityID *int) {
 	}
 }
 
-// IconTile renders a compact icon slot (placeholder "?" when no icon sidecar PNG is present).
-templ IconTile(iconID int64) {
+// IconTile renders a compact icon slot when iconID > 0; emits nothing otherwise.
+templ IconTile(iconID int64, alt string) {
 	if iconID > 0 {
-		<span class="tt-icon inline-flex items-center justify-center w-6 h-6 rounded border border-neutral bg-base-300 text-xs font-mono text-base-content/60 shrink-0" data-icon-state="image" aria-hidden="true">
-			<img src={ fmt.Sprintf("/icons/%d.png", iconID) } alt="" class="w-full h-full object-cover rounded"/>
+		<span class="tt-icon inline-flex items-center justify-center w-6 h-6 rounded border border-neutral bg-base-300 shrink-0">
+			<img src={ fmt.Sprintf("/icons/%d.png", iconID) } alt={ alt } loading="lazy" class="w-full h-full object-cover rounded"/>
 		</span>
-	} else {
-		<span class="tt-icon inline-flex items-center justify-center w-6 h-6 rounded border border-neutral bg-base-300 text-xs font-mono text-base-content/60 shrink-0" data-icon-state="placeholder" aria-hidden="true">?</span>
 	}
 }
 
@@ -58,7 +56,7 @@ templ ProvenanceDrawer(row oracle2.FieldRow, stmts []oracle2.StatementRow) {
 		<summary class="cursor-pointer select-none inline-flex items-center gap-1.5 text-base-content/70 hover:text-base-content font-mono text-[11px]">
 			<span>{ row.Layer }</span>
 			if row.StatementCount > 1 {
-				<span class="badge badge-xs badge-warning font-mono">conflict ({ fmt.Sprintf("%d", row.StatementCount) })</span>
+				<span class="badge badge-sm badge-warning font-mono text-[11px]">conflict ({ fmt.Sprintf("%d", row.StatementCount) })</span>
 			}
 		</summary>
 		<div class="mt-2 p-2.5 rounded bg-base-300/60 border border-neutral space-y-1.5 font-mono text-[11px] text-base-content/85">
@@ -92,7 +90,7 @@ templ ProvenanceDrawer(row oracle2.FieldRow, stmts []oracle2.StatementRow) {
 								}
 								<span> value=<code>{ st.ValueJSON }</code></span>
 								if st.ConflictValue != "" {
-									<span> conflict_value=<code>{ st.ConflictValue }</code></span>
+									<span> conflict with layer=<code>{ st.ConflictValue }</code></span>
 								}
 							</div>
 						}

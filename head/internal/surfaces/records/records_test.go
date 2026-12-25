@@ -44,6 +44,10 @@ func (stubQuerier) QueryBrowseRecords(_ context.Context, kind string, f oracle2.
 	z := 331
 	slot := 5
 	side := 2
+	var iconID int64
+	if kind == "item" {
+		iconID = 132724
+	}
 	return oracle2.BrowseResult{
 		Rows: []oracle2.BrowseRow{
 			{
@@ -54,6 +58,7 @@ func (stubQuerier) QueryBrowseRecords(_ context.Context, kind string, f oracle2.
 				ZoneID:  &z,
 				Slot:    &slot,
 				Side:    &side,
+				IconID:  iconID,
 			},
 		},
 		Total:    1,
@@ -85,7 +90,9 @@ func (stubQuerier) QueryFieldProvenance(_ context.Context, kind, entityID string
 		{Kind: "quest", EntityID: entityID, Property: "objective_text", ValueJSON: `"Bring <claw> $bTo Senani, $n."`, Rank: "normal", Layer: "client", Source: "world:eglink", TargetBuild: "1.60.1.71619", StatementCount: 1},
 		{Kind: "quest", EntityID: entityID, Property: "description", ValueJSON: `""`, Rank: "normal", Layer: "client", Source: "world:eglink", TargetBuild: "1.60.1.71619", StatementCount: 1},
 		{Kind: "quest", EntityID: entityID, Property: "givers", ValueJSON: `"[{\"id\":16305,\"kind\":\"item\"}]"`, Rank: "normal", Layer: "client", Source: "world:questie", TargetBuild: "1.60.1.71619", StatementCount: 1},
-		{Kind: "quest", EntityID: entityID, Property: "reputation_rewards", ValueJSON: `"[{\"amount\":25,\"faction\":67}]"`, Rank: "normal", Layer: "client", Source: "world:questie", TargetBuild: "1.60.1.71619", StatementCount: 2},
+		{Kind: "quest", EntityID: entityID, Property: "classes", ValueJSON: `0`, Rank: "normal", Layer: "client", Source: "client", TargetBuild: "1.60.1.71619", StatementCount: 1},
+		{Kind: "quest", EntityID: entityID, Property: "typed_objectives", ValueJSON: `"[{\"count\":1,\"kind\":\"item\",\"n\":1,\"target\":5520}]"`, Rank: "normal", Layer: "client", Source: "client", TargetBuild: "1.60.1.71619", StatementCount: 2},
+		{Kind: "quest", EntityID: entityID, Property: "reputation_rewards", ValueJSON: `"[{\"amount\":6.25,\"faction\":47},{\"amount\":25,\"faction\":67}]"`, Rank: "normal", Layer: "client", Source: "world:questie", TargetBuild: "1.60.1.71619", StatementCount: 2},
 	}, nil
 }
 
@@ -93,12 +100,14 @@ func (stubQuerier) QueryEntityStatements(_ context.Context, kind, entityID strin
 	if kind == "item" {
 		return []oracle2.StatementRow{
 			{GUID: "item:10057:name:1", Kind: "item", EntityID: entityID, Property: "name", ValueJSON: `"Duskwoven Tunic"`, Rank: "normal", Layer: "client", Source: "client", TargetBuild: "1.60.1.71619"},
-			{GUID: "item:10057:name:c1", Kind: "item", EntityID: entityID, Property: "name", ValueJSON: `"world:questie"`, Rank: "normal", Layer: "client", Source: "Duskwoven Tunic", TargetBuild: "1.60.1.71619", ConflictValue: `"Duskwoven Tunic"`},
+			{GUID: "item:10057:name:c1", Kind: "item", EntityID: entityID, Property: "name", ValueJSON: `"Duskwoven Tunic of Intellect"`, Rank: "normal", Layer: "world:questie", TargetBuild: "1.60.1.71619", ConflictValue: `"client"`},
 		}, nil
 	}
 	return []oracle2.StatementRow{
-		{GUID: "quest:2:reputation_rewards:1", Kind: "quest", EntityID: entityID, Property: "reputation_rewards", ValueJSON: `"[{\"amount\":25,\"faction\":67}]"`, Rank: "normal", Layer: "client", Source: "world:questie", TargetBuild: "1.60.1.71619"},
-		{GUID: "quest:2:reputation_rewards:c1", Kind: "quest", EntityID: entityID, Property: "reputation_rewards", ValueJSON: `"world:polestar"`, Rank: "normal", Layer: "world:questie", Source: "[[67,25]]", TargetBuild: "1.60.1.71619", ConflictValue: `"[[67,25]]"`},
+		{GUID: "quest:2:typed_objectives:1", Kind: "quest", EntityID: entityID, Property: "typed_objectives", ValueJSON: `"[{\"count\":1,\"kind\":\"item\",\"n\":1,\"target\":5520}]"`, Rank: "normal", Layer: "client", Source: "client", TargetBuild: "1.60.1.71619"},
+		{GUID: "quest:2:typed_objectives:c1", Kind: "quest", EntityID: entityID, Property: "typed_objectives", ValueJSON: `"[[5520,1],[5521,1]]"`, Rank: "normal", Layer: "world:eglink", TargetBuild: "1.60.1.71619", ConflictValue: `"client"`},
+		{GUID: "quest:2:reputation_rewards:1", Kind: "quest", EntityID: entityID, Property: "reputation_rewards", ValueJSON: `"[{\"amount\":6.25,\"faction\":47},{\"amount\":25,\"faction\":67}]"`, Rank: "normal", Layer: "client", Source: "world:questie", TargetBuild: "1.60.1.71619"},
+		{GUID: "quest:2:reputation_rewards:c1", Kind: "quest", EntityID: entityID, Property: "reputation_rewards", ValueJSON: `"[[67,25]]"`, Rank: "normal", Layer: "world:polestar", TargetBuild: "1.60.1.71619", ConflictValue: `"client"`},
 	}, nil
 }
 
@@ -130,8 +139,17 @@ func TestOfflineBrowsePagesAndFilters(t *testing.T) {
 		if doc.Find("form.bfilters[method='get']").Length() != 1 {
 			t.Errorf("GET %s missing form.bfilters[method='get']", path)
 		}
-		if doc.Find("ul.results li .tt-icon[data-icon-state]").Length() == 0 {
-			t.Errorf("GET %s missing icon tiles in list", path)
+		if doc.Find("[data-icon-state='placeholder']").Length() != 0 {
+			t.Errorf("GET %s emitted forbidden placeholder icon tile", path)
+		}
+		if path == "/items" {
+			if doc.Find("ul.results li img[src='/icons/132724.png']").Length() == 0 {
+				t.Errorf("GET /items missing <img src='/icons/132724.png'>")
+			}
+		} else {
+			if doc.Find("ul.results li img").Length() != 0 {
+				t.Errorf("GET %s unexpectedly emitted <img> without icon data", path)
+			}
 		}
 		linkText := strings.TrimSpace(doc.Find("ul.results li a").First().Text())
 		if linkText != "[Duskwoven Tunic]" {
@@ -178,10 +196,16 @@ func TestOfflineDetailPagesProvenanceEscapesAndEmptyMissing(t *testing.T) {
 		"Uncommon (2)",
 		"0 (no minimum level)",
 		"not in export",
-		"/api/v1/items/10057",
 		"Conflicting statements:",
 		"world:questie",
+		"conflict with layer=",
 	)
+	if strings.Contains(body, "/api/v1/items/10057") {
+		t.Errorf("GET /items/10057 unexpectedly contains dead /api/v1/items/10057 link")
+	}
+	if strings.Contains(body, "conflict_value=") {
+		t.Errorf("GET /items/10057 still contains misleading conflict_value= label")
+	}
 	if doc.Find("details.prov-drawer").Length() < 5 {
 		t.Errorf("expected per-field provenance drawers, got %d", doc.Find("details.prov-drawer").Length())
 	}
@@ -206,7 +230,15 @@ func TestOfflineDetailPagesProvenanceEscapesAndEmptyMissing(t *testing.T) {
 		"[Sharptalon&#39;s Claw]",
 		"Conflicting statements:",
 		"world:polestar",
+		"Faction 47: +6.25",
+		"5521",
 	)
+	if qDoc.Find("tr[data-field='classes']").Length() != 1 {
+		t.Errorf("GET /quests/2 missing generic row for classes")
+	}
+	if qDoc.Find("tr[data-field='typed_objectives']").Length() != 1 {
+		t.Errorf("GET /quests/2 missing generic row for typed_objectives")
+	}
 	if qDoc.Find("tr[data-field='givers'] a[href='/items/16305']").Text() != "[Sharptalon's Claw]" {
 		t.Errorf("giver link text = %q, want [Sharptalon's Claw]", qDoc.Find("tr[data-field='givers'] a[href='/items/16305']").Text())
 	}
@@ -258,6 +290,15 @@ func TestLivePGRecordParityAndDensity(t *testing.T) {
 		})
 		counts := semtest.MeasureHTML(body)
 		t.Logf("browse %s density counts: %+v", path, counts)
+		if doc.Find("[data-icon-state='placeholder']").Length() != 0 {
+			t.Errorf("live GET %s emitted forbidden placeholder icon tile", path)
+		}
+		if path == "/items" {
+			imgCount := doc.Find("ul.results li img[src^='/icons/']").Length()
+			if imgCount < 45 {
+				t.Errorf("live GET /items rendered %d <img src='/icons/...'>, want >= 45", imgCount)
+			}
+		}
 	}
 
 	// 2. Spot-check 5 records per kind against direct SQL v_field_provenance
@@ -344,6 +385,50 @@ SELECT e.id
 		t.Logf("density %s: %+v (max_reading=%d)", dr.path, counts, dr.maxReading)
 		if err := semtest.CheckBudget(counts, dr.maxReading, 0); err != nil {
 			t.Errorf("density budget failed for %s: %v (counts=%+v)", dr.path, err, counts)
+		}
+	}
+
+	// 4. S2-FIX acceptance checks: every v_field_provenance row renders in DOM,
+	//    quest 1038 typed_objectives conflict shows both 5520 & 5521, quest 5 rep shows 6.25.
+	sampled := []struct {
+		kind   string
+		plural string
+		id     string
+	}{
+		{"quest", "quests", "1038"},
+		{"quest", "quests", "5"},
+		{"object", "objects", "31"},
+		{"object", "objects", "103773"},
+		{"item", "items", "10057"},
+		{"item", "items", "19019"},
+		{"npc", "npcs", "2671"},
+	}
+	for _, s := range sampled {
+		provRows, err := oracle2.QueryFieldProvenance(ctx, pool, s.kind, s.id)
+		if err != nil {
+			t.Fatalf("QueryFieldProvenance(%s, %s): %v", s.kind, s.id, err)
+		}
+		req := httptest.NewRequest(http.MethodGet, "/"+s.plural+"/"+s.id, nil)
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("live GET /%s/%s status = %d", s.plural, s.id, rec.Code)
+		}
+		body := rec.Body.String()
+		doc := semtest.ParseHTML(t, body)
+		for _, pr := range provRows {
+			if doc.Find("tr[data-field='"+pr.Property+"']").Length() == 0 {
+				t.Errorf("live GET /%s/%s missing tr[data-field=%q] for v_field_provenance row", s.plural, s.id, pr.Property)
+			}
+		}
+		if strings.Contains(body, "/api/v1/"+s.plural+"/"+s.id) {
+			t.Errorf("live GET /%s/%s contains dead /api/v1/ link", s.plural, s.id)
+		}
+		if s.kind == "quest" && s.id == "1038" {
+			semtest.AssertRawContainsAll(t, body, "5520", "5521")
+		}
+		if s.kind == "quest" && s.id == "5" {
+			semtest.AssertRawContainsAll(t, body, "6.25")
 		}
 	}
 }

@@ -126,6 +126,10 @@ func LoadFromSQLite(ctx context.Context, pool *pgxpool.Pool, sqlitePath string) 
 		for i, c := range cols {
 			if srcI, hasSrc := colIdx[c+"_src"]; hasSrc {
 				pairs = append(pairs, colPair{valIdx: i, srcIdx: srcI, prop: c})
+			} else if c == "icon_id" {
+				if srcI, hasSrc := colIdx["icon_src"]; hasSrc {
+					pairs = append(pairs, colPair{valIdx: i, srcIdx: srcI, prop: c})
+				}
 			}
 		}
 

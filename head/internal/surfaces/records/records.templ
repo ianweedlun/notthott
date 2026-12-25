@@ -88,7 +88,7 @@ templ BrowseResults(vm BrowseViewModel) {
 			<ul class="results divide-y divide-neutral rounded-box bg-base-200 border border-neutral" role="list">
 				for _, item := range vm.Items {
 					<li class="px-4 py-2.5 flex items-center gap-3 hover:bg-base-300/40 transition-colors">
-						@render.IconTile(item.IconID)
+						@render.IconTile(item.IconID, item.Name)
 						<span class="badge badge-xs badge-outline font-mono text-[11px] shrink-0">{ vm.Meta.Upper }</span>
 						<span class="min-w-0 flex-1 flex flex-wrap items-baseline gap-x-2">
 							@render.RecordLink(item.Href, item.Name, item.Quality)
@@ -140,7 +140,7 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 				<div class="flex flex-wrap items-start gap-6">
 					<div class="tooltip-hero max-w-sm w-full rounded bg-base-200 border border-[#6b5f4a] p-4 space-y-2 shadow-md">
 						<div class="flex items-start gap-3">
-							@render.IconTile(vm.IconID)
+							@render.IconTile(vm.IconID, heroName(vm))
 							<div class="min-w-0">
 								if vm.Quality != nil {
 									<h1 class="text-lg font-semibold leading-snug" style={ fmt.Sprintf("color: %s;", render.QualityColor(*vm.Quality)) }>{ heroName(vm) }</h1>
@@ -168,7 +168,6 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 					<div class="space-y-2 text-xs text-base-content/75">
 						<div class="flex items-center gap-2">
 							<span class="badge badge-sm badge-outline font-mono">{ vm.Meta.Upper } #{ vm.ID }</span>
-							<a class="link link-primary font-mono" href={ templ.SafeURL(vm.JSONHref) }>JSON</a>
 						</div>
 						<p>Every field below traces directly to <code>v_field_provenance</code>. Expand any row for statement-level provenance and conflicts.</p>
 					</div>
@@ -180,7 +179,6 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 						if vm.TargetBuild != "" {
 							<span class="font-mono text-[11px] text-base-content/65">Build { vm.TargetBuild }</span>
 						}
-						<a class="link link-primary font-mono" href={ templ.SafeURL(vm.JSONHref) }>JSON</a>
 					</div>
 					<h1 class="text-2xl font-semibold tracking-tight">{ heroName(vm) }</h1>
 					if vm.SummaryLine != "" {
@@ -205,26 +203,28 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 								<tr class="border-neutral align-top" data-field={ f.Property }>
 									<th class="font-medium text-xs text-base-content/80">{ f.Label }</th>
 									<td class="text-sm tabular-nums">
-										if f.Status == "missing" {
-											<span class="missing italic text-warning text-xs">not in export</span>
-										} else if f.Status == "empty" {
-											<span class="empty text-base-content/65 text-xs">empty — present, no text</span>
-										} else if len(f.Links) > 0 {
-											<ul class="space-y-1">
-												for _, lnk := range f.Links {
-													<li>
-														@render.RecordLink(lnk.Href, lnk.Name, lnk.Quality)
-														if lnk.Suffix != "" {
-															<span class="text-xs text-base-content/70 ml-1">{ lnk.Suffix }</span>
-														}
-													</li>
-												}
-											</ul>
-										} else if f.ClientText {
-											@render.ClientText(f.Text)
-										} else {
-											{ f.Text }
-										}
+										<div class="max-w-[65ch] whitespace-normal break-words">
+											if f.Status == "missing" {
+												<span class="missing italic text-warning text-xs">not in export</span>
+											} else if f.Status == "empty" {
+												<span class="empty text-base-content/65 text-xs">empty — present, no text</span>
+											} else if len(f.Links) > 0 {
+												<ul class="space-y-1">
+													for _, lnk := range f.Links {
+														<li>
+															@render.RecordLink(lnk.Href, lnk.Name, lnk.Quality)
+															if lnk.Suffix != "" {
+																<span class="text-xs text-base-content/70 ml-1">{ lnk.Suffix }</span>
+															}
+														</li>
+													}
+												</ul>
+											} else if f.ClientText {
+												@render.ClientText(f.Text)
+											} else {
+												{ f.Text }
+											}
+										</div>
 									</td>
 									<td>
 										if f.HasProv {

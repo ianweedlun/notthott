@@ -76,8 +76,8 @@ go run ./cmd/oracle2load \
 ```
 
 Expected counts for held `oracle-v1.4-2026-12-23.sqlite`:
-- `entities`: `64273`
-- `statements`: `348239`
+- `entities`: `69212`
+- `statements`: `380319`
 - `qualifiers`: `5560`
 - `target_build`: `1.60.1.71619`
 
@@ -93,8 +93,9 @@ go run ./cmd/reprohash \
 
 #### Expected reprohash
 
-- **Canonical reprohash (held `oracle-v1.4-2026-12-23.sqlite`):** `5d6c24660eac80265c73a6cacb403c246a895634a5e6bce5f66f316150e5b874`
-- *Dated note (2026-12-24):* spike baseline `4816a379…` is superseded by this canonical mapping (the spike's conflict rows mis-mapped `other_layer` into `value_json` and `chosen_value` into `source`/`qualifier`); canonical reprohash = `5d6c24660eac80265c73a6cacb403c246a895634a5e6bce5f66f316150e5b874`.
+- **Canonical reprohash (held `oracle-v1.4-2026-12-23.sqlite`, including `items.icon_id`):** `de3a7a622dd493e60e0b3f18b6f91bdce5681f955a6d6da5e2c0b6355d132630`
+- *Dated note (2026-12-24, S2-FIX):* supersedes the pre-`icon_id` canonical baseline (`348,239` statements / `64,273` entities / `5d6c24660eac80265c73a6cacb403c246a895634a5e6bce5f66f316150e5b874`), adding `32,080` non-null `items.icon_id` statements (`+4,939` icon-only item entities) with `layer = 'client'` and `source = icon_src`.
+- *Dated note (2026-12-24, R1-FIX):* spike baseline `4816a379…` is superseded by the canonical conflict mapping.
 
 ### 4. Run the head server
 

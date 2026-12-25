@@ -4,6 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"os"
+	"path/filepath"
+	"regexp"
 	"strings"
 
 	"github.com/go-chi/chi/v5"
@@ -111,6 +114,39 @@ func NewRouterWithPinger(pinger Pinger, mw func(http.Handler) http.Handler, rout
 	}
 
 	return r
+}
+
+var validIconFileRe = regexp.MustCompile(`^[0-9]+\.png$`)
+
+// IconsRoutes returns a route group serving <icon_id>.png sidecars from dir.
+func IconsRoutes(dir string) []Route {
+	return []Route{
+		{Method: http.MethodGet, Pattern: "/icons/{file}", Handler: IconsHandler(dir)},
+	}
+}
+
+// IconsHandler serves display-only <icon_id>.png files from dir with cache headers.
+func IconsHandler(dir string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if dir == "" {
+			http.NotFound(w, r)
+			return
+		}
+		file := chi.URLParam(r, "file")
+		if !validIconFileRe.MatchString(file) {
+			http.NotFound(w, r)
+			return
+		}
+		full := filepath.Join(dir, file)
+		info, err := os.Stat(full)
+		if err != nil || info.IsDir() {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "image/png")
+		w.Header().Set("Cache-Control", "public, max-age=604800, immutable")
+		http.ServeFile(w, r, full)
+	}
 }
 
 // HealthHandler returns a JSON health check handler backed by Pinger.

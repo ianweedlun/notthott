@@ -550,19 +550,18 @@ type DetailField struct {
 
 // DetailViewModel holds all data needed to render a record detail page.
 type DetailViewModel struct {
-	Meta         kindMeta
-	ID           string
-	Name         string
-	NameStatus   string // "present" | "empty" | "missing"
-	Quality      *int
-	TypeLine     string
-	SummaryLine  string
-	ItemLevel    string
-	ReqLevel     string
-	TargetBuild  string
-	IconID       int64
-	JSONHref     string
-	Fields       []DetailField
+	Meta        kindMeta
+	ID          string
+	Name        string
+	NameStatus  string // "present" | "empty" | "missing"
+	Quality     *int
+	TypeLine    string
+	SummaryLine string
+	ItemLevel   string
+	ReqLevel    string
+	TargetBuild string
+	IconID      int64
+	Fields      []DetailField
 }
 
 type jsonEntityLink struct {
@@ -583,6 +582,21 @@ type jsonItemReward struct {
 type jsonRepReward struct {
 	Faction int64   `json:"faction"`
 	Amount  float64 `json:"amount"`
+}
+
+type jsonTypedObjective struct {
+	Count  int64  `json:"count"`
+	Kind   string `json:"kind"`
+	N      int64  `json:"n"`
+	Target int64  `json:"target"`
+}
+
+func formatRepAmount(amt float64) string {
+	s := strconv.FormatFloat(amt, 'f', -1, 64)
+	if amt >= 0 {
+		return "+" + s
+	}
+	return s
 }
 
 func decodeJSONArray[T any](raw string) ([]T, bool) {
@@ -614,6 +628,15 @@ func collectLinkedRefs(kind string, byProp map[string]oracle2.FieldRow) []oracle
 				}
 			}
 		}
+		for _, prop := range []string{"giver_npcs", "finisher_npcs"} {
+			if r, ok := byProp[prop]; ok {
+				if ids, ok := decodeJSONArray[int64](r.ValueJSON); ok {
+					for _, nid := range ids {
+						refs = append(refs, oracle2.EntityRef{Kind: "npc", ID: strconv.FormatInt(nid, 10)})
+					}
+				}
+			}
+		}
 		if r, ok := byProp["prereq"]; ok {
 			if links, ok := decodeJSONArray[jsonPrereq](r.ValueJSON); ok {
 				for _, l := range links {
@@ -628,11 +651,22 @@ func collectLinkedRefs(kind string, byProp map[string]oracle2.FieldRow) []oracle
 				}
 			}
 		}
+		if r, ok := byProp["typed_objectives"]; ok {
+			if objs, ok := decodeJSONArray[jsonTypedObjective](r.ValueJSON); ok {
+				for _, o := range objs {
+					if o.Kind == "item" || o.Kind == "npc" || o.Kind == "object" {
+						refs = append(refs, oracle2.EntityRef{Kind: o.Kind, ID: strconv.FormatInt(o.Target, 10)})
+					}
+				}
+			}
+		}
 	} else if kind == "object" {
-		if r, ok := byProp["quest_ids"]; ok {
-			if ids, ok := decodeJSONArray[int64](r.ValueJSON); ok {
-				for _, qid := range ids {
-					refs = append(refs, oracle2.EntityRef{Kind: "quest", ID: strconv.FormatInt(qid, 10)})
+		for _, prop := range []string{"quest_ids", "quest_links"} {
+			if r, ok := byProp[prop]; ok {
+				if ids, ok := decodeJSONArray[int64](r.ValueJSON); ok {
+					for _, qid := range ids {
+						refs = append(refs, oracle2.EntityRef{Kind: "quest", ID: strconv.FormatInt(qid, 10)})
+					}
 				}
 			}
 		}
@@ -645,6 +679,61 @@ func entityHref(kind, id string) string {
 		return "/" + km.Plural + "/" + id
 	}
 	return "/" + kind + "s/" + id
+}
+
+var propertyLabels = map[string]string{
+	"name":               "Name",
+	"title":              "Title",
+	"quality":            "Quality",
+	"item_level":         "Item level",
+	"required_level":     "Required level",
+	"inventory_type":     "Slot",
+	"buy_price":          "Buy price",
+	"sell_price":         "Sell price",
+	"icon_id":            "Icon ID",
+	"level":              "Level",
+	"min_level":          "Minimum level",
+	"side":               "Side",
+	"zone":               "Zone",
+	"zone_name":          "Zone name",
+	"type":               "Type",
+	"classes":            "Classes",
+	"races":              "Races",
+	"objective_text":     "Objective",
+	"description":        "Completion text",
+	"typed_objectives":   "Typed objectives",
+	"givers":             "Given by",
+	"finishers":          "Finished by",
+	"giver_npcs":         "Giver NPCs",
+	"finisher_npcs":      "Finisher NPCs",
+	"prereq":             "Prerequisites",
+	"item_rewards":       "Item rewards",
+	"money":              "Money reward",
+	"reputation_rewards": "Reputation rewards",
+	"subname":            "Subname",
+	"quest_ids":          "Linked quests",
+	"quest_links":        "Quest links",
+}
+
+func labelForProperty(prop string) string {
+	if lbl, ok := propertyLabels[prop]; ok {
+		return lbl
+	}
+	return prop
+}
+
+var preferredPropOrder = map[string][]string{
+	"item":   {"name", "quality", "item_level", "required_level", "inventory_type", "buy_price", "sell_price", "icon_id"},
+	"quest":  {"title", "level", "min_level", "side", "zone", "zone_name", "type", "classes", "races", "objective_text", "description", "typed_objectives", "givers", "finishers", "giver_npcs", "finisher_npcs", "prereq", "item_rewards", "money", "reputation_rewards"},
+	"npc":    {"name", "subname", "level", "zone"},
+	"object": {"name", "type", "zone", "quest_ids", "quest_links"},
+}
+
+var coreMissingProps = map[string]map[string]bool{
+	"item":   {"name": true, "quality": true, "item_level": true, "required_level": true, "inventory_type": true, "buy_price": true, "sell_price": true},
+	"quest":  {"title": true, "level": true, "zone": true, "objective_text": true, "givers": true, "finishers": true},
+	"npc":    {"name": true, "subname": true, "level": true, "zone": true},
+	"object": {"name": true, "zone": true},
 }
 
 func buildDetailViewModel(kind, id string, fieldRows []oracle2.FieldRow, stmts []oracle2.StatementRow, names map[oracle2.EntityRef]string) DetailViewModel {
@@ -666,7 +755,6 @@ func buildDetailViewModel(kind, id string, fieldRows []oracle2.FieldRow, stmts [
 		Meta:        km,
 		ID:          id,
 		TargetBuild: targetBuild,
-		JSONHref:    fmt.Sprintf("%s/%s", km.APIPrefix, id),
 	}
 
 	getStr := func(prop string) (string, string, bool) {
@@ -696,28 +784,7 @@ func buildDetailViewModel(kind, id string, fieldRows []oracle2.FieldRow, stmts [
 		return v, true
 	}
 
-	makeField := func(prop, label string, text string, status string, clientText bool, links []LinkedEntity) DetailField {
-		r, hasProv := byProp[prop]
-		return DetailField{
-			Property:   prop,
-			Label:      label,
-			Status:     status,
-			Text:       text,
-			ClientText: clientText,
-			Links:      links,
-			HasProv:    hasProv,
-			ProvRow:    r,
-			Statements: stmtsByProp[prop],
-		}
-	}
-
-	vm.Fields = append(vm.Fields, DetailField{
-		Property: "id",
-		Label:    "ID",
-		Status:   "present",
-		Text:     id,
-	})
-
+	// Populate hero metadata per kind
 	switch kind {
 	case "item":
 		name, nameStatus, _ := getStr("name")
@@ -737,52 +804,15 @@ func buildDetailViewModel(kind, id string, fieldRows []oracle2.FieldRow, stmts [
 		} else {
 			vm.TypeLine = "Item"
 		}
-
-		vm.Fields = append(vm.Fields, makeField("name", "Name", name, nameStatus, false, nil))
-		if q, ok := getInt("quality"); ok {
-			vm.Fields = append(vm.Fields, makeField("quality", "Quality", fmt.Sprintf("%s (%d)", render.DecodeQuality(q), q), "present", false, nil))
-		} else {
-			vm.Fields = append(vm.Fields, makeField("quality", "Quality", "", "missing", false, nil))
+		if ic, ok := getInt("icon_id"); ok && ic > 0 {
+			vm.IconID = int64(ic)
 		}
-		if il, ok := getInt("item_level"); ok {
-			vm.Fields = append(vm.Fields, makeField("item_level", "Item level", strconv.Itoa(il), "present", false, nil))
-		} else {
-			vm.Fields = append(vm.Fields, makeField("item_level", "Item level", "", "missing", false, nil))
-		}
-		if rl, ok := getInt("required_level"); ok {
-			txt := strconv.Itoa(rl)
-			if rl == 0 {
-				txt = "0 (no minimum level)"
-			}
-			vm.Fields = append(vm.Fields, makeField("required_level", "Required level", txt, "present", false, nil))
-		} else {
-			vm.Fields = append(vm.Fields, makeField("required_level", "Required level", "", "missing", false, nil))
-		}
-		if sl, ok := getInt("inventory_type"); ok {
-			vm.Fields = append(vm.Fields, makeField("inventory_type", "Slot", fmt.Sprintf("%s (%d)", render.DecodeInventoryType(sl), sl), "present", false, nil))
-		} else {
-			vm.Fields = append(vm.Fields, makeField("inventory_type", "Slot", "", "missing", false, nil))
-		}
-		if bp, ok := getInt("buy_price"); ok {
-			vm.Fields = append(vm.Fields, makeField("buy_price", "Buy price", render.FormatMoney(int64(bp)), "present", false, nil))
-		} else {
-			vm.Fields = append(vm.Fields, makeField("buy_price", "Buy price", "", "missing", false, nil))
-		}
-		if sp, ok := getInt("sell_price"); ok {
-			vm.Fields = append(vm.Fields, makeField("sell_price", "Sell price", render.FormatMoney(int64(sp)), "present", false, nil))
-		} else {
-			vm.Fields = append(vm.Fields, makeField("sell_price", "Sell price", "", "missing", false, nil))
-		}
-
 	case "quest":
 		title, titleStatus, _ := getStr("title")
 		vm.Name = title
 		vm.NameStatus = titleStatus
-
 		lvl, hasLvl := getInt("level")
-		zoneID, hasZone := getInt("zone")
 		zoneName, zoneNameStatus, _ := getStr("zone_name")
-
 		var summaryBits []string
 		if hasLvl {
 			summaryBits = append(summaryBits, fmt.Sprintf("Level %d quest", lvl))
@@ -793,70 +823,133 @@ func buildDetailViewModel(kind, id string, fieldRows []oracle2.FieldRow, stmts [
 			summaryBits = append(summaryBits, "in "+zoneName)
 		}
 		vm.SummaryLine = strings.Join(summaryBits, " ") + "."
-
-		vm.Fields = append(vm.Fields, makeField("title", "Title", title, titleStatus, false, nil))
-		if hasLvl {
-			vm.Fields = append(vm.Fields, makeField("level", "Level", strconv.Itoa(lvl), "present", false, nil))
+	case "npc":
+		name, nameStatus, _ := getStr("name")
+		vm.Name = name
+		vm.NameStatus = nameStatus
+		subj := name
+		if subj == "" {
+			subj = "This NPC"
+		}
+		if lvl, ok := getInt("level"); ok {
+			vm.SummaryLine = fmt.Sprintf("%s is a level %d NPC.", subj, lvl)
 		} else {
-			vm.Fields = append(vm.Fields, makeField("level", "Level", "", "missing", false, nil))
+			vm.SummaryLine = fmt.Sprintf("%s is an NPC.", subj)
 		}
-		if ml, ok := getInt("min_level"); ok {
-			vm.Fields = append(vm.Fields, makeField("min_level", "Minimum level", strconv.Itoa(ml), "present", false, nil))
+	case "object":
+		name, nameStatus, _ := getStr("name")
+		vm.Name = name
+		vm.NameStatus = nameStatus
+		subj := name
+		if subj == "" {
+			subj = "This object"
 		}
-		if sd, ok := getInt("side"); ok {
-			if lbl, known := render.DecodeQuestSide(sd); known {
-				vm.Fields = append(vm.Fields, makeField("side", "Side", lbl, "present", false, nil))
-			}
+		vm.SummaryLine = fmt.Sprintf("%s is an object.", subj)
+	}
+
+	makeField := func(prop, label, text, status string, clientText bool, links []LinkedEntity) DetailField {
+		r, hasProv := byProp[prop]
+		return DetailField{
+			Property:   prop,
+			Label:      label,
+			Status:     status,
+			Text:       text,
+			ClientText: clientText,
+			Links:      links,
+			HasProv:    hasProv,
+			ProvRow:    r,
+			Statements: stmtsByProp[prop],
 		}
-		if hasZone {
-			zText := fmt.Sprintf("Zone %d", zoneID)
-			if zoneNameStatus == "present" {
-				zText = fmt.Sprintf("%s (ID %d)", zoneName, zoneID)
-			}
-			vm.Fields = append(vm.Fields, makeField("zone", "Zone", zText, "present", false, nil))
-		} else {
-			vm.Fields = append(vm.Fields, makeField("zone", "Zone", "", "missing", false, nil))
-		}
-		objText, objStatus, _ := getStr("objective_text")
-		vm.Fields = append(vm.Fields, makeField("objective_text", "Objective", objText, objStatus, true, nil))
-		descText, descStatus, hasDesc := getStr("description")
-		if hasDesc && descText != objText {
-			vm.Fields = append(vm.Fields, makeField("description", "Completion text", descText, descStatus, true, nil))
+	}
+
+	formatRow := func(r oracle2.FieldRow) DetailField {
+		prop := r.Property
+		lbl := labelForProperty(prop)
+		s, status, _ := getStr(prop)
+		if status != "present" {
+			return makeField(prop, lbl, "", status, false, nil)
 		}
 
-		// Linked entities: givers, finishers, prereq, item_rewards
-		for _, spec := range []struct {
-			prop  string
-			label string
-		}{
-			{"givers", "Given by"},
-			{"finishers", "Finished by"},
-		} {
-			if r, ok := byProp[spec.prop]; ok {
-				if arr, ok := decodeJSONArray[jsonEntityLink](r.ValueJSON); ok && len(arr) > 0 {
-					var links []LinkedEntity
-					for _, el := range arr {
-						eid := strconv.FormatInt(el.ID, 10)
-						nm := names[oracle2.EntityRef{Kind: el.Kind, ID: eid}]
-						if nm == "" {
-							nm = fmt.Sprintf("%s %s", strings.ToUpper(el.Kind), eid)
-						}
-						links = append(links, LinkedEntity{
-							Href: entityHref(el.Kind, eid),
-							Name: nm,
-						})
-					}
-					vm.Fields = append(vm.Fields, makeField(spec.prop, spec.label, "", "present", false, links))
-				} else {
-					vm.Fields = append(vm.Fields, makeField(spec.prop, spec.label, "", "empty", false, nil))
+		switch prop {
+		case "objective_text", "description":
+			return makeField(prop, lbl, s, "present", true, nil)
+		case "quality":
+			if q, err := strconv.Atoi(s); err == nil {
+				return makeField(prop, lbl, fmt.Sprintf("%s (%d)", render.DecodeQuality(q), q), "present", false, nil)
+			}
+		case "inventory_type":
+			if sl, err := strconv.Atoi(s); err == nil {
+				return makeField(prop, lbl, fmt.Sprintf("%s (%d)", render.DecodeInventoryType(sl), sl), "present", false, nil)
+			}
+		case "required_level":
+			if rl, err := strconv.Atoi(s); err == nil {
+				txt := strconv.Itoa(rl)
+				if rl == 0 {
+					txt = "0 (no minimum level)"
 				}
-			} else {
-				vm.Fields = append(vm.Fields, makeField(spec.prop, spec.label, "", "missing", false, nil))
+				return makeField(prop, lbl, txt, "present", false, nil)
 			}
-		}
-
-		if r, ok := byProp["prereq"]; ok {
-			if arr, ok := decodeJSONArray[jsonPrereq](r.ValueJSON); ok && len(arr) > 0 {
+		case "buy_price", "sell_price", "money":
+			if m, err := strconv.ParseInt(s, 10, 64); err == nil {
+				return makeField(prop, lbl, render.FormatMoney(m), "present", false, nil)
+			}
+		case "side":
+			if sd, err := strconv.Atoi(s); err == nil {
+				if sideLbl, known := render.DecodeQuestSide(sd); known {
+					return makeField(prop, lbl, sideLbl, "present", false, nil)
+				}
+			}
+		case "zone":
+			if zid, err := strconv.Atoi(s); err == nil {
+				zText := fmt.Sprintf("Zone %d", zid)
+				if zn, znStatus, _ := getStr("zone_name"); znStatus == "present" {
+					zText = fmt.Sprintf("%s (ID %d)", zn, zid)
+				}
+				return makeField(prop, lbl, zText, "present", false, nil)
+			}
+		case "givers", "finishers":
+			if arr, ok := decodeJSONArray[jsonEntityLink](r.ValueJSON); ok {
+				if len(arr) == 0 {
+					return makeField(prop, lbl, "", "empty", false, nil)
+				}
+				var links []LinkedEntity
+				for _, el := range arr {
+					eid := strconv.FormatInt(el.ID, 10)
+					nm := names[oracle2.EntityRef{Kind: el.Kind, ID: eid}]
+					if nm == "" {
+						nm = fmt.Sprintf("%s %s", strings.ToUpper(el.Kind), eid)
+					}
+					links = append(links, LinkedEntity{
+						Href: entityHref(el.Kind, eid),
+						Name: nm,
+					})
+				}
+				return makeField(prop, lbl, "", "present", false, links)
+			}
+		case "giver_npcs", "finisher_npcs":
+			if ids, ok := decodeJSONArray[int64](r.ValueJSON); ok {
+				if len(ids) == 0 {
+					return makeField(prop, lbl, "", "empty", false, nil)
+				}
+				var links []LinkedEntity
+				for _, nid := range ids {
+					ns := strconv.FormatInt(nid, 10)
+					nm := names[oracle2.EntityRef{Kind: "npc", ID: ns}]
+					if nm == "" {
+						nm = "NPC " + ns
+					}
+					links = append(links, LinkedEntity{
+						Href: entityHref("npc", ns),
+						Name: nm,
+					})
+				}
+				return makeField(prop, lbl, "", "present", false, links)
+			}
+		case "prereq":
+			if arr, ok := decodeJSONArray[jsonPrereq](r.ValueJSON); ok {
+				if len(arr) == 0 {
+					return makeField(prop, lbl, "", "empty", false, nil)
+				}
 				var links []LinkedEntity
 				for _, pr := range arr {
 					qid := strconv.FormatInt(pr.Quest, 10)
@@ -869,12 +962,13 @@ func buildDetailViewModel(kind, id string, fieldRows []oracle2.FieldRow, stmts [
 						Name: nm,
 					})
 				}
-				vm.Fields = append(vm.Fields, makeField("prereq", "Prerequisites", "", "present", false, links))
+				return makeField(prop, lbl, "", "present", false, links)
 			}
-		}
-
-		if r, ok := byProp["item_rewards"]; ok {
-			if arr, ok := decodeJSONArray[jsonItemReward](r.ValueJSON); ok && len(arr) > 0 {
+		case "item_rewards":
+			if arr, ok := decodeJSONArray[jsonItemReward](r.ValueJSON); ok {
+				if len(arr) == 0 {
+					return makeField(prop, lbl, "", "empty", false, nil)
+				}
 				var links []LinkedEntity
 				for _, ir := range arr {
 					iid := strconv.FormatInt(ir.Item, 10)
@@ -892,70 +986,13 @@ func buildDetailViewModel(kind, id string, fieldRows []oracle2.FieldRow, stmts [
 						Suffix: sfx,
 					})
 				}
-				vm.Fields = append(vm.Fields, makeField("item_rewards", "Item rewards", "", "present", false, links))
+				return makeField(prop, lbl, "", "present", false, links)
 			}
-		}
-
-		if m, ok := getInt("money"); ok {
-			vm.Fields = append(vm.Fields, makeField("money", "Money reward", render.FormatMoney(int64(m)), "present", false, nil))
-		}
-
-		if r, ok := byProp["reputation_rewards"]; ok {
-			if arr, ok := decodeJSONArray[jsonRepReward](r.ValueJSON); ok && len(arr) > 0 {
-				var parts []string
-				for _, rr := range arr {
-					parts = append(parts, fmt.Sprintf("Faction %d: %+.0f", rr.Faction, rr.Amount))
+		case "quest_ids", "quest_links":
+			if ids, ok := decodeJSONArray[int64](r.ValueJSON); ok {
+				if len(ids) == 0 {
+					return makeField(prop, lbl, "", "empty", false, nil)
 				}
-				vm.Fields = append(vm.Fields, makeField("reputation_rewards", "Reputation rewards", strings.Join(parts, ", "), "present", false, nil))
-			}
-		}
-
-	case "npc":
-		name, nameStatus, _ := getStr("name")
-		vm.Name = name
-		vm.NameStatus = nameStatus
-		subj := name
-		if subj == "" {
-			subj = "This NPC"
-		}
-		if lvl, ok := getInt("level"); ok {
-			vm.SummaryLine = fmt.Sprintf("%s is a level %d NPC.", subj, lvl)
-		} else {
-			vm.SummaryLine = fmt.Sprintf("%s is an NPC.", subj)
-		}
-
-		vm.Fields = append(vm.Fields, makeField("name", "Name", name, nameStatus, false, nil))
-		sub, subStatus, _ := getStr("subname")
-		vm.Fields = append(vm.Fields, makeField("subname", "Subname", sub, subStatus, false, nil))
-		if lvl, ok := getInt("level"); ok {
-			vm.Fields = append(vm.Fields, makeField("level", "Level", strconv.Itoa(lvl), "present", false, nil))
-		} else {
-			vm.Fields = append(vm.Fields, makeField("level", "Level", "", "missing", false, nil))
-		}
-		if zid, ok := getInt("zone"); ok {
-			vm.Fields = append(vm.Fields, makeField("zone", "Zone", fmt.Sprintf("Zone %d", zid), "present", false, nil))
-		} else {
-			vm.Fields = append(vm.Fields, makeField("zone", "Zone", "", "missing", false, nil))
-		}
-
-	case "object":
-		name, nameStatus, _ := getStr("name")
-		vm.Name = name
-		vm.NameStatus = nameStatus
-		subj := name
-		if subj == "" {
-			subj = "This object"
-		}
-		vm.SummaryLine = fmt.Sprintf("%s is an object.", subj)
-
-		vm.Fields = append(vm.Fields, makeField("name", "Name", name, nameStatus, false, nil))
-		if zid, ok := getInt("zone"); ok {
-			vm.Fields = append(vm.Fields, makeField("zone", "Zone", fmt.Sprintf("Zone %d", zid), "present", false, nil))
-		} else {
-			vm.Fields = append(vm.Fields, makeField("zone", "Zone", "", "missing", false, nil))
-		}
-		if r, ok := byProp["quest_ids"]; ok {
-			if ids, ok := decodeJSONArray[int64](r.ValueJSON); ok && len(ids) > 0 {
 				var links []LinkedEntity
 				for _, qid := range ids {
 					qs := strconv.FormatInt(qid, 10)
@@ -968,9 +1005,83 @@ func buildDetailViewModel(kind, id string, fieldRows []oracle2.FieldRow, stmts [
 						Name: nm,
 					})
 				}
-				vm.Fields = append(vm.Fields, makeField("quest_ids", "Linked quests", "", "present", false, links))
+				return makeField(prop, lbl, "", "present", false, links)
+			}
+		case "typed_objectives":
+			if objs, ok := decodeJSONArray[jsonTypedObjective](r.ValueJSON); ok {
+				if len(objs) == 0 {
+					return makeField(prop, lbl, "", "empty", false, nil)
+				}
+				var links []LinkedEntity
+				var textParts []string
+				allLinkable := true
+				for _, o := range objs {
+					if o.Kind == "item" || o.Kind == "npc" || o.Kind == "object" {
+						tid := strconv.FormatInt(o.Target, 10)
+						nm := names[oracle2.EntityRef{Kind: o.Kind, ID: tid}]
+						if nm == "" {
+							nm = fmt.Sprintf("%s %s", strings.ToUpper(o.Kind), tid)
+						}
+						sfx := ""
+						if o.Count > 0 {
+							sfx = fmt.Sprintf("×%d", o.Count)
+						}
+						links = append(links, LinkedEntity{
+							Href:   entityHref(o.Kind, tid),
+							Name:   nm,
+							Suffix: sfx,
+						})
+					} else {
+						allLinkable = false
+					}
+					textParts = append(textParts, fmt.Sprintf("%s #%d ×%d", o.Kind, o.Target, o.Count))
+				}
+				if allLinkable && len(links) > 0 {
+					return makeField(prop, lbl, "", "present", false, links)
+				}
+				return makeField(prop, lbl, strings.Join(textParts, ", "), "present", false, nil)
+			}
+		case "reputation_rewards":
+			if arr, ok := decodeJSONArray[jsonRepReward](r.ValueJSON); ok {
+				if len(arr) == 0 {
+					return makeField(prop, lbl, "", "empty", false, nil)
+				}
+				var parts []string
+				for _, rr := range arr {
+					parts = append(parts, fmt.Sprintf("Faction %d: %s", rr.Faction, formatRepAmount(rr.Amount)))
+				}
+				return makeField(prop, lbl, strings.Join(parts, ", "), "present", false, nil)
 			}
 		}
+
+		return makeField(prop, lbl, s, "present", false, nil)
+	}
+
+	vm.Fields = append(vm.Fields, DetailField{
+		Property: "id",
+		Label:    "ID",
+		Status:   "present",
+		Text:     id,
+	})
+
+	rendered := make(map[string]bool, len(fieldRows))
+	for _, prop := range preferredPropOrder[kind] {
+		if r, ok := byProp[prop]; ok {
+			vm.Fields = append(vm.Fields, formatRow(r))
+			rendered[prop] = true
+		} else if coreMissingProps[kind][prop] {
+			vm.Fields = append(vm.Fields, makeField(prop, labelForProperty(prop), "", "missing", false, nil))
+			rendered[prop] = true
+		}
+	}
+
+	// Generic loop: emit every remaining v_field_provenance row (never drop a view row)
+	for _, r := range fieldRows {
+		if rendered[r.Property] {
+			continue
+		}
+		vm.Fields = append(vm.Fields, formatRow(r))
+		rendered[r.Property] = true
 	}
 
 	return vm

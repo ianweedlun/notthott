@@ -555,6 +555,7 @@ func QueryBrowseRecords(ctx context.Context, pool *pgxpool.Pool, kind string, f 
 			"LEFT JOIN public.v_field_provenance q ON q.kind = e.kind AND q.entity_id = e.id AND q.property = 'quality'",
 			"LEFT JOIN public.v_field_provenance il ON il.kind = e.kind AND il.entity_id = e.id AND il.property = 'item_level'",
 			"LEFT JOIN public.v_field_provenance sl ON sl.kind = e.kind AND sl.entity_id = e.id AND sl.property = 'inventory_type'",
+			"LEFT JOIN public.v_field_provenance ic ON ic.kind = e.kind AND ic.entity_id = e.id AND ic.property = 'icon_id'",
 		)
 		selectCols = append(selectCols,
 			"q.value_json #>> '{}' AS quality",
@@ -563,6 +564,7 @@ func QueryBrowseRecords(ctx context.Context, pool *pgxpool.Pool, kind string, f 
 			"sl.value_json #>> '{}' AS slot",
 			"NULL::text AS side",
 			"'' AS subname",
+			"ic.value_json #>> '{}' AS icon_id",
 		)
 		if f.Quality == "unknown" {
 			where = append(where, "q.value_json IS NULL")
@@ -592,6 +594,7 @@ func QueryBrowseRecords(ctx context.Context, pool *pgxpool.Pool, kind string, f 
 			"NULL::text AS slot",
 			"sd.value_json #>> '{}' AS side",
 			"'' AS subname",
+			"NULL::text AS icon_id",
 		)
 		if f.Zone == "unknown" {
 			where = append(where, "zn.value_json IS NULL")
@@ -627,6 +630,7 @@ func QueryBrowseRecords(ctx context.Context, pool *pgxpool.Pool, kind string, f 
 			"NULL::text AS slot",
 			"NULL::text AS side",
 			"COALESCE(sn.value_json #>> '{}', '') AS subname",
+			"NULL::text AS icon_id",
 		)
 		if f.Zone == "unknown" {
 			where = append(where, "zn.value_json IS NULL")
@@ -651,6 +655,7 @@ func QueryBrowseRecords(ctx context.Context, pool *pgxpool.Pool, kind string, f 
 			"NULL::text AS slot",
 			"NULL::text AS side",
 			"'' AS subname",
+			"NULL::text AS icon_id",
 		)
 		if f.Zone == "unknown" {
 			where = append(where, "zn.value_json IS NULL")
@@ -697,9 +702,13 @@ func QueryBrowseRecords(ctx context.Context, pool *pgxpool.Pool, kind string, f 
 	var out []BrowseRow
 	for rows.Next() {
 		var id, name, subname string
-		var qStr, lvStr, zStr, slStr, sdStr *string
-		if err := rows.Scan(&id, &name, &qStr, &lvStr, &zStr, &slStr, &sdStr, &subname); err != nil {
+		var qStr, lvStr, zStr, slStr, sdStr, icStr *string
+		if err := rows.Scan(&id, &name, &qStr, &lvStr, &zStr, &slStr, &sdStr, &subname, &icStr); err != nil {
 			return BrowseResult{}, fmt.Errorf("scan browse row: %w", err)
+		}
+		var iconID int64
+		if icPtr := parseOptInt(icStr); icPtr != nil && *icPtr > 0 {
+			iconID = int64(*icPtr)
 		}
 		out = append(out, BrowseRow{
 			ID:      id,
@@ -710,6 +719,7 @@ func QueryBrowseRecords(ctx context.Context, pool *pgxpool.Pool, kind string, f 
 			Slot:    parseOptInt(slStr),
 			Side:    parseOptInt(sdStr),
 			Subname: subname,
+			IconID:  iconID,
 		})
 	}
 	if err := rows.Err(); err != nil {

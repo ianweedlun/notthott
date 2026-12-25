@@ -20,6 +20,7 @@ import (
 func main() {
 	dsn := flag.String("dsn", platform.DefaultDSN(), "PostgreSQL connection string (or set NOTTHOTT_DSN / DATABASE_URL)")
 	addr := flag.String("addr", ":8124", "HTTP listen address")
+	iconsDir := flag.String("icons-dir", "/home/ian/notthott-icons", "Directory containing <icon_id>.png icon sidecars")
 	flag.Parse()
 
 	if *dsn == "" {
@@ -37,6 +38,7 @@ func main() {
 
 	router := platform.NewRouter(
 		pool,
+		platform.IconsRoutes(*iconsDir),
 		debug.Routes(),
 		home.Routes(),
 		records.Routes(),
