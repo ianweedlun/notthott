@@ -27,7 +27,8 @@ head/
 - **HTML components:** `github.com/a-h/templ` (`v0.3.1118`, CLI pinned via `go.mod` `tool` directive)
 - **HTML semantic tests:** `github.com/PuerkitoBio/goquery` (`v1.14.0`)
 - **SQLite bridge reader:** `modernc.org/sqlite` (`v1.64.0`, pure-Go read-only reader for staging SQLite)
-- **HTTP routing:** Go stdlib `net/http.NewServeMux()` behind `platform.Route` (`/health`, `/healthz`, `/debug/fields`)
+- **HTTP routing:** `github.com/go-chi/chi/v5` (`v5.5.0`, MIT) behind `platform.Route` with `chi/middleware` (`RequestID`, `Recoverer`, `Logger`, `Compress`), `/static/*` self-hosted asset serving, and `/api/v1` router mounting
+- **Frontend styling & interactivity:** Tailwind CSS `v4.3.5` (MIT, standalone CLI at build time) + daisyUI `5.8.3` (MIT, vendored prebuilt CSS in `assets/daisyui/`) + htmx `2.0.11` (0BSD, vendored at `static/htmx.min.js`). See `THIRD-PARTY-PINS.md` for SHA-256 pins.
 
 ## Cookbook: Pinned Sources → Staging SQLite → PostgreSQL → Reprohash → Server
 
@@ -110,12 +111,17 @@ Endpoints:
 
 ### 5. Development & tests
 
-Regenerate `templ` components after editing `.templ` files:
+Regenerate `templ` components and rebuild `static/app.css` after editing `.templ` or `assets/app.css`:
 
 ```bash
 cd head
-go tool templ generate
+make generate   # runs `go tool templ generate` + `$TAILWIND_BIN -i assets/app.css -o static/app.css --minify`
 ```
+
+**Tailwind v4 + daisyUI 5 CSS build recipe (for S1–S4):**
+- Input `assets/app.css` imports Tailwind (`@import "tailwindcss";`), vendored daisyUI CSS files (`assets/daisyui/base/*.css`, `theme/{light,dark}.css`, `components/<name>.css` — listed explicitly, no globs, no `@plugin "daisyui"`), and the `@theme inline { --color-*: var(--color-*); }` block required for Tailwind to emit `bg-base-*` / `text-primary` utility classes, plus the `[data-theme="notthott"]` token overrides.
+- The 109 MB Tailwind standalone CLI binary is NOT committed to git; `$TAILWIND_BIN` defaults to `/home/ian/notthott-data/third-party-pins/tailwindcss-4.3.5/tailwindcss-linux-x64` (sha256 in `THIRD-PARTY-PINS.md`).
+- Generated `static/app.css` IS committed so `go build` / `go test` work with zero Node or Tailwind CLI dependency at runtime/CI.
 
 Run offline unit tests (no PostgreSQL required):
 

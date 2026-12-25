@@ -6,6 +6,9 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/go-chi/chi/v5"
+	"github.com/go-chi/chi/v5/middleware"
+	"github.com/ianweedlun/notthott/head/static"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -36,8 +39,13 @@ func PoolFromContext(ctx context.Context) *pgxpool.Pool {
 	return p
 }
 
+// URLParam extracts a chi URL parameter from r.
+func URLParam(r *http.Request, key string) string {
+	return chi.URLParam(r, key)
+}
+
 // NewRouter builds the HTTP handler for the server, registering /health, /healthz,
-// and every surface route group, and injecting pool into request contexts.
+// /static/*, and every surface route group, and injecting pool into request contexts.
 func NewRouter(pool *pgxpool.Pool, routeGroups ...[]Route) http.Handler {
 	var pinger Pinger
 	if pool != nil {
@@ -56,24 +64,53 @@ func NewRouter(pool *pgxpool.Pool, routeGroups ...[]Route) http.Handler {
 // NewRouterWithPinger builds the HTTP handler with an explicit Pinger and optional
 // middleware (useful for offline unit tests).
 func NewRouterWithPinger(pinger Pinger, mw func(http.Handler) http.Handler, routeGroups ...[]Route) http.Handler {
-	mux := http.NewServeMux()
-	mux.HandleFunc("GET /health", HealthHandler(pinger))
-	mux.HandleFunc("GET /healthz", HealthHandler(pinger))
+	r := chi.NewRouter()
+	r.Use(middleware.RequestID)
+	r.Use(middleware.Recoverer)
+	r.Use(middleware.Logger)
+	r.Use(middleware.Compress(5))
+	if mw != nil {
+		r.Use(mw)
+	}
 
+	r.Get("/health", HealthHandler(pinger))
+	r.Get("/healthz", HealthHandler(pinger))
+
+	staticFS := http.StripPrefix("/static/", http.FileServer(http.FS(static.FS)))
+	r.Get("/static/*", staticFS.ServeHTTP)
+
+	var apiRoutes []Route
 	for _, group := range routeGroups {
 		for _, rt := range group {
-			pattern := rt.Pattern
-			if rt.Method != "" && !strings.HasPrefix(pattern, rt.Method+" ") {
-				pattern = rt.Method + " " + pattern
+			if strings.HasPrefix(rt.Pattern, "/api/v1/") || rt.Pattern == "/api/v1" {
+				apiRoutes = append(apiRoutes, rt)
+				continue
 			}
-			mux.HandleFunc(pattern, rt.Handler)
+			method := rt.Method
+			if method == "" {
+				method = http.MethodGet
+			}
+			r.Method(method, rt.Pattern, rt.Handler)
 		}
 	}
 
-	if mw != nil {
-		return mw(mux)
+	if len(apiRoutes) > 0 {
+		api := chi.NewRouter()
+		for _, rt := range apiRoutes {
+			sub := strings.TrimPrefix(rt.Pattern, "/api/v1")
+			if sub == "" {
+				sub = "/"
+			}
+			method := rt.Method
+			if method == "" {
+				method = http.MethodGet
+			}
+			api.Method(method, sub, rt.Handler)
+		}
+		r.Mount("/api/v1", api)
 	}
-	return mux
+
+	return r
 }
 
 // HealthHandler returns a JSON health check handler backed by Pinger.

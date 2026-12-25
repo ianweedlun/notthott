@@ -159,3 +159,45 @@ SELECT kind, id
 	res.ReproHash = hex.EncodeToString(h.Sum(nil))
 	return res, nil
 }
+
+// QueryEntityCounts returns record counts per entity kind from public.entities.
+func QueryEntityCounts(ctx context.Context, pool *pgxpool.Pool) (map[string]int64, error) {
+	rows, err := pool.Query(ctx, `SELECT kind, count(*)::bigint FROM public.entities GROUP BY kind`)
+	if err != nil {
+		return nil, fmt.Errorf("query entity counts: %w", err)
+	}
+	defer rows.Close()
+
+	counts := make(map[string]int64)
+	for rows.Next() {
+		var kind string
+		var n int64
+		if err := rows.Scan(&kind, &n); err != nil {
+			return nil, fmt.Errorf("scan entity count: %w", err)
+		}
+		counts[kind] = n
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate entity counts: %w", err)
+	}
+	return counts, nil
+}
+
+// BuildMeta holds summary metadata from the statement store for the page chrome drawer.
+type BuildMeta struct {
+	TargetBuild    string
+	StatementCount int64
+}
+
+// QueryBuildMeta returns the pinned target_build and total statement count from public.statements.
+func QueryBuildMeta(ctx context.Context, pool *pgxpool.Pool) (BuildMeta, error) {
+	var meta BuildMeta
+	err := pool.QueryRow(ctx, `
+SELECT COALESCE(MAX(target_build), ''), COUNT(*)::bigint
+  FROM public.statements`).Scan(&meta.TargetBuild, &meta.StatementCount)
+	if err != nil {
+		return meta, fmt.Errorf("query build meta: %w", err)
+	}
+	return meta, nil
+}
+

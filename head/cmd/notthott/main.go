@@ -13,6 +13,7 @@ import (
 
 	"github.com/ianweedlun/notthott/head/internal/platform"
 	"github.com/ianweedlun/notthott/head/internal/surfaces/debug"
+	"github.com/ianweedlun/notthott/head/internal/surfaces/home"
 )
 
 func main() {
@@ -36,6 +37,7 @@ func main() {
 	router := platform.NewRouter(
 		pool,
 		debug.Routes(),
+		home.Routes(),
 	)
 
 	srv := &http.Server{
