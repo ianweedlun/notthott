@@ -1,6 +1,7 @@
 package oracle
 
 import (
+	"github.com/ianweedlun/notthott/head/internal/oracle2"
 	"github.com/ianweedlun/notthott/head/internal/pipeline/cjber"
 	"github.com/ianweedlun/notthott/head/internal/pipeline/client"
 	"github.com/ianweedlun/notthott/head/internal/pipeline/eglink"
@@ -41,4 +42,19 @@ var extraKinds []registeredKind
 // RegisterKind registers an additive kind synthesizer (typically from an init() in kind_<name>.go).
 func RegisterKind(name string, fn KindSynthesizer) {
 	extraKinds = append(extraKinds, registeredKind{name: name, fn: fn})
+}
+
+// AddStatements appends pre-built statements to the builder.
+func (s *SynthContext) AddStatements(stmts []oracle2.StatementInput) {
+	s.Builder.stmts = append(s.Builder.stmts, stmts...)
+}
+
+// Statements returns the statements accumulated so far in the builder.
+func (s *SynthContext) Statements() []oracle2.StatementInput {
+	return s.Builder.stmts
+}
+
+// TargetBuild returns the active target build string.
+func (s *SynthContext) TargetBuild() string {
+	return s.Builder.targetBuild
 }
