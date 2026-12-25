@@ -99,8 +99,9 @@ func (s *Oracle2Store) QueryTrainersTaughtBy(ctx context.Context, rec *RecordDat
 // reputation_rewards and conflict records.
 
 type reputationCounts struct {
-	QuestCount    int
-	ConflictCount int
+	QuestCount              int
+	ConflictCount           int
+	AmountDisagreementCount int
 }
 
 // oracleReputationCounts reads the faction's statement-model counts (the same
@@ -213,67 +214,92 @@ func (s *Oracle2Store) QueryReputation(ctx context.Context, target string) (*Res
 		}
 	}
 	// Resolve by name among PG reputation entities.
-	lookup := func(pattern string) ([]int64, error) {
-		rows, err := s.pool.Query(ctx, `SELECT DISTINCT entity_id::bigint FROM statements
-			WHERE kind='reputation' AND property='name' AND lower(replace(value_json::text, '"', '')) LIKE $1`,
+	type repCandidate struct {
+		id   int64
+		name string
+	}
+	lookup := func(pattern string) ([]repCandidate, error) {
+		rows, err := s.pool.Query(ctx, `SELECT DISTINCT ON (entity_id::bigint) entity_id::bigint, COALESCE(value_json #>> '{}', '')
+			FROM statements
+			WHERE kind='reputation' AND property='name' AND lower(replace(value_json::text, '"', '')) LIKE $1
+			ORDER BY entity_id::bigint ASC`,
 			pattern)
 		if err != nil {
 			return nil, err
 		}
 		defer rows.Close()
-		var out []int64
+		var out []repCandidate
 		for rows.Next() {
-			var id int64
-			if err := rows.Scan(&id); err == nil {
-				out = append(out, id)
+			var c repCandidate
+			if err := rows.Scan(&c.id, &c.name); err == nil {
+				out = append(out, c)
 			}
 		}
 		return out, rows.Err()
 	}
-	ids, err := lookup("%" + strings.ToLower(target) + "%")
+	cands, err := lookup("%" + strings.ToLower(target) + "%")
 	if err != nil {
 		return nil, err
 	}
-	if len(ids) == 0 {
+	if len(cands) == 0 {
 		// "which quests give Wildhammer Clan reputation?" captures the lead-in
 		// with the faction; strip it before the name lookup so the faction
 		// resolves instead of falling through to faction_not_found.
 		if norm := normalizeReputationQuery(target); norm != target {
-			ids, err = lookup("%" + strings.ToLower(norm) + "%")
+			cands, err = lookup("%" + strings.ToLower(norm) + "%")
 			if err != nil {
 				return nil, err
 			}
 		}
 	}
-	if len(ids) == 0 {
+	if len(cands) == 0 {
 		// Fall back to the leading token so "Wildhammer Clan" resolves to the
 		// faction whose canonical name drops the clan suffix.
 		if parts := strings.Fields(target); len(parts) > 1 {
-			ids, err = lookup("%" + strings.ToLower(parts[0]) + "%")
+			cands, err = lookup("%" + strings.ToLower(parts[0]) + "%")
 			if err != nil {
 				return nil, err
 			}
 		}
 	}
-	if len(ids) == 0 {
+	if len(cands) == 0 {
 		return &Response{Status: "not_found", Intent: "reputation", Reason: "faction_not_found"}, nil
 	}
-	if len(ids) > 1 {
-		return &Response{Status: "ambiguous", Intent: "reputation", Reason: "faction_ambiguous", Candidates: reputationCandidates(ids)}, nil
+	if len(cands) > 1 {
+		out := make([]Candidate, 0, len(cands))
+		for _, c := range cands {
+			name := c.name
+			if name == "" {
+				name = fmt.Sprintf("Faction #%d", c.id)
+			}
+			out = append(out, Candidate{
+				Kind: "reputation",
+				ID:   c.id,
+				Name: name,
+				Href: fmt.Sprintf("/factions/%d", c.id),
+			})
+		}
+		return &Response{Status: "ambiguous", Intent: "reputation", Reason: "faction_ambiguous", Candidates: out}, nil
 	}
-	name := ""
-	if nerr := s.pool.QueryRow(ctx, `SELECT value_json::text FROM statements
-		WHERE kind='reputation' AND property='name' AND entity_id::bigint = $1 LIMIT 1`, ids[0]).Scan(&name); nerr == nil {
-		name = strings.Trim(name, "\"")
+	name := cands[0].name
+	if name == "" {
+		if nerr := s.pool.QueryRow(ctx, `SELECT value_json::text FROM statements
+			WHERE kind='reputation' AND property='name' AND entity_id::bigint = $1 LIMIT 1`, cands[0].id).Scan(&name); nerr == nil {
+			name = strings.Trim(name, "\"")
+		}
 	}
-	rec := &RecordData{Kind: "reputation", ID: ids[0], Name: name, Fields: map[string]any{"name": name}}
+	rec := &RecordData{Kind: "reputation", ID: cands[0].id, Name: name, Fields: map[string]any{"name": name}}
 	return s.buildReputationResponse(ctx, rec)
 }
 
-func reputationCandidates(ids []int64) []Candidate {
+func reputationCandidates(ids []int64, names map[int64]string) []Candidate {
 	out := make([]Candidate, 0, len(ids))
 	for _, id := range ids {
-		out = append(out, Candidate{Kind: "reputation", ID: id, Href: fmt.Sprintf("/reputation/%d", id)})
+		name := names[id]
+		if name == "" {
+			name = fmt.Sprintf("Faction #%d", id)
+		}
+		out = append(out, Candidate{Kind: "reputation", ID: id, Name: name, Href: fmt.Sprintf("/factions/%d", id)})
 	}
 	return out
 }
@@ -283,15 +309,20 @@ func (s *Oracle2Store) buildReputationResponse(ctx context.Context, rec *RecordD
 	if err != nil {
 		return nil, err
 	}
+	view := buildReputationView(ctx, s.pool, rec.ID, rec.Name, counts, layers)
+	disagreeCount := 0
+	if view != nil && view.ConflictsTotal != nil {
+		disagreeCount = *view.ConflictsTotal
+	}
 	status := "answered"
-	if counts.ConflictCount > 0 {
+	if counts.ConflictCount > 0 || disagreeCount > 0 {
 		status = "partial"
 	}
 	fields := map[string]any{
-		"rep_quest_count": counts.QuestCount,
-		"conflict_count":  counts.ConflictCount,
+		"rep_quest_count":           counts.QuestCount,
+		"conflict_count":            counts.ConflictCount,
+		"amount_disagreement_count": disagreeCount,
 	}
-	view := buildReputationView(ctx, s.pool, rec.ID, rec.Name, counts, layers)
 	return &Response{
 		Status:     status,
 		Intent:     "reputation",

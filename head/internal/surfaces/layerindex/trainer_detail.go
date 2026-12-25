@@ -2,6 +2,7 @@ package layerindex
 
 import (
 	"fmt"
+	"log"
 	"net/http"
 	"strconv"
 	"strings"
@@ -138,7 +139,8 @@ func handleTrainerDetail(w http.ResponseWriter, r *http.Request) {
 	}
 	meta, err := oracle2.QueryBuildMeta(r.Context(), pool)
 	if err != nil {
-		http.Error(w, "database error: "+err.Error(), http.StatusInternalServerError)
+		log.Printf("trainer detail %d: QueryBuildMeta: %v", id, err)
+		http.Error(w, "database temporarily unavailable", http.StatusInternalServerError)
 		return
 	}
 	pageMeta := render.PageMeta{Title: fmt.Sprintf("Trainer #%d", id), Build: meta.TargetBuild, StatementCount: meta.StatementCount}
@@ -148,7 +150,7 @@ func handleTrainerDetail(w http.ResponseWriter, r *http.Request) {
 	}
 	core, err := oracle2.QueryTrainerRecordCore(id, resolve)
 	if err != nil {
-		http.Error(w, "trainer layer unavailable: "+err.Error(), http.StatusServiceUnavailable)
+		writeTrainerLayerUnavailable(w, r, id, err)
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -163,8 +165,15 @@ func handleTrainerDetail(w http.ResponseWriter, r *http.Request) {
 	}
 	vm.Meta = pageMeta
 	if err := TrainerDetailPage(vm).Render(ctx, w); err != nil {
-		http.Error(w, "render error: "+err.Error(), http.StatusInternalServerError)
+		log.Printf("trainer detail %d: render: %v", id, err)
+		http.Error(w, "render error", http.StatusInternalServerError)
 	}
+}
+
+func writeTrainerLayerUnavailable(w http.ResponseWriter, r *http.Request, id int64, err error) {
+	log.Printf("trainer detail %d: QueryTrainerRecordCore: %v", id, err)
+	writeUnavailable(w, r, "trainers", fmt.Sprintf("Trainer #%d unavailable", id), "trainer_layer_unavailable",
+		fmt.Sprintf("Trainer #%d is temporarily unavailable — the held trainer layer (oracle:trainers) could not be read.", id))
 }
 
 func buildTrainerDetailVM(id int64, core *oracle2.TrainerRecordCore, meta oracle2.BuildMeta) TrainerDetailVM {
@@ -320,15 +329,20 @@ func buildTrainerDetailVM(id int64, core *oracle2.TrainerRecordCore, meta oracle
 }
 
 func formatTrainerSkill(skill, rank any) string {
-	sk, ok := anyInt64OK(skill)
-	if !ok {
-		return "—"
+	if sk, ok := anyInt64OK(skill); ok {
+		rk, ok := anyInt64OK(rank)
+		if !ok {
+			rk = 0
+		}
+		return fmt.Sprintf("%d (%d)", sk, rk)
 	}
-	rk, ok := anyInt64OK(rank)
-	if !ok {
-		rk = 0
+	if skStr := strings.TrimSpace(anyString(skill)); skStr != "" {
+		if rk, ok := anyInt64OK(rank); ok {
+			return fmt.Sprintf("%s (%d)", skStr, rk)
+		}
+		return skStr
 	}
-	return fmt.Sprintf("%d (%d)", sk, rk)
+	return "—"
 }
 
 func formatTrainerCosts(v any) string {

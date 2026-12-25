@@ -206,7 +206,7 @@ if [[ -n "${BIN:-}" && -x "${BIN}" ]]; then
   fi
 fi
 
-# --- C7: Stormwind reputation headline == alt/gap/drawer count consistency ---
+# --- C7: Stormwind reputation accuracy + consistency + RED-2 + RED-4 -----------
 c7_res=$(python3 - "$env" "$html" <<'PY'
 import json, re, sys
 raw_json, raw_html = sys.argv[1], sys.argv[2]
@@ -215,6 +215,7 @@ try:
 except Exception as e:
     print(f"json_err={e}")
     sys.exit(0)
+f = d.get("fields") or {}
 v = d.get("view") or {}
 main = d.get("main") or ""
 body = d.get("body") or ""
@@ -229,29 +230,105 @@ def rx1(pat, s):
     m = re.search(pat, s)
     return int(m.group(1)) if m else None
 
-counts = {
-    "api_main": rx1(r"(\d+) per-faction conflicts", main),
-    "api_body_disagree": rx1(r"(\d+) quest\(s\) disagree", body),
+disagree_counts = {
+    "api_main": rx1(r"(\d+) per-faction amount disagreements", main),
+    "api_body_disagree": rx1(r"(\d+) disagree on per-faction amounts", body),
     "api_body_gap": rx1(r"rep_reward_conflicts \((\d+)\)", body),
-    "api_alt": rx1(r"(\d+) per-faction conflicts", alt),
+    "api_alt": rx1(r"(\d+) per-faction amount disagreements", alt),
     "api_gap": gap,
     "api_drawer": ct,
-    "html_table": rx1(r">conflict_count</th><td[^>]*>\s*(\d+)\s*<", raw_html),
-    "html_main": rx1(r"Stormwind: \d+ rep quests \((\d+) per-faction conflicts\)", raw_html),
+    "html_table": rx1(r">amount_disagreement_count</th><td[^>]*>\s*(\d+)\s*<", raw_html),
+    "html_main": rx1(r"Stormwind: \d+ rep quests \((\d+) per-faction amount disagreements", raw_html),
     "html_gap": rx1(r"rep_reward_conflicts \((\d+)\)", raw_html),
-    "html_drawer": rx1(r"Per-faction reward conflicts \((\d+)\)", raw_html),
+    "html_drawer": rx1(r"Per-faction amount disagreements \((\d+)\)", raw_html),
 }
-vals = set(counts.values())
-if None in vals or len(vals) != 1:
-    print("mismatch:" + ",".join(f"{k}={val}" for k, val in sorted(counts.items())))
-else:
-    print(f"ok:{next(iter(vals))}")
+marker_counts = {
+    "api_main": rx1(r"(\d+) ledger conflict markers", main),
+    "api_body": rx1(r"(\d+) quests carry a Polestar conflict marker", body),
+    "api_alt": rx1(r"(\d+) ledger conflict markers", alt),
+    "html_table": rx1(r">conflict_count</th><td[^>]*>\s*(\d+)\s*<", raw_html),
+    "html_main": rx1(r"(\d+) ledger conflict markers\)", raw_html),
+}
+d_vals = set(disagree_counts.values())
+m_vals = set(marker_counts.values())
+if d_vals != {609}:
+    print("disagree_mismatch:" + ",".join(f"{k}={val}" for k, val in sorted(disagree_counts.items())))
+    sys.exit(0)
+if m_vals != {658}:
+    print("marker_mismatch:" + ",".join(f"{k}={val}" for k, val in sorted(marker_counts.items())))
+    sys.exit(0)
+q5 = [r for r in (v.get("rows") or []) if r.get("quest_id") == 5]
+if not q5 or q5[0].get("agreed") is not True or q5[0].get("conflict") is not False:
+    print(f"q5_accuracy_bad:{q5}")
+    sys.exit(0)
+if any(c.get("quest_id") == 5 for c in (v.get("conflicts") or [])):
+    print("q5_in_conflicts_drawer")
+    sys.exit(0)
+if any(c.get("chosen_amount") is not None and c.get("chosen_amount") == c.get("other_amount") for c in (v.get("conflicts") or [])):
+    print("equal_amount_in_conflicts_drawer")
+    sys.exit(0)
+if '<div class="capnote">Showing first 500 of 700 quest rows' not in raw_html:
+    print("missing_rows_capnote")
+    sys.exit(0)
+if '<div class="capnote">Showing first 200 of 609 per-faction amount disagreements' not in raw_html:
+    print("missing_conflicts_capnote")
+    sys.exit(0)
+print("ok:markers=658,disagree=609,q5_agreed=true,capnotes=2")
 PY
 )
 if [[ "$c7_res" == ok:* ]]; then
-  pass "C7.1 reputation-consistency all surfaces agree (${c7_res#ok:})"
+  pass "C7.1 reputation accuracy + consistency + capnotes (${c7_res#ok:})"
 else
-  fail "C7.1 reputation-consistency ($c7_res)"
+  fail "C7.1 reputation accuracy/consistency ($c7_res)"
+fi
+
+c7_ambig=$(python3 - "$BASE" <<'PY'
+import json, re, sys, urllib.parse, urllib.request
+base = sys.argv[1]
+queries = [
+    "Ironforge reputation",
+    "Scarlet Crusade reputation",
+    "Timbermaw Hold reputation",
+    "Cenarion Circle reputation",
+    "Horde reputation",
+    "Alliance reputation",
+]
+checked_hrefs = set()
+for q in queries:
+    api = json.loads(urllib.request.urlopen(base + "/api/v1/ask?q=" + urllib.parse.quote(q), timeout=20).read().decode())
+    page = urllib.request.urlopen(base + "/ask?q=" + urllib.parse.quote(q), timeout=20).read().decode()
+    if api.get("status") != "ambiguous":
+        print(f"not_ambiguous:{q}:{api.get('status')}")
+        sys.exit(0)
+    body = api.get("body") or ""
+    if ", ," in body or ": ," in body or body.endswith(": ."):
+        print(f"empty_body_name:{q}:{body}")
+        sys.exit(0)
+    if "name not available" in page or "/reputation/" in page:
+        print(f"bad_html_candidate:{q}")
+        sys.exit(0)
+    cands = api.get("candidates") or []
+    for c in cands:
+        if not c.get("name"):
+            print(f"bad_candidate:{q}:{c}")
+            sys.exit(0)
+        href = f"/factions/{c['id']}"
+        if href not in page:
+            print(f"missing_html_href:{q}:{href}")
+            sys.exit(0)
+        if href not in checked_hrefs:
+            with urllib.request.urlopen(base + href, timeout=20) as r:
+                if r.status != 200:
+                    print(f"href_status:{href}:{r.status}")
+                    sys.exit(0)
+            checked_hrefs.add(href)
+print(f"ok:queries={len(queries)},hrefs_200={len(checked_hrefs)}")
+PY
+)
+if [[ "$c7_ambig" == ok:* ]]; then
+  pass "C7.2 faction ambiguity HTML names + 200 hrefs (${c7_ambig#ok:})"
+else
+  fail "C7.2 faction ambiguity ($c7_ambig)"
 fi
 
 exit "$OVERALL"

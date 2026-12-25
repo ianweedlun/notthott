@@ -92,12 +92,13 @@ SELECT c.entity_id, c.value_json::text, c.layer, COALESCE(c.target_build, ''),
 				}
 				cAmt := reputationArrayAmount(cVal, factionID)
 				wAmt := reputationArrayAmount(wVal, factionID)
-				// Canonical reputation conflict rule: count quests whose served/chosen
-				// reputation_rewards row rewards this faction (wAmt != nil) and carries
-				// a conflict_with_layer ledger conflict marker, matching
-				// faction.conflict_quest_count (e.g. 658 for Stormwind) across
-				// headline, summary table, alt, gap, and drawer.
-				if wAmt == nil {
+				// Accurate per-faction conflict rule: require the served/chosen
+				// layer to reward this faction (wAmt != nil) and the other layer
+				// to either omit it (cAmt == nil) or disagree on the amount
+				// (*wAmt != *cAmt). Equal-amount pairs (e.g. questie 25 vs
+				// polestar 25) are agreed for this faction even when the quest
+				// carries a ledger conflict marker.
+				if wAmt == nil || (cAmt != nil && *wAmt == *cAmt) {
 					continue
 				}
 				conflictedQuests[qid] = true
@@ -212,8 +213,8 @@ SELECT q.entity_id,
 		rowsOut = append(rowsOut, rr.row)
 	}
 	conflictsTotal := len(conflicts)
-	if conflictsTotal == 0 && counts.ConflictCount > 0 {
-		conflictsTotal = counts.ConflictCount
+	if pool == nil && counts.AmountDisagreementCount > 0 {
+		conflictsTotal = counts.AmountDisagreementCount
 	}
 	shownConflicts := conflicts
 	if len(shownConflicts) > viewRepConflictCap {
@@ -222,7 +223,7 @@ SELECT q.entity_id,
 	conflictsTruncated := conflictsTotal > len(shownConflicts)
 
 	avail := "available"
-	if conflictsTotal > 0 {
+	if conflictsTotal > 0 || counts.ConflictCount > 0 {
 		avail = "partial"
 	} else if total == 0 {
 		avail = "empty"
@@ -232,7 +233,7 @@ SELECT q.entity_id,
 		gaps = append(gaps, GapEntry{Code: "rep_reward_conflicts", Count: intPtr(conflictsTotal)})
 	}
 	provLabels := []string{"client:Faction (1.60.1.71619)", "oracle:quests.reputation_rewards (world:questie)"}
-	if conflictsTotal > 0 {
+	if conflictsTotal > 0 || counts.ConflictCount > 0 {
 		provLabels = append(provLabels, "oracle:oracle_conflicts (world:polestar vs world:questie)")
 	}
 	factionLabel := fName
@@ -240,8 +241,12 @@ SELECT q.entity_id,
 		factionLabel = fmt.Sprintf("Faction #%d", factionID)
 	}
 	alt := fmt.Sprintf("%s: %d rep quests", factionLabel, total)
-	if conflictsTotal > 0 {
-		alt = fmt.Sprintf("%s: %d rep quests, %d per-faction conflicts.", factionLabel, total, conflictsTotal)
+	if conflictsTotal > 0 || counts.ConflictCount > 0 {
+		markers := counts.ConflictCount
+		if markers < conflictsTotal {
+			markers = conflictsTotal
+		}
+		alt = fmt.Sprintf("%s: %d rep quests, %d per-faction amount disagreements (%d ledger conflict markers).", factionLabel, total, conflictsTotal, markers)
 	}
 	if len(alt) > 240 {
 		alt = alt[:240]

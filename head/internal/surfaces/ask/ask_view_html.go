@@ -656,14 +656,24 @@ func renderReputationView(v *askengine.ViewPayload) string {
 				recLink(fmt.Sprintf("/quests/%d", qid), qtitle), esc(r["amount"]), esc(r["layer"]), esc(status))
 		}
 		b.WriteString(`</tbody></table></div>`)
-		_ = total
+		if v.Truncated {
+			shown := len(v.Rows)
+			if v.Cap > 0 && v.Cap < shown {
+				shown = v.Cap
+			}
+			note := fmt.Sprintf("Showing first %d of %d quest rows", shown, total)
+			if fid != 0 {
+				note += fmt.Sprintf(` — full list in <a href="/factions/%d">/factions/%d</a> or <a href="/api/v1/factions/%d">JSON (/api/v1/factions/%d)</a>`, fid, fid, fid, fid)
+			}
+			b.WriteString(`<div class="capnote">` + note + `.</div>`)
+		}
 	}
 	conflicts := 0
 	if v.ConflictsTotal != nil {
 		conflicts = *v.ConflictsTotal
 	}
 	if conflicts > 0 {
-		fmt.Fprintf(&b, `<details class="rep-conflicts-drawer"><summary>Per-faction reward conflicts (%d)</summary>`, conflicts)
+		fmt.Fprintf(&b, `<details class="rep-conflicts-drawer"><summary>Per-faction amount disagreements (%d)</summary>`, conflicts)
 		b.WriteString(`<div class="sources-tablewrap"><table class="sources-table"><thead><tr><th>Quest</th><th>Chosen layer</th><th>Other layer</th></tr></thead><tbody>`)
 		for _, c := range v.Conflicts {
 			qid, _ := intOf(c["quest_id"])
@@ -675,6 +685,17 @@ func renderReputationView(v *askengine.ViewPayload) string {
 				recLink(fmt.Sprintf("/quests/%d", qid), qtitle), esc(c["chosen_layer"]), esc(c["chosen_amount"]), esc(c["other_layer"]), esc(c["other_amount"]))
 		}
 		b.WriteString(`</tbody></table></div></details>`)
+		if v.ConflictsTruncated {
+			shown := len(v.Conflicts)
+			if v.CapConflict > 0 && v.CapConflict < shown {
+				shown = v.CapConflict
+			}
+			note := fmt.Sprintf("Showing first %d of %d per-faction amount disagreements", shown, conflicts)
+			if fid != 0 {
+				note += fmt.Sprintf(` — full list in <a href="/factions/%d">/factions/%d</a> or <a href="/api/v1/factions/%d">JSON (/api/v1/factions/%d)</a>`, fid, fid, fid, fid)
+			}
+			b.WriteString(`<div class="capnote">` + note + `.</div>`)
+		}
 	}
 	if fid != 0 {
 		fmt.Fprintf(&b, `<p class="muted">Full faction record: <a href="/factions/%d">/factions/%d</a>.</p>`, fid, fid)

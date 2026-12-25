@@ -498,7 +498,7 @@ FROM oracle_trainer_services WHERE npc_id = ? ORDER BY spell_id ASC`, npcID)
 		spellID      int64
 		rankText     sql.NullString
 		level        sql.NullInt64
-		skill        sql.NullInt64
+		skill        sql.NullString
 		skillRank    sql.NullInt64
 		costsRaw     string
 		entrySources sql.NullInt64
@@ -527,7 +527,7 @@ FROM oracle_trainer_services WHERE npc_id = ? ORDER BY spell_id ASC`, npcID)
 			"name":          resolvedName(names, r.spellID),
 			"rank_text":     nullableSQLString(r.rankText),
 			"level":         nullableInt64(r.level),
-			"skill":         nullableInt64(r.skill),
+			"skill":         parseTextOrInt64(r.skill),
 			"skill_rank":    nullableInt64(r.skillRank),
 			"costs_raw":     costsRaw,
 			"costs_decoded": decodeCosts(costsRaw),
@@ -535,6 +535,23 @@ FROM oracle_trainer_services WHERE npc_id = ? ORDER BY spell_id ASC`, npcID)
 		})
 	}
 	return services, nil
+}
+
+// parseTextOrInt64 parses a text-tolerantly scanned SQLite column into int64
+// when it represents an integer, preserves non-numeric text as a string
+// (never faking a number), and returns nil when NULL or empty.
+func parseTextOrInt64(ns sql.NullString) any {
+	if !ns.Valid {
+		return nil
+	}
+	s := strings.TrimSpace(ns.String)
+	if s == "" {
+		return nil
+	}
+	if n, err := strconv.ParseInt(s, 10, 64); err == nil {
+		return n
+	}
+	return s
 }
 
 // queryClassTrainer builds the cjber class-level trainer block for one class.

@@ -3,6 +3,9 @@ package layerindex
 import (
 	"bytes"
 	"context"
+	"errors"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
@@ -159,5 +162,46 @@ func TestTrainerDetailVMClassOnlyRendersHonestEmptyState(t *testing.T) {
 	}
 	if !strings.Contains(html, "DRUID") || !strings.Contains(html, "[Wrath]") {
 		t.Error("class-only trainer missing class trainer surface")
+	}
+}
+
+func TestFormatTrainerSkillTextAndNumeric(t *testing.T) {
+	cases := []struct {
+		skill any
+		rank  any
+		want  string
+	}{
+		{"Cooking", int64(10), "Cooking (10)"},
+		{"Engineering", nil, "Engineering"},
+		{int64(184), int64(1), "184 (1)"},
+		{nil, int64(10), "—"},
+	}
+	for _, tc := range cases {
+		if got := formatTrainerSkill(tc.skill, tc.rank); got != tc.want {
+			t.Errorf("formatTrainerSkill(%v, %v) = %q, want %q", tc.skill, tc.rank, got, tc.want)
+		}
+	}
+}
+
+func TestWriteTrainerLayerUnavailableDoesNotLeakErr(t *testing.T) {
+	req := httptest.NewRequest(http.MethodGet, "/trainers/1430", nil)
+	rec := httptest.NewRecorder()
+	secretErr := errors.New(`sql: Scan error on column index 3, name "skill": converting driver.Value type string ("Cooking") to a int64: invalid syntax`)
+
+	writeTrainerLayerUnavailable(rec, req, 1430, secretErr)
+
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("status = %d, want 503", rec.Code)
+	}
+	body := rec.Body.String()
+	for _, forbidden := range []string{"sql:", "Scan error", "driver.Value", "invalid syntax"} {
+		if strings.Contains(body, forbidden) {
+			t.Errorf("unavailable HTML leaked %q in body", forbidden)
+		}
+	}
+	for _, want := range []string{"trainer_layer_unavailable", "oracle:trainers", "Trainer #1430"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("unavailable HTML missing %q", want)
+		}
 	}
 }

@@ -770,7 +770,7 @@ func handleTrainerRecord(w http.ResponseWriter, r *http.Request) {
 	core, err := oracle2.QueryTrainerRecordCore(id, resolve)
 	if err != nil {
 		writeError(w, http.StatusServiceUnavailable, "trainer_layer_unavailable",
-			"the pinned held oracle export carries no trainer layer in this build")
+			"held trainer layer (oracle:trainers) could not be read for this record")
 		return
 	}
 	if core == nil {
