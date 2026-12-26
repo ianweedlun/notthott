@@ -13,7 +13,7 @@ import (
 )
 
 // TestAskEvalAll302Live runs every eval row with no skips against the live
-// PostgreSQL store. It is the strict gate: 302/302 must pass.
+// PostgreSQL store. It is the strict gate: all 309 rows must pass.
 func TestAskEvalAll302Live(t *testing.T) {
 	dsn := os.Getenv("NOTTHOTT_DSN")
 	if dsn == "" {
@@ -58,7 +58,7 @@ func TestAskEvalAll302Live(t *testing.T) {
 	}
 
 	sort.Strings(failures)
-	t.Logf("ASK EVAL ALL 302 LIVE PG: total=%d pass=%d fail=%d", len(rows), pass, fail)
+	t.Logf("ASK EVAL ALL %d LIVE PG: total=%d pass=%d fail=%d", len(rows), len(rows), pass, fail)
 	for _, f := range failures {
 		t.Logf("FAIL: %s", f)
 	}

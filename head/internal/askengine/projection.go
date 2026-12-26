@@ -120,6 +120,9 @@ func areaHeadline(resp Response) (string, string) {
 	if v.Truncated {
 		body += fmt.Sprintf(" Showing first %d of %d.", len(v.Rows), total)
 	}
+	if v.Note != "" {
+		body += " " + v.Note + "."
+	}
 	body += gapNote(v)
 	return main, body
 }

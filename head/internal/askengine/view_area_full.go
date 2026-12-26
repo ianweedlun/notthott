@@ -215,7 +215,8 @@ func queryAreaText(ctx context.Context, pool *pgxpool.Pool, text string) (*Respo
 				candIDs = append(candIDs, z.ID)
 			}
 		}
-		if len(candIDs) == 0 {
+		exactMatch := len(candIDs) > 0
+		if !exactMatch {
 			for _, z := range poolZones {
 				if key != "" && strings.Contains(areaKey(z.Name), key) && questCounts[z.ID] > 0 {
 					candIDs = append(candIDs, z.ID)
@@ -227,6 +228,12 @@ func queryAreaText(ctx context.Context, pool *pgxpool.Pool, text string) (*Respo
 			zero := 0
 			view.TotalMatch = &zero
 			return finish("not_found", "area_zone_not_found"), nil
+		}
+		if len(candIDs) > 1 && exactMatch {
+			if chosenID, discardedIDs, ok := disambiguateExactZonesByQuests(candIDs, questCounts); ok {
+				candIDs = []int64{chosenID}
+				view.Note = formatDisambiguatedZoneNote(byID[chosenID], questCounts[chosenID], discardedIDs)
+			}
 		}
 		if len(candIDs) > 1 {
 			for _, cid := range candIDs {
@@ -431,4 +438,50 @@ func areaZoneToView(z areaZone) ViewZone {
 		ParentAreaID:     int64Ptr(z.Parent),
 		FactionGroupMask: int64Ptr(z.FactionGroupMask),
 	}
+}
+
+// disambiguateExactZonesByQuests implements D1: when an exact zone-name match
+// yields multiple candidates, resolve to the sole candidate with questCounts > 0.
+// If zero or multiple candidates have quests, return ok=false so the caller
+// preserves the honest ambiguous response.
+func disambiguateExactZonesByQuests(candIDs []int64, questCounts map[int64]int) (chosenID int64, discardedIDs []int64, ok bool) {
+	if len(candIDs) <= 1 {
+		return 0, nil, false
+	}
+	var questBearing []int64
+	var zeroQuest []int64
+	seen := make(map[int64]bool, len(candIDs))
+	for _, cid := range candIDs {
+		if seen[cid] {
+			continue
+		}
+		seen[cid] = true
+		if questCounts[cid] > 0 {
+			questBearing = append(questBearing, cid)
+		} else {
+			zeroQuest = append(zeroQuest, cid)
+		}
+	}
+	if len(questBearing) != 1 {
+		return 0, nil, false
+	}
+	sort.Slice(zeroQuest, func(i, j int) bool { return zeroQuest[i] < zeroQuest[j] })
+	return questBearing[0], zeroQuest, true
+}
+
+func formatDisambiguatedZoneNote(chosen areaZone, chosenQuests int, discardedIDs []int64) string {
+	ids := make([]string, 0, len(discardedIDs))
+	for _, id := range discardedIDs {
+		ids = append(ids, strconv.FormatInt(id, 10))
+	}
+	noun := "zone"
+	if len(ids) > 1 {
+		noun = "zones"
+	}
+	name := chosen.Name
+	if name == "" {
+		name = fmt.Sprintf("zone %d", chosen.ID)
+	}
+	return fmt.Sprintf("Resolved exact zone name to zone %d (%s, %d quests); excluded zero-quest duplicate %s %s (0 quests)",
+		chosen.ID, name, chosenQuests, noun, strings.Join(ids, ", "))
 }
