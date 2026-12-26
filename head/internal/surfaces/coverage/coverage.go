@@ -10,6 +10,7 @@ import (
 	"github.com/ianweedlun/notthott/head/internal/oracle2"
 	"github.com/ianweedlun/notthott/head/internal/platform"
 	"github.com/ianweedlun/notthott/head/internal/render"
+	"github.com/ianweedlun/notthott/head/internal/surfaces/models"
 )
 
 //go:embed gaps.json
@@ -405,9 +406,19 @@ func BuildReport(facts oracle2.CoverageFacts) Report {
 			cells["media_map"] = Cell{Status: "n-a", Evidence: "map facet is zone/npc/object-only here"}
 		}
 
-		// media_model: the statement model carries no exported model sidecar.
+		// media_model: live manifest-backed when --models-dir is wired, missing otherwise.
+		ms := models.Summary()
 		if mediaScope["media_model"][kind] {
-			if positive {
+			if positive && ms.Wired {
+				mapped := ms.MappedItems
+				if kind == "npc" {
+					mapped = ms.MappedNPCs
+				}
+				cells["media_model"] = Cell{
+					Status:   "ok",
+					Evidence: fmt.Sprintf("%s exported in %s sidecar (%s %ss mapped in manifest; subset, install-wide check pending)", render.FormatInt(int64(ms.Exported)), ms.Build, render.FormatInt(int64(mapped)), kind),
+				}
+			} else if positive {
 				cells["media_model"] = Cell{
 					Status:   "missing",
 					Reason:   "model sidecar not configured",
@@ -504,7 +515,7 @@ func BuildReport(facts oracle2.CoverageFacts) Report {
 	}
 	rep.Layers = append([]KV{
 		{"statement_model_pg", "available"},
-		{"model_sidecar", "not_wired"},
+		{"model_sidecar", layerState(models.Configured())},
 	}, rep.Layers...)
 
 	// Gaps registry (embedded copy of the registry data shipped with the deployment).
@@ -569,8 +580,9 @@ func handleCoverage(w http.ResponseWriter, r *http.Request) {
 
 func handleModelsCoverage(w http.ResponseWriter, r *http.Request) {
 	pageMeta := render.PageMeta{Title: "Model coverage"}
+	ms := models.Summary()
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	if err := ModelsCoveragePage(pageMeta).Render(r.Context(), w); err != nil {
+	if err := ModelsCoveragePage(pageMeta, ms).Render(r.Context(), w); err != nil {
 		http.Error(w, "render error: "+err.Error(), http.StatusInternalServerError)
 	}
 }

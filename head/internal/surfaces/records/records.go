@@ -13,6 +13,7 @@ import (
 	"github.com/ianweedlun/notthott/head/internal/oracle2"
 	"github.com/ianweedlun/notthott/head/internal/platform"
 	"github.com/ianweedlun/notthott/head/internal/render"
+	"github.com/ianweedlun/notthott/head/internal/surfaces/models"
 )
 
 // Querier abstracts record browse and detail DB lookups for unit tests.
@@ -616,6 +617,7 @@ type DetailViewModel struct {
 	TargetBuild string
 	IconID      int64
 	Fields      []DetailField
+	Model       *models.RecordModelView
 }
 
 type jsonEntityLink struct {
@@ -1239,6 +1241,7 @@ func handleDetail(kind string) http.HandlerFunc {
 		}
 
 		vm := buildDetailViewModel(kind, rawID, fieldRows, stmts, names)
+		vm.Model = models.LookupRecord(kind, rawID)
 		title := vm.Name
 		if title == "" {
 			title = fmt.Sprintf("%s #%s", km.Upper, rawID)

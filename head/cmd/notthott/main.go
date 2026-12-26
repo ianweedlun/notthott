@@ -37,6 +37,7 @@ import (
 	"github.com/ianweedlun/notthott/head/internal/surfaces/home"
 	"github.com/ianweedlun/notthott/head/internal/surfaces/itemsets"
 	"github.com/ianweedlun/notthott/head/internal/surfaces/layerindex"
+	"github.com/ianweedlun/notthott/head/internal/surfaces/models"
 	"github.com/ianweedlun/notthott/head/internal/surfaces/records"
 	"github.com/ianweedlun/notthott/head/internal/surfaces/releases"
 	"github.com/ianweedlun/notthott/head/internal/surfaces/reputation"
@@ -83,6 +84,7 @@ func buildApp() *cli.Command {
 					&cli.StringFlag{Name: "addr", Value: ":8124", Usage: "HTTP listen address"},
 					&cli.StringFlag{Name: "icons-dir", Value: "/home/ian/notthott-icons", Usage: "Directory containing <icon_id>.png icon sidecars"},
 					&cli.StringFlag{Name: "map-art-dir", Value: "", Usage: "Directory containing zone map art sidecars (zone/art/<id>.png) served under /map-art/"},
+					&cli.StringFlag{Name: "models-dir", Value: "", Usage: "Directory containing manifest.json and exported 3D model sidecars served under /model-files/"},
 				},
 				Action: func(ctx context.Context, cmd *cli.Command) error {
 					dsn := cmd.String("dsn")
@@ -99,10 +101,14 @@ func buildApp() *cli.Command {
 					defer pool.Close()
 
 					zones.SetMapArtDir(cmd.String("map-art-dir"))
+					if err := models.SetDir(cmd.String("models-dir")); err != nil {
+						return fmt.Errorf("load models-dir: %w", err)
+					}
 
 					router := platform.NewRouter(
 						pool,
 						platform.IconsRoutes(cmd.String("icons-dir")),
+						models.Routes(),
 						debug.Routes(),
 						home.Routes(),
 						records.Routes(),
