@@ -19,7 +19,8 @@ func TestLoadCreatureDifficultyKeyedByCreatureID(t *testing.T) {
 	stmts := []string{
 		`CREATE TABLE ItemSparse (ID INTEGER PRIMARY KEY, Display_lang TEXT, Description_lang TEXT, OverallQualityID INTEGER, ItemLevel INTEGER, RequiredLevel INTEGER, InventoryType INTEGER, SellPrice INTEGER, BuyPrice INTEGER);`,
 		`CREATE TABLE Item (ID INTEGER PRIMARY KEY, IconFileDataID INTEGER, ClassID INTEGER, SubclassID INTEGER);`,
-		`CREATE TABLE AreaTable (ID INTEGER PRIMARY KEY, AreaName_lang TEXT, ZoneName TEXT, ParentAreaID INTEGER, ExplorationLevel INTEGER);`,
+		`CREATE TABLE AreaTable (ID INTEGER PRIMARY KEY, AreaName_lang TEXT, ZoneName TEXT, ParentAreaID INTEGER, ExplorationLevel INTEGER, ContinentID INTEGER);`,
+		`CREATE TABLE Map (ID INTEGER PRIMARY KEY, InstanceType INTEGER);`,
 		`CREATE TABLE QuestSort (ID INTEGER PRIMARY KEY, SortName_lang TEXT);`,
 		`CREATE TABLE Creature (ID INTEGER PRIMARY KEY, Name_lang TEXT);`,
 		`CREATE TABLE CreatureDifficulty (ID INTEGER PRIMARY KEY, MinLevel INTEGER, MaxLevel INTEGER, CreatureID INTEGER);`,

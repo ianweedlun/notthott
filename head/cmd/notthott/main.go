@@ -367,6 +367,7 @@ func buildApp() *cli.Command {
 							&cli.StringFlag{Name: "rare-artifact", Value: oracle.DefaultRareArtifact, Usage: "Pinned ForeverDB rare annotation artifact (forever.json.gz)"},
 							&cli.StringFlag{Name: "target-build", Value: oracle.DefaultTargetBuild, Usage: "Target build recorded on statements"},
 							&cli.StringFlag{Name: "retrieved-at", Usage: "RFC3339 UTC timestamp"},
+							&cli.StringFlag{Name: "zone-anchors", Value: oracle.DefaultZoneAnchorsPath, Usage: "Forever reference zone level anchors JSON (read-only, optional)"},
 						},
 						Action: func(ctx context.Context, cmd *cli.Command) error {
 							pool, err := openPool(ctx, cmd.String("dsn"))
@@ -375,14 +376,15 @@ func buildApp() *cli.Command {
 							}
 							defer pool.Close()
 							rep, err := oracle.BuildToPG(ctx, pool, oracle.Options{
-								ClientDB:     cmd.String("client"),
-								QuestieDir:   cmd.String("questie-dir"),
-								PolestarDir:  cmd.String("polestar-dir"),
-								EGLinkDir:    cmd.String("eglink-dir"),
-								CJBErDir:     cmd.String("cjber-dir"),
-								RareArtifact: cmd.String("rare-artifact"),
-								TargetBuild:  cmd.String("target-build"),
-								RetrievedAt:  cmd.String("retrieved-at"),
+								ClientDB:        cmd.String("client"),
+								QuestieDir:      cmd.String("questie-dir"),
+								PolestarDir:     cmd.String("polestar-dir"),
+								EGLinkDir:       cmd.String("eglink-dir"),
+								CJBErDir:        cmd.String("cjber-dir"),
+								RareArtifact:    cmd.String("rare-artifact"),
+								TargetBuild:     cmd.String("target-build"),
+								RetrievedAt:     cmd.String("retrieved-at"),
+								ZoneAnchorsPath: cmd.String("zone-anchors"),
 							})
 							if err != nil {
 								return err

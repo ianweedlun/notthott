@@ -51,24 +51,27 @@ type TaxiPathPoint struct {
 
 // Data holds all client tables needed by oracle synthesis.
 type Data struct {
-	Build          string
-	ItemSparse     map[int64]ItemSparseRow
-	ItemIcons      map[int64]int64    // Item.ID -> IconFileDataID (non-null)
-	ItemClass      map[int64][2]int64 // Item.ID -> [ClassID, SubclassID]
-	AreaIDs        map[int64]bool
-	AreaNames      map[int64]string
-	AreaZoneNames  map[int64]string
-	AreaParents    map[int64]int64
-	AreaExplLvl    map[int64]int64
-	UIMapToArea    map[int64]int64
-	QuestSorts     map[int64]string
-	Creatures      map[int64]string
-	CreatureDiff   map[int64][2]int64
-	GameObjects    map[int64]string
-	TaxiNodes      map[int64]TaxiNodeRow
-	TaxiPaths      []TaxiPathRow
-	TaxiPathPoints map[int64][]TaxiPathPoint
-	TaxiZoneByHead map[string]int64
+	Build         string
+	ItemSparse    map[int64]ItemSparseRow
+	ItemIcons     map[int64]int64    // Item.ID -> IconFileDataID (non-null)
+	ItemClass     map[int64][2]int64 // Item.ID -> [ClassID, SubclassID]
+	AreaIDs       map[int64]bool
+	AreaNames     map[int64]string
+	AreaZoneNames map[int64]string
+	AreaParents   map[int64]int64
+	AreaExplLvl   map[int64]int64
+	// AreaMapInstanceType maps AreaTable.ID -> Map.InstanceType of its ContinentID
+	// (-1 when ContinentID has no Map row or NULL InstanceType; 0 = open-world).
+	AreaMapInstanceType map[int64]int
+	UIMapToArea         map[int64]int64
+	QuestSorts          map[int64]string
+	Creatures           map[int64]string
+	CreatureDiff        map[int64][2]int64
+	GameObjects         map[int64]string
+	TaxiNodes           map[int64]TaxiNodeRow
+	TaxiPaths           []TaxiPathRow
+	TaxiPathPoints      map[int64][]TaxiPathPoint
+	TaxiZoneByHead      map[string]int64
 }
 
 // Load reads the pinned client export SQLite read-only.
@@ -83,22 +86,23 @@ func Load(dbPath string) (*Data, error) {
 	defer db.Close()
 
 	d := &Data{
-		ItemSparse:     make(map[int64]ItemSparseRow),
-		ItemIcons:      make(map[int64]int64),
-		ItemClass:      make(map[int64][2]int64),
-		AreaIDs:        make(map[int64]bool),
-		AreaNames:      make(map[int64]string),
-		AreaZoneNames:  make(map[int64]string),
-		AreaParents:    make(map[int64]int64),
-		AreaExplLvl:    make(map[int64]int64),
-		UIMapToArea:    make(map[int64]int64),
-		QuestSorts:     make(map[int64]string),
-		Creatures:      make(map[int64]string),
-		CreatureDiff:   make(map[int64][2]int64),
-		GameObjects:    make(map[int64]string),
-		TaxiNodes:      make(map[int64]TaxiNodeRow),
-		TaxiPathPoints: make(map[int64][]TaxiPathPoint),
-		TaxiZoneByHead: make(map[string]int64),
+		ItemSparse:          make(map[int64]ItemSparseRow),
+		ItemIcons:           make(map[int64]int64),
+		ItemClass:           make(map[int64][2]int64),
+		AreaIDs:             make(map[int64]bool),
+		AreaNames:           make(map[int64]string),
+		AreaZoneNames:       make(map[int64]string),
+		AreaParents:         make(map[int64]int64),
+		AreaExplLvl:         make(map[int64]int64),
+		AreaMapInstanceType: make(map[int64]int),
+		UIMapToArea:         make(map[int64]int64),
+		QuestSorts:          make(map[int64]string),
+		Creatures:           make(map[int64]string),
+		CreatureDiff:        make(map[int64][2]int64),
+		GameObjects:         make(map[int64]string),
+		TaxiNodes:           make(map[int64]TaxiNodeRow),
+		TaxiPathPoints:      make(map[int64][]TaxiPathPoint),
+		TaxiZoneByHead:      make(map[string]int64),
 	}
 
 	var build sql.NullString
@@ -204,6 +208,22 @@ func Load(dbPath string) (*Data, error) {
 		}
 	}
 	rows.Close()
+
+	// AreaMapInstanceType (AreaTable.ContinentID -> Map.InstanceType; -1 = missing map)
+	mrows, err := db.Query(`SELECT a.ID, COALESCE(m.InstanceType, -1) FROM AreaTable a LEFT JOIN Map m ON m.ID = a.ContinentID ORDER BY a.ID`)
+	if err != nil {
+		return nil, fmt.Errorf("query AreaTable/Map InstanceType: %w", err)
+	}
+	for mrows.Next() {
+		var aid int64
+		var itype int
+		if err := mrows.Scan(&aid, &itype); err != nil {
+			mrows.Close()
+			return nil, err
+		}
+		d.AreaMapInstanceType[aid] = itype
+	}
+	mrows.Close()
 
 	// TaxiNodes, TaxiPath, TaxiPathNode (client flight geometry)
 	if rows, err = db.Query(`SELECT ID, Name_lang, Pos_0, Pos_1, ContinentID FROM TaxiNodes ORDER BY ID`); err == nil {
