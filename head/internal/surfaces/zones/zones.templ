@@ -215,6 +215,39 @@ templ zoneServicePins(vm DetailViewModel) {
 	}
 }
 
+templ zoneRarePins(vm DetailViewModel) {
+	if vm.RareOverlayOn {
+		<g class="rare-spawn-pins">
+			for _, p := range vm.RarePins {
+				<a href={ templ.SafeURL(p.Href) } class="rare-spawn-pin" data-pin-kind="rare" data-npc-id={ p.ID } aria-label={ p.Title }>
+					<title>{ p.Title }</title>
+					<circle cx={ pinCX(vm, p.XPct) } cy={ pinCY(vm, p.YPct) } r={ fmt.Sprintf("%.2f", pinRadius(vm)*1.15) } fill="#c9a86a" stroke="#0d0e11" stroke-width="1.5" data-base-r={ fmt.Sprintf("%.2f", pinRadius(vm)*1.15) } data-base-stroke="1.5" data-x-pct={ p.XText } data-y-pct={ p.YText }/>
+					<text x={ pinCX(vm, p.XPct) } y={ pinCY(vm, p.YPct) } dy={ fmt.Sprintf("%.2f", pinFont(vm)*0.36) } text-anchor="middle" font-size={ fmt.Sprintf("%.2f", pinFont(vm)) } font-weight="700" fill="#0d0e11" pointer-events="none" data-base-font={ fmt.Sprintf("%.2f", pinFont(vm)) } data-base-dy={ fmt.Sprintf("%.2f", pinFont(vm)*0.36) }>R</text>
+				</a>
+			}
+		</g>
+	}
+}
+
+templ zoneRareSection(vm DetailViewModel) {
+	if vm.RareOverlayOn {
+		<section data-section="zone-rare-pins" class="space-y-2" aria-label="Listed rare NPCs on this zone">
+			<h2 class="text-xs font-mono uppercase tracking-wider text-base-content/70">Listed rare NPCs ({ fmt.Sprintf("%d", len(vm.RarePins)) })</h2>
+			<p class="rmeta text-xs text-base-content/75" style="text-wrap: pretty;">{ vm.RareLayerNote }</p>
+			if len(vm.RarePins) > 0 {
+				<ul class="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-xs">
+					for _, p := range vm.RarePins {
+						<li class="flex items-center justify-between gap-2 rounded bg-base-200 border border-neutral px-3 py-2.5">
+							<span>@render.RecordLink(p.Href, p.Name, nil)</span>
+							<span class="font-mono text-base-content/70 tabular-nums">{ p.XText }, { p.YText }</span>
+						</li>
+					}
+				</ul>
+			}
+		</section>
+	}
+}
+
 templ zoneServiceSection(vm DetailViewModel) {
 	if vm.MapLayers == "services" {
 		<section data-section="zone-service-pins" class="space-y-2" aria-label="Service NPCs on this zone">
@@ -446,6 +479,7 @@ templ ZoneMap(vm DetailViewModel) {
 					@zoneURLPin(vm)
 					@zoneSpawnPins(vm)
 					@zoneServicePins(vm)
+					@zoneRarePins(vm)
 				</svg>
 			</div>
 			@zonePinNotices(vm)
@@ -470,6 +504,7 @@ templ ZoneMap(vm DetailViewModel) {
 					@zoneURLPin(vm)
 					@zoneSpawnPins(vm)
 					@zoneServicePins(vm)
+					@zoneRarePins(vm)
 				</svg>
 			</div>
 			@zonePinNotices(vm)
@@ -524,8 +559,24 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 			if vm.PinNote != "" {
 				<p class="rmeta text-xs text-base-content/70" style="text-wrap: pretty;">{ vm.PinNote }</p>
 			}
+			<div class="flex flex-wrap items-center gap-3 text-xs">
+				<a href={ templ.SafeURL(vm.RareToggleHref) } class="rare-layer-toggle link link-hover text-xs text-base-content/80">
+					if vm.RareOverlayOn {
+						Hide listed rare pins
+					} else {
+						Show listed rare pins
+					}
+				</a>
+				if vm.RareOverlayOn {
+					<span class="inline-flex items-center gap-1.5 text-base-content/75">
+						<span class="inline-block w-2.5 h-2.5 rounded-full" style="background:#c9a86a;border:1px solid #0d0e11;" aria-hidden="true"></span>
+						R = listed rare NPC (amber)
+					</span>
+				}
+			</div>
 			@zoneSpawnControls(vm)
 			@zoneServiceSection(vm)
+			@zoneRareSection(vm)
 
 			<section aria-label="Dungeons in this zone" class="space-y-2">
 				<h2 class="text-xs font-mono uppercase tracking-wider text-base-content/70">Dungeons in this zone</h2>
