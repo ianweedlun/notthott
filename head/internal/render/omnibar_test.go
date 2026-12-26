@@ -78,8 +78,16 @@ func TestShellOmnibarMarkup(t *testing.T) {
 	if got, _ := drop.Attr("id"); got != controls {
 		t.Errorf("navbar listbox id = %q, want aria-controls %q", got, controls)
 	}
-	if style, _ := drop.Attr("style"); !strings.Contains(style, "display:none") {
+	style, _ := drop.Attr("style")
+	if !strings.Contains(style, "display:none") {
 		t.Errorf("navbar listbox style = %q, want display:none", style)
+	}
+	// Listbox must float above page flow with an opaque background so opening
+	// it never resizes the navbar form (app.css has no .omnidrop/.drop rules).
+	for _, want := range []string{"position:absolute", "top:", "left:0", "right:0", "z-index:", "background-color:#181a1f"} {
+		if !strings.Contains(style, want) {
+			t.Errorf("navbar listbox style %q missing %q", style, want)
+		}
 	}
 	if strings.TrimSpace(drop.Text()) != "" || drop.Children().Length() != 0 {
 		t.Errorf("navbar SSR listbox must be empty, got html children=%d text=%q", drop.Children().Length(), drop.Text())

@@ -104,8 +104,12 @@ for i in combos:
     lb = l.listboxes[c]
     if not lb["attrs"].get("id"):
         fails.append("listbox missing id")
-    if "display:none" not in lb["attrs"].get("style", ""):
+    st = lb["attrs"].get("style", "")
+    if "display:none" not in st:
         fails.append(f"listbox {c} not hidden inline")
+    for pos in ("position:absolute", "left:0", "right:0", "z-index:", "background-color:#181a1f"):
+        if pos not in st:
+            fails.append(f"listbox {c} style missing {pos!r}")
     if lb["text"].strip() or lb["children"]:
         fails.append(f"listbox {c} not empty in SSR")
 

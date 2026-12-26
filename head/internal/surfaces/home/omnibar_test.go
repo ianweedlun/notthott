@@ -71,8 +71,17 @@ func TestHomeOmnibarBothBars(t *testing.T) {
 		if strings.TrimSpace(drop.Text()) != "" || drop.Children().Length() != 0 {
 			t.Errorf("SSR listbox #%s must be empty so reading words do not rise", id)
 		}
-		if style, _ := drop.Attr("style"); !strings.Contains(style, "display:none") {
+		style, _ := drop.Attr("style")
+		if !strings.Contains(style, "display:none") {
 			t.Errorf("SSR listbox #%s style = %q, want display:none", id, style)
+		}
+		for _, want := range []string{"position:absolute", "top:", "left:0", "right:0", "z-index:", "background-color:#181a1f"} {
+			if !strings.Contains(style, want) {
+				t.Errorf("SSR listbox #%s style %q missing %q", id, style, want)
+			}
+		}
+		if wcls, _ := drop.Parent().Attr("class"); !strings.Contains(wcls, "relative") {
+			t.Errorf("listbox #%s parent class %q missing relative positioning context", id, wcls)
 		}
 	}
 
