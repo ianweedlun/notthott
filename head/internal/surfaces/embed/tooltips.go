@@ -41,6 +41,7 @@ const tooltipsJS = `
 
   var cache = {};
   var current = null;
+  var lastTouchTs = 0;
 
   function el(tag, cls, text) {
     var n = document.createElement(tag);
@@ -178,7 +179,20 @@ const tooltipsJS = `
   function init() { /* delegation below needs no per-element wiring */ }
 
   // Event delegation: links present at load and links added later both work.
+  // Touch state machine: a touchstart (or touch pointerdown) timestamps touch
+  // interaction. A tap fires compatibility mouseover AND focusin just before
+  // click; both are ignored within 1s of touch so neither sets current = anchor
+  // (and mouseover is ignored so it cannot race-open a competing hover). First
+  // tap click then sees current !== anchor -> preventDefault + show(anchor);
+  // second tap on the open anchor sees current === anchor -> follows the link.
+  document.addEventListener('touchstart', function () {
+    lastTouchTs = Date.now();
+  }, true);
+  document.addEventListener('pointerdown', function (ev) {
+    if (ev.pointerType === 'touch') lastTouchTs = Date.now();
+  }, true);
   document.addEventListener('mouseover', function (ev) {
+    if (Date.now() - lastTouchTs < 1000) return;
     var anchor = anchorFor(ev);
     if (anchor && anchor !== current) show(anchor);
   });
@@ -187,6 +201,7 @@ const tooltipsJS = `
     if (anchor && (!ev.relatedTarget || !anchor.contains(ev.relatedTarget))) hide();
   });
   document.addEventListener('focusin', function (ev) {
+    if (Date.now() - lastTouchTs < 1000) return;
     var anchor = anchorFor(ev);
     if (anchor) show(anchor);
   });
@@ -198,7 +213,8 @@ const tooltipsJS = `
     var anchor = anchorFor(ev);
     if (!anchor) return;
     var coarse = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
-    if (coarse && current !== anchor) { ev.preventDefault(); show(anchor); }
+    // ev.detail === 0 is keyboard Enter / assistive activation: never block it.
+    if (coarse && ev.detail !== 0 && current !== anchor) { ev.preventDefault(); show(anchor); }
   });
 
   document.addEventListener('keydown', function (ev) {

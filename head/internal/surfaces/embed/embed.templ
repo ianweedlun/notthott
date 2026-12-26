@@ -41,7 +41,7 @@ templ EmbedPage(vm EmbedViewModel) {
 							for _, row := range vm.Kinds {
 								<tr>
 									<td class="font-mono text-xs">{ row.Kind }</td>
-									<td><code>data-notthott="{ row.Kind }:19019"</code></td>
+									<td><code>data-notthott="{ row.Kind + ":" + row.ExampleID }"</code></td>
 									<td class="font-mono text-xs">
 										<code>/api/v1/{ row.Plural }/&#123;id&#125;</code> →
 										<code>/{ row.Plural }/&#123;id&#125;</code>
