@@ -5695,7 +5695,244 @@
           },
           "fields": {
             "type": "object",
-            "additionalProperties": true
+            "additionalProperties": true,
+            "description": "Statement-derived record fields plus additive HTML-parity section fields when available: locations (NPC/object: HTML Locations rows followed by deterministic verified world:questie zone-% points up to 50 entries, with locations_total equal to the full qualifying point count), sources (item: first 30 item_source entries with sources_total equal to all matching rows before the page cap), taught_by (spell: first 25 trainer_service entries with taught_by_total), loot_sources (dungeon: first 30 matched-boss item_source rows with loot_sources_total), and map_pins (quest: world:questie giver/finisher map pins).",
+            "properties": {
+              "locations": {
+                "type": "array",
+                "description": "Verified world:questie zone-% spawn locations (never -1 sentinels or world:polestar yard points). Contains every row of the HTML Locations table plus a deterministic (zone_id, x_pct, y_pct) fill up to 50 entries.",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "zone_id": {
+                      "type": "integer",
+                      "description": "AreaTable zone ID"
+                    },
+                    "uimap_id": {
+                      "type": "integer",
+                      "description": "UiMap ID from the zone uimap_id statement (0 when unknown)"
+                    },
+                    "x_pct": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 100
+                    },
+                    "y_pct": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 100
+                    },
+                    "layer": {
+                      "type": "string",
+                      "const": "world:questie"
+                    }
+                  },
+                  "required": [
+                    "zone_id",
+                    "uimap_id",
+                    "x_pct",
+                    "y_pct",
+                    "layer"
+                  ]
+                }
+              },
+              "locations_total": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Total verified world:questie zone-% spawn points for this npc/object before any list cap."
+              },
+              "sources": {
+                "type": "array",
+                "description": "First 30 item_source rows in the same basis order as the HTML Sources table (designed, recorded, chance); chance is null when the page renders \"not recorded\". Empty array when no source rows exist.",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "source_kind": {
+                      "type": "string"
+                    },
+                    "source_id": {
+                      "type": "integer"
+                    },
+                    "basis": {
+                      "type": "string",
+                      "enum": [
+                        "designed",
+                        "recorded",
+                        "chance"
+                      ]
+                    },
+                    "chance": {
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "layer": {
+                      "type": "string"
+                    },
+                    "windows": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "source_kind",
+                    "source_id",
+                    "basis",
+                    "chance",
+                    "layer"
+                  ]
+                }
+              },
+              "sources_total": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Total matching item_source rows before the 30-row HTML Sources cap (the N in \"Showing X of N\")."
+              },
+              "taught_by": {
+                "type": "array",
+                "description": "First 25 trainer_service rows matching the HTML Taught by (trainer records) table. Empty array when none exist.",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "npc_id": {
+                      "type": "integer"
+                    },
+                    "npc_name": {
+                      "type": "string",
+                      "description": "Resolved NPC name when available"
+                    },
+                    "level": {
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "level_text": {
+                      "type": "string",
+                      "description": "Rendered HTML Required level cell text"
+                    },
+                    "rank_text": {
+                      "type": "string",
+                      "description": "Rendered HTML Rank cell text"
+                    },
+                    "costs": {
+                      "type": "object",
+                      "description": "Raw structured costs map keyed by cost currency id"
+                    },
+                    "cost_text": {
+                      "type": "string",
+                      "description": "Exact HTML Cost column text"
+                    },
+                    "source_layer": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "npc_id",
+                    "level",
+                    "rank_text",
+                    "costs",
+                    "cost_text",
+                    "source_layer"
+                  ]
+                }
+              },
+              "taught_by_total": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Total trainer_service entries for this spell before the 25-row cap."
+              },
+              "loot_sources": {
+                "type": "array",
+                "description": "First 30 matched-boss item_source rows matching the dungeon HTML loot table. Chance is null when chance_text is \"not recorded\".",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "item_id": {
+                      "type": "integer"
+                    },
+                    "source_npc_id": {
+                      "type": "integer",
+                      "description": "Matched boss NPC ID"
+                    },
+                    "basis": {
+                      "type": "string",
+                      "description": "Source basis (designed, recorded, chance)"
+                    },
+                    "chance": {
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "layer": {
+                      "type": "string"
+                    },
+                    "chance_text": {
+                      "type": "string",
+                      "description": "Exact HTML chance cell text, e.g. \"30%\" or \"not recorded\""
+                    }
+                  },
+                  "required": [
+                    "item_id",
+                    "source_npc_id",
+                    "basis",
+                    "chance",
+                    "layer",
+                    "chance_text"
+                  ]
+                }
+              },
+              "loot_sources_total": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Total matched-boss loot rows before the 30-row HTML cap."
+              },
+              "map_pins": {
+                "type": "array",
+                "description": "Quest giver/finisher map pins from verified world:questie npc_spawn zone-% points (one per NPC per zone, matching the plotted HTML map pins).",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "npc_id": {
+                      "type": "integer"
+                    },
+                    "role": {
+                      "type": "string",
+                      "enum": [
+                        "giver",
+                        "finisher"
+                      ]
+                    },
+                    "uimap_id": {
+                      "type": "integer"
+                    },
+                    "x_pct": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 100
+                    },
+                    "y_pct": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 100
+                    },
+                    "layer": {
+                      "type": "string",
+                      "const": "world:questie"
+                    }
+                  },
+                  "required": [
+                    "npc_id",
+                    "role",
+                    "uimap_id",
+                    "x_pct",
+                    "y_pct",
+                    "layer"
+                  ]
+                }
+              }
+            }
           },
           "missing": {
             "type": "array",
