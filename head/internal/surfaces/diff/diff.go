@@ -151,6 +151,7 @@ type DiffViewModel struct {
 	Meta           render.PageMeta
 	Kind           string
 	Verdict        string
+	EntityID       string
 	Page           int
 	LastPage       int
 	Total          int
@@ -338,6 +339,16 @@ func handleDiffWithKind(w http.ResponseWriter, r *http.Request, kindFromPath boo
 			return
 		}
 	}
+	rawID := strings.TrimSpace(q.Get("id"))
+	entityID := ""
+	if rawID != "" {
+		parsedID, err := strconv.ParseInt(rawID, 10, 64)
+		if err != nil || parsedID <= 0 || strconv.FormatInt(parsedID, 10) != rawID {
+			statePage(w, r, http.StatusBadRequest, "Bad request", "Entity ID must be a positive whole number (invalid_id).")
+			return
+		}
+		entityID = strconv.FormatInt(parsedID, 10)
+	}
 	page := 1
 	if pageRaw := strings.TrimSpace(q.Get("page")); pageRaw != "" {
 		if !isIntString(pageRaw) {
@@ -358,7 +369,7 @@ func handleDiffWithKind(w http.ResponseWriter, r *http.Request, kindFromPath boo
 	}
 
 	// Beyond-last-page check (kind view).
-	if kind != "" {
+	if kind != "" && entityID == "" {
 		_, total, err := store.Entities(kind, verdict, page, oracle2.DiffPageSize)
 		if err != nil {
 			statePage(w, r, http.StatusInternalServerError, "Diff unavailable", "The attached diff artifact could not be read.")
@@ -393,6 +404,7 @@ func handleDiffWithKind(w http.ResponseWriter, r *http.Request, kindFromPath boo
 		Meta:        baseMeta,
 		Kind:        kind,
 		Verdict:     verdict,
+		EntityID:    entityID,
 		Page:        page,
 		KindView:    kind != "",
 		Cross:       cross,
@@ -443,7 +455,43 @@ func handleDiffWithKind(w http.ResponseWriter, r *http.Request, kindFromPath boo
 	}
 
 	// Records.
-	if kind != "" {
+	if entityID != "" {
+		var rows []oracle2.DiffEntityRow
+		if kind != "" {
+			row, err := store.EntityByID(kind, entityID)
+			if err != nil {
+				statePage(w, r, http.StatusInternalServerError, "Diff unavailable", "The attached diff artifact could not be read.")
+				return
+			}
+			if row != nil && (verdict == "all" || row.Verdict == verdict) {
+				rows = append(rows, *row)
+			}
+		} else {
+			for _, k := range oracle2.DiffKinds {
+				if !store.HasKind(k) {
+					continue
+				}
+				row, err := store.EntityByID(k, entityID)
+				if err != nil {
+					statePage(w, r, http.StatusInternalServerError, "Diff unavailable", "The attached diff artifact could not be read.")
+					return
+				}
+				if row != nil && (verdict == "all" || row.Verdict == verdict) {
+					rows = append(rows, *row)
+				}
+			}
+		}
+		vm.Records = rows
+		vm.Total = len(rows)
+		vm.Page = 1
+		vm.LastPage = 1
+		if len(rows) > 0 {
+			vm.RecordStart = 1
+			vm.RecordEnd = len(rows)
+		} else {
+			vm.RecordMeta = "0 records"
+		}
+	} else if kind != "" {
 		rows, total, err := store.Entities(kind, verdict, page, oracle2.DiffPageSize)
 		if err != nil {
 			statePage(w, r, http.StatusInternalServerError, "Diff unavailable", "The attached diff artifact could not be read.")
