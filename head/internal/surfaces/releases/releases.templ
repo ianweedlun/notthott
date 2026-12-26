@@ -16,19 +16,19 @@ templ StatePage(vm StateViewModel) {
 
 templ servedValue(cell *ServedCell) {
 	if cell == nil || !cell.IsCurrent {
-		<span class="text-base-content/60">not checked — not the current release</span>
+		<span class="text-base-content/60" data-status="not_current">not checked — not the current release</span>
 	} else if cell.IsMatch {
-		<span>yes</span>
+		<span data-status={ cell.Status }>match</span>
 	} else if cell.IsMismatch {
-		<span><span class="badge badge-xs badge-error">no</span> — { cell.Detail }</span>
+		<span data-status={ cell.Status }><span class="badge badge-xs badge-error">{ cell.Status }</span> — { cell.Detail }</span>
 	} else if cell.IsNotRecorded {
-		<span class="badge badge-xs badge-warning">not recorded</span>
+		<span class="badge badge-xs badge-warning" data-status={ cell.Status }>not recorded</span>
 	} else if cell.IsNotChecked {
-		<span class="text-base-content/60">not checked — this server does not serve this layer</span>
+		<span class="text-base-content/60" data-status={ cell.Status }>not checked — artifact file not present on server</span>
 	} else if cell.IsUnverified {
-		<span><span class="badge badge-xs badge-warning">unverified</span> — { cell.Detail }</span>
+		<span data-status={ cell.Status }><span class="badge badge-xs badge-warning">unverified</span> — { cell.Detail }</span>
 	} else {
-		<span class="text-base-content/60">not checked</span>
+		<span class="text-base-content/60" data-status={ cell.Status }>not checked</span>
 	}
 }
 
@@ -202,10 +202,11 @@ templ DataReleaseDetailPage(vm DataReleaseDetailViewModel) {
 						release block. Missing optional values render as 'not recorded' (amber), distinct from 'not applicable'.
 					</p>
 					<p>
-						Matches served compares each pin against what this Go head serves: the served build version comes from
-						the PostgreSQL statement store (which does not carry the client build_key, so the build pin is
-						unverified, never a fabricated match); per-layer SQLite artifacts are not served by the Go head and
-						render not checked; the diff pin is compared by sha256 against the attached held diff artifact.
+						Matches served compares each pin against what this Go head serves: the served build version and
+						client build_key come from the PostgreSQL statement store and the pinned release index; each layer
+						pin is verified by streaming sha256 against its pinned artifact file on disk (files missing from
+						disk render not checked, never a fabricated match); the diff pin is compared by sha256 against
+						the attached held diff artifact.
 					</p>
 				</div>
 			</details>
