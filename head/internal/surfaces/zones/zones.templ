@@ -182,6 +182,71 @@ func urlPinDataAttr(vm DetailViewModel, axis string) string {
 	return pinCY(vm, vm.URLPin.YPct)
 }
 
+func zoneSpawnColor(kind string) string {
+	if kind == "object" {
+		return "#c9a86a"
+	}
+	return "#4aa3df"
+}
+
+templ zoneSpawnPins(vm DetailViewModel) {
+	if len(vm.SpawnPins) > 0 {
+		<g class="zone-spawn-pins">
+			for _, p := range vm.SpawnPins {
+				<a href={ templ.SafeURL(p.Href) } class="zone-spawn-pin" data-pin-kind={ p.Kind } aria-label={ p.Title }>
+					<title>{ p.Title }</title>
+					<circle cx={ pinCX(vm, p.XPct) } cy={ pinCY(vm, p.YPct) } r={ fmt.Sprintf("%.2f", pinRadius(vm)) } fill={ zoneSpawnColor(p.Kind) } fill-opacity="0.55" stroke={ zoneSpawnColor(p.Kind) } stroke-width={ fmt.Sprintf("%.2f", pinRadius(vm)/5.0) } data-base-r={ fmt.Sprintf("%.2f", pinRadius(vm)) } data-base-stroke={ fmt.Sprintf("%.2f", pinRadius(vm)/5.0) } data-x-pct={ p.XText } data-y-pct={ p.YText }/>
+				</a>
+			}
+		</g>
+	}
+}
+
+templ zoneSpawnControls(vm DetailViewModel) {
+	if vm.SpawnLayerEnabled {
+		<form method="get" action={ templ.SafeURL(vm.MapLayerAction) } class="bfilters flex flex-wrap items-end gap-3 p-3 rounded-box bg-base-200 border border-neutral">
+			<label for="map-layers-select" class="text-xs font-medium text-base-content">Map layers</label>
+			<select id="map-layers-select" name="map_layers" class="select select-xs select-bordered bg-base-100 border-neutral text-base-content">
+				<option value="npc" selected?={ vm.MapLayers == "npc" }>NPC spawns</option>
+				<option value="object" selected?={ vm.MapLayers == "object" }>Object spawns</option>
+				<option value="both" selected?={ vm.MapLayers == "both" }>NPC and object spawns</option>
+				<option value="none" selected?={ vm.MapLayers == "none" }>None (dungeon/vendor pins)</option>
+			</select>
+			<button type="submit" class="bf-btn btn btn-xs btn-primary">Apply</button>
+		</form>
+		if vm.SpawnLayerCaption != "" {
+			<p class="rmeta text-xs text-base-content/75" style="text-wrap: pretty;">{ vm.SpawnLayerCaption }</p>
+		}
+		<section data-section="zone-spawn-pins" class="space-y-2" aria-label="Plotted zone spawn pins">
+			<details class="rounded-box bg-base-200 border border-neutral p-3 text-sm space-y-2">
+				<summary class="cursor-pointer font-medium">{ vm.SpawnTableCaption }</summary>
+				<div class="sources-tablewrap" style="overflow-x: auto; max-width: 100%;">
+					<table class="table table-sm">
+						<thead>
+							<tr class="text-xs text-base-content/70 border-neutral">
+								<th>Pin type</th>
+								<th>Record</th>
+								<th>Map x</th>
+								<th>Map y</th>
+							</tr>
+						</thead>
+						<tbody>
+							for _, p := range vm.SpawnPins {
+								<tr class="border-neutral">
+									<td class="text-xs">{ p.KindLabel }</td>
+									<td class="text-xs">@render.RecordLink(p.Href, p.Name, nil)</td>
+									<td class="font-mono text-xs tabular-nums">{ p.XText }</td>
+									<td class="font-mono text-xs tabular-nums">{ p.YText }</td>
+								</tr>
+							}
+						</tbody>
+					</table>
+				</div>
+			</details>
+		</section>
+	}
+}
+
 templ zonePins(vm DetailViewModel) {
 	for _, p := range vm.Pins {
 		<a href={ templ.SafeURL(p.Href) } class="zone-pin">
@@ -229,6 +294,7 @@ templ ZoneMap(vm DetailViewModel) {
 				<svg viewBox={ fmt.Sprintf("0 0 %d %d", vm.ArtW, vm.ArtH) } preserveAspectRatio="xMidYMid meet" class="absolute inset-0 w-full h-full" role="img" aria-label={ "Pins on the map of " + vm.Name } data-initial-pin-x={ urlPinDataAttr(vm, "x") } data-initial-pin-y={ urlPinDataAttr(vm, "y") }>
 					@zonePins(vm)
 					@zoneURLPin(vm)
+					@zoneSpawnPins(vm)
 				</svg>
 			</div>
 			@zonePinNotices(vm)
@@ -251,6 +317,7 @@ templ ZoneMap(vm DetailViewModel) {
 					<line x1="75" y1="0" x2="75" y2="100" stroke="#3a4249" stroke-width="0.3"/>
 					@zonePins(vm)
 					@zoneURLPin(vm)
+					@zoneSpawnPins(vm)
 				</svg>
 			</div>
 			@zonePinNotices(vm)
@@ -303,8 +370,9 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 			@ZoneMap(vm)
 			<script src="/static/zonemap.js" defer></script>
 			if vm.PinNote != "" {
-				<p class="rmeta text-xs text-base-content/70">{ vm.PinNote }</p>
+				<p class="rmeta text-xs text-base-content/70" style="text-wrap: pretty;">{ vm.PinNote }</p>
 			}
+			@zoneSpawnControls(vm)
 
 			<section aria-label="Dungeons in this zone" class="space-y-2">
 				<h2 class="text-xs font-mono uppercase tracking-wider text-base-content/70">Dungeons in this zone</h2>

@@ -93,8 +93,90 @@ templ CorrectionsPage(meta render.PageMeta, params CorrectionParams) {
 					</div>
 				</aside>
 			</div>
+			if params.Log != nil {
+				@publicLogSection(*params.Log)
+			}
 		</div>
 	}
+}
+
+templ publicLogSection(vm publicLogVM) {
+	<section data-section="corrections-public-log" class="space-y-3">
+		<h2 class="text-lg font-semibold">Public proposal log</h2>
+		<p class="text-xs text-base-content/70 max-w-prose">{ publicLogPrivacyCaption }</p>
+		<form method="get" action="/corrections" class="bfilters flex flex-wrap items-end gap-3 p-3 rounded-box bg-base-200 border border-neutral">
+			<label class="flex flex-col gap-1 text-xs">
+				<span class="text-base-content/70">Proposal kind</span>
+				<select name="log_kind" class="select select-xs select-bordered bg-base-100 border-neutral">
+					<option value="all" selected?={ vm.FilterKind == "all" }>All kinds</option>
+					<option value="item" selected?={ vm.FilterKind == "item" }>Items</option>
+					<option value="spell" selected?={ vm.FilterKind == "spell" }>Spells</option>
+				</select>
+			</label>
+			<button class="btn btn-xs btn-outline border-neutral" type="submit">Filter log</button>
+			<a class="link link-primary text-xs" href={ templ.SafeURL(vm.JSONURL) }>Download log JSON</a>
+		</form>
+		<p class="text-xs text-base-content/70">{ vm.Caption }</p>
+		if vm.Unavailable {
+			<p class="empty-note text-sm text-base-content/80">{ publicLogUnavailableMsg }</p>
+		} else if len(vm.Proposals) == 0 {
+			if vm.Count == 0 {
+				<p class="empty-note text-sm text-base-content/80">{ publicLogEmptyMsg }</p>
+			} else {
+				<p class="empty-note text-sm text-base-content/80">
+					No proposals on this page. <a class="link link-primary" href={ templ.SafeURL(vm.FirstURL) }>Back to page 1</a>
+				</p>
+			}
+		} else {
+			<div class="sources-tablewrap overflow-x-auto bg-base-200 border border-neutral rounded-box" style="overflow-x: auto; max-width: 100%;">
+				<table class="table table-sm">
+					<thead>
+						<tr>
+							<th>Record</th>
+							<th>Field</th>
+							<th>Current</th>
+							<th>Proposed</th>
+							<th>Evidence</th>
+							<th>Status</th>
+						</tr>
+					</thead>
+					<tbody>
+						for _, p := range vm.Proposals {
+							<tr data-public-proposal="1" data-audit-id={ p.AuditID } data-status={ p.Status }>
+								<td class="text-xs whitespace-nowrap">
+									if p.URL != "" {
+										<a class="link link-primary" href={ templ.SafeURL(p.URL) } data-id={ p.ID }>{ p.RecordLabel }</a>
+									} else {
+										<span>{ p.RecordLabel }</span>
+									}
+								</td>
+								<td class="text-xs">{ p.Field }</td>
+								<td class="text-xs">{ p.Current }</td>
+								<td class="text-xs">{ p.Proposed }</td>
+								<td class="text-xs">{ p.Evidence }</td>
+								<td class="text-xs">
+									<span>{ p.StatusLabel }</span>
+									if p.Status == "open" {
+										<span class="block text-base-content/70">(unreviewed — not applied)</span>
+									}
+								</td>
+							</tr>
+						}
+					</tbody>
+				</table>
+			</div>
+		}
+		if vm.PrevURL != "" || vm.NextURL != "" {
+			<nav class="flex flex-wrap items-center gap-4 text-xs" aria-label="Public proposal log pages">
+				if vm.PrevURL != "" {
+					<a class="link link-primary" href={ templ.SafeURL(vm.PrevURL) }>Previous page</a>
+				}
+				if vm.NextURL != "" {
+					<a class="link link-primary" href={ templ.SafeURL(vm.NextURL) }>Next page</a>
+				}
+			</nav>
+		}
+	</section>
 }
 
 templ ErrorPage(meta render.PageMeta, title string, message string) {
@@ -159,7 +241,6 @@ templ AdminPage(vm AdminViewModel) {
 									<td>
 										<div class="text-base-content/80">{ row.Review }</div>
 										<form method="post" action={ templ.SafeURL("/admin/corrections/" + row.AuditID + "/review") } class="flex flex-wrap items-center gap-1 mt-1">
-
 											<input type="hidden" name="audit_id" value={ row.AuditID }/>
 											<select name="status" class="select select-xs select-bordered bg-base-100 border-neutral">
 												<option value="approved">approved</option>
