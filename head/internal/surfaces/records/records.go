@@ -1219,10 +1219,20 @@ func buildDetailViewModel(kind, id string, fieldRows []oracle2.FieldRow, stmts [
 		Text:     id,
 	})
 
+	// Unrestricted class/race masks omit the visible row entirely (other "empty"
+	// properties keep their explicit empty — present, no text placeholder).
+	appendRow := func(r oracle2.FieldRow) {
+		f := formatRow(r)
+		if (f.Property == "classes" || f.Property == "races") && f.Status == "empty" {
+			return
+		}
+		vm.Fields = append(vm.Fields, f)
+	}
+
 	rendered := make(map[string]bool, len(fieldRows))
 	for _, prop := range preferredPropOrder[kind] {
 		if r, ok := byProp[prop]; ok {
-			vm.Fields = append(vm.Fields, formatRow(r))
+			appendRow(r)
 			rendered[prop] = true
 		} else if coreMissingProps[kind][prop] {
 			vm.Fields = append(vm.Fields, makeField(prop, labelForProperty(kind, prop), "", "missing", false, nil))
@@ -1235,7 +1245,7 @@ func buildDetailViewModel(kind, id string, fieldRows []oracle2.FieldRow, stmts [
 		if rendered[r.Property] {
 			continue
 		}
-		vm.Fields = append(vm.Fields, formatRow(r))
+		appendRow(r)
 		rendered[r.Property] = true
 	}
 

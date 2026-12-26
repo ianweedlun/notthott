@@ -36,10 +36,10 @@ func TestFriendLabelsQuestRowsSuppressZeroAndDecodeRaces(t *testing.T) {
 	for _, f := range vm.Fields {
 		byProp[f.Property] = f
 	}
-	// classes=0 renders as muted "empty" status (never "0"); row stays so
-	// provenance drawer remains reachable and pre-existing DOM contract holds.
-	if f, ok := byProp["classes"]; !ok || f.Status != "empty" || f.Text != "" {
-		t.Errorf("classes field for mask 0 = (%#v, %v), want empty status and empty Text", f, ok)
+	// classes=0 (unrestricted) is omitted from the assembled visible field list
+	// and DOM entirely; formatRow still yields Status "empty" for it internally.
+	if f, ok := byProp["classes"]; ok {
+		t.Errorf("classes field for mask 0 should be omitted from vm.Fields, got (%#v, %v)", f, ok)
 	}
 	raceField, ok := byProp["races"]
 	if !ok || raceField.Text != "Human, Dwarf, Night Elf, Gnome" || raceField.Status != "present" {
@@ -47,10 +47,8 @@ func TestFriendLabelsQuestRowsSuppressZeroAndDecodeRaces(t *testing.T) {
 	}
 
 	doc := renderDetailFieldsDoc(t, vm)
-	clsCell := doc.Find(`tr[data-field="classes"]`).Find("td").First()
-	clsVal := strings.TrimSpace(clsCell.Text())
-	if clsVal != "empty — present, no text" {
-		t.Errorf("DOM classes=0 value cell = %q, want muted empty placeholder", clsVal)
+	if n := doc.Find(`tr[data-field="classes"]`).Length(); n != 0 {
+		t.Errorf("DOM tr[data-field=classes] count for mask 0 = %d, want 0", n)
 	}
 	raceVal := strings.TrimSpace(doc.Find(`tr[data-field="races"]`).Find("td").First().Text())
 	if raceVal != "Human, Dwarf, Night Elf, Gnome" {
@@ -68,6 +66,18 @@ func TestFriendLabelsClassQuestAndNPCLevels(t *testing.T) {
 	clsVal := strings.TrimSpace(doc.Find(`tr[data-field="classes"]`).Find("td").First().Text())
 	if clsVal != "Warlock" {
 		t.Errorf("DOM visible classes cell = %q, want Warlock", clsVal)
+	}
+	foundClass := false
+	for _, f := range questVM.Fields {
+		if f.Property == "classes" {
+			foundClass = true
+			if f.Text != "Warlock" || f.Status != "present" {
+				t.Errorf("assembled classes field for mask 256 = (%q, %q), want (Warlock, present)", f.Text, f.Status)
+			}
+		}
+	}
+	if !foundClass {
+		t.Errorf("classes field for mask 256 missing from assembled vm.Fields")
 	}
 	// Quest level rows are untouched by NPC level formatting.
 	if got := strings.TrimSpace(doc.Find(`tr[data-field="level"]`).Find("td").First().Text()); got != "10" {
