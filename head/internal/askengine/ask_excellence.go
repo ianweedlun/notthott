@@ -1251,7 +1251,7 @@ func npcQuestsGivenAnswer(ctx context.Context, store Store, rawTarget string) Re
 	}
 
 	allIDs := append(append([]int64{}, pick.givers...), pick.finish...)
-	qProps := batchPropsOrGet(ctx, store, "quest", dedupeSortedIDs(allIDs), []string{"title", "level"})
+	qProps := batchPropsOrGet(ctx, store, "quest", dedupeSortedIDs(allIDs), []string{"title", "level", "givers", "finishers"})
 	rows := make([]map[string]any, 0, minW1(len(pick.givers), npcQuestLinkCapW1)+minW1(len(pick.finish), npcQuestLinkCapW1))
 	givenTotal := len(pick.givers)
 	finishTotal := len(pick.finish)
@@ -1286,24 +1286,49 @@ func npcQuestsGivenAnswer(ctx context.Context, store Store, rawTarget string) Re
 	addRows(pick.givers, "given")
 	addRows(pick.finish, "finished")
 
-	provLayer := ""
-	for _, qp := range qProps {
-		if qp["title"].Layer != "" {
-			provLayer = qp["title"].Layer
-			if b := qp["title"].Build; b != "" {
-				provLayer += " (" + b + ")"
+	relLabelSet := map[string]bool{}
+	relNameSet := map[string]bool{}
+	qidSeen := map[int64]bool{}
+	for _, r := range rows {
+		qid, ok := exInt64(r["id"])
+		if !ok || qidSeen[qid] {
+			continue
+		}
+		qidSeen[qid] = true
+		qp := qProps[qid]
+		for _, prop := range []string{"givers", "finishers"} {
+			fp := qp[prop]
+			if fp.Layer == "" {
+				continue
 			}
-			break
+			label := fp.Layer
+			if fp.Build != "" {
+				label = fmt.Sprintf("%s (%s)", fp.Layer, fp.Build)
+			}
+			relLabelSet[label] = true
+			relNameSet[fp.Layer] = true
 		}
 	}
-	fields := map[string]any{
-		"npc_name":            npcName,
-		"npc_id":              pick.id,
-		"given_total":         givenTotal,
-		"finished_total":      finishTotal,
-		"matched_npc_records": len(npcIDs),
+	labels := []string{}
+	for l := range relLabelSet {
+		labels = append(labels, l)
 	}
-	view := newExView("npc_quests", npcName+" quests", provLayer, rows, 100)
+	sort.Strings(labels)
+	layerNames := []string{}
+	for n := range relNameSet {
+		layerNames = append(layerNames, n)
+	}
+	sort.Strings(layerNames)
+	fields := map[string]any{
+		"npc_name":              npcName,
+		"npc_id":                pick.id,
+		"given_total":           givenTotal,
+		"finished_total":        finishTotal,
+		"matched_npc_records":   len(npcIDs),
+		"quest_relation_layers": layerNames,
+	}
+	view := newExView("npc_quests", npcName+" quests", "", rows, 100)
+	view.Provenance = labels
 	status, reason := "answered", ""
 	if givenTotal == 0 {
 		status = "partial"
@@ -1345,7 +1370,26 @@ func npcQuestsGivenHeadline(resp Response) (string, string) {
 		return main, body
 	}
 	main := fmt.Sprintf("%s gives %d quests", npcName, given)
-	body := fmt.Sprintf("%s is recorded as a giver on %d quests and as a turn-in NPC on %d quests (world:questie givers/finishers in v_field_provenance, matching the NPC record page).", npcName, given, fin)
+	npcRelationLayerText := func(v any) string {
+		var names []string
+		switch lv := v.(type) {
+		case []string:
+			names = append(names, lv...)
+		case []any:
+			for _, item := range lv {
+				if s, ok := item.(string); ok && s != "" {
+					names = append(names, s)
+				}
+			}
+		}
+		if len(names) == 0 {
+			return "held quest giver/finisher fields"
+		}
+		sort.Strings(names)
+		return "givers/finishers layers: " + strings.Join(names, ", ")
+	}
+	relSrc := npcRelationLayerText(resp.Fields["quest_relation_layers"])
+	body := fmt.Sprintf("%s is recorded as a giver on %d quests and as a turn-in NPC on %d quests (%s).", npcName, given, fin, relSrc)
 	if given > npcQuestLinkCapW1 {
 		body += fmt.Sprintf(" Showing first %d of %d given quests.", npcQuestLinkCapW1, given)
 	}
