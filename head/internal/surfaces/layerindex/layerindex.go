@@ -76,6 +76,19 @@ func (s poolIndexStore) TrainersIndex(page, pageSize int) ([]oracle2.TrainerInde
 	return oracle2.QueryTrainersIndex(page, pageSize)
 }
 
+// TrainersUnion serves the union trainer index from the same query as
+// /api/v1/trainers so page rows, order, and group counts match the API.
+func (s poolIndexStore) TrainersUnion(page, pageSize int) (*oracle2.TrainerIndexAPI, error) {
+	return oracle2.QueryTrainersIndexAPI(page, pageSize)
+}
+
+// trainerUnionStore is the optional union-capable trainer store. Production
+// poolIndexStore implements it; legacy IndexStore-only stubs still satisfy
+// IndexStore and fall back through TrainersIndex.
+type trainerUnionStore interface {
+	TrainersUnion(page, pageSize int) (*oracle2.TrainerIndexAPI, error)
+}
+
 type indexStoreKey struct{}
 
 // WithIndexStore attaches a custom IndexStore to ctx (for unit tests).
@@ -212,22 +225,71 @@ func appendVendorRows(vm *IndexVM, rows []oracle2.VendorIndexRow) {
 	}
 }
 
-func appendTrainerRows(vm *IndexVM, rows []oracle2.TrainerIndexRow) {
+func appendTrainerRows(vm *IndexVM, rows []oracle2.TrainerIndexAPIRow) {
 	for _, r := range rows {
 		vm.Rows = append(vm.Rows, IndexRow{
 			ID:   r.NPCID,
 			Href: "/trainers/" + strconv.FormatInt(r.NPCID, 10),
-			Name: nameOr(r.Name, r.NPCID),
+			Name: nameOr(derefString(r.Name), r.NPCID),
 			Cells: []string{
-				orDash(r.TrainerType),
-				render.FormatInt(r.ServicesCount),
-				render.FormatInt(r.PositionsCnt),
-				optInt64(r.Players),
-				orDash(r.LastSeen),
-				r.Layer,
+				orDash(derefString(r.CjberClass)),
+				render.FormatInt(int64(len(r.CjberSetIDs))),
+				optInt64(r.ServicesCount),
+				orDash(derefString(r.LastSeen)),
+				trainerTierLabel(r),
 			},
 		})
 	}
+}
+
+// trainerTierLabel derives the badge from the API row's EG flag and per-row
+// layers — never from the hard-coded TrainerIndexRow.Layer column.
+func trainerTierLabel(r oracle2.TrainerIndexAPIRow) string {
+	hasCJBER := r.CjberClass != nil || len(r.CjberSetIDs) > 0
+	for _, l := range r.Layers {
+		if l == "annot:cjber" {
+			hasCJBER = true
+		}
+	}
+	if r.EGRecorded {
+		if hasCJBER {
+			return "EG+cjber"
+		}
+		return "EG"
+	}
+	if hasCJBER {
+		return "cjber"
+	}
+	return "—"
+}
+
+// legacyTrainersAPI adapts IndexStore-only stubs that implement only the older
+// TrainersIndex method; production uses poolIndexStore.TrainersUnion above.
+func legacyTrainersAPI(store IndexStore, page, pageSize int) (*oracle2.TrainerIndexAPI, error) {
+	rows, total, err := store.TrainersIndex(page, pageSize)
+	if err != nil {
+		return nil, err
+	}
+	out := &oracle2.TrainerIndexAPI{
+		Kind: "trainer_index", Total: total, Page: page, PageSize: pageSize,
+		Rows: make([]oracle2.TrainerIndexAPIRow, 0, len(rows)),
+	}
+	for _, r := range rows {
+		name := r.Name
+		row := oracle2.TrainerIndexAPIRow{
+			NPCID: r.NPCID, Name: &name, EGRecorded: true,
+			ServicesCount: &r.ServicesCount, LastSeen: nil,
+			Layers: []string{"world:eglink"},
+		}
+		if r.LastSeen != "" {
+			ls := r.LastSeen
+			row.LastSeen = &ls
+		}
+		out.Rows = append(out.Rows, row)
+	}
+	out.Groups.Recorded = total
+	out.Groups.Union = total
+	return out, nil
 }
 
 func derefString(s *string) string {
@@ -320,12 +382,19 @@ func handleTrainers(w http.ResponseWriter, r *http.Request) {
 	if platform.PageOffsetOverflows(page, pageSize) {
 		queryPage = 1
 	}
-	rows, total, err := store.TrainersIndex(queryPage, pageSize)
-	if err != nil {
+	var api *oracle2.TrainerIndexAPI
+	var err error
+	if us, ok := store.(trainerUnionStore); ok {
+		api, err = us.TrainersUnion(queryPage, pageSize)
+	} else {
+		api, err = legacyTrainersAPI(store, queryPage, pageSize)
+	}
+	if err != nil || api == nil {
 		writeUnavailable(w, r, "trainers", "Trainers unavailable", "trainer_layer_unavailable",
 			"Trainer layer unavailable (trainer_layer_unavailable) — the pinned held oracle export carries no trainer layer in this build.")
 		return
 	}
+	total := api.Total
 	lastPage := indexLastPage(total, pageSize)
 	if page > lastPage {
 		meta, ok := indexMeta(r.Context(), store)
@@ -348,18 +417,26 @@ func handleTrainers(w http.ResponseWriter, r *http.Request) {
 			"Trainer layer unavailable — the build metadata could not be read.")
 		return
 	}
+	g := api.Groups
+	lead := fmt.Sprintf("%s trainers across the EG Link and cjber union (build %s): %s EG-recorded, %s class trainers, %s set NPCs in %s sets, %s union (%s class/set overlap, %s EG and cjber overlap). Class and set counts are class-level, not per-NPC; the cjber tier is server-derived, low confidence.",
+		render.FormatInt(total), orDash(meta.Build), render.FormatInt(g.Recorded), render.FormatInt(g.ClassTrainers),
+		render.FormatInt(g.TrainerSets.NPCs), render.FormatInt(g.TrainerSets.Sets), render.FormatInt(g.Union),
+		render.FormatInt(g.Overlap), render.FormatInt(g.EgCjberOverlap))
+	attr := strings.TrimSpace(api.Attribution["world:eglink"] + " " + api.Attribution["annot:cjber"])
+	if attr == "" {
+		attr = trainersAttribution()
+	}
 	vm := newVM("trainers", "Trainers", "Trainer",
-		[]string{"trainer_type", "Services", "Positions", "Last seen", "world:eglink"},
+		[]string{"Class", "Sets", "EG services", "Last seen", "Tier"},
 		[][]string{
-			{"trainer", "One row in the held oracle export's oracle_trainers (world:eglink)."},
-			{"services / positions", "Per-trainer observed service count and recorded spawn positions."},
-			{"players", "Player-source count recorded for the trainer."},
-			{"completeness", "The cjber class/trainer annotation tier is not part of this thin index; this page serves the EG Link observed tier only."},
+			{"union", "Distinct NPCs in the union of the EG Link recorded tier (world:eglink) and the cjber annotation tier (annot:cjber) from the pinned held oracle export."},
+			{"EG services", "Observed EG Link service count; em dash where the NPC is not EG-recorded."},
+			{"Class / Sets", "cjber class and trainer-set membership count from set IDs (server-derived, low confidence; class-level, not per-NPC spell lists)."},
+			{"Tier", "EG = recorded in world:eglink; cjber = annot:cjber tier only; EG+cjber = present in both layers."},
 		},
-		fmt.Sprintf("%s trainers recorded by players through EG Link (build %s), with their observed services and positions. The cjber class/trainer annotation tier is not part of this thin index.", render.FormatInt(total), orDash(meta.Build)),
-		trainersAttribution(), total, page, pageSize)
+		lead, attr, total, page, pageSize)
 	vm.Meta = meta
-	appendTrainerRows(&vm, rows)
+	appendTrainerRows(&vm, api.Rows)
 	renderIndex(w, r, vm)
 }
 

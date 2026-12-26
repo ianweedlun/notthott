@@ -54,7 +54,11 @@ templ LayerPage(vm IndexVM) {
 					<p><b>{ vm.UnavailableCode }</b> — { vm.UnavailableMsg }</p>
 				</div>
 			} else {
-				<p class="sources-lead">{ vm.Lead }</p>
+				if vm.Kind == "trainers" {
+					<p class="sources-lead max-w-prose">{ vm.Lead }</p>
+				} else {
+					<p class="sources-lead">{ vm.Lead }</p>
+				}
 				<p class="sources-attr">{ vm.Attribution }</p>
 				if len(vm.Rows) > 0 {
 					<div class="sources-tablewrap">
