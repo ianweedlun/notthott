@@ -58,7 +58,7 @@ the self-host runbook (deployment, backups, upgrades).
 
 - **Pinned build:** data is pinned to Forever build `1.60.1.71542`, enUS,
   single-locale. Other builds and locales are not covered.
-- **Private data:** the SQLite databases the server needs live outside the
+- **Private data:** the PostgreSQL databases the server needs live outside the
   repo and are not distributed; you need your own export to run an instance.
 - **No bulk export, no asset pack:** the interface is read-only and
   per-record by design; there is no way to dump the dataset or the client
