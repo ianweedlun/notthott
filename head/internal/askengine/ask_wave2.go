@@ -109,7 +109,7 @@ func wave2PreDispatch(ctx context.Context, store Store, text string) (*Response,
 		spellTarget, attrKey = strings.TrimSpace(m[1]), "duration"
 	}
 	if attrKey != "" && spellTarget != "" {
-		if r, ok := unheldSpellAttrAnswer(ctx, store, spellTarget, attrKey); ok {
+		if r, ok := heldSpellAttrAnswer(ctx, store, spellTarget, attrKey); ok {
 			return &r, true
 		}
 	}
@@ -537,19 +537,23 @@ func unheldSpellAttrAnswer(ctx context.Context, store Store, spellTarget, attrKe
 	if !ok || len(cands) == 0 || rec == nil {
 		return Response{}, false
 	}
+	return spellAttrPartialFromResolved(cands, rec, attrKey), true
+}
+
+func spellAttrPartialFromResolved(cands []Candidate, rec *RecordData, attrKey string) Response {
 	sub, _ := rec.Fields["subtext"].(string)
-	if sub == "" {
+	if sub == "" && len(cands) > 0 {
 		sub = cands[0].Subtext
 	}
 	fields := map[string]any{"name": rec.Name}
-	if rec.Name == "" {
+	if rec.Name == "" && len(cands) > 0 {
 		fields["name"] = cands[0].Name
 	}
 	if strings.TrimSpace(sub) != "" {
 		fields["subtext"] = sub
 	}
 	name := exStr(fields["name"])
-	r := Response{
+	return Response{
 		Status:     "partial",
 		Intent:     "spell.fact",
 		Reason:     "spell_" + attrKey + "_not_held",
@@ -561,7 +565,6 @@ func unheldSpellAttrAnswer(ctx context.Context, store Store, spellTarget, attrKe
 		Layers:     rec.Layers,
 		Build:      rec.Build,
 	}
-	return r, true
 }
 
 func attrLabelForKey(attrKey string) string {
@@ -572,6 +575,8 @@ func attrLabelForKey(attrKey string) string {
 		return "range"
 	case "cooldown":
 		return "cooldown"
+	case "gcd":
+		return "global cooldown"
 	default:
 		return "duration"
 	}

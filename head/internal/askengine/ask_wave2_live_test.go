@@ -52,11 +52,11 @@ func TestAskWave2LivePG(t *testing.T) {
 		{`Show me "Frostbolt"`, "spell.fact", "ambiguous", "", "", 0, 116, "", "", []string{"Frostbolt", "Rank 1"}},
 		{"Info on Marshal McBride", "npc.fact", "", "", "npc", 197, 0, "name", "Marshal McBride", nil},
 		{"Details about Westfall", "zone.level", "answered", "", "zone", 40, 0, "min_level", "9", []string{"Westfall: levels 9–18"}},
-		{"What is Frostbolt's cast time?", "spell.fact", "partial", "spell_cast_time_not_held", "spell", 116, 0, "subtext", "Rank 1", []string{"cast time not recorded"}},
-		{"What is the cast time of Frostbolt?", "spell.fact", "partial", "spell_cast_time_not_held", "spell", 116, 0, "", "", []string{"cast time not recorded"}},
-		{"What is the range of Frostbolt?", "spell.fact", "partial", "spell_range_not_held", "spell", 116, 0, "", "", []string{"range not recorded"}},
-		{"What is the cooldown of Frostbolt?", "spell.fact", "partial", "spell_cooldown_not_held", "spell", 116, 0, "", "", []string{"cooldown not recorded"}},
-		{"How long does Frostbolt last?", "spell.fact", "partial", "spell_duration_not_held", "spell", 116, 0, "", "", []string{"duration not recorded"}},
+		{"What is Frostbolt's cast time?", "spell.fact", "answered", "", "spell", 116, 0, "cast_time_ms", "1500", []string{"Frostbolt", "Rank 1", "Cast time: 1.5 sec"}},
+		{"What is the cast time of Frostbolt?", "spell.fact", "answered", "", "spell", 116, 0, "cast_time_ms", "1500", []string{"Frostbolt", "Rank 1", "1.5 sec"}},
+		{"What is the range of Frostbolt?", "spell.fact", "answered", "", "spell", 116, 0, "range_max_yards", "30", []string{"Frostbolt", "Range: 0–30 yd"}},
+		{"What is the cooldown of Frostbolt?", "spell.fact", "answered", "", "spell", 116, 0, "cooldown_ms", "0", []string{"Frostbolt", "Cooldown: none"}},
+		{"How long does Frostbolt last?", "spell.fact", "answered", "", "spell", 116, 0, "duration_ms", "5000", []string{"Frostbolt", "Duration: 5 sec"}},
 		{"Rank 2 Frostbolt", "spell.fact", "answered", "", "spell", 205, 0, "subtext", "Rank 2", []string{"Frostbolt", "Rank 2", "35 Mana"}},
 		{"Frostbolt rank 2", "spell.fact", "answered", "", "spell", 205, 0, "name", "Frostbolt", nil},
 		{"What rewards does quest 5 give?", "quest.rewards", "answered", "", "quest", 5, 0, "rep_count", "5", nil},
@@ -114,9 +114,9 @@ func TestAskWave2LivePG(t *testing.T) {
 				}
 			}
 			switch c.q {
-			case "What is the cast time of Frostbolt?":
-				if !strings.Contains(b, "SpellMisc") {
-					t.Errorf("body missing SpellMisc note: %q", b)
+			case "What is Frostbolt's cast time?", "What is the cast time of Frostbolt?", "What is the range of Frostbolt?", "What is the cooldown of Frostbolt?", "How long does Frostbolt last?":
+				if r.Reason != "" || strings.Contains(b, "not recorded") {
+					t.Errorf("held spell attr still reported unheld: reason=%q body=%q", r.Reason, b)
 				}
 			case "What do I get from Jitters' Growling Gut?", "What rewards does quest 5 give?":
 				if r.Fields["fixed_count"] != 0 || r.Fields["choice_count"] != 0 {

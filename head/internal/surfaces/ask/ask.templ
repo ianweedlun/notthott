@@ -86,7 +86,7 @@ templ AskPage(meta render.PageMeta, vm AskViewModel) {
 			<header class="space-y-2">
 				<h1 class="text-2xl font-semibold tracking-tight">Ask</h1>
 				<p class="text-sm text-base-content/75 max-w-prose">
-					Deterministic question answering over the pinned statement model — no LLM, no guessing. Missing values and empty strings are reported explicitly. Hover or focus any linked name for its tooltip.
+					Deterministic answers from the pinned statement model; no guessing. Hover linked names for tooltips.
 				</p>
 			</header>
 			<form
@@ -110,12 +110,12 @@ templ AskPage(meta render.PageMeta, vm AskViewModel) {
 				<button type="submit" class="btn btn-sm btn-primary">Ask</button>
 			</form>
 			<div class="flex flex-wrap gap-2 text-xs">
-				<a class="btn btn-xs btn-ghost border border-neutral rounded-full" href="/ask?q=What+is+the+mana+cost+of+Frostbolt%3F">What is the mana cost of Frostbolt?</a>
-				<a class="btn btn-xs btn-ghost border border-neutral rounded-full" href="/ask?q=How+much+gold+does+An+Earnest+Proposition+cost%3F">How much gold does An Earnest Proposition cost?</a>
-				<a class="btn btn-xs btn-ghost border border-neutral rounded-full" href="/ask?q=What+are+the+rewards+for+Jitters%27+Growling+Gut%3F">What are the rewards for Jitters&apos; Growling Gut?</a>
-				<a class="btn btn-xs btn-ghost border border-neutral rounded-full" href="/ask?q=What+level+is+Westfall%3F">What level is Westfall?</a>
-				<a class="btn btn-xs btn-ghost border border-neutral rounded-full" href="/ask?q=What+quests+does+Marshal+McBride+give%3F">What quests does Marshal McBride give?</a>
-				<a class="btn btn-xs btn-ghost border border-neutral rounded-full" href="/ask?q=Where+is+Jitters%3F">Where is Jitters?</a>
+				<a class="btn btn-xs btn-ghost border border-neutral rounded-full" href="/ask?q=What+is+the+mana+cost+of+Frostbolt%3F" aria-label="What is the mana cost of Frostbolt?">Frostbolt mana cost</a>
+				<a class="btn btn-xs btn-ghost border border-neutral rounded-full" href="/ask?q=How+much+gold+does+An+Earnest+Proposition+cost%3F" aria-label="How much gold does An Earnest Proposition cost?">An Earnest Proposition cost</a>
+				<a class="btn btn-xs btn-ghost border border-neutral rounded-full" href="/ask?q=What+are+the+rewards+for+Jitters%27+Growling+Gut%3F" aria-label="What are the rewards for Jitters' Growling Gut?">Jitters rewards</a>
+				<a class="btn btn-xs btn-ghost border border-neutral rounded-full" href="/ask?q=What+level+is+Westfall%3F" aria-label="What level is Westfall?">Westfall levels</a>
+				<a class="btn btn-xs btn-ghost border border-neutral rounded-full" href="/ask?q=What+quests+does+Marshal+McBride+give%3F" aria-label="What quests does Marshal McBride give?">Marshal McBride quests</a>
+				<a class="btn btn-xs btn-ghost border border-neutral rounded-full" href="/ask?q=Where+is+Jitters%3F" aria-label="Where is Jitters?">Where is Jitters?</a>
 			</div>
 			<div id="ask-result">
 				@AskResult(vm)
