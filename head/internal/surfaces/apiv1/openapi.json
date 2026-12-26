@@ -5890,7 +5890,7 @@
               },
               "map_pins": {
                 "type": "array",
-                "description": "Quest giver/finisher map pins from verified world:questie npc_spawn zone-% points (one per NPC per zone, matching the plotted HTML map pins).",
+                "description": "Quest giver, finisher and kill-objective map pins from verified world:questie npc_spawn zone-% points (one per NPC per zone, matching the plotted HTML map pins; giver/finisher role takes precedence for shared NPCs).",
                 "items": {
                   "type": "object",
                   "properties": {
@@ -5901,7 +5901,8 @@
                       "type": "string",
                       "enum": [
                         "giver",
-                        "finisher"
+                        "finisher",
+                        "objective"
                       ]
                     },
                     "uimap_id": {

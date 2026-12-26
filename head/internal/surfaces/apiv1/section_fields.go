@@ -695,8 +695,30 @@ func sectionQuestNPCIDs(rows []oracle2.FieldRow, prop string) []int64 {
 func attachSectionQuestMapPins(ctx context.Context, sq sectionStatementQuerier, rows []oracle2.FieldRow, fields map[string]any) {
 	givers := sectionQuestNPCIDs(rows, "givers")
 	finishers := sectionQuestNPCIDs(rows, "finishers")
+	var objectiveIDs []int64
+	{
+		seenObj := map[int64]bool{}
+		for _, r := range rows {
+			if r.Property != "typed_objectives" {
+				continue
+			}
+			arr, ok := sectionDecodeArray[struct {
+				Kind   string `json:"kind"`
+				Target *int64 `json:"target"`
+			}](r.ValueJSON)
+			if !ok {
+				continue
+			}
+			for _, el := range arr {
+				if el.Kind == "kill" && el.Target != nil && *el.Target > 0 && !seenObj[*el.Target] {
+					seenObj[*el.Target] = true
+					objectiveIDs = append(objectiveIDs, *el.Target)
+				}
+			}
+		}
+	}
 	pinsOut := make([]map[string]any, 0)
-	if len(givers) == 0 && len(finishers) == 0 {
+	if len(givers) == 0 && len(finishers) == 0 && len(objectiveIDs) == 0 {
 		fields["map_pins"] = pinsOut
 		return
 	}
@@ -705,7 +727,7 @@ func attachSectionQuestMapPins(ctx context.Context, sq sectionStatementQuerier, 
 	}
 	idSet := map[string]bool{}
 	var ids []string
-	for _, nid := range append(append([]int64{}, givers...), finishers...) {
+	for _, nid := range append(append(append([]int64{}, givers...), finishers...), objectiveIDs...) {
 		s := strconv.FormatInt(nid, 10)
 		if !idSet[s] {
 			idSet[s] = true
@@ -718,7 +740,8 @@ func attachSectionQuestMapPins(ctx context.Context, sq sectionStatementQuerier, 
 	}
 
 	// Mirror records.buildQuestLocations: one pin per NPC per zone using that
-	// NPC's first verified point in the zone, givers first then finishers.
+	// NPC's first verified point in the zone, givers first, then finishers,
+	// then kill-objective target NPCs (giver/finisher role takes precedence).
 	ptsByNPCArea := make(map[string]map[int64][]sectionSpawnPoint)
 	areaSet := map[int64]bool{}
 	for _, s := range ids {
@@ -741,6 +764,10 @@ func attachSectionQuestMapPins(ctx context.Context, sq sectionStatementQuerier, 
 	for _, g := range givers {
 		giverSet[g] = true
 	}
+	finishSet := map[int64]bool{}
+	for _, f := range finishers {
+		finishSet[f] = true
+	}
 	type pinEntry struct {
 		npcID int64
 		p     sectionSpawnPoint
@@ -762,8 +789,12 @@ func attachSectionQuestMapPins(ctx context.Context, sq sectionStatementQuerier, 
 		}
 		addRole(givers)
 		addRole(finishers)
+		addRole(objectiveIDs)
 		for _, nid := range order {
-			role := "finisher"
+			role := "objective"
+			if finishSet[nid] {
+				role = "finisher"
+			}
 			if giverSet[nid] {
 				role = "giver"
 			}
