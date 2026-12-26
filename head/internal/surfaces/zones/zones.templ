@@ -202,6 +202,151 @@ templ zoneSpawnPins(vm DetailViewModel) {
 	}
 }
 
+templ zoneServicePins(vm DetailViewModel) {
+	if len(vm.ServicePins) > 0 {
+		<g class="zone-service-pins">
+			for _, p := range vm.ServicePins {
+				<a href={ templ.SafeURL(p.Href) } class="zone-service-pin" data-pin-kind="service" data-role={ p.Role } aria-label={ p.Title }>
+					<title>{ p.Title }</title>
+					<circle cx={ pinCX(vm, p.XPct) } cy={ pinCY(vm, p.YPct) } r={ fmt.Sprintf("%.2f", pinRadius(vm)) } fill="#9bd65a" fill-opacity="0.6" stroke="#9bd65a" stroke-width={ fmt.Sprintf("%.2f", pinRadius(vm)/5.0) } data-base-r={ fmt.Sprintf("%.2f", pinRadius(vm)) } data-base-stroke={ fmt.Sprintf("%.2f", pinRadius(vm)/5.0) } data-x-pct={ p.XText } data-y-pct={ p.YText }/>
+				</a>
+			}
+		</g>
+	}
+}
+
+templ zoneServiceSection(vm DetailViewModel) {
+	if vm.MapLayers == "services" {
+		<section data-section="zone-service-pins" class="space-y-2" aria-label="Service NPCs on this zone">
+			<h2 class="text-xs font-mono uppercase tracking-wider text-base-content/70">Service NPCs</h2>
+			<p class="rmeta text-xs text-base-content/75" style="text-wrap: pretty;">{ vm.ServiceProvText }</p>
+			if len(vm.ServicePins) > 0 {
+				<p class="text-xs text-base-content/75">
+					{ fmt.Sprintf("Showing %d of %d service NPCs with verified positions on this zone (1 point per NPC)", len(vm.ServicePins), vm.ServiceTotal) }
+					if vm.ServiceTotal > len(vm.ServicePins) {
+						{ fmt.Sprintf("(display capped at %d)", zoneSvcCap) }
+					}
+				</p>
+				<div class="sources-tablewrap" style="overflow-x: auto; max-width: 100%;">
+					<table class="table table-sm">
+						<thead>
+							<tr class="text-xs text-base-content/70 border-neutral">
+								<th>Role</th>
+								<th>NPC</th>
+								<th>Map x</th>
+								<th>Map y</th>
+							</tr>
+						</thead>
+						<tbody>
+							for _, p := range vm.ServicePins {
+								<tr class="border-neutral">
+									<td class="text-xs">{ p.Role }</td>
+									<td class="text-xs">@render.RecordLink(p.Href, p.Name, nil)</td>
+									<td class="font-mono text-xs tabular-nums">{ p.XText }</td>
+									<td class="font-mono text-xs tabular-nums">{ p.YText }</td>
+								</tr>
+							}
+						</tbody>
+					</table>
+				</div>
+			} else {
+				<p class="empty-note text-xs text-base-content/70">0 service NPCs with world:questie positions on this zone</p>
+			}
+		</section>
+	}
+}
+
+templ zoneQuestChecklist(vm DetailViewModel) {
+	<section data-section="zone-quest-checklist" class="space-y-2 rounded-box bg-base-200 border border-neutral p-4">
+		<h2>Zone quest checklist</h2>
+		<p class="text-xs text-base-content/80">Ticks are stored on this device only — local to this browser, with no sync across browsers or accounts.</p>
+		<div class="flex flex-wrap items-center gap-3 text-xs">
+			<button type="button" id="guide-clear" class="btn btn-xs btn-outline border-neutral">Clear all checklist ticks</button>
+			<span data-quest-check-count aria-live="polite">{ fmt.Sprintf("0 of %d ticked", len(vm.QuestChecklist)) }</span>
+		</div>
+		<noscript><p>Checklist ticking needs JavaScript. Quest links and the table below work without JavaScript.</p></noscript>
+		if vm.QuestCheckTotal > len(vm.QuestChecklist) {
+			<p class="text-xs text-base-content/75">{ fmt.Sprintf("Checklist covers first %d of %d listed zone quests", len(vm.QuestChecklist), vm.QuestCheckTotal) }</p>
+		}
+		if len(vm.QuestChecklist) > 0 {
+			<details class="text-xs space-y-2">
+				<summary class="cursor-pointer font-medium">Quest checklist table ({ fmt.Sprintf("%d", len(vm.QuestChecklist)) })</summary>
+				<div class="sources-tablewrap" style="overflow-x: auto; max-width: 100%;">
+					<table class="table table-sm">
+						<thead>
+							<tr class="text-xs text-base-content/70 border-neutral">
+								<th>Done</th>
+								<th>Quest</th>
+								<th>Level</th>
+							</tr>
+						</thead>
+						<tbody>
+							for _, q := range vm.QuestChecklist {
+								<tr class="border-neutral" data-checklist-quest={ q.ID }>
+									<td><input type="checkbox" data-quest-check={ q.ID } id={ "zqc-" + q.ID } disabled/></td>
+									<td><a class="link link-primary" href={ templ.SafeURL(q.Href) }>{ q.Title }</a></td>
+									<td class="text-xs text-base-content/70">{ q.LevelTxt }</td>
+								</tr>
+							}
+						</tbody>
+					</table>
+				</div>
+			</details>
+		} else {
+			<p class="empty-note text-xs text-base-content/70">No quests recorded in this zone to tick off.</p>
+		}
+		<script>
+		(function () {
+		  try {
+		    var KEY = 'notthott.questcheck.v1';
+		    function readObj() {
+		      var raw = null;
+		      try { raw = window.localStorage.getItem(KEY); } catch (e) { raw = null; }
+		      if (!raw) return {};
+		      try {
+		        var v = JSON.parse(raw);
+		        if (v !== null && typeof v === 'object' && !Array.isArray(v)) return v;
+		      } catch (e) {}
+		      return {};
+		    }
+		    var boxes = Array.prototype.slice.call(document.querySelectorAll('input[data-quest-check]'));
+		    var counter = document.querySelector('[data-quest-check-count]');
+		    var clearBtn = document.getElementById('guide-clear');
+		    function updateCount() {
+		      var n = 0;
+		      boxes.forEach(function (cb) { if (cb.checked) n += 1; });
+		      if (counter) counter.textContent = n + ' of ' + boxes.length + ' ticked';
+		    }
+		    var saved = readObj();
+		    boxes.forEach(function (cb) {
+		      var id = cb.getAttribute('data-quest-check');
+		      cb.disabled = false;
+		      cb.checked = !!saved[id];
+		      if (cb.__zqcBound) return;
+		      cb.__zqcBound = true;
+		      cb.addEventListener('change', function () {
+		        var obj = readObj();
+		        if (cb.checked) { obj[id] = true; } else { delete obj[id]; }
+		        try { window.localStorage.setItem(KEY, JSON.stringify(obj)); } catch (e) {}
+		        updateCount();
+		      });
+		    });
+		    if (clearBtn && !clearBtn.__zqcBound) {
+		      clearBtn.__zqcBound = true;
+		      clearBtn.addEventListener('click', function () {
+		        try { window.localStorage.removeItem(KEY); } catch (e) {}
+		        boxes.forEach(function (cb) { cb.checked = false; });
+		        updateCount();
+		      });
+		    }
+		    if (!window.__notthottQuestCheckBound) window.__notthottQuestCheckBound = true;
+		    updateCount();
+		  } catch (e) {}
+		})();
+		</script>
+	</section>
+}
+
 templ zoneSpawnControls(vm DetailViewModel) {
 	if vm.SpawnLayerEnabled {
 		<form method="get" action={ templ.SafeURL(vm.MapLayerAction) } class="bfilters flex flex-wrap items-end gap-3 p-3 rounded-box bg-base-200 border border-neutral">
@@ -211,12 +356,16 @@ templ zoneSpawnControls(vm DetailViewModel) {
 				<option value="object" selected?={ vm.MapLayers == "object" }>Object spawns</option>
 				<option value="both" selected?={ vm.MapLayers == "both" }>NPC and object spawns</option>
 				<option value="none" selected?={ vm.MapLayers == "none" }>None (dungeon/vendor pins)</option>
+				if vm.ShowServiceOption {
+					<option value="services" selected?={ vm.MapLayers == "services" }>Service NPCs (Inns, Trainers, Flight Masters)</option>
+				}
 			</select>
 			<button type="submit" class="bf-btn btn btn-xs btn-primary">Apply</button>
 		</form>
 		if vm.SpawnLayerCaption != "" {
 			<p class="rmeta text-xs text-base-content/75" style="text-wrap: pretty;">{ vm.SpawnLayerCaption }</p>
 		}
+		if vm.MapLayers != "services" {
 		<section data-section="zone-spawn-pins" class="space-y-2" aria-label="Plotted zone spawn pins">
 			<details class="rounded-box bg-base-200 border border-neutral p-3 text-sm space-y-2">
 				<summary class="cursor-pointer font-medium">{ vm.SpawnTableCaption }</summary>
@@ -244,6 +393,7 @@ templ zoneSpawnControls(vm DetailViewModel) {
 				</div>
 			</details>
 		</section>
+		}
 	}
 }
 
@@ -295,6 +445,7 @@ templ ZoneMap(vm DetailViewModel) {
 					@zonePins(vm)
 					@zoneURLPin(vm)
 					@zoneSpawnPins(vm)
+					@zoneServicePins(vm)
 				</svg>
 			</div>
 			@zonePinNotices(vm)
@@ -318,6 +469,7 @@ templ ZoneMap(vm DetailViewModel) {
 					@zonePins(vm)
 					@zoneURLPin(vm)
 					@zoneSpawnPins(vm)
+					@zoneServicePins(vm)
 				</svg>
 			</div>
 			@zonePinNotices(vm)
@@ -373,6 +525,7 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 				<p class="rmeta text-xs text-base-content/70" style="text-wrap: pretty;">{ vm.PinNote }</p>
 			}
 			@zoneSpawnControls(vm)
+			@zoneServiceSection(vm)
 
 			<section aria-label="Dungeons in this zone" class="space-y-2">
 				<h2 class="text-xs font-mono uppercase tracking-wider text-base-content/70">Dungeons in this zone</h2>
@@ -420,6 +573,8 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 					</ul>
 				}
 			</section>
+
+			@zoneQuestChecklist(vm)
 
 			<details class="rounded-box bg-base-200 border border-neutral p-3 text-sm space-y-2">
 				<summary class="cursor-pointer font-medium">NPCs in this zone ({ fmt.Sprintf("%d", len(vm.NPCs)) })</summary>
