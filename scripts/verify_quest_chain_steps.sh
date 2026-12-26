@@ -231,5 +231,72 @@ if neg_id is not None:
 else:
     report(False, "empty_chain_candidate_found", 0, 1)
 
+# --- #302 regression: SQL null count/target and unidentified/event never fabricate 0/#0 ---
+SUPPORTED_OBJ_KINDS = {"item", "kill", "talk", "object", "npc"}
+ISSUE_302 = [1099, 1249, 1144, 1086, 1265, 1036]
+PARITY_302 = ISSUE_302 + [5, 65, 7, 46, 2859]
+j302 = {}
+
+for qid in ISSUE_302:
+    st_h, h = fetch(f"/quests/{qid}")
+    st_a, j = fetch_json(f"/api/v1/quests/{qid}")
+    j302[qid] = j
+    ok_fetch = st_h == 200 and st_a == 200 and j is not None
+    report(ok_fetch, f"issue302_q{qid}_fetch_html_api", f"{st_h}/{st_a}", "200/200")
+    if not ok_fetch:
+        continue
+    fields = j.get("fields") or {}
+    objs = ((fields.get("steps") or {}).get("objectives")) or []
+    raw_typed = fields.get("typed_objectives") or []
+    null_counts = [e.get("count") for e in raw_typed if isinstance(e, dict)]
+    bad_count = any(o.get("target") in (None, 0) or "count" not in o for o in objs)
+    # Never fabricate count 0 when SQL count was null (null counts either stay null or are unquantified non-null ints).
+    for o in objs:
+        if o.get("count") == 0 and any(e.get("count") is None for e in raw_typed if isinstance(e, dict) and e.get("target") == o.get("target")):
+            bad_count = True
+    bad_label = any(
+        ("0 ×" in (o.get("label") or ""))
+        or ("target #0" in (o.get("label") or ""))
+        or re.search(r"-\d+\s*×", o.get("label") or "") is not None
+        or o.get("kind") not in SUPPORTED_OBJ_KINDS
+        for o in objs
+    )
+    root = parse_html(h)
+    ssec = section(root, "quest-steps")
+    obj_lis = find_all(ssec, lambda n: n.tag == "li" and "data-objective-item" in n.attrs) if ssec is not None else []
+    html_labels = [li.attrs.get("data-label", "") for li in obj_lis]
+    api_labels = [o.get("label") for o in objs]
+    clean_ok = not bad_count and not bad_label and html_labels == api_labels and len(obj_lis) == len(objs)
+    report(clean_ok, f"issue302_q{qid}_clean_labels_and_html_parity", {"api_labels": api_labels, "html_labels": html_labels}, "exact_match_no_fabrication")
+
+j1099 = j302.get(1099) or {}
+f1099 = j1099.get("fields") or {}
+raw1099 = f1099.get("typed_objectives") or []
+o1099_5769 = [o for o in (((f1099.get("steps") or {}).get("objectives")) or []) if o.get("target") == 5769]
+spot1099_ok = (
+    isinstance(raw1099, list) and len(raw1099) > 0 and isinstance(raw1099[0], dict) and raw1099[0].get("count") is None
+    and len(o1099_5769) == 1 and o1099_5769[0].get("count") is None
+    and o1099_5769[0].get("label") == "Collect [Goblin Race Ticket]" and "0 ×" not in o1099_5769[0].get("label", "")
+)
+report(spot1099_ok, "issue302_q1099_spot_check", o1099_5769, [{"count": None, "target": 5769, "label": "Collect [Goblin Race Ticket]"}])
+
+o1144 = (((j302.get(1144) or {}).get("fields") or {}).get("steps") or {}).get("objectives") or []
+ok1144 = all(o.get("kind") != "event" and "#0" not in (o.get("label") or "") for o in o1144)
+report(ok1144, "issue302_q1144_no_event_or_0_target", o1144, "no event and no #0")
+
+o1036 = (((j302.get(1036) or {}).get("fields") or {}).get("steps") or {}).get("objectives") or []
+ok1036 = all(o.get("kind") != "unidentified" and "-6001" not in (o.get("label") or "") for o in o1036)
+report(ok1036, "issue302_q1036_no_unidentified_or_neg6001", o1036, "no unidentified and no -6001")
+
+for qid in PARITY_302:
+    j = j302.get(qid)
+    if j is None:
+        _, j = fetch_json(f"/api/v1/quests/{qid}")
+    fields = (j or {}).get("fields") or {}
+    raw_typed = [e for e in (fields.get("typed_objectives") or []) if isinstance(e, dict)] if isinstance(fields.get("typed_objectives"), list) else []
+    objs = ((fields.get("steps") or {}).get("objectives")) or []
+    missing = [o for o in objs if not any(e.get("kind") == o.get("kind") and e.get("target") == o.get("target") and e.get("count") == o.get("count") for e in raw_typed)]
+    report(len(missing) == 0, f"issue302_q{qid}_sql_json_null_parity", missing, [])
+
 sys.exit(1 if failures else 0)
 PY

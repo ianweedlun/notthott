@@ -7503,10 +7503,16 @@
                               "type": "string"
                             },
                             "count": {
-                              "type": "integer"
+                              "type": [
+                                "integer",
+                                "null"
+                              ]
                             },
                             "target": {
-                              "type": "integer"
+                              "type": [
+                                "integer",
+                                "null"
+                              ]
                             },
                             "target_name": {
                               "type": "string"
