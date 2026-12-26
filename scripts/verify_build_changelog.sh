@@ -40,7 +40,7 @@ def emit(ok, criterion, measured, threshold):
     print(f"{'PASS' if ok else 'FAIL'} {criterion} {m[:120]} {t}")
 
 
-def get(path, timeout=60):
+def get(path, timeout=120):
     try:
         with urllib.request.urlopen(base + path, timeout=timeout) as resp:
             return resp.status, dict(resp.headers), resp.read()
@@ -113,6 +113,11 @@ ok1 = st == 200 and "live_vs_era" in doc and 'href="/diff?mode=build"' in doc
 emit(ok1, "default_diff_preserved_and_link", f"status={st} live_vs_era={'live_vs_era' in doc} link={'href=\"/diff?mode=build\"' in doc}", "status=200 and live_vs_era and link")
 
 # 2. Build summary HTML + JSON parity.
+# Parity rule (W5-B breadth):
+#   - JSON `tables` lists ALL comparable tables sorted by name (tables_compared == len(tables)).
+#   - Default /diff?mode=build HTML summary table rows (first <table> on page) == EXACT subset of
+#     JSON `tables` with added+removed+modified > 0 (1-to-1 on names and all 6 numeric cells).
+#   - /diff?mode=build&unchanged=1&page=P HTML rows == slice [start:end] of JSON `tables` (page size 50).
 st, _, raw = get("/diff?mode=build")
 hsum = raw.decode("utf-8", "replace")
 html_rows, has_bf = parse_summary_rows(hsum)
@@ -121,25 +126,46 @@ try:
     jsum = json.loads(jraw.decode("utf-8"))
 except Exception:
     jsum = {}
-jmap = {t["name"]: t for t in jsum.get("tables") or []}
+jtables = jsum.get("tables") or []
+jmap = {t["name"]: t for t in jtables}
+keys6 = ("rows_a", "rows_b", "net_delta", "added", "removed", "modified")
+changed_jmap = {t["name"]: t for t in jtables if t.get("added", 0) + t.get("removed", 0) + t.get("modified", 0) > 0}
 core = ("Spell", "ItemSparse", "Item")
-present = all(t in html_rows and t in jmap for t in core)
-parity = present and all(
-    html_rows[t][k] == jmap[t][k]
-    for t in core
-    for k in ("rows_a", "rows_b", "net_delta", "added", "removed", "modified")
-)
-all_parity = bool(html_rows) and set(html_rows.keys()) <= set(jmap.keys()) and all(
-    html_rows[t][k] == jmap[t][k]
+core_in_json = all(t in jmap for t in core)
+exact_changed_match = (
+    bool(html_rows) or not changed_jmap
+) and set(html_rows.keys()) == set(changed_jmap.keys()) and all(
+    html_rows[t][k] == changed_jmap[t][k] for t in html_rows for k in keys6
+) and all(
+    html_rows[t]["net_delta"] == html_rows[t]["rows_b"] - html_rows[t]["rows_a"]
+    and html_rows[t]["net_delta"] == html_rows[t]["added"] - html_rows[t]["removed"]
     for t in html_rows
-    for k in ("rows_a", "rows_b", "net_delta", "added", "removed", "modified")
 )
+json_tables_shape = (
+    stj == 200
+    and jsum.get("tables_compared") == len(jtables)
+    and [t["name"] for t in jtables] == sorted(t["name"] for t in jtables)
+    and isinstance(jsum.get("tables_changed"), int)
+    and isinstance(jsum.get("tables_unchanged"), int)
+    and isinstance(jsum.get("tables_skipped"), int)
+    and jsum.get("tables_changed") == len(changed_jmap)
+    and jsum.get("tables_changed") + jsum.get("tables_unchanged") == len(jtables)
+    and isinstance(jsum.get("skipped_tables"), list)
+    and len(jsum.get("skipped_tables")) == jsum.get("tables_skipped")
+)
+scope_str = (f"Comparing all {jsum.get('tables_compared')} comparable client DB2 tables" in hsum
+             and f"of {jsum.get('total_client_tables')} client tables" in hsum
+             and f"{jsum.get('tables_changed')} tables have row or value changes" in hsum)
 emit(st == 200 and "Build changelog" in hsum and "not Classic Era" in hsum,
-     "build_summary_banner", f"status={st} heading={'Build changelog' in hsum} not_classic_era={'not Classic Era' in hsum}", "status=200 heading + not Classic Era")
-emit(has_bf and present, "build_summary_tables_and_bfilters",
-     f"bfilters={has_bf} rows_present={sorted(k for k in core if k in html_rows)}", "bfilters + Spell/ItemSparse/Item rows")
-emit(stj == 200 and parity and all_parity, "build_summary_page_json_parity",
-     f"checked_tables={len(html_rows)} spell={html_rows.get('Spell')}", "all HTML row numbers == JSON tables[]")
+     "build_summary_banner", f"status={st} heading={'Build changelog' in hsum} not_classic_era={'not Classic Era' in hsum} scope_counts={scope_str}", "status=200 heading + not Classic Era + exact scope counts")
+emit(has_bf and core_in_json and len(html_rows) == len(changed_jmap),
+     "build_summary_tables_and_bfilters",
+     f"bfilters={has_bf} default_rows={len(html_rows)} changed_json={len(changed_jmap)} core_in_json={core_in_json}",
+     "bfilters + HTML summary rows == changed-only JSON subset (Spell/ItemSparse/Item all in JSON tables[])")
+emit(stj == 200 and json_tables_shape and exact_changed_match,
+     "build_summary_page_json_parity",
+     f"html_rows={len(html_rows)} changed_json={len(changed_jmap)} all_tables={len(jtables)} shape={json_tables_shape}",
+     "default HTML 1-to-1 == JSON tables where added+removed+modified>0; tables=all compared")
 
 # 3. Single-table Spell page <-> JSON totals + independent Python sqlite3 SQL ground truth.
 st_s, _, raw_s = get("/diff?mode=build&table=Spell")
@@ -171,7 +197,7 @@ pb = os.environ.get("NOTTHOTT_BUILD_DIFF_B") or "/home/ian/notthott-data/wowf-1.
 try:
     ca = sqlite3.connect(f"file:{pa}?mode=ro", uri=True)
     cb = sqlite3.connect(f"file:{pb}?mode=ro", uri=True)
-    for tbl in ("Spell", "ItemSparse"):
+    for tbl in ("Spell", "ItemSparse", "SpellMisc", "BroadcastText"):
         sa = {r[0] for r in ca.execute(f'SELECT ID FROM "{tbl}"')}
         sb = {r[0] for r in cb.execute(f'SELECT ID FROM "{tbl}"')}
         na = ca.execute(f'SELECT count(*) FROM "{tbl}"').fetchone()[0]
@@ -179,17 +205,28 @@ try:
         _, _, rj = get(f"/diff?mode=build&table={urllib.parse.quote(tbl)}&format=json")
         jd = json.loads(rj.decode("utf-8"))
         exp_add, exp_rem = len(sb - sa), len(sa - sb)
+        # Independent Python row-value comparison (dict by ID, tuples of non-ID columns).
+        info_a = [c for c in ca.execute(f'PRAGMA table_info("{tbl}")').fetchall() if c[1] != "ID"]
+        id_col_a = [i for i, c in enumerate(ca.execute(f'PRAGMA table_info("{tbl}")').fetchall()) if c[1] == "ID"][0]
+        nonid_idx = [i for i in range(len(ca.execute(f'PRAGMA table_info("{tbl}")').fetchall())) if i != id_col_a]
+        ra = {r[id_col_a]: tuple(r[i] for i in nonid_idx) for r in ca.execute(f'SELECT * FROM "{tbl}"')}
+        rb = {r[id_col_a]: tuple(r[i] for i in nonid_idx) for r in cb.execute(f'SELECT * FROM "{tbl}"')}
+        exp_mod = sum(1 for k in (set(ra) & set(rb)) if ra[k] != rb[k])
         sql_ok = (jd.get("added") == exp_add and jd.get("removed") == exp_rem
+                  and jd.get("modified") == exp_mod and jd.get("modified_total") == exp_mod
                   and jd.get("added_total") == exp_add and jd.get("removed_total") == exp_rem
                   and jd.get("rows_a") == na and jd.get("rows_b") == nb
-                  and jd.get("net_delta") == nb - na)
+                  and jd.get("net_delta") == nb - na
+                  and jmap.get(tbl, {}).get("added") == exp_add
+                  and jmap.get(tbl, {}).get("removed") == exp_rem
+                  and jmap.get(tbl, {}).get("modified") == exp_mod)
         # ID list accuracy (full equality when under cap).
         if exp_add <= 1000 and isinstance(jd.get("added_ids"), list):
             sql_ok = sql_ok and set(jd["added_ids"]) == (sb - sa)
         if exp_rem <= 1000 and isinstance(jd.get("removed_ids"), list):
             sql_ok = sql_ok and set(jd["removed_ids"]) == (sa - sb)
         emit(sql_ok, f"sql_ground_truth_{tbl}",
-             f"added={jd.get('added')} (py {exp_add}) removed={jd.get('removed')} (py {exp_rem}) rows={jd.get('rows_a')}->{jd.get('rows_b')}",
+             f"added={jd.get('added')} (py {exp_add}) removed={jd.get('removed')} (py {exp_rem}) modified={jd.get('modified')} (py {exp_mod}) rows={jd.get('rows_a')}->{jd.get('rows_b')}",
              "exact match with Python sqlite3 mode=ro ID-set diff")
     ca.close()
     cb.close()
@@ -251,6 +288,75 @@ st_p0, _, _ = get("/diff?mode=build&table=Spell&page=0")
 st_pabc, _, _ = get("/diff?mode=build&table=Spell&page=abc")
 emit(st_p0 == 400 and st_pabc == 400, "build_invalid_page_strict_400",
      f"page=0:{st_p0} page=abc:{st_pabc}", "both HTTP 400")
+
+# 7. Independent Python eligible-table count + unchanged non-core drill-down + unchanged=1 pagination parity.
+try:
+    ca = sqlite3.connect(f"file:{pa}?mode=ro", uri=True)
+    cb = sqlite3.connect(f"file:{pb}?mode=ro", uri=True)
+    def tnames(con):
+        return [r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name")]
+    ta, tb = tnames(ca), tnames(cb)
+    common = sorted(set(ta) & set(tb))
+    def pk_ok(con, t):
+        info = con.execute(f'PRAGMA table_info("{t}")').fetchall()
+        return any(c[1] == "ID" and "INT" in (c[2] or "").upper() and c[5] >= 1 for c in info), [c[1] for c in info]
+    py_elig = 0
+    for t in common:
+        ha, ca_cols = pk_ok(ca, t)
+        hb, cb_cols = pk_ok(cb, t)
+        if ha and hb and ca_cols == cb_cols:
+            py_elig += 1
+    breadth_sql_ok = (jsum.get("tables_compared") == py_elig
+                      and jsum.get("total_client_tables") == len(ta)
+                      and jsum.get("tables_skipped") == len(common) - py_elig)
+    emit(breadth_sql_ok, "breadth_independent_python_sqlite3",
+         f"py_eligible={py_elig} json_compared={jsum.get('tables_compared')} py_total_a={len(ta)} json_total={jsum.get('total_client_tables')} py_skipped={len(common)-py_elig}",
+         "tables_compared == independent eligible ID-PK matching-cols count; total_client_tables == A count")
+
+    st_m, _, raw_m = get("/diff?mode=build&table=Map")
+    st_mj, _, raw_mj = get("/diff?mode=build&table=Map&format=json")
+    jm = json.loads(raw_mj.decode("utf-8")) if st_mj == 200 else {}
+    m_entry = jmap.get("Map", {})
+    map_ok = (st_m == 200 and st_mj == 200 and "No added IDs on this page" in raw_m.decode("utf-8", "replace")
+              and m_entry.get("added") == 0 and m_entry.get("removed") == 0 and m_entry.get("modified") == 0
+              and jm.get("added") == 0 and jm.get("removed") == 0 and jm.get("modified") == 0)
+    emit(map_ok, "unchanged_noncore_table_drilldown",
+         f"Map html_status={st_m} json_status={st_mj} summary=({m_entry.get('added')},{m_entry.get('removed')},{m_entry.get('modified')}) detail=({jm.get('added')},{jm.get('removed')},{jm.get('modified')})",
+         "Map (non-core unchanged) HTTP 200 with 0 added/0 removed in HTML, summary JSON and detail JSON")
+    ca.close()
+    cb.close()
+except Exception as e:
+    emit(False, "breadth_independent_python_sqlite3", f"error={e}", "snapshots open read-only and Python checks complete")
+
+# unchanged=1 paginated pages match exact slice of JSON tables sorted by name (page size 50).
+page_size = 50
+sorted_jtables = sorted(jtables, key=lambda t: t["name"])
+last_pg = max(1, (len(sorted_jtables) + page_size - 1) // page_size)
+for pg in sorted({1, last_pg}):
+    st_u, _, raw_u = get(f"/diff?mode=build&unchanged=1&page={pg}")
+    urows, _ = parse_summary_rows(raw_u.decode("utf-8", "replace"))
+    start_idx = (pg - 1) * page_size
+    expected_slice = sorted_jtables[start_idx:start_idx + page_size]
+    exp_names = [t["name"] for t in expected_slice]
+    got_names_in_order = []
+    # parse_summary_rows returns a dict; compare set + per-row numbers + exact expected count.
+    u_ok = (st_u == 200 and len(urows) == len(expected_slice) and set(urows.keys()) == set(exp_names)
+            and all(urows[t["name"]][k] == t[k] for t in expected_slice for k in keys6))
+    emit(u_ok, f"unchanged_view_page_{pg}_parity",
+         f"status={st_u} html_rows={len(urows)} expected={len(expected_slice)}",
+         f"page {pg} HTML rows == JSON tables[{start_idx}:{start_idx + page_size}]")
+
+st_uo, _, raw_uo = get(f"/diff?mode=build&unchanged=1&page={last_pg + 5}")
+huo = raw_uo.decode("utf-8", "replace")
+emit(st_uo == 200 and not has_inverted_range(huo) and has_back_to_page1(huo),
+     "unchanged_view_oob_pagination",
+     f"status={st_uo} inverted={has_inverted_range(huo)} back={has_back_to_page1(huo)}",
+     "unchanged=1 out-of-range page HTTP 200, no inverted range, Back to page 1 link")
+
+# XSS table parameter rejected 400 and never reflected unescaped.
+st_xss, _, raw_xss = get("/diff?mode=build&table=" + urllib.parse.quote("<script>alert(1)</script>"))
+emit(st_xss == 400 and "<script>alert(1)</script>" not in raw_xss.decode("utf-8", "replace"),
+     "xss_table_rejected_unescaped", f"status={st_xss}", "HTTP 400 without reflected <script>")
 
 sys.exit(1 if failures else 0)
 PY

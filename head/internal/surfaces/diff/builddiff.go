@@ -51,6 +51,11 @@ type buildDiffTableSummary struct {
 	Modified int    `json:"modified"`
 }
 
+type buildDiffSkippedTable struct {
+	Name   string `json:"name"`
+	Reason string `json:"reason"`
+}
+
 type buildDiffFieldChange struct {
 	Field string `json:"field"`
 	From  string `json:"from"`
@@ -89,10 +94,13 @@ type buildDiffResult struct {
 	SnapshotBSHA256   string
 	BuildKeys         map[string]string
 	TotalClientTables int
+	TablesChanged     int
+	TablesUnchanged   int
 	ComputeMS         int64
 	Tables            []buildDiffTableSummary
 	Details           map[string]*buildDiffTableDetail
 	SkippedNotes      []string
+	SkippedTables     []buildDiffSkippedTable
 }
 
 type buildDiffCacheEntry struct {
@@ -296,8 +304,12 @@ func buildDiffMetaMap(db *sql.DB) map[string]string {
 	return out
 }
 
+func buildDiffQuoteIdent(table string) string {
+	return `"` + strings.ReplaceAll(table, `"`, `""`) + `"`
+}
+
 func buildDiffColumns(db *sql.DB, table string) ([]string, bool) {
-	rows, err := db.Query(`PRAGMA table_info("` + table + `")`)
+	rows, err := db.Query(`PRAGMA table_info(` + buildDiffQuoteIdent(table) + `)`)
 	if err != nil {
 		return nil, false
 	}
@@ -313,11 +325,28 @@ func buildDiffColumns(db *sql.DB, table string) ([]string, bool) {
 			return nil, false
 		}
 		cols = append(cols, name)
-		if name == "ID" {
+		if name == "ID" && strings.Contains(strings.ToUpper(ctype), "INT") && pk >= 1 {
 			hasID = true
 		}
 	}
 	return cols, hasID && len(cols) > 0
+}
+
+func buildDiffTableNames(db *sql.DB) ([]string, error) {
+	rows, err := db.Query(`SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []string{}
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			return nil, err
+		}
+		out = append(out, name)
+	}
+	return out, rows.Err()
 }
 
 func buildDiffSameStrings(a, b []string) bool {
@@ -373,7 +402,7 @@ func buildDiffCompareTable(dbA, dbB *sql.DB, table string, cols []string) (*buil
 	}
 
 	// Curated constant identifier only (never user input).
-	query := `SELECT * FROM "` + table + `"`
+	query := `SELECT * FROM ` + buildDiffQuoteIdent(table)
 	rowsB, err := dbB.Query(query)
 	if err != nil {
 		return nil, err
@@ -410,7 +439,7 @@ func buildDiffCompareTable(dbA, dbB *sql.DB, table string, cols []string) (*buil
 		LabelCol:      lcName,
 	}
 	var countB int64
-	if err := dbB.QueryRow(`SELECT count(*) FROM "` + table + `"`).Scan(&countB); err != nil {
+	if err := dbB.QueryRow(`SELECT count(*) FROM ` + buildDiffQuoteIdent(table)).Scan(&countB); err != nil {
 		return nil, err
 	}
 	d.Summary.RowsB = countB
@@ -468,7 +497,7 @@ func buildDiffCompareTable(dbA, dbB *sql.DB, table string, cols []string) (*buil
 	if err := rowsA.Err(); err != nil {
 		return nil, err
 	}
-	if err := dbA.QueryRow(`SELECT count(*) FROM "` + table + `"`).Scan(&d.Summary.RowsA); err != nil {
+	if err := dbA.QueryRow(`SELECT count(*) FROM ` + buildDiffQuoteIdent(table)).Scan(&d.Summary.RowsA); err != nil {
 		return nil, err
 	}
 
@@ -486,6 +515,9 @@ func buildDiffCompareTable(dbA, dbB *sql.DB, table string, cols []string) (*buil
 	d.Summary.Added = len(d.AddedIDs)
 	d.Summary.Removed = len(d.RemovedIDs)
 	d.Summary.Modified = len(d.ModifiedRows)
+	if len(d.ModifiedRows) > buildDiffModCap {
+		d.ModifiedRows = d.ModifiedRows[:buildDiffModCap]
+	}
 	d.Summary.NetDelta = d.Summary.RowsB - d.Summary.RowsA
 	return d, nil
 }
@@ -501,13 +533,13 @@ func buildDiffCompute(pathA, pathB string) *buildDiffResult {
 	}
 	cacheKey := fmt.Sprintf("%s|%d|%d|%s|%d|%d", absA, stA.Size(), stA.ModTime().UnixNano(), absB, stB.Size(), stB.ModTime().UnixNano())
 
+	// Hold the cache mutex across cold compute so concurrent cold requests single-flight
+	// (only one goroutine scans the 1,156 tables; waiters reuse the cached result).
 	buildDiffCache.mu.Lock()
+	defer buildDiffCache.mu.Unlock()
 	if buildDiffCache.res != nil && buildDiffCache.key == cacheKey {
-		cached := buildDiffCache.res
-		buildDiffCache.mu.Unlock()
-		return cached
+		return buildDiffCache.res
 	}
-	buildDiffCache.mu.Unlock()
 
 	// Cache miss: hash both snapshot files ONCE per cached computation and diff.
 	shaA, _, _, errA := buildDiffFileSHA(absA)
@@ -517,16 +549,14 @@ func buildDiffCompute(pathA, pathB string) *buildDiffResult {
 	}
 	res := buildDiffComputeFresh(absA, absB, shaA, shaB, start)
 	if res.Available {
-		buildDiffCache.mu.Lock()
 		buildDiffCache.key = cacheKey
 		buildDiffCache.res = res
-		buildDiffCache.mu.Unlock()
 	}
 	return res
 }
 
 func buildDiffComputeFresh(absA, absB, shaA, shaB string, start time.Time) *buildDiffResult {
-	res := &buildDiffResult{Details: map[string]*buildDiffTableDetail{}, BuildKeys: map[string]string{}, Tables: []buildDiffTableSummary{}, SnapshotASHA256: shaA, SnapshotBSHA256: shaB}
+	res := &buildDiffResult{Details: map[string]*buildDiffTableDetail{}, BuildKeys: map[string]string{}, Tables: []buildDiffTableSummary{}, SkippedTables: []buildDiffSkippedTable{}, SnapshotASHA256: shaA, SnapshotBSHA256: shaB}
 	dbA, err := buildDiffOpenRO(absA)
 	if err != nil {
 		res.Reason = "build snapshot file(s) not present on server"
@@ -555,30 +585,53 @@ func buildDiffComputeFresh(absA, absB, shaA, shaB string, start time.Time) *buil
 	if sideB.BuildKey != "" {
 		res.BuildKeys["to"] = sideB.BuildKey
 	}
-	if err := dbB.QueryRow(`SELECT count(*) FROM sqlite_master WHERE type='table'`).Scan(&res.TotalClientTables); err != nil {
+	namesA, errA := buildDiffTableNames(dbA)
+	namesB, errB := buildDiffTableNames(dbB)
+	if errA != nil || errB != nil {
 		res.Reason = "build snapshot metadata could not be read"
 		return res
 	}
+	res.TotalClientTables = len(namesA)
+	inB := make(map[string]bool, len(namesB))
+	for _, n := range namesB {
+		inB[n] = true
+	}
+	// namesA is already sorted ascending from SQL ORDER BY name; intersect preserves order.
+	common := make([]string, 0, len(namesA))
+	for _, t := range namesA {
+		if inB[t] {
+			common = append(common, t)
+		}
+	}
 
-	for _, t := range buildDiffCuratedTables {
+	for _, t := range common {
 		colsA, okA := buildDiffColumns(dbA, t)
 		colsB, okB := buildDiffColumns(dbB, t)
-		if !okA || !okB {
-			res.SkippedNotes = append(res.SkippedNotes, t+" (missing or no ID column in one snapshot)")
-			continue
+		var skipReason string
+		switch {
+		case !okA || !okB:
+			skipReason = "no integer ID primary key"
+		case !buildDiffSameStrings(colsA, colsB):
+			skipReason = "column list differs between builds"
+		default:
+			det, err := buildDiffCompareTable(dbA, dbB, t, colsA)
+			if err != nil {
+				skipReason = "read error during comparison"
+			} else {
+				det.Summary.Name = t
+				res.Details[t] = det
+				res.Tables = append(res.Tables, det.Summary)
+				if det.Summary.Added+det.Summary.Removed+det.Summary.Modified > 0 {
+					res.TablesChanged++
+				} else {
+					res.TablesUnchanged++
+				}
+			}
 		}
-		if !buildDiffSameStrings(colsA, colsB) {
-			res.SkippedNotes = append(res.SkippedNotes, t+" (schema columns differ between builds)")
-			continue
+		if skipReason != "" {
+			res.SkippedTables = append(res.SkippedTables, buildDiffSkippedTable{Name: t, Reason: skipReason})
+			res.SkippedNotes = append(res.SkippedNotes, t+" ("+skipReason+")")
 		}
-		det, err := buildDiffCompareTable(dbA, dbB, t, colsA)
-		if err != nil {
-			res.SkippedNotes = append(res.SkippedNotes, t+" (read error during comparison)")
-			continue
-		}
-		det.Summary.Name = t
-		res.Details[t] = det
-		res.Tables = append(res.Tables, det.Summary)
 	}
 	sort.Slice(res.Tables, func(i, j int) bool { return res.Tables[i].Name < res.Tables[j].Name })
 	res.ComputeMS = time.Since(start).Milliseconds()
@@ -624,12 +677,26 @@ type buildDiffVM struct {
 	ModViews          []buildDiffModRowView
 	AddedPrevHref     string
 	AddedNextHref     string
-	OutOfRangePage    bool
-	Page1Href         string
-	Page              int
-	TotalClientTables int
-	JSONHref          string
-	ClearHref         string
+	OutOfRangePage     bool
+	Page1Href          string
+	Page               int
+	TotalClientTables  int
+	JSONHref           string
+	ClearHref          string
+	ShowUnchanged      bool
+	ShowAllHref        string
+	ComparedCount      int
+	ChangedCount       int
+	UnchangedCount     int
+	SkippedCount       int
+	SkippedTables      []buildDiffSkippedTable
+	UnchangedTables    []buildDiffTableSummary
+	SummaryCaption     string
+	SummaryRangeLine   string
+	SummaryOutOfRange  bool
+	SummaryPage1Href   string
+	SummaryPrevHref    string
+	SummaryNextHref    string
 }
 
 func buildDiffRangeCaption(start, end, total int, noun string) string {
@@ -669,6 +736,16 @@ func buildDiffPageHref(table string, page int) string {
 	return "/diff?" + v.Encode()
 }
 
+func buildDiffSummaryPageHref(page int, showUnchanged bool) string {
+	v := url.Values{}
+	v.Set("mode", "build")
+	v.Set("page", strconv.Itoa(page))
+	if showUnchanged {
+		v.Set("unchanged", "1")
+	}
+	return "/diff?" + v.Encode()
+}
+
 func handleBuildDiff(w http.ResponseWriter, r *http.Request) {
 	// Reject malformed raw queries (e.g. unescaped ';' that net/url drops silently).
 	if _, err := url.ParseQuery(r.URL.RawQuery); err != nil {
@@ -678,6 +755,7 @@ func handleBuildDiff(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	wantJSON := q.Get("format") == "json"
 	tableParam := q.Get("table")
+	showUnchanged := q.Get("unchanged") == "1"
 	page := 1
 	if raw := strings.TrimSpace(q.Get("page")); raw != "" {
 		n, err := strconv.Atoi(raw)
@@ -740,6 +818,10 @@ func handleBuildDiff(w http.ResponseWriter, r *http.Request) {
 			"build_keys":          res.BuildKeys,
 			"tables_compared":     len(res.Tables),
 			"total_client_tables": res.TotalClientTables,
+			"tables_changed":      res.TablesChanged,
+			"tables_unchanged":    res.TablesUnchanged,
+			"tables_skipped":      len(res.SkippedTables),
+			"skipped_tables":      res.SkippedTables,
 			"compute_ms":          res.ComputeMS,
 		}
 		if detail == nil {
@@ -792,24 +874,76 @@ func handleBuildDiff(w http.ResponseWriter, r *http.Request) {
 		FromBuild:         res.From.Build,
 		ToBuild:           res.To.Build,
 		ProvLine:          provLine,
-		Tables:            res.Tables,
 		SelectedTable:     tableParam,
 		IsDetail:          detail != nil,
 		Detail:            detail,
 		ClearHref:         "/diff?mode=build",
 		JSONHref:          "/diff?mode=build&format=json",
+		ShowAllHref:       "/diff?mode=build&unchanged=1",
 		Page:              page,
 		TotalClientTables: res.TotalClientTables,
+		ShowUnchanged:     showUnchanged && detail == nil,
+		ComparedCount:     len(res.Tables),
+		ChangedCount:      res.TablesChanged,
+		UnchangedCount:    res.TablesUnchanged,
+		SkippedCount:      len(res.SkippedTables),
+		SkippedTables:     res.SkippedTables,
 	}
-	// Table filter options: only tables with real changes (added+removed+modified > 0).
+	// Table filter options: default/detail selects offer only tables with real changes;
+	// the unchanged=1 browse view offers every comparable table.
 	vm.TableOptions = append(vm.TableOptions, buildDiffOption{Value: "", Label: "All compared tables", Selected: tableParam == ""})
 	for _, t := range res.Tables {
-		if t.Added+t.Removed+t.Modified > 0 {
+		if vm.ShowUnchanged || t.Added+t.Removed+t.Modified > 0 {
 			vm.TableOptions = append(vm.TableOptions, buildDiffOption{Value: t.Name, Label: t.Name, Selected: tableParam == t.Name})
 		}
 	}
+	if detail == nil {
+		if vm.ShowUnchanged {
+			total := len(res.Tables)
+			startIdx := (page - 1) * buildDiffPageSize
+			if startIdx > total {
+				startIdx = total
+			}
+			endIdx := startIdx + buildDiffPageSize
+			if endIdx > total {
+				endIdx = total
+			}
+			vm.Tables = append([]buildDiffTableSummary{}, res.Tables[startIdx:endIdx]...)
+			start, end := startIdx+1, endIdx
+			vm.SummaryRangeLine = buildDiffRangeCaption(start, end, total, "comparable tables")
+			vm.SummaryCaption = "All comparable tables (integer ID primary key, matching column lists), sorted by table name ascending."
+			lastPage := (total + buildDiffPageSize - 1) / buildDiffPageSize
+			if total == 0 {
+				lastPage = 1
+			}
+			if page > 1 && page <= lastPage {
+				vm.SummaryPrevHref = buildDiffSummaryPageHref(page-1, true)
+			}
+			if page < lastPage {
+				vm.SummaryNextHref = buildDiffSummaryPageHref(page+1, true)
+			}
+			if page > lastPage {
+				vm.SummaryOutOfRange = true
+				vm.SummaryPage1Href = buildDiffSummaryPageHref(1, true)
+			}
+		} else {
+			changed := make([]buildDiffTableSummary, 0, res.TablesChanged)
+			for _, t := range res.Tables {
+				if t.Added+t.Removed+t.Modified > 0 {
+					changed = append(changed, t)
+				} else {
+					vm.UnchangedTables = append(vm.UnchangedTables, t)
+				}
+			}
+			vm.Tables = changed
+			vm.SummaryRangeLine = buildDiffRangeCaption(1, len(changed), len(changed), "changed tables")
+			if len(changed) == 0 {
+				vm.SummaryRangeLine = "0 tables have row or value changes"
+			}
+			vm.SummaryCaption = "Tables with row or value changes only (added + removed + modified > 0), sorted by table name ascending."
+		}
+	}
 	if detail != nil {
-		// If current table has zero changes it would not be in options; include it so select reflects reality? Card says options ONLY tables with >0 changes — keep strict filter.
 		vm.JSONHref = "/diff?mode=build&table=" + url.QueryEscape(detail.Summary.Name) + "&format=json"
 		ids, start, end := buildDiffPageSlice(detail.AddedIDs, page, buildDiffPageSize)
 		vm.AddedCaption = buildDiffRangeCaption(start, end, len(detail.AddedIDs), "added")
@@ -842,7 +976,7 @@ func handleBuildDiff(w http.ResponseWriter, r *http.Request) {
 			}
 			vm.ModViews = append(vm.ModViews, buildDiffModRowView{ID: m.ID, Label: m.Label, Changes: chs})
 		}
-		vm.ModifiedCaption = fmt.Sprintf("Showing %d of %d modified rows (first %d shown)", len(mods), len(detail.ModifiedRows), buildDiffModCap)
+		vm.ModifiedCaption = fmt.Sprintf("Showing %d of %d modified rows (first %d shown)", len(mods), detail.Summary.Modified, buildDiffModCap)
 		// Pagination for added/removed lists (shared page param, capped cleanly).
 		lastAddedPage := (len(detail.AddedIDs) + buildDiffPageSize - 1) / buildDiffPageSize
 		if page < lastAddedPage {
