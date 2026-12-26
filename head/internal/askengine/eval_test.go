@@ -176,10 +176,10 @@ func loadAllEvalRows(t *testing.T) []evalRow {
 	return all
 }
 
-func TestAskEvalCount302(t *testing.T) {
+func TestAskEvalCount309(t *testing.T) {
 	rows := loadAllEvalRows(t)
-	if len(rows) != 302 {
-		t.Fatalf("expected 302 eval expectation rows across ask-eval-*.csv, got %d", len(rows))
+	if len(rows) != 309 {
+		t.Fatalf("expected 309 eval expectation rows across ask-eval-*.csv, got %d", len(rows))
 	}
 }
 
@@ -215,7 +215,7 @@ func TestAskEvalAll302RoutingOffline(t *testing.T) {
 				row.File, row.RowNum, row.Query, row.Intent, resp.Intent, resp.Status, resp.Reason)
 		}
 	}
-	t.Logf("ASK EVAL OFFLINE ROUTING: matched=%d/%d (across all 302 CSV rows)", matched, total)
+	t.Logf("ASK EVAL OFFLINE ROUTING: matched=%d/%d (across all %d CSV rows)", matched, total, len(rows))
 }
 
 func intPtrStr(p *int) string {
