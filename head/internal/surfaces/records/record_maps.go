@@ -1,0 +1,1226 @@
+package records
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"image"
+	_ "image/png"
+	"math"
+	"os"
+	"path/filepath"
+	"sort"
+	"strconv"
+	"strings"
+
+	"github.com/ianweedlun/notthott/head/internal/oracle2"
+	"github.com/ianweedlun/notthott/head/internal/render"
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+const (
+	defaultRecordMapArtDir = "/home/ian/notthott-maps/zone/art"
+	locationTableCap       = 10
+	itemSourceRowCap       = 30
+	trainerRowCap          = 25
+	questMapCap            = 3
+)
+
+// StatementQuerier fetches raw statements for several kinds and entity IDs at once.
+// It is an optional extension on top of Querier so hermetic tests can supply
+// statement rows without PostgreSQL.
+type StatementQuerier interface {
+	QueryStatementsByKinds(ctx context.Context, kinds, entityIDs []string) ([]oracle2.StatementRow, error)
+}
+
+type pgStatementQuerier struct {
+	pool *pgxpool.Pool
+}
+
+func (p pgStatementQuerier) QueryStatementsByKinds(ctx context.Context, kinds, entityIDs []string) ([]oracle2.StatementRow, error) {
+	out := make([]oracle2.StatementRow, 0)
+	if p.pool == nil || len(kinds) == 0 || len(entityIDs) == 0 {
+		return out, nil
+	}
+	rows, err := p.pool.Query(ctx, `
+SELECT guid, kind, entity_id, property, value_json::text, rank, layer,
+       COALESCE(source, ''), COALESCE(target_build, ''), COALESCE(retrieved_at, '')
+  FROM public.statements
+ WHERE kind = ANY($1) AND entity_id = ANY($2)
+ ORDER BY kind, entity_id, property, rank DESC, guid ASC`, kinds, entityIDs)
+	if err != nil {
+		return nil, fmt.Errorf("query related statements: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var r oracle2.StatementRow
+		if err := rows.Scan(&r.GUID, &r.Kind, &r.EntityID, &r.Property, &r.ValueJSON,
+			&r.Rank, &r.Layer, &r.Source, &r.TargetBuild, &r.RetrievedAt); err != nil {
+			return nil, fmt.Errorf("scan related statement: %w", err)
+		}
+		out = append(out, r)
+	}
+	return out, rows.Err()
+}
+
+// MapPinVM is one plotted marker at 0-100 zone-percent coordinates. Pins never
+// draw text inside <svg> so Method M map_label_words stays 0.
+type MapPinVM struct {
+	XPct  float64
+	YPct  float64
+	Href  string
+	Color string
+	Label string // short aria-label describing the pin
+}
+
+// RecordMapVM renders one zone UiMap either with sidecar client art (pixel
+// viewBox) or, only when art is genuinely absent, a 0-100 schematic grid.
+type RecordMapVM struct {
+	ZoneAreaID string
+	ZoneName   string
+	ZoneHref   string
+	UIMapID    int64
+	HasArt     bool
+	ArtURL     string
+	ArtW       int
+	ArtH       int
+	Pins       []MapPinVM
+	PinLinks   []LinkedEntity
+	Legend     string
+	Note       string
+	Build      string
+}
+
+func mapPinCX(m RecordMapVM, xpct float64) string {
+	if m.HasArt && m.ArtW > 0 {
+		return strconv.FormatFloat(xpct*float64(m.ArtW)/100.0, 'f', 2, 64)
+	}
+	return strconv.FormatFloat(xpct, 'f', 2, 64)
+}
+
+func mapPinCY(m RecordMapVM, ypct float64) string {
+	if m.HasArt && m.ArtH > 0 {
+		return strconv.FormatFloat(ypct*float64(m.ArtH)/100.0, 'f', 2, 64)
+	}
+	return strconv.FormatFloat(ypct, 'f', 2, 64)
+}
+
+func mapPinRadius(m RecordMapVM) string {
+	if m.HasArt && m.ArtW > 0 {
+		r := float64(m.ArtW) * 0.011
+		return strconv.FormatFloat(r, 'f', 2, 64)
+	}
+	return "2.4"
+}
+
+func mapPinStrokeWidth(m RecordMapVM) string {
+	if m.HasArt && m.ArtW > 0 {
+		return strconv.FormatFloat(float64(m.ArtW)*0.002, 'f', 2, 64)
+	}
+	return "0.45"
+}
+
+func mapViewBox(m RecordMapVM) string {
+	if m.HasArt && m.ArtW > 0 && m.ArtH > 0 {
+		return fmt.Sprintf("0 0 %d %d", m.ArtW, m.ArtH)
+	}
+	return "0 0 100 100"
+}
+
+func recordMapArtDir() string {
+	if d := strings.TrimSpace(os.Getenv("NOTTHOTT_MAP_ART_DIR")); d != "" {
+		return d
+	}
+	return defaultRecordMapArtDir
+}
+
+// findRecordMapArt locates a <uimap>.png in the sidecar directory and decodes
+// its real pixel dimensions. The served URL matches the /map-art/{file} route
+// registered by the zones surface.
+func findRecordMapArt(uimapID int64) (artURL string, w, h int, ok bool) {
+	if uimapID <= 0 {
+		return "", 0, 0, false
+	}
+	dir := recordMapArtDir()
+	file := strconv.FormatInt(uimapID, 10) + ".png"
+	cands := []string{
+		filepath.Join(dir, file),
+		filepath.Join(dir, "zone", "art", file),
+		filepath.Join(dir, "zone", file),
+	}
+	for _, full := range cands {
+		info, err := os.Stat(full)
+		if err != nil || info.IsDir() {
+			continue
+		}
+		f, err := os.Open(full)
+		if err != nil {
+			continue
+		}
+		cfg, _, derr := image.DecodeConfig(f)
+		_ = f.Close()
+		if derr == nil && cfg.Width > 0 && cfg.Height > 0 {
+			return "/map-art/" + file, cfg.Width, cfg.Height, true
+		}
+	}
+	return "", 0, 0, false
+}
+
+func newRecordMapVM(areaID int64, zoneName string, uimapID int64, build string, pins []MapPinVM) RecordMapVM {
+	zid := strconv.FormatInt(areaID, 10)
+	m := RecordMapVM{
+		ZoneAreaID: zid,
+		ZoneName:   zoneName,
+		ZoneHref:   "/zones/" + zid,
+		UIMapID:    uimapID,
+		Pins:       pins,
+		Build:      build,
+	}
+	if url, w, h, ok := findRecordMapArt(uimapID); ok {
+		m.HasArt = true
+		m.ArtURL = url
+		m.ArtW = w
+		m.ArtH = h
+	}
+	return m
+}
+
+// View models for the additive detail sections.
+
+type LocationRowVM struct {
+	ZoneHref string
+	ZoneName string
+	XPct     string
+	YPct     string
+	Layer    string
+}
+
+type LocationsSectionVM struct {
+	Rows        []LocationRowVM
+	TotalPoints int
+	PrimaryMap  *RecordMapVM
+	OtherZones  []LinkedEntity
+	HasPolestar bool
+	Build       string
+	VendorLink  *LinkedEntity
+}
+
+type QuestLocationsVM struct {
+	Maps      []RecordMapVM
+	Unplotted []LinkedEntity
+	MoreZones int
+	Build     string
+}
+
+type VendorStockRowVM struct {
+	ItemLink    LinkedEntity
+	StackText   string
+	LimitText   string
+	HasLimit    bool
+	PriceText   string
+	PriceCopper int64
+}
+
+type VendorPositionRowVM struct {
+	ZoneLink LinkedEntity
+	Coords   string
+}
+
+type VendorExtrasVM struct {
+	Stock          []VendorStockRowVM
+	StockTotal     int
+	HasLimitColumn bool
+	Positions      []VendorPositionRowVM
+	PositionsTotal int
+	PositionMap    *RecordMapVM
+	NPCPageLink    *LinkedEntity
+	Build          string
+}
+
+type ItemSourceRowVM struct {
+	SourceHref string
+	SourceName string
+	SourceText string
+	Basis      string
+	ChanceText string
+	Layer      string
+}
+
+type ItemSourcesVM struct {
+	Rows       []ItemSourceRowVM
+	Total      int
+	LayersText string
+	Build      string
+}
+
+type SpellTrainerRowVM struct {
+	TrainerLink LinkedEntity
+	LevelText   string
+	CostText    string
+	RankText    string
+	Layer       string
+}
+
+type SpellTrainersVM struct {
+	Rows  []SpellTrainerRowVM
+	Total int
+	Build string
+}
+
+// Raw statement payload shapes.
+
+type spawnPointRaw struct {
+	X   float64 `json:"x"`
+	Y   float64 `json:"y"`
+	Map int64   `json:"map"`
+}
+
+type itemSourceRaw struct {
+	SourceID   int64    `json:"source_id"`
+	SourceKind string   `json:"source_kind"`
+	Chance     *float64 `json:"chance"`
+}
+
+type trainerServiceRaw struct {
+	NPCID    int64          `json:"npc_id"`
+	Level    any            `json:"level"`
+	RankText string         `json:"rank_text"`
+	Costs    map[string]any `json:"costs"`
+}
+
+type vendorStockRaw struct {
+	ItemID         int64          `json:"item_id"`
+	Name           string         `json:"name"`
+	Stack          *int64         `json:"stack"`
+	Limit          *int64         `json:"limit"`
+	Costs          map[string]any `json:"costs"`
+	ClientBuyPrice *int64         `json:"client_buy_price"`
+}
+
+type vendorPositionRaw struct {
+	UIMap  int64   `json:"ui_map"`
+	MapX   float64 `json:"map_x"`
+	MapY   float64 `json:"map_y"`
+	ZoneID int64   `json:"zone_id"`
+}
+
+func validZonePct(x, y float64) bool {
+	return !math.IsNaN(x) && !math.IsNaN(y) && !math.IsInf(x, 0) && !math.IsInf(y, 0) &&
+		x >= 0 && x <= 100 && y >= 0 && y <= 100
+}
+
+// verifiedSpawnPoints extracts ONLY layer='world:questie' points rows that are
+// zone percentages (0..100, never -1). Reports whether world:polestar points rows
+// were also present for the honest unplotted note.
+func verifiedSpawnPoints(stmts []oracle2.StatementRow, entityID string) (pts []spawnPointRaw, totalPts int, hasPolestar bool) {
+	for _, st := range stmts {
+		if st.EntityID != entityID || st.Property != "points" {
+			continue
+		}
+		if st.Layer == "world:polestar" {
+			if arr, ok := decodeJSONArray[spawnPointRaw](st.ValueJSON); ok && len(arr) > 0 {
+				hasPolestar = true
+			}
+			continue
+		}
+		if st.Layer != "world:questie" {
+			continue
+		}
+		arr, ok := decodeJSONArray[spawnPointRaw](st.ValueJSON)
+		if !ok {
+			continue
+		}
+		for _, p := range arr {
+			if !validZonePct(p.X, p.Y) || p.Map <= 0 {
+				continue
+			}
+			pts = append(pts, p)
+		}
+	}
+	return pts, len(pts), hasPolestar
+}
+
+func decodeJSONInt64(raw string) (int64, bool) {
+	s, ok := oracle2.DecodeJSONString(strings.TrimSpace(raw))
+	if !ok {
+		return 0, false
+	}
+	v, err := strconv.ParseInt(strings.TrimSpace(s), 10, 64)
+	return v, err == nil
+}
+
+type zoneInfo struct {
+	AreaID  int64
+	Name    string
+	UIMapID int64
+}
+
+func loadZoneInfos(
+	ctx context.Context,
+	stmtSrc StatementQuerier,
+	ensureNames func(context.Context, []oracle2.EntityRef) error,
+	allNames map[oracle2.EntityRef]string,
+	areaIDs []int64,
+) map[int64]zoneInfo {
+	uniq := map[int64]bool{}
+	var refs []oracle2.EntityRef
+	for _, id := range areaIDs {
+		if id <= 0 || uniq[id] {
+			continue
+		}
+		uniq[id] = true
+		refs = append(refs, oracle2.EntityRef{Kind: "zone", ID: strconv.FormatInt(id, 10)})
+	}
+	if len(refs) > 0 && ensureNames != nil {
+		_ = ensureNames(ctx, refs)
+	}
+	out := make(map[int64]zoneInfo, len(areaIDs))
+	for _, id := range areaIDs {
+		zi := out[id]
+		zi.AreaID = id
+		zi.Name = allNames[oracle2.EntityRef{Kind: "zone", ID: strconv.FormatInt(id, 10)}]
+		out[id] = zi
+	}
+	if stmtSrc == nil || len(areaIDs) == 0 {
+		for id, zi := range out {
+			if zi.Name == "" {
+				zi.Name = fmt.Sprintf("Zone %d", id)
+				out[id] = zi
+			}
+		}
+		return out
+	}
+	ids := make([]string, 0, len(refs))
+	for _, r := range refs {
+		ids = append(ids, r.ID)
+	}
+	stmts, err := stmtSrc.QueryStatementsByKinds(ctx, []string{"zone"}, ids)
+	if err == nil {
+		for _, st := range stmts {
+			if st.Kind != "zone" {
+				continue
+			}
+			id, perr := strconv.ParseInt(st.EntityID, 10, 64)
+			if perr != nil {
+				continue
+			}
+			zi := out[id]
+			zi.AreaID = id
+			switch st.Property {
+			case "uimap_id":
+				if v, ok := decodeJSONInt64(st.ValueJSON); ok && v > 0 && zi.UIMapID == 0 {
+					zi.UIMapID = v
+				}
+			case "name":
+				if s, ok := oracle2.DecodeJSONString(st.ValueJSON); ok && s != "" && zi.Name == "" {
+					zi.Name = s
+				}
+			}
+			out[id] = zi
+		}
+	}
+	for id, zi := range out {
+		if zi.Name == "" {
+			zi.Name = fmt.Sprintf("Zone %d", id)
+		}
+		out[id] = zi
+	}
+	return out
+}
+
+func copyNames(src map[oracle2.EntityRef]string) map[oracle2.EntityRef]string {
+	dst := make(map[oracle2.EntityRef]string, len(src))
+	for k, v := range src {
+		dst[k] = v
+	}
+	return dst
+}
+
+func lookupEntityName(names map[oracle2.EntityRef]string, kind, id, fallbackKindLabel string) string {
+	if n := names[oracle2.EntityRef{Kind: kind, ID: id}]; n != "" {
+		return n
+	}
+	return fallbackKindLabel + " " + id
+}
+
+func buildNPCOrObjectLocations(
+	ctx context.Context,
+	kind, id string,
+	byProp map[string]oracle2.FieldRow,
+	allNames map[oracle2.EntityRef]string,
+	ensureNames func(context.Context, []oracle2.EntityRef) error,
+	stmtSrc StatementQuerier,
+	build string,
+) (*LocationsSectionVM, error) {
+	if stmtSrc == nil {
+		return &LocationsSectionVM{Build: build}, nil
+	}
+	stmts, err := stmtSrc.QueryStatementsByKinds(ctx, []string{kind + "_spawn"}, []string{id})
+	if err != nil {
+		return nil, err
+	}
+	pts, total, hasPolestar := verifiedSpawnPoints(stmts, id)
+
+	// Group verified zone-% points by AreaTable area ID.
+	byArea := make(map[int64][]spawnPointRaw)
+	for _, p := range pts {
+		byArea[p.Map] = append(byArea[p.Map], p)
+	}
+	areaIDs := make([]int64, 0, len(byArea))
+	for a := range byArea {
+		areaIDs = append(areaIDs, a)
+	}
+	sort.Slice(areaIDs, func(i, j int) bool {
+		// Primary zone first: most verified points, tie-break by area ID.
+		if len(byArea[areaIDs[i]]) != len(byArea[areaIDs[j]]) {
+			return len(byArea[areaIDs[i]]) > len(byArea[areaIDs[j]])
+		}
+		return areaIDs[i] < areaIDs[j]
+	})
+	zinfos := loadZoneInfos(ctx, stmtSrc, ensureNames, allNames, areaIDs)
+
+	sec := &LocationsSectionVM{
+		TotalPoints: total,
+		HasPolestar: hasPolestar,
+		Build:       build,
+	}
+	for i, a := range areaIDs {
+		zi := zinfos[a]
+		for _, p := range byArea[a] {
+			if len(sec.Rows) >= locationTableCap {
+				continue
+			}
+			sec.Rows = append(sec.Rows, LocationRowVM{
+				ZoneHref: fmt.Sprintf("/zones/%d", a),
+				ZoneName: zi.Name,
+				XPct:     strconv.FormatFloat(p.X, 'f', -1, 64),
+				YPct:     strconv.FormatFloat(p.Y, 'f', -1, 64),
+				Layer:    "world:questie",
+			})
+		}
+		if i == 0 {
+			p := byArea[a][0]
+			onePin := []MapPinVM{{
+				XPct:  p.X,
+				YPct:  p.Y,
+				Color: "#5eb98a",
+				Label: fmt.Sprintf("%s spawn marker at %.2f, %.2f", zi.Name, p.X, p.Y),
+			}}
+			m := newRecordMapVM(a, zi.Name, zi.UIMapID, build, onePin)
+			m.Note = fmt.Sprintf("1 pin for %d verified zone points here (%d total) · world:questie", len(byArea[a]), total)
+			sec.PrimaryMap = &m
+		} else {
+			sec.OtherZones = append(sec.OtherZones, LinkedEntity{Href: fmt.Sprintf("/zones/%d", a), Name: zi.Name})
+		}
+	}
+
+	if kind == "npc" {
+		vstmts, verr := stmtSrc.QueryStatementsByKinds(ctx, []string{"vendor"}, []string{id})
+		if verr == nil {
+			for _, st := range vstmts {
+				if st.Kind == "vendor" && st.EntityID == id {
+					nm := lookupEntityName(allNames, "npc", id, "NPC")
+					sec.VendorLink = &LinkedEntity{Href: "/vendors/" + id, Name: nm}
+					break
+				}
+			}
+		}
+	}
+	return sec, nil
+}
+
+func questNPCRefs(byProp map[string]oracle2.FieldRow) (giverIDs, finisherIDs []int64) {
+	seenG, seenF := map[int64]bool{}, map[int64]bool{}
+	if r, ok := byProp["givers"]; ok {
+		if arr, ok := decodeJSONArray[jsonEntityLink](r.ValueJSON); ok {
+			for _, el := range arr {
+				if el.Kind == "npc" && el.ID > 0 && !seenG[el.ID] {
+					seenG[el.ID] = true
+					giverIDs = append(giverIDs, el.ID)
+				}
+			}
+		}
+	}
+	if r, ok := byProp["finishers"]; ok {
+		if arr, ok := decodeJSONArray[jsonEntityLink](r.ValueJSON); ok {
+			for _, el := range arr {
+				if el.Kind == "npc" && el.ID > 0 && !seenF[el.ID] {
+					seenF[el.ID] = true
+					finisherIDs = append(finisherIDs, el.ID)
+				}
+			}
+		}
+	}
+	return giverIDs, finisherIDs
+}
+
+func buildQuestLocations(
+	ctx context.Context,
+	byProp map[string]oracle2.FieldRow,
+	allNames map[oracle2.EntityRef]string,
+	ensureNames func(context.Context, []oracle2.EntityRef) error,
+	stmtSrc StatementQuerier,
+	build string,
+) (*QuestLocationsVM, error) {
+	givers, finishers := questNPCRefs(byProp)
+	if len(givers) == 0 && len(finishers) == 0 {
+		return nil, nil
+	}
+	idsSet := map[string]bool{}
+	var ids []string
+	for _, nid := range append(append([]int64{}, givers...), finishers...) {
+		s := strconv.FormatInt(nid, 10)
+		if !idsSet[s] {
+			idsSet[s] = true
+			ids = append(ids, s)
+		}
+	}
+	refs := make([]oracle2.EntityRef, 0, len(ids))
+	for _, s := range ids {
+		refs = append(refs, oracle2.EntityRef{Kind: "npc", ID: s})
+	}
+	if ensureNames != nil {
+		_ = ensureNames(ctx, refs)
+	}
+
+	var stmts []oracle2.StatementRow
+	if stmtSrc != nil {
+		var err error
+		stmts, err = stmtSrc.QueryStatementsByKinds(ctx, []string{"npc_spawn"}, ids)
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	// Gather each NPC's verified zone-% points grouped by area ID.
+	ptsByNPCArea := make(map[string]map[int64][]spawnPointRaw)
+	areaSet := map[int64]bool{}
+	for _, s := range ids {
+		pts, _, _ := verifiedSpawnPoints(stmts, s)
+		m := make(map[int64][]spawnPointRaw)
+		for _, p := range pts {
+			m[p.Map] = append(m[p.Map], p)
+			areaSet[p.Map] = true
+		}
+		ptsByNPCArea[s] = m
+	}
+	var areaIDs []int64
+	for a := range areaSet {
+		areaIDs = append(areaIDs, a)
+	}
+	sort.Slice(areaIDs, func(i, j int) bool { return areaIDs[i] < areaIDs[j] })
+	zinfos := loadZoneInfos(ctx, stmtSrc, ensureNames, allNames, areaIDs)
+
+	type npcOnMap struct {
+		npcID int64
+		p     spawnPointRaw
+		g, t  bool
+	}
+	type mapBucket struct {
+		areaID int64
+		byNPC  map[int64]*npcOnMap
+		order  []int64
+	}
+	buckets := make(map[int64]*mapBucket)
+	getBucket := func(areaID int64) *mapBucket {
+		b, ok := buckets[areaID]
+		if !ok {
+			b = &mapBucket{areaID: areaID, byNPC: make(map[int64]*npcOnMap)}
+			buckets[areaID] = b
+		}
+		return b
+	}
+	addRole := func(roleList []int64, isGiver bool) {
+		for _, nid := range roleList {
+			s := strconv.FormatInt(nid, 10)
+			for _, a := range areaIDs {
+				pts := ptsByNPCArea[s][a]
+				if len(pts) == 0 {
+					continue
+				}
+				b := getBucket(a)
+				e, exists := b.byNPC[nid]
+				if !exists {
+					e = &npcOnMap{npcID: nid, p: pts[0]}
+					b.byNPC[nid] = e
+					b.order = append(b.order, nid)
+				}
+				if isGiver {
+					e.g = true
+				} else {
+					e.t = true
+				}
+			}
+		}
+	}
+	addRole(givers, true)
+	addRole(finishers, false)
+
+	out := &QuestLocationsVM{Build: build}
+	for _, a := range areaIDs {
+		b := buckets[a]
+		if b == nil || len(b.order) == 0 {
+			continue
+		}
+		if len(out.Maps) >= questMapCap {
+			out.MoreZones++
+			continue
+		}
+		zi := zinfos[a]
+		m := newRecordMapVM(a, zi.Name, zi.UIMapID, build, nil)
+		for _, nid := range b.order {
+			e := b.byNPC[nid]
+			ns := strconv.FormatInt(nid, 10)
+			name := lookupEntityName(allNames, "npc", ns, "NPC")
+			color := "#e8c15a"
+			roleSuffix := " (G)"
+			if e.g && e.t {
+				color = "#c792ea"
+				roleSuffix = " (G, T)"
+			} else if e.t {
+				color = "#5eb98a"
+				roleSuffix = " (T)"
+			}
+			m.Pins = append(m.Pins, MapPinVM{
+				XPct:  e.p.X,
+				YPct:  e.p.Y,
+				Href:  "/npcs/" + ns,
+				Color: color,
+				Label: fmt.Sprintf("%s %s (%.2f, %.2f)", strings.TrimSpace(roleSuffix), name, e.p.X, e.p.Y),
+			})
+			m.PinLinks = append(m.PinLinks, LinkedEntity{Href: "/npcs/" + ns, Name: name, Suffix: roleSuffix})
+		}
+		m.Legend = "G pickup · T turn-in"
+		m.Note = fmt.Sprintf("%d pins · world:questie", len(m.Pins))
+		out.Maps = append(out.Maps, m)
+	}
+
+	// Givers/finishers with zero verified zone-% coordinates anywhere.
+	seenUnplotted := map[string]bool{}
+	for _, nid := range append(append([]int64{}, givers...), finishers...) {
+		ns := strconv.FormatInt(nid, 10)
+		if seenUnplotted[ns] {
+			continue
+		}
+		totalPts := 0
+		for _, pm := range ptsByNPCArea[ns] {
+			totalPts += len(pm)
+		}
+		if totalPts == 0 {
+			seenUnplotted[ns] = true
+			out.Unplotted = append(out.Unplotted, LinkedEntity{
+				Href: "/npcs/" + ns,
+				Name: lookupEntityName(allNames, "npc", ns, "NPC"),
+			})
+		}
+	}
+	return out, nil
+}
+
+func costCopperVal(v any) (int64, bool) {
+	switch n := v.(type) {
+	case float64:
+		if math.IsNaN(n) || math.IsInf(n, 0) {
+			return 0, false
+		}
+		return int64(n), true
+	case int64:
+		return n, true
+	case int:
+		return int64(n), true
+	case json.Number:
+		v, err := n.Int64()
+		return v, err == nil
+	case string:
+		v, err := strconv.ParseInt(strings.TrimSpace(n), 10, 64)
+		return v, err == nil
+	}
+	return 0, false
+}
+
+func numericCostKey(s string) (int64, bool) {
+	v, err := strconv.ParseInt(strings.TrimSpace(s), 10, 64)
+	return v, err == nil
+}
+
+// formatTrainerCostMap mirrors oracle2.decodeCosts + layerindex.formatTrainerCosts:
+// keys sorted numerically first, copper formatted via render.FormatMoney and
+// labelled with its raw cost key so currency units are never invented.
+func formatTrainerCostMap(costs map[string]any) string {
+	if len(costs) == 0 {
+		return "—"
+	}
+	keys := make([]string, 0, len(costs))
+	for k := range costs {
+		keys = append(keys, k)
+	}
+	sort.Slice(keys, func(i, j int) bool {
+		ai, aok := numericCostKey(keys[i])
+		bi, bok := numericCostKey(keys[j])
+		if aok && bok {
+			return ai < bi
+		}
+		if aok != bok {
+			return aok
+		}
+		return keys[i] < keys[j]
+	})
+	parts := make([]string, 0, len(keys))
+	for _, k := range keys {
+		copper, ok := costCopperVal(costs[k])
+		if !ok {
+			continue
+		}
+		parts = append(parts, fmt.Sprintf("%s: %s", k, render.FormatMoney(copper)))
+	}
+	if len(parts) == 0 {
+		return "—"
+	}
+	return strings.Join(parts, " · ")
+}
+
+func buildSpellTrainers(
+	ctx context.Context,
+	id string,
+	allNames map[oracle2.EntityRef]string,
+	ensureNames func(context.Context, []oracle2.EntityRef) error,
+	stmtSrc StatementQuerier,
+	build string,
+) (*SpellTrainersVM, error) {
+	vm := &SpellTrainersVM{Build: build}
+	if stmtSrc == nil {
+		return vm, nil
+	}
+	stmts, err := stmtSrc.QueryStatementsByKinds(ctx, []string{"trainer_service"}, []string{id})
+	if err != nil {
+		return nil, err
+	}
+	type parsedRow struct {
+		raw   trainerServiceRaw
+		layer string
+	}
+	var all []parsedRow
+	var npcIDs []int64
+	seenNPC := map[int64]bool{}
+	for _, st := range stmts {
+		if st.Kind != "trainer_service" || st.Property != "trainers" || st.EntityID != id {
+			continue
+		}
+		arr, ok := decodeJSONArray[trainerServiceRaw](st.ValueJSON)
+		if !ok {
+			continue
+		}
+		for _, t := range arr {
+			if t.NPCID <= 0 {
+				continue
+			}
+			all = append(all, parsedRow{raw: t, layer: st.Layer})
+			if !seenNPC[t.NPCID] {
+				seenNPC[t.NPCID] = true
+				npcIDs = append(npcIDs, t.NPCID)
+			}
+		}
+	}
+	if ensureNames != nil && len(npcIDs) > 0 {
+		refs := make([]oracle2.EntityRef, 0, len(npcIDs))
+		for _, nid := range npcIDs {
+			refs = append(refs, oracle2.EntityRef{Kind: "npc", ID: strconv.FormatInt(nid, 10)})
+		}
+		_ = ensureNames(ctx, refs)
+	}
+	vm.Total = len(all)
+	limit := len(all)
+	if limit > trainerRowCap {
+		limit = trainerRowCap
+	}
+	for i := 0; i < limit; i++ {
+		t := all[i].raw
+		ns := strconv.FormatInt(t.NPCID, 10)
+		lvlTxt := "—"
+		if lv, ok := anyToInt64(t.Level); ok && lv != 0 {
+			lvlTxt = strconv.FormatInt(lv, 10)
+		}
+		rankTxt := t.RankText
+		if strings.TrimSpace(rankTxt) == "" {
+			rankTxt = "—"
+		}
+		vm.Rows = append(vm.Rows, SpellTrainerRowVM{
+			TrainerLink: LinkedEntity{
+				Href: "/npcs/" + ns,
+				Name: lookupEntityName(allNames, "npc", ns, "NPC"),
+			},
+			LevelText: lvlTxt,
+			CostText:  formatTrainerCostMap(t.Costs),
+			RankText:  rankTxt,
+			Layer:     all[i].layer,
+		})
+	}
+	return vm, nil
+}
+
+func anyToInt64(v any) (int64, bool) {
+	switch n := v.(type) {
+	case float64:
+		return int64(n), true
+	case int64:
+		return n, true
+	case string:
+		v, err := strconv.ParseInt(strings.TrimSpace(n), 10, 64)
+		return v, err == nil
+	}
+	return 0, false
+}
+
+func buildItemSources(
+	ctx context.Context,
+	id string,
+	allNames map[oracle2.EntityRef]string,
+	ensureNames func(context.Context, []oracle2.EntityRef) error,
+	stmtSrc StatementQuerier,
+	build string,
+) (*ItemSourcesVM, error) {
+	vm := &ItemSourcesVM{Build: build}
+	if stmtSrc == nil {
+		return vm, nil
+	}
+	stmts, err := stmtSrc.QueryStatementsByKinds(ctx, []string{"item_source"}, []string{id})
+	if err != nil {
+		return nil, err
+	}
+	byProp := make(map[string][]oracle2.StatementRow)
+	for _, st := range stmts {
+		if st.Kind == "item_source" && st.EntityID == id {
+			switch st.Property {
+			case "designed", "recorded", "chance":
+				byProp[st.Property] = append(byProp[st.Property], st)
+			}
+		}
+	}
+	type rawEntry struct {
+		r     itemSourceRaw
+		basis string
+		layer string
+	}
+	var entries []rawEntry
+	refs := make([]oracle2.EntityRef, 0)
+	seenRef := map[oracle2.EntityRef]bool{}
+	addEntry := func(r itemSourceRaw, basis, layer string) {
+		if r.SourceID <= 0 {
+			return
+		}
+		entries = append(entries, rawEntry{r: r, basis: basis, layer: layer})
+		kind := r.SourceKind
+		if kind != "npc" && kind != "object" {
+			return
+		}
+		ref := oracle2.EntityRef{Kind: kind, ID: strconv.FormatInt(r.SourceID, 10)}
+		if !seenRef[ref] {
+			seenRef[ref] = true
+			refs = append(refs, ref)
+		}
+	}
+	for _, prop := range []string{"designed", "recorded", "chance"} {
+		for _, st := range byProp[prop] {
+			if prop == "designed" || prop == "recorded" {
+				if arr, ok := decodeJSONArray[itemSourceRaw](st.ValueJSON); ok {
+					for _, r := range arr {
+						addEntry(r, prop, st.Layer)
+					}
+				}
+				continue
+			}
+			// chance is a single JSON object in held layers (tolerate arrays/double-encoding).
+			if obj, ok := decodeSingleItemSource(st.ValueJSON); ok {
+				addEntry(obj, "chance", st.Layer)
+			} else if arr, ok := decodeJSONArray[itemSourceRaw](st.ValueJSON); ok {
+				for _, r := range arr {
+					addEntry(r, "chance", st.Layer)
+				}
+			}
+		}
+	}
+	if ensureNames != nil && len(refs) > 0 {
+		_ = ensureNames(ctx, refs)
+	}
+	vm.Total = len(entries)
+	limit := len(entries)
+	if limit > itemSourceRowCap {
+		limit = itemSourceRowCap
+	}
+	layerSeen := map[string]bool{}
+	for _, e := range entries {
+		if e.r.SourceKind == "npc" || e.r.SourceKind == "object" {
+			layerSeen[e.layer] = true
+		}
+	}
+	for i := 0; i < limit; i++ {
+		e := entries[i]
+		chanceTxt := "not recorded"
+		if e.r.Chance != nil {
+			chanceTxt = strconv.FormatFloat(*e.r.Chance, 'f', -1, 64) + "%"
+		}
+		sid := strconv.FormatInt(e.r.SourceID, 10)
+		row := ItemSourceRowVM{
+			Basis:      e.basis,
+			ChanceText: chanceTxt,
+			Layer:      e.layer,
+		}
+		switch e.r.SourceKind {
+		case "npc":
+			row.SourceHref = "/npcs/" + sid
+			row.SourceName = lookupEntityName(allNames, "npc", sid, "NPC")
+		case "object":
+			row.SourceHref = "/objects/" + sid
+			row.SourceName = lookupEntityName(allNames, "object", sid, "Object")
+		default:
+			row.SourceText = fmt.Sprintf("%s %s", e.r.SourceKind, sid)
+		}
+		vm.Rows = append(vm.Rows, row)
+	}
+	layers := make([]string, 0, len(layerSeen))
+	for l := range layerSeen {
+		layers = append(layers, l)
+	}
+	sort.Strings(layers)
+	vm.LayersText = strings.Join(layers, ", ")
+	return vm, nil
+}
+
+func decodeSingleItemSource(raw string) (itemSourceRaw, bool) {
+	var out itemSourceRaw
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" || trimmed == "null" {
+		return out, false
+	}
+	if err := json.Unmarshal([]byte(trimmed), &out); err == nil {
+		return out, true
+	}
+	var inner string
+	if err := json.Unmarshal([]byte(trimmed), &inner); err == nil {
+		if err := json.Unmarshal([]byte(inner), &out); err == nil {
+			return out, true
+		}
+	}
+	return itemSourceRaw{}, false
+}
+
+func buildVendorExtras(
+	ctx context.Context,
+	id string,
+	byProp map[string]oracle2.FieldRow,
+	allNames map[oracle2.EntityRef]string,
+	ensureNames func(context.Context, []oracle2.EntityRef) error,
+	stmtSrc StatementQuerier,
+	build string,
+) (*VendorExtrasVM, error) {
+	vm := &VendorExtrasVM{Build: build}
+	var itemRefs []oracle2.EntityRef
+	var rawStock []vendorStockRaw
+	if r, ok := byProp["stock"]; ok {
+		rawStock, _ = decodeJSONArray[vendorStockRaw](r.ValueJSON)
+	}
+	for _, s := range rawStock {
+		if s.ItemID > 0 {
+			itemRefs = append(itemRefs, oracle2.EntityRef{Kind: "item", ID: strconv.FormatInt(s.ItemID, 10)})
+		}
+	}
+	// NPC name for /npcs/<id> link on vendor detail.
+	itemRefs = append(itemRefs, oracle2.EntityRef{Kind: "npc", ID: id})
+
+	var rawPos []vendorPositionRaw
+	if r, ok := byProp["positions"]; ok {
+		rawPos, _ = decodeJSONArray[vendorPositionRaw](r.ValueJSON)
+	}
+	zoneIDs := make([]int64, 0, len(rawPos))
+	for _, p := range rawPos {
+		if p.ZoneID > 0 {
+			zoneIDs = append(zoneIDs, p.ZoneID)
+		}
+	}
+	zinfos := loadZoneInfos(ctx, stmtSrc, ensureNames, allNames, zoneIDs)
+	if ensureNames != nil {
+		_ = ensureNames(ctx, itemRefs)
+	}
+
+	vm.StockTotal = len(rawStock)
+	for _, s := range rawStock {
+		if s.ItemID <= 0 {
+			continue
+		}
+		is := strconv.FormatInt(s.ItemID, 10)
+		nm := allNames[oracle2.EntityRef{Kind: "item", ID: is}]
+		if nm == "" {
+			nm = s.Name
+		}
+		if nm == "" {
+			nm = "Item " + is
+		}
+		var price int64
+		if s.ClientBuyPrice != nil {
+			price = *s.ClientBuyPrice
+		} else if v, ok := s.Costs["5"]; ok {
+			if c, ok := costCopperVal(v); ok {
+				price = c
+			}
+		} else {
+			// Fallback to lowest raw cost key for deterministic price display.
+			keys := make([]string, 0, len(s.Costs))
+			for k := range s.Costs {
+				keys = append(keys, k)
+			}
+			sort.Strings(keys)
+			for _, k := range keys {
+				if c, ok := costCopperVal(s.Costs[k]); ok {
+					price = c
+					break
+				}
+			}
+		}
+		stackTxt := "—"
+		if s.Stack != nil {
+			stackTxt = strconv.FormatInt(*s.Stack, 10)
+		}
+		row := VendorStockRowVM{
+			ItemLink:    LinkedEntity{Href: "/items/" + is, Name: nm},
+			StackText:   stackTxt,
+			PriceText:   render.FormatMoney(price),
+			PriceCopper: price,
+		}
+		if s.Limit != nil {
+			row.HasLimit = true
+			row.LimitText = strconv.FormatInt(*s.Limit, 10)
+			vm.HasLimitColumn = true
+		}
+		vm.Stock = append(vm.Stock, row)
+	}
+
+	vm.PositionsTotal = len(rawPos)
+	var firstMapPos *vendorPositionRaw
+	for i, p := range rawPos {
+		if i >= locationTableCap {
+			break
+		}
+		zoneName := zinfos[p.ZoneID].Name
+		if zoneName == "" {
+			zoneName = fmt.Sprintf("Zone %d", p.ZoneID)
+		}
+		zHref := fmt.Sprintf("/zones/%d", p.ZoneID)
+		vm.Positions = append(vm.Positions, VendorPositionRowVM{
+			ZoneLink: LinkedEntity{Href: zHref, Name: zoneName},
+			Coords:   fmt.Sprintf("%.2f%%, %.2f%%", p.MapX*100, p.MapY*100),
+		})
+		if firstMapPos == nil && p.UIMap > 0 {
+			pp := p
+			firstMapPos = &pp
+		}
+	}
+	if firstMapPos != nil {
+		zName := zinfos[firstMapPos.ZoneID].Name
+		if zName == "" {
+			zName = fmt.Sprintf("Zone %d", firstMapPos.ZoneID)
+		}
+		pin := MapPinVM{
+			XPct:  firstMapPos.MapX * 100,
+			YPct:  firstMapPos.MapY * 100,
+			Color: "#5eb98a",
+			Label: fmt.Sprintf("Vendor position at %.2f, %.2f", firstMapPos.MapX*100, firstMapPos.MapY*100),
+		}
+		m := newRecordMapVM(firstMapPos.ZoneID, zName, firstMapPos.UIMap, build, []MapPinVM{pin})
+		m.Note = "1 position pin · world:eglink"
+		vm.PositionMap = &m
+	}
+
+	npcName := allNames[oracle2.EntityRef{Kind: "npc", ID: id}]
+	if npcName == "" {
+		if r, ok := byProp["name"]; ok {
+			if s, ok := oracle2.DecodeJSONString(r.ValueJSON); ok {
+				npcName = s
+			}
+		}
+	}
+	if npcName != "" {
+		vm.NPCPageLink = &LinkedEntity{Href: "/npcs/" + id, Name: npcName}
+	}
+	return vm, nil
+}
+
+// attachDetailExtras populates the additive section view models on vm. Custom
+// Querier stubs without StatementQuerier simply get honest empty sections.
+func attachDetailExtras(
+	ctx context.Context,
+	vm *DetailViewModel,
+	fieldRows []oracle2.FieldRow,
+	baseNames map[oracle2.EntityRef]string,
+	build string,
+	stmtSrc StatementQuerier,
+	resolveNames func(context.Context, []oracle2.EntityRef) (map[oracle2.EntityRef]string, error),
+) error {
+	allNames := copyNames(baseNames)
+	ensureNames := func(c context.Context, refs []oracle2.EntityRef) error {
+		var missing []oracle2.EntityRef
+		for _, r := range refs {
+			if _, ok := allNames[r]; !ok {
+				missing = append(missing, r)
+			}
+		}
+		if len(missing) == 0 || resolveNames == nil {
+			return nil
+		}
+		got, err := resolveNames(c, missing)
+		if err != nil {
+			return err
+		}
+		for k, v := range got {
+			allNames[k] = v
+		}
+		return nil
+	}
+	byProp := make(map[string]oracle2.FieldRow, len(fieldRows))
+	for _, fr := range fieldRows {
+		byProp[fr.Property] = fr
+	}
+	if build == "" {
+		build = vm.TargetBuild
+	}
+
+	switch vm.Meta.Kind {
+	case "npc":
+		_ = ensureNames(ctx, []oracle2.EntityRef{{Kind: "npc", ID: vm.ID}})
+		locs, err := buildNPCOrObjectLocations(ctx, "npc", vm.ID, byProp, allNames, ensureNames, stmtSrc, build)
+		if err != nil {
+			return err
+		}
+		vm.Locations = locs
+	case "object":
+		locs, err := buildNPCOrObjectLocations(ctx, "object", vm.ID, byProp, allNames, ensureNames, stmtSrc, build)
+		if err != nil {
+			return err
+		}
+		vm.Locations = locs
+	case "quest":
+		ql, err := buildQuestLocations(ctx, byProp, allNames, ensureNames, stmtSrc, build)
+		if err != nil {
+			return err
+		}
+		vm.QuestLocations = ql
+	case "vendor":
+		vx, err := buildVendorExtras(ctx, vm.ID, byProp, allNames, ensureNames, stmtSrc, build)
+		if err != nil {
+			return err
+		}
+		vm.Vendor = vx
+	case "item":
+		sources, err := buildItemSources(ctx, vm.ID, allNames, ensureNames, stmtSrc, build)
+		if err != nil {
+			return err
+		}
+		vm.ItemSources = sources
+	case "spell":
+		tr, err := buildSpellTrainers(ctx, vm.ID, allNames, ensureNames, stmtSrc, build)
+		if err != nil {
+			return err
+		}
+		vm.Trainers = tr
+	}
+	return nil
+}

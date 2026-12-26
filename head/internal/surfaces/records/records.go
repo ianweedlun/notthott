@@ -618,6 +618,12 @@ type DetailViewModel struct {
 	IconID      int64
 	Fields      []DetailField
 	Model       *models.RecordModelView
+
+	Locations      *LocationsSectionVM
+	QuestLocations *QuestLocationsVM
+	Vendor         *VendorExtrasVM
+	ItemSources    *ItemSourcesVM
+	Trainers       *SpellTrainersVM
 }
 
 type jsonEntityLink struct {
@@ -716,6 +722,13 @@ func collectLinkedRefs(kind string, byProp map[string]oracle2.FieldRow) []oracle
 				}
 			}
 		}
+		if r, ok := byProp["reputation_rewards"]; ok {
+			if arr, ok := decodeJSONArray[jsonRepReward](r.ValueJSON); ok {
+				for _, rr := range arr {
+					refs = append(refs, oracle2.EntityRef{Kind: "faction", ID: strconv.FormatInt(rr.Faction, 10)})
+				}
+			}
+		}
 	} else if kind == "object" {
 		for _, prop := range []string{"quest_ids", "quest_links"} {
 			if r, ok := byProp[prop]; ok {
@@ -724,6 +737,13 @@ func collectLinkedRefs(kind string, byProp map[string]oracle2.FieldRow) []oracle
 						refs = append(refs, oracle2.EntityRef{Kind: "quest", ID: strconv.FormatInt(qid, 10)})
 					}
 				}
+			}
+		}
+	}
+	if r, ok := byProp["zone"]; ok {
+		if s, ok := oracle2.DecodeJSONString(r.ValueJSON); ok {
+			if zid, err := strconv.ParseInt(strings.TrimSpace(s), 10, 64); err == nil && zid > 0 {
+				refs = append(refs, oracle2.EntityRef{Kind: "zone", ID: strconv.FormatInt(zid, 10)})
 			}
 		}
 	}
@@ -769,9 +789,15 @@ var propertyLabels = map[string]string{
 	"subname":            "Subname",
 	"quest_ids":          "Linked quests",
 	"quest_links":        "Quest links",
+	"subtext":            "Subtext",
+	"stock":              "Stock",
+	"positions":          "Positions",
 }
 
-func labelForProperty(prop string) string {
+func labelForProperty(kind, prop string) string {
+	if kind == "spell" && prop == "description" {
+		return "Description"
+	}
 	if lbl, ok := propertyLabels[prop]; ok {
 		return lbl
 	}
@@ -914,6 +940,10 @@ func buildDetailViewModel(kind, id string, fieldRows []oracle2.FieldRow, stmts [
 			subj = "This spell"
 		}
 		vm.SummaryLine = fmt.Sprintf("%s is a spell.", subj)
+	case "vendor":
+		name, nameStatus, _ := getStr("name")
+		vm.Name = name
+		vm.NameStatus = nameStatus
 	}
 
 	makeField := func(prop, label, text, status string, clientText bool, links []LinkedEntity) DetailField {
@@ -933,7 +963,7 @@ func buildDetailViewModel(kind, id string, fieldRows []oracle2.FieldRow, stmts [
 
 	formatRow := func(r oracle2.FieldRow) DetailField {
 		prop := r.Property
-		lbl := labelForProperty(prop)
+		lbl := labelForProperty(kind, prop)
 		s, status, _ := getStr(prop)
 		if status != "present" {
 			return makeField(prop, lbl, "", status, false, nil)
@@ -970,6 +1000,18 @@ func buildDetailViewModel(kind, id string, fieldRows []oracle2.FieldRow, stmts [
 			}
 		case "zone":
 			if zid, err := strconv.Atoi(s); err == nil {
+				if zid > 0 {
+					zi := strconv.Itoa(zid)
+					zName := names[oracle2.EntityRef{Kind: "zone", ID: zi}]
+					if zName == "" {
+						if zn, znStatus, _ := getStr("zone_name"); znStatus == "present" {
+							zName = zn
+						}
+					}
+					if zName != "" {
+						return makeField(prop, lbl, "", "present", false, []LinkedEntity{{Href: "/zones/" + zi, Name: zName}})
+					}
+				}
 				zText := fmt.Sprintf("Zone %d", zid)
 				if zn, znStatus, _ := getStr("zone_name"); znStatus == "present" {
 					zText = fmt.Sprintf("%s (ID %d)", zn, zid)
@@ -1115,11 +1157,32 @@ func buildDetailViewModel(kind, id string, fieldRows []oracle2.FieldRow, stmts [
 				if len(arr) == 0 {
 					return makeField(prop, lbl, "", "empty", false, nil)
 				}
-				var parts []string
+				links := make([]LinkedEntity, 0, len(arr))
 				for _, rr := range arr {
-					parts = append(parts, fmt.Sprintf("Faction %d: %s", rr.Faction, formatRepAmount(rr.Amount)))
+					fid := strconv.FormatInt(rr.Faction, 10)
+					nm := names[oracle2.EntityRef{Kind: "faction", ID: fid}]
+					if nm == "" {
+						nm = "Faction " + fid
+					}
+					links = append(links, LinkedEntity{
+						Href:   "/factions/" + fid,
+						Name:   nm,
+						Suffix: formatRepAmount(rr.Amount),
+					})
 				}
-				return makeField(prop, lbl, strings.Join(parts, ", "), "present", false, nil)
+				return makeField(prop, lbl, "", "present", false, links)
+			}
+		case "stock":
+			if kind == "vendor" {
+				if arr, ok := decodeJSONArray[json.RawMessage](r.ValueJSON); ok {
+					return makeField(prop, lbl, fmt.Sprintf("%d items (Stock table below)", len(arr)), "present", false, nil)
+				}
+			}
+		case "positions":
+			if kind == "vendor" {
+				if arr, ok := decodeJSONArray[json.RawMessage](r.ValueJSON); ok {
+					return makeField(prop, lbl, fmt.Sprintf("%d positions (listed below)", len(arr)), "present", false, nil)
+				}
 			}
 		}
 
@@ -1139,7 +1202,7 @@ func buildDetailViewModel(kind, id string, fieldRows []oracle2.FieldRow, stmts [
 			vm.Fields = append(vm.Fields, formatRow(r))
 			rendered[prop] = true
 		} else if coreMissingProps[kind][prop] {
-			vm.Fields = append(vm.Fields, makeField(prop, labelForProperty(prop), "", "missing", false, nil))
+			vm.Fields = append(vm.Fields, makeField(prop, labelForProperty(kind, prop), "", "missing", false, nil))
 			rendered[prop] = true
 		}
 	}
@@ -1170,15 +1233,21 @@ func handleDetail(kind string) http.HandlerFunc {
 		}
 
 		var (
-			meta      oracle2.BuildMeta
-			exists    bool
-			fieldRows []oracle2.FieldRow
-			stmts     []oracle2.StatementRow
-			names     map[oracle2.EntityRef]string
-			err       error
+			meta           oracle2.BuildMeta
+			exists         bool
+			fieldRows      []oracle2.FieldRow
+			stmts          []oracle2.StatementRow
+			names          map[oracle2.EntityRef]string
+			err            error
+			stmtSrc        StatementQuerier
+			resolveNamesFn func(context.Context, []oracle2.EntityRef) (map[oracle2.EntityRef]string, error)
 		)
 
 		if q, ok := getQuerier(r.Context()); ok {
+			resolveNamesFn = q.ResolveEntityNames
+			if sq, ok := q.(StatementQuerier); ok {
+				stmtSrc = sq
+			}
 			meta, err = q.QueryBuildMeta(r.Context())
 			if err == nil {
 				exists, err = q.QueryEntityExists(r.Context(), kind, rawID)
@@ -1202,6 +1271,10 @@ func handleDetail(kind string) http.HandlerFunc {
 			if pool == nil {
 				http.Error(w, "database pool not configured", http.StatusServiceUnavailable)
 				return
+			}
+			stmtSrc = pgStatementQuerier{pool: pool}
+			resolveNamesFn = func(c context.Context, refs []oracle2.EntityRef) (map[oracle2.EntityRef]string, error) {
+				return oracle2.ResolveEntityNames(c, pool, refs)
 			}
 			meta, err = oracle2.QueryBuildMeta(r.Context(), pool)
 			if err == nil {
@@ -1241,10 +1314,16 @@ func handleDetail(kind string) http.HandlerFunc {
 		}
 
 		vm := buildDetailViewModel(kind, rawID, fieldRows, stmts, names)
+		if err := attachDetailExtras(r.Context(), &vm, fieldRows, names, meta.TargetBuild, stmtSrc, resolveNamesFn); err != nil {
+			http.Error(w, "database error: "+err.Error(), http.StatusInternalServerError)
+			return
+		}
 		vm.Model = models.LookupRecord(kind, rawID)
 		title := vm.Name
 		if title == "" {
 			title = fmt.Sprintf("%s #%s", km.Upper, rawID)
+		} else if kind == "vendor" {
+			title = vm.Name + " — Vendor"
 		}
 		pageMeta := render.PageMeta{
 			Title:          title,
