@@ -271,6 +271,47 @@ func pgWorldNPCName(ctx context.Context, pool *pgxpool.Pool, id int64) (npcNameR
 	return npcNameRow{ID: id, Name: jsonScalarString(r.ValueJSON), Layer: r.Layer, Build: r.Build}, true, nil
 }
 
+// pgLocateNPCNames returns NPC names across ALL provenance layers for map_locate
+// (a Polestar-only NPC such as Groundskeeper Lomar still has a known name and
+// spawn rows and must not fall through to place_not_found).
+func pgLocateNPCNames(ctx context.Context, pool *pgxpool.Pool) ([]npcNameRow, error) {
+	if pool == nil {
+		return nil, nil
+	}
+	rows, err := pool.Query(ctx, `
+SELECT entity_id, value_json #>> '{}', layer, COALESCE(target_build, '')
+  FROM public.v_field_provenance
+ WHERE kind = 'npc' AND property = 'name'
+ ORDER BY (CASE WHEN entity_id ~ '^[0-9]+$' THEN entity_id::bigint ELSE 0 END) ASC`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []npcNameRow
+	for rows.Next() {
+		var eid, name, layer, build string
+		if err := rows.Scan(&eid, &name, &layer, &build); err != nil {
+			return nil, err
+		}
+		id, err := strconv.ParseInt(eid, 10, 64)
+		if err != nil {
+			continue
+		}
+		out = append(out, npcNameRow{ID: id, Name: name, Layer: layer, Build: build})
+	}
+	return out, rows.Err()
+}
+
+// pgLocateNPCName returns an NPC's name by id across ALL layers (map_locate).
+func pgLocateNPCName(ctx context.Context, pool *pgxpool.Pool, id int64) (npcNameRow, bool, error) {
+	rows, err := queryFieldRows(ctx, pool, "npc", strconv.FormatInt(id, 10), "name")
+	if err != nil || len(rows) == 0 {
+		return npcNameRow{}, false, err
+	}
+	r := rows[0]
+	return npcNameRow{ID: id, Name: jsonScalarString(r.ValueJSON), Layer: r.Layer, Build: r.Build}, true, nil
+}
+
 // pgNPCNameAny returns the preferred name for any NPC entity.
 func pgNPCNameAny(ctx context.Context, pool *pgxpool.Pool, id int64) (string, *layerSet, error) {
 	rows, err := queryFieldRows(ctx, pool, "npc", strconv.FormatInt(id, 10), "name")

@@ -59,7 +59,46 @@ var (
 	locateNPCIPRe  = regexpMustCompile(`(?i)^(?:(?:where\s+is\s+)?npc\s+#?(\d+)|where\s+is\s+(?:the\s+)?npc\s+#?(\d+))\s*[?.!]*$`)
 )
 
+// mapLocateDeps injects the DB lookups behind map_locate NPC resolution and view
+// building so hermetic unit tests can supply fixture rows without PG.
+type mapLocateDeps struct {
+	worldNPCNames func(ctx context.Context) ([]npcNameRow, error) // world:questie pool (preserves zone/ambiguity rules)
+	anyNPCNames   func(ctx context.Context) ([]npcNameRow, error) // all layers, fallback only
+	npcName       func(ctx context.Context, id int64) (npcNameRow, bool, error)
+	spawnPoints   func(ctx context.Context, kind string, id int64) ([]spawnPoint, *layerSet, bool)
+	zoneGeom      func(ctx context.Context, zoneID int64) *zoneGeom
+	areaPool      func(ctx context.Context) []areaZone
+	taxiNodes     func(ctx context.Context) map[int64]taxiNode
+}
+
+func pgMapLocateDeps(pool *pgxpool.Pool) mapLocateDeps {
+	return mapLocateDeps{
+		worldNPCNames: func(ctx context.Context) ([]npcNameRow, error) { return pgWorldNPCNames(ctx, pool) },
+		anyNPCNames:   func(ctx context.Context) ([]npcNameRow, error) { return pgLocateNPCNames(ctx, pool) },
+		npcName:       func(ctx context.Context, id int64) (npcNameRow, bool, error) { return pgLocateNPCName(ctx, pool, id) },
+		spawnPoints: func(ctx context.Context, kind string, id int64) ([]spawnPoint, *layerSet, bool) {
+			return pgSpawnPoints(ctx, pool, kind, id)
+		},
+		zoneGeom: func(ctx context.Context, zoneID int64) *zoneGeom {
+			g, _ := loadZoneGeom(ctx, pool, zoneID)
+			return g
+		},
+		areaPool: func(ctx context.Context) []areaZone { return loadAreaPool(ctx, pool) },
+		taxiNodes: func(ctx context.Context) map[int64]taxiNode {
+			nodes, _, _, ok, err := pgTaxiGraph(ctx, pool)
+			if err != nil || !ok {
+				return nil
+			}
+			return nodes
+		},
+	}
+}
+
 func queryMapLocate(ctx context.Context, pool *pgxpool.Pool, text string) (*Response, error) {
+	return queryMapLocateWithDeps(ctx, pool, text, pgMapLocateDeps(pool))
+}
+
+func queryMapLocateWithDeps(ctx context.Context, pool *pgxpool.Pool, text string, deps mapLocateDeps) (*Response, error) {
 	trimmed := strings.TrimSpace(text)
 
 	// "where is the giver/finisher of quest N".
@@ -95,9 +134,8 @@ func queryMapLocate(ctx context.Context, pool *pgxpool.Pool, text string) (*Resp
 			num = m[2]
 		}
 		id, _ := strconv.ParseInt(num, 10, 64)
-		if n, ok, err := pgWorldNPCName(ctx, pool, id); ok {
-			_ = err
-			return buildLocateNPCView(ctx, pool, id, n.Name), nil
+		if n, ok, err := deps.npcName(ctx, id); ok && err == nil {
+			return buildLocateNPCViewDeps(ctx, id, n.Name, deps), nil
 		}
 		return &Response{Status: "not_found", Intent: "map_locate", Reason: "npc_not_found"}, nil
 	}
@@ -109,16 +147,15 @@ func queryMapLocate(ctx context.Context, pool *pgxpool.Pool, text string) (*Resp
 	}
 	if m := regexpMustCompile(`(?i)^npc\s+#?(\d+)$`).FindStringSubmatch(frag); m != nil {
 		id, _ := strconv.ParseInt(m[1], 10, 64)
-		if n, ok, err := pgWorldNPCName(ctx, pool, id); ok {
-			_ = err
-			return buildLocateNPCView(ctx, pool, id, n.Name), nil
+		if n, ok, err := deps.npcName(ctx, id); ok && err == nil {
+			return buildLocateNPCViewDeps(ctx, id, n.Name, deps), nil
 		}
 		return &Response{Status: "not_found", Intent: "map_locate", Reason: "npc_not_found"}, nil
 	}
-	if id, name, ok := exactNPC(ctx, pool, frag); ok {
-		return buildLocateNPCView(ctx, pool, id, name), nil
+	if id, name, ok := exactNPCDeps(ctx, frag, deps, false); ok {
+		return buildLocateNPCViewDeps(ctx, id, name, deps), nil
 	}
-	cands := locatePool(ctx, pool, frag)
+	cands := locatePoolDeps(ctx, frag, deps)
 	switch {
 	case len(cands) > 1:
 		return candidatesResponse("map_locate", "locate_ambiguous", cands), nil
@@ -126,7 +163,7 @@ func queryMapLocate(ctx context.Context, pool *pgxpool.Pool, text string) (*Resp
 		c := cands[0]
 		switch c.Kind {
 		case "npc":
-			return buildLocateNPCView(ctx, pool, c.ID, c.Name), nil
+			return buildLocateNPCViewDeps(ctx, c.ID, c.Name, deps), nil
 		case "zone":
 			return buildLocateZoneView(ctx, pool, c.ID), nil
 		default:
@@ -137,6 +174,15 @@ func queryMapLocate(ctx context.Context, pool *pgxpool.Pool, text string) (*Resp
 			return candidatesResponse("map_locate", "locate_ambiguous", []mapCandidate{c}), nil
 		}
 	default:
+		// Declared pool missed (e.g. Polestar-only NPC name like Groundskeeper
+		// Lomar, or an exact-named NPC from a non-questie layer). Only fall back
+		// to an all-layer exact NPC match that actually has spawn rows, so zone
+		// prefixes (Duskwood/Stormwind) and nonexistent names are untouched.
+		if id, name, ok := exactNPCDeps(ctx, frag, deps, true); ok {
+			if _, _, hasSpawn := deps.spawnPoints(ctx, "npc", id); hasSpawn {
+				return buildLocateNPCViewDeps(ctx, id, name, deps), nil
+			}
+		}
 		return &Response{Status: "not_found", Intent: "map_locate", Reason: "place_not_found"}, nil
 	}
 }
@@ -204,13 +250,21 @@ func resolveQuestByTitle(ctx context.Context, pool *pgxpool.Pool, frag string) (
 	return matches[0], true
 }
 
-// exactNPC returns the unique world-export NPC whose normalized name equals frag.
-func exactNPC(ctx context.Context, pool *pgxpool.Pool, frag string) (int64, string, bool) {
+// exactNPCDeps returns the unique NPC whose normalized name equals frag. When
+// allLayers is false it uses the world:questie pool (zone/ambiguity safe); when
+// true it also searches non-questie layers for the place_not_found fallback.
+func exactNPCDeps(ctx context.Context, frag string, deps mapLocateDeps, allLayers bool) (int64, string, bool) {
 	key := areaKey(frag)
 	if key == "" {
 		return 0, "", false
 	}
-	names, err := pgWorldNPCNames(ctx, pool)
+	var names []npcNameRow
+	var err error
+	if allLayers {
+		names, err = deps.anyNPCNames(ctx)
+	} else {
+		names, err = deps.worldNPCNames(ctx)
+	}
 	if err != nil {
 		return 0, "", false
 	}
@@ -226,10 +280,10 @@ func exactNPC(ctx context.Context, pool *pgxpool.Pool, frag string) (int64, stri
 	return 0, "", false
 }
 
-// locatePool builds the declared candidate pool for a generic "where is X":
+// locatePoolDeps builds the declared candidate pool for a generic "where is X":
 // NPCs whose name starts with "<frag> ", taxi nodes whose head equals frag,
 // and areas whose name equals frag or starts with "<frag> ".
-func locatePool(ctx context.Context, pool *pgxpool.Pool, frag string) []mapCandidate {
+func locatePoolDeps(ctx context.Context, frag string, deps mapLocateDeps) []mapCandidate {
 	low := strings.ToLower(strings.TrimSpace(frag))
 	if low == "" {
 		return nil
@@ -245,7 +299,7 @@ func locatePool(ctx context.Context, pool *pgxpool.Pool, frag string) []mapCandi
 		out = append(out, mapCandidate{Kind: kind, ID: id, Name: name})
 	}
 
-	if names, err := pgWorldNPCNames(ctx, pool); err == nil {
+	if names, err := deps.worldNPCNames(ctx); err == nil {
 		for _, n := range names {
 			nl := strings.ToLower(n.Name)
 			if nl == low || strings.HasPrefix(nl, low+" ") {
@@ -253,7 +307,7 @@ func locatePool(ctx context.Context, pool *pgxpool.Pool, frag string) []mapCandi
 			}
 		}
 	}
-	if nodes, _, _, ok, err := pgTaxiGraph(ctx, pool); err == nil && ok {
+	if nodes := deps.taxiNodes(ctx); nodes != nil {
 		ids := make([]int64, 0, len(nodes))
 		for id := range nodes {
 			ids = append(ids, id)
@@ -270,7 +324,7 @@ func locatePool(ctx context.Context, pool *pgxpool.Pool, frag string) []mapCandi
 			}
 		}
 	}
-	for _, z := range loadAreaPool(ctx, pool) {
+	for _, z := range deps.areaPool(ctx) {
 		if strings.EqualFold(strings.TrimSpace(z.Name), low) ||
 			strings.HasPrefix(strings.ToLower(z.Name), low+" ") {
 			add("zone", z.ID, z.Name)
@@ -491,11 +545,15 @@ func layerSetLayerLabel(ls *layerSet) string {
 
 func spawnWithheldNote(st spawnGroupStats) string {
 	var parts []string
-	if st.WithheldYards > 0 {
+	if st.WithheldYards == 1 {
+		// Singular count phrasing; keep the general rule clause naming the
+		// plural category for existing S1 verify/unit substring contracts.
+		parts = append(parts, "1 world-yard source point withheld from map projection (world-yard source points withheld from map projection are never plotted as zone-percent pins)")
+	} else if st.WithheldYards > 1 {
 		parts = append(parts, fmt.Sprintf("%d world-yard source points withheld from map projection", st.WithheldYards))
 	}
 	if st.WithheldSentinel > 0 {
-		parts = append(parts, fmt.Sprintf("%d sentinel (-1,-1) or out-of-range source points excluded", st.WithheldSentinel))
+		parts = append(parts, fmt.Sprintf("%d sentinel (-1,-1) or out-of-range source point%s excluded", st.WithheldSentinel, plural(st.WithheldSentinel)))
 	}
 	if len(parts) == 0 {
 		return ""
@@ -535,15 +593,26 @@ func buildMapView(zoneID int64, geom *zoneGeom, focus ViewMapFocus, layers []Vie
 }
 
 func buildLocateNPCView(ctx context.Context, pool *pgxpool.Pool, npcID int64, name string) *Response {
+	return buildLocateNPCViewDeps(ctx, npcID, name, pgMapLocateDeps(pool))
+}
+
+func buildLocateNPCViewDeps(ctx context.Context, npcID int64, name string, deps mapLocateDeps) *Response {
 	if name == "" {
 		name = fmt.Sprintf("NPC %d", npcID)
 	}
-	pts, ls, ok := pgSpawnPoints(ctx, pool, "npc", npcID)
+	pts, ls, ok := deps.spawnPoints(ctx, "npc", npcID)
 	if ls == nil {
 		ls = newLayerSet()
 	}
 	geoms := map[int64]*zoneGeom{}
-	groups, stats := groupSpawnsWithStats(ctx, pool, pts, geoms)
+	groups, stats := groupZonePercentSpawns(pts, func(zoneID int64) *zoneGeom {
+		g, ok := geoms[zoneID]
+		if !ok {
+			g = deps.zoneGeom(ctx, zoneID)
+			geoms[zoneID] = g
+		}
+		return g
+	})
 	withheldNote := spawnWithheldNote(stats)
 	if !ok || len(groups) == 0 {
 		resp := &Response{
@@ -564,7 +633,7 @@ func buildLocateNPCView(ctx context.Context, pool *pgxpool.Pool, npcID int64, na
 	spawnZone := grp.Points[0].Zone
 	geom := geoms[spawnZone]
 	if geom == nil {
-		geom, _ = loadZoneGeom(ctx, pool, spawnZone)
+		geom = deps.zoneGeom(ctx, spawnZone)
 	}
 	layer, rows := buildNPCPinLayer(name, npcID, grp.Points)
 	prov := ls.provenance()
