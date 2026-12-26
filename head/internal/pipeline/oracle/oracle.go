@@ -879,6 +879,9 @@ func BuildToPG(ctx context.Context, pool *pgxpool.Pool, opts Options) (*BuildRep
 				_ = b.addBase("item", iid, "buy_price", *sp.BuyPrice, "client")
 			}
 		}
+		if val, ok := cl.ItemAllowableClass[iid]; ok {
+			_ = b.addBase("item", iid, "allowable_class", val, "client:ItemSparse.AllowableClass")
+		}
 		if hasIcon {
 			_ = b.addBase("item", iid, "icon_id", icon, "client")
 		}
