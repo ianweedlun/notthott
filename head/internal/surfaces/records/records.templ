@@ -285,6 +285,21 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 					</table>
 				</div>
 			</section>
+			if vm.Locations != nil {
+				@LocationsSection(*vm.Locations)
+			}
+			if vm.QuestLocations != nil {
+				@QuestLocationsSection(*vm.QuestLocations)
+			}
+			if vm.Vendor != nil {
+				@VendorExtrasSections(*vm.Vendor)
+			}
+			if vm.ItemSources != nil {
+				@ItemSourcesSection(*vm.ItemSources)
+			}
+			if vm.Trainers != nil {
+				@SpellTrainersSection(*vm.Trainers)
+			}
 			if vm.Model != nil {
 				@ModelViewerSection(vm.Model)
 			}
@@ -387,8 +402,7 @@ templ ModelViewerSection(m *models.RecordModelView) {
 					</p>
 				} else {
 					<p class="state-title font-semibold text-base-content">No model in this client export</p>
-					<p>
-						No exported model for this record in the { m.AssetBuildPin } sidecar subset
+					<p class="max-w-[65ch]">No exported model for this record in the { m.AssetBuildPin } sidecar subset
 						(status <code>no-model-in-export</code> — install-wide check pending; no <code>CLIENT-DISCOVERY-2.md</code> row yet,
 						so this is an export-level verdict, not a client-capability proof).
 						Manifest: { m.ManifestCountsSummary }.

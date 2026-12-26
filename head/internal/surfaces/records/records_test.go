@@ -144,6 +144,7 @@ func (stubQuerier) ResolveEntityNames(_ context.Context, refs []oracle2.EntityRe
 	return map[oracle2.EntityRef]string{
 		{Kind: "item", ID: "16305"}: "Sharptalon's Claw",
 		{Kind: "item", ID: "6414"}:  "Seal of Sylvanas",
+		{Kind: "faction", ID: "47"}: "Ironforge",
 	}, nil
 }
 
@@ -424,9 +425,18 @@ func TestOfflineDetailPagesProvenanceEscapesAndEmptyMissing(t *testing.T) {
 		"[Sharptalon&#39;s Claw]",
 		"Conflicting statements:",
 		"world:polestar",
-		"Faction 47: +6.25",
 		"5521",
 	)
+	repCell := qDoc.Find("tr[data-field='reputation_rewards'] td").First()
+	if got := strings.TrimSpace(repCell.Find("a[href='/factions/47']").First().Text()); got != "[Ironforge]" {
+		t.Errorf("reputation_rewards faction 47 link text = %q, want [Ironforge]", got)
+	}
+	if !strings.Contains(repCell.Text(), "+6.25") || strings.Contains(repCell.Text(), "Faction 47:") {
+		t.Errorf("reputation_rewards cell = %q, want linked name with formatted amount and no bare Faction 47: label", repCell.Text())
+	}
+	if got := strings.TrimSpace(repCell.Find("a[href='/factions/67']").First().Text()); got != "[Faction 67]" {
+		t.Errorf("unnamed faction fallback link text = %q, want [Faction 67]", got)
+	}
 	if qDoc.Find("tr[data-field='classes']").Length() != 1 {
 		t.Errorf("GET /quests/2 missing generic row for classes")
 	}
