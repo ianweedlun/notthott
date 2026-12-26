@@ -3,6 +3,7 @@ package dungeons
 import (
 	"context"
 	"fmt"
+	"math"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -22,6 +23,7 @@ type Querier interface {
 	Browse(ctx context.Context, f oracle2.DungeonBrowseFilter) (oracle2.DungeonBrowseResult, error)
 	Detail(ctx context.Context, id string) (*oracle2.DungeonRecord, error)
 	Statements(ctx context.Context, id string) ([]oracle2.StatementRow, error)
+	ZoneByUIMap(ctx context.Context, uimapID int64) (int64, string, error)
 }
 
 type poolQuerier struct{ pool *pgxpool.Pool }
@@ -44,6 +46,10 @@ func (q poolQuerier) Detail(ctx context.Context, id string) (*oracle2.DungeonRec
 
 func (q poolQuerier) Statements(ctx context.Context, id string) ([]oracle2.StatementRow, error) {
 	return oracle2.QueryEntityStatements(ctx, q.pool, "dungeon", id)
+}
+
+func (q poolQuerier) ZoneByUIMap(ctx context.Context, uimapID int64) (int64, string, error) {
+	return oracle2.QueryOverworldZoneByUIMap(ctx, q.pool, uimapID)
 }
 
 type storeKey struct{}
@@ -128,6 +134,18 @@ type EncounterVM struct {
 	Href string
 }
 
+// EntranceVM models the "Getting there" block without inventing coordinates or
+// blending client zone statements with derived entrance-map labels.
+type EntranceVM struct {
+	Kind      string // "client" | "client_zone_only" | "derived" | "coords_only" | "none"
+	HasLink   bool
+	ZoneHref  string
+	ZoneName  string
+	Prefix    string
+	Suffix    string
+	PlainText string
+}
+
 type DetailViewModel struct {
 	ID              string
 	Name            string
@@ -136,6 +154,7 @@ type DetailViewModel struct {
 	MinLevel        string
 	MaxLevel        string
 	MaxPlayers      string
+	Entrance        EntranceVM
 	Encounters      []EncounterVM
 	EncountersEmpty bool
 	Activities      []string
@@ -358,7 +377,16 @@ func handleDetail(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "database error: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
-	vm := buildDetailVM(rec, meta, stmts)
+	var derivedZoneID int64
+	var derivedZoneName string
+	if (rec.ZoneID == nil || rec.ZoneName == "") && rec.Entrance != nil {
+		derivedZoneID, derivedZoneName, err = q.ZoneByUIMap(r.Context(), rec.Entrance.UIMap)
+		if err != nil {
+			http.Error(w, "database error: "+err.Error(), http.StatusInternalServerError)
+			return
+		}
+	}
+	vm := buildDetailVM(rec, meta, stmts, derivedZoneID, derivedZoneName)
 	title := vm.Name
 	if title == "" {
 		title = "Dungeon #" + id
@@ -370,7 +398,45 @@ func handleDetail(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func buildDetailVM(rec *oracle2.DungeonRecord, meta oracle2.BuildMeta, stmts []oracle2.StatementRow) DetailViewModel {
+func formatMapPercent(frac float64) string {
+	return strconv.FormatFloat(math.Round(frac*1000)/10, 'f', -1, 64)
+}
+
+func buildEntranceVM(rec *oracle2.DungeonRecord, derivedZoneID int64, derivedZoneName string) EntranceVM {
+	layer := "annot:cjber"
+	var build string
+	for _, f := range rec.Fields {
+		if f.Property == "entrance" {
+			if f.Layer != "" {
+				layer = f.Layer
+			}
+			build = f.TargetBuild
+		}
+	}
+	derivedNote := fmt.Sprintf("derived from entrance UiMap (%s, build %s); zone not recorded in client dungeon data.", layer, build)
+	if rec.ZoneID != nil && rec.ZoneName != "" {
+		zhref := "/zones/" + strconv.FormatInt(*rec.ZoneID, 10)
+		if rec.Entrance != nil {
+			coords := fmt.Sprintf("(%s, %s) on UiMap %s", formatMapPercent(rec.Entrance.X), formatMapPercent(rec.Entrance.Y), strconv.FormatInt(rec.Entrance.UIMap, 10))
+			return EntranceVM{Kind: "client", HasLink: true, ZoneHref: zhref, ZoneName: rec.ZoneName, Prefix: "Entrance: ", Suffix: " " + coords + " — zone from client dungeon data"}
+		}
+		return EntranceVM{Kind: "client_zone_only", HasLink: true, ZoneHref: zhref, ZoneName: rec.ZoneName, Prefix: "Zone: ", Suffix: " — zone from client dungeon data (no entrance coordinates recorded in this build)."}
+	}
+	if rec.Entrance != nil {
+		coords := fmt.Sprintf("(%s, %s) on UiMap %s", formatMapPercent(rec.Entrance.X), formatMapPercent(rec.Entrance.Y), strconv.FormatInt(rec.Entrance.UIMap, 10))
+		if derivedZoneID > 0 && derivedZoneName != "" {
+			return EntranceVM{
+				Kind: "derived", HasLink: true,
+				ZoneHref: "/zones/" + strconv.FormatInt(derivedZoneID, 10), ZoneName: derivedZoneName,
+				Prefix: "Entrance map: ", Suffix: " " + coords + " — " + derivedNote,
+			}
+		}
+		return EntranceVM{Kind: "coords_only", PlainText: "Entrance map: " + coords + " — " + derivedNote}
+	}
+	return EntranceVM{Kind: "none", PlainText: "No entrance or zone recorded in this build."}
+}
+
+func buildDetailVM(rec *oracle2.DungeonRecord, meta oracle2.BuildMeta, stmts []oracle2.StatementRow, derivedZoneID int64, derivedZoneName string) DetailViewModel {
 	vm := DetailViewModel{
 		ID:             strconv.FormatInt(rec.ID, 10),
 		Name:           rec.Name,
@@ -380,6 +446,7 @@ func buildDetailVM(rec *oracle2.DungeonRecord, meta oracle2.BuildMeta, stmts []o
 		StatementCount: meta.StatementCount,
 		JSONHref:       "/api/v1/dungeons/" + strconv.FormatInt(rec.ID, 10),
 		FieldsHeading:  "Fields & provenance",
+		Entrance:       buildEntranceVM(rec, derivedZoneID, derivedZoneName),
 	}
 	stmtsByProp := make(map[string][]oracle2.StatementRow)
 	for _, st := range stmts {
@@ -399,6 +466,9 @@ func buildDetailVM(rec *oracle2.DungeonRecord, meta oracle2.BuildMeta, stmts []o
 		ev := EncounterVM{ID: strconv.FormatInt(e.ID, 10), Name: e.Name}
 		if e.BossNPC != nil {
 			ev.Boss = e.BossNPC.Name
+			if e.BossNPC.ID > 0 {
+				ev.Href = "/npcs/" + strconv.FormatInt(e.BossNPC.ID, 10)
+			}
 		}
 		vm.Encounters = append(vm.Encounters, ev)
 	}
