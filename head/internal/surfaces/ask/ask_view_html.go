@@ -1,18 +1,30 @@
 package ask
 
 import (
+	"bytes"
+	"context"
 	"fmt"
 	"html"
 	"regexp"
 	"sort"
-	"strconv"
 	"strings"
 
+	"github.com/a-h/templ"
 	"github.com/ianweedlun/notthott/head/internal/askengine"
 	"github.com/ianweedlun/notthott/head/internal/render"
 )
 
 func esc(v any) string { return html.EscapeString(fmt.Sprintf("%v", v)) }
+
+// renderComponentHTML renders a typed templ component for legacy string-based
+// callers/tests so view markup is authored in .templ rather than string concat.
+func renderComponentHTML(ctx context.Context, cmp templ.Component) string {
+	var buf bytes.Buffer
+	if err := cmp.Render(ctx, &buf); err != nil {
+		return ""
+	}
+	return buf.String()
+}
 
 func strOf(v any) string {
 	if v == nil {
@@ -209,6 +221,9 @@ func renderAskView(v *askengine.ViewPayload) string {
 	case "trainers_taught_by":
 		return renderRowsTable(v, []string{"npc_id", "name"}, []string{"NPC", "Name"})
 	case "dungeon_level", "item_set":
+		if v.Kind == "dungeon_level" && v.Mode == "" {
+			return ""
+		}
 		return renderGenericView(v)
 	case "dungeon_bosses":
 		return renderDungeonBossesView(v)
@@ -224,9 +239,9 @@ func renderAskView(v *askengine.ViewPayload) string {
 
 func renderAreaView(v *askengine.ViewPayload) string {
 	var b strings.Builder
-	b.WriteString(`<div class="area-view">`)
+	b.WriteString(`<div class="area-view" style="min-width:0;">`)
 	if v.Zone != nil {
-		fmt.Fprintf(&b, `<div class="text-sm"><span class="text-base-content/70">Zone: </span>%s</div>`,
+		fmt.Fprintf(&b, `<div class="text-sm" style="margin-bottom:6px;"><span class="text-base-content/70">Zone: </span>%s</div>`,
 			recLink(fmt.Sprintf("/zones/%d", v.Zone.ID), v.Zone.Name))
 	}
 	if len(v.ZoneCandidates) > 0 {
@@ -234,42 +249,23 @@ func renderAreaView(v *askengine.ViewPayload) string {
 		for _, c := range v.ZoneCandidates {
 			links = append(links, recLink(fmt.Sprintf("/zones/%d", c.ID), fmt.Sprintf("zone %d — %s", c.ID, c.Name)))
 		}
-		b.WriteString(`<div class="area-sugg">Ambiguous zone name; see zone record: ` + strings.Join(links, ", ") + `</div>`)
+		b.WriteString(`<div class="area-sugg text-xs text-base-content/80">Ambiguous zone name; see zone record: ` + strings.Join(links, ", ") + `</div>`)
 	}
 	if len(v.Suggestions) > 0 {
 		chips := make([]string, 0, len(v.Suggestions))
 		for _, s := range v.Suggestions {
 			chips = append(chips, fmt.Sprintf("%s (%d)", esc(s.Name), s.CountInBand))
 		}
-		b.WriteString(`<div class="area-sugg">Neighbouring zones with quests at this level: ` + strings.Join(chips, ", ") + `</div>`)
+		b.WriteString(`<div class="area-sugg text-xs text-base-content/80">Neighbouring zones with quests at this level: ` + strings.Join(chips, ", ") + `</div>`)
 	}
 	if len(v.Rows) > 0 {
 		total := 0
 		if v.TotalMatch != nil {
 			total = *v.TotalMatch
 		}
-		b.WriteString(`<div class="area-tablewrap"><table class="area-table"><caption>`)
-		fmt.Fprintf(&b, "Quests in this area (showing %d of %d).", len(v.Rows), total)
-		b.WriteString(`</caption><thead><tr><th>Title</th><th>Level</th><th>Giver</th><th>Source</th></tr></thead><tbody>`)
+		chipSet := map[string]bool{}
+		var chipOrder []string
 		for _, r := range v.Rows {
-			id, _ := intOf(r["id"])
-			title := strOf(r["title"])
-			if title == "" {
-				title = fmt.Sprintf("Quest %d", id)
-			}
-			level := "not recorded"
-			if lv, ok := intOf(r["level"]); ok {
-				level = strconv.FormatInt(lv, 10)
-			}
-			giver := "not recorded"
-			if gm, ok := r["giver"].(map[string]any); ok {
-				gid, _ := intOf(gm["id"])
-				gname := strOf(gm["name"])
-				if gname == "" {
-					gname = fmt.Sprintf("NPC %d", gid)
-				}
-				giver = recLink(fmt.Sprintf("/npcs/%d", gid), gname)
-			}
 			chip := "world:questie"
 			if pm, ok := r["provenance"].(map[string]any); ok {
 				if s := strOf(pm["source"]); s != "" {
@@ -279,10 +275,43 @@ func renderAreaView(v *askengine.ViewPayload) string {
 					chip += " · " + tb
 				}
 			}
-			fmt.Fprintf(&b, `<tr><td>%s</td><td>%s</td><td>%s</td><td><span class="source-chip">%s</span></td></tr>`,
-				recLink(fmt.Sprintf("/quests/%d", id), title), esc(level), giver, esc(chip))
+			if !chipSet[chip] {
+				chipSet[chip] = true
+				chipOrder = append(chipOrder, chip)
+			}
 		}
-		b.WriteString(`</tbody></table></div>`)
+		sort.Strings(chipOrder)
+		fmt.Fprintf(&b, `<p class="text-xs text-base-content/70" style="margin:0 0 6px;">Quests in this area (showing %d of %d).</p>`, len(v.Rows), total)
+		b.WriteString(`<ul class="area-quest-list area-table list-none" style="list-style:none;margin:0;padding:0;">`)
+		for _, r := range v.Rows {
+			id, _ := intOf(r["id"])
+			title := strOf(r["title"])
+			if title == "" {
+				title = fmt.Sprintf("Quest %d", id)
+			}
+			level := "Level not recorded"
+			if lv, ok := intOf(r["level"]); ok {
+				level = fmt.Sprintf("Level %d", lv)
+			}
+			giverHTML := ""
+			if gm, ok := r["giver"].(map[string]any); ok {
+				gid, _ := intOf(gm["id"])
+				gname := strOf(gm["name"])
+				if gname == "" {
+					gname = fmt.Sprintf("NPC %d", gid)
+				}
+				if gid > 0 {
+					giverHTML = ` <span class="text-xs text-base-content/70">from </span>` + recLink(fmt.Sprintf("/npcs/%d", gid), gname)
+				}
+			}
+			b.WriteString(`<li style="display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:4px 12px;padding:7px 0;border-bottom:1px solid #23262c;min-width:0;">`)
+			b.WriteString(`<span style="min-width:0;overflow-wrap:break-word;">` + recLink(fmt.Sprintf("/quests/%d", id), title) + giverHTML + `</span>`)
+			b.WriteString(`<span class="font-mono text-xs text-base-content/80 tabular-nums">` + esc(level) + `</span></li>`)
+		}
+		b.WriteString(`</ul>`)
+		if len(chipOrder) > 0 {
+			b.WriteString(`<p class="text-xs font-mono text-base-content/60" style="margin:6px 0 0;overflow-wrap:anywhere;">Sources: ` + esc(strings.Join(chipOrder, ", ")) + `</p>`)
+		}
 	}
 	b.WriteString(gapsHTML(v.Gaps))
 	b.WriteString(`</div>`)
@@ -299,8 +328,36 @@ func renderMapView(v *askengine.ViewPayload) string {
 	}
 	art, hasArt := findSidecarArt(uimap)
 	var b strings.Builder
-	b.WriteString(`<div class="locate-map">`)
+	b.WriteString(`<div class="locate-map" style="min-width:0;">`)
+	precLabel := "Spawn — client precision"
+	if len(v.Layers) > 0 && v.Layers[0].Precision == "approx" {
+		precLabel = "Spawn — approximate"
+	}
+	targetLabel, targetHref := "", ""
+	if v.Focus != nil {
+		targetLabel = v.Focus.Label
+		if v.Focus.Entity.Kind == "npc" {
+			targetHref = fmt.Sprintf("/npcs/%d", v.Focus.Entity.ID)
+		} else if v.Focus.Entity.Kind == "object" {
+			targetHref = fmt.Sprintf("/objects/%d", v.Focus.Entity.ID)
+		}
+	} else if len(v.Rows) > 0 {
+		targetLabel = strOf(v.Rows[0]["label"])
+		rk := strOf(v.Rows[0]["kind"])
+		rid, _ := intOf(v.Rows[0]["id"])
+		if rk == "npc" {
+			targetHref = fmt.Sprintf("/npcs/%d", rid)
+		} else if rk == "object" {
+			targetHref = fmt.Sprintf("/objects/%d", rid)
+		}
+	}
+	legendTarget := ""
+	if targetLabel != "" {
+		legendTarget = " · Marked target: " + recLink(targetHref, targetLabel)
+	}
+	fmt.Fprintf(&b, `<p class="text-xs text-base-content/80" style="margin:0 0 8px;">Legend: pin = spawn (%s)%s</p>`, esc(precLabel), legendTarget)
 	if hasArt {
+		b.WriteString(`<div style="border:1px solid #2e3239;border-radius:8px;padding:8px;background:#0d0e11;">`)
 		fmt.Fprintf(&b, `<figure class="locate-map-frame locate-figure" style="position:relative;margin:0"><img src="/map-art/%d.png" alt="Map of %s" style="display:block;width:100%%;height:auto"/>`,
 			uimap, html.EscapeString(v.Zone.Name))
 		fmt.Fprintf(&b, `<svg class="locate-svg" style="position:absolute;top:0;left:0;width:100%%;height:100%%" viewBox="0 0 %d %d" preserveAspectRatio="xMidYMid meet" role="img" aria-label="%s">`,
@@ -313,11 +370,11 @@ func renderMapView(v *askengine.ViewPayload) string {
 				b.WriteString(renderMapPinGroup(lay, art.px(pt.X), art.py(pt.Y), float64(art.Width)/100.0))
 			}
 		}
-		b.WriteString(`</svg></figure>`)
+		b.WriteString(`</svg></figure></div>`)
 		fmt.Fprintf(&b, `<p class="locate-cap">Client sidecar map art, UiMap %d (build %s); pin sources: %s.</p>`,
 			uimap, clientMapBuild, esc(mapCoordinateSources(v.Layers)))
 	} else {
-		b.WriteString(`<div class="locate-map-frame"><svg class="locate-svg" style="position:relative" viewBox="0 0 100 100" preserveAspectRatio="xMidYMid meet" role="img" aria-label="`)
+		b.WriteString(`<div class="locate-map-frame" style="border:1px solid #2e3239;border-radius:8px;padding:6px;background:#0d0e11;"><svg class="locate-svg" style="position:relative;filter:drop-shadow(0 0 2px rgba(242,193,78,0.9));" viewBox="0 0 100 100" preserveAspectRatio="xMidYMid meet" role="img" aria-label="`)
 		b.WriteString(html.EscapeString(v.Alt))
 		b.WriteString(`"><rect x="0" y="0" width="100" height="100" fill="#181c20"/>`)
 		b.WriteString(svgGrid(100, 100))
@@ -343,7 +400,7 @@ func renderMapView(v *askengine.ViewPayload) string {
 	}
 	b.WriteString(`</div>` + renderMapNote(v) + `</div>`)
 	if len(v.Rows) > 0 {
-		b.WriteString(`<div class="locate-tablewrap"><table class="locate-table"><thead><tr><th>Pin</th><th>Role</th><th>Spawn zone</th><th>X %</th><th>Y %</th><th>Precision</th></tr></thead><tbody>`)
+		b.WriteString(`<ul class="locate-table list-none" style="list-style:none;margin:6px 0 0;padding:0;">`)
 		for _, r := range v.Rows {
 			label := strOf(r["label"])
 			kind := strOf(r["kind"])
@@ -354,7 +411,6 @@ func renderMapView(v *askengine.ViewPayload) string {
 			} else if kind == "object" {
 				href = fmt.Sprintf("/objects/%d", id)
 			}
-			role := strings.Join(strListOf(r["roles"]), ", ")
 			x, _ := floatOf(r["x"])
 			y, _ := floatOf(r["y"])
 			prec := strOf(r["precision"])
@@ -363,10 +419,10 @@ func renderMapView(v *askengine.ViewPayload) string {
 			} else {
 				prec = "client precision"
 			}
-			fmt.Fprintf(&b, `<tr><td>%s</td><td>%s</td><td>%s</td><td>%.2f</td><td>%.2f</td><td>%s · %s</td></tr>`,
-				recLink(href, label), esc(role), esc(r["zone"]), x, y, esc(prec), esc(r["source"]))
+			fmt.Fprintf(&b, `<li style="display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:4px 12px;padding:6px 0;border-bottom:1px solid #23262c;min-width:0;"><span>%s</span><span class="font-mono text-xs text-base-content/80 tabular-nums">%.1f, %.1f · %s</span></li>`,
+				recLink(href, label), x, y, esc(prec))
 		}
-		b.WriteString(`</tbody></table></div>`)
+		b.WriteString(`</ul>`)
 	}
 	b.WriteString(gapsHTML(v.Gaps))
 	return b.String()
@@ -622,7 +678,7 @@ func renderRareView(v *askengine.ViewPayload) string {
 		srcLine += " · build " + v.RareBuild
 	}
 	fmt.Fprintf(&b, `<p class="rare-source">%s</p>`, html.EscapeString(srcLine))
-	b.WriteString(`<div class="rare-map"><svg class="rare-svg" viewBox="0 0 1002 668" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Rare NPC pins">`)
+	b.WriteString(`<div class="rare-map" style="border:1px solid #2e3239;border-radius:8px;overflow:hidden;background:#181c20;"><svg class="rare-svg" viewBox="0 0 1002 668" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Rare NPC pins" style="width:100%;height:auto;display:block;">`)
 	fmt.Fprintf(&b, `<rect x="0" y="0" width="%d" height="%d" fill="#181c20"/>`, W, H)
 	b.WriteString(svgGrid(W, H))
 	for _, r := range v.Rows {
@@ -638,7 +694,9 @@ func renderRareView(v *askengine.ViewPayload) string {
 	}
 	b.WriteString(`</svg></div>`)
 	if len(v.Rows) > 0 {
-		b.WriteString(`<div class="area-tablewrap"><table class="area-table"><thead><tr><th>NPC</th><th>ID</th><th>Spawns in this zone</th><th>Source</th></tr></thead><tbody>`)
+		chipSet := map[string]bool{}
+		var chips []string
+		b.WriteString(`<ul class="area-table list-none" style="list-style:none;margin:6px 0 0;padding:0;">`)
 		for _, r := range v.Rows {
 			id, _ := intOf(r["id"])
 			name := strOf(r["name"])
@@ -646,7 +704,7 @@ func renderRareView(v *askengine.ViewPayload) string {
 				name = fmt.Sprintf("NPC %d", id)
 			}
 			spawns, _ := intOf(r["spawn_count"])
-			spawnText := "no spawn points in the world layer"
+			spawnText := "no spawn points recorded"
 			if spawns > 0 {
 				spawnText = fmt.Sprintf("%d spawn point(s)", spawns)
 			}
@@ -655,14 +713,19 @@ func renderRareView(v *askengine.ViewPayload) string {
 				if tb := strOf(pm["target_build"]); tb != "" {
 					chip += " · " + tb
 				}
-				if cm := strOf(pm["commit"]); cm != "" {
-					chip += " · commit " + shortCommit(cm)
-				}
 			}
-			fmt.Fprintf(&b, `<tr><td>%s</td><td>%d</td><td>%s</td><td><span class="source-chip">%s</span></td></tr>`,
-				recLink(fmt.Sprintf("/npcs/%d", id), name), id, html.EscapeString(spawnText), html.EscapeString(chip))
+			if !chipSet[chip] {
+				chipSet[chip] = true
+				chips = append(chips, chip)
+			}
+			fmt.Fprintf(&b, `<li style="display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:4px 12px;padding:6px 0;border-bottom:1px solid #23262c;min-width:0;"><span>%s</span><span class="text-xs text-base-content/75">%s</span></li>`,
+				recLink(fmt.Sprintf("/npcs/%d", id), name), html.EscapeString(spawnText))
 		}
-		b.WriteString(`</tbody></table></div>`)
+		b.WriteString(`</ul>`)
+		sort.Strings(chips)
+		if len(chips) > 0 {
+			b.WriteString(`<p class="text-xs font-mono text-base-content/60" style="margin:6px 0 0;">Sources: ` + html.EscapeString(strings.Join(chips, ", ")) + `</p>`)
+		}
 	}
 	if v.Note != "" {
 		fmt.Fprintf(&b, `<p class="rare-note">%s</p>`, html.EscapeString(v.Note))
@@ -892,11 +955,11 @@ func renderDungeonEntranceView(v *askengine.ViewPayload) string {
 				if art, hasArt := findSidecarArt(uimap); hasArt {
 					px, py := art.px(xp), art.py(yp)
 					u := float64(art.Width) / 100.0
-					fmt.Fprintf(&b, `<div class="locate-map"><figure class="locate-figure" style="position:relative;margin:0"><img src="/map-art/%d.png" alt="%s" style="display:block;width:100%%;height:auto"/>`,
+					fmt.Fprintf(&b, `<div class="locate-map" style="border:1px solid #2e3239;border-radius:8px;padding:8px;background:#0d0e11;"><figure class="locate-figure" style="position:relative;margin:0"><img src="/map-art/%d.png" alt="%s" style="display:block;width:100%%;height:auto"/>`,
 						uimap, html.EscapeString(alt))
 					fmt.Fprintf(&b, `<svg class="locate-svg" style="position:absolute;top:0;left:0;width:100%%;height:100%%" viewBox="0 0 %d %d" preserveAspectRatio="xMidYMid meet" role="img" aria-label="%s">`,
 						art.Width, art.Height, html.EscapeString(v.Alt))
-					fmt.Fprintf(&b, `<circle cx="%.2f" cy="%.2f" r="%.2f" fill="#e8b04b" stroke="#181c20" stroke-width="%.2f"/></svg></figure>`,
+					fmt.Fprintf(&b, `<circle cx="%.2f" cy="%.2f" r="%.2f" fill="#e8b04b" stroke="#181c20" stroke-width="%.2f"/></svg></figure></div>`,
 						px, py, 0.7*u, 0.2*u)
 					fmt.Fprintf(&b, `<p class="locate-cap">Client sidecar map art, UiMap %d (build %s); entrance in UiMap percent.</p></div>`, uimap, clientMapBuild)
 				} else {
@@ -909,13 +972,13 @@ func renderDungeonEntranceView(v *askengine.ViewPayload) string {
 			}
 		}
 	}
-	b.WriteString(`<div class="sources-tablewrap"><table class="sources-table"><thead><tr><th>ui_map</th><th>x</th><th>y</th><th>x (percent)</th><th>y (percent)</th><th>Zone</th></tr></thead><tbody>`)
+	b.WriteString(`<div class="sources-tablewrap" style="max-width:100%;overflow-x:auto;"><table class="sources-table" style="width:100%;table-layout:fixed;border-collapse:collapse;"><thead><tr><th style="padding:6px 4px;text-align:left;overflow-wrap:anywhere;">UiMap</th><th style="padding:6px 4px;text-align:left;overflow-wrap:anywhere;">X</th><th style="padding:6px 4px;text-align:left;overflow-wrap:anywhere;">Y</th><th style="padding:6px 4px;text-align:left;overflow-wrap:anywhere;">X %</th><th style="padding:6px 4px;text-align:left;overflow-wrap:anywhere;">Y %</th><th style="padding:6px 4px;text-align:left;overflow-wrap:anywhere;">Zone</th></tr></thead><tbody>`)
 	for _, r := range v.Rows {
 		zoneLabel := "not recorded (zone_not_recorded)"
 		if z := strOf(r["zone_name"]); z != "" {
 			zoneLabel = z
 		}
-		fmt.Fprintf(&b, `<tr><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td></tr>`,
+		fmt.Fprintf(&b, `<tr><td style="padding:6px 4px;overflow-wrap:anywhere;">%s</td><td style="padding:6px 4px;overflow-wrap:anywhere;">%s</td><td style="padding:6px 4px;overflow-wrap:anywhere;">%s</td><td style="padding:6px 4px;overflow-wrap:anywhere;">%s</td><td style="padding:6px 4px;overflow-wrap:anywhere;">%s</td><td style="padding:6px 4px;overflow-wrap:anywhere;">%s</td></tr>`,
 			esc(r["ui_map"]), esc(r["x"]), esc(r["y"]), esc(r["x_percent"]), esc(r["y_percent"]), esc(zoneLabel))
 	}
 	b.WriteString(`</tbody></table></div>`)
@@ -1071,235 +1134,19 @@ func sliceWindow(cands []askengine.Candidate, start, count int) []askengine.Cand
 }
 
 func renderQuestRewardsViewHTML(v *askengine.ViewPayload) string {
-	var fixedRows, choiceRows, moneyRows, repRows []map[string]any
-	for _, r := range v.Rows {
-		switch strOf(r["row_type"]) {
-		case "item":
-			if strOf(r["group"]) == "choice" {
-				choiceRows = append(choiceRows, r)
-			} else {
-				fixedRows = append(fixedRows, r)
-			}
-		case "money":
-			moneyRows = append(moneyRows, r)
-		case "reputation":
-			repRows = append(repRows, r)
-		}
-	}
-	var b strings.Builder
-	b.WriteString(`<div class="space-y-4" data-view-mode="quest_rewards">`)
-	writeItemGroup := func(title string, rows []map[string]any) {
-		if len(rows) == 0 {
-			return
-		}
-		b.WriteString(`<section><h2 class="text-sm font-semibold mb-2">` + esc(title) + `</h2><ul class="space-y-1.5 list-none p-0 m-0">`)
-		for _, r := range rows {
-			id, _ := intOf(r["item_id"])
-			name := strOf(r["name"])
-			href := strOf(r["href"])
-			suffix := ""
-			if cnt, ok := intOf(r["count"]); ok && cnt > 1 {
-				suffix = fmt.Sprintf(" × %d", cnt)
-			}
-			b.WriteString(`<li class="flex items-center gap-2 flex-wrap">`)
-			b.WriteString(iconTileHTML(r["icon_id"]))
-			if name != "" && href != "" {
-				b.WriteString(recLink(href, name))
-			} else if name != "" {
-				b.WriteString(`<span>[` + esc(name) + `]</span>`)
-			} else {
-				b.WriteString(esc(fmt.Sprintf("Item #%d", id)))
-			}
-			if suffix != "" {
-				b.WriteString(`<span class="text-xs font-mono text-base-content/80">` + esc(suffix) + `</span>`)
-			}
-			b.WriteString(`</li>`)
-		}
-		b.WriteString(`</ul></section>`)
-	}
-	writeItemGroup("You receive", fixedRows)
-	writeItemGroup("Choose one", choiceRows)
-	for _, mr := range moneyRows {
-		mt := strOf(mr["money_text"])
-		if mt == "" {
-			continue
-		}
-		mk := strOf(mr["money_kind"])
-		b.WriteString(`<div class="text-sm font-medium" data-reward-money data-money-kind="` + esc(mk) + `">` + esc(mt) + `</div>`)
-	}
-	if len(repRows) > 0 {
-		b.WriteString(`<section><h2 class="text-sm font-semibold mb-2">Reputation rewards</h2><ul class="flex flex-wrap gap-x-4 gap-y-1.5 list-none p-0 m-0 text-sm">`)
-		for _, r := range repRows {
-			prefix := strOf(r["prefix"])
-			fid, _ := intOf(r["faction_id"])
-			fname := strOf(r["faction_name"])
-			if fname == "" {
-				fname = fmt.Sprintf("Faction #%d", fid)
-			}
-			href := strOf(r["href"])
-			if href == "" && fid > 0 {
-				href = fmt.Sprintf("/factions/%d", fid)
-			}
-			b.WriteString(`<li class="flex items-center gap-1"><span class="font-mono text-xs text-base-content/80">` + esc(prefix) + `</span>`)
-			b.WriteString(recLink(href, fname))
-			b.WriteString(`</li>`)
-		}
-		b.WriteString(`</ul></section>`)
-	}
-	if len(fixedRows)+len(choiceRows) == 0 && len(moneyRows) == 0 {
-		b.WriteString(`<p class="text-xs text-base-content/75">No item or money rewards recorded in the held layers for this quest (absence stated explicitly, never guessed).</p>`)
-	}
-	if len(v.Provenance) > 0 {
-		b.WriteString(`<p class="text-xs font-mono text-base-content/60">Reward sources: ` + esc(strings.Join(v.Provenance, ", ")) + `</p>`)
-	}
-	b.WriteString(gapsHTML(v.Gaps))
-	b.WriteString(`</div>`)
-	return b.String()
+	return renderComponentHTML(context.Background(), QuestRewardsView(v))
 }
 
 func renderQuestMoneyViewHTML(v *askengine.ViewPayload) string {
-	var b strings.Builder
-	b.WriteString(`<div class="space-y-3" data-view-mode="quest_money">`)
-	wroteMoney := false
-	for _, r := range v.Rows {
-		if strOf(r["row_type"]) != "money" {
-			continue
-		}
-		mt := strOf(r["money_text"])
-		if mt == "" {
-			continue
-		}
-		wroteMoney = true
-		b.WriteString(`<div class="text-sm font-semibold" data-reward-money data-money-kind="` + esc(strOf(r["money_kind"])) + `">` + esc(mt) + `</div>`)
-	}
-	if !wroteMoney {
-		b.WriteString(`<div data-reward-money data-money-kind="none" class="text-sm text-base-content/80">No turn-in cost or money reward recorded in held layers.</div>`)
-	}
-	var qRows []map[string]any
-	for _, r := range v.Rows {
-		if strOf(r["row_type"]) == "quest" {
-			qRows = append(qRows, r)
-		}
-	}
-	if len(qRows) > 0 {
-		b.WriteString(`<section><h2 class="text-sm font-semibold mb-2">Matching quests with this entry</h2><ul class="grid grid-cols-1 sm:grid-cols-2 gap-1.5 list-none p-0 m-0 text-sm">`)
-		for _, r := range qRows {
-			id, _ := intOf(r["quest_id"])
-			title := strOf(r["title"])
-			if title == "" {
-				title = fmt.Sprintf("Quest %d", id)
-			}
-			href := strOf(r["href"])
-			if href == "" {
-				href = fmt.Sprintf("/quests/%d", id)
-			}
-			b.WriteString(`<li class="flex items-baseline gap-2 min-w-0 flex-wrap">`)
-			b.WriteString(recLink(href, title))
-			b.WriteString(`<span class="font-mono text-[11px] text-base-content/60">#` + strconv.FormatInt(id, 10) + `</span>`)
-			b.WriteString(`</li>`)
-		}
-		b.WriteString(`</ul></section>`)
-	}
-	if len(v.Provenance) > 0 {
-		b.WriteString(`<p class="text-xs font-mono text-base-content/60">Money source layer: ` + esc(strings.Join(v.Provenance, ", ")) + `</p>`)
-	}
-	b.WriteString(`</div>`)
-	return b.String()
+	return renderComponentHTML(context.Background(), QuestMoneyView(v))
 }
 
 func renderZoneLevelViewHTML(v *askengine.ViewPayload) string {
-	var b strings.Builder
-	b.WriteString(`<div class="space-y-2 text-sm" data-view-mode="zone_level">`)
-	if len(v.Rows) > 0 {
-		r := v.Rows[0]
-		mn, ok1 := intOf(r["min_level"])
-		mx, ok2 := intOf(r["max_level"])
-		if ok1 && ok2 {
-			fmt.Fprintf(&b, `<div><span class="text-base-content/70">Level range: </span><span class="font-mono font-semibold">%d–%d</span> <span class="text-xs text-base-content/60">(levels %d-%d)</span></div>`, mn, mx, mn, mx)
-		} else {
-			b.WriteString(`<p class="text-base-content/80">Level range not recorded for this zone (zone_level_not_recorded); never substituted with a dungeon level.</p>`)
-		}
-		ml := strOf(r["method_label"])
-		if ml != "" {
-			b.WriteString(`<div class="text-xs text-base-content/75">Method: ` + esc(ml) + `</div>`)
-		}
-	}
-	if len(v.Provenance) > 0 {
-		b.WriteString(`<p class="text-xs font-mono text-base-content/60">Layer: ` + esc(strings.Join(v.Provenance, ", ")) + `</p>`)
-	}
-	b.WriteString(`</div>`)
-	return b.String()
+	return renderComponentHTML(context.Background(), ZoneLevelView(v))
 }
 
 func renderNPCQuestsViewHTML(v *askengine.ViewPayload) string {
-	var givenRows, finRows []map[string]any
-	for _, r := range v.Rows {
-		switch strOf(r["row_type"]) {
-		case "given":
-			givenRows = append(givenRows, r)
-		case "finished":
-			finRows = append(finRows, r)
-		}
-	}
-	givenTotal, finTotal := len(givenRows), len(finRows)
-	if len(givenRows) > 0 {
-		if n, ok := intOf(givenRows[0]["given_total"]); ok {
-			givenTotal = int(n)
-		}
-	}
-	if len(finRows) > 0 {
-		if n, ok := intOf(finRows[0]["finished_total"]); ok {
-			finTotal = int(n)
-		}
-	}
-	var b strings.Builder
-	b.WriteString(`<div class="space-y-4" data-view-mode="npc_quests">`)
-	writeQuestGroup := func(heading, capText string, rows []map[string]any, emptyNote string) {
-		b.WriteString(`<section><h2 class="text-sm font-semibold mb-1">` + esc(heading) + `</h2>`)
-		if capText != "" {
-			b.WriteString(`<p class="text-xs text-base-content/70 mb-2">` + esc(capText) + `</p>`)
-		}
-		if len(rows) == 0 {
-			b.WriteString(`<p class="text-sm text-base-content/75">` + esc(emptyNote) + `</p></section>`)
-			return
-		}
-		b.WriteString(`<ul class="space-y-1 list-none p-0 m-0 text-sm">`)
-		for _, r := range rows {
-			id, _ := intOf(r["quest_id"])
-			title := strOf(r["title"])
-			if title == "" {
-				title = fmt.Sprintf("Quest %d", id)
-			}
-			href := strOf(r["href"])
-			if href == "" {
-				href = fmt.Sprintf("/quests/%d", id)
-			}
-			lvText := "Level not recorded"
-			if lv, ok := intOf(r["level"]); ok {
-				lvText = fmt.Sprintf("Level %d", lv)
-			}
-			b.WriteString(`<li class="flex items-baseline justify-between gap-3 flex-wrap border-b border-neutral/30 pb-1">`)
-			b.WriteString(recLink(href, title))
-			b.WriteString(`<span class="font-mono text-[11px] text-base-content/70">` + esc(lvText) + `</span>`)
-			b.WriteString(`</li>`)
-		}
-		b.WriteString(`</ul></section>`)
-	}
-	gCap := ""
-	if givenTotal > 0 {
-		gCap = fmt.Sprintf("Showing %d of %d quests given", len(givenRows), givenTotal)
-	}
-	fCap := ""
-	if finTotal > 0 {
-		fCap = fmt.Sprintf("Showing %d of %d turn-in quests", len(finRows), finTotal)
-	}
-	writeQuestGroup("Quests given", gCap, givenRows, "No quests given recorded in the held givers layer for this NPC.")
-	writeQuestGroup("Turn-in quests", fCap, finRows, "No turn-in quests recorded in the held finishers layer for this NPC.")
-	if len(v.Provenance) > 0 {
-		b.WriteString(`<p class="text-xs font-mono text-base-content/60">Quest relation source: ` + esc(strings.Join(v.Provenance, ", ")) + `</p>`)
-	}
-	b.WriteString(`</div>`)
-	return b.String()
+	return renderComponentHTML(context.Background(), NPCQuestsView(v))
 }
 
 func shortCommit(s string) string {
@@ -1312,101 +1159,11 @@ func shortCommit(s string) string {
 // renderQuestPrereqViewHTML renders Wave 4 quest.prereq linked chips as house
 // [Name] links with data-notthott="quest:<id>" and honest mode/breadcrumb labels.
 func renderQuestPrereqViewHTML(v *askengine.ViewPayload) string {
-	if v == nil {
-		return ""
-	}
-	var b strings.Builder
-	b.WriteString(`<div class="space-y-3 text-sm" data-view-mode="quest_prereq">`)
-	b.WriteString(`<section><h2 class="text-sm font-semibold mb-1">Linked prerequisite / lead-in quests</h2>`)
-	if len(v.Rows) == 0 {
-		b.WriteString(`<p class="text-sm text-base-content/80 max-w-prose">No prerequisite quests listed in the held field.</p></section></div>`)
-		return b.String()
-	}
-	b.WriteString(`<ul class="flex flex-wrap gap-3 list-none p-0 m-0">`)
-	for _, r := range v.Rows {
-		id, _ := intOf(r["id"])
-		if id <= 0 {
-			continue
-		}
-		href := strOf(r["href"])
-		if href == "" {
-			href = fmt.Sprintf("/quests/%d", id)
-		}
-		name := strOf(r["name"])
-		if name == "" {
-			name = fmt.Sprintf("#%d", id)
-		}
-		md := strOf(r["mode"])
-		b.WriteString(`<li class="flex items-baseline gap-2 flex-wrap">`)
-		b.WriteString(recLink(href, name))
-		meta := ""
-		if md != "" {
-			meta = "mode " + md
-		}
-		if bc, _ := r["breadcrumb"].(bool); bc {
-			if meta != "" {
-				meta += " · "
-			}
-			meta += "lead-in"
-		}
-		if meta != "" {
-			b.WriteString(`<span class="text-xs text-base-content/75">` + esc(meta) + `</span>`)
-		}
-		b.WriteString(`</li>`)
-	}
-	b.WriteString(`</ul></section>`)
-	if len(v.Provenance) > 0 {
-		b.WriteString(`<p class="text-xs text-base-content/70 max-w-prose">Source: held quest.prereq winner field (` + esc(strings.Join(v.Provenance, ", ")) + `).</p>`)
-	} else {
-		b.WriteString(`<p class="text-xs text-base-content/70 max-w-prose">Source: held quest.prereq winner field (v_field_provenance).</p>`)
-	}
-	b.WriteString(`</div>`)
-	return b.String()
+	return renderComponentHTML(context.Background(), QuestPrereqView(v))
 }
 
 // renderZoneNPCsViewHTML renders Wave 4 zone.npcs NPC [Name] chips with
 // data-notthott="npc:<id>" plus a zone page link that has NO data-notthott.
 func renderZoneNPCsViewHTML(v *askengine.ViewPayload) string {
-	if v == nil {
-		return ""
-	}
-	var b strings.Builder
-	b.WriteString(`<div class="space-y-3 text-sm" data-view-mode="zone_npcs">`)
-	if v.Zone != nil && v.Zone.ID > 0 {
-		b.WriteString(`<div class="text-xs text-base-content/80">Zone spawn map and layers: ` +
-			recLink(fmt.Sprintf("/zones/%d", v.Zone.ID), v.Zone.Name) + `</div>`)
-	}
-	b.WriteString(`<section><h2 class="text-sm font-semibold mb-1">NPCs with this held zone assignment</h2>`)
-	if len(v.Rows) == 0 {
-		b.WriteString(`<p class="text-sm text-base-content/80 max-w-prose">0 NPCs carry a held npc.zone assignment for this zone. Open the linked zone page for held spawn map layers.</p></section></div>`)
-		return b.String()
-	}
-	b.WriteString(`<ul class="space-y-1.5 list-none p-0 m-0 text-sm">`)
-	for _, r := range v.Rows {
-		id, _ := intOf(r["id"])
-		if id <= 0 {
-			continue
-		}
-		href := strOf(r["href"])
-		if href == "" {
-			href = fmt.Sprintf("/npcs/%d", id)
-		}
-		name := strOf(r["name"])
-		if name == "" {
-			name = fmt.Sprintf("NPC %d", id)
-		}
-		lv := strOf(r["level"])
-		b.WriteString(`<li class="flex items-baseline justify-between gap-3 flex-wrap border-b border-neutral/30 pb-1">`)
-		b.WriteString(recLink(href, name))
-		if lv != "" && lv != "not recorded" {
-			b.WriteString(`<span class="text-xs text-base-content/75">Level ` + esc(lv) + `</span>`)
-		} else {
-			b.WriteString(`<span class="text-xs text-base-content/70">Level not recorded</span>`)
-		}
-		b.WriteString(`</li>`)
-	}
-	b.WriteString(`</ul></section>`)
-	b.WriteString(`<p class="text-xs text-base-content/70 max-w-prose">Source: npc.zone from world:questie; held zone assignment, not an exhaustive world spawn census.</p>`)
-	b.WriteString(`</div>`)
-	return b.String()
+	return renderComponentHTML(context.Background(), ZoneNPCsView(v))
 }

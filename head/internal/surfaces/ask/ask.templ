@@ -54,10 +54,10 @@ templ candidateIcon(c askengine.Candidate) {
 }
 
 templ candidateRow(c askengine.Candidate) {
-	<li class="flex items-start gap-2.5 rounded-md border border-neutral/60 bg-base-100/60 px-2.5 py-2 min-w-0">
+	<li class="flex items-center rounded-md border border-neutral/60 bg-base-100/60 min-w-0" style="display:flex;align-items:center;gap:10px;padding:6px 8px;border:1px solid #2e3239;border-radius:6px;min-width:0;">
 		@candidateIcon(c)
-		<div class="min-w-0 flex-1 space-y-0.5">
-			<div class="flex items-baseline gap-2 flex-wrap">
+		<div class="min-w-0" style="flex:1 1 auto;min-width:0;">
+			<div class="flex items-baseline" style="display:flex;align-items:baseline;gap:2px 8px;flex-wrap:wrap;">
 				if href := candidateHref(c); href != "" {
 					if spec := tooltipSpecFromHref(href); spec != "" {
 						<a href={ href } data-notthott={ spec } class="link link-hover font-medium" style={ candidateLinkStyle(c) }>[{ candidateDisplayName(c) }]</a>
@@ -67,16 +67,27 @@ templ candidateRow(c askengine.Candidate) {
 				} else {
 					<span>[{ candidateDisplayName(c) }]</span>
 				}
-				<span class="font-mono text-[11px] text-base-content/55">#{ fmt.Sprintf("%d", c.ID) }</span>
+				<span class="font-mono text-xs text-base-content/60">#{ fmt.Sprintf("%d", c.ID) }</span>
+				if isDeprecatedCandidate(c) {
+					<span class="badge badge-xs badge-ghost text-xs">deprecated</span>
+				}
 			</div>
-			if meta := candidateMetaText(c); meta != "" {
-				<div class="text-[11px] text-base-content/80 leading-snug">{ meta }</div>
-			}
-			if isDeprecatedCandidate(c) {
-				<span class="badge badge-xs badge-ghost font-mono text-[11px]">deprecated</span>
+			if meta := candidateSubtextText(c); meta != "" {
+				<div class="text-xs text-base-content/75" style="line-height:1.3;">{ meta }</div>
 			}
 		</div>
+		if stat := candidateStatText(c); stat != "" {
+			<span class="font-mono text-xs tabular-nums text-base-content/80" style="flex:none;text-align:right;">{ stat }</span>
+		}
 	</li>
+}
+
+templ candidateGrid(cands []askengine.Candidate) {
+	<ul class="grid sm:grid-cols-2 gap-2 list-none" style="list-style:none;padding:0;margin:0;">
+		for _, c := range cands {
+			@candidateRow(c)
+		}
+	</ul>
 }
 
 templ AskPage(meta render.PageMeta, vm AskViewModel) {
@@ -131,64 +142,39 @@ templ AskResult(vm AskViewModel) {
 		</div>
 	} else {
 		<section class="card bg-base-200 border border-neutral p-5 space-y-4">
-			<div class="flex flex-wrap items-center gap-2">
-				<span class={ "badge badge-sm font-mono text-[11px] " + statusBadgeClass(vm.Resp.Status) }>{ vm.Resp.Status }</span>
-				<span class="badge badge-sm badge-outline font-mono text-[11px]">{ vm.Resp.Intent }</span>
-				if vm.Resp.Reason != "" {
-					<span class="badge badge-sm badge-ghost font-mono text-[11px]">{ vm.Resp.Reason }</span>
+			@AnswerStatusBadge(vm.Resp.Status)
+			@AnswerHeading(vm)
+			if body := cleanDisplayBody(vm); body != "" {
+				<div class="text-sm text-base-content/80 max-w-prose">{ body }</div>
+			}
+			if vm.Resp.View != nil && bespokeViewMode(vm.Resp.View.Mode) {
+				switch vm.Resp.View.Mode {
+				case "quest_rewards":
+					@QuestRewardsView(vm.Resp.View)
+				case "quest_money":
+					@QuestMoneyView(vm.Resp.View)
+				case "zone_level":
+					@ZoneLevelView(vm.Resp.View)
+				case "npc_quests":
+					@NPCQuestsView(vm.Resp.View)
+				case "quest_prereq":
+					@QuestPrereqView(vm.Resp.View)
+				case "zone_npcs":
+					@ZoneNPCsView(vm.Resp.View)
 				}
-			</div>
-			if vm.Resp.Entity != nil {
-				<div class="text-base font-medium flex flex-wrap items-center gap-2">
-					if vm.Resp.Entity.Href != "" {
-						@askRecordLink(vm.Resp.Entity.Href, vm.Resp.Entity.Name, nil)
-					} else {
-						<span>{ vm.Resp.Entity.Name }</span>
-					}
-					<span class="font-mono text-xs text-base-content/70">({ vm.Resp.Entity.Kind } #{ fmt.Sprintf("%d", vm.Resp.Entity.ID) })</span>
-				</div>
-			}
-			if len(vm.Resp.Entities) > 0 {
-				<div class="flex flex-wrap items-center gap-3 text-sm">
-					for i, ent := range vm.Resp.Entities {
-						if i > 0 {
-							<span class="text-base-content/50">vs</span>
-						}
-						if ent.Href != "" {
-							@askRecordLink(ent.Href, ent.Name, nil)
-						} else {
-							<span>{ ent.Name }</span>
-						}
-					}
-				</div>
-			}
-			if vm.Main != "" {
-				<div class="space-y-1">
-					<div class="text-base font-medium">{ vm.Main }</div>
-					if vm.Body != "" {
-						<div class="text-sm text-base-content/80">{ vm.Body }</div>
-					}
+			} else if rawViewAllowed(vm) {
+				<div class="text-sm space-y-2 min-w-0" style="min-width:0;max-width:100%;">
+					@templ.Raw(vm.ViewHTML)
 				</div>
 			}
 			if len(vm.FieldPairs) > 0 {
-				<div class="overflow-x-auto">
-					<table class="table table-sm w-full">
-						<tbody>
-							for _, fp := range vm.FieldPairs {
-								<tr class="border-b border-neutral/50 last:border-0">
-									<th class="font-mono text-xs text-base-content/70 w-44">{ fp.Key }</th>
-									<td class="text-sm max-w-prose">@render.ClientText(fp.Value)</td>
-								</tr>
-							}
-						</tbody>
-					</table>
-				</div>
+				@HumanFactRows(vm.FieldPairs)
 			}
 			if len(vm.LinkGroups) > 0 {
 				for _, lg := range vm.LinkGroups {
 					<div class="space-y-1.5">
-						<h2 class="text-xs font-mono font-medium text-base-content/70">{ lg.Label }</h2>
-						<ul class="flex flex-wrap gap-2 list-none p-0 m-0">
+						<h2 class="text-sm font-medium text-base-content/80" style="margin:0;text-wrap:balance;">{ linkGroupDisplayLabel(lg.Label) }</h2>
+						<ul class="flex flex-wrap gap-2 list-none" style="list-style:none;padding:0;margin:0;display:flex;flex-wrap:wrap;gap:6px 16px;">
 							for _, lk := range lg.Links {
 								<li>@askRecordLink(lk.Href, lk.Name, nil)</li>
 							}
@@ -197,75 +183,64 @@ templ AskResult(vm AskViewModel) {
 				}
 			}
 			if len(vm.Resp.Comparison) > 0 {
-				<div class="overflow-x-auto">
-					<table class="table table-sm w-full">
+				<div class="overflow-x-auto min-w-0" style="max-width:100%;">
+					<table class="table table-sm w-full" style="table-layout:fixed;width:100%;border-collapse:collapse;">
 						<thead>
-							<tr class="border-b border-neutral text-xs font-mono text-base-content/70">
-								<th>Entity</th>
-								<th>Item Level</th>
-								<th>Quality</th>
-								<th>Req Level</th>
+							<tr class="border-b border-neutral text-xs font-medium text-base-content/75">
+								<th style="padding:6px 8px;text-align:left;">Entity</th>
+								<th style="padding:6px 8px;text-align:left;">Item level</th>
+								<th style="padding:6px 8px;text-align:left;">Quality</th>
+								<th style="padding:6px 8px;text-align:left;">Req level</th>
 							</tr>
 						</thead>
 						<tbody>
 							for i, row := range vm.Resp.Comparison {
 								<tr class="border-b border-neutral/50 last:border-0">
-									<td>
+									<td style="padding:6px 8px;overflow-wrap:break-word;">
 										if i < len(vm.Resp.Entities) && vm.Resp.Entities[i].Href != "" {
 											@askRecordLink(vm.Resp.Entities[i].Href, vm.Resp.Entities[i].Name, nil)
 										} else {
 											<span>{ formatFieldVal(row["name"]) }</span>
 										}
 									</td>
-									<td class="font-mono text-xs tabular-nums">{ formatFieldVal(row["item_level"]) }</td>
-									<td class="font-mono text-xs tabular-nums">{ formatFieldVal(row["quality_id"]) }</td>
-									<td class="font-mono text-xs tabular-nums">{ formatFieldVal(row["required_level"]) }</td>
+									<td class="font-mono text-xs tabular-nums" style="padding:6px 8px;overflow-wrap:break-word;">{ formatFieldVal(row["item_level"]) }</td>
+									<td class="font-mono text-xs tabular-nums" style="padding:6px 8px;overflow-wrap:break-word;">{ formatFieldVal(row["quality_id"]) }</td>
+									<td class="font-mono text-xs tabular-nums" style="padding:6px 8px;overflow-wrap:break-word;">{ formatFieldVal(row["required_level"]) }</td>
 								</tr>
 							}
 						</tbody>
 					</table>
 				</div>
 			}
-			if vm.ViewHTML != "" {
-				<div class="text-sm space-y-2">
-					@templ.Raw(vm.ViewHTML)
-				</div>
-			}
 			if len(vm.Resp.Candidates) > 0 {
 				<div class="space-y-2" data-candidate-list>
-					<h2 class="text-sm font-medium">Possible matches ({ fmt.Sprintf("%d", len(vm.Resp.Candidates)) })</h2>
-					<ul class="grid grid-cols-1 sm:grid-cols-2 gap-2 list-none p-0 m-0">
-						for _, c := range sliceWindow(vm.Resp.Candidates, 0, 12) {
-							@candidateRow(c)
-						}
-					</ul>
+					<h2 class="text-sm font-medium" style="margin:0;text-wrap:balance;">Possible matches ({ fmt.Sprintf("%d", len(vm.Resp.Candidates)) })</h2>
+					@candidateGrid(sliceWindow(vm.Resp.Candidates, 0, 12))
 					if len(vm.Resp.Candidates) > 12 {
 						<details class="mt-2">
-							<summary class="cursor-pointer text-xs text-base-content/80 py-1.5 font-medium">{ fmt.Sprintf("Show all %d matches", len(vm.Resp.Candidates)) }</summary>
-							<ul class="grid grid-cols-1 sm:grid-cols-2 gap-2 list-none p-0 m-0 mt-2">
-								for _, c := range sliceWindow(vm.Resp.Candidates, 12, 0) {
-									@candidateRow(c)
-								}
-							</ul>
+							<summary class="cursor-pointer text-xs text-base-content/80 font-medium" style="padding:6px 0;">{ fmt.Sprintf("Show all %d matches", len(vm.Resp.Candidates)) }</summary>
+							<div style="margin-top:6px;">
+								@candidateGrid(sliceWindow(vm.Resp.Candidates, 12, 0))
+							</div>
 						</details>
 					}
 				</div>
 			}
 			if len(vm.Resp.Suggestions) > 0 {
 				<div class="space-y-2" data-suggestions>
-					<h2 class="text-sm font-medium">Did you mean?</h2>
-					<ul class="space-y-1.5 list-none p-0 m-0 text-sm">
+					<h2 class="text-sm font-medium" style="margin:0;text-wrap:balance;">Did you mean?</h2>
+					<ul class="list-none text-sm" style="list-style:none;padding:0;margin:0;display:grid;row-gap:6px;">
 						for _, s := range vm.Resp.Suggestions {
 							<li class="flex items-center gap-2 flex-wrap">
 								@askRecordLink(candidateHref(s), candidateDisplayName(s), nil)
-								<span class="text-xs text-base-content/65">{ s.Kind }</span>
+								<span class="text-xs text-base-content/70">{ s.Kind }</span>
 							</li>
 						}
 					</ul>
 				</div>
 			}
 			if len(vm.Resp.Missing) > 0 {
-				<div class="text-xs font-mono text-warning">
+				<div class="text-xs text-warning">
 					Missing in this build: { strings.Join(vm.Resp.Missing, ", ") }
 				</div>
 			}
@@ -274,14 +249,7 @@ templ AskResult(vm AskViewModel) {
 					Explicit empty text: { strings.Join(vm.Resp.EmptyText, ", ") }
 				</div>
 			}
-			<div class="pt-2 border-t border-neutral/60 flex flex-wrap gap-3 text-xs font-mono text-base-content/70">
-				if vm.Resp.Build != "" {
-					<span>build: { vm.Resp.Build }</span>
-				}
-				if len(vm.Resp.Provenance) > 0 {
-					<span>layers: { strings.Join(vm.Resp.Provenance, ", ") }</span>
-				}
-			</div>
+			@ProvenanceDisclosure(vm)
 		</section>
 	}
 }

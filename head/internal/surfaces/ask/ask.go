@@ -56,19 +56,20 @@ type FieldLinkGroup struct {
 
 // AskViewModel holds template data for /ask.
 type AskViewModel struct {
-	Query      string
-	HasResult  bool
-	Resp       askengine.Response
-	FieldPairs []FieldPair
-	LinkGroups []FieldLinkGroup
-	Main       string
-	Body       string
-	ViewHTML   string
+	Query            string
+	HasResult        bool
+	Resp             askengine.Response
+	FieldPairs       []FieldPair
+	DetailFieldPairs []FieldPair
+	LinkGroups       []FieldLinkGroup
+	Main             string
+	Body             string
+	ViewHTML         string
 }
 
 func bespokeViewMode(mode string) bool {
 	switch mode {
-	case "quest_rewards", "quest_money", "zone_level", "npc_quests":
+	case "quest_rewards", "quest_money", "zone_level", "npc_quests", "quest_prereq", "zone_npcs":
 		return true
 	}
 	return false
@@ -167,15 +168,20 @@ func handleAsk(w http.ResponseWriter, r *http.Request) {
 		vm.Resp = resp
 		vm.Main, vm.Body = askengine.Headline(resp)
 		vm.ViewHTML = renderAskView(resp.View)
+		if resp.View != nil && (bespokeViewMode(resp.View.Mode) || (resp.View.Kind == "dungeon_level" && resp.View.Mode == "")) {
+			vm.ViewHTML = ""
+		}
 		if len(resp.Fields) > 0 && !(resp.View != nil && bespokeViewMode(resp.View.Mode)) {
 			keys := make([]string, 0, len(resp.Fields))
 			for k := range resp.Fields {
 				keys = append(keys, k)
 			}
 			sort.Strings(keys)
+			linkKeys := map[string]bool{}
 			for _, k := range keys {
 				if k == "givers" || k == "finishers" {
 					if ids, kindHint := fieldRefIDs(resp.Fields[k]); len(ids) > 0 {
+						linkKeys[k] = true
 						lg := FieldLinkGroup{Label: k}
 						for i, id := range ids {
 							if i >= 12 {
@@ -196,8 +202,8 @@ func handleAsk(w http.ResponseWriter, r *http.Request) {
 						continue
 					}
 				}
-				vm.FieldPairs = append(vm.FieldPairs, FieldPair{Key: k, Value: formatFieldVal(resp.Fields[k])})
 			}
+			vm.FieldPairs, vm.DetailFieldPairs = partitionFieldPairs(resp.Fields, linkKeys)
 		}
 		if buildMeta.TargetBuild == "" {
 			buildMeta.TargetBuild = resp.Build
