@@ -207,6 +207,17 @@ rules, low-`n` `min–max` fallback) and `quest.title` / `quest.zone` precedence
 | `derived_client_exploration` scope | Client `AreaTable.ExplorationLevel` subtree aggregation **only on open-world areas** (`ContinentID` maps to client `Map.InstanceType == 0`) | On `InstanceType != 0` (`1` dungeon, `2` raid, `3` pvp, or `-1` missing `Map` row) exploration candidate is **not added**; area uses quest/NPC derived candidates or emits no band when none | Supersedes v1.4 unscoped `derived_client_exploration`. O3 percentiles (`p10–p90` / `p15–p85` / `p20–p80`) and `n` thresholds/tie-breaks unchanged. Evidence: `COOKBOOK-DB-VALIDATION-2026-12-26.md` (`t_58f98a7e`) — raid `16018` (`Map.InstanceType=2`) has **no Wowhead `Level:` row** but got derived **`37-60`** from stray exploration samples; now emits **no `level_range`**. |
 | Unified zone `level_range` writer | Single Go derivation loop in `head/internal/pipeline/oracle` emits **both** `zone.level_range` (`zone.LevelRange` object) and `zone_level.level_range` (`"min-max"` string) from identical chosen endpoints | Both kinds carry `layer="oracle:zone_levels"`, `src="oracle:zone_levels."+method`, `source_build` = target build (`1.60.1.71619`), and `rules_version: "1.5"`; `zone.level_range` conflicts not emitted; `zone_level.level_range` conflicts keep `"min-max"` strings | Supersedes v1.4 **dual-kind divergence** (legacy Python v1.4 SQLite `zone` object vs Go `zone_level` string). `zone.go` stops reading `oracle_zone_levels` SQLite. HTML (`surfaces_b.go`), `/api/v1/zones/{id}` (`zone` object), and `askengine` (`zone_level`) now read identical endpoints on 100% of banded areas. Evidence: `COOKBOOK-DB-VALIDATION-2026-12-26.md` (`t_58f98a7e`). |
 
+## Field precedence table — subname & prereq ledger, rules v1.5.1
+
+Added 2026-12-26 (owner ruling 2026-12-26, verbatim: *"Approve rules follow up"*, in direct reply to
+the follow-up proposal; evidence `t_791e441b`). Rules home is Go `head/internal/pipeline/oracle`
+(`RulesVersion = "1.5.1"`). Scope is strictly the two rows below; all other v1–v1.5 rules are unchanged.
+
+| Field / recipe | Primary | Fill / fallback order | Supersedes & evidence |
+| --- | --- | --- | --- |
+| `npc` `subname` | **EG Link `creature_details.title`** (non-blank after `strings.TrimSpace`, emitted `rstrip`ped on `world:eglink`) | Polestar `subname` (non-blank after `strings.TrimSpace`, `world:polestar`); when both non-blank and `rstrip` values differ, emit conflict-ledger row carrying the Polestar loser value (`layer` = `world:polestar`, `conflict_with_layer` = `world:eglink`, same convention as `npc.name` conflicts); never emit blank `""` `subname` | Adds explicit subname governance: `npc` `subname` had **no `ORACLE.md` v1 row** and was an `oracle.go` P-only code default; now governed by this explicit v1.5.1 row (`E → P` + ledger). EG build **71542** server-observed titles matched external subtitle checks **4/4** on `15078` (`Fishing Extravaganza Prizes`), `251364` (`Weapon Merchant`), `272633` (`Elder Farseer`), `264508` (`Messenger of the Wild King`) vs Polestar wrong **4/4** (permuted swap pairs). Cross-layer pool: shared both non-empty **1,676**, equal **1,635**, **differ 41**. Evidence: `/home/ian/notthott-artifacts/EXTERNAL-MYSTERIES-2026-12-26.md` (`t_791e441b`). |
+| `quest` `Prerequisites` (`prereq`) | **Unchanged winner: Polestar `quest_prereq` only** (`world:polestar`) — EG prereqs stay ignored per v1; Questie is **never** used as winner or fill | Adds conflict-ledger logging only: when Polestar base prereq is emitted **and Questie's positive pre-ID set is non-empty (Q-empty treated as missing/absent, never conflicting)** and Questie `pre_quest_single`/`pre_quest_group` positive pre-ID set (`id <= 0` artifacts such as `-4962`/`-4963` excluded; `breadcrumb` kind excluded) differs from Polestar's `pr.Pre` ID set (ID-set compare only — `mode`/`breadcrumb` differences alone do not trigger), emit conflict row on `world:questie` with `conflict_with_layer` = `world:polestar`. Conflict `value` is a JSON array of `prereq` objects (`breadcrumb: false`, `quest`, `mode` = exact Questie relation kind string `pre_quest_single`/`pre_quest_group`, never guessed `any`/`all`), deduped by ID preferring `pre_quest_single` and sorted by ID ascending. | Winner unchanged from v1 `Prerequisites` row (`Polestar` only — never Questie base/fill); when Polestar `pPrereqs` is empty, neither base nor conflict rows are emitted. Evidence from fry `/home/ian/notthott-artifacts/EXTERNAL-MYSTERIES-2026-12-26.md` (`t_791e441b`): measured **77** prereq conflict rows emitted (all from both-nonempty differing ID sets; 0 empty `[]` conflicts; 1,217 Q-empty quests excluded as missing rather than conflicting), P winner supported on tested Wowhead Series checks (Q-superset cases inconclusive from markdown, so ledger-only annotation never overrides P). |
+
 ## History
 
 - v1 — 2026-12-22: created from the owner-approved clarify rulings (`PLAN.md` §17). Same day, the
@@ -257,3 +268,13 @@ rules, low-`n` `min–max` fallback) and `quest.title` / `quest.zone` precedence
   `/home/ian/notthott-artifacts/LEVEL-POOL-VALIDATION-2026-12-26.md` and
   `/home/ian/notthott-artifacts/COOKBOOK-DB-VALIDATION-2026-12-26.md` (`t_58f98a7e`); ops record
   `docs/evidence/RULES-V15-COOKBOOK-2026-12-26.md`.
+- v1.5.1 — 2026-12-26: **subname precedence & prereq conflict ledger** (owner ruling 2026-12-26,
+  verbatim: *"Approve rules follow up"*, in reply to the follow-up proposal; `RulesVersion = "1.5.1"`).
+  `npc.subname` moves from the unruled `oracle.go` P-only default to explicit EG Link
+  `creature_details.title` (non-blank) → Polestar `subname` with Polestar-loser conflict ledger rows;
+  `quest.prereq` keeps Polestar `quest_prereq` winner unchanged and adds conflict-ledger-only rows only
+  when both Polestar and a non-empty positive Questie `pre_quest_single`/`pre_quest_group` pre-ID set exist
+  and differ (`id <= 0` excluded; Q-empty treated as missing, not conflicting) — measured **77** conflicts
+  (0 empty `[]` rows).
+  Evidence: `/home/ian/notthott-artifacts/EXTERNAL-MYSTERIES-2026-12-26.md` (`t_791e441b`); recipe and
+  self-test record `docs/evidence/RULES-V151-COOKBOOK-2026-12-26.md`.

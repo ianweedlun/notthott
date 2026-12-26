@@ -352,7 +352,7 @@ func TestZoneLevelUnifiedV15Emitter(t *testing.T) {
 		if p.strVal != wantStr {
 			t.Errorf("area %s endpoints differ: zone %s vs zone_level %s", aid, wantStr, p.strVal)
 		}
-		if p.obj.RulesVersion != "1.5" || p.obj.SourceBuild != DefaultTargetBuild {
+		if p.obj.RulesVersion != "1.5.1" || p.obj.SourceBuild != DefaultTargetBuild {
 			t.Errorf("area %s rules/build = %s/%s", aid, p.obj.RulesVersion, p.obj.SourceBuild)
 		}
 		if p.objLayer != "oracle:zone_levels" || p.strLayer != "oracle:zone_levels" ||

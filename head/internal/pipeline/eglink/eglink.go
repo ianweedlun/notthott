@@ -97,6 +97,9 @@ type QuestRewards struct {
 type CreatureRow struct {
 	CreatureID int64
 	Name       *string
+	// Title is the optional plain-text creature title/subtitle ("title" key in
+	// creature_details.enUS.json, e.g. "Weaponsmith"), without <> brackets.
+	Title *string
 }
 
 // ObjectRow holds one object from object_details.enUS.json.
@@ -341,7 +344,8 @@ func loadCreatures(path string, d *Data) error {
 	}
 	var doc struct {
 		Creatures map[string]struct {
-			Name *string `json:"name"`
+			Name  *string `json:"name"`
+			Title *string `json:"title"`
 		} `json:"creatures"`
 	}
 	if err := json.Unmarshal(raw, &doc); err != nil {
@@ -353,7 +357,7 @@ func loadCreatures(path string, d *Data) error {
 		if err != nil {
 			return fmt.Errorf("creature_details.enUS.json bad id %q: %w", k, err)
 		}
-		d.Creatures = append(d.Creatures, CreatureRow{CreatureID: id, Name: c.Name})
+		d.Creatures = append(d.Creatures, CreatureRow{CreatureID: id, Name: c.Name, Title: c.Title})
 	}
 	sort.Slice(d.Creatures, func(i, j int) bool { return d.Creatures[i].CreatureID < d.Creatures[j].CreatureID })
 	return nil

@@ -24,7 +24,7 @@ import (
 )
 
 const (
-	RulesVersion       = "1.5"
+	RulesVersion       = "1.5.1"
 	DefaultTargetBuild = "1.60.1.71619"
 	// DefaultZoneAnchorsPath is the Forever reference zone level anchor JSON
 	// (lives outside git in /home/ian/notthott-data; missing file = empty map).
@@ -278,6 +278,7 @@ func BuildToPG(ctx context.Context, pool *pgxpool.Pool, opts Options) (*BuildRep
 		})
 		qRelations[qid] = arr
 	}
+	qPreEdges := indexQuestiePreQuests(qData.QuestRelations)
 
 	// Index Polestar
 	pQuests := make(map[int64]polestar.QuestRow, len(pData.Quests))
@@ -522,24 +523,9 @@ func BuildToPG(ctx context.Context, pool *pgxpool.Pool, opts Options) (*BuildRep
 			_ = b.addBase("quest", qid, "finishers", pFinishers, polestar.Layer)
 		}
 
-		// prereq: P only
-		if prs := pPrereqs[qid]; len(prs) > 0 {
-			sort.Slice(prs, func(i, j int) bool { return prs[i].Pre < prs[j].Pre })
-			type prereqOut struct {
-				Breadcrumb bool   `json:"breadcrumb"`
-				Mode       string `json:"mode"`
-				Quest      int64  `json:"quest"`
-			}
-			arr := make([]prereqOut, len(prs))
-			for i, pr := range prs {
-				bc := false
-				if pr.Breadcrumb != nil {
-					bc = *pr.Breadcrumb
-				}
-				arr[i] = prereqOut{Breadcrumb: bc, Mode: pr.Mode, Quest: pr.Pre}
-			}
-			_ = b.addBase("quest", qid, "prereq", arr, polestar.Layer)
-		}
+		// prereq: P only (winner unchanged); Questie pre_quest_single/pre_quest_group
+		// set disagreements are logged to the conflict ledger only (rules v1.5.1).
+		emitQuestPrereq(b, qid, pPrereqs[qid], qPreEdges[qid])
 
 		// typed_objectives: P -> E
 		var pObjArr, eObjArr []objOut
@@ -737,9 +723,7 @@ func BuildToPG(ctx context.Context, pool *pgxpool.Pool, opts Options) (*BuildRep
 		if hasQ && qn.Zone != nil {
 			_ = b.addBase("npc", nid, "zone", *qn.Zone, questie.Layer)
 		}
-		if hasP && pn.Subname != nil {
-			_ = b.addBase("npc", nid, "subname", rstrip(*pn.Subname), polestar.Layer)
-		}
+		emitNPCSubname(b, nid, ec, hasEC, pn, hasP)
 		// npc.level: point-vs-span demotion -> Q -> P -> client(CreatureID) -> E
 		var qRange, pRange, eRange []int64
 		if hasQ && qn.Level != "" {
@@ -1681,6 +1665,116 @@ func addZoneLevelConflicts(b *builder, cl *client.Data, cData *cjber.Data, quest
 		}
 	}
 	return nil
+}
+
+// prereqOut is the shared JSON element shape of quest.prereq base and conflict values.
+type prereqOut struct {
+	Breadcrumb bool   `json:"breadcrumb"`
+	Mode       string `json:"mode"`
+	Quest      int64  `json:"quest"`
+}
+
+// emitNPCSubname applies rules v1.5.1 npc.subname precedence: non-blank EG
+// creature_details.title (world:eglink) -> non-blank Polestar subname
+// (world:polestar). Blank/empty strings are never emitted. When both are
+// non-blank and differ after rstrip, the Polestar loser value is recorded on
+// the conflict ledger with layer=world:polestar and conflict_with_layer=
+// world:eglink (same convention as npc.name conflicts).
+func emitNPCSubname(b *builder, nid int64, ec eglink.CreatureRow, hasEC bool, pn polestar.NPCRow, hasP bool) {
+	egOK := hasEC && ec.Title != nil && strings.TrimSpace(*ec.Title) != ""
+	pOK := hasP && pn.Subname != nil && strings.TrimSpace(*pn.Subname) != ""
+	if egOK {
+		_ = b.addBase("npc", nid, "subname", rstrip(*ec.Title), eglink.Layer)
+		if pOK && rstrip(*ec.Title) != rstrip(*pn.Subname) {
+			_ = b.addConflict("npc", nid, "subname", eglink.Layer, polestar.Layer, rstrip(*pn.Subname))
+		}
+		return
+	}
+	if pOK {
+		_ = b.addBase("npc", nid, "subname", rstrip(*pn.Subname), polestar.Layer)
+	}
+}
+
+// indexQuestiePreQuests collects Questie pre_quest_single and pre_quest_group
+// edges per quest from already-loaded QuestRelations (breadcrumb and other
+// relation kinds excluded). Non-positive related IDs (id <= 0, e.g. the
+// -4962/-4963 encoding artifacts found by fry t_791e441b) are excluded.
+// Edges are deduped by quest ID preferring pre_quest_single when an ID appears
+// in both kinds, and sorted by quest ID ascending. Mode carries the exact
+// Questie relation kind string (never Polestar's guessed "any"/"all").
+func indexQuestiePreQuests(rels []questie.QuestRelation) map[int64][]prereqOut {
+	byQuest := make(map[int64]map[int64]prereqOut)
+	for _, rel := range rels {
+		if rel.Relation != "pre_quest_single" && rel.Relation != "pre_quest_group" {
+			continue
+		}
+		if rel.Related <= 0 {
+			continue
+		}
+		if byQuest[rel.QuestID] == nil {
+			byQuest[rel.QuestID] = make(map[int64]prereqOut)
+		}
+		m := byQuest[rel.QuestID]
+		existing, ok := m[rel.Related]
+		if !ok || (rel.Relation == "pre_quest_single" && existing.Mode != "pre_quest_single") {
+			m[rel.Related] = prereqOut{Breadcrumb: false, Mode: rel.Relation, Quest: rel.Related}
+		}
+	}
+	out := make(map[int64][]prereqOut, len(byQuest))
+	for qid, m := range byQuest {
+		arr := make([]prereqOut, 0, len(m))
+		for _, e := range m {
+			arr = append(arr, e)
+		}
+		sort.Slice(arr, func(i, j int) bool { return arr[i].Quest < arr[j].Quest })
+		out[qid] = arr
+	}
+	return out
+}
+
+// emitQuestPrereq emits the unchanged Polestar-only prereq base winner and, when
+// Questie's positive pre-quest ID set differs from Polestar's prereq ID set,
+// logs the Questie set as a conflict-ledger row (never base or fill). Mode and
+// breadcrumb flag differences alone do not trigger a conflict.
+func emitQuestPrereq(b *builder, qid int64, prs []polestar.QuestPrereqRow, qEdges []prereqOut) {
+	if len(prs) == 0 {
+		return
+	}
+	sorted := append([]polestar.QuestPrereqRow(nil), prs...)
+	sort.Slice(sorted, func(i, j int) bool { return sorted[i].Pre < sorted[j].Pre })
+	arr := make([]prereqOut, len(sorted))
+	pSet := make(map[int64]bool, len(sorted))
+	for i, pr := range sorted {
+		bc := false
+		if pr.Breadcrumb != nil {
+			bc = *pr.Breadcrumb
+		}
+		arr[i] = prereqOut{Breadcrumb: bc, Mode: pr.Mode, Quest: pr.Pre}
+		pSet[pr.Pre] = true
+	}
+	_ = b.addBase("quest", qid, "prereq", arr, polestar.Layer)
+
+	qSet := make(map[int64]bool, len(qEdges))
+	for _, e := range qEdges {
+		if e.Quest > 0 {
+			qSet[e.Quest] = true
+		}
+	}
+	same := len(pSet) == len(qSet)
+	if same {
+		for id := range pSet {
+			if !qSet[id] {
+				same = false
+				break
+			}
+		}
+	}
+	// Q-empty positive pre-ID set is absent/missing, not a conflict.
+	if len(prs) > 0 && len(qSet) > 0 && !same {
+		qVal := make([]prereqOut, len(qEdges))
+		copy(qVal, qEdges)
+		_ = b.addConflict("quest", qid, "prereq", polestar.Layer, questie.Layer, qVal)
+	}
 }
 
 // emitQuestLevel applies rules v1.5 quest.level precedence E (>0) -> Q -> P and
