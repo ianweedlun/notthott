@@ -201,6 +201,21 @@ type PinVM struct {
 	Title  string
 }
 
+// ZoneSpawnPinVM is one plotted representative community spawn pin. XText/YText
+// are shared byte-for-byte between circle data-* attrs and companion table cells.
+type ZoneSpawnPinVM struct {
+	Kind      string
+	KindLabel string
+	ID        string
+	Name      string
+	Href      string
+	XPct      float64
+	YPct      float64
+	XText     string
+	YText     string
+	Title     string
+}
+
 type DungeonVM struct {
 	Href         string
 	Name         string
@@ -242,32 +257,38 @@ type URLPinVM struct {
 }
 
 type DetailViewModel struct {
-	ID              string
-	Name            string
-	State           string
-	UIMapText       string
-	LevelText       string
-	LevelNote       string
-	TargetBuild     string
-	HasArt          bool
-	ArtURL          string
-	ArtW            int
-	ArtH            int
-	Pins            []PinVM
-	PinNote         string
-	URLPin          *URLPinVM
-	URLPinInvalid   bool
-	Dungeons        []DungeonVM
-	DerivedDungeons []DungeonVM
-	DungeonEmpty    bool
-	Quests          []QuestVM
-	QuestEmpty      bool
-	NPCs            []RosterItemVM
-	Objects         []RosterItemVM
-	RosterSource    string
-	Fields          []FieldVM
-	JSONHref        string
-	FieldsHeading   string
+	ID                string
+	Name              string
+	State             string
+	UIMapText         string
+	LevelText         string
+	LevelNote         string
+	TargetBuild       string
+	HasArt            bool
+	ArtURL            string
+	ArtW              int
+	ArtH              int
+	Pins              []PinVM
+	PinNote           string
+	MapLayers         string
+	MapLayerAction    string
+	SpawnLayerEnabled bool
+	SpawnPins         []ZoneSpawnPinVM
+	SpawnLayerCaption string
+	SpawnTableCaption string
+	URLPin            *URLPinVM
+	URLPinInvalid     bool
+	Dungeons          []DungeonVM
+	DerivedDungeons   []DungeonVM
+	DungeonEmpty      bool
+	Quests            []QuestVM
+	QuestEmpty        bool
+	NPCs              []RosterItemVM
+	Objects           []RosterItemVM
+	RosterSource      string
+	Fields            []FieldVM
+	JSONHref          string
+	FieldsHeading     string
 }
 
 func parseBrowseFilter(r *http.Request) (oracle2.ZoneBrowseFilter, error) {
@@ -544,6 +565,11 @@ func handleDetail(w http.ResponseWriter, r *http.Request) {
 
 	vm := buildDetailVM(det, meta, npcs, objects)
 	parseURLPin(r, &vm)
+	_, hasStub := getQuerier(r.Context())
+	if err := attachZoneSpawnLayers(r.Context(), r.URL.Query().Get("map_layers"), det, &vm, hasStub); err != nil {
+		http.Error(w, "database error: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
 	title := vm.Name
 	if title == "" {
 		title = "Zone #" + rawID
@@ -553,6 +579,71 @@ func handleDetail(w http.ResponseWriter, r *http.Request) {
 	if err := DetailPage(pageMeta, vm).Render(r.Context(), w); err != nil {
 		http.Error(w, "render error: "+err.Error(), http.StatusInternalServerError)
 	}
+}
+
+// attachZoneSpawnLayers loads world:questie spawn points only when a context
+// spawn provider is injected or a PG pool is available with NO Querier stub.
+// With a Querier stub and no provider it returns without touching a DB and
+// leaves PinNote/SpawnPins untouched. Unknown map_layers values default to npc.
+func attachZoneSpawnLayers(ctx context.Context, rawMode string, det *oracle2.ZoneDetail, vm *DetailViewModel, hasStub bool) error {
+	mode := zoneSpawnParseMode(rawMode)
+	vm.MapLayers = mode
+	vm.MapLayerAction = "/zones/" + url.PathEscape(det.ID)
+	if det.UIMapID == nil {
+		return nil
+	}
+	zid, err := strconv.ParseInt(det.ID, 10, 64)
+	if err != nil || zid <= 0 {
+		return nil
+	}
+	var prov zoneSpawnProvider
+	if p, ok := getZoneSpawnProvider(ctx); ok {
+		prov = p
+	} else if !hasStub {
+		if pool := platform.PoolFromContext(ctx); pool != nil {
+			prov = pgZoneSpawnProvider{pool: pool}
+		}
+	}
+	if prov == nil {
+		return nil
+	}
+
+	var npcRaw, objRaw []zoneSpawnPoint
+	if mode == zoneSpawnModeNPC || mode == zoneSpawnModeBoth {
+		npcRaw, err = prov.QueryZoneSpawnPoints(ctx, "npc", zid)
+		if err != nil {
+			return err
+		}
+	}
+	if mode == zoneSpawnModeObj || mode == zoneSpawnModeBoth {
+		objRaw, err = prov.QueryZoneSpawnPoints(ctx, "object", zid)
+		if err != nil {
+			return err
+		}
+	}
+	npcItems, npcTotal, npcPoints := zoneSpawnSelect("npc", zid, npcRaw, zoneSpawnNPCCap)
+	objItems, objTotal, objPoints := zoneSpawnSelect("object", zid, objRaw, zoneSpawnObjectCap)
+	layer := zoneSpawnLayerLabel(npcItems, objItems)
+
+	for _, group := range [][]zoneSpawnItem{npcItems, objItems} {
+		for _, it := range group {
+			kindLabel, titleKind := "NPC", "NPC"
+			if it.Kind == "object" {
+				kindLabel, titleKind = "Object", "Object"
+			}
+			xt, yt := fmt.Sprintf("%.2f", it.XPct), fmt.Sprintf("%.2f", it.YPct)
+			vm.SpawnPins = append(vm.SpawnPins, ZoneSpawnPinVM{
+				Kind: it.Kind, KindLabel: kindLabel, ID: it.ID, Name: it.Name, Href: it.Href,
+				XPct: it.XPct, YPct: it.YPct, XText: xt, YText: yt,
+				Title: fmt.Sprintf("%s: %s (%s,%s)", titleKind, it.Name, xt, yt),
+			})
+		}
+	}
+	vm.PinNote = zoneSpawnPinNote(mode, layer, zid, npcTotal, objTotal)
+	vm.SpawnLayerCaption = zoneSpawnMapCaption(mode, layer, len(vm.Pins), len(npcItems), npcTotal, npcPoints, len(objItems), objTotal, objPoints)
+	vm.SpawnTableCaption = zoneSpawnTableSummary(mode, layer, len(npcItems), npcTotal, len(objItems), objTotal)
+	vm.SpawnLayerEnabled = true
+	return nil
 }
 
 // parseURLPin parses ?pin=x,y,Label (0–100 percent coords). Invalid values set
