@@ -265,6 +265,10 @@ func handleDiffKindPath(w http.ResponseWriter, r *http.Request) {
 }
 
 func handleDiff(w http.ResponseWriter, r *http.Request) {
+	if r.URL.Query().Get("mode") == "build" {
+		handleBuildDiff(w, r)
+		return
+	}
 	handleDiffWithKind(w, r, false, "")
 }
 
