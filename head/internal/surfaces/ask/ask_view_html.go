@@ -184,6 +184,10 @@ func renderAskView(v *askengine.ViewPayload) string {
 		return renderZoneLevelViewHTML(v)
 	case "npc_quests":
 		return renderNPCQuestsViewHTML(v)
+	case "quest_prereq":
+		return renderQuestPrereqViewHTML(v)
+	case "zone_npcs":
+		return renderZoneNPCsViewHTML(v)
 	}
 	switch v.Kind {
 	case "area":
@@ -1303,4 +1307,106 @@ func shortCommit(s string) string {
 		return s[:8]
 	}
 	return s
+}
+
+// renderQuestPrereqViewHTML renders Wave 4 quest.prereq linked chips as house
+// [Name] links with data-notthott="quest:<id>" and honest mode/breadcrumb labels.
+func renderQuestPrereqViewHTML(v *askengine.ViewPayload) string {
+	if v == nil {
+		return ""
+	}
+	var b strings.Builder
+	b.WriteString(`<div class="space-y-3 text-sm" data-view-mode="quest_prereq">`)
+	b.WriteString(`<section><h2 class="text-sm font-semibold mb-1">Linked prerequisite / lead-in quests</h2>`)
+	if len(v.Rows) == 0 {
+		b.WriteString(`<p class="text-sm text-base-content/80 max-w-prose">No prerequisite quests listed in the held field.</p></section></div>`)
+		return b.String()
+	}
+	b.WriteString(`<ul class="flex flex-wrap gap-3 list-none p-0 m-0">`)
+	for _, r := range v.Rows {
+		id, _ := intOf(r["id"])
+		if id <= 0 {
+			continue
+		}
+		href := strOf(r["href"])
+		if href == "" {
+			href = fmt.Sprintf("/quests/%d", id)
+		}
+		name := strOf(r["name"])
+		if name == "" {
+			name = fmt.Sprintf("#%d", id)
+		}
+		md := strOf(r["mode"])
+		b.WriteString(`<li class="flex items-baseline gap-2 flex-wrap">`)
+		b.WriteString(recLink(href, name))
+		meta := ""
+		if md != "" {
+			meta = "mode " + md
+		}
+		if bc, _ := r["breadcrumb"].(bool); bc {
+			if meta != "" {
+				meta += " · "
+			}
+			meta += "lead-in"
+		}
+		if meta != "" {
+			b.WriteString(`<span class="text-xs text-base-content/75">` + esc(meta) + `</span>`)
+		}
+		b.WriteString(`</li>`)
+	}
+	b.WriteString(`</ul></section>`)
+	if len(v.Provenance) > 0 {
+		b.WriteString(`<p class="text-xs text-base-content/70 max-w-prose">Source: held quest.prereq winner field (` + esc(strings.Join(v.Provenance, ", ")) + `).</p>`)
+	} else {
+		b.WriteString(`<p class="text-xs text-base-content/70 max-w-prose">Source: held quest.prereq winner field (v_field_provenance).</p>`)
+	}
+	b.WriteString(`</div>`)
+	return b.String()
+}
+
+// renderZoneNPCsViewHTML renders Wave 4 zone.npcs NPC [Name] chips with
+// data-notthott="npc:<id>" plus a zone page link that has NO data-notthott.
+func renderZoneNPCsViewHTML(v *askengine.ViewPayload) string {
+	if v == nil {
+		return ""
+	}
+	var b strings.Builder
+	b.WriteString(`<div class="space-y-3 text-sm" data-view-mode="zone_npcs">`)
+	if v.Zone != nil && v.Zone.ID > 0 {
+		b.WriteString(`<div class="text-xs text-base-content/80">Zone spawn map and layers: ` +
+			recLink(fmt.Sprintf("/zones/%d", v.Zone.ID), v.Zone.Name) + `</div>`)
+	}
+	b.WriteString(`<section><h2 class="text-sm font-semibold mb-1">NPCs with this held zone assignment</h2>`)
+	if len(v.Rows) == 0 {
+		b.WriteString(`<p class="text-sm text-base-content/80 max-w-prose">0 NPCs carry a held npc.zone assignment for this zone. Open the linked zone page for held spawn map layers.</p></section></div>`)
+		return b.String()
+	}
+	b.WriteString(`<ul class="space-y-1.5 list-none p-0 m-0 text-sm">`)
+	for _, r := range v.Rows {
+		id, _ := intOf(r["id"])
+		if id <= 0 {
+			continue
+		}
+		href := strOf(r["href"])
+		if href == "" {
+			href = fmt.Sprintf("/npcs/%d", id)
+		}
+		name := strOf(r["name"])
+		if name == "" {
+			name = fmt.Sprintf("NPC %d", id)
+		}
+		lv := strOf(r["level"])
+		b.WriteString(`<li class="flex items-baseline justify-between gap-3 flex-wrap border-b border-neutral/30 pb-1">`)
+		b.WriteString(recLink(href, name))
+		if lv != "" && lv != "not recorded" {
+			b.WriteString(`<span class="text-xs text-base-content/75">Level ` + esc(lv) + `</span>`)
+		} else {
+			b.WriteString(`<span class="text-xs text-base-content/70">Level not recorded</span>`)
+		}
+		b.WriteString(`</li>`)
+	}
+	b.WriteString(`</ul></section>`)
+	b.WriteString(`<p class="text-xs text-base-content/70 max-w-prose">Source: npc.zone from world:questie; held zone assignment, not an exhaustive world spawn census.</p>`)
+	b.WriteString(`</div>`)
+	return b.String()
 }

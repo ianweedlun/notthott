@@ -198,6 +198,13 @@ func dispatch(ctx context.Context, store Store, text string, sess *SessionState)
 		}
 	}
 
+	// 6a-w4. Ask Wave 4 entrance/rare/locate/level/chain/prereq/zone-npcs aliases
+	// (anchored phrasings verified to match 0 CSV rows; runs before Wave 2's broad
+	// "Where do I find X" locate matcher and before map_locate/world-cue steps).
+	if r, ok := wave4PreDispatch(ctx, store, text); ok {
+		return *r
+	}
+
 	// 6a-w2. Ask Wave 2 friend-phrasing routing (patterns verified against CSV).
 	if r, ok := wave2PreDispatch(ctx, store, text); ok {
 		return *r
