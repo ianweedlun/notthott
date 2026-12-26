@@ -47,53 +47,61 @@ func Shell(meta PageMeta) templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 2, "</title><link rel=\"stylesheet\" href=\"/static/app.css\"><script src=\"/static/htmx.min.js\" defer></script></head><body class=\"min-h-screen flex flex-col bg-base-100 text-base-content antialiased\"><nav class=\"navbar bg-base-200 border-b border-neutral px-4 py-2 min-h-0\" aria-label=\"Primary\"><div class=\"max-w-6xl w-full mx-auto flex flex-wrap items-center gap-3\"><a class=\"logo text-lg font-bold tracking-tight text-base-content no-underline\" href=\"/\">Notth<em class=\"not-italic text-primary\">ott</em></a><div class=\"navomniwrap relative flex items-center flex-1 min-w-44 max-w-xs\" style=\"position:relative\" data-omni><form class=\"flex items-center gap-1 w-full\" method=\"get\" action=\"/search\"><input class=\"input input-xs input-bordered w-full bg-base-100 border-neutral text-xs\" type=\"search\" name=\"q\" placeholder=\"Search, or ask…\" autocomplete=\"off\" spellcheck=\"false\" aria-label=\"Search, or ask\" role=\"combobox\" aria-haspopup=\"listbox\" aria-autocomplete=\"list\" aria-controls=\"nav-omni-listbox\" aria-expanded=\"false\"> <button type=\"submit\" class=\"mode-pill btn btn-xs btn-ghost font-mono text-[11px] text-primary\">SEARCH</button></form><div id=\"nav-omni-listbox\" class=\"omnidrop\" role=\"listbox\" style=\"display:none;position:absolute;top:calc(100% + 4px);left:0;right:0;width:100%;max-height:70vh;overflow-y:auto;z-index:100;background-color:#181a1f;border:1px solid #2e3239;border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,0.45);color:#e8e9ec;\"></div></div><div class=\"navlinks flex flex-wrap items-center gap-x-3 gap-y-1 text-xs\">")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 2, "</title><meta name=\"description\" content=\"")
+		if templ_7745c5c3_Err != nil {
+			return templ_7745c5c3_Err
+		}
+		var templ_7745c5c3_Var3 string
+		templ_7745c5c3_Var3, templ_7745c5c3_Err = templruntime.NewAttributeExpression(meta.MetaDescription()).Resolve(ctx)
+		if templ_7745c5c3_Err != nil {
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/render/shell.templ`, Line: 17, Col: 60}
+		}
+		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var3)
+		if templ_7745c5c3_Err != nil {
+			return templ_7745c5c3_Err
+		}
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 3, "\"><meta property=\"og:title\" content=\"")
+		if templ_7745c5c3_Err != nil {
+			return templ_7745c5c3_Err
+		}
+		var templ_7745c5c3_Var4 string
+		templ_7745c5c3_Var4, templ_7745c5c3_Err = templruntime.NewAttributeExpression(meta.DocumentTitle()).Resolve(ctx)
+		if templ_7745c5c3_Err != nil {
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/render/shell.templ`, Line: 18, Col: 59}
+		}
+		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var4)
+		if templ_7745c5c3_Err != nil {
+			return templ_7745c5c3_Err
+		}
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 4, "\"><meta property=\"og:description\" content=\"")
+		if templ_7745c5c3_Err != nil {
+			return templ_7745c5c3_Err
+		}
+		var templ_7745c5c3_Var5 string
+		templ_7745c5c3_Var5, templ_7745c5c3_Err = templruntime.NewAttributeExpression(meta.MetaDescription()).Resolve(ctx)
+		if templ_7745c5c3_Err != nil {
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/render/shell.templ`, Line: 19, Col: 67}
+		}
+		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var5)
+		if templ_7745c5c3_Err != nil {
+			return templ_7745c5c3_Err
+		}
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 5, "\"><meta property=\"og:type\" content=\"website\"><meta property=\"og:site_name\" content=\"Notthott\"><link rel=\"stylesheet\" href=\"/static/app.css\"><script src=\"/static/htmx.min.js\" defer></script></head><body class=\"min-h-screen flex flex-col bg-base-100 text-base-content antialiased\"><nav class=\"navbar bg-base-200 border-b border-neutral px-4 py-2 min-h-0\" aria-label=\"Primary\"><div class=\"max-w-6xl w-full mx-auto flex flex-wrap items-center gap-3\"><a class=\"logo text-lg font-bold tracking-tight text-base-content no-underline\" href=\"/\">Notth<em class=\"not-italic text-primary\">ott</em></a><div class=\"navomniwrap relative flex items-center flex-1 min-w-44 max-w-xs\" style=\"position:relative\" data-omni><form class=\"flex items-center gap-1 w-full\" method=\"get\" action=\"/search\"><input class=\"input input-xs input-bordered w-full bg-base-100 border-neutral text-xs\" type=\"search\" name=\"q\" placeholder=\"Search, or ask…\" autocomplete=\"off\" spellcheck=\"false\" aria-label=\"Search, or ask\" role=\"combobox\" aria-haspopup=\"listbox\" aria-autocomplete=\"list\" aria-controls=\"nav-omni-listbox\" aria-expanded=\"false\"> <button type=\"submit\" class=\"mode-pill btn btn-xs btn-ghost font-mono text-[11px] text-primary\">SEARCH</button></form><div id=\"nav-omni-listbox\" class=\"omnidrop\" role=\"listbox\" style=\"display:none;position:absolute;top:calc(100% + 4px);left:0;right:0;width:100%;max-height:70vh;overflow-y:auto;z-index:100;background-color:#181a1f;border:1px solid #2e3239;border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,0.45);color:#e8e9ec;\"></div></div><div class=\"navlinks flex flex-wrap items-center gap-x-3 gap-y-1 text-xs\">")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
 		for _, item := range NavLinks() {
 			if item.Secondary {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 3, "<a class=\"navsec link link-hover text-base-content/70\" href=\"")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 6, "<a class=\"navsec link link-hover text-base-content/70\" href=\"")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				var templ_7745c5c3_Var3 string
-				templ_7745c5c3_Var3, templ_7745c5c3_Err = templruntime.NewAttributeExpression(templ.SafeURL(item.Href)).ResolveURL(ctx)
+				var templ_7745c5c3_Var6 string
+				templ_7745c5c3_Var6, templ_7745c5c3_Err = templruntime.NewAttributeExpression(templ.SafeURL(item.Href)).ResolveURL(ctx)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/render/shell.templ`, Line: 49, Col: 94}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/render/shell.templ`, Line: 54, Col: 94}
 				}
-				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var3)
-				if templ_7745c5c3_Err != nil {
-					return templ_7745c5c3_Err
-				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 4, "\">")
-				if templ_7745c5c3_Err != nil {
-					return templ_7745c5c3_Err
-				}
-				var templ_7745c5c3_Var4 string
-				templ_7745c5c3_Var4, templ_7745c5c3_Err = templ.JoinStringErrs(item.Label)
-				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/render/shell.templ`, Line: 49, Col: 109}
-				}
-				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var4))
-				if templ_7745c5c3_Err != nil {
-					return templ_7745c5c3_Err
-				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 5, "</a>")
-				if templ_7745c5c3_Err != nil {
-					return templ_7745c5c3_Err
-				}
-			} else {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 6, "<a class=\"link link-hover text-base-content/85\" href=\"")
-				if templ_7745c5c3_Err != nil {
-					return templ_7745c5c3_Err
-				}
-				var templ_7745c5c3_Var5 string
-				templ_7745c5c3_Var5, templ_7745c5c3_Err = templruntime.NewAttributeExpression(templ.SafeURL(item.Href)).ResolveURL(ctx)
-				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/render/shell.templ`, Line: 51, Col: 87}
-				}
-				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var5)
+				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var6)
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
@@ -101,12 +109,12 @@ func Shell(meta PageMeta) templ.Component {
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				var templ_7745c5c3_Var6 string
-				templ_7745c5c3_Var6, templ_7745c5c3_Err = templ.JoinStringErrs(item.Label)
+				var templ_7745c5c3_Var7 string
+				templ_7745c5c3_Var7, templ_7745c5c3_Err = templ.JoinStringErrs(item.Label)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/render/shell.templ`, Line: 51, Col: 102}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/render/shell.templ`, Line: 54, Col: 109}
 				}
-				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var6))
+				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var7))
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
@@ -114,45 +122,76 @@ func Shell(meta PageMeta) templ.Component {
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
+			} else {
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 9, "<a class=\"link link-hover text-base-content/85\" href=\"")
+				if templ_7745c5c3_Err != nil {
+					return templ_7745c5c3_Err
+				}
+				var templ_7745c5c3_Var8 string
+				templ_7745c5c3_Var8, templ_7745c5c3_Err = templruntime.NewAttributeExpression(templ.SafeURL(item.Href)).ResolveURL(ctx)
+				if templ_7745c5c3_Err != nil {
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/render/shell.templ`, Line: 56, Col: 87}
+				}
+				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var8)
+				if templ_7745c5c3_Err != nil {
+					return templ_7745c5c3_Err
+				}
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 10, "\">")
+				if templ_7745c5c3_Err != nil {
+					return templ_7745c5c3_Err
+				}
+				var templ_7745c5c3_Var9 string
+				templ_7745c5c3_Var9, templ_7745c5c3_Err = templ.JoinStringErrs(item.Label)
+				if templ_7745c5c3_Err != nil {
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/render/shell.templ`, Line: 56, Col: 102}
+				}
+				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var9))
+				if templ_7745c5c3_Err != nil {
+					return templ_7745c5c3_Err
+				}
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 11, "</a>")
+				if templ_7745c5c3_Err != nil {
+					return templ_7745c5c3_Err
+				}
 			}
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 9, "</div><details class=\"build-drawer relative ml-auto\"><summary class=\"build-chip btn btn-xs btn-outline border-neutral font-mono text-[11px] cursor-pointer\">Details</summary><div class=\"drawer-inner absolute right-0 mt-2 w-72 rounded-box bg-base-200 border border-neutral p-3 shadow-lg z-50 text-xs space-y-1\"><div class=\"flex justify-between gap-2\"><span class=\"text-base-content/70\">Build banner</span> <b>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 12, "</div><details class=\"build-drawer relative ml-auto\"><summary class=\"build-chip btn btn-xs btn-outline border-neutral font-mono text-[11px] cursor-pointer\">Details</summary><div class=\"drawer-inner absolute right-0 mt-2 w-72 rounded-box bg-base-200 border border-neutral p-3 shadow-lg z-50 text-xs space-y-1\"><div class=\"flex justify-between gap-2\"><span class=\"text-base-content/70\">Build banner</span> <b>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		var templ_7745c5c3_Var7 string
-		templ_7745c5c3_Var7, templ_7745c5c3_Err = templ.JoinStringErrs(buildLabel(meta.Build))
+		var templ_7745c5c3_Var10 string
+		templ_7745c5c3_Var10, templ_7745c5c3_Err = templ.JoinStringErrs(buildLabel(meta.Build))
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/render/shell.templ`, Line: 60, Col: 35}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/render/shell.templ`, Line: 65, Col: 35}
 		}
-		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var7))
+		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var10))
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 10, "</b></div>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 13, "</b></div>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
 		if meta.StatementCount > 0 {
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 11, "<div class=\"flex justify-between gap-2\"><span class=\"text-base-content/70\">Statements</span> <b>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 14, "<div class=\"flex justify-between gap-2\"><span class=\"text-base-content/70\">Statements</span> <b>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			var templ_7745c5c3_Var8 string
-			templ_7745c5c3_Var8, templ_7745c5c3_Err = templ.JoinStringErrs(FormatInt(meta.StatementCount))
+			var templ_7745c5c3_Var11 string
+			templ_7745c5c3_Var11, templ_7745c5c3_Err = templ.JoinStringErrs(FormatInt(meta.StatementCount))
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/render/shell.templ`, Line: 65, Col: 44}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/render/shell.templ`, Line: 70, Col: 44}
 			}
-			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var8))
+			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var11))
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 12, "</b></div>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 15, "</b></div>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 13, "<div class=\"flex justify-between gap-2\"><span class=\"text-base-content/70\">Provenance</span> <b>shown per record, behind each row</b></div></div></details></div></nav><main class=\"flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 py-8\">")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 16, "<div class=\"flex justify-between gap-2\"><span class=\"text-base-content/70\">Provenance</span> <b>shown per record, behind each row</b></div></div></details></div></nav><main class=\"flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 py-8\">")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -160,20 +199,20 @@ func Shell(meta PageMeta) templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 14, "</main><footer class=\"footer footer-center border-t border-neutral mt-14 py-6 px-4 text-xs text-base-content/70\"><div class=\"max-w-prose space-y-2 text-center\"><div>Deterministic answers only — no guessing. Every value traces to a row in the pinned export.</div><p class=\"disclaimer leading-relaxed\">")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 17, "</main><footer class=\"footer footer-center border-t border-neutral mt-14 py-6 px-4 text-xs text-base-content/70\"><div class=\"max-w-prose space-y-2 text-center\"><div>Deterministic answers only — no guessing. Every value traces to a row in the pinned export.</div><p class=\"disclaimer leading-relaxed\">")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		var templ_7745c5c3_Var9 string
-		templ_7745c5c3_Var9, templ_7745c5c3_Err = templ.JoinStringErrs(FooterDisclaimer)
+		var templ_7745c5c3_Var12 string
+		templ_7745c5c3_Var12, templ_7745c5c3_Err = templ.JoinStringErrs(FooterDisclaimer)
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/render/shell.templ`, Line: 82, Col: 61}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/render/shell.templ`, Line: 87, Col: 61}
 		}
-		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var9))
+		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var12))
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 15, "</p></div></footer><script>\n\t\t\t(function () {\n\t\t\t  var QUALITY = {0:'#9d9d9d',1:'#ffffff',2:'#1eff00',3:'#3d8fe8',4:'#b06ae8',5:'#ff8000'};\n\t\t\t  function isQuestion(q) {\n\t\t\t    return /\\?\\s*$/.test(q)\n\t\t\t      || /^\\s*(what|who|does|is|how|where|when|which|compare)\\b/i.test(q)\n\t\t\t      || /\\brare\\s+(?:mobs|creatures|monsters|npcs?)\\b/i.test(q);\n\t\t\t  }\n\t\t\t  function el(tag, cls, text) {\n\t\t\t    var n = document.createElement(tag);\n\t\t\t    if (cls) n.className = cls;\n\t\t\t    if (text != null) n.textContent = text;\n\t\t\t    return n;\n\t\t\t  }\n\t\t\t  function iconTile(iconId) {\n\t\t\t    var tile = el('span', 'omni-ic');\n\t\t\t    tile.style.cssText = 'position:relative;display:inline-flex;width:20px;height:20px;border-radius:4px;overflow:hidden;flex:none;background:#23262c;border:1px solid #2e3239;align-items:center;justify-content:center;';\n\t\t\t    tile.setAttribute('aria-hidden', 'true');\n\t\t\t    var ph = el('span', 'noicon', '?');\n\t\t\t    ph.style.cssText = 'font-size:12px;line-height:1;color:#9aa0a8;';\n\t\t\t    tile.appendChild(ph);\n\t\t\t    if (iconId) {\n\t\t\t      var im = document.createElement('img');\n\t\t\t      im.alt = '';\n\t\t\t      im.src = '/icons/' + encodeURIComponent(iconId) + '.png';\n\t\t\t      im.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;display:block;';\n\t\t\t      im.addEventListener('error', function () { im.remove(); });\n\t\t\t      tile.appendChild(im);\n\t\t\t    }\n\t\t\t    return tile;\n\t\t\t  }\n\t\t\t  function wire(wrap) {\n\t\t\t    if (wrap.getAttribute('data-omni-wired') === '1') return;\n\t\t\t    wrap.setAttribute('data-omni-wired', '1');\n\t\t\t    var form = wrap.querySelector('form');\n\t\t\t    var input = form ? form.querySelector('input[name=\"q\"]') : wrap.querySelector('input[name=\"q\"]');\n\t\t\t    var drop = wrap.querySelector('[role=\"listbox\"]');\n\t\t\t    var pill = wrap.querySelector('.mode-pill');\n\t\t\t    if (!input || !drop) return;\n\t\t\t    var timer = null;\n\t\t\t    var seq = 0;\n\t\t\t    var activeIdx = -1;\n\t\t\t    var selectOnClick = false;\n\n\t\t\t    function options() {\n\t\t\t      return Array.prototype.slice.call(drop.querySelectorAll('[role=\"option\"]'));\n\t\t\t    }\n\t\t\t    function isOpen() {\n\t\t\t      return drop.style.display === 'block';\n\t\t\t    }\n\t\t\t    function clearActive() {\n\t\t\t      activeIdx = -1;\n\t\t\t      options().forEach(function (o) {\n\t\t\t        o.classList.remove('active');\n\t\t\t        o.setAttribute('aria-selected', 'false');\n\t\t\t        o.style.background = '';\n\t\t\t        o.style.outline = '';\n\t\t\t      });\n\t\t\t      input.removeAttribute('aria-activedescendant');\n\t\t\t    }\n\t\t\t    function setActive(i) {\n\t\t\t      var opts = options();\n\t\t\t      if (!opts.length) return;\n\t\t\t      activeIdx = ((i % opts.length) + opts.length) % opts.length;\n\t\t\t      opts.forEach(function (o, j) {\n\t\t\t        var on = j === activeIdx;\n\t\t\t        o.classList.toggle('active', on);\n\t\t\t        o.setAttribute('aria-selected', on ? 'true' : 'false');\n\t\t\t        o.style.background = on ? '#23262c' : '';\n\t\t\t        o.style.outline = on ? '2px solid #5eb98a' : '';\n\t\t\t        o.style.outlineOffset = on ? '-2px' : '';\n\t\t\t      });\n\t\t\t      input.setAttribute('aria-activedescendant', opts[activeIdx].id);\n\t\t\t    }\n\t\t\t    function closeList() {\n\t\t\t      drop.style.display = 'none';\n\t\t\t      input.setAttribute('aria-expanded', 'false');\n\t\t\t      clearActive();\n\t\t\t    }\n\t\t\t    function setPill(q) {\n\t\t\t      if (!pill) return;\n\t\t\t      var ask = isQuestion(q);\n\t\t\t      pill.textContent = ask ? 'ASK' : 'SEARCH';\n\t\t\t      pill.classList.toggle('ask', ask);\n\t\t\t      pill.setAttribute('aria-label', ask ? 'Ask this question' : 'Search');\n\t\t\t    }\n\t\t\t    function go(q) {\n\t\t\t      q = q.trim();\n\t\t\t      if (!q) return;\n\t\t\t      window.location.href = (isQuestion(q) ? '/ask?q=' : '/search?q=') + encodeURIComponent(q);\n\t\t\t    }\n\t\t\t    function render(q, results) {\n\t\t\t      drop.textContent = '';\n\t\t\t      if (isQuestion(q)) {\n\t\t\t        var ar = el('a', 'ask-row');\n\t\t\t        ar.setAttribute('role', 'option');\n\t\t\t        ar.setAttribute('aria-selected', 'false');\n\t\t\t        ar.href = '/ask?q=' + encodeURIComponent(q);\n\t\t\t        ar.style.cssText = 'display:flex;align-items:center;gap:12px;padding:11px 14px;text-decoration:none;color:#e8e9ec;border-bottom:1px solid #23262c;cursor:pointer;';\n\t\t\t        var tag = el('span', 'tag', 'Ask');\n\t\t\t        tag.style.cssText = 'font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#5eb98a;border:1px solid rgba(94,185,138,.4);border-radius:5px;padding:2px 7px;flex:none;';\n\t\t\t        ar.appendChild(tag);\n\t\t\t        var qt = el('span', 'q', '\\u201C' + q + '\\u201D');\n\t\t\t        qt.style.cssText = 'flex:1;min-width:0;overflow-wrap:anywhere;font-size:13.5px;';\n\t\t\t        ar.appendChild(qt);\n\t\t\t        var goSpan = el('span', 'go', 'answer \\u21B5');\n\t\t\t        goSpan.style.cssText = 'margin-left:auto;color:#5eb98a;font-size:12px;flex:none;';\n\t\t\t        ar.appendChild(goSpan);\n\t\t\t        drop.appendChild(ar);\n\t\t\t      }\n\t\t\t      if (!results.length) {\n\t\t\t        var empty = el('div', 'empty-row', 'No matches in this build.');\n\t\t\t        empty.style.cssText = 'padding:12px 14px;font-size:13px;color:#9aa0a8;';\n\t\t\t        drop.appendChild(empty);\n\t\t\t      }\n\t\t\t      results.slice(0, 8).forEach(function (r) {\n\t\t\t        var a = el('a', 'row');\n\t\t\t        a.setAttribute('role', 'option');\n\t\t\t        a.setAttribute('aria-selected', 'false');\n\t\t\t        a.href = r.path || ('/search?q=' + encodeURIComponent(q));\n\t\t\t        a.style.cssText = 'display:flex;align-items:center;gap:10px;padding:10px 14px;color:#e8e9ec;text-decoration:none;border-bottom:1px solid #23262c;cursor:pointer;min-height:24px;';\n\t\t\t        a.appendChild(iconTile(r.icon_id));\n\t\t\t        if (r.kind) {\n\t\t\t          var kind = el('span', 'kind', r.kind);\n\t\t\t          kind.style.cssText = 'font-family:monospace;font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:#9aa0a8;flex:none;';\n\t\t\t          a.appendChild(kind);\n\t\t\t        }\n\t\t\t        var name = el('span', 'n', r.name || ('#' + r.id));\n\t\t\t        name.style.cssText = 'flex:1;font-size:14px;font-weight:500;min-width:0;overflow-wrap:anywhere;';\n\t\t\t        if (r.kind === 'item' && QUALITY[r.quality_id]) name.style.color = QUALITY[r.quality_id];\n\t\t\t        else if (r.kind === 'spell') name.style.color = '#8fb3e8';\n\t\t\t        a.appendChild(name);\n\t\t\t        var idSpan = el('span', 'id', '#' + r.id);\n\t\t\t        idSpan.setAttribute('aria-hidden', 'true');\n\t\t\t        idSpan.style.cssText = 'font-family:monospace;font-size:12px;color:#9aa0a8;flex:none;margin-left:auto;';\n\t\t\t        a.appendChild(idSpan);\n\t\t\t        drop.appendChild(a);\n\t\t\t      });\n\t\t\t      var va = el('a', 'viewall', 'View all search results \\u2192');\n\t\t\t      va.href = '/search?q=' + encodeURIComponent(q);\n\t\t\t      va.style.cssText = 'display:block;text-align:center;padding:10px;font-size:12.5px;font-weight:600;color:#5eb98a;text-decoration:none;background:#181a1f;';\n\t\t\t      drop.appendChild(va);\n\t\t\t      options().forEach(function (o, i) { o.id = drop.id + '-opt-' + i; });\n\t\t\t      clearActive();\n\t\t\t      drop.style.display = 'block';\n\t\t\t      input.setAttribute('aria-expanded', 'true');\n\t\t\t    }\n\n\t\t\t    setPill(input.value);\n\t\t\t    input.addEventListener('focus', function () {\n\t\t\t      if (!input.value) return;\n\t\t\t      selectOnClick = true;\n\t\t\t      requestAnimationFrame(function () { input.select(); });\n\t\t\t    });\n\t\t\t    input.addEventListener('mouseup', function (ev) {\n\t\t\t      if (selectOnClick && input.value) {\n\t\t\t        selectOnClick = false;\n\t\t\t        ev.preventDefault();\n\t\t\t        input.select();\n\t\t\t      }\n\t\t\t    });\n\t\t\t    input.addEventListener('input', function () {\n\t\t\t      var q = input.value;\n\t\t\t      setPill(q);\n\t\t\t      if (timer) clearTimeout(timer);\n\t\t\t      seq++;\n\t\t\t      closeList();\n\t\t\t      if (!q.trim()) return;\n\t\t\t      var mySeq = seq;\n\t\t\t      timer = setTimeout(function () {\n\t\t\t        fetch('/api/v1/search?q=' + encodeURIComponent(q.trim()) + '&limit=8')\n\t\t\t          .then(function (r) { return r.ok ? r.json() : { results: [] }; })\n\t\t\t          .then(function (data) {\n\t\t\t            if (mySeq !== seq || input.value !== q) return;\n\t\t\t            render(q, (data && data.results) || []);\n\t\t\t          })\n\t\t\t          .catch(function () { /* dropdown is a preview; native form submit still works */ });\n\t\t\t      }, 150);\n\t\t\t    });\n\t\t\t    drop.addEventListener('mouseover', function (ev) {\n\t\t\t      var row = ev.target && ev.target.closest ? ev.target.closest('[role=\"option\"]') : null;\n\t\t\t      if (row) { var i = options().indexOf(row); if (i >= 0) setActive(i); }\n\t\t\t    });\n\t\t\t    input.addEventListener('keydown', function (ev) {\n\t\t\t      var opts = options();\n\t\t\t      var open = isOpen();\n\t\t\t      if (ev.key === 'ArrowDown' && opts.length) {\n\t\t\t        ev.preventDefault();\n\t\t\t        if (!open) { drop.style.display = 'block'; input.setAttribute('aria-expanded', 'true'); }\n\t\t\t        setActive(activeIdx < 0 || activeIdx >= opts.length ? 0 : activeIdx + 1);\n\t\t\t      } else if (ev.key === 'ArrowUp' && opts.length) {\n\t\t\t        ev.preventDefault();\n\t\t\t        if (!open) { drop.style.display = 'block'; input.setAttribute('aria-expanded', 'true'); }\n\t\t\t        setActive(activeIdx < 0 || activeIdx >= opts.length ? opts.length - 1 : activeIdx - 1);\n\t\t\t      } else if (ev.key === 'Home' && opts.length && open) {\n\t\t\t        ev.preventDefault(); setActive(0);\n\t\t\t      } else if (ev.key === 'End' && opts.length && open) {\n\t\t\t        ev.preventDefault(); setActive(opts.length - 1);\n\t\t\t      } else if (ev.key === 'Escape') {\n\t\t\t        seq++;\n\t\t\t        closeList();\n\t\t\t      } else if (ev.key === 'Enter') {\n\t\t\t        if (activeIdx >= 0 && opts[activeIdx] && open) {\n\t\t\t          ev.preventDefault();\n\t\t\t          window.location.href = opts[activeIdx].href;\n\t\t\t        } else if (!form) {\n\t\t\t          ev.preventDefault();\n\t\t\t          go(input.value);\n\t\t\t        }\n\t\t\t      }\n\t\t\t    });\n\t\t\t    if (form) form.addEventListener('submit', function (ev) {\n\t\t\t      var opts = options();\n\t\t\t      if (activeIdx >= 0 && opts[activeIdx] && isOpen()) {\n\t\t\t        ev.preventDefault();\n\t\t\t        window.location.href = opts[activeIdx].href;\n\t\t\t      } else if (isQuestion(input.value)) {\n\t\t\t        ev.preventDefault();\n\t\t\t        go(input.value);\n\t\t\t      }\n\t\t\t    });\n\t\t\t    document.addEventListener('click', function (ev) {\n\t\t\t      if (!wrap.contains(ev.target)) closeList();\n\t\t\t    });\n\t\t\t  }\n\t\t\t  document.querySelectorAll('[data-omni]').forEach(wire);\n\t\t\t  document.querySelectorAll('.ex[data-q]').forEach(function (b) {\n\t\t\t    b.addEventListener('click', function (ev) {\n\t\t\t      var hero = document.querySelector('.omni input[name=\"q\"]') || document.querySelector('[data-omni] input[name=\"q\"]');\n\t\t\t      if (!hero) return;\n\t\t\t      ev.preventDefault();\n\t\t\t      hero.value = b.getAttribute('data-q');\n\t\t\t      hero.dispatchEvent(new Event('input', { bubbles: true }));\n\t\t\t      hero.focus();\n\t\t\t    });\n\t\t\t  });\n\t\t\t  document.addEventListener('keydown', function (ev) {\n\t\t\t    var tag = (ev.target && ev.target.tagName) || '';\n\t\t\t    if (ev.key === '/' && tag !== 'INPUT' && tag !== 'TEXTAREA' && tag !== 'SELECT' && !ev.ctrlKey && !ev.metaKey && !ev.altKey) {\n\t\t\t      var first = document.querySelector('.omni input[name=\"q\"]') || document.querySelector('[data-omni] input[name=\"q\"]');\n\t\t\t      if (first) { ev.preventDefault(); first.focus(); }\n\t\t\t    }\n\t\t\t  });\n\t\t\t})();\n\t\t\t</script></body></html>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 18, "</p></div></footer><script>\n\t\t\t(function () {\n\t\t\t  var QUALITY = {0:'#9d9d9d',1:'#ffffff',2:'#1eff00',3:'#3d8fe8',4:'#b06ae8',5:'#ff8000'};\n\t\t\t  function isQuestion(q) {\n\t\t\t    return /\\?\\s*$/.test(q)\n\t\t\t      || /^\\s*(what|who|does|is|how|where|when|which|compare)\\b/i.test(q)\n\t\t\t      || /\\brare\\s+(?:mobs|creatures|monsters|npcs?)\\b/i.test(q);\n\t\t\t  }\n\t\t\t  function el(tag, cls, text) {\n\t\t\t    var n = document.createElement(tag);\n\t\t\t    if (cls) n.className = cls;\n\t\t\t    if (text != null) n.textContent = text;\n\t\t\t    return n;\n\t\t\t  }\n\t\t\t  function iconTile(iconId) {\n\t\t\t    var tile = el('span', 'omni-ic');\n\t\t\t    tile.style.cssText = 'position:relative;display:inline-flex;width:20px;height:20px;border-radius:4px;overflow:hidden;flex:none;background:#23262c;border:1px solid #2e3239;align-items:center;justify-content:center;';\n\t\t\t    tile.setAttribute('aria-hidden', 'true');\n\t\t\t    var ph = el('span', 'noicon', '?');\n\t\t\t    ph.style.cssText = 'font-size:12px;line-height:1;color:#9aa0a8;';\n\t\t\t    tile.appendChild(ph);\n\t\t\t    if (iconId) {\n\t\t\t      var im = document.createElement('img');\n\t\t\t      im.alt = '';\n\t\t\t      im.src = '/icons/' + encodeURIComponent(iconId) + '.png';\n\t\t\t      im.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;display:block;';\n\t\t\t      im.addEventListener('error', function () { im.remove(); });\n\t\t\t      tile.appendChild(im);\n\t\t\t    }\n\t\t\t    return tile;\n\t\t\t  }\n\t\t\t  function wire(wrap) {\n\t\t\t    if (wrap.getAttribute('data-omni-wired') === '1') return;\n\t\t\t    wrap.setAttribute('data-omni-wired', '1');\n\t\t\t    var form = wrap.querySelector('form');\n\t\t\t    var input = form ? form.querySelector('input[name=\"q\"]') : wrap.querySelector('input[name=\"q\"]');\n\t\t\t    var drop = wrap.querySelector('[role=\"listbox\"]');\n\t\t\t    var pill = wrap.querySelector('.mode-pill');\n\t\t\t    if (!input || !drop) return;\n\t\t\t    var timer = null;\n\t\t\t    var seq = 0;\n\t\t\t    var activeIdx = -1;\n\t\t\t    var selectOnClick = false;\n\n\t\t\t    function options() {\n\t\t\t      return Array.prototype.slice.call(drop.querySelectorAll('[role=\"option\"]'));\n\t\t\t    }\n\t\t\t    function isOpen() {\n\t\t\t      return drop.style.display === 'block';\n\t\t\t    }\n\t\t\t    function clearActive() {\n\t\t\t      activeIdx = -1;\n\t\t\t      options().forEach(function (o) {\n\t\t\t        o.classList.remove('active');\n\t\t\t        o.setAttribute('aria-selected', 'false');\n\t\t\t        o.style.background = '';\n\t\t\t        o.style.outline = '';\n\t\t\t      });\n\t\t\t      input.removeAttribute('aria-activedescendant');\n\t\t\t    }\n\t\t\t    function setActive(i) {\n\t\t\t      var opts = options();\n\t\t\t      if (!opts.length) return;\n\t\t\t      activeIdx = ((i % opts.length) + opts.length) % opts.length;\n\t\t\t      opts.forEach(function (o, j) {\n\t\t\t        var on = j === activeIdx;\n\t\t\t        o.classList.toggle('active', on);\n\t\t\t        o.setAttribute('aria-selected', on ? 'true' : 'false');\n\t\t\t        o.style.background = on ? '#23262c' : '';\n\t\t\t        o.style.outline = on ? '2px solid #5eb98a' : '';\n\t\t\t        o.style.outlineOffset = on ? '-2px' : '';\n\t\t\t      });\n\t\t\t      input.setAttribute('aria-activedescendant', opts[activeIdx].id);\n\t\t\t    }\n\t\t\t    function closeList() {\n\t\t\t      drop.style.display = 'none';\n\t\t\t      input.setAttribute('aria-expanded', 'false');\n\t\t\t      clearActive();\n\t\t\t    }\n\t\t\t    function setPill(q) {\n\t\t\t      if (!pill) return;\n\t\t\t      var ask = isQuestion(q);\n\t\t\t      pill.textContent = ask ? 'ASK' : 'SEARCH';\n\t\t\t      pill.classList.toggle('ask', ask);\n\t\t\t      pill.setAttribute('aria-label', ask ? 'Ask this question' : 'Search');\n\t\t\t    }\n\t\t\t    function go(q) {\n\t\t\t      q = q.trim();\n\t\t\t      if (!q) return;\n\t\t\t      window.location.href = (isQuestion(q) ? '/ask?q=' : '/search?q=') + encodeURIComponent(q);\n\t\t\t    }\n\t\t\t    function render(q, results) {\n\t\t\t      drop.textContent = '';\n\t\t\t      if (isQuestion(q)) {\n\t\t\t        var ar = el('a', 'ask-row');\n\t\t\t        ar.setAttribute('role', 'option');\n\t\t\t        ar.setAttribute('aria-selected', 'false');\n\t\t\t        ar.href = '/ask?q=' + encodeURIComponent(q);\n\t\t\t        ar.style.cssText = 'display:flex;align-items:center;gap:12px;padding:11px 14px;text-decoration:none;color:#e8e9ec;border-bottom:1px solid #23262c;cursor:pointer;';\n\t\t\t        var tag = el('span', 'tag', 'Ask');\n\t\t\t        tag.style.cssText = 'font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#5eb98a;border:1px solid rgba(94,185,138,.4);border-radius:5px;padding:2px 7px;flex:none;';\n\t\t\t        ar.appendChild(tag);\n\t\t\t        var qt = el('span', 'q', '\\u201C' + q + '\\u201D');\n\t\t\t        qt.style.cssText = 'flex:1;min-width:0;overflow-wrap:anywhere;font-size:13.5px;';\n\t\t\t        ar.appendChild(qt);\n\t\t\t        var goSpan = el('span', 'go', 'answer \\u21B5');\n\t\t\t        goSpan.style.cssText = 'margin-left:auto;color:#5eb98a;font-size:12px;flex:none;';\n\t\t\t        ar.appendChild(goSpan);\n\t\t\t        drop.appendChild(ar);\n\t\t\t      }\n\t\t\t      if (!results.length) {\n\t\t\t        var empty = el('div', 'empty-row', 'No matches in this build.');\n\t\t\t        empty.style.cssText = 'padding:12px 14px;font-size:13px;color:#9aa0a8;';\n\t\t\t        drop.appendChild(empty);\n\t\t\t      }\n\t\t\t      results.slice(0, 8).forEach(function (r) {\n\t\t\t        var a = el('a', 'row');\n\t\t\t        a.setAttribute('role', 'option');\n\t\t\t        a.setAttribute('aria-selected', 'false');\n\t\t\t        a.href = r.path || ('/search?q=' + encodeURIComponent(q));\n\t\t\t        a.style.cssText = 'display:flex;align-items:center;gap:10px;padding:10px 14px;color:#e8e9ec;text-decoration:none;border-bottom:1px solid #23262c;cursor:pointer;min-height:24px;';\n\t\t\t        a.appendChild(iconTile(r.icon_id));\n\t\t\t        if (r.kind) {\n\t\t\t          var kind = el('span', 'kind', r.kind);\n\t\t\t          kind.style.cssText = 'font-family:monospace;font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:#9aa0a8;flex:none;';\n\t\t\t          a.appendChild(kind);\n\t\t\t        }\n\t\t\t        var name = el('span', 'n', r.name || ('#' + r.id));\n\t\t\t        name.style.cssText = 'flex:1;font-size:14px;font-weight:500;min-width:0;overflow-wrap:anywhere;';\n\t\t\t        if (r.kind === 'item' && QUALITY[r.quality_id]) name.style.color = QUALITY[r.quality_id];\n\t\t\t        else if (r.kind === 'spell') name.style.color = '#8fb3e8';\n\t\t\t        a.appendChild(name);\n\t\t\t        var idSpan = el('span', 'id', '#' + r.id);\n\t\t\t        idSpan.setAttribute('aria-hidden', 'true');\n\t\t\t        idSpan.style.cssText = 'font-family:monospace;font-size:12px;color:#9aa0a8;flex:none;margin-left:auto;';\n\t\t\t        a.appendChild(idSpan);\n\t\t\t        drop.appendChild(a);\n\t\t\t      });\n\t\t\t      var va = el('a', 'viewall', 'View all search results \\u2192');\n\t\t\t      va.href = '/search?q=' + encodeURIComponent(q);\n\t\t\t      va.style.cssText = 'display:block;text-align:center;padding:10px;font-size:12.5px;font-weight:600;color:#5eb98a;text-decoration:none;background:#181a1f;';\n\t\t\t      drop.appendChild(va);\n\t\t\t      options().forEach(function (o, i) { o.id = drop.id + '-opt-' + i; });\n\t\t\t      clearActive();\n\t\t\t      drop.style.display = 'block';\n\t\t\t      input.setAttribute('aria-expanded', 'true');\n\t\t\t    }\n\n\t\t\t    setPill(input.value);\n\t\t\t    input.addEventListener('focus', function () {\n\t\t\t      if (!input.value) return;\n\t\t\t      selectOnClick = true;\n\t\t\t      requestAnimationFrame(function () { input.select(); });\n\t\t\t    });\n\t\t\t    input.addEventListener('mouseup', function (ev) {\n\t\t\t      if (selectOnClick && input.value) {\n\t\t\t        selectOnClick = false;\n\t\t\t        ev.preventDefault();\n\t\t\t        input.select();\n\t\t\t      }\n\t\t\t    });\n\t\t\t    input.addEventListener('input', function () {\n\t\t\t      var q = input.value;\n\t\t\t      setPill(q);\n\t\t\t      if (timer) clearTimeout(timer);\n\t\t\t      seq++;\n\t\t\t      closeList();\n\t\t\t      if (!q.trim()) return;\n\t\t\t      var mySeq = seq;\n\t\t\t      timer = setTimeout(function () {\n\t\t\t        fetch('/api/v1/search?q=' + encodeURIComponent(q.trim()) + '&limit=8')\n\t\t\t          .then(function (r) { return r.ok ? r.json() : { results: [] }; })\n\t\t\t          .then(function (data) {\n\t\t\t            if (mySeq !== seq || input.value !== q) return;\n\t\t\t            render(q, (data && data.results) || []);\n\t\t\t          })\n\t\t\t          .catch(function () { /* dropdown is a preview; native form submit still works */ });\n\t\t\t      }, 150);\n\t\t\t    });\n\t\t\t    drop.addEventListener('mouseover', function (ev) {\n\t\t\t      var row = ev.target && ev.target.closest ? ev.target.closest('[role=\"option\"]') : null;\n\t\t\t      if (row) { var i = options().indexOf(row); if (i >= 0) setActive(i); }\n\t\t\t    });\n\t\t\t    input.addEventListener('keydown', function (ev) {\n\t\t\t      var opts = options();\n\t\t\t      var open = isOpen();\n\t\t\t      if (ev.key === 'ArrowDown' && opts.length) {\n\t\t\t        ev.preventDefault();\n\t\t\t        if (!open) { drop.style.display = 'block'; input.setAttribute('aria-expanded', 'true'); }\n\t\t\t        setActive(activeIdx < 0 || activeIdx >= opts.length ? 0 : activeIdx + 1);\n\t\t\t      } else if (ev.key === 'ArrowUp' && opts.length) {\n\t\t\t        ev.preventDefault();\n\t\t\t        if (!open) { drop.style.display = 'block'; input.setAttribute('aria-expanded', 'true'); }\n\t\t\t        setActive(activeIdx < 0 || activeIdx >= opts.length ? opts.length - 1 : activeIdx - 1);\n\t\t\t      } else if (ev.key === 'Home' && opts.length && open) {\n\t\t\t        ev.preventDefault(); setActive(0);\n\t\t\t      } else if (ev.key === 'End' && opts.length && open) {\n\t\t\t        ev.preventDefault(); setActive(opts.length - 1);\n\t\t\t      } else if (ev.key === 'Escape') {\n\t\t\t        seq++;\n\t\t\t        closeList();\n\t\t\t      } else if (ev.key === 'Enter') {\n\t\t\t        if (activeIdx >= 0 && opts[activeIdx] && open) {\n\t\t\t          ev.preventDefault();\n\t\t\t          window.location.href = opts[activeIdx].href;\n\t\t\t        } else if (!form) {\n\t\t\t          ev.preventDefault();\n\t\t\t          go(input.value);\n\t\t\t        }\n\t\t\t      }\n\t\t\t    });\n\t\t\t    if (form) form.addEventListener('submit', function (ev) {\n\t\t\t      var opts = options();\n\t\t\t      if (activeIdx >= 0 && opts[activeIdx] && isOpen()) {\n\t\t\t        ev.preventDefault();\n\t\t\t        window.location.href = opts[activeIdx].href;\n\t\t\t      } else if (isQuestion(input.value)) {\n\t\t\t        ev.preventDefault();\n\t\t\t        go(input.value);\n\t\t\t      }\n\t\t\t    });\n\t\t\t    document.addEventListener('click', function (ev) {\n\t\t\t      if (!wrap.contains(ev.target)) closeList();\n\t\t\t    });\n\t\t\t  }\n\t\t\t  document.querySelectorAll('[data-omni]').forEach(wire);\n\t\t\t  document.querySelectorAll('.ex[data-q]').forEach(function (b) {\n\t\t\t    b.addEventListener('click', function (ev) {\n\t\t\t      var hero = document.querySelector('.omni input[name=\"q\"]') || document.querySelector('[data-omni] input[name=\"q\"]');\n\t\t\t      if (!hero) return;\n\t\t\t      ev.preventDefault();\n\t\t\t      hero.value = b.getAttribute('data-q');\n\t\t\t      hero.dispatchEvent(new Event('input', { bubbles: true }));\n\t\t\t      hero.focus();\n\t\t\t    });\n\t\t\t  });\n\t\t\t  document.addEventListener('keydown', function (ev) {\n\t\t\t    var tag = (ev.target && ev.target.tagName) || '';\n\t\t\t    if (ev.key === '/' && tag !== 'INPUT' && tag !== 'TEXTAREA' && tag !== 'SELECT' && !ev.ctrlKey && !ev.metaKey && !ev.altKey) {\n\t\t\t      var first = document.querySelector('.omni input[name=\"q\"]') || document.querySelector('[data-omni] input[name=\"q\"]');\n\t\t\t      if (first) { ev.preventDefault(); first.focus(); }\n\t\t\t    }\n\t\t\t  });\n\t\t\t})();\n\t\t\t</script></body></html>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
