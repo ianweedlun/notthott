@@ -56,6 +56,8 @@ ForeverDB (unmarked Speculation: Classic data) and we do not copy it.
 
 Standing gap sweeps (QA-GAP-SWEEP convention) run after each fix batch deploys; HOUSE-CONFORMANCE-SWEEP audits house-pattern consistency per batch.
 
+**Competitive definition & scorecard (owner ruling 2026-12-26, `DECISIONS-LOG.md`):** lead on trust and supported player journeys for the Forever audience/build, reach parity on the ForeverDB baseline (`FEATURES.md` §4 — sole parity tracker), and do not chase unsupported breadth. Non-binding four-metric progress telemetry (player questions, useful coverage, trust, shipped parity) and refresh cadence live in `FEATURES.md` §1.4.
+
 ## Read first
 
 ## Read first

@@ -430,3 +430,16 @@ I re-measured the brief's load-bearing counts read-only (`mode=ro`) against the 
 - **Stack rulings (owner-directed, 2026-12-25, rebase head):** Tailwind CSS **v4.3.5** + daisyUI **5.8.3** (daisyUI vendored prebuilt CSS; standalone Tailwind CLI build to `head/static/app.css`; MIT), htmx **2.0.11** (0BSD), chi **v5.5.0** (MIT routing), gopher-lua **v1.1.2** (MIT), urfave/cli **v3.16.3** (MIT), pg_trgm partial expression index for search. Pins and hashes: `head/THIRD-PARTY-PINS.md`.
 - **What it changes:** the `head/` module + Go→PG pipeline (product path is 100% Go); pins in `head/THIRD-PARTY-PINS.md`; notices in `THIRD_PARTY-NOTICES.md`. No Python-stack feature work.
 - **Overturn status:** owner may overturn.
+
+## 2026-12-26 — Competitive definition and four-metric progress scorecard (owner ruling, #262)
+
+- **Decider:** owner (chat, 2026-12-26)
+- **Decision:** Recorded the agreed competitive definition, operating loop, and non-binding four-metric progress scorecard:
+  - **Competitive definition:** lead on **trust** and **supported player journeys** for the WoW: Forever audience and pinned build; reach **parity on the ForeverDB baseline** (`FEATURES.md` §2.1 / §4); **do not chase unsupported breadth** (never ship breadth without honest, provenance-backed data).
+  - **Operating loop:** live measure → rank by player impact → issue/card → implement → Amy review → merge/deploy → verify exact SHA → remeasure.
+  - **Four-metric progress scorecard (`FEATURES.md` §1.4):** **player questions**, **useful coverage**, **trust**, and **shipped parity**. Existing goals (`GOAL.md`, `FEATURES.md` §2.1/§4) govern; no invented numerical targets; `FEATURES.md` §4 remains the sole parity tracker (no second tracker).
+  - **Non-binding telemetry:** scorecard metrics are progress telemetry only and do **not** create or alter release gates, verifier criteria, acceptance thresholds, or owner-risk decisions.
+  - **Evidence, eval, and cadence rules:** competitor comparisons/claims require **URL + retrieval date**; **add eval expectations, never loosen existing ones**; refresh the scorecard after each feature batch reaches a deployed SHA (exclude docs-only changes from the product benchmark cadence).
+- **Evidence:** owner agreement in chat on 2026-12-26; GitHub issue #262; `GOAL.md`, `FEATURES.md` §2.1/§4, and the standing QA gap-sweep method.
+- **What it changes:** appends this owner-ruling entry to `DECISIONS-LOG.md`, adds the scorecard and cadence rules to `FEATURES.md` (§1.4), and adds a concise pointer in `GOAL.md`. No release gates, verifier criteria, thresholds, code, CI, or historical evidence are altered.
+- **Overturn status:** owner may overturn.
