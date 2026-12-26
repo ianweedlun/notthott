@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -32,6 +33,12 @@ type IndexRow struct {
 	Cells []string
 }
 
+// FilterOption is one option in a bfilters select, backed by real rows.
+type FilterOption struct {
+	Value string
+	Label string
+}
+
 // IndexVM is the data for one layer index page.
 type IndexVM struct {
 	Kind            string // "vendors" | "trainers"
@@ -49,6 +56,10 @@ type IndexVM struct {
 	Start, End      int64
 	PrevHref        string
 	NextHref        string
+	Query           string
+	Tier            string
+	HasFilters      bool
+	TierOptions     []FilterOption
 	Unavailable     bool
 	UnavailableCode string
 	UnavailableMsg  string
@@ -69,7 +80,109 @@ func (s poolIndexStore) BuildMeta(ctx context.Context) (oracle2.BuildMeta, error
 }
 
 func (s poolIndexStore) VendorsIndex(ctx context.Context, page, pageSize int) ([]oracle2.VendorIndexRow, int64, error) {
-	return oracle2.QueryVendorsIndex(ctx, s.pool, page, pageSize)
+	return s.VendorsIndexFiltered(ctx, "", page, pageSize)
+}
+
+// vendorFilterStore is the optional name-filter-capable vendor store. The
+// production poolIndexStore implements it with parameterized SQL ILIKE so both
+// the row page and the count come from the same filtered set.
+type vendorFilterStore interface {
+	VendorsIndexFiltered(ctx context.Context, q string, page, pageSize int) ([]oracle2.VendorIndexRow, int64, error)
+}
+
+// VendorsIndexFiltered mirrors oracle2.QueryVendorsIndex's column projection and
+// npc_id ordering, adding an optional parameterized vendor-name ILIKE filter.
+func (s poolIndexStore) VendorsIndexFiltered(ctx context.Context, q string, page, pageSize int) ([]oracle2.VendorIndexRow, int64, error) {
+	if page < 1 {
+		page = 1
+	}
+	if pageSize < 1 {
+		pageSize = 60
+	}
+	q = strings.TrimSpace(q)
+	const whereVendor = `
+ WHERE e.kind = 'vendor'
+   AND ($1 = '' OR EXISTS (
+       SELECT 1 FROM public.v_field_provenance vn
+        WHERE vn.kind = e.kind AND vn.entity_id = e.id
+          AND vn.property = 'name'
+          AND (vn.value_json #>> '{}') ILIKE '%' || $1 || '%'
+   ))`
+	var total int64
+	if err := s.pool.QueryRow(ctx, `SELECT count(*)::bigint FROM public.entities e`+whereVendor, q).Scan(&total); err != nil {
+		return nil, 0, fmt.Errorf("count vendors: %w", err)
+	}
+	rows, err := s.pool.Query(ctx, `
+SELECT e.id,
+       COALESCE(MAX(CASE WHEN v.property = 'name' THEN v.value_json #>> '{}' END), ''),
+       COALESCE(MAX(CASE WHEN v.property = 'entries_count' THEN v.value_json #>> '{}' END), '0'),
+       COALESCE(MAX(CASE WHEN v.property = 'distinct_items' THEN v.value_json #>> '{}' END), '0'),
+       COALESCE(MAX(CASE WHEN v.property = 'visits' THEN v.value_json #>> '{}' END), ''),
+       COALESCE(MAX(CASE WHEN v.property = 'sources' THEN v.value_json #>> '{}' END), ''),
+       COALESCE(MAX(CASE WHEN v.property = 'last_seen' THEN v.value_json #>> '{}' END), ''),
+       COALESCE(MAX(CASE WHEN v.property = 'repairs' THEN v.value_json #>> '{}' END), 'false'),
+       COALESCE(MAX(CASE WHEN v.property = 'positions' THEN COALESCE(jsonb_array_length((CASE WHEN jsonb_typeof(v.value_json) = 'array' THEN v.value_json ELSE '[]'::jsonb END)), 0)::text END), '0'),
+       COALESCE(MAX(v.layer), ''),
+       COALESCE(MAX(v.target_build), '')
+  FROM public.entities e
+  LEFT JOIN public.v_field_provenance v
+    ON v.kind = e.kind AND v.entity_id = e.id`+whereVendor+`
+ GROUP BY e.id
+ ORDER BY (CASE WHEN e.id ~ '^[0-9]+$' THEN e.id::bigint ELSE 0 END) ASC
+ LIMIT $2 OFFSET $3`, q, pageSize, (page-1)*pageSize)
+	if err != nil {
+		return nil, 0, fmt.Errorf("query vendors index: %w", err)
+	}
+	defer rows.Close()
+
+	var out []oracle2.VendorIndexRow
+	for rows.Next() {
+		var idStr, name, entries, distinct, visits, sources, lastSeen, repairs, pos, layer, build string
+		if err := rows.Scan(&idStr, &name, &entries, &distinct, &visits, &sources,
+			&lastSeen, &repairs, &pos, &layer, &build); err != nil {
+			return nil, 0, fmt.Errorf("scan vendor index: %w", err)
+		}
+		id, _ := strconv.ParseInt(idStr, 10, 64)
+		out = append(out, oracle2.VendorIndexRow{
+			NPCID:         id,
+			Name:          nilIfEmpty(name),
+			EntriesCount:  parseInt64Default(entries),
+			DistinctItems: parseInt64Default(distinct),
+			Visits:        optInt64Ptr(visits),
+			Sources:       optInt64Ptr(sources),
+			LastSeen:      nilIfEmpty(lastSeen),
+			Repairs:       repairs == "true",
+			PositionsCnt:  parseInt64Default(pos),
+			Layer:         layer,
+			TargetBuild:   nilIfEmpty(build),
+		})
+	}
+	return out, total, rows.Err()
+}
+
+func nilIfEmpty(s string) *string {
+	if s == "" {
+		return nil
+	}
+	return &s
+}
+
+func optInt64Ptr(s string) *int64 {
+	if s == "" {
+		return nil
+	}
+	n, err := strconv.ParseInt(s, 10, 64)
+	if err != nil {
+		return nil
+	}
+	return &n
+}
+
+func parseInt64Default(s string) int64 {
+	if n := optInt64Ptr(s); n != nil {
+		return *n
+	}
+	return 0
 }
 
 func (s poolIndexStore) TrainersIndex(page, pageSize int) ([]oracle2.TrainerIndexRow, int64, error) {
@@ -147,10 +260,27 @@ func parseIndexPage(r *http.Request) (page, pageSize int) {
 }
 
 func indexHref(kind string, page, pageSize int) string {
+	return indexFilterHref(kind, page, pageSize, "", "")
+}
+
+func indexFilterHref(kind string, page, pageSize int, q, tier string) string {
 	v := url.Values{}
 	v.Set("page", strconv.Itoa(page))
 	v.Set("page_size", strconv.Itoa(pageSize))
+	if q != "" {
+		v.Set("q", q)
+	}
+	if tier != "" {
+		v.Set("tier", tier)
+	}
 	return "/" + kind + "?" + v.Encode()
+}
+
+func indexPlaceholder(kind string) string {
+	if kind == "trainers" {
+		return "Trainer name…"
+	}
+	return "Vendor name…"
 }
 
 func nameOr(name string, id int64) string {
@@ -188,24 +318,34 @@ func newVM(kind, title, nameHeader string, headers []string, notes [][]string, l
 		PageSize:    pageSize,
 		Rows:        make([]IndexRow, 0, pageSize),
 	}
-	if total > 0 {
-		start := int64((page-1)*pageSize) + 1
-		if start > total {
-			start = total
-		}
-		end := start + int64(len(vm.Rows))
-		if end > total {
-			end = total
-		}
-		vm.Start, vm.End = start, end
-	}
-	if page > 1 {
-		vm.PrevHref = indexHref(kind, page-1, pageSize)
-	}
-	if page*pageSize < int(total) {
-		vm.NextHref = indexHref(kind, page+1, pageSize)
-	}
+	setIndexNav(&vm, "", "")
 	return vm
+}
+
+// setIndexWindow computes Start/End from the rows actually rendered on this
+// page, never before appendRows runs. Callers only render the counter when
+// len(vm.Rows) > 0.
+func setIndexWindow(vm *IndexVM) {
+	if len(vm.Rows) == 0 {
+		vm.Start, vm.End = 0, 0
+		return
+	}
+	start := int64((vm.Page-1)*vm.PageSize) + 1
+	end := start + int64(len(vm.Rows)) - 1
+	if end > vm.Total {
+		end = vm.Total
+	}
+	vm.Start, vm.End = start, end
+}
+
+func setIndexNav(vm *IndexVM, q, tier string) {
+	vm.PrevHref, vm.NextHref = "", ""
+	if vm.Page > 1 {
+		vm.PrevHref = indexFilterHref(vm.Kind, vm.Page-1, vm.PageSize, q, tier)
+	}
+	if int64(vm.Page*vm.PageSize) < vm.Total {
+		vm.NextHref = indexFilterHref(vm.Kind, vm.Page+1, vm.PageSize, q, tier)
+	}
 }
 
 func appendVendorRows(vm *IndexVM, rows []oracle2.VendorIndexRow) {
@@ -313,11 +453,31 @@ func handleVendors(w http.ResponseWriter, r *http.Request) {
 		store = poolIndexStore{pool: pool}
 	}
 	page, pageSize := parseIndexPage(r)
+	q := strings.TrimSpace(r.URL.Query().Get("q"))
 	queryPage := page
 	if platform.PageOffsetOverflows(page, pageSize) {
 		queryPage = 1
 	}
-	rows, total, err := store.VendorsIndex(r.Context(), queryPage, pageSize)
+	var rows []oracle2.VendorIndexRow
+	var total int64
+	var err error
+	if fs, ok := store.(vendorFilterStore); ok {
+		rows, total, err = fs.VendorsIndexFiltered(r.Context(), q, queryPage, pageSize)
+	} else {
+		rows, total, err = store.VendorsIndex(r.Context(), queryPage, pageSize)
+		if err == nil && q != "" {
+			// Fallback for IndexStore stubs without SQL name filtering.
+			needle := strings.ToLower(q)
+			kept := make([]oracle2.VendorIndexRow, 0, len(rows))
+			for _, row := range rows {
+				if strings.Contains(strings.ToLower(nameOr(derefString(row.Name), row.NPCID)), needle) {
+					kept = append(kept, row)
+				}
+			}
+			rows = kept
+			total = int64(len(kept))
+		}
+	}
 	if err != nil {
 		writeUnavailable(w, r, "vendors", "Vendors unavailable", "vendor_layer_unavailable",
 			"Vendor stock unavailable (vendor_layer_unavailable) — the statement model carries no vendor layer in this build.")
@@ -331,10 +491,10 @@ func handleVendors(w http.ResponseWriter, r *http.Request) {
 				"Vendor stock unavailable — the build metadata could not be read.")
 			return
 		}
-		writeOutOfRange(w, r, meta, "vendors", "Vendors", page, lastPage, indexHref("vendors", lastPage, pageSize), total > 0)
+		writeOutOfRange(w, r, meta, "vendors", "Vendors", page, lastPage, indexFilterHref("vendors", lastPage, pageSize, q, ""), total > 0)
 		return
 	}
-	if total == 0 {
+	if total == 0 && q == "" {
 		writeUnavailable(w, r, "vendors", "Vendors unavailable", "vendor_layer_unavailable",
 			"Vendor stock unavailable (vendor_layer_unavailable) — the statement model carries no vendor layer in this build.")
 		return
@@ -356,12 +516,66 @@ func handleVendors(w http.ResponseWriter, r *http.Request) {
 		fmt.Sprintf("%s vendors recorded by players through EG Link (build %s; a sparse sample, not a complete vendor census).", render.FormatInt(total), orDash(meta.Build)),
 		vendorsAttribution(), total, page, pageSize)
 	vm.Meta = meta
+	vm.Query = q
+	vm.HasFilters = q != ""
+	setIndexNav(&vm, q, "")
 	appendVendorRows(&vm, rows)
+	setIndexWindow(&vm)
 	renderIndex(w, r, vm)
 }
 
 func vendorsAttribution() string {
 	return "Data from Efficient Games (https://efficient.games), licensed under CC BY 4.0. Reformatted into SQLite; no values altered."
+}
+
+// fetchTrainerPage reads one page through the union store (or legacy fallback).
+func fetchTrainerPage(store IndexStore, page, pageSize int) (*oracle2.TrainerIndexAPI, error) {
+	if us, ok := store.(trainerUnionStore); ok {
+		return us.TrainersUnion(page, pageSize)
+	}
+	return legacyTrainersAPI(store, page, pageSize)
+}
+
+// loadAllTrainerRows loads every trainer row in deterministic npc_id order
+// (pages of 200) so tier facet options and Go-side q/tier filters read the full
+// result set rather than only page 1.
+func loadAllTrainerRows(store IndexStore) ([]oracle2.TrainerIndexAPIRow, error) {
+	const chunk = 200
+	var all []oracle2.TrainerIndexAPIRow
+	for p := 1; p <= 200; p++ {
+		api, err := fetchTrainerPage(store, p, chunk)
+		if err != nil {
+			return nil, err
+		}
+		if api == nil {
+			return nil, fmt.Errorf("nil trainer page")
+		}
+		all = append(all, api.Rows...)
+		if len(api.Rows) < chunk || int64(len(all)) >= api.Total {
+			break
+		}
+	}
+	return all, nil
+}
+
+func trainerTierOptions(all []oracle2.TrainerIndexAPIRow) []FilterOption {
+	counts := map[string]int{}
+	for _, r := range all {
+		counts[trainerTierLabel(r)]++
+	}
+	keys := make([]string, 0, len(counts))
+	for k := range counts {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	opts := make([]FilterOption, 0, len(keys))
+	for _, k := range keys {
+		opts = append(opts, FilterOption{
+			Value: k,
+			Label: fmt.Sprintf("%s (%s)", k, render.FormatInt(int64(counts[k]))),
+		})
+	}
+	return opts
 }
 
 // handleTrainers serves /trainers: the EG Link trainer index from the pinned
@@ -378,6 +592,9 @@ func handleTrainers(w http.ResponseWriter, r *http.Request) {
 		store = poolIndexStore{pool: pool}
 	}
 	page, pageSize := parseIndexPage(r)
+	q := strings.TrimSpace(r.URL.Query().Get("q"))
+	tier := strings.TrimSpace(r.URL.Query().Get("tier"))
+	hasFilters := q != "" || tier != ""
 	queryPage := page
 	if platform.PageOffsetOverflows(page, pageSize) {
 		queryPage = 1
@@ -394,7 +611,40 @@ func handleTrainers(w http.ResponseWriter, r *http.Request) {
 			"Trainer layer unavailable (trainer_layer_unavailable) — the pinned held oracle export carries no trainer layer in this build.")
 		return
 	}
+	allRows, err := loadAllTrainerRows(store)
+	if err != nil {
+		writeUnavailable(w, r, "trainers", "Trainers unavailable", "trainer_layer_unavailable",
+			"Trainer layer unavailable (trainer_layer_unavailable) — the pinned held oracle export carries no trainer layer in this build.")
+		return
+	}
+	tierOpts := trainerTierOptions(allRows)
+
 	total := api.Total
+	pageRows := api.Rows
+	if hasFilters {
+		needle := strings.ToLower(q)
+		filtered := make([]oracle2.TrainerIndexAPIRow, 0, len(allRows))
+		for _, row := range allRows {
+			if q != "" && !strings.Contains(strings.ToLower(nameOr(derefString(row.Name), row.NPCID)), needle) {
+				continue
+			}
+			if tier != "" && trainerTierLabel(row) != tier {
+				continue
+			}
+			filtered = append(filtered, row)
+		}
+		total = int64(len(filtered))
+		start := (queryPage - 1) * pageSize
+		if start > len(filtered) {
+			start = len(filtered)
+		}
+		end := start + pageSize
+		if end > len(filtered) {
+			end = len(filtered)
+		}
+		pageRows = filtered[start:end]
+	}
+
 	lastPage := indexLastPage(total, pageSize)
 	if page > lastPage {
 		meta, ok := indexMeta(r.Context(), store)
@@ -403,10 +653,10 @@ func handleTrainers(w http.ResponseWriter, r *http.Request) {
 				"Trainer layer unavailable — the build metadata could not be read.")
 			return
 		}
-		writeOutOfRange(w, r, meta, "trainers", "Trainers", page, lastPage, indexHref("trainers", lastPage, pageSize), total > 0)
+		writeOutOfRange(w, r, meta, "trainers", "Trainers", page, lastPage, indexFilterHref("trainers", lastPage, pageSize, q, tier), total > 0)
 		return
 	}
-	if total == 0 {
+	if total == 0 && !hasFilters {
 		writeUnavailable(w, r, "trainers", "Trainers unavailable", "trainer_layer_unavailable",
 			"Trainer layer unavailable (trainer_layer_unavailable) — the pinned held oracle export carries no trainer layer in this build.")
 		return
@@ -418,8 +668,15 @@ func handleTrainers(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	g := api.Groups
+	leadTotal := api.Total
+	if hasFilters {
+		leadTotal = int64(len(allRows))
+		if g.Union > 0 {
+			leadTotal = g.Union
+		}
+	}
 	lead := fmt.Sprintf("%s trainers across the EG Link and cjber union (build %s): %s EG-recorded, %s class trainers, %s set NPCs in %s sets, %s union (%s class/set overlap, %s EG and cjber overlap). Class and set counts are class-level, not per-NPC; the cjber tier is server-derived, low confidence.",
-		render.FormatInt(total), orDash(meta.Build), render.FormatInt(g.Recorded), render.FormatInt(g.ClassTrainers),
+		render.FormatInt(leadTotal), orDash(meta.Build), render.FormatInt(g.Recorded), render.FormatInt(g.ClassTrainers),
 		render.FormatInt(g.TrainerSets.NPCs), render.FormatInt(g.TrainerSets.Sets), render.FormatInt(g.Union),
 		render.FormatInt(g.Overlap), render.FormatInt(g.EgCjberOverlap))
 	attr := strings.TrimSpace(api.Attribution["world:eglink"] + " " + api.Attribution["annot:cjber"])
@@ -436,7 +693,13 @@ func handleTrainers(w http.ResponseWriter, r *http.Request) {
 		},
 		lead, attr, total, page, pageSize)
 	vm.Meta = meta
-	appendTrainerRows(&vm, api.Rows)
+	vm.Query = q
+	vm.Tier = tier
+	vm.HasFilters = hasFilters
+	vm.TierOptions = tierOpts
+	setIndexNav(&vm, q, tier)
+	appendTrainerRows(&vm, pageRows)
+	setIndexWindow(&vm)
 	renderIndex(w, r, vm)
 }
 
@@ -445,10 +708,17 @@ func trainersAttribution() string {
 }
 
 // renderIndex writes the index page (or the honest 503 when unavailable).
+// HX-Request returns only the #browse-results fragment, matching house browse.
 func renderIndex(w http.ResponseWriter, r *http.Request, vm IndexVM) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	if vm.Unavailable {
 		w.WriteHeader(http.StatusServiceUnavailable)
+		_ = LayerPage(vm).Render(r.Context(), w)
+		return
+	}
+	if r.Header.Get("HX-Request") == "true" {
+		_ = BrowseResults(vm).Render(r.Context(), w)
+		return
 	}
 	_ = LayerPage(vm).Render(r.Context(), w)
 }

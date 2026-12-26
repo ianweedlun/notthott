@@ -60,43 +60,44 @@ templ LayerPage(vm IndexVM) {
 					<p class="sources-lead">{ vm.Lead }</p>
 				}
 				<p class="sources-attr">{ vm.Attribution }</p>
-				if len(vm.Rows) > 0 {
-					<div class="sources-tablewrap">
-						<table class="sources-table">
-							<thead>
-								<tr>
-									<th>{ vm.NameHeader }</th>
-									for _, h := range vm.Headers {
-										<th>{ h }</th>
-									}
-								</tr>
-							</thead>
-							<tbody>
-								for _, row := range vm.Rows {
-									<tr>
-										<td>@render.RecordLink(row.Href, row.Name, nil) <span class="muted">(#{ row.ID })</span></td>
-										for _, c := range row.Cells {
-											<td>{ c }</td>
-										}
-									</tr>
+				<form
+					class="bfilters flex flex-wrap items-end gap-3 p-4 rounded-box bg-base-200 border border-neutral"
+					method="get"
+					action={ templ.SafeURL("/" + vm.Kind) }
+					hx-get={ templ.SafeURL("/" + vm.Kind) }
+					hx-target="#browse-results"
+					hx-push-url="true"
+				>
+					<label class="flex flex-col gap-1 text-xs text-base-content/70">
+						<span>Name</span>
+						<input
+							type="search"
+							name="q"
+							placeholder={ indexPlaceholder(vm.Kind) }
+							value={ vm.Query }
+							class="input input-xs input-bordered bg-base-100 border-neutral w-44 text-base-content"
+						/>
+					</label>
+					if vm.Kind == "trainers" {
+						<label class="flex flex-col gap-1 text-xs text-base-content/70">
+							<span>Tier</span>
+							<select name="tier" class="select select-xs select-bordered bg-base-100 border-neutral text-base-content">
+								<option value="">Any</option>
+								for _, opt := range vm.TierOptions {
+									<option value={ opt.Value } selected?={ vm.Tier == opt.Value }>{ opt.Label }</option>
 								}
-							</tbody>
-						</table>
-					</div>
-					<p class="rmeta text-xs text-base-content/70">
-						Showing <strong>{ render.FormatInt(vm.Start) }–{ render.FormatInt(vm.End) }</strong> of <strong>{ render.FormatInt(vm.Total) }</strong>
-					</p>
-					<nav class="pager flex items-center gap-3 text-xs" aria-label="Index pages">
-						if vm.PrevHref != "" {
-							<a class="btn btn-xs btn-outline border-neutral" rel="prev" href={ templ.SafeURL(vm.PrevHref) }>‹ Previous</a>
-						}
-						if vm.NextHref != "" {
-							<a class="btn btn-xs btn-outline border-neutral" rel="next" href={ templ.SafeURL(vm.NextHref) }>Next ›</a>
-						}
-					</nav>
-				} else {
-					<p class="empty-note text-sm text-base-content/70">No { vm.Kind } in this index.</p>
-				}
+							</select>
+						</label>
+					}
+					if vm.PageSize != 60 {
+						<input type="hidden" name="page_size" value={ fmt.Sprintf("%d", vm.PageSize) }/>
+					}
+					<button type="submit" class="bf-btn btn btn-xs btn-primary">Filter</button>
+					if vm.HasFilters {
+						<a class="bf-clear link link-hover text-xs text-base-content/70 pb-1" href={ templ.SafeURL("/" + vm.Kind) }>Clear filters</a>
+					}
+				</form>
+				@BrowseResults(vm)
 				<details class="text-sm">
 					<summary>How this is counted</summary>
 					<table class="provt">
@@ -108,4 +109,50 @@ templ LayerPage(vm IndexVM) {
 			}
 		</div>
 	}
+}
+
+// BrowseResults is the #browse-results fragment swapped by house bfilters and
+// pagination htmx requests.
+templ BrowseResults(vm IndexVM) {
+	<div id="browse-results" class="space-y-4">
+		if len(vm.Rows) > 0 {
+			<div class="sources-tablewrap">
+				<table class="sources-table">
+					<thead>
+						<tr>
+							<th>{ vm.NameHeader }</th>
+							for _, h := range vm.Headers {
+								<th>{ h }</th>
+							}
+						</tr>
+					</thead>
+					<tbody>
+						for _, row := range vm.Rows {
+							<tr>
+								<td>@render.RecordLink(row.Href, row.Name, nil) <span class="muted">(#{ row.ID })</span></td>
+								for _, c := range row.Cells {
+									<td>{ c }</td>
+								}
+							</tr>
+						}
+					</tbody>
+				</table>
+			</div>
+			<p class="rmeta text-xs text-base-content/70">
+				Showing <strong>{ render.FormatInt(vm.Start) }–{ render.FormatInt(vm.End) }</strong> of <strong>{ render.FormatInt(vm.Total) }</strong> results
+			</p>
+			<nav class="pager flex items-center gap-3 text-xs" aria-label="Index pages">
+				if vm.PrevHref != "" {
+					<a class="btn btn-xs btn-outline border-neutral" rel="prev" href={ templ.SafeURL(vm.PrevHref) }>‹ Previous</a>
+				}
+				if vm.NextHref != "" {
+					<a class="btn btn-xs btn-outline border-neutral" rel="next" href={ templ.SafeURL(vm.NextHref) }>Next ›</a>
+				}
+			</nav>
+		} else if vm.HasFilters {
+			<p class="empty-note text-sm text-base-content/70">No { vm.Kind } match these filters.</p>
+		} else {
+			<p class="empty-note text-sm text-base-content/70">No { vm.Kind } in this index.</p>
+		}
+	</div>
 }
