@@ -141,17 +141,33 @@ func TestEmbedDocsPageSemanticJSAndDensity(t *testing.T) {
 		t.Errorf("embed docs fell back to DefaultBuild despite DB metadata")
 	}
 
-	// Five kinds table rows + example attributes.
+	// Five kinds table rows + kind-appropriate live-verified example attributes (#288).
+	wantExamples := map[string]string{
+		"item":   "item:19019",
+		"spell":  "spell:21992",
+		"quest":  "quest:5",
+		"npc":    "npc:3",
+		"object": "object:31",
+	}
 	gotKinds := map[string]bool{}
+	gotRows := map[string]string{}
 	doc.Find("table tbody tr").Each(func(_ int, s *goquery.Selection) {
-		gotKinds[strings.TrimSpace(s.Find("td").First().Text())] = true
+		kind := strings.TrimSpace(s.Find("td").First().Text())
+		gotKinds[kind] = true
+		gotRows[kind] = strings.TrimSpace(s.Find("td").Eq(1).Text())
 	})
 	for _, kind := range []string{"item", "spell", "quest", "npc", "object"} {
 		if !gotKinds[kind] {
 			t.Errorf("kinds table missing row for %q", kind)
 		}
-		if !strings.Contains(body, `data-notthott="`+kind+`:`) || !strings.Contains(body, kind+":19019") {
-			t.Errorf("embed docs missing data-notthott example for %q", kind)
+		wantCell := `data-notthott="` + wantExamples[kind] + `"`
+		if gotRows[kind] != wantCell {
+			t.Errorf("kinds table row %q example = %q, want %q", kind, gotRows[kind], wantCell)
+		}
+	}
+	for _, bad := range []string{"spell:19019", "quest:19019", "npc:19019"} {
+		if strings.Contains(body, bad) {
+			t.Errorf("embed docs still contains invalid example %s", bad)
 		}
 	}
 	if !strings.Contains(body, "/api/v1/openapi.json") {

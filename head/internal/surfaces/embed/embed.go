@@ -67,8 +67,9 @@ func handleTooltipsOptions(w http.ResponseWriter, r *http.Request) {
 
 // KindRow is one row of the five-kinds table on the embed docs page.
 type KindRow struct {
-	Kind   string
-	Plural string
+	Kind      string
+	Plural    string
+	ExampleID string
 }
 
 // EmbedViewModel carries the embed docs page data.
@@ -80,11 +81,11 @@ type EmbedViewModel struct {
 }
 
 var embedKinds = []KindRow{
-	{Kind: "item", Plural: "items"},
-	{Kind: "spell", Plural: "spells"},
-	{Kind: "quest", Plural: "quests"},
-	{Kind: "npc", Plural: "npcs"},
-	{Kind: "object", Plural: "objects"},
+	{Kind: "item", Plural: "items", ExampleID: "19019"},
+	{Kind: "spell", Plural: "spells", ExampleID: "21992"},
+	{Kind: "quest", Plural: "quests", ExampleID: "5"},
+	{Kind: "npc", Plural: "npcs", ExampleID: "3"},
+	{Kind: "object", Plural: "objects", ExampleID: "31"},
 }
 
 func handleEmbedDocs(w http.ResponseWriter, r *http.Request) {
