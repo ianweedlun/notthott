@@ -173,9 +173,10 @@ func locateHeadline(resp Response) (string, string) {
 			uimap = *v.Zone.UIMapID
 		}
 	}
-	pins := 0
+	shown, pins := 0, 0
 	layerBits := []string{}
 	for _, l := range v.Layers {
+		shown += l.Shown
 		pins += l.Total
 		src := l.Provenance
 		if src == "" {
@@ -184,6 +185,9 @@ func locateHeadline(resp Response) (string, string) {
 		layerBits = append(layerBits, fmt.Sprintf("%s: %d of %d pins (%s, %s)", l.Label, l.Shown, l.Total, src, l.Precision))
 	}
 	main := fmt.Sprintf("%s — %d pin(s) on %s (UiMap %d)", focusLabel, pins, zoneName, uimap)
+	if shown < pins {
+		main = fmt.Sprintf("%s — %d of %d pins on %s (UiMap %d)", focusLabel, shown, pins, zoneName, uimap)
+	}
 	body := fmt.Sprintf("%s %d (%s) located on %s, UiMap %d: %s.", strings.Title(focusKind), focusID, focusLabel, zoneName, uimap, strings.Join(layerBits, "; "))
 	if focusKind == "quest" {
 		body = fmt.Sprintf("Quest %s (#%d): %s on %s, UiMap %d.", focusLabel, focusID, strings.Join(layerBits, "; "), zoneName, uimap)

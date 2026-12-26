@@ -36,7 +36,7 @@ func TestGroupZonePercentSpawnsLayerSeparationHermetic(t *testing.T) {
 		t.Fatalf("kept point wrong: %+v", pt)
 	}
 	note := spawnWithheldNote(st)
-	if !strings.Contains(note, "1 world-yard source points withheld from map projection") {
+	if !strings.Contains(note, "1 world-yard source point withheld from map projection") {
 		t.Fatalf("withheld note must state count explicitly: %q", note)
 	}
 }

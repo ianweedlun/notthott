@@ -227,6 +227,16 @@ func dispatch(ctx context.Context, store Store, text string, sess *SessionState)
 		}
 	}
 
+	// 6c. "where are the quests in <zone>" -> existing area quests intent.
+	// Runs before step 7 map_locate so map_locate never returns place_not_found
+	// for an explicit zone-quest list phrasing. Only matches "where are the
+	// quests in X", never "where is X" or "where is the entrance to X".
+	if m := areaWhereQuestsRe.FindStringSubmatch(text); m != nil {
+		if areaResp, err := store.QueryAreaText(ctx, "quests in "+strings.TrimSpace(m[1])); err == nil && areaResp != nil {
+			return *areaResp
+		}
+	}
+
 	// 7. Map locate
 	for _, pat := range locatePatterns {
 		if pat.MatchString(text) {
@@ -410,6 +420,8 @@ func isDungeonLevelQuery(text string) bool {
 	}
 	return false
 }
+
+var areaWhereQuestsRe = regexp.MustCompile(`(?i)^where\s+are\s+the\s+quests\s+in\s+(.+?)\s*[?.!]*$`)
 
 func parseAreaRequest(text string) (AreaRequest, bool) {
 	if m := areaPatterns[0].FindStringSubmatch(text); m != nil {
