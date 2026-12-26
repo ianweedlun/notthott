@@ -1424,6 +1424,7 @@ func handleDetail(kind string) http.HandlerFunc {
 		}
 		pageMeta := render.PageMeta{
 			Title:          title,
+			Description:    recordMetaDescription(vm),
 			Build:          meta.TargetBuild,
 			StatementCount: meta.StatementCount,
 		}

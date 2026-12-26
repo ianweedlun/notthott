@@ -12,10 +12,15 @@ const FooterDisclaimer = "Notthott is an independent fan project. Not affiliated
 	"Blizzard Entertainment are trademarks or registered trademarks of " +
 	"Blizzard Entertainment, Inc. in the U.S. and/or other countries."
 
+// DefaultMetaDescription is the fallback share/search description when a page
+// supplies no specific summary.
+const DefaultMetaDescription = "Provenance-first WoW: Forever reference — values shown with build, locale and source, or reported as missing."
+
 // PageMeta carries page-level chrome metadata for Shell.
 type PageMeta struct {
 	Title          string
 	FullTitle      bool
+	Description    string
 	Build          string
 	StatementCount int64
 }
@@ -28,6 +33,14 @@ func (m PageMeta) DocumentTitle() string {
 		return "Notthott"
 	}
 	return m.Title + " — Notthott"
+}
+
+// MetaDescription returns the trimmed custom description or DefaultMetaDescription.
+func (m PageMeta) MetaDescription() string {
+	if desc := strings.TrimSpace(m.Description); desc != "" {
+		return desc
+	}
+	return DefaultMetaDescription
 }
 
 // NavItem represents a single link in the primary navigation bar.

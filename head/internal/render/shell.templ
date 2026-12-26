@@ -14,6 +14,11 @@ templ Shell(meta PageMeta) {
 			<meta charset="utf-8"/>
 			<meta name="viewport" content="width=device-width, initial-scale=1"/>
 			<title>{ meta.DocumentTitle() }</title>
+			<meta name="description" content={ meta.MetaDescription() }/>
+			<meta property="og:title" content={ meta.DocumentTitle() }/>
+			<meta property="og:description" content={ meta.MetaDescription() }/>
+			<meta property="og:type" content="website"/>
+			<meta property="og:site_name" content="Notthott"/>
 			<link rel="stylesheet" href="/static/app.css"/>
 			<script src="/static/htmx.min.js" defer></script>
 		</head>
