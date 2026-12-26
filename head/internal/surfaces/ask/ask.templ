@@ -31,13 +31,62 @@ func statusBadgeClass(status string) string {
 	}
 }
 
+// askRecordLink renders house [Name] links and adds data-notthott ONLY for the
+// five kinds supported by /embed/tooltips.js (item, spell, quest, npc, object).
+templ askRecordLink(href string, name string, qualityID *int) {
+	if href != "" {
+		if spec := tooltipSpecFromHref(href); spec != "" {
+			<a href={ href } data-notthott={ spec } class="link link-hover font-medium" style={ linkStyleForQuality(qualityID) }>[{ name }]</a>
+		} else {
+			<a href={ href } class="link link-hover font-medium" style={ linkStyleForQuality(qualityID) }>[{ name }]</a>
+		}
+	} else {
+		<span>{ name }</span>
+	}
+}
+
+templ candidateIcon(c askengine.Candidate) {
+	<span style="position:relative;display:inline-flex;width:20px;height:20px;border-radius:4px;overflow:hidden;flex:none;background:#23262c;border:1px solid #2e3239;align-items:center;justify-content:center;" aria-hidden="true">
+		if iconID := candidateIconID(c); iconID > 0 {
+			<img src={ fmt.Sprintf("/icons/%d.png", iconID) } alt="" loading="lazy" style="position:absolute;inset:0;width:100%;height:100%;display:block;" onerror="this.remove()"/>
+		}
+	</span>
+}
+
+templ candidateRow(c askengine.Candidate) {
+	<li class="flex items-start gap-2.5 rounded-md border border-neutral/60 bg-base-100/60 px-2.5 py-2 min-w-0">
+		@candidateIcon(c)
+		<div class="min-w-0 flex-1 space-y-0.5">
+			<div class="flex items-baseline gap-2 flex-wrap">
+				if href := candidateHref(c); href != "" {
+					if spec := tooltipSpecFromHref(href); spec != "" {
+						<a href={ href } data-notthott={ spec } class="link link-hover font-medium" style={ candidateLinkStyle(c) }>[{ candidateDisplayName(c) }]</a>
+					} else {
+						<a href={ href } class="link link-hover font-medium" style={ candidateLinkStyle(c) }>[{ candidateDisplayName(c) }]</a>
+					}
+				} else {
+					<span>[{ candidateDisplayName(c) }]</span>
+				}
+				<span class="font-mono text-[11px] text-base-content/55">#{ fmt.Sprintf("%d", c.ID) }</span>
+			</div>
+			if meta := candidateMetaText(c); meta != "" {
+				<div class="text-[11px] text-base-content/80 leading-snug">{ meta }</div>
+			}
+			if isDeprecatedCandidate(c) {
+				<span class="badge badge-xs badge-ghost font-mono text-[11px]">deprecated</span>
+			}
+		</div>
+	</li>
+}
+
 templ AskPage(meta render.PageMeta, vm AskViewModel) {
 	@render.Shell(meta) {
+		<script src="/embed/tooltips.js" defer></script>
 		<div class="max-w-4xl mx-auto space-y-6">
 			<header class="space-y-2">
 				<h1 class="text-2xl font-semibold tracking-tight">Ask</h1>
 				<p class="text-sm text-base-content/75 max-w-prose">
-					Deterministic question answering over the pinned statement model — no LLM, no guessing. Missing values and empty strings are reported explicitly.
+					Deterministic question answering over the pinned statement model — no LLM, no guessing. Missing values and empty strings are reported explicitly. Hover or focus any linked name for its tooltip.
 				</p>
 			</header>
 			<form
@@ -53,7 +102,7 @@ templ AskPage(meta render.PageMeta, vm AskViewModel) {
 					type="search"
 					name="q"
 					value={ vm.Query }
-					placeholder="Ask a deterministic question (e.g. What is the item level of item 19019?)…"
+					placeholder="Ask a question (e.g. What are the rewards for Jitters' Growling Gut?)…"
 					autocomplete="off"
 					spellcheck="false"
 					aria-label="Ask question"
@@ -61,10 +110,12 @@ templ AskPage(meta render.PageMeta, vm AskViewModel) {
 				<button type="submit" class="btn btn-sm btn-primary">Ask</button>
 			</form>
 			<div class="flex flex-wrap gap-2 text-xs">
-				<a class="btn btn-xs btn-ghost border border-neutral rounded-full" href="/ask?q=What+is+the+item+level+of+item+19019%3F">item 19019 ilvl</a>
-				<a class="btn btn-xs btn-ghost border border-neutral rounded-full" href="/ask?q=Tell+me+about+quest+93.">quest 93</a>
-				<a class="btn btn-xs btn-ghost border border-neutral rounded-full" href="/ask?q=Quests+in+Duskwood">quests in Duskwood</a>
-				<a class="btn btn-xs btn-ghost border border-neutral rounded-full" href="/ask?q=Compare+item+39+and+item+19019.">compare 39 vs 19019</a>
+				<a class="btn btn-xs btn-ghost border border-neutral rounded-full" href="/ask?q=What+is+the+mana+cost+of+Frostbolt%3F">What is the mana cost of Frostbolt?</a>
+				<a class="btn btn-xs btn-ghost border border-neutral rounded-full" href="/ask?q=How+much+gold+does+An+Earnest+Proposition+cost%3F">How much gold does An Earnest Proposition cost?</a>
+				<a class="btn btn-xs btn-ghost border border-neutral rounded-full" href="/ask?q=What+are+the+rewards+for+Jitters%27+Growling+Gut%3F">What are the rewards for Jitters&apos; Growling Gut?</a>
+				<a class="btn btn-xs btn-ghost border border-neutral rounded-full" href="/ask?q=What+level+is+Westfall%3F">What level is Westfall?</a>
+				<a class="btn btn-xs btn-ghost border border-neutral rounded-full" href="/ask?q=What+quests+does+Marshal+McBride+give%3F">What quests does Marshal McBride give?</a>
+				<a class="btn btn-xs btn-ghost border border-neutral rounded-full" href="/ask?q=Where+is+Jitters%3F">Where is Jitters?</a>
 			</div>
 			<div id="ask-result">
 				@AskResult(vm)
@@ -76,7 +127,7 @@ templ AskPage(meta render.PageMeta, vm AskViewModel) {
 templ AskResult(vm AskViewModel) {
 	if !vm.HasResult {
 		<div class="alert bg-base-200 border border-neutral text-sm">
-			<span>Ask about an item, quest, NPC, object, zone quests, or comparison.</span>
+			<span>Ask about an item, quest, NPC, zone level, rewards, or comparison.</span>
 		</div>
 	} else {
 		<section class="card bg-base-200 border border-neutral p-5 space-y-4">
@@ -90,7 +141,7 @@ templ AskResult(vm AskViewModel) {
 			if vm.Resp.Entity != nil {
 				<div class="text-base font-medium flex flex-wrap items-center gap-2">
 					if vm.Resp.Entity.Href != "" {
-						@render.RecordLink(vm.Resp.Entity.Href, vm.Resp.Entity.Name, nil)
+						@askRecordLink(vm.Resp.Entity.Href, vm.Resp.Entity.Name, nil)
 					} else {
 						<span>{ vm.Resp.Entity.Name }</span>
 					}
@@ -104,7 +155,7 @@ templ AskResult(vm AskViewModel) {
 							<span class="text-base-content/50">vs</span>
 						}
 						if ent.Href != "" {
-							@render.RecordLink(ent.Href, ent.Name, nil)
+							@askRecordLink(ent.Href, ent.Name, nil)
 						} else {
 							<span>{ ent.Name }</span>
 						}
@@ -114,7 +165,9 @@ templ AskResult(vm AskViewModel) {
 			if vm.Main != "" {
 				<div class="space-y-1">
 					<div class="text-base font-medium">{ vm.Main }</div>
-					<div class="text-sm text-base-content/80">{ vm.Body }</div>
+					if vm.Body != "" {
+						<div class="text-sm text-base-content/80">{ vm.Body }</div>
+					}
 				</div>
 			}
 			if len(vm.FieldPairs) > 0 {
@@ -130,6 +183,18 @@ templ AskResult(vm AskViewModel) {
 						</tbody>
 					</table>
 				</div>
+			}
+			if len(vm.LinkGroups) > 0 {
+				for _, lg := range vm.LinkGroups {
+					<div class="space-y-1.5">
+						<h2 class="text-xs font-mono font-medium text-base-content/70">{ lg.Label }</h2>
+						<ul class="flex flex-wrap gap-2 list-none p-0 m-0">
+							for _, lk := range lg.Links {
+								<li>@askRecordLink(lk.Href, lk.Name, nil)</li>
+							}
+						</ul>
+					</div>
+				}
 			}
 			if len(vm.Resp.Comparison) > 0 {
 				<div class="overflow-x-auto">
@@ -147,7 +212,7 @@ templ AskResult(vm AskViewModel) {
 								<tr class="border-b border-neutral/50 last:border-0">
 									<td>
 										if i < len(vm.Resp.Entities) && vm.Resp.Entities[i].Href != "" {
-											@render.RecordLink(vm.Resp.Entities[i].Href, vm.Resp.Entities[i].Name, nil)
+											@askRecordLink(vm.Resp.Entities[i].Href, vm.Resp.Entities[i].Name, nil)
 										} else {
 											<span>{ formatFieldVal(row["name"]) }</span>
 										}
@@ -167,17 +232,33 @@ templ AskResult(vm AskViewModel) {
 				</div>
 			}
 			if len(vm.Resp.Candidates) > 0 {
-				<div class="space-y-1">
-					<div class="text-xs font-mono text-base-content/70">Ambiguous — matching candidates ({ fmt.Sprintf("%d", len(vm.Resp.Candidates)) }):</div>
-					<ul class="flex flex-wrap gap-2">
-						for _, c := range vm.Resp.Candidates {
-							<li class="flex items-center gap-1">
-								if c.Href != "" {
-									@render.RecordLink(c.Href, candidateDisplayName(c), nil)
-								} else {
-									<span>{ candidateDisplayName(c) }</span>
+				<div class="space-y-2" data-candidate-list>
+					<h2 class="text-sm font-medium">Possible matches ({ fmt.Sprintf("%d", len(vm.Resp.Candidates)) })</h2>
+					<ul class="grid grid-cols-1 sm:grid-cols-2 gap-2 list-none p-0 m-0">
+						for _, c := range sliceWindow(vm.Resp.Candidates, 0, 12) {
+							@candidateRow(c)
+						}
+					</ul>
+					if len(vm.Resp.Candidates) > 12 {
+						<details class="mt-2">
+							<summary class="cursor-pointer text-xs text-base-content/80 py-1.5 font-medium">{ fmt.Sprintf("Show all %d matches", len(vm.Resp.Candidates)) }</summary>
+							<ul class="grid grid-cols-1 sm:grid-cols-2 gap-2 list-none p-0 m-0 mt-2">
+								for _, c := range sliceWindow(vm.Resp.Candidates, 12, 0) {
+									@candidateRow(c)
 								}
-								<span class="font-mono text-xs text-base-content/60">#{ fmt.Sprintf("%d", c.ID) }</span>
+							</ul>
+						</details>
+					}
+				</div>
+			}
+			if len(vm.Resp.Suggestions) > 0 {
+				<div class="space-y-2" data-suggestions>
+					<h2 class="text-sm font-medium">Did you mean?</h2>
+					<ul class="space-y-1.5 list-none p-0 m-0 text-sm">
+						for _, s := range vm.Resp.Suggestions {
+							<li class="flex items-center gap-2 flex-wrap">
+								@askRecordLink(candidateHref(s), candidateDisplayName(s), nil)
+								<span class="text-xs text-base-content/65">{ s.Kind }</span>
 							</li>
 						}
 					</ul>

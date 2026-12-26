@@ -3,6 +3,7 @@ package ask
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"sort"
 	"strings"
@@ -40,15 +41,93 @@ type FieldPair struct {
 	Value string
 }
 
+// FieldLink is one linked record inside a field link group (givers/finishers).
+type FieldLink struct {
+	Href string
+	Name string
+}
+
+// FieldLinkGroup renders record lists like givers/finishers as linked chips
+// rather than raw JSON braces in the field table.
+type FieldLinkGroup struct {
+	Label string
+	Links []FieldLink
+}
+
 // AskViewModel holds template data for /ask.
 type AskViewModel struct {
 	Query      string
 	HasResult  bool
 	Resp       askengine.Response
 	FieldPairs []FieldPair
+	LinkGroups []FieldLinkGroup
 	Main       string
 	Body       string
 	ViewHTML   string
+}
+
+func bespokeViewMode(mode string) bool {
+	switch mode {
+	case "quest_rewards", "quest_money", "zone_level", "npc_quests":
+		return true
+	}
+	return false
+}
+
+func fieldRefIDs(v any) ([]int64, string) {
+	var list []any
+	switch x := v.(type) {
+	case []any:
+		list = x
+	case []map[string]any:
+		for _, m := range x {
+			list = append(list, m)
+		}
+	default:
+		return nil, ""
+	}
+	var ids []int64
+	kindHint := ""
+	for _, el := range list {
+		m, ok := el.(map[string]any)
+		if !ok {
+			continue
+		}
+		var id int64
+		switch n := m["id"].(type) {
+		case int64:
+			id = n
+		case float64:
+			id = int64(n)
+		case int:
+			id = int64(n)
+		}
+		if id <= 0 {
+			continue
+		}
+		ids = append(ids, id)
+		if k, ok := m["kind"].(string); ok {
+			kindHint = k
+		}
+	}
+	return ids, kindHint
+}
+
+func recordHrefForKind(kind string, id int64) string {
+	switch kind {
+	case "npc":
+		return fmt.Sprintf("/npcs/%d", id)
+	case "item":
+		return fmt.Sprintf("/items/%d", id)
+	case "quest":
+		return fmt.Sprintf("/quests/%d", id)
+	case "spell":
+		return fmt.Sprintf("/spells/%d", id)
+	case "object":
+		return fmt.Sprintf("/objects/%d", id)
+	default:
+		return fmt.Sprintf("/npcs/%d", id)
+	}
 }
 
 // formatFieldVal renders one field value deterministically: plain strings pass
@@ -88,13 +167,35 @@ func handleAsk(w http.ResponseWriter, r *http.Request) {
 		vm.Resp = resp
 		vm.Main, vm.Body = askengine.Headline(resp)
 		vm.ViewHTML = renderAskView(resp.View)
-		if len(resp.Fields) > 0 {
+		if len(resp.Fields) > 0 && !(resp.View != nil && bespokeViewMode(resp.View.Mode)) {
 			keys := make([]string, 0, len(resp.Fields))
 			for k := range resp.Fields {
 				keys = append(keys, k)
 			}
 			sort.Strings(keys)
 			for _, k := range keys {
+				if k == "givers" || k == "finishers" {
+					if ids, kindHint := fieldRefIDs(resp.Fields[k]); len(ids) > 0 {
+						lg := FieldLinkGroup{Label: k}
+						for i, id := range ids {
+							if i >= 12 {
+								break
+							}
+							name := fmt.Sprintf("Record #%d", id)
+							if kindHint == "npc" || kindHint == "" {
+								name = fmt.Sprintf("NPC #%d", id)
+							}
+							if store != nil && (kindHint == "npc" || kindHint == "") && i < 6 {
+								if rec, err := store.GetRecord(ctx, "npc", id); err == nil && rec != nil && rec.Name != "" {
+									name = rec.Name
+								}
+							}
+							lg.Links = append(lg.Links, FieldLink{Href: recordHrefForKind(kindHint, id), Name: name})
+						}
+						vm.LinkGroups = append(vm.LinkGroups, lg)
+						continue
+					}
+				}
 				vm.FieldPairs = append(vm.FieldPairs, FieldPair{Key: k, Value: formatFieldVal(resp.Fields[k])})
 			}
 		}

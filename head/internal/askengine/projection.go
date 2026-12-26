@@ -36,6 +36,34 @@ func Headline(resp Response) (string, string) {
 		return trainersHeadline(resp)
 	case "reputation":
 		return reputationHeadline(resp)
+	case questRewardsIntent:
+		if resp.Status == "answered" || resp.Status == "partial" {
+			return questRewardsHeadline(resp)
+		}
+	case questMoneyIntent:
+		if resp.Status == "answered" || resp.Status == "partial" {
+			return questMoneyHeadline(resp)
+		}
+	case zoneLevelIntent:
+		if resp.Status == "answered" || resp.Status == "partial" {
+			return zoneLevelHeadline(resp)
+		}
+	case npcQuestsGivenIntent:
+		if resp.Status == "answered" || resp.Status == "partial" {
+			return npcQuestsGivenHeadline(resp)
+		}
+	case spellOverviewIntent:
+		if resp.Status == "answered" || resp.Status == "partial" {
+			return spellOverviewHeadline(resp)
+		}
+	case questOverviewIntent:
+		if resp.Status == "answered" || resp.Status == "partial" {
+			return questOverviewHeadline(resp)
+		}
+	case "spell.fact":
+		if resp.Status == "ambiguous" {
+			return spellAmbiguousHeadline(resp)
+		}
 	}
 	return fallbackHeadline(resp)
 }
@@ -151,6 +179,10 @@ func locateHeadline(resp Response) (string, string) {
 		return "No location found", body
 	case "clarify":
 		return "Location unavailable", "The locate data is not available in this build. Reason: " + resp.Reason + "."
+	case "partial":
+		if resp.Reason == "map_pin_not_held" {
+			return mapLocatePinPartialHeadline(resp)
+		}
 	}
 	if v == nil {
 		return "Location", resp.Reason
