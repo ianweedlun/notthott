@@ -159,6 +159,18 @@ var (
 	rePowerCost     = regexp.MustCompile(`\b(?:mana|rage|energy|focus|power)?\s*cost\b|\bhow\s+much\s+(?:mana|rage|energy|focus|power)\b`)
 	reSpellDo       = regexp.MustCompile(`\bdoes\b.*\bdo\b|\bwhat does\b`)
 	reTellDescribe  = regexp.MustCompile(`\b(?:tell|describe|about)\b`)
+	reTitle         = regexp.MustCompile(`\btitle\b|\bname\b`)
+	reLevel         = regexp.MustCompile(`\blevel\b`)
+	reMinLevel      = regexp.MustCompile(`\bmin(?:imum)?\s+level\b|\brequired\s+level\b`)
+	reZoneName      = regexp.MustCompile(`\bzone(?:\s+name)?\b|\bwhere\b`)
+	reQuestDesc     = regexp.MustCompile(`\bdescription\b|\bdetails\b`)
+	reObjectiveText = regexp.MustCompile(`\bobjectives?\b`)
+	reGivers        = regexp.MustCompile(`\bgivers?\b|\bwho\s+gives\b`)
+	reFinishers     = regexp.MustCompile(`\bfinishers?\b|\bwho\s+finishes\b`)
+	reQuestGive     = regexp.MustCompile(`\bwho\s+gives\b|\bgives\b`)
+	reName          = regexp.MustCompile(`\bname\b`)
+	reSubname       = regexp.MustCompile(`\bsubname\b|\btitle\b`)
+	reObjectType    = regexp.MustCompile(`\btype\b`)
 )
 
 func selectFactFields(query, kind string) []string {
@@ -201,6 +213,66 @@ func selectFactFields(query, kind string) []string {
 		if len(selected) == 0 {
 			add("name", "item_level", "quality_id", "required_level")
 		}
+	case "quest":
+		if reTitle.MatchString(lowered) {
+			add("title")
+		}
+		if reLevel.MatchString(lowered) {
+			add("level")
+		}
+		if reMinLevel.MatchString(lowered) {
+			add("min_level")
+		}
+		if reZoneName.MatchString(lowered) {
+			add("zone_name")
+		}
+		if reQuestDesc.MatchString(lowered) {
+			add("description")
+		}
+		if reObjectiveText.MatchString(lowered) {
+			add("objective_text")
+		}
+		if reGivers.MatchString(lowered) {
+			add("givers")
+		}
+		if reFinishers.MatchString(lowered) {
+			add("finishers")
+		}
+		if len(selected) > 0 && !selected["title"] && reQuestGive.MatchString(lowered) {
+			add("title")
+		}
+		if len(selected) == 0 {
+			add("title", "level", "zone_name", "givers", "objective_text")
+		}
+	case "npc":
+		if reName.MatchString(lowered) {
+			add("name")
+		}
+		if reLevel.MatchString(lowered) {
+			add("level")
+		}
+		if reZoneName.MatchString(lowered) {
+			add("zone_name")
+		}
+		if reSubname.MatchString(lowered) {
+			add("subname")
+		}
+		if len(selected) == 0 {
+			add("name", "level", "zone_name", "subname")
+		}
+	case "object":
+		if reName.MatchString(lowered) {
+			add("name")
+		}
+		if reZoneName.MatchString(lowered) {
+			add("zone_name")
+		}
+		if reObjectType.MatchString(lowered) {
+			add("type")
+		}
+		if len(selected) == 0 {
+			add("name", "zone_id", "zone_name", "type")
+		}
 	default: // spell
 		if reSubtext.MatchString(lowered) {
 			add("subtext")
@@ -232,10 +304,13 @@ func selectFactFields(query, kind string) []string {
 
 func fieldOrder(f string) int {
 	order := map[string]int{
-		"name": 0, "subtext": 1, "description": 2, "aura_description": 3,
-		"item_level": 4, "required_level": 5, "quality_id": 6,
-		"inventory_type": 7, "class_id": 8, "subclass_id": 9,
-		"material": 10, "icon_id": 11, "power_cost": 12,
+		"name": 0, "title": 0, "subtext": 1, "subname": 1,
+		"description": 2, "aura_description": 3, "objective_text": 3,
+		"item_level": 4, "level": 4, "required_level": 5, "min_level": 5,
+		"quality_id": 6, "zone_name": 6,
+		"inventory_type": 7, "zone_id": 7, "class_id": 8, "type": 8,
+		"subclass_id": 9, "material": 10, "icon_id": 11, "power_cost": 12,
+		"givers": 13, "finishers": 14,
 	}
 	if v, ok := order[f]; ok {
 		return v
@@ -480,9 +555,10 @@ func factAskView(ctx context.Context, resp askengine.Response, info BuildInfo, s
 	if resp.Entity != nil {
 		kind = resp.Entity.Kind
 	}
-	fields := filteredFields(resp.Fields, selectFactFields(resp.Query, kind))
-	missing := filteredList(resp.Missing, keysOf(fields))
-	empty := filteredList(resp.EmptyText, keysOf(fields))
+	selected := selectFactFields(resp.Query, kind)
+	fields := filteredFields(resp.Fields, selected)
+	missing := filteredList(resp.Missing, selected)
+	empty := filteredList(resp.EmptyText, selected)
 	effects := map[string]string{}
 	if kind == "spell" && resp.Entity != nil {
 		if vals, err := store.SpellEffectValues(ctx, resp.Entity.ID); err == nil {
@@ -517,7 +593,7 @@ func buildClaim(name string, fields map[string]any, effects map[string]string, m
 	}
 	keys := make([]string, 0, len(fields))
 	for f := range fields {
-		if f != "name" {
+		if f != "name" && !(f == "title" && asString(fields[f]) == name) {
 			keys = append(keys, f)
 		}
 	}
@@ -717,12 +793,101 @@ func claimValue(f string, v any) string {
 			return "(empty)"
 		}
 		return x
+	case []any:
+		if s, ok := formatClaimSlice(f, x); ok {
+			return s
+		}
+		return fmt.Sprint(x)
+	case []map[string]any:
+		anySlice := make([]any, len(x))
+		for i, item := range x {
+			anySlice[i] = item
+		}
+		if s, ok := formatClaimSlice(f, anySlice); ok {
+			return s
+		}
+		return fmt.Sprint(x)
+	case []int64:
+		anySlice := make([]any, len(x))
+		for i, item := range x {
+			anySlice[i] = item
+		}
+		if s, ok := formatClaimSlice(f, anySlice); ok {
+			return s
+		}
+		return fmt.Sprint(x)
 	default:
 		if n, ok := asInt64(v); ok {
 			return strconv.FormatInt(n, 10)
 		}
 		return fmt.Sprint(x)
 	}
+}
+
+func formatClaimSlice(field string, items []any) (string, bool) {
+	if len(items) == 0 {
+		return "(none)", true
+	}
+	if field == "level" {
+		nums := make([]int64, 0, len(items))
+		allNums := true
+		for _, item := range items {
+			if n, ok := asInt64(item); ok {
+				nums = append(nums, n)
+			} else {
+				allNums = false
+				break
+			}
+		}
+		if allNums {
+			if len(nums) == 2 {
+				if nums[0] == nums[1] {
+					return strconv.FormatInt(nums[0], 10), true
+				}
+				return fmt.Sprintf("%d–%d", nums[0], nums[1]), true
+			}
+			parts := make([]string, len(nums))
+			for i, n := range nums {
+				parts[i] = strconv.FormatInt(n, 10)
+			}
+			return strings.Join(parts, ", "), true
+		}
+	}
+	parts := make([]string, 0, len(items))
+	for _, item := range items {
+		switch m := item.(type) {
+		case map[string]any:
+			name, _ := m["name"].(string)
+			kind, _ := m["kind"].(string)
+			id, hasID := asInt64(m["id"])
+			switch {
+			case name != "" && kind != "" && hasID:
+				parts = append(parts, fmt.Sprintf("%s (%s #%d)", name, kind, id))
+			case name != "":
+				parts = append(parts, name)
+			case kind != "" && hasID:
+				parts = append(parts, fmt.Sprintf("%s #%d", kind, id))
+			case hasID:
+				parts = append(parts, fmt.Sprintf("#%d", id))
+			default:
+				return "", false
+			}
+		case string:
+			if m != "" {
+				parts = append(parts, m)
+			}
+		default:
+			if n, ok := asInt64(item); ok {
+				parts = append(parts, strconv.FormatInt(n, 10))
+			} else {
+				return "", false
+			}
+		}
+	}
+	if len(parts) == 0 {
+		return "(none)", true
+	}
+	return strings.Join(parts, ", "), true
 }
 
 func asString(v any) string {
