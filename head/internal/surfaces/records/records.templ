@@ -446,7 +446,7 @@ templ ChainQuestChecklistSection(vm ChainQCheckVM) {
 				<tbody>
 					for _, item := range vm.Items {
 						<tr data-chain-check-row={ item.ID }>
-							<td><input type="checkbox" data-chain-quest-check={ item.ID } id={ "cqc-" + item.ID } disabled/></td>
+							<td class="w-10"><input type="checkbox" data-chain-quest-check={ item.ID } id={ "cqc-" + item.ID } disabled/></td>
 							<td><a href={ item.Href } class="link link-hover">[{ item.Title }]</a></td>
 						</tr>
 					}
