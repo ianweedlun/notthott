@@ -16,3 +16,20 @@ Classify every `.md` in the repo into one of four states, then act by class. Liv
 - **Adding a new dated record:** write it to `docs/evidence/` with the date in the filename, never at the root.
 - **Machine-read enums are additive:** relabeling a surface never renames the enum its probes key on (see AGENTS.md).
 - **Resolve check before landing a doc reorganization:** every `[A-Z]*.md` token mentioned in tracked files must resolve to an existing tracked path (diff the unresolved set before/after — zero new).
+
+## Hygiene checker
+
+Run the deterministic, stdlib-only Markdown hygiene checker against the explicit classification manifest:
+
+```sh
+python3 scripts/doc_lint.py
+```
+
+- **Manifest & classification (`references/doc-lint-manifest.json`):** every checked path is explicitly classified under the four-state model (`living`, `live-stale`, `live-open`, `historical`). The checker never discovers arbitrary `.md` files and assumes they are editable; only `living`, `live-stale`, and `live-open` entries are checked.
+- **Rules checked (report-only, nonzero exit on findings, never auto-fixes):**
+  - `missing-final-newline` — non-empty file does not end with `\n`
+  - `duplicate-blank-lines` — two or more consecutive blank lines outside fenced code blocks
+  - `unclosed-fenced-code-block` — fenced code block (` ``` ` or `~~~`) opened without a matching closing fence
+  - `broken-relative-link` — relative Markdown link target does not resolve to an existing path (supports `..` and strips `#fragment`/`?query`)
+- **Preserved formatting:** intentional Markdown two-space hard breaks (`  \n`) are never flagged or stripped.
+- **Immutable exclusions:** `docs/evidence/**` and all `historical` entries wherever stored — including dated QA, validation-run, scorecard, sweep, closure, and research-brief records in `toolkit/validation/` and `CLIENT-DISCOVERY-2.md` — are excluded from default checking and must never be rewritten.
