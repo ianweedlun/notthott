@@ -296,6 +296,7 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 			}
 			if vm.QuestChain != nil {
 				@QuestChainSection(*vm.QuestChain)
+				@ChainQuestChecklistSection(chainQCheckBuildVM(vm.ID, vm.Name, *vm.QuestChain))
 			}
 			if vm.Vendor != nil {
 				@VendorExtrasSections(*vm.Vendor)
@@ -424,6 +425,90 @@ templ ModelViewerSection(m *models.RecordModelView) {
 			</div>
 		</section>
 	}
+}
+
+templ ChainQuestChecklistSection(vm ChainQCheckVM) {
+	<section data-section="chain-quest-checklist" class="space-y-3 rounded-box bg-base-200 border border-neutral p-4">
+		<h2>Chain checklist</h2>
+		<p class="text-xs text-base-content/75">Checklist ticks are stored on this device only — local to this browser, with no sync across browsers or accounts.</p>
+		if vm.OnlySelf {
+			<p class="text-xs text-base-content/70">Checklist covers this quest (no chain links in held layers)</p>
+		} else if vm.Total > len(vm.Items) {
+			<p class="text-xs text-base-content/70">Showing { fmt.Sprintf("%d", len(vm.Items)) } of { fmt.Sprintf("%d", vm.Total) } chain quests in checklist</p>
+		}
+		<div class="flex flex-wrap items-center gap-3">
+			<button type="button" id="guide-clear" class="btn btn-xs">Clear all checklist ticks</button>
+			<span data-chain-check-count aria-live="polite">0 of { fmt.Sprintf("%d", len(vm.Items)) } ticked</span>
+		</div>
+		<noscript><p>Checklist ticking needs JavaScript. The quest links below and chain section above work without JavaScript.</p></noscript>
+		<div class="sources-tablewrap" style="overflow-x: auto; max-width: 100%;">
+			<table class="table table-sm">
+				<tbody>
+					for _, item := range vm.Items {
+						<tr data-chain-check-row={ item.ID }>
+							<td><input type="checkbox" data-chain-quest-check={ item.ID } id={ "cqc-" + item.ID } disabled/></td>
+							<td><a href={ item.Href } class="link link-hover">[{ item.Title }]</a></td>
+						</tr>
+					}
+				</tbody>
+			</table>
+		</div>
+		<script>
+(function () {
+  try {
+    if (window.__notthottChainCheckBound) { return; }
+    window.__notthottChainCheckBound = true;
+    var KEY = 'notthott.questcheck.v1';
+    function loadSaved() {
+      try {
+        var raw = localStorage.getItem(KEY);
+        if (!raw) { return {}; }
+        var obj = JSON.parse(raw);
+        if (typeof obj === 'object' && obj !== null && !Array.isArray(obj)) { return obj; }
+      } catch (e) {}
+      return {};
+    }
+    function pageBoxes() {
+      return Array.prototype.slice.call(document.querySelectorAll('input[data-chain-quest-check]'));
+    }
+    function updateCount() {
+      var bs = pageBoxes();
+      var n = 0;
+      for (var i = 0; i < bs.length; i++) { if (bs[i].checked) { n++; } }
+      var counter = document.querySelector('[data-chain-check-count]');
+      if (counter) { counter.textContent = n + ' of ' + bs.length + ' ticked'; }
+    }
+    var saved = loadSaved();
+    var initial = pageBoxes();
+    for (var i = 0; i < initial.length; i++) {
+      (function (box) {
+        var id = box.getAttribute('data-chain-quest-check');
+        box.disabled = false;
+        box.checked = !!saved[id];
+        box.addEventListener('change', function () {
+          try {
+            var obj = loadSaved();
+            if (box.checked) { obj[id] = true; } else { delete obj[id]; }
+            localStorage.setItem(KEY, JSON.stringify(obj));
+          } catch (e) {}
+          updateCount();
+        });
+      })(initial[i]);
+    }
+    updateCount();
+    var clearBtn = document.getElementById('guide-clear');
+    if (clearBtn) {
+      clearBtn.addEventListener('click', function () {
+        try { localStorage.removeItem(KEY); } catch (e) {}
+        var bs = pageBoxes();
+        for (var j = 0; j < bs.length; j++) { bs[j].checked = false; }
+        updateCount();
+      });
+    }
+  } catch (e) {}
+})();
+		</script>
+	</section>
 }
 
 templ NotFoundPage(meta render.PageMeta, km kindMeta, id string) {
