@@ -390,7 +390,9 @@ func TestVendorsIndexNonRegression(t *testing.T) {
 		t.Errorf("/vendors lead changed: %q", lead)
 	}
 	reading := semtest.MeasureHTML(rec.Body.String()).Reading
-	if reading != 145 {
-		t.Errorf("/vendors reading words = %d, want unchanged 145", reading)
+	// +3 words vs the pre-bfilters 145 baseline: Name label, Filter button, and the
+	// house counter "results" suffix (matches /dungeons "Showing 1–N of M results").
+	if reading != 148 {
+		t.Errorf("/vendors reading words = %d, want 148 with bfilters", reading)
 	}
 }
