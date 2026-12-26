@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/PuerkitoBio/goquery"
 	"github.com/ianweedlun/notthott/head/internal/oracle2"
 	"github.com/ianweedlun/notthott/head/internal/semtest"
 )
@@ -222,5 +223,174 @@ func TestIndexMaxInt64AndLayerUnavailableDistinct(t *testing.T) {
 	}
 	if !strings.Contains(vout.Body.String(), "vendor_layer_unavailable") {
 		t.Error("vendors outage missing vendor_layer_unavailable")
+	}
+}
+
+// unionStubStore exercises the production trainerUnionStore branch and fails
+// loudly if handleTrainers falls back to the legacy thin TrainersIndex method.
+type unionStubStore struct {
+	meta         oracle2.BuildMeta
+	api          *oracle2.TrainerIndexAPI
+	err          error
+	legacyCalled bool
+}
+
+func (s *unionStubStore) BuildMeta(context.Context) (oracle2.BuildMeta, error) { return s.meta, nil }
+
+func (s *unionStubStore) VendorsIndex(context.Context, int, int) ([]oracle2.VendorIndexRow, int64, error) {
+	return nil, 0, nil
+}
+
+func (s *unionStubStore) TrainersIndex(int, int) ([]oracle2.TrainerIndexRow, int64, error) {
+	s.legacyCalled = true
+	return nil, 0, errors.New("legacy thin TrainersIndex must not be used")
+}
+
+func (s *unionStubStore) TrainersUnion(int, int) (*oracle2.TrainerIndexAPI, error) {
+	return s.api, s.err
+}
+
+func TestTrainersUnionIndexColumnsAndTiers(t *testing.T) {
+	khelden, egName, bothName := "Khelden Bremen", "Recorded Only", "Both Tiers"
+	mage, rogue := "MAGE", "ROGUE"
+	svc := int64(7)
+	lastSeen := "2026-12-20"
+	api := &oracle2.TrainerIndexAPI{
+		Kind: "trainer_index", Total: 423, Page: 1, PageSize: 60,
+		Rows: []oracle2.TrainerIndexAPIRow{
+			{NPCID: 198, Name: &khelden, EGRecorded: false, CjberClass: &mage, CjberSetIDs: []int64{1, 3}, Layers: []string{"annot:cjber"}},
+			{NPCID: 223, Name: &egName, EGRecorded: true, ServicesCount: &svc, LastSeen: &lastSeen, CjberSetIDs: []int64{}, Layers: []string{"world:eglink"}},
+			{NPCID: 927, Name: &bothName, EGRecorded: true, ServicesCount: &svc, CjberClass: &rogue, CjberSetIDs: []int64{2}, Layers: []string{"world:eglink", "annot:cjber"}},
+		},
+	}
+	api.Groups.Recorded = 15
+	api.Groups.ClassTrainers = 222
+	api.Groups.TrainerSets.Sets = 51
+	api.Groups.TrainerSets.NPCs = 216
+	api.Groups.CjberUnion = 417
+	api.Groups.Union = 423
+	api.Groups.Overlap = 21
+	api.Groups.EgCjberOverlap = 9
+
+	store := &unionStubStore{meta: oracle2.BuildMeta{TargetBuild: "1.60.1.71619"}, api: api}
+	rec := layerGet(handleTrainers, store, "/trainers")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200; body=%s", rec.Code, rec.Body.String())
+	}
+	if store.legacyCalled {
+		t.Fatal("handler called legacy thin TrainersIndex instead of union query")
+	}
+	body := rec.Body.String()
+	doc := semtest.ParseHTML(t, body)
+
+	var headers []string
+	doc.Find("table.sources-table thead th").Each(func(_ int, s *goquery.Selection) {
+		headers = append(headers, strings.TrimSpace(s.Text()))
+	})
+	wantHeaders := []string{"Trainer", "Class", "Sets", "EG services", "Last seen", "Tier"}
+	if strings.Join(headers, "|") != strings.Join(wantHeaders, "|") {
+		t.Errorf("headers = %v, want %v", headers, wantHeaders)
+	}
+
+	rows := doc.Find("table.sources-table tbody tr")
+	if rows.Length() != 3 {
+		t.Fatalf("tbody rows = %d, want 3", rows.Length())
+	}
+	wantTiers := []string{"cjber", "EG", "EG+cjber"}
+	wantHrefs := []string{"/trainers/198", "/trainers/223", "/trainers/927"}
+	for i := 0; i < rows.Length(); i++ {
+		r := rows.Eq(i)
+		cells := r.Find("td")
+		if cells.Length() != len(wantHeaders) {
+			t.Errorf("row %d td count = %d, want %d", i, cells.Length(), len(wantHeaders))
+		}
+		href, _ := cells.Eq(0).Find("a").First().Attr("href")
+		if href != wantHrefs[i] {
+			t.Errorf("row %d href = %q, want %q (API npc_id order)", i, href, wantHrefs[i])
+		}
+		tier := strings.TrimSpace(cells.Eq(5).Text())
+		if tier != wantTiers[i] {
+			t.Errorf("row %d Tier = %q, want %q", i, tier, wantTiers[i])
+		}
+		for j := 0; j < cells.Length(); j++ {
+			if strings.Contains(cells.Eq(j).Text(), "world:eglink") {
+				t.Errorf("row %d cell %d renders world:eglink: %q", i, j, cells.Eq(j).Text())
+			}
+		}
+	}
+	firstCells := rows.Eq(0).Find("td")
+	if got := strings.TrimSpace(firstCells.Eq(0).Text()); got != "[Khelden Bremen](#198)" {
+		t.Errorf("first row name cell = %q, want [Khelden Bremen](#198)", got)
+	}
+	if got := strings.TrimSpace(firstCells.Eq(1).Text()); got != "MAGE" {
+		t.Errorf("first row Class = %q, want MAGE", got)
+	}
+	if got := strings.TrimSpace(firstCells.Eq(2).Text()); got != "2" {
+		t.Errorf("first row Sets = %q, want 2", got)
+	}
+
+	lead := doc.Find("p.sources-lead").Text()
+	for _, want := range []string{"15", "222", "216", "51", "423", "21", "class-level, not per-NPC", "server-derived, low confidence"} {
+		if !strings.Contains(lead, want) {
+			t.Errorf("lead missing %q: %s", want, lead)
+		}
+	}
+	for _, forbidden := range []string{"423 trainers recorded by players through EG Link", "not part of this thin index"} {
+		if strings.Contains(body, forbidden) {
+			t.Errorf("forbidden string %q still present", forbidden)
+		}
+	}
+	if strings.Count(body, "[Khelden Bremen]") != 1 {
+		t.Errorf("linked name [Khelden Bremen] rendered %d times, want 1", strings.Count(body, "[Khelden Bremen]"))
+	}
+}
+
+func TestVendorsIndexNonRegression(t *testing.T) {
+	vis, src := int64(5), int64(2)
+	store := &stubIndexStore{
+		meta:        oracle2.BuildMeta{TargetBuild: "1.60.1.71619", StatementCount: 573612},
+		vendorTotal: 1,
+		vendorRows: []oracle2.VendorIndexRow{
+			{NPCID: 10, Name: strp("Susan"), EntriesCount: 4, DistinctItems: 3, Visits: &vis, Sources: &src, LastSeen: strp("2026-12-19"), Layer: "world:eglink"},
+		},
+	}
+	rec := layerGet(handleVendors, store, "/vendors")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("/vendors status = %d, want 200", rec.Code)
+	}
+	doc := semtest.ParseHTML(t, rec.Body.String())
+	var headers []string
+	doc.Find("table.sources-table thead th").Each(func(_ int, s *goquery.Selection) {
+		headers = append(headers, strings.TrimSpace(s.Text()))
+	})
+	wantHeaders := []string{"Vendor", "Stock entries", "Distinct items", "Visits / players", "Last seen", "world:eglink"}
+	if strings.Join(headers, "|") != strings.Join(wantHeaders, "|") {
+		t.Errorf("/vendors headers changed: %v want %v", headers, wantHeaders)
+	}
+	rows := doc.Find("table.sources-table tbody tr")
+	if rows.Length() != 1 {
+		t.Fatalf("/vendors rows = %d, want 1", rows.Length())
+	}
+	var cells []string
+	rows.Eq(0).Find("td").Each(func(_ int, s *goquery.Selection) { cells = append(cells, strings.TrimSpace(s.Text())) })
+	if len(cells) != len(headers) {
+		t.Errorf("/vendors cells = %d, want %d headers", len(cells), len(headers))
+	}
+	if got := strings.Join(cells, "|"); got != "[Susan](#10)|4|3|5 / 2|2026-12-19|world:eglink" {
+		t.Errorf("/vendors cell output changed: %q", got)
+	}
+	// Shared helper signature/output guard: direct appendVendorRows call.
+	vm := IndexVM{}
+	appendVendorRows(&vm, store.vendorRows)
+	if len(vm.Rows) != 1 || strings.Join(vm.Rows[0].Cells, "|") != "4|3|5 / 2|2026-12-19|world:eglink" || vm.Rows[0].Href != "/vendors/10" {
+		t.Errorf("appendVendorRows output changed: %+v", vm.Rows)
+	}
+	lead := doc.Find("p.sources-lead").Text()
+	if lead != "1 vendors recorded by players through EG Link (build 1.60.1.71619; a sparse sample, not a complete vendor census)." {
+		t.Errorf("/vendors lead changed: %q", lead)
+	}
+	reading := semtest.MeasureHTML(rec.Body.String()).Reading
+	if reading != 145 {
+		t.Errorf("/vendors reading words = %d, want unchanged 145", reading)
 	}
 }
