@@ -103,6 +103,34 @@ and bounded ask NOT_FOUND suggestions.
 "No trouble: ForeverDB/Wowhead users expect it"; it does **not** mean "our users asked for it". Before a feature is
 called **wanted**, it needs at least one eval row (answer/ask paths) or one QA persona task (page/tool paths).
 
+### 1.4 Progress scorecard & cadence (owner ruling 2026-12-26, #262)
+
+**Competitive definition (`DECISIONS-LOG.md` 2026-12-26):** lead on **trust** and **supported player journeys** for the
+Forever audience and pinned build; reach **parity on the ForeverDB baseline** (§2.1, §4); **do not chase unsupported
+breadth** (never ship breadth without honest, provenance-backed data).
+
+**Operating loop:** live measure → rank by player impact → issue/card → implement → Amy review → merge/deploy → verify
+exact SHA → remeasure.
+
+**Non-binding telemetry notice:** the four scorecard measures below are **progress telemetry only**. They do **not**
+create or alter release gates, verifier criteria, acceptance thresholds, or owner-risk decisions. Existing goals
+(`GOAL.md`, §2.1, §4) govern; no numerical targets are invented here, and **§4 remains the sole parity tracker** (do not
+create a second tracker).
+
+| Measure | What it tracks (progress telemetry) | Governed by |
+| --- | --- | --- |
+| **Player questions** | Deterministic answer coverage for real Forever player questions (ask-eval rows + QA persona tasks) | `GOAL.md`, ask-eval suite, QA rounds |
+| **Useful coverage** | Honest, provenance-backed data across supported player journeys (held-data & world-layer dispositions) | `/coverage`, `GOAL.md`, `PLAN.md` |
+| **Trust** | Provenance integrity, honest empty-vs-missing & conflict visibility, exact-SHA deploy verification, zero open provenance REDs | `GOAL.md` trustworthy claim, QA rounds |
+| **Shipped parity** | ForeverDB baseline bar surfaces that are live, QA-signed on the deployed SHA, and API-consistent | §2.1, **§4 (sole parity tracker)** |
+
+**Evidence, eval, and cadence rules:**
+
+- **Competitor comparisons:** every competitor claim or comparison requires a **URL + retrieval date**.
+- **Eval discipline:** add eval expectations for new or refined journeys; **never loosen existing expectations**.
+- **Refresh cadence:** refresh the scorecard after each feature batch reaches a deployed SHA (verified via `check-sha.sh`
+  `MATCH`); **exclude docs-only changes** from the product benchmark cadence.
+
 ---
 
 ## 2. Competitor teardowns (all verified 2026-12-22 unless marked)
