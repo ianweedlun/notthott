@@ -54,12 +54,21 @@ var (
 		regexp.MustCompile(`(?i)^what\s+are\s+the\s+rewards?\s+(?:for|from)\s+(.+?)\s*[?.!]*$`),
 		regexp.MustCompile(`(?i)^rewards?\s+(?:for|of)\s+(.+?)\s*[?.!]*$`),
 		regexp.MustCompile(`(?i)^what\s+do\s+i\s+get\s+(?:from|for)\s+quest\s+(.+?)\s*[?.!]*$`),
+		// Wave 2: explicit quest ID / quest-rewards phrasings only (never bare
+		// faction names like "Hydraxian Waterlords", which stay reputation).
+		regexp.MustCompile(`(?i)^what\s+rewards\s+does\s+quest\s+#?(\d+)\s+give\s*[?.!]*$`),
+		regexp.MustCompile(`(?i)^what\s+rewards\s+do\s+i\s+get\s+from\s+(quest\s+#?\d+)\s*[?.!]*$`),
+		regexp.MustCompile(`(?i)^what\s+do\s+i\s+get\s+for\s+completing\s+(.+?)\s*[?.!]*$`),
 	}
 	questCostPatterns = []*regexp.Regexp{
 		regexp.MustCompile(`(?i)^how\s+much\s+(?:gold|money)\s+(?:does|do)\s+(.+?)\s+cost\s*[?.!]*$`),
 		regexp.MustCompile(`(?i)^what\s+does\s+(.+?)\s+cost\s*[?.!]*$`),
 		regexp.MustCompile(`(?i)^how\s+much\s+does\s+it\s+cost\s+to\s+(?:turn\s+in\s+)?(.+?)\s*[?.!]*$`),
 		regexp.MustCompile(`(?i)^cost\s+of\s+quest\s+(.+?)\s*[?.!]*$`),
+		// Wave 2: cost phrasings with no mana/rage/flight travel cue (routePatterns
+		// already ran at step 4). Target `turn-in for 8906` cleaned in questMoneyAnswer.
+		regexp.MustCompile(`(?i)^how\s+much\s+does\s+(.+?)\s+cost\s*[?.!]*$`),
+		regexp.MustCompile(`(?i)^how\s+much\s+gold\s+do\s+i\s+need\s+for\s+(.+?)\s*[?.!]*$`),
 	}
 	npcQuestsGivenPatterns = []*regexp.Regexp{
 		regexp.MustCompile(`(?i)^what\s+quests?\s+(?:does|do)\s+(.+?)\s+give\s*[?.!]*$`),
@@ -757,7 +766,7 @@ func exInt64OrZero(v any) int64 {
 // ---------------------------------------------------------------- quest.money
 
 func questMoneyAnswer(ctx context.Context, store Store, rawTarget string) Response {
-	target := cleanExTarget(rawTarget)
+	target := cleanQuestMoneySubject(cleanExTarget(rawTarget))
 	rec, ids, _ := resolveQuestTarget(ctx, store, target)
 	if rec == nil && len(ids) == 0 {
 		titleFrag := leadingQuestRe.ReplaceAllString(target, "")
@@ -1019,8 +1028,37 @@ func zoneLevelFallback(ctx context.Context, store Store, target string) *Respons
 	if target == "" {
 		return nil
 	}
-	zrows, err := q.ZoneLevelRowsByName(ctx, target)
-	if err != nil || len(zrows) == 0 {
+	// Wave 2: optional leading "The " is tolerated on BOTH sides so a stripped
+	// pattern capture ("Barrens") still matches zone.name "The Barrens" (and
+	// never substring zones like "Southern Barrens").
+	normKey := func(s string) string {
+		s = strings.ToLower(strings.TrimSpace(s))
+		s = strings.TrimSpace(wave2ZoneThePrefixRe.ReplaceAllString(s, ""))
+		return s
+	}
+	wantNorm := normKey(target)
+	tryNames := []string{target}
+	if strings.HasPrefix(strings.ToLower(target), "the ") {
+		tryNames = append(tryNames, wave2ZoneThePrefixRe.ReplaceAllString(target, ""))
+	} else {
+		tryNames = append(tryNames, "The "+target)
+	}
+	var zrows []zoneLevelRow
+	for _, nm := range tryNames {
+		rows, err := q.ZoneLevelRowsByName(ctx, nm)
+		if err != nil {
+			continue
+		}
+		for _, zr := range rows {
+			if normKey(zr.Name) == wantNorm {
+				zrows = append(zrows, zr)
+			}
+		}
+		if len(zrows) > 0 {
+			break
+		}
+	}
+	if len(zrows) == 0 {
 		return nil
 	}
 	type enrichedZone struct {

@@ -1146,7 +1146,7 @@ func renderQuestRewardsViewHTML(v *askengine.ViewPayload) string {
 		b.WriteString(`<p class="text-xs text-base-content/75">No item or money rewards recorded in the held layers for this quest (absence stated explicitly, never guessed).</p>`)
 	}
 	if len(v.Provenance) > 0 {
-		b.WriteString(`<p class="text-[11px] font-mono text-base-content/60">Reward sources: ` + esc(strings.Join(v.Provenance, ", ")) + `</p>`)
+		b.WriteString(`<p class="text-xs font-mono text-base-content/60">Reward sources: ` + esc(strings.Join(v.Provenance, ", ")) + `</p>`)
 	}
 	b.WriteString(gapsHTML(v.Gaps))
 	b.WriteString(`</div>`)
@@ -1197,7 +1197,7 @@ func renderQuestMoneyViewHTML(v *askengine.ViewPayload) string {
 		b.WriteString(`</ul></section>`)
 	}
 	if len(v.Provenance) > 0 {
-		b.WriteString(`<p class="text-[11px] font-mono text-base-content/60">Money source layer: ` + esc(strings.Join(v.Provenance, ", ")) + `</p>`)
+		b.WriteString(`<p class="text-xs font-mono text-base-content/60">Money source layer: ` + esc(strings.Join(v.Provenance, ", ")) + `</p>`)
 	}
 	b.WriteString(`</div>`)
 	return b.String()
@@ -1221,7 +1221,7 @@ func renderZoneLevelViewHTML(v *askengine.ViewPayload) string {
 		}
 	}
 	if len(v.Provenance) > 0 {
-		b.WriteString(`<p class="text-[11px] font-mono text-base-content/60">Layer: ` + esc(strings.Join(v.Provenance, ", ")) + `</p>`)
+		b.WriteString(`<p class="text-xs font-mono text-base-content/60">Layer: ` + esc(strings.Join(v.Provenance, ", ")) + `</p>`)
 	}
 	b.WriteString(`</div>`)
 	return b.String()
@@ -1292,7 +1292,7 @@ func renderNPCQuestsViewHTML(v *askengine.ViewPayload) string {
 	writeQuestGroup("Quests given", gCap, givenRows, "No quests given recorded in the held givers layer for this NPC.")
 	writeQuestGroup("Turn-in quests", fCap, finRows, "No turn-in quests recorded in the held finishers layer for this NPC.")
 	if len(v.Provenance) > 0 {
-		b.WriteString(`<p class="text-[11px] font-mono text-base-content/60">Quest relation source: ` + esc(strings.Join(v.Provenance, ", ")) + `</p>`)
+		b.WriteString(`<p class="text-xs font-mono text-base-content/60">Quest relation source: ` + esc(strings.Join(v.Provenance, ", ")) + `</p>`)
 	}
 	b.WriteString(`</div>`)
 	return b.String()

@@ -51,7 +51,9 @@ func Ask(ctx context.Context, store Store, query string, state *SessionState) Re
 	if state == nil {
 		resp := dispatch(ctx, store, text, nil)
 		resp = crossKindQuestTitleFallback(ctx, store, text, resp)
-		resp.Query = text
+		if resp.Query == "" {
+			resp.Query = text
+		}
 		if resp.Build == "" && store != nil {
 			resp.Build = store.BuildMeta(ctx)
 		}
@@ -95,7 +97,9 @@ func Ask(ctx context.Context, store Store, query string, state *SessionState) Re
 	sess = touchSession(sess, event, &resp, text, commit)
 	resp.Session = sess
 	resp.SessionEvent = event
-	resp.Query = text
+	if resp.Query == "" {
+		resp.Query = text
+	}
 	if resp.Build == "" && store != nil {
 		resp.Build = store.BuildMeta(ctx)
 	}
@@ -192,6 +196,11 @@ func dispatch(ctx context.Context, store Store, text string, sess *SessionState)
 				return itemSourcesAnswer(ctx, store, target)
 			}
 		}
+	}
+
+	// 6a-w2. Ask Wave 2 friend-phrasing routing (patterns verified against CSV).
+	if r, ok := wave2PreDispatch(ctx, store, text); ok {
+		return *r
 	}
 
 	// 6a-w1. Ask Excellence Wave 1 natural reward / cost / NPC-quest intents.
@@ -335,8 +344,8 @@ func dispatch(ctx context.Context, store Store, text string, sess *SessionState)
 				}
 				if r != nil {
 					if r.Status == "not_found" {
-						if zr := zoneLevelFallback(ctx, store, target); zr != nil {
-							return *zr
+						if fb := levelMissFallback(ctx, store, target, text); fb != nil {
+							return *fb
 						}
 					}
 					return *r
@@ -856,7 +865,7 @@ func spellAnswer(ctx context.Context, store Store, query string) Response {
 		}
 		return Response{Status: res.status, Intent: "spell.fact", Reason: res.reason, Candidates: cands}
 	}
-	return answerRecord(res.record, query, "spell.fact")
+	return polishNamedRankSpellFact(answerRecord(res.record, query, "spell.fact"), res.record, query)
 }
 
 // spellFieldQuery reports whether the query asks for a named spell field
@@ -876,7 +885,11 @@ func worldAnswer(ctx context.Context, store Store, kind, query string) Response 
 	if res.status != "ok" {
 		return Response{Status: res.status, Intent: intent, Reason: res.reason, Candidates: res.candidates}
 	}
-	return answerRecord(res.record, query, intent)
+	ans := answerRecord(res.record, query, intent)
+	if kind == "quest" {
+		enrichQuestNPCRefNames(ctx, store, ans.Fields)
+	}
+	return ans
 }
 
 func compareAnswer(ctx context.Context, store Store, query string, sess *SessionState) Response {

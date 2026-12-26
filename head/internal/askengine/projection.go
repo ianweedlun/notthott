@@ -60,7 +60,19 @@ func Headline(resp Response) (string, string) {
 		if resp.Status == "answered" || resp.Status == "partial" {
 			return questOverviewHeadline(resp)
 		}
+	case questTurnInIntent:
+		return wave2TurnInHeadline(resp)
+	case "npc.fact":
+		if _, hasLevel := resp.Fields["level"]; hasLevel && len(resp.Fields) == 1 {
+			return wave2NPCLevelHeadline(resp)
+		}
 	case "spell.fact":
+		if strings.HasPrefix(resp.Reason, "spell_") && strings.HasSuffix(resp.Reason, "_not_held") {
+			return wave2SpellAttrPartialHeadline(resp)
+		}
+		if strings.HasSuffix(resp.Query, " subtext cost") && resp.Status == "answered" {
+			return wave2NamedRankSpellHeadline(resp)
+		}
 		if resp.Status == "ambiguous" {
 			return spellAmbiguousHeadline(resp)
 		}
