@@ -1,0 +1,311 @@
+package ask
+
+import (
+	"fmt"
+	"strings"
+
+	"github.com/ianweedlun/notthott/head/internal/askengine"
+	"github.com/ianweedlun/notthott/head/internal/render"
+)
+
+// Typed declarative components for /ask answer cards. All markup lives here in
+// templ; plain-text formatting lives in answer_template_helpers.go.
+
+templ answerBracketLink(it viewLinkItem) {
+	if it.Href != "" {
+		if it.Spec != "" {
+			<a href={ it.Href } data-notthott={ it.Spec }>[{ it.Name }]</a>
+		} else {
+			<a href={ it.Href }>[{ it.Name }]</a>
+		}
+	} else {
+		<span>[{ it.Name }]</span>
+	}
+}
+
+templ answerItemIcon(iconID int64) {
+	<span style="position:relative;display:inline-flex;width:20px;height:20px;border-radius:4px;overflow:hidden;flex:none;background:#23262c;border:1px solid #2e3239;align-items:center;justify-content:center;" aria-hidden="true">
+		if iconID > 0 {
+			<img src={ iconSrcForID(iconID) } alt="" loading="lazy" style="position:absolute;inset:0;width:100%;height:100%;display:block;" onerror="this.remove()"/>
+		}
+	</span>
+}
+
+templ AnswerStatusBadge(status string) {
+	if status != "" && status != "answered" {
+		<div>
+			<span class={ "badge badge-sm font-medium text-xs " + statusBadgeClass(status) }>{ statusHumanLabel(status) }</span>
+		</div>
+	}
+}
+
+templ AnswerHeading(vm AskViewModel) {
+	<h2 class="text-lg font-semibold leading-snug" style="text-wrap:balance;margin:0;">
+		if vm.Main != "" {
+			{ vm.Main }
+		} else if vm.Resp.Entity != nil {
+			{ vm.Resp.Entity.Name }
+		} else {
+			Answer
+		}
+	</h2>
+}
+
+templ HumanFactRows(pairs []FieldPair) {
+	if len(pairs) > 0 {
+		<dl style="margin:0;padding:0;display:grid;row-gap:0;">
+			for _, fp := range pairs {
+				<div data-field={ fp.Key } style="display:grid;grid-template-columns:minmax(104px,36%) minmax(0,1fr);gap:4px 12px;padding:6px 0;border-bottom:1px solid rgba(46,50,57,0.6);align-items:baseline;">
+					<dt class="text-xs text-base-content/70">{ fieldDisplayLabel(fp.Key) }</dt>
+					<dd class="text-sm min-w-0 text-base-content/90" style="margin:0;overflow-wrap:break-word;">@render.ClientText(fp.Value)</dd>
+				</div>
+			}
+		</dl>
+	}
+}
+
+templ ProvenanceDisclosure(vm AskViewModel) {
+	<details class="mt-4 rounded-md border border-neutral/50 bg-base-100/40 px-3 py-2" style="margin-top:4px;border-radius:6px;border:1px solid #2e3239;padding:8px 12px;">
+		<summary class="cursor-pointer text-xs font-medium text-base-content/80" style="cursor:pointer;">Where this came from</summary>
+		<div style="margin-top:10px;display:grid;row-gap:10px;">
+			<div class="flex flex-wrap items-center" style="display:flex;flex-wrap:wrap;gap:6px;">
+				<span class={ "badge badge-sm font-mono text-xs " + statusBadgeClass(vm.Resp.Status) }>{ vm.Resp.Status }</span>
+				if vm.Resp.Intent != "" {
+					<span class="badge badge-sm badge-outline font-mono text-xs">{ vm.Resp.Intent }</span>
+				}
+				if vm.Resp.Reason != "" {
+					<span class="badge badge-sm badge-ghost font-mono text-xs">{ vm.Resp.Reason }</span>
+				}
+			</div>
+			if vm.Resp.Entity != nil {
+				<div class="text-xs text-base-content/75 flex flex-wrap items-center" style="display:flex;flex-wrap:wrap;gap:6px;">
+					if vm.Resp.Entity.Href != "" {
+						@askRecordLink(vm.Resp.Entity.Href, vm.Resp.Entity.Name, nil)
+					} else {
+						<span>{ vm.Resp.Entity.Name }</span>
+					}
+					<span class="font-mono text-xs text-base-content/70">({ entityMetaLine(vm.Resp.Entity) })</span>
+				</div>
+			}
+			if len(vm.DetailFieldPairs) > 0 {
+				<div class="min-w-0" style="min-width:0;max-width:100%;">
+					<table class="table table-sm" style="width:100%;table-layout:fixed;border-collapse:collapse;">
+						<thead>
+							<tr>
+								<th style="padding:6px 8px;text-align:left;width:34%;overflow-wrap:anywhere;font-weight:500;">Field</th>
+								<th style="padding:6px 8px;text-align:left;overflow-wrap:anywhere;font-weight:500;">Value</th>
+							</tr>
+						</thead>
+						<tbody>
+							for _, fp := range vm.DetailFieldPairs {
+								<tr>
+									<th scope="row" class="font-mono text-xs text-base-content/70" style="padding:6px 8px;text-align:left;vertical-align:top;overflow-wrap:anywhere;word-break:break-word;">{ fp.Key }</th>
+									<td class="text-xs text-base-content/80" style="padding:6px 8px;vertical-align:top;overflow-wrap:anywhere;word-break:break-word;">{ fp.Value }</td>
+								</tr>
+							}
+						</tbody>
+					</table>
+				</div>
+			}
+			<div class="text-xs font-mono text-base-content/60" style="overflow-wrap:anywhere;">
+				if vm.Resp.Build != "" {
+					<span>build: { vm.Resp.Build }</span>
+				}
+				if len(vm.Resp.Provenance) > 0 {
+					<div>layers: { strings.Join(vm.Resp.Provenance, ", ") }</div>
+				}
+			</div>
+		</div>
+	</details>
+}
+
+templ rewardItemGroup(title string, items []viewLinkItem) {
+	if len(items) > 0 {
+		<section>
+			<h2 class="text-sm font-semibold" style="margin:0 0 6px;text-wrap:balance;">{ title }</h2>
+			<ul class="list-none" style="list-style:none;margin:0;padding:0;display:grid;row-gap:6px;">
+				for _, it := range items {
+					<li class="flex items-center" style="display:flex;align-items:center;gap:8px;min-width:0;flex-wrap:wrap;">
+						@answerItemIcon(it.IconID)
+						@answerBracketLink(it)
+						if it.CountSuffix != "" {
+							<span class="text-xs font-mono text-base-content/80">{ it.CountSuffix }</span>
+						}
+					</li>
+				}
+			</ul>
+		</section>
+	}
+}
+
+templ QuestRewardsView(v *askengine.ViewPayload) {
+	{{ d := questRewardsData(v) }}
+	<div class="space-y-4" data-view-mode="quest_rewards" style="display:grid;row-gap:14px;">
+		@rewardItemGroup("You receive", d.Fixed)
+		@rewardItemGroup("Choose one", d.Choice)
+		if len(d.Money) > 0 {
+			<div style="display:grid;row-gap:4px;">
+				for _, mr := range d.Money {
+					<div class="text-sm font-medium" data-reward-money data-money-kind={ mr.Kind }>{ mr.Text }</div>
+				}
+			</div>
+		}
+		if len(d.Reps) > 0 {
+			<section>
+				<h2 class="text-sm font-semibold" style="margin:0 0 6px;text-wrap:balance;">Reputation rewards</h2>
+				<ul class="list-none" style="list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:6px 18px;">
+					for _, r := range d.Reps {
+						<li class="flex items-center" style="display:flex;align-items:center;gap:6px;">
+							<span class="font-mono text-xs text-base-content/80">{ r.Prefix }</span>
+							if r.Href != "" {
+								<a href={ r.Href }>[{ r.Name }]</a>
+							} else {
+								<span>[{ r.Name }]</span>
+							}
+						</li>
+					}
+				</ul>
+			</section>
+		}
+		if len(d.Fixed) == 0 && len(d.Choice) == 0 && len(d.Money) == 0 {
+			<p class="text-xs text-base-content/75" style="margin:0;">No item or money rewards recorded in the held layers for this quest (reported, not guessed).</p>
+		}
+		<p class="text-xs font-mono text-base-content/60">Reward sources: { viewProvenanceText(v.Provenance) }</p>
+	</div>
+}
+
+templ questMoneyQuestList(items []viewLinkItem) {
+	<ul class="grid sm:grid-cols-2 list-none" style="gap:6px 16px;list-style:none;padding:0;margin:0;">
+		for _, it := range items {
+			<li style="min-width:0;">
+				@answerBracketLink(it)
+			</li>
+		}
+	</ul>
+}
+
+templ QuestMoneyView(v *askengine.ViewPayload) {
+	{{ d := questMoneyData(v) }}
+	<div class="space-y-3" data-view-mode="quest_money" style="display:grid;row-gap:12px;">
+		if len(d.Money) > 0 {
+			for _, mr := range d.Money {
+				<div class="text-sm font-semibold" data-reward-money data-money-kind={ mr.Kind }>{ mr.Text }</div>
+			}
+		} else {
+			<div data-reward-money data-money-kind="none" class="text-sm text-base-content/80">No turn-in cost or money reward recorded in held layers.</div>
+		}
+		if len(d.All) > 0 {
+			<section>
+				<h2 class="text-sm font-semibold" style="margin:0 0 6px;text-wrap:balance;">Matching quests with this entry</h2>
+				@questMoneyQuestList(d.First)
+				if len(d.Rest) > 0 {
+					<details style="margin-top:8px;">
+						<summary class="text-xs text-base-content/80" style="cursor:pointer;">{ fmt.Sprintf("Show all %d matching quests", len(d.All)) }</summary>
+						<div style="margin-top:6px;">
+							@questMoneyQuestList(d.Rest)
+						</div>
+					</details>
+				}
+			</section>
+		}
+		<p class="text-xs font-mono text-base-content/60">Money source layer: { viewProvenanceText(v.Provenance) }</p>
+	</div>
+}
+
+templ ZoneLevelView(v *askengine.ViewPayload) {
+	{{ zl := zoneLevelInfo(v) }}
+	<div class="space-y-2 text-sm" data-view-mode="zone_level" style="display:grid;row-gap:6px;">
+		if zl.OK {
+			<div class="font-medium tabular-nums">{ zl.Line }</div>
+		} else {
+			<p class="text-sm text-base-content/80" style="margin:0;">Level range not recorded for this zone; never substituted with a dungeon level.</p>
+		}
+		if zl.Method != "" {
+			<div class="text-xs text-base-content/75">Method: { zl.Method }</div>
+		}
+		<p class="text-xs font-mono text-base-content/60">Layer: { viewProvenanceText(v.Provenance) }</p>
+	</div>
+}
+
+templ npcQuestRows(items []viewLinkItem) {
+	<ul class="list-none" style="list-style:none;margin:0;padding:0;">
+		for _, it := range items {
+			<li style="display:flex;align-items:baseline;justify-content:space-between;gap:4px 12px;flex-wrap:wrap;padding:6px 0;border-bottom:1px solid #23262c;">
+				@answerBracketLink(it)
+				<span class="font-mono text-xs text-base-content/75 tabular-nums">{ it.MetaText }</span>
+			</li>
+		}
+	</ul>
+}
+
+templ NPCQuestsView(v *askengine.ViewPayload) {
+	{{ d := npcQuestGroups(v) }}
+	<div class="space-y-4" data-view-mode="npc_quests" style="display:grid;row-gap:12px;">
+		<section>
+			<h2 class="text-sm font-semibold" style="margin:0 0 4px;text-wrap:balance;">Quests given</h2>
+			if d.GivenTotal > len(d.Given) {
+				<p class="text-xs text-base-content/70" style="margin:0 0 6px;">Showing first { idString(int64(len(d.Given))) } of { idString(int64(d.GivenTotal)) } given quests</p>
+			}
+			if len(d.Given) == 0 {
+				<p class="text-sm text-base-content/75" style="margin:0;">{ d.GivenEmptyMsg }</p>
+			} else {
+				@npcQuestRows(d.Given)
+			}
+		</section>
+		if len(d.TurnIn) > 0 {
+			<details style="margin-top:2px;">
+				<summary class="text-xs font-medium text-base-content/80" style="cursor:pointer;">Turn-in quests ({ idString(int64(len(d.TurnIn))) })</summary>
+				<div style="margin-top:6px;">
+					@npcQuestRows(d.TurnIn)
+				</div>
+			</details>
+		}
+		<p class="text-xs font-mono text-base-content/60">Quest relation source: { viewProvenanceText(v.Provenance) }</p>
+	</div>
+}
+
+templ QuestPrereqView(v *askengine.ViewPayload) {
+	{{ items := prereqLinkItems(v) }}
+	<div class="space-y-3 text-sm" data-view-mode="quest_prereq" style="display:grid;row-gap:10px;">
+		if len(items) == 0 {
+			<p class="text-sm text-base-content/80 max-w-prose" style="margin:0;">No prerequisite quests listed in the held field.</p>
+		} else {
+			<ul class="flex flex-wrap list-none" style="display:flex;flex-wrap:wrap;gap:8px 16px;list-style:none;margin:0;padding:0;">
+				for _, it := range items {
+					<li class="flex items-baseline" style="display:flex;align-items:baseline;gap:6px;flex-wrap:wrap;">
+						@answerBracketLink(it)
+						if it.MetaText != "" {
+							<span class="text-xs text-base-content/75">{ it.MetaText }</span>
+						}
+					</li>
+				}
+			</ul>
+		}
+		<p class="text-xs text-base-content/70 max-w-prose" style="margin:0;">Source: held quest prerequisite field ({ viewProvenanceText(v.Provenance) }).</p>
+	</div>
+}
+
+templ ZoneNPCsView(v *askengine.ViewPayload) {
+	{{ items := zoneNPCItems(v) }}
+	<div class="space-y-3 text-sm" data-view-mode="zone_npcs" style="display:grid;row-gap:10px;">
+		if v.Zone != nil && v.Zone.ID > 0 {
+			<div class="text-xs text-base-content/80">Zone page: <a href={ fmt.Sprintf("/zones/%d", v.Zone.ID) }>[{ v.Zone.Name }]</a></div>
+		}
+		<section>
+			<h2 class="text-sm font-semibold" style="margin:0 0 6px;text-wrap:balance;">NPCs in held zone data</h2>
+			if len(items) == 0 {
+				<p class="text-sm text-base-content/80 max-w-prose" style="margin:0;">No NPCs carry a held zone assignment for this zone; open the zone page for held spawn map layers.</p>
+			} else {
+				<ul class="list-none" style="list-style:none;margin:0;padding:0;">
+					for _, it := range items {
+						<li style="display:flex;align-items:baseline;justify-content:space-between;gap:4px 12px;flex-wrap:wrap;padding:5px 0;border-bottom:1px solid #23262c;">
+							@answerBracketLink(it)
+							<span class="text-xs text-base-content/75 tabular-nums">{ it.MetaText }</span>
+						</li>
+					}
+				</ul>
+			}
+		</section>
+		<p class="text-xs text-base-content/70 max-w-prose" style="margin:0;">Source: held zone-assignment layer ({ viewProvenanceText(v.Provenance) }); not an exhaustive world spawn census.</p>
+	</div>
+}
