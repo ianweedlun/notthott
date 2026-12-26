@@ -1,0 +1,107 @@
+package records
+
+import (
+	"fmt"
+
+	"github.com/ianweedlun/notthott/head/internal/render"
+)
+
+templ QuestStepsSection(s QuestStepsVM) {
+	<section data-section="quest-steps" aria-labelledby="quest-steps-heading" class="space-y-3 rounded-box bg-base-200 border border-neutral p-4">
+		<div class="flex flex-wrap items-baseline justify-between gap-2">
+			<h2 id="quest-steps-heading" class="text-xs font-mono uppercase tracking-wider text-base-content/70">Quest steps</h2>
+			if s.LayerNote != "" {
+				<span class="font-mono text-xs text-base-content/60">{ s.LayerNote }</span>
+			}
+		</div>
+		<ol class="list-decimal pl-5 space-y-3 text-sm">
+			<li data-step="pickup">
+				<div class="font-medium text-base-content">Pick up</div>
+				if len(s.Givers) > 0 {
+					<div class="mt-0.5 flex flex-wrap items-baseline gap-x-3 gap-y-1 text-base-content/90">
+						for _, g := range s.Givers {
+							<span>@render.RecordLink(g.Href, g.Name, nil)</span>
+						}
+					</div>
+				} else {
+					<div class="mt-0.5 text-xs text-base-content/75">Given by: not recorded in held layers</div>
+				}
+			</li>
+			<li data-step="objectives">
+				<div class="font-medium text-base-content">Objectives</div>
+				if s.ObjectiveText != "" {
+					<p data-step-obj-text="1" class="mt-0.5 text-base-content/90 break-words" style="text-wrap:pretty">@render.ClientText(s.ObjectiveText)</p>
+				}
+				if len(s.Objectives) > 0 {
+					<ul data-step-objectives="1" class="list-disc pl-5 mt-1 space-y-0.5 text-base-content/90">
+						for _, o := range s.Objectives {
+							<li data-objective-item="1" data-label={ o.Label }>
+								<span data-label={ o.Label }>
+									if o.LinkHref != "" {
+										{ o.Prefix }@render.RecordLink(o.LinkHref, o.LinkName, nil)
+									} else {
+										{ o.Label }
+									}
+								</span>
+							</li>
+						}
+					</ul>
+					if s.ObjectiveLayer != "" {
+						<p class="mt-1 text-xs text-base-content/65">Layer: { s.ObjectiveLayer }</p>
+					}
+				} else if s.ObjectiveText == "" {
+					<p class="mt-0.5 text-xs text-base-content/75">not recorded in held layers</p>
+				}
+			</li>
+			<li data-step="turnin">
+				<div class="font-medium text-base-content">Turn in</div>
+				if len(s.Finishers) > 0 {
+					<div class="mt-0.5 flex flex-wrap items-baseline gap-x-3 gap-y-1 text-base-content/90">
+						for _, f := range s.Finishers {
+							<span>@render.RecordLink(f.Href, f.Name, nil)</span>
+						}
+					</div>
+				} else {
+					<div class="mt-0.5 text-xs text-base-content/75">Finished by: not recorded in held layers</div>
+				}
+			</li>
+		</ol>
+	</section>
+}
+
+templ QuestChainSection(c QuestChainVM) {
+	<section data-section="quest-chain" aria-labelledby="quest-chain-heading" class="space-y-3 rounded-box bg-base-200 border border-neutral p-4">
+		<div class="flex flex-wrap items-baseline justify-between gap-2">
+			<h2 id="quest-chain-heading" class="text-xs font-mono uppercase tracking-wider text-base-content/70">Quest chain</h2>
+			if c.LayerNote != "" {
+				<span class="font-mono text-xs text-base-content/60">{ c.LayerNote }</span>
+			}
+		</div>
+		if !c.HasLinks {
+			if c.LookupFailed {
+				<p class="text-sm text-base-content/75">Chain link lookup unavailable.</p>
+			} else {
+				<p class="text-sm text-base-content/75">No chain or prerequisite links in held layers.</p>
+			}
+		} else {
+			<div class="space-y-2.5 text-sm">
+				for _, g := range c.Groups {
+					<div data-chain-group={ g.Key } class="space-y-1">
+						<p class="text-xs font-medium text-base-content/80">{ g.Label }</p>
+						<div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+							for _, q := range g.Items {
+								<span>@render.RecordLink(q.Href, q.Title, nil)</span>
+							}
+							for _, mid := range g.MissingIDs {
+								<span class="text-xs text-base-content/60">{ fmt.Sprintf("Quest #%d", mid) }</span>
+							}
+						</div>
+						if g.Total > len(g.Items) {
+							<p class="text-xs text-base-content/65">Showing { fmt.Sprintf("%d", len(g.Items)) } of { fmt.Sprintf("%d", g.Total) }</p>
+						}
+					</div>
+				}
+			</div>
+		}
+	</section>
+}

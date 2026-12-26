@@ -626,6 +626,8 @@ type DetailViewModel struct {
 	ItemSourceMap  *ItemSourceMapVM
 	Trainers       *SpellTrainersVM
 	TrainerMap     *SpellTrainerMapVM
+	QuestSteps     *QuestStepsVM
+	QuestChain     *QuestChainVM
 }
 
 type jsonEntityLink struct {
@@ -1320,6 +1322,13 @@ func handleDetail(kind string) http.HandlerFunc {
 		if err := attachDetailExtras(r.Context(), &vm, fieldRows, names, meta.TargetBuild, stmtSrc, resolveNamesFn); err != nil {
 			http.Error(w, "database error: "+err.Error(), http.StatusInternalServerError)
 			return
+		}
+		if kind == "quest" {
+			byProp := make(map[string]oracle2.FieldRow, len(fieldRows))
+			for _, fr := range fieldRows {
+				byProp[fr.Property] = fr
+			}
+			vm.QuestSteps, vm.QuestChain = buildQuestStepsAndChain(r.Context(), rawID, byProp, names, stmtSrc)
 		}
 		vm.Model = models.LookupRecord(kind, rawID)
 		title := vm.Name
