@@ -116,7 +116,7 @@ templ LayerPage(vm IndexVM) {
 templ BrowseResults(vm IndexVM) {
 	<div id="browse-results" class="space-y-4">
 		if len(vm.Rows) > 0 {
-			<div class="sources-tablewrap">
+			<div class="sources-tablewrap" style="overflow-x: auto; max-width: 100%;">
 				<table class="sources-table">
 					<thead>
 						<tr>
