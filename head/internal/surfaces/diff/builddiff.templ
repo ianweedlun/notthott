@@ -102,6 +102,9 @@ templ BuildDiffPage(vm buildDiffVM) {
 							</ul>
 						} else {
 							<p class="empty-note text-xs text-base-content/70">No added IDs on this page.</p>
+							if vm.OutOfRangePage && vm.Page1Href != "" {
+								<p class="text-xs"><a class="link link-primary" href={ templ.SafeURL(vm.Page1Href) }>Back to page 1</a></p>
+							}
 						}
 					</section>
 
@@ -116,6 +119,9 @@ templ BuildDiffPage(vm buildDiffVM) {
 							</ul>
 						} else {
 							<p class="empty-note text-xs text-base-content/70">No removed IDs on this page.</p>
+							if vm.OutOfRangePage && vm.Page1Href != "" {
+								<p class="text-xs"><a class="link link-primary" href={ templ.SafeURL(vm.Page1Href) }>Back to page 1</a></p>
+							}
 						}
 						if vm.AddedPrevHref != "" || vm.AddedNextHref != "" {
 							<nav class="pager flex items-center gap-3 text-xs" aria-label="ID pages">

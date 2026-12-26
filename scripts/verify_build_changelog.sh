@@ -217,5 +217,40 @@ api_pol_ok = st_api == 200 and ja.get("policy") == "live_vs_era"
 emit(api_pol_ok, "era_diff_api_policy_intact",
      f"status={st_api} policy={ja.get('policy')}", "status=200 and policy == live_vs_era")
 
+# 6. Out-of-range positive page pagination (QA-UX-ROUND-64 YELLOW fix): never inverted range, link back to page 1.
+range_re = re.compile(r"Showing (\d+)–(\d+)")
+
+
+def has_inverted_range(text):
+    return any(int(m.group(1)) > int(m.group(2)) for m in range_re.finditer(text))
+
+
+def has_back_to_page1(text):
+    for m in re.finditer(r'<a\b[^>]*href="([^"]+)"[^>]*>\s*Back to page 1\s*</a>', text):
+        u = urllib.parse.urlparse(m.group(1).replace("&amp;", "&"))
+        qs = urllib.parse.parse_qs(u.query)
+        if u.path == "/diff" and qs.get("page") == ["1"]:
+            return True
+    return False
+
+
+for oob_path, tname in (
+    ("/diff?mode=build&table=Spell&page=999", "Spell"),
+    ("/diff?mode=build&table=ItemSparse&page=2", "ItemSparse"),
+):
+    st_oob, _, raw_oob = get(oob_path)
+    hoob = raw_oob.decode("utf-8", "replace")
+    inv = has_inverted_range(hoob)
+    back = has_back_to_page1(hoob)
+    emit(st_oob == 200 and not inv and back and "Back to page 1" in hoob,
+         f"build_oob_pagination_{tname}",
+         f"status={st_oob} inverted={inv} back_href={back}",
+         "status=200, no start>end Showing range, Back to page 1 link with page=1")
+
+st_p0, _, _ = get("/diff?mode=build&table=Spell&page=0")
+st_pabc, _, _ = get("/diff?mode=build&table=Spell&page=abc")
+emit(st_p0 == 400 and st_pabc == 400, "build_invalid_page_strict_400",
+     f"page=0:{st_p0} page=abc:{st_pabc}", "both HTTP 400")
+
 sys.exit(1 if failures else 0)
 PY
