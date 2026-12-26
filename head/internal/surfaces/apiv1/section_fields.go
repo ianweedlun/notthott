@@ -116,6 +116,9 @@ func attachSectionFields(ctx context.Context, store Store, kind, id string, ownS
 	switch kind {
 	case "npc", "object":
 		attachSectionLocations(ctx, sq, kind, id, ownStmts, fields)
+		if kind == "npc" {
+			attachNpcRareFields(ctx, sq, store, id, ownStmts, rows, fields)
+		}
 	case "item":
 		attachSectionItemSources(ctx, sq, id, ownStmts, fields)
 	case "spell":

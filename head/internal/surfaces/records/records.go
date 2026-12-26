@@ -1393,6 +1393,9 @@ func handleDetail(kind string) http.HandlerFunc {
 			http.Error(w, "database error: "+err.Error(), http.StatusInternalServerError)
 			return
 		}
+		if kind == "npc" {
+			attachNpcRareDisplay(r.Context(), &vm, rawID, stmts, stmtSrc, meta.TargetBuild)
+		}
 		if kind == "quest" {
 			byProp := make(map[string]oracle2.FieldRow, len(fieldRows))
 			for _, fr := range fieldRows {
