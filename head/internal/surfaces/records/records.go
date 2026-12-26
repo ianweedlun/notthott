@@ -628,6 +628,8 @@ type DetailViewModel struct {
 	TrainerMap     *SpellTrainerMapVM
 	QuestSteps     *QuestStepsVM
 	QuestChain     *QuestChainVM
+	QuestRewards   *W7QuestRewardsVM
+	NPCQuests      *W7NPCQuestsVM
 }
 
 type jsonEntityLink struct {
@@ -1329,6 +1331,21 @@ func handleDetail(kind string) http.HandlerFunc {
 				byProp[fr.Property] = fr
 			}
 			vm.QuestSteps, vm.QuestChain = buildQuestStepsAndChain(r.Context(), rawID, byProp, names, stmtSrc)
+		}
+		if kind == "quest" || kind == "npc" {
+			pool := platform.PoolFromContext(r.Context())
+			switch kind {
+			case "quest":
+				byPropW7 := make(map[string]oracle2.FieldRow, len(fieldRows))
+				for _, fr := range fieldRows {
+					byPropW7[fr.Property] = fr
+				}
+				vm.QuestRewards = w7BuildQuestRewardsVM(r.Context(), byPropW7, pool)
+			case "npc":
+				if npcVM, err := w7FetchNPCQuestVM(r.Context(), pool, rawID); err == nil {
+					vm.NPCQuests = npcVM
+				}
+			}
 		}
 		vm.Model = models.LookupRecord(kind, rawID)
 		title := vm.Name

@@ -5931,6 +5931,169 @@
                     "layer"
                   ]
                 }
+              },
+              "quest_rewards": {
+                "type": "object",
+                "description": "Additive structured Quest rewards mirroring the HTML Rewards section on quest records only: received (kind='item'/non-choice) and choices (kind='choice') preserve winning item_rewards input order, money_copper is the signed copper integer (null when money absent, 0 when literal 0), money_text matches the HTML [data-reward-money] text verbatim ('' when money absent or 0), and layers is sorted unique winning statement layers.",
+                "properties": {
+                  "received": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "integer"
+                        },
+                        "count": {
+                          "type": "integer"
+                        },
+                        "label": {
+                          "type": "string",
+                          "description": "Exact visible text of the matching HTML reward <li> (bracketed name plus count suffix when count > 1)."
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "count",
+                        "label"
+                      ]
+                    }
+                  },
+                  "choices": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "integer"
+                        },
+                        "count": {
+                          "type": "integer"
+                        },
+                        "label": {
+                          "type": "string",
+                          "description": "Exact visible text of the matching HTML reward <li> (bracketed name plus count suffix when count > 1)."
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "count",
+                        "label"
+                      ]
+                    }
+                  },
+                  "money_copper": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
+                  "money_text": {
+                    "type": "string"
+                  },
+                  "reputation": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "faction_id": {
+                          "type": "integer"
+                        },
+                        "amount": {
+                          "type": "number"
+                        },
+                        "label": {
+                          "type": "string",
+                          "description": "Exact visible text of the matching HTML reputation reward <li> (e.g. '+50 [Horde]' or '+2.5 Faction #67')."
+                        }
+                      },
+                      "required": [
+                        "faction_id",
+                        "amount",
+                        "label"
+                      ]
+                    }
+                  },
+                  "layers": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "required": [
+                  "received",
+                  "choices",
+                  "money_copper",
+                  "money_text",
+                  "reputation",
+                  "layers"
+                ]
+              },
+              "npc_quests": {
+                "type": "object",
+                "description": "Additive NPC quest giver / turn-in lists mirroring the HTML npc-quests section on npc records only: given and finished quest IDs sorted numerically ascending (first 50) with titles from v_field_provenance, *_total equal to full matching count, and sorted unique source layers.",
+                "properties": {
+                  "given": {
+                    "type": "array",
+                    "maxItems": 50,
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "integer"
+                        },
+                        "title": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "title"
+                      ]
+                    }
+                  },
+                  "given_total": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "finished": {
+                    "type": "array",
+                    "maxItems": 50,
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "integer"
+                        },
+                        "title": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "title"
+                      ]
+                    }
+                  },
+                  "finished_total": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "layers": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "required": [
+                  "given",
+                  "given_total",
+                  "finished",
+                  "finished_total",
+                  "layers"
+                ]
               }
             }
           },
@@ -7843,6 +8006,104 @@
                     "items": {
                       "$ref": "#/components/schemas/ItemRef"
                     }
+                  },
+                  "quest_rewards": {
+                    "type": "object",
+                    "description": "Additive structured Quest rewards mirroring the HTML Rewards section on quest records only: received (kind='item'/non-choice) and choices (kind='choice') preserve winning item_rewards input order, money_copper is the signed copper integer (null when money absent, 0 when literal 0), money_text matches the HTML [data-reward-money] text verbatim ('' when money absent or 0), and layers is sorted unique winning statement layers.",
+                    "properties": {
+                      "received": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "integer"
+                            },
+                            "count": {
+                              "type": "integer"
+                            },
+                            "label": {
+                              "type": "string",
+                              "description": "Exact visible text of the matching HTML reward <li> (bracketed name plus count suffix when count > 1)."
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "count",
+                            "label"
+                          ]
+                        }
+                      },
+                      "choices": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "integer"
+                            },
+                            "count": {
+                              "type": "integer"
+                            },
+                            "label": {
+                              "type": "string",
+                              "description": "Exact visible text of the matching HTML reward <li> (bracketed name plus count suffix when count > 1)."
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "count",
+                            "label"
+                          ]
+                        }
+                      },
+                      "money_copper": {
+                        "type": [
+                          "integer",
+                          "null"
+                        ]
+                      },
+                      "money_text": {
+                        "type": "string"
+                      },
+                      "reputation": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "faction_id": {
+                              "type": "integer"
+                            },
+                            "amount": {
+                              "type": "number"
+                            },
+                            "label": {
+                              "type": "string",
+                              "description": "Exact visible text of the matching HTML reputation reward <li> (e.g. '+50 [Horde]' or '+2.5 Faction #67')."
+                            }
+                          },
+                          "required": [
+                            "faction_id",
+                            "amount",
+                            "label"
+                          ]
+                        }
+                      },
+                      "layers": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "required": [
+                      "received",
+                      "choices",
+                      "money_copper",
+                      "money_text",
+                      "reputation",
+                      "layers"
+                    ]
                   }
                 }
               }
@@ -7932,6 +8193,71 @@
                       "null"
                     ],
                     "description": "Human-readable evidence reference (source library + commit) for a listed/not_listed row; null when unknown."
+                  },
+                  "npc_quests": {
+                    "type": "object",
+                    "description": "Additive NPC quest giver / turn-in lists mirroring the HTML npc-quests section on npc records only: given and finished quest IDs sorted numerically ascending (first 50) with titles from v_field_provenance, *_total equal to full matching count, and sorted unique source layers.",
+                    "properties": {
+                      "given": {
+                        "type": "array",
+                        "maxItems": 50,
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "integer"
+                            },
+                            "title": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "title"
+                          ]
+                        }
+                      },
+                      "given_total": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "finished": {
+                        "type": "array",
+                        "maxItems": 50,
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "integer"
+                            },
+                            "title": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "title"
+                          ]
+                        }
+                      },
+                      "finished_total": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "layers": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "required": [
+                      "given",
+                      "given_total",
+                      "finished",
+                      "finished_total",
+                      "layers"
+                    ]
                   }
                 }
               }
