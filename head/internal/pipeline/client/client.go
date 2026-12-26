@@ -332,7 +332,7 @@ func Load(dbPath string) (*Data, error) {
 	rows.Close()
 
 	// CreatureDifficulty (optional)
-	if rows, err = db.Query(`SELECT ID, MinLevel, MaxLevel FROM CreatureDifficulty`); err == nil {
+	if rows, err = db.Query(`SELECT CreatureID, MinLevel, MaxLevel FROM CreatureDifficulty ORDER BY ID`); err == nil {
 		for rows.Next() {
 			var id int64
 			var minL, maxL sql.NullInt64

@@ -180,9 +180,6 @@ SELECT SpellID, PowerType, ManaCost, ManaPerSecond, PowerCostPct, PowerPctPerSec
 		if pctPerSec > 0 {
 			rowParts = append(rowParts, fmt.Sprintf("%s%% %s/sec", formatPowerNumber(pctPerSec), info.Name))
 		}
-		if len(rowParts) == 0 {
-			rowParts = append(rowParts, fmt.Sprintf("0 %s", info.Name))
-		}
 		partsBySpell[spellID] = append(partsBySpell[spellID], rowParts...)
 	}
 	if err := rows.Err(); err != nil {

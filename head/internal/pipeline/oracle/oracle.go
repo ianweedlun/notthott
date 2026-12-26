@@ -393,10 +393,10 @@ func BuildToPG(ctx context.Context, pool *pgxpool.Pool, opts Options) (*BuildRep
 				return nil, err
 			}
 			if lvlSrc != polestar.Layer && hasP && pq.Level != nil && *pq.Level != *lvl {
-				_ = b.addConflict("quest", qid, "level", lvlSrc, polestar.Layer, fmt.Sprint(*pq.Level))
+				_ = b.addConflict("quest", qid, "level", lvlSrc, polestar.Layer, *pq.Level)
 			}
 			if lvlSrc != eglink.Layer && hasE && eq.Level != nil && *eq.Level != *lvl {
-				_ = b.addConflict("quest", qid, "level", lvlSrc, eglink.Layer, fmt.Sprint(*eq.Level))
+				_ = b.addConflict("quest", qid, "level", lvlSrc, eglink.Layer, *eq.Level)
 			}
 		}
 
@@ -422,10 +422,10 @@ func BuildToPG(ctx context.Context, pool *pgxpool.Pool, opts Options) (*BuildRep
 			}
 			if *zone > 0 {
 				if zoneSrc != polestar.Layer && hasP && pq.ZoneArea != nil && *pq.ZoneArea > 0 && *pq.ZoneArea != *zone {
-					_ = b.addConflict("quest", qid, "zone", zoneSrc, polestar.Layer, fmt.Sprint(*pq.ZoneArea))
+					_ = b.addConflict("quest", qid, "zone", zoneSrc, polestar.Layer, *pq.ZoneArea)
 				}
 				if zoneSrc != eglink.Layer && hasE && eq.ZoneAreaID != nil && *eq.ZoneAreaID > 0 && *eq.ZoneAreaID != *zone {
-					_ = b.addConflict("quest", qid, "zone", zoneSrc, eglink.Layer, fmt.Sprint(*eq.ZoneAreaID))
+					_ = b.addConflict("quest", qid, "zone", zoneSrc, eglink.Layer, *eq.ZoneAreaID)
 				}
 			}
 			// zone_name
@@ -690,7 +690,7 @@ func BuildToPG(ctx context.Context, pool *pgxpool.Pool, opts Options) (*BuildRep
 		if money != nil {
 			_ = b.addBase("quest", qid, "money", *money, moneySrc)
 			if moneySrc == eglink.Layer && hasP && pq.MoneyCopper != nil && *pq.MoneyCopper != *money {
-				_ = b.addConflict("quest", qid, "money", eglink.Layer, polestar.Layer, fmt.Sprint(*pq.MoneyCopper))
+				_ = b.addConflict("quest", qid, "money", eglink.Layer, polestar.Layer, *pq.MoneyCopper)
 			}
 		}
 	}
@@ -1600,16 +1600,15 @@ func addZoneLevelConflicts(b *builder, cl *client.Data, cData *cjber.Data, quest
 				conflicts = append(conflicts, c)
 			}
 		}
-		if len(conflicts) == 0 {
-			continue
-		}
-
 		// The chosen range is the winning zone_level statement; the losing
 		// candidate layers are conflict rows (ledger kind zone_level.level_range).
 		if err := b.addBaseLayer("zone_level", aid, "level_range",
 			fmt.Sprintf("%d-%d", chosenMin, chosenMax), chosenLayer,
 			"oracle:zone_levels."+chosenLayer); err != nil {
 			return err
+		}
+		if len(conflicts) == 0 {
+			continue
 		}
 		for _, c := range conflicts {
 			_ = b.addConflict("zone_level", aid, "level_range", chosenLayer, c.layer, fmt.Sprintf("%d-%d", c.minL, c.maxL))
