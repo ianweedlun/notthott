@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # verify_ask_wave2.sh — Verify Ask Wave 2 friend-phrasing routing, cross-kind
-# accuracy, unheld spell-attribute partial honesty, turn-in finisher chips,
+# accuracy, held spell-attribute answers (and partial fallback honesty), turn-in finisher chips,
 # quest money parity, area/rewards accuracy oracles, OpenAPI AskResult
 # conformance, and Impeccable / house HTML conventions against a live Go head +
 # PostgreSQL statement model.
@@ -247,26 +247,26 @@ cases = [
      and not any("Recipe:" in t for _, t in p.links)),
 
     ("possessive_cast_time_partial", "What is Frostbolt's cast time?",
-     lambda j, p, h: j["intent"] == "spell.fact" and j["status"] == "partial"
-     and j.get("reason") == "spell_cast_time_not_held" and j["reason"] not in ("item_not_found", "dungeon_not_found")
-     and "$" not in j["main"] and any(a.get("data-notthott") == "spell:116" and a.get("href") == "/spells/116" and t == "[Frostbolt]" for a, t in p.links)),
+     lambda j, p, h: j["intent"] == "spell.fact" and j["status"] == "answered"
+     and not j.get("reason") and "$" not in j["main"] and "Cast time: 1.5 sec" in h and "1500 ms" in h
+     and any(a.get("data-notthott") == "spell:116" and a.get("href") == "/spells/116" and t == "[Frostbolt]" for a, t in p.links)),
 
     ("cast_time_of_partial", "What is the cast time of Frostbolt?",
-     lambda j, p, h: j["intent"] == "spell.fact" and j["status"] == "partial" and j.get("reason") == "spell_cast_time_not_held"
-     and "Tome of Frostbolt" not in j["main"] and all(c.get("kind") == "spell" for c in (j.get("candidates") or []))),
+     lambda j, p, h: j["intent"] == "spell.fact" and j["status"] == "answered" and not j.get("reason")
+     and "Cast time: 1.5 sec" in h and "Tome of Frostbolt" not in j["main"] and "$" not in j["main"]),
 
     ("range_of_partial", "What is the range of Frostbolt?",
-     lambda j, p, h: j["intent"] == "spell.fact" and j["status"] == "partial" and j.get("reason") == "spell_range_not_held"
-     and j["reason"] not in ("item_not_found", "dungeon_not_found") and "$" not in j["main"]
+     lambda j, p, h: j["intent"] == "spell.fact" and j["status"] == "answered" and not j.get("reason")
+     and "Range: 0–30 yd" in h and "$" not in j["main"]
      and any(a.get("data-notthott") == "spell:116" for a, _ in p.links)),
 
     ("cooldown_of_partial", "What is the cooldown of Frostbolt?",
-     lambda j, p, h: j["intent"] == "spell.fact" and j["status"] == "partial" and j.get("reason") == "spell_cooldown_not_held"
-     and "$" not in j["main"]),
+     lambda j, p, h: j["intent"] == "spell.fact" and j["status"] == "answered" and not j.get("reason")
+     and "Cooldown: none" in h and "$" not in j["main"]),
 
     ("how_long_last_partial_duration", "How long does Frostbolt last?",
-     lambda j, p, h: j["intent"] == "spell.fact" and j["status"] == "partial" and j.get("reason") == "spell_duration_not_held"
-     and j.get("reason") != "item_not_found"),
+     lambda j, p, h: j["intent"] == "spell.fact" and j["status"] == "answered" and not j.get("reason")
+     and "Duration: 5 sec" in h and "$" not in j["main"]),
 
     ("prefix_rank_2_frostbolt_spell_205", "Rank 2 Frostbolt",
      lambda j, p, h: j["intent"] == "spell.fact" and j["status"] == "answered"

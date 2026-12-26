@@ -203,6 +203,11 @@ func dispatch(ctx context.Context, store Store, text string, sess *SessionState)
 		return *r
 	}
 
+	// 6a-w3. Ask Wave 3 Batch-1 PG field answers (item class mask, GCD, level variant).
+	if r, ok := wave3PreDispatch(ctx, store, text); ok {
+		return *r
+	}
+
 	// 6a-w1. Ask Excellence Wave 1 natural reward / cost / NPC-quest intents.
 	// Anchored phrasings verified not to collide with frozen eval patterns.
 	for _, pat := range questRewardsPatterns {
