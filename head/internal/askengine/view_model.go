@@ -294,22 +294,47 @@ type locateEntity struct {
 }
 
 // pgSpawnPoints reads an NPC's (kind npc_spawn) or object's (kind object_spawn)
-// spawn points from the statement model.
+// spawn points from public.statements across ALL per-layer rows (not the single
+// v_field_provenance winner), stamping each tuple with its true DB layer.
 func pgSpawnPoints(ctx context.Context, pool *pgxpool.Pool, kind string, id int64) ([]spawnPoint, *layerSet, bool) {
 	stmtKind := "npc_spawn"
 	if kind == "object" {
 		stmtKind = "object_spawn"
 	}
-	rows, err := queryFieldRows(ctx, pool, stmtKind, strconv.FormatInt(id, 10), "points")
-	if err != nil || len(rows) == 0 {
-		return nil, nil, false
-	}
-	var pts []spawnPoint
-	if err := json.Unmarshal([]byte(rows[0].ValueJSON), &pts); err != nil {
-		return nil, nil, false
-	}
 	ls := newLayerSet()
-	ls.add(rows[0].Layer, rows[0].Build, rows[0].Source)
+	if pool == nil {
+		return nil, ls, false
+	}
+	rows, err := pool.Query(ctx, `
+SELECT layer, value_json::text, COALESCE(target_build, ''), COALESCE(source, '')
+  FROM public.statements
+ WHERE kind = $1 AND entity_id = $2 AND property = 'points'
+ ORDER BY layer, guid`, stmtKind, strconv.FormatInt(id, 10))
+	if err != nil {
+		return nil, ls, false
+	}
+	defer rows.Close()
+	var pts []spawnPoint
+	found := false
+	for rows.Next() {
+		var layer, valueJSON, build, source string
+		if err := rows.Scan(&layer, &valueJSON, &build, &source); err != nil {
+			return nil, ls, false
+		}
+		var rowPts []spawnPoint
+		if err := json.Unmarshal([]byte(valueJSON), &rowPts); err != nil {
+			continue
+		}
+		found = true
+		ls.add(layer, build, source)
+		for i := range rowPts {
+			rowPts[i].Layer = layer
+		}
+		pts = append(pts, rowPts...)
+	}
+	if rows.Err() != nil || !found {
+		return nil, ls, false
+	}
 	sort.Slice(pts, func(i, j int) bool {
 		if pts[i].Map != pts[j].Map {
 			return pts[i].Map < pts[j].Map
@@ -317,7 +342,10 @@ func pgSpawnPoints(ctx context.Context, pool *pgxpool.Pool, kind string, id int6
 		if pts[i].X != pts[j].X {
 			return pts[i].X < pts[j].X
 		}
-		return pts[i].Y < pts[j].Y
+		if pts[i].Y != pts[j].Y {
+			return pts[i].Y < pts[j].Y
+		}
+		return pts[i].Layer < pts[j].Layer
 	})
 	return pts, ls, true
 }
