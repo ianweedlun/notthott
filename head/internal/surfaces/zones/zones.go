@@ -26,6 +26,7 @@ type Querier interface {
 	QueryZoneBrowseOptions(ctx context.Context) (oracle2.ZoneBrowseOptions, error)
 	QueryZonesBrowse(ctx context.Context, f oracle2.ZoneBrowseFilter) (oracle2.ZoneBrowseResult, error)
 	QueryZoneDetail(ctx context.Context, id string) (*oracle2.ZoneDetail, error)
+	QueryZoneRoster(ctx context.Context, zoneID string) ([]oracle2.ZoneRosterRef, []oracle2.ZoneRosterRef, error)
 }
 
 type querierContextKey struct{}
@@ -203,6 +204,14 @@ type DungeonVM struct {
 	Href         string
 	Name         string
 	InstanceType string
+	Derived      bool
+}
+
+// RosterItemVM is one linked NPC or object row inside a closed zone roster.
+type RosterItemVM struct {
+	Href    string
+	Name    string
+	MetaTxt string
 }
 
 type QuestVM struct {
@@ -222,26 +231,30 @@ type FieldVM struct {
 }
 
 type DetailViewModel struct {
-	ID            string
-	Name          string
-	State         string
-	UIMapText     string
-	LevelText     string
-	LevelNote     string
-	TargetBuild   string
-	HasArt        bool
-	ArtURL        string
-	ArtW          int
-	ArtH          int
-	Pins          []PinVM
-	PinNote       string
-	Dungeons      []DungeonVM
-	DungeonEmpty  bool
-	Quests        []QuestVM
-	QuestEmpty    bool
-	Fields        []FieldVM
-	JSONHref      string
-	FieldsHeading string
+	ID              string
+	Name            string
+	State           string
+	UIMapText       string
+	LevelText       string
+	LevelNote       string
+	TargetBuild     string
+	HasArt          bool
+	ArtURL          string
+	ArtW            int
+	ArtH            int
+	Pins            []PinVM
+	PinNote         string
+	Dungeons        []DungeonVM
+	DerivedDungeons []DungeonVM
+	DungeonEmpty    bool
+	Quests          []QuestVM
+	QuestEmpty      bool
+	NPCs            []RosterItemVM
+	Objects         []RosterItemVM
+	RosterSource    string
+	Fields          []FieldVM
+	JSONHref        string
+	FieldsHeading   string
 }
 
 func parseBrowseFilter(r *http.Request) (oracle2.ZoneBrowseFilter, error) {
@@ -477,13 +490,18 @@ func handleDetail(w http.ResponseWriter, r *http.Request) {
 	}
 	zoneID := strconv.FormatInt(idVal, 10)
 	var (
-		meta oracle2.BuildMeta
-		det  *oracle2.ZoneDetail
+		meta    oracle2.BuildMeta
+		det     *oracle2.ZoneDetail
+		npcs    []oracle2.ZoneRosterRef
+		objects []oracle2.ZoneRosterRef
 	)
 	if q, ok := getQuerier(r.Context()); ok {
 		meta, err = q.QueryBuildMeta(r.Context())
 		if err == nil {
 			det, err = q.QueryZoneDetail(r.Context(), zoneID)
+		}
+		if err == nil && det != nil {
+			npcs, objects, err = q.QueryZoneRoster(r.Context(), zoneID)
 		}
 	} else {
 		pool := platform.PoolFromContext(r.Context())
@@ -494,6 +512,9 @@ func handleDetail(w http.ResponseWriter, r *http.Request) {
 		meta, err = oracle2.QueryBuildMeta(r.Context(), pool)
 		if err == nil {
 			det, err = oracle2.QueryZoneDetail(r.Context(), pool, zoneID)
+		}
+		if err == nil && det != nil {
+			npcs, objects, err = oracle2.QueryZoneRoster(r.Context(), pool, zoneID)
 		}
 	}
 	if err != nil {
@@ -508,7 +529,7 @@ func handleDetail(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	vm := buildDetailVM(det, meta)
+	vm := buildDetailVM(det, meta, npcs, objects)
 	title := vm.Name
 	if title == "" {
 		title = "Zone #" + rawID
@@ -520,7 +541,7 @@ func handleDetail(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func buildDetailVM(det *oracle2.ZoneDetail, meta oracle2.BuildMeta) DetailViewModel {
+func buildDetailVM(det *oracle2.ZoneDetail, meta oracle2.BuildMeta, npcs, objects []oracle2.ZoneRosterRef) DetailViewModel {
 	vm := DetailViewModel{
 		ID:          det.ID,
 		Name:        det.Name,
@@ -596,6 +617,76 @@ func buildDetailVM(det *oracle2.ZoneDetail, meta oracle2.BuildMeta) DetailViewMo
 		}
 		vm.Dungeons = append(vm.Dungeons, DungeonVM{
 			Href: "/dungeons/" + strconv.FormatInt(d.ID, 10), Name: name, InstanceType: d.InstanceType,
+		})
+	}
+
+	// Derived entrance dungeons: ONLY when the client Map table has no
+	// `dungeons` statement for this zone (never union/dedupe into client list).
+	if len(det.Dungeons) == 0 {
+		seen := make(map[string]bool)
+		for _, p := range det.Pins {
+			if p.Kind != "dungeon" || seen[p.ID] {
+				continue
+			}
+			seen[p.ID] = true
+			name := p.Name
+			if name == "" {
+				name = "Dungeon " + p.ID
+			}
+			vm.DerivedDungeons = append(vm.DerivedDungeons, DungeonVM{
+				Href: "/dungeons/" + p.ID, Name: name, Derived: true,
+			})
+		}
+		sort.SliceStable(vm.DerivedDungeons, func(i, j int) bool {
+			if vm.DerivedDungeons[i].Name != vm.DerivedDungeons[j].Name {
+				return vm.DerivedDungeons[i].Name < vm.DerivedDungeons[j].Name
+			}
+			return vm.DerivedDungeons[i].Href < vm.DerivedDungeons[j].Href
+		})
+	}
+
+	layer, build := "world:questie", ""
+	for _, n := range npcs {
+		if n.Layer != "" {
+			layer = n.Layer
+		}
+		build = n.Build
+		break
+	}
+	if build == "" {
+		for _, o := range objects {
+			build = o.Build
+			break
+		}
+	}
+	vm.RosterSource = layer
+	if build != "" {
+		vm.RosterSource += " · build " + build
+	}
+	for _, n := range npcs {
+		name := n.Name
+		if name == "" {
+			name = "NPC " + n.ID
+		}
+		lv := ""
+		if n.Level != nil {
+			lv = "level " + strconv.FormatInt(*n.Level, 10)
+		}
+		vm.NPCs = append(vm.NPCs, RosterItemVM{
+			Href: "/npcs/" + n.ID, Name: name, MetaTxt: lv,
+		})
+	}
+	for _, o := range objects {
+		name := o.Name
+		if name == "" {
+			name = "Object " + o.ID
+		}
+		tp := ""
+		if o.Type != nil {
+			tp = "type id " + strconv.FormatInt(*o.Type, 10)
+		}
+		vm.Objects = append(vm.Objects, RosterItemVM{
+			Href: "/objects/" + o.ID, Name: name, MetaTxt: tp,
 		})
 	}
 
