@@ -596,12 +596,30 @@ func buildQuestLocations(
 	build string,
 ) (*QuestLocationsVM, error) {
 	givers, finishers := questNPCRefs(byProp)
-	if len(givers) == 0 && len(finishers) == 0 {
+	var objectiveIDs []int64
+	{
+		seenObj := map[int64]bool{}
+		if r, ok := byProp["typed_objectives"]; ok {
+			arr, ok := decodeJSONArray[struct {
+				Kind   string `json:"kind"`
+				Target *int64 `json:"target"`
+			}](r.ValueJSON)
+			if ok {
+				for _, el := range arr {
+					if el.Kind == "kill" && el.Target != nil && *el.Target > 0 && !seenObj[*el.Target] {
+						seenObj[*el.Target] = true
+						objectiveIDs = append(objectiveIDs, *el.Target)
+					}
+				}
+			}
+		}
+	}
+	if len(givers) == 0 && len(finishers) == 0 && len(objectiveIDs) == 0 {
 		return nil, nil
 	}
 	idsSet := map[string]bool{}
 	var ids []string
-	for _, nid := range append(append([]int64{}, givers...), finishers...) {
+	for _, nid := range append(append(append([]int64{}, givers...), finishers...), objectiveIDs...) {
 		s := strconv.FormatInt(nid, 10)
 		if !idsSet[s] {
 			idsSet[s] = true
@@ -688,6 +706,21 @@ func buildQuestLocations(
 	}
 	addRole(givers, true)
 	addRole(finishers, false)
+	// Pure kill-objective NPCs add map presence without setting G or T flags.
+	for _, nid := range objectiveIDs {
+		s := strconv.FormatInt(nid, 10)
+		for _, a := range areaIDs {
+			pts := ptsByNPCArea[s][a]
+			if len(pts) == 0 {
+				continue
+			}
+			b := getBucket(a)
+			if _, exists := b.byNPC[nid]; !exists {
+				b.byNPC[nid] = &npcOnMap{npcID: nid, p: pts[0]}
+				b.order = append(b.order, nid)
+			}
+		}
+	}
 
 	out := &QuestLocationsVM{Build: build}
 	for _, a := range areaIDs {
@@ -701,6 +734,7 @@ func buildQuestLocations(
 		}
 		zi := zinfos[a]
 		m := newRecordMapVM(a, zi.Name, zi.UIMapID, build, nil)
+		hasObjectivePin := false
 		for _, nid := range b.order {
 			e := b.byNPC[nid]
 			ns := strconv.FormatInt(nid, 10)
@@ -713,6 +747,10 @@ func buildQuestLocations(
 			} else if e.t {
 				color = "#5eb98a"
 				roleSuffix = " (T)"
+			} else if !e.g {
+				color = "#8fb3e8"
+				roleSuffix = " (O)"
+				hasObjectivePin = true
 			}
 			m.Pins = append(m.Pins, MapPinVM{
 				XPct:  e.p.X,
@@ -724,6 +762,9 @@ func buildQuestLocations(
 			m.PinLinks = append(m.PinLinks, LinkedEntity{Href: "/npcs/" + ns, Name: name, Suffix: roleSuffix})
 		}
 		m.Legend = "G pickup · T turn-in"
+		if hasObjectivePin {
+			m.Legend += " · O kill objective"
+		}
 		m.Note = fmt.Sprintf("%s · world:questie", pinCountPhrase(len(m.Pins)))
 		out.Maps = append(out.Maps, m)
 	}
