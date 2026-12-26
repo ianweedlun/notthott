@@ -174,6 +174,33 @@ func TestQuestPrereqV151(t *testing.T) {
 		}
 	})
 
+	t.Run("P present Q nil or empty slice emits P base and zero conflicts", func(t *testing.T) {
+		for _, qEdges := range [][]prereqOut{nil, {}} {
+			b := newBuilder(DefaultTargetBuild)
+			emitQuestPrereq(b, 11, []polestar.QuestPrereqRow{{Pre: 76, Mode: "any"}, {Pre: 239, Mode: "all"}}, qEdges)
+			if len(b.stmts) != 1 || len(b.quals) != 0 || b.stmts[0].Layer != polestar.Layer {
+				t.Fatalf("expected 1 P base stmt and 0 conflicts, got stmts=%d quals=%d", len(b.stmts), len(b.quals))
+			}
+		}
+	})
+
+	t.Run("P present Q only non-positive IDs emits P base and zero conflicts", func(t *testing.T) {
+		for _, qEdges := range [][]prereqOut{
+			{{Breadcrumb: false, Mode: "pre_quest_group", Quest: -4962}},
+			indexQuestiePreQuests([]questie.QuestRelation{
+				{QuestID: 11, Relation: "pre_quest_group", Related: -4962},
+				{QuestID: 11, Relation: "pre_quest_single", Related: -4963},
+				{QuestID: 11, Relation: "pre_quest_group", Related: 0},
+			})[11],
+		} {
+			b := newBuilder(DefaultTargetBuild)
+			emitQuestPrereq(b, 11, []polestar.QuestPrereqRow{{Pre: 76, Mode: "any"}}, qEdges)
+			if len(b.stmts) != 1 || len(b.quals) != 0 || b.stmts[0].Layer != polestar.Layer {
+				t.Fatalf("expected 1 P base stmt and 0 conflicts, got stmts=%d quals=%d", len(b.stmts), len(b.quals))
+			}
+		}
+	})
+
 	t.Run("P absent Q present emits zero base and zero conflicts", func(t *testing.T) {
 		b := newBuilder(DefaultTargetBuild)
 		emitQuestPrereq(b, 11, nil, []prereqOut{{Mode: "pre_quest_single", Quest: 76}})

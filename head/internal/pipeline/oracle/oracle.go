@@ -1756,7 +1756,9 @@ func emitQuestPrereq(b *builder, qid int64, prs []polestar.QuestPrereqRow, qEdge
 
 	qSet := make(map[int64]bool, len(qEdges))
 	for _, e := range qEdges {
-		qSet[e.Quest] = true
+		if e.Quest > 0 {
+			qSet[e.Quest] = true
+		}
 	}
 	same := len(pSet) == len(qSet)
 	if same {
@@ -1767,7 +1769,8 @@ func emitQuestPrereq(b *builder, qid int64, prs []polestar.QuestPrereqRow, qEdge
 			}
 		}
 	}
-	if !same {
+	// Q-empty positive pre-ID set is absent/missing, not a conflict.
+	if len(prs) > 0 && len(qSet) > 0 && !same {
 		qVal := make([]prereqOut, len(qEdges))
 		copy(qVal, qEdges)
 		_ = b.addConflict("quest", qid, "prereq", polestar.Layer, questie.Layer, qVal)
