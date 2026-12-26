@@ -29,10 +29,10 @@ type questStepsPrereqRaw struct {
 }
 
 type questStepsTypedObjRaw struct {
-	Count  int64  `json:"count"`
+	Count  *int64 `json:"count"`
 	Kind   string `json:"kind"`
 	N      int64  `json:"n"`
-	Target int64  `json:"target"`
+	Target *int64 `json:"target"`
 }
 
 type questStepsRelRaw struct {
@@ -52,46 +52,49 @@ func questStepsAppendUniqueStr(dst []string, s string) []string {
 	return append(dst, s)
 }
 
-// questStepsObjectiveParts mirrors records.questObjectiveParts 1:1.
-func questStepsObjectiveParts(kind string, count, target int64, targetExists bool, targetName string) (label string) {
+// questStepsCountableObjectiveKind reports whether kind has a player-facing
+// countable step label; event/unidentified/unknown kinds are omitted from bullets.
+func questStepsCountableObjectiveKind(kind string) bool {
+	switch kind {
+	case "item", "kill", "talk", "object", "npc":
+		return true
+	}
+	return false
+}
+
+// questStepsKeepObjective mirrors records.questKeepObjective: only countable
+// kinds with a positive non-null target render as step bullets.
+func questStepsKeepObjective(o questStepsTypedObjRaw) bool {
+	return questStepsCountableObjectiveKind(o.Kind) && o.Target != nil && *o.Target > 0
+}
+
+// questStepsObjectiveParts mirrors records.questObjectiveParts 1:1. Callers must
+// only pass retained objectives (questStepsKeepObjective). Non-positive or null
+// count renders an unquantified verb label with no number and no multiplication sign.
+func questStepsObjectiveParts(kind string, count *int64, target int64, targetExists bool, targetName string) (label string) {
+	var verb, fallback string
 	switch kind {
 	case "item":
-		if targetExists && targetName != "" {
-			return fmt.Sprintf("Collect %d × [%s]", count, targetName)
-		}
-		return fmt.Sprintf("Collect %d × Item #%d", count, target)
+		verb, fallback = "Collect", fmt.Sprintf("Item #%d", target)
 	case "kill":
-		if targetExists && targetName != "" {
-			return fmt.Sprintf("Kill %d × [%s]", count, targetName)
-		}
-		return fmt.Sprintf("Kill %d × NPC #%d", count, target)
+		verb, fallback = "Kill", fmt.Sprintf("NPC #%d", target)
 	case "talk":
-		if targetExists && targetName != "" {
-			return fmt.Sprintf("Talk to %d × [%s]", count, targetName)
-		}
-		return fmt.Sprintf("Talk to %d × NPC #%d", count, target)
+		verb, fallback = "Talk to", fmt.Sprintf("NPC #%d", target)
 	case "object":
-		if targetExists && targetName != "" {
-			return fmt.Sprintf("Use %d × [%s]", count, targetName)
-		}
-		return fmt.Sprintf("Use %d × Object #%d", count, target)
+		verb, fallback = "Use", fmt.Sprintf("Object #%d", target)
 	case "npc":
-		if targetExists && targetName != "" {
-			return fmt.Sprintf("Target %d × [%s]", count, targetName)
-		}
-		return fmt.Sprintf("Target %d × NPC #%d", count, target)
+		verb, fallback = "Target", fmt.Sprintf("NPC #%d", target)
 	default:
-		lbl := "Objective"
-		switch kind {
-		case "event":
-			lbl = "Event"
-		case "unidentified", "":
-			lbl = "Objective"
-		default:
-			lbl = strings.ToUpper(kind[:1]) + kind[1:]
-		}
-		return fmt.Sprintf("%s %d × target #%d", lbl, count, target)
+		return ""
 	}
+	namePart := fallback
+	if targetExists && targetName != "" {
+		namePart = "[" + targetName + "]"
+	}
+	if count != nil && *count > 0 {
+		return fmt.Sprintf("%s %d × %s", verb, *count, namePart)
+	}
+	return fmt.Sprintf("%s %s", verb, namePart)
 }
 
 func questStepsSortedCandIDs(m map[int64]string) []int64 {
@@ -215,7 +218,9 @@ func questStepsAttach(ctx context.Context, store Store, id string, rows []oracle
 		addID(l.ID)
 	}
 	for _, o := range typedObjs {
-		addID(o.Target)
+		if o.Target != nil {
+			addID(*o.Target)
+		}
 	}
 	lookupIDs := make([]string, 0, len(idSet))
 	for s := range idSet {
@@ -306,6 +311,9 @@ func questStepsAttach(ctx context.Context, store Store, id string, rows []oracle
 		}
 	}
 	for _, o := range typedObjs {
+		if !questStepsKeepObjective(o) {
+			continue
+		}
 		lkKind := ""
 		switch o.Kind {
 		case "item":
@@ -315,15 +323,19 @@ func questStepsAttach(ctx context.Context, store Store, id string, rows []oracle
 		case "object":
 			lkKind = "object"
 		}
-		tidStr := strconv.FormatInt(o.Target, 10)
+		tidStr := strconv.FormatInt(*o.Target, 10)
 		ex := lkKind != "" && targetExists(lkKind, tidStr)
 		tname := ""
 		if lkKind != "" {
 			tname = targetName(lkKind, tidStr)
 		}
-		label := questStepsObjectiveParts(o.Kind, o.Count, o.Target, ex, tname)
+		label := questStepsObjectiveParts(o.Kind, o.Count, *o.Target, ex, tname)
+		var countOut any
+		if o.Count != nil {
+			countOut = *o.Count
+		}
 		objsOut = append(objsOut, map[string]any{
-			"kind": o.Kind, "count": o.Count, "target": o.Target, "target_name": tname, "label": label,
+			"kind": o.Kind, "count": countOut, "target": *o.Target, "target_name": tname, "label": label,
 		})
 	}
 	if len(objsOut) > 0 {
