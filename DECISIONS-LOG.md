@@ -443,3 +443,21 @@ I re-measured the brief's load-bearing counts read-only (`mode=ro`) against the 
 - **Evidence:** owner agreement in chat on 2026-12-26; GitHub issue #262; `GOAL.md`, `FEATURES.md` §2.1/§4, and the standing QA gap-sweep method.
 - **What it changes:** appends this owner-ruling entry to `DECISIONS-LOG.md`, adds the scorecard and cadence rules to `FEATURES.md` (§1.4), and adds a concise pointer in `GOAL.md`. No release gates, verifier criteria, thresholds, code, CI, or historical evidence are altered.
 - **Overturn status:** owner may overturn.
+
+## 2026-12-26 — ORACLE rules v1.5 (quest.level E→Q→P, npc.level point-vs-span demotion, Forever zone anchors + open-world exploration + unified zone level_range, cookbook rebuild & promotion) (owner ruling)
+
+- **Date:** 2026-12-26
+- **Decider:** owner
+- **Owner ruling (verbatim):** "I approve recommended defaults after pool check"
+- **Items ruled (approved recommended defaults):**
+  1. **`quest.level` ladder `E (>0) → Q → P`** (`world:eglink` primary only when `level > 0`, treating `E <= 0` as absent sentinel — quest `91736` E=`0` skipped; then `world:questie` → `world:polestar`), with symmetric typed JSON-number conflict rows for differing present layers. Supersedes ONLY v1 `quest.level` primary/fill; `quest.title` and `quest.zone` stay v1 `Q → P → E` unchanged.
+  2. **`npc.level` targeted point-vs-span demotion** (non-point Polestar span beats degenerate Questie point `[a,a]` first; otherwise `Q → P → client(CreatureDifficulty keyed by CreatureID) → E`), with symmetric Q-vs-P conflict rows carrying typed `[]int64` ranges.
+  3. **`anchor_forever` zone anchor tier** above `anchor_client` and `anchor_wiki` (`anchor_forever > anchor_client > anchor_wiki`), sourced from the Forever reference anchor JSON at `/home/ian/notthott-data/zone-level-anchors-forever-2026-12-26.json` (kept outside git).
+  4. **Open-world-only `derived_client_exploration`** (only `AreaTable.ContinentID` → client `Map.InstanceType == 0`; dungeon/raid/pvp/missing-map `InstanceType != 0` or `-1` excluded; frozen O3 percentiles `p10–p90` / `p15–p85` / `p20–p80` and thresholds unchanged).
+  5. **Unified `zone` / `zone_level` `level_range` emission** from a single Go derivation loop (`zone.level_range` object and `zone_level.level_range` `"min-max"` string with identical endpoints and `rules_version: "1.5"`; `zone.go` no longer reads Python v1.4 `oracle_zone_levels` SQLite), and `RulesVersion` bump `"1.4"` → `"1.5"` in `head/internal/pipeline/oracle`.
+  6. **Cookbook rebuild & production promotion:** rebuild Go cookbook to a NEW PostgreSQL database, re-baseline `reprohash`, and promote to production on `notthott-go.service` (build pin `1.60.1.71619`, Go rules home `head/internal/pipeline/oracle`; legacy Python `toolkit/notthott/oracle.py` superseded for the Go-served cookbook).
+- **Evidence citations:**
+  - `/home/ian/notthott-artifacts/LEVEL-POOL-VALIDATION-2026-12-26.md` — `quest.level`: `E→Q→P` scored **13/13** on the measured disputed pool vs live `Q→P→E` **3/13** (`E→P→Q` 10/13), changing only **19 / 6,359** quest level winners (verified flips `8266`→60, `1484`→33, `620`→50, `86615`→41, `421`→11, `2741`→47; `6983` stays Q=60; `91736` skips E=`0`). `npc.level`: point-vs-span demotion scored best **4/8** on the 8 measured NPC samples vs live **2/8** (Q degenerate points **0/5** exact, Q non-points **2/3**); **modest sample caveat: purposive `8/360` NPC sample**.
+  - `/home/ian/notthott-artifacts/COOKBOOK-DB-VALIDATION-2026-12-26.md` (audit `t_58f98a7e`) — Westfall `40` Forever ref `9-18` vs classic wiki `10-20`, Barrens `17` Forever ref `10-33` vs `10-25`, raid `16018` has no Wowhead `Level:` row vs previously derived `37-60`.
+  - Implementation & operations record: `docs/evidence/RULES-V15-COOKBOOK-2026-12-26.md`; spec table in `ORACLE.md` (`## Field precedence table — level & zone recipes, rules v1.5`).
+- **Overturn status:** owner may overturn.

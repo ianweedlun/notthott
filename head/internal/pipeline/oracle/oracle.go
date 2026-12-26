@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"os"
 	"sort"
 	"strconv"
 	"strings"
@@ -18,24 +19,29 @@ import (
 	"github.com/ianweedlun/notthott/head/internal/pipeline/eglink"
 	"github.com/ianweedlun/notthott/head/internal/pipeline/polestar"
 	"github.com/ianweedlun/notthott/head/internal/pipeline/questie"
+	"github.com/ianweedlun/notthott/head/internal/pipeline/zone"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 const (
-	RulesVersion       = "1.4"
+	RulesVersion       = "1.5"
 	DefaultTargetBuild = "1.60.1.71619"
+	// DefaultZoneAnchorsPath is the Forever reference zone level anchor JSON
+	// (lives outside git in /home/ian/notthott-data; missing file = empty map).
+	DefaultZoneAnchorsPath = "/home/ian/notthott-data/zone-level-anchors-forever-2026-12-26.json"
 )
 
 // Options configures a full Go oracle build straight to PostgreSQL.
 type Options struct {
-	ClientDB     string
-	QuestieDir   string
-	PolestarDir  string
-	EGLinkDir    string
-	CJBErDir     string
-	RareArtifact string
-	TargetBuild  string
-	RetrievedAt  string
+	ClientDB        string
+	QuestieDir      string
+	PolestarDir     string
+	EGLinkDir       string
+	CJBErDir        string
+	RareArtifact    string
+	TargetBuild     string
+	RetrievedAt     string
+	ZoneAnchorsPath string
 }
 
 // BuildReport summarizes a full Go oracle build + PG load.
@@ -216,6 +222,14 @@ func BuildToPG(ctx context.Context, pool *pgxpool.Pool, opts Options) (*BuildRep
 	if err != nil {
 		return nil, fmt.Errorf("load rare annotation: %w", err)
 	}
+	zoneAnchorsPath := opts.ZoneAnchorsPath
+	if zoneAnchorsPath == "" {
+		zoneAnchorsPath = DefaultZoneAnchorsPath
+	}
+	foreverAnchors, err := loadForeverZoneAnchors(zoneAnchorsPath)
+	if err != nil {
+		return nil, fmt.Errorf("load zone anchors: %w", err)
+	}
 
 	targetBuild := opts.TargetBuild
 	if targetBuild == "" {
@@ -375,29 +389,10 @@ func BuildToPG(ctx context.Context, pool *pgxpool.Pool, opts Options) (*BuildRep
 			}
 		}
 
-		// level: Q -> P -> E
-		var lvl *int64
-		var lvlSrc string
-		if hasQ && qq.Level != nil {
-			lvl = qq.Level
-			lvlSrc = questie.Layer
-		} else if hasP && pq.Level != nil {
-			lvl = pq.Level
-			lvlSrc = polestar.Layer
-		} else if hasE && eq.Level != nil {
-			lvl = eq.Level
-			lvlSrc = eglink.Layer
-		}
-		if lvl != nil {
-			if err := b.addBase("quest", qid, "level", *lvl, lvlSrc); err != nil {
-				return nil, err
-			}
-			if lvlSrc != polestar.Layer && hasP && pq.Level != nil && *pq.Level != *lvl {
-				_ = b.addConflict("quest", qid, "level", lvlSrc, polestar.Layer, *pq.Level)
-			}
-			if lvlSrc != eglink.Layer && hasE && eq.Level != nil && *eq.Level != *lvl {
-				_ = b.addConflict("quest", qid, "level", lvlSrc, eglink.Layer, *eq.Level)
-			}
+		// level: E (> 0) -> Q -> P (rules v1.5)
+		lvl, err := emitQuestLevel(b, qid, hasQ, qq, hasP, pq, hasE, eq)
+		if err != nil {
+			return nil, err
 		}
 
 		// zone: Q -> P -> E (0 = missing)
@@ -745,9 +740,7 @@ func BuildToPG(ctx context.Context, pool *pgxpool.Pool, opts Options) (*BuildRep
 		if hasP && pn.Subname != nil {
 			_ = b.addBase("npc", nid, "subname", rstrip(*pn.Subname), polestar.Layer)
 		}
-		// npc.level: Q -> P -> client CreatureDifficulty -> E; the winner is the
-		// base statement and a differing polestar range is the conflict statement
-		// (ledger kind npc.level).
+		// npc.level: point-vs-span demotion -> Q -> P -> client(CreatureID) -> E
 		var qRange, pRange, eRange []int64
 		if hasQ && qn.Level != "" {
 			if qMin, qMax, ok := parseLevelRange(qn.Level); ok {
@@ -769,12 +762,7 @@ func BuildToPG(ctx context.Context, pool *pgxpool.Pool, opts Options) (*BuildRep
 			}
 			eRange = []int64{mn, mx}
 		}
-		if lvl, lvlSrc := chooseNPCLevel(qRange, pRange, cl.CreatureDiff, nid, eRange); lvl != nil {
-			_ = b.addBase("npc", nid, "level", lvl, lvlSrc)
-			if lvlSrc == questie.Layer && pRange != nil && (qRange[0] != pRange[0] || qRange[1] != pRange[1]) {
-				_ = b.addConflict("npc", nid, "level", questie.Layer, polestar.Layer, pRange)
-			}
-		}
+		emitNPCLevel(b, nid, qRange, pRange, cl.CreatureDiff, eRange)
 		// npc.spawns: questie zone-percent points primary, polestar yard rows fill.
 		if val, src := spawnPayload(qn.Spawns, pSpawnNPCs[nid]); val != nil {
 			_ = b.addBase("npc_spawn", nid, "points", val, src+" npcs.spawns")
@@ -928,8 +916,8 @@ func BuildToPG(ctx context.Context, pool *pgxpool.Pool, opts Options) (*BuildRep
 		return nil, err
 	}
 
-	// 6. zone_level conflicts (annot:cjber vs derived client/quest/npc)
-	if err := addZoneLevelConflicts(b, cl, cData, questZoneMap, qNPCs, pNPCs, eNPCs); err != nil {
+	// 6. zone level_range (unified zone + zone_level writer, rules v1.5)
+	if err := addZoneLevelConflicts(b, cl, cData, questZoneMap, qNPCs, pNPCs, eNPCs, foreverAnchors); err != nil {
 		return nil, err
 	}
 
@@ -1423,7 +1411,7 @@ func addItemSourceConflicts(b *builder, pSources []polestar.ItemSourceRow, eLoot
 	return nil
 }
 
-func addZoneLevelConflicts(b *builder, cl *client.Data, cData *cjber.Data, questZoneMap map[int64][]int64, qNPCs map[int64]questie.NPCRow, pNPCs map[int64]polestar.NPCRow, eNPCs map[int64]eglink.NPCRow) error {
+func addZoneLevelConflicts(b *builder, cl *client.Data, cData *cjber.Data, questZoneMap map[int64][]int64, qNPCs map[int64]questie.NPCRow, pNPCs map[int64]polestar.NPCRow, eNPCs map[int64]eglink.NPCRow, foreverMaps ...map[int64]foreverAnchor) error {
 	// Build AreaTable children map
 	children := make(map[int64][]int64)
 	for id, parent := range cl.AreaParents {
@@ -1505,11 +1493,21 @@ func addZoneLevelConflicts(b *builder, cl *client.Data, cData *cjber.Data, quest
 		}
 	}
 
-	allAreas := make(map[int64]bool, len(cl.AreaIDs)+len(anchors))
+	foreverAnchors := make(map[int64]foreverAnchor)
+	if len(foreverMaps) > 0 && foreverMaps[0] != nil {
+		for aid, fa := range foreverMaps[0] {
+			foreverAnchors[aid] = fa
+		}
+	}
+
+	allAreas := make(map[int64]bool, len(cl.AreaIDs)+len(anchors)+len(foreverAnchors))
 	for aid := range cl.AreaIDs {
 		allAreas[aid] = true
 	}
 	for aid := range anchors {
+		allAreas[aid] = true
+	}
+	for aid := range foreverAnchors {
 		allAreas[aid] = true
 	}
 
@@ -1535,12 +1533,17 @@ func addZoneLevelConflicts(b *builder, cl *client.Data, cData *cjber.Data, quest
 		}
 
 		var cands []cand
-		if len(explVals) >= 3 {
-			sort.Slice(explVals, func(i, j int) bool { return explVals[i] < explVals[j] })
-			cands = append(cands, cand{"derived_client_exploration", percentile(explVals, 0.10), percentile(explVals, 0.90), len(explVals), true, 3})
-		} else if len(explVals) > 0 {
-			sort.Slice(explVals, func(i, j int) bool { return explVals[i] < explVals[j] })
-			cands = append(cands, cand{"derived_client_exploration", explVals[0], explVals[len(explVals)-1], len(explVals), false, 3})
+		// v1.5: derived_client_exploration is open-world only (Map.InstanceType == 0).
+		// AreaMapInstanceType is populated for every AreaTable row by client.Load
+		// (-1 when no Map row); an explicit non-zero value excludes exploration.
+		if it, hasIT := cl.AreaMapInstanceType[aid]; !hasIT || it == 0 {
+			if len(explVals) >= 3 {
+				sort.Slice(explVals, func(i, j int) bool { return explVals[i] < explVals[j] })
+				cands = append(cands, cand{"derived_client_exploration", percentile(explVals, 0.10), percentile(explVals, 0.90), len(explVals), true, 3})
+			} else if len(explVals) > 0 {
+				sort.Slice(explVals, func(i, j int) bool { return explVals[i] < explVals[j] })
+				cands = append(cands, cand{"derived_client_exploration", explVals[0], explVals[len(explVals)-1], len(explVals), false, 3})
+			}
 		}
 		if len(qVals) >= 5 {
 			sort.Slice(qVals, func(i, j int) bool { return qVals[i] < qVals[j] })
@@ -1559,12 +1562,39 @@ func addZoneLevelConflicts(b *builder, cl *client.Data, cData *cjber.Data, quest
 			cands = append(cands, cand{"derived_npc_levels", nMins[0], nMaxs[len(nMaxs)-1], len(nMins), false, 1})
 		}
 
-		var chosenLayer string
+		var chosenMethod string
 		var chosenMin, chosenMax int64
-		if anc, hasAnc := anchors[aid]; hasAnc {
-			chosenLayer = anc.layer
-			chosenMin = anc.minL
-			chosenMax = anc.maxL
+		lr := zone.LevelRange{
+			SourceBuild:  b.targetBuild,
+			RulesVersion: RulesVersion,
+		}
+		if fa, hasF := foreverAnchors[aid]; hasF {
+			chosenMethod = fa.method
+			if chosenMethod == "" {
+				chosenMethod = "anchor_forever"
+			}
+			chosenMin, chosenMax = fa.minL, fa.maxL
+			lr.Derivation = "reference_fact"
+			lr.Label = "forever_reference_anchor"
+			lr.Tier = "anchor"
+			lr.Formula = "anchor"
+			lr.SampleN = 0
+			lr.Attribution = fa.attribution
+		} else if anc, hasAnc := anchors[aid]; hasAnc {
+			chosenMethod = anc.layer
+			chosenMin, chosenMax = anc.minL, anc.maxL
+			lr.Tier = "anchor"
+			lr.Formula = "anchor"
+			lr.SampleN = 0
+			if anc.layer == "anchor_wiki" {
+				lr.Derivation = "wiki_fact"
+				lr.Label = "warcraft_wiki_curated"
+				lr.Attribution = "Warcraft Wiki CC BY-SA 4.0 (facts only) — https://warcraft.wiki.gg/wiki/Zones_by_level_(original)"
+			} else {
+				lr.Derivation = "extracted_client"
+				lr.Label = "client_derived_exploration_levels"
+				lr.Attribution = "AreaTable.ExplorationLevel min/max over subzones (annot:cjber exact_client)"
+			}
 		} else if len(cands) > 0 {
 			best := cands[0]
 			for _, c := range cands[1:] {
@@ -1584,37 +1614,176 @@ func addZoneLevelConflicts(b *builder, cl *client.Data, cData *cjber.Data, quest
 					}
 				}
 			}
-			chosenLayer = best.layer
+			chosenMethod = best.layer
 			chosenMin = best.minL
 			chosenMax = best.maxL
+			lr.SampleN = int64(best.n)
+			if best.tier1 {
+				lr.Tier = "tier1"
+			} else {
+				lr.Tier = "tier2"
+			}
+			switch best.layer {
+			case "derived_client_exploration":
+				lr.Derivation = "derived_client_exploration"
+				lr.Label = "client_exploration_subtree"
+				if best.tier1 {
+					lr.Formula = "p10-p90"
+				}
+			case "derived_quest_levels":
+				lr.Derivation = "derived_quest_aggregation"
+				lr.Label = "quest_levels_subtree"
+				if best.tier1 {
+					lr.Formula = "p15-p85"
+				}
+			case "derived_npc_levels":
+				lr.Derivation = "derived_npc_aggregation"
+				lr.Label = "npc_levels_subtree"
+				if best.tier1 {
+					lr.Formula = "p20-p80"
+				}
+			}
+			if lr.Formula == "" {
+				lr.Formula = "min-max"
+			}
+			lr.Attribution = fmt.Sprintf("Derived: %s over zone subtree (oracle rules %s)", best.layer, RulesVersion)
 		} else {
 			continue
 		}
+		lr.Min, lr.Max, lr.Method = chosenMin, chosenMax, chosenMethod
 
 		var conflicts []cand
 		for _, c := range cands {
-			if c.layer == chosenLayer {
+			if c.layer == chosenMethod {
 				continue
 			}
 			if c.minL != chosenMin || c.maxL != chosenMax {
 				conflicts = append(conflicts, c)
 			}
 		}
-		// The chosen range is the winning zone_level statement; the losing
-		// candidate layers are conflict rows (ledger kind zone_level.level_range).
+		// Unified single writer (rules v1.5): emit BOTH zone.level_range object
+		// and zone_level.level_range compact string from the same chosen values,
+		// before the conflict guard so conflict-free areas get both rows too.
+		if err := b.addBaseLayer("zone", aid, "level_range", lr,
+			"oracle:zone_levels", "oracle:zone_levels."+chosenMethod); err != nil {
+			return err
+		}
 		if err := b.addBaseLayer("zone_level", aid, "level_range",
-			fmt.Sprintf("%d-%d", chosenMin, chosenMax), chosenLayer,
-			"oracle:zone_levels."+chosenLayer); err != nil {
+			fmt.Sprintf("%d-%d", chosenMin, chosenMax), "oracle:zone_levels",
+			"oracle:zone_levels."+chosenMethod); err != nil {
 			return err
 		}
 		if len(conflicts) == 0 {
 			continue
 		}
 		for _, c := range conflicts {
-			_ = b.addConflict("zone_level", aid, "level_range", chosenLayer, c.layer, fmt.Sprintf("%d-%d", c.minL, c.maxL))
+			_ = b.addConflict("zone_level", aid, "level_range", chosenMethod, c.layer, fmt.Sprintf("%d-%d", c.minL, c.maxL))
 		}
 	}
 	return nil
+}
+
+// emitQuestLevel applies rules v1.5 quest.level precedence E (>0) -> Q -> P and
+// emits symmetric typed numeric conflicts against every other present layer.
+// Pool evidence (LEVEL-POOL-VALIDATION-2026-12-26.md): E->Q->P 13/13 vs Q->P->E
+// 3/13 (E->P->Q 10/13); E<=0 treated as absent sentinel (quest 91736 E=0 vs ??).
+// Returns the chosen winner level pointer (or nil when no layer supplies one).
+func emitQuestLevel(b *builder, qid int64, hasQ bool, qq questie.QuestRow, hasP bool, pq polestar.QuestRow, hasE bool, eq eglink.QuestRow) (*int64, error) {
+	type cand struct {
+		layer string
+		lvl   *int64
+	}
+	cands := make([]cand, 0, 3)
+	if hasE && eq.Level != nil && *eq.Level > 0 {
+		cands = append(cands, cand{eglink.Layer, eq.Level})
+	}
+	if hasQ && qq.Level != nil {
+		cands = append(cands, cand{questie.Layer, qq.Level})
+	}
+	if hasP && pq.Level != nil {
+		cands = append(cands, cand{polestar.Layer, pq.Level})
+	}
+	if len(cands) == 0 {
+		return nil, nil
+	}
+	winner := cands[0]
+	if err := b.addBase("quest", qid, "level", *winner.lvl, winner.layer); err != nil {
+		return nil, err
+	}
+	for _, c := range cands[1:] {
+		if *c.lvl != *winner.lvl {
+			if err := b.addConflict("quest", qid, "level", winner.layer, c.layer, *c.lvl); err != nil {
+				return nil, err
+			}
+		}
+	}
+	return winner.lvl, nil
+}
+
+// emitNPCLevel writes the npc.level winner from chooseNPCLevel plus symmetric
+// Q-vs-P conflict rows regardless of whether Q or P won. Evidence: 4/8 vs 2/8
+// on the 8-sample purposive NPC pool (8/360 samples; modest sample caveat).
+func emitNPCLevel(b *builder, nid int64, qRange, pRange []int64, cdiff map[int64][2]int64, eRange []int64) {
+	lvl, lvlSrc := chooseNPCLevel(qRange, pRange, cdiff, nid, eRange)
+	if lvl == nil {
+		return
+	}
+	_ = b.addBase("npc", nid, "level", lvl, lvlSrc)
+	if len(qRange) == 2 && len(pRange) == 2 && (qRange[0] != pRange[0] || qRange[1] != pRange[1]) {
+		switch lvlSrc {
+		case questie.Layer:
+			_ = b.addConflict("npc", nid, "level", questie.Layer, polestar.Layer, pRange)
+		case polestar.Layer:
+			_ = b.addConflict("npc", nid, "level", polestar.Layer, questie.Layer, qRange)
+		}
+	}
+}
+
+type foreverAnchor struct {
+	minL        int64
+	maxL        int64
+	method      string
+	attribution string
+}
+
+type zoneAnchorsJSON struct {
+	Anchors []struct {
+		AreaID      int64  `json:"area_id"`
+		Min         int64  `json:"min"`
+		Max         int64  `json:"max"`
+		SourceURL   string `json:"source_url"`
+		Attribution string `json:"attribution"`
+	} `json:"anchors"`
+}
+
+// loadForeverZoneAnchors loads the Forever reference anchor JSON. A missing file
+// yields an empty map (keeps CI/hermetic callers independent); malformed JSON or
+// non-positive/invalid bounds return a loud error.
+func loadForeverZoneAnchors(path string) (map[int64]foreverAnchor, error) {
+	out := make(map[int64]foreverAnchor)
+	data, err := os.ReadFile(path)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return out, nil
+		}
+		return nil, err
+	}
+	var f zoneAnchorsJSON
+	if err := json.Unmarshal(data, &f); err != nil {
+		return nil, fmt.Errorf("parse zone anchors %s: %w", path, err)
+	}
+	for _, a := range f.Anchors {
+		if a.AreaID <= 0 || a.Min <= 0 || a.Max < a.Min {
+			return nil, fmt.Errorf("invalid zone anchor area_id=%d min=%d max=%d in %s", a.AreaID, a.Min, a.Max, path)
+		}
+		out[a.AreaID] = foreverAnchor{
+			minL:        a.Min,
+			maxL:        a.Max,
+			method:      "anchor_forever",
+			attribution: a.Attribution + " — " + a.SourceURL,
+		}
+	}
+	return out, nil
 }
 
 func percentile(sorted []int64, p float64) int64 {

@@ -52,9 +52,14 @@ func questieSpawnsToPoints(m map[string][][]float64) []spawnPointOut {
 	return out
 }
 
-// chooseNPCLevel picks the NPC level range: Questie -> Polestar -> client
-// CreatureDifficulty -> EG Link levels (the held oracle's npcs.level rule).
+// chooseNPCLevel picks the NPC level range (rules v1.5): targeted point-vs-span
+// demotion first (prefer a non-point Polestar span over a degenerate Questie
+// point [a,a]); otherwise Questie -> Polestar -> client CreatureDifficulty
+// (keyed by CreatureID) -> EG Link levels.
 func chooseNPCLevel(qRange, pRange []int64, cdiff map[int64][2]int64, nid int64, eRange []int64) ([]int64, string) {
+	if len(pRange) == 2 && pRange[0] < pRange[1] && len(qRange) == 2 && qRange[0] == qRange[1] {
+		return pRange, polestar.Layer
+	}
 	if len(qRange) == 2 {
 		return qRange, questie.Layer
 	}

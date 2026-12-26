@@ -28,7 +28,7 @@ func TestBuildStatementsZone(t *testing.T) {
 		if s.EntityID == "44" && s.Property == "uimap_id" && s.ValueJSON == "1433" {
 			hasRedridgeUIMap = true
 		}
-		if s.EntityID == "44" && s.Property == "level_range" && s.Layer == "oracle:zone_levels" {
+		if s.Property == "level_range" {
 			hasRedridgeLevel = true
 		}
 		if s.EntityID == "-1" && s.Property == "state" && s.ValueJSON == `"quest_sort"` {
@@ -38,8 +38,8 @@ func TestBuildStatementsZone(t *testing.T) {
 	if !hasRedridgeName || !hasRedridgeUIMap {
 		t.Fatalf("Redridge (44) missing expected client statements: name=%v uimap=%v", hasRedridgeName, hasRedridgeUIMap)
 	}
-	if _, err := os.Stat(DefaultOracleV14); err == nil && !hasRedridgeLevel {
-		t.Fatal("Redridge (44) missing oracle:zone_levels level_range statement")
+	if hasRedridgeLevel {
+		t.Fatal("zone.BuildStatements must not emit level_range; owned solely by oracle v1.5 single writer")
 	}
 	if !hasQuestSort {
 		t.Fatal("expected negative QuestSort (-1) state=quest_sort statement")

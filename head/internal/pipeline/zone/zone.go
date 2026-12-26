@@ -1,13 +1,12 @@
 // Package zone synthesizes canonical zone entities and statements from the
-// pinned client export (AreaTable, QuestSort, UiMapAssignment, UiMap, Map) and
-// held oracle_zone_levels.
+// pinned client export (AreaTable, QuestSort, UiMapAssignment, UiMap, Map).
+// zone level_range is emitted solely by the oracle package (rules v1.5).
 package zone
 
 import (
 	"context"
 	"database/sql"
 	"fmt"
-	"os"
 	"sort"
 	"strconv"
 
@@ -18,7 +17,9 @@ import (
 )
 
 const (
-	DefaultClientDB  = "/home/ian/notthott-data/wowf-1.60.1.71619.sqlite"
+	DefaultClientDB = "/home/ian/notthott-data/wowf-1.60.1.71619.sqlite"
+	// Deprecated: DefaultOracleV14 / Options.OracleV14DB are retained for caller
+	// compatibility only; level_range is no longer read from the v1.4 SQLite.
 	DefaultOracleV14 = "/home/ian/notthott-data/oracle-v1.4-2026-12-23.sqlite"
 	DefaultBuild     = "1.60.1.71619"
 	TestDungeonMapID = 13
@@ -35,7 +36,8 @@ var instanceTypeWords = map[int64]string{
 
 // Options configures zone statement synthesis.
 type Options struct {
-	ClientDB    string
+	ClientDB string
+	// Deprecated: unused for level_range (retained for compile compatibility).
 	OracleV14DB string
 	TargetBuild string
 }
@@ -47,7 +49,7 @@ type DungeonRef struct {
 	InstanceType string `json:"instance_type"`
 }
 
-// LevelRange is the derived level range from oracle_zone_levels.
+// LevelRange is the canonical zone.level_range object payload (all 11 keys present).
 type LevelRange struct {
 	Min          int64  `json:"min"`
 	Max          int64  `json:"max"`
@@ -75,16 +77,13 @@ type areaRow struct {
 	Flags1           int64
 }
 
-// BuildStatements reads the pinned client and oracle_zone_levels SQLite sources
-// and returns canonical Wikibase statements for kind='zone'.
+// BuildStatements reads the pinned client SQLite and returns canonical
+// Wikibase statements for kind='zone' (excluding level_range, which the
+// oracle package emits from its single v1.5 zone derivation).
 func BuildStatements(opts Options) ([]oracle2.StatementInput, error) {
 	clientPath := opts.ClientDB
 	if clientPath == "" {
 		clientPath = DefaultClientDB
-	}
-	oraclePath := opts.OracleV14DB
-	if oraclePath == "" {
-		oraclePath = DefaultOracleV14
 	}
 	targetBuild := opts.TargetBuild
 	if targetBuild == "" {
@@ -256,29 +255,6 @@ func BuildStatements(opts Options) ([]oracle2.StatementInput, error) {
 		qRows.Close()
 	}
 
-	// 6. oracle_zone_levels from held oracle v1.4 SQLite (if present)
-	zoneLevels := make(map[int64]LevelRange)
-	if _, statErr := os.Stat(oraclePath); statErr == nil {
-		if odb, err := sql.Open("sqlite", oraclePath+"?mode=ro"); err == nil {
-			if lRows, err := odb.Query(`
-				SELECT area_id, min_level, max_level, method, derivation, label,
-				       tier, formula, sample_n, attribution, source_build, rules_version
-				FROM oracle_zone_levels`); err == nil {
-				for lRows.Next() {
-					var aid int64
-					var lr LevelRange
-					if err := lRows.Scan(&aid, &lr.Min, &lr.Max, &lr.Method, &lr.Derivation,
-						&lr.Label, &lr.Tier, &lr.Formula, &lr.SampleN, &lr.Attribution,
-						&lr.SourceBuild, &lr.RulesVersion); err == nil {
-						zoneLevels[aid] = lr
-					}
-				}
-				lRows.Close()
-			}
-			odb.Close()
-		}
-	}
-
 	var stmts []oracle2.StatementInput
 	addStmt := func(id int64, prop string, val any, layer, src string) error {
 		if val == nil {
@@ -387,10 +363,6 @@ func BuildStatements(opts Options) ([]oracle2.StatementInput, error) {
 
 		if dList := dungeonsByZone[aid]; len(dList) > 0 {
 			_ = addStmt(aid, "dungeons", dList, LayerClient, "client:Map.AreaTableID")
-		}
-
-		if lr, ok := zoneLevels[aid]; ok {
-			_ = addStmt(aid, "level_range", lr, LayerZoneLevels, "oracle:zone_levels."+lr.Method)
 		}
 	}
 

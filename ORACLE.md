@@ -1,8 +1,10 @@
 # ORACLE.md — the Notthott Oracle (synthesis layer)
 
 Status: **owner-approved 2026-12-22** (clarify session; `PLAN.md` §17). This file is the spec.
-The rules live in code (`toolkit/notthott/oracle.py`, versioned `ORACLE_RULES_VERSION`); when a rule
-changes, bump the version and record the change in §History below.
+The rules for the Go-served cookbook live in code (`head/internal/pipeline/oracle`, versioned
+`RulesVersion` — currently `"1.5"`); legacy Python `toolkit/notthott/oracle.py` (`ORACLE_RULES_VERSION`)
+is superseded for the Go-served cookbook. When a rule changes, bump `RulesVersion` and record the
+change in §History below.
 
 ## Why
 
@@ -187,6 +189,24 @@ digest reproducible; per-field choice counts + ledger counts reported (real-laye
 the measured conflicts); synthetic-fixture tests cover every precedence/fill/tie-break rule and the
 empty-vs-missing behaviour; no page code changed in that card.
 
+## Field precedence table — level & zone recipes, rules v1.5
+
+Added 2026-12-26 (owner ruling, verbatim: *"I approve recommended defaults after pool check"*;
+implementation & operations record `docs/evidence/RULES-V15-COOKBOOK-2026-12-26.md`). Rules home is
+Go `head/internal/pipeline/oracle` (`RulesVersion = "1.5"`). **Unchanged:** frozen O3 percentiles and
+thresholds (`derived_client_exploration` `p10–p90` at `n ≥ 3`, `derived_quest_levels` `p15–p85` at
+`n ≥ 5`, `derived_npc_levels` `p20–p80` at `n ≥ 5`, linear interpolation half-up, existing tier/tie
+rules, low-`n` `min–max` fallback) and `quest.title` / `quest.zone` precedence (both stay v1
+`Q → P → E`, `0` zone = missing — `quest.title` and `quest.zone` precedence is **not** changed).
+
+| Field / recipe | Primary | Fill / fallback order | Supersedes & evidence |
+| --- | --- | --- | --- |
+| `quest.level` (level only) | **EG Link** (`world:eglink`) only when `level > 0` (`E ≤ 0` treated as absent sentinel, never conflicts) | QuestieDB v2 (`world:questie`, non-null level) → Polestar (`world:polestar`, non-null level); symmetric typed JSON-number conflicts against every other present differing layer | Supersedes **only** the **level** primary/fill of v1 `Quest title / level / zone` (`level` moves `Q → P → E` to `E (>0) → Q → P`; `title` and `zone` stay v1). Evidence: `/home/ian/notthott-artifacts/LEVEL-POOL-VALIDATION-2026-12-26.md` — `E→Q→P` **13/13** on measured disputed pool vs live `Q→P→E` **3/13** (`E→P→Q` 10/13); changes only **19 / 6,359** quest level winners. Verified flips: `8266`→60, `1484`→33, `620`→50, `86615`→41, `421`→11, `2741`→47; `6983` stays Q=60 (E absent), `91736` skips E=`0`. |
+| `npc.level` | **Targeted point-vs-span demotion first:** non-point Polestar span (`pRange[0] < pRange[1]`) beats degenerate Questie point `[a,a]` (`qRange[0] == qRange[1]`) | Otherwise unchanged: **Q** (`world:questie`) → **P** (`world:polestar`) → **client** `CreatureDifficulty` (keyed by `CreatureID`) → **E** (`world:eglink`); symmetric Q-vs-P conflicts regardless of winner, `[]int64` array values | Supersedes the held oracle's `npc.level` (`Q → P → client → E`) rule. Evidence: `/home/ian/notthott-artifacts/LEVEL-POOL-VALIDATION-2026-12-26.md` — rule scores best **4/8** on 8 measured NPC samples vs live **2/8** (Q degenerate points went **0/5** exact while Q non-points went **2/3**); **modest sample caveat: purposive `8/360` NPC sample** (e.g. `1252` Q point `[8,8]` vs P span `[8,12]` → P `[8,12]`; `2174` Q non-point `[14,15]` kept on `world:questie` with P `[14,16]` as conflict, as predicted by the pool report). |
+| Zone anchor tier | **`anchor_forever`** (Forever reference anchors from Wowhead Forever zone pages, JSON input layer) | **`anchor_client`** → **`anchor_wiki`** → derived candidates | Supersedes v1.4 Tier-0 unconditional `anchor_wiki` position (now `anchor_forever > anchor_client > anchor_wiki`). `anchor_forever` carries `tier="anchor"`, `formula="anchor"`, `derivation="reference_fact"`, `label="forever_reference_anchor"`, `sample_n=0`, attribution composed as `attribution — source_url`. Evidence: `/home/ian/notthott-artifacts/COOKBOOK-DB-VALIDATION-2026-12-26.md` (`t_58f98a7e`) — Westfall `40` Forever ref **`9-18`** vs classic wiki `10-20`; Barrens `17` Forever ref **`10-33`** vs classic `10-25`. |
+| `derived_client_exploration` scope | Client `AreaTable.ExplorationLevel` subtree aggregation **only on open-world areas** (`ContinentID` maps to client `Map.InstanceType == 0`) | On `InstanceType != 0` (`1` dungeon, `2` raid, `3` pvp, or `-1` missing `Map` row) exploration candidate is **not added**; area uses quest/NPC derived candidates or emits no band when none | Supersedes v1.4 unscoped `derived_client_exploration`. O3 percentiles (`p10–p90` / `p15–p85` / `p20–p80`) and `n` thresholds/tie-breaks unchanged. Evidence: `COOKBOOK-DB-VALIDATION-2026-12-26.md` (`t_58f98a7e`) — raid `16018` (`Map.InstanceType=2`) has **no Wowhead `Level:` row** but got derived **`37-60`** from stray exploration samples; now emits **no `level_range`**. |
+| Unified zone `level_range` writer | Single Go derivation loop in `head/internal/pipeline/oracle` emits **both** `zone.level_range` (`zone.LevelRange` object) and `zone_level.level_range` (`"min-max"` string) from identical chosen endpoints | Both kinds carry `layer="oracle:zone_levels"`, `src="oracle:zone_levels."+method`, `source_build` = target build (`1.60.1.71619`), and `rules_version: "1.5"`; `zone.level_range` conflicts not emitted; `zone_level.level_range` conflicts keep `"min-max"` strings | Supersedes v1.4 **dual-kind divergence** (legacy Python v1.4 SQLite `zone` object vs Go `zone_level` string). `zone.go` stops reading `oracle_zone_levels` SQLite. HTML (`surfaces_b.go`), `/api/v1/zones/{id}` (`zone` object), and `askengine` (`zone_level`) now read identical endpoints on 100% of banded areas. Evidence: `COOKBOOK-DB-VALIDATION-2026-12-26.md` (`t_58f98a7e`). |
+
 ## History
 
 - v1 — 2026-12-22: created from the owner-approved clarify rulings (`PLAN.md` §17). Same day, the
@@ -225,3 +245,15 @@ empty-vs-missing behaviour; no page code changed in that card.
   711 tier-2) — covering 131 / 131 resolved oracle world-content areas (135 zone IDs incl. 4
   unresolvable); 595 / 1,421 areas stay `zone_level_not_derivable`. Exact integer compare logs 179
   `zone_level` conflict rows across 93 areas.
+- v1.5 — 2026-12-26: **level & zone recipes update** (owner ruling 2026-12-26, verbatim: *"I approve
+  recommended defaults after pool check"*; `RulesVersion = "1.5"`). Rules home is Go
+  `head/internal/pipeline/oracle` (legacy Python `toolkit/notthott/oracle.py` superseded for the
+  Go-served cookbook). Supersedes only: v1 `quest.level` primary/fill (now `E (>0) → Q → P`), the held
+  oracle's `npc.level` rule (now point-vs-span demotion then `Q → P → client(CreatureID) → E`), and
+  v1.4 zone rules for `anchor_wiki` Tier-0 position (now `anchor_forever > anchor_client >
+  anchor_wiki`), `derived_client_exploration` scope (open-world `Map.InstanceType == 0` only), and
+  dual-kind divergence (single loop emits both `zone.level_range` and `zone_level.level_range` with
+  `rules_version="1.5"`). `quest.title`/`quest.zone` and frozen O3 percentiles unchanged. Evidence:
+  `/home/ian/notthott-artifacts/LEVEL-POOL-VALIDATION-2026-12-26.md` and
+  `/home/ian/notthott-artifacts/COOKBOOK-DB-VALIDATION-2026-12-26.md` (`t_58f98a7e`); ops record
+  `docs/evidence/RULES-V15-COOKBOOK-2026-12-26.md`.
