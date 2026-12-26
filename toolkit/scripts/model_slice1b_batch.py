@@ -511,12 +511,13 @@ def entities_for_creatures(conn: sqlite3.Connection, fdids: list[int]) -> dict[i
         """).fetchall()
         for fdid, model_id, disp_id in rows:
             e = out.setdefault(int(fdid), {"creature_model_data_ids": [],
-                                           "display_info_ids": [], "creature_count": 0,
-                                           "creature_ids_sample": []})
+                                           "display_info_ids": [], "display_model_map": {},
+                                           "creature_count": 0, "creature_ids_sample": []})
             if int(model_id) not in e["creature_model_data_ids"]:
                 e["creature_model_data_ids"].append(int(model_id))
             if int(disp_id) not in e["display_info_ids"]:
                 e["display_info_ids"].append(int(disp_id))
+            e["display_model_map"][int(disp_id)] = int(model_id)
     for fdid, e in out.items():
         if not e["display_info_ids"]:
             continue
@@ -618,10 +619,12 @@ def phase_manifest(conn: sqlite3.Connection, store: Path, db_path: Path,
                 row["entities"] = item_entities.get(fdid, [])
             else:
                 ce = creature_entities.get(fdid)
+                dmap = ce.get("display_model_map", {}) if ce else {}
+                fallback_cmd = (ce["creature_model_data_ids"][0]
+                                if ce and ce["creature_model_data_ids"] else None)
                 row["entities"] = ([{"table": "CreatureDisplayInfo",
                                      "creature_display_info_id": d,
-                                     "creature_model_data_id": ce["creature_model_data_ids"][0]
-                                     if ce and ce["creature_model_data_ids"] else None}
+                                     "creature_model_data_id": dmap.get(d, fallback_cmd)}
                                     for d in ce["display_info_ids"]] if ce else [])
                 if ce:
                     row["creature_count"] = ce["creature_count"]
