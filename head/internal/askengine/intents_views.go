@@ -391,8 +391,9 @@ func zoneExists(ctx context.Context, pool *pgxpool.Pool, id int64) bool {
 // ------------------------------------------------------------ locate builders
 
 type spawnPt struct {
-	Zone int64
-	X, Y float64
+	Zone  int64 // AreaTable zone id (zone-percent layers only)
+	X, Y  float64
+	Layer string
 }
 
 type spawnGroup struct {
@@ -400,14 +401,31 @@ type spawnGroup struct {
 	Points []spawnPt
 }
 
-func groupSpawnsByUIMap(ctx context.Context, pool *pgxpool.Pool, pts []spawnPoint, geoms map[int64]*zoneGeom) []spawnGroup {
+type spawnGroupStats struct {
+	WithheldYards    int // world-yard (non zone-percent) tuples withheld from plotting
+	WithheldSentinel int // (-1,-1) sentinels and out-of-range tuples filtered out
+}
+
+// groupZonePercentSpawns keeps only verified zone-percent points (map = AreaTable
+// zone id, x/y in 0..100). Polestar points carry continent Map IDs and world
+// yards, so they are never looked up as AreaTable ids and never plotted as %.
+func groupZonePercentSpawns(pts []spawnPoint, geomFor func(int64) *zoneGeom) ([]spawnGroup, spawnGroupStats) {
+	var st spawnGroupStats
 	groups := map[int64]*spawnGroup{}
 	for _, p := range pts {
-		g, ok := geoms[p.Map]
-		if !ok {
-			g, _ = loadZoneGeom(ctx, pool, p.Map)
-			geoms[p.Map] = g
+		if p.X == -1 && p.Y == -1 {
+			st.WithheldSentinel++
+			continue
 		}
+		if p.Layer != "world:questie" {
+			st.WithheldYards++
+			continue
+		}
+		if p.X < 0 || p.X > 100 || p.Y < 0 || p.Y > 100 {
+			st.WithheldSentinel++
+			continue
+		}
+		g := geomFor(p.Map)
 		if g == nil || g.Zone.UIMapID == nil {
 			continue
 		}
@@ -417,7 +435,7 @@ func groupSpawnsByUIMap(ctx context.Context, pool *pgxpool.Pool, pts []spawnPoin
 			grp = &spawnGroup{UIMap: uid}
 			groups[uid] = grp
 		}
-		grp.Points = append(grp.Points, spawnPt{Zone: p.Map, X: p.X, Y: p.Y})
+		grp.Points = append(grp.Points, spawnPt{Zone: p.Map, X: p.X, Y: p.Y, Layer: p.Layer})
 	}
 	ids := make([]int64, 0, len(groups))
 	for id := range groups {
@@ -428,7 +446,61 @@ func groupSpawnsByUIMap(ctx context.Context, pool *pgxpool.Pool, pts []spawnPoin
 	for _, id := range ids {
 		out = append(out, *groups[id])
 	}
-	return out
+	return out, st
+}
+
+func groupSpawnsWithStats(ctx context.Context, pool *pgxpool.Pool, pts []spawnPoint, geoms map[int64]*zoneGeom) ([]spawnGroup, spawnGroupStats) {
+	return groupZonePercentSpawns(pts, func(zoneID int64) *zoneGeom {
+		g, ok := geoms[zoneID]
+		if !ok {
+			g, _ = loadZoneGeom(ctx, pool, zoneID)
+			geoms[zoneID] = g
+		}
+		return g
+	})
+}
+
+func pointLayersLabel(pts []spawnPt) string {
+	seen := map[string]bool{}
+	var labels []string
+	for _, p := range pts {
+		if p.Layer != "" && !seen[p.Layer] {
+			seen[p.Layer] = true
+			labels = append(labels, p.Layer)
+		}
+	}
+	sort.Strings(labels)
+	return strings.Join(labels, ", ")
+}
+
+func layerSetLayerLabel(ls *layerSet) string {
+	if ls == nil {
+		return ""
+	}
+	seen := map[string]bool{}
+	var labels []string
+	for _, r := range ls.list {
+		if r.Layer != "" && !seen[r.Layer] {
+			seen[r.Layer] = true
+			labels = append(labels, r.Layer)
+		}
+	}
+	sort.Strings(labels)
+	return strings.Join(labels, ", ")
+}
+
+func spawnWithheldNote(st spawnGroupStats) string {
+	var parts []string
+	if st.WithheldYards > 0 {
+		parts = append(parts, fmt.Sprintf("%d world-yard source points withheld from map projection", st.WithheldYards))
+	}
+	if st.WithheldSentinel > 0 {
+		parts = append(parts, fmt.Sprintf("%d sentinel (-1,-1) or out-of-range source points excluded", st.WithheldSentinel))
+	}
+	if len(parts) == 0 {
+		return ""
+	}
+	return strings.Join(parts, "; ") + "."
 }
 
 func buildMapView(zoneID int64, geom *zoneGeom, focus ViewMapFocus, layers []ViewMapLayer, rows []map[string]any, gaps []GapEntry, prov []string, alt string) *ViewPayload {
@@ -467,10 +539,26 @@ func buildLocateNPCView(ctx context.Context, pool *pgxpool.Pool, npcID int64, na
 		name = fmt.Sprintf("NPC %d", npcID)
 	}
 	pts, ls, ok := pgSpawnPoints(ctx, pool, "npc", npcID)
+	if ls == nil {
+		ls = newLayerSet()
+	}
 	geoms := map[int64]*zoneGeom{}
-	groups := groupSpawnsByUIMap(ctx, pool, pts, geoms)
+	groups, stats := groupSpawnsWithStats(ctx, pool, pts, geoms)
+	withheldNote := spawnWithheldNote(stats)
 	if !ok || len(groups) == 0 {
-		return &Response{Status: "not_found", Intent: "map_locate", Reason: "map_zone_not_found"}
+		resp := &Response{
+			Status: "not_found", Intent: "map_locate", Reason: "map_zone_not_found",
+			Entity:     &Entity{Kind: "npc", ID: npcID, Name: name, Href: fmt.Sprintf("/npcs/%d", npcID)},
+			Provenance: ls.provenance(), Layers: ls.refs(),
+		}
+		if withheldNote != "" {
+			resp.Fields = map[string]any{
+				"withheld_note": withheldNote,
+				"source_layers": layerSetLayerLabel(ls),
+				"source_points": rawWithheldPointsSummary(pts),
+			}
+		}
+		return resp
 	}
 	grp := groups[0]
 	spawnZone := grp.Points[0].Zone
@@ -478,38 +566,59 @@ func buildLocateNPCView(ctx context.Context, pool *pgxpool.Pool, npcID int64, na
 	if geom == nil {
 		geom, _ = loadZoneGeom(ctx, pool, spawnZone)
 	}
-	layer := ViewMapLayer{
-		ID: "pins", Kind: "pins", Label: name,
-		Entity: ViewEntityRef{Kind: "npc", ID: npcID}, Roles: []string{"npc"},
-		Precision: "approx", Provenance: "world:questie",
-	}
-	rows := make([]map[string]any, 0, len(grp.Points))
-	for i, pt := range grp.Points {
-		if i >= viewCapMap {
-			layer.Truncated = true
-			break
-		}
-		layer.Points = append(layer.Points, ViewMapPoint{X: pt.X, Y: pt.Y, Precision: "approx", Source: "world:questie"})
-		rows = append(rows, map[string]any{
-			"label": name, "kind": "npc", "id": npcID, "role": "npc",
-			"roles": []string{"npc"}, "zone": pt.Zone, "x": pt.X, "y": pt.Y,
-			"precision": "approx", "source": "world:questie",
-		})
-	}
-	layer.Shown = len(layer.Points)
-	layer.Total = len(grp.Points)
-	if layer.Truncated {
-		layer.Total = len(grp.Points) + 0
-	}
+	layer, rows := buildNPCPinLayer(name, npcID, grp.Points)
 	prov := ls.provenance()
 	alt := fmt.Sprintf("%s: %d pin%s in %s (UiMap %d).", name, layer.Total, plural(layer.Total), geom.Zone.Name, grp.UIMap)
 	focus := ViewMapFocus{Entity: ViewEntityRef{Kind: "npc", ID: npcID}, Label: name}
 	view := buildMapView(spawnZone, geom, focus, []ViewMapLayer{layer}, rows, []GapEntry{}, prov, alt)
+	view.Note = withheldNote
 	return &Response{
 		Status: "answered", Intent: "map_locate",
 		Entity: &Entity{Kind: "npc", ID: npcID, Name: name, Href: fmt.Sprintf("/npcs/%d", npcID)},
 		View:   view, Provenance: prov, Layers: ls.refs(),
 	}
+}
+
+func buildNPCPinLayer(name string, npcID int64, points []spawnPt) (ViewMapLayer, []map[string]any) {
+	layer := ViewMapLayer{
+		ID: "pins", Kind: "pins", Label: name,
+		Entity: ViewEntityRef{Kind: "npc", ID: npcID}, Roles: []string{"npc"},
+		Precision: "approx", Provenance: pointLayersLabel(points),
+		Points: []ViewMapPoint{},
+	}
+	rows := make([]map[string]any, 0, len(points))
+	for i, pt := range points {
+		if i >= viewCapMap {
+			layer.Truncated = true
+			break
+		}
+		layer.Points = append(layer.Points, ViewMapPoint{X: pt.X, Y: pt.Y, Precision: "approx", Source: pt.Layer})
+		rows = append(rows, map[string]any{
+			"label": name, "kind": "npc", "id": npcID, "role": "npc",
+			"roles": []string{"npc"}, "zone": pt.Zone, "x": pt.X, "y": pt.Y,
+			"precision": "approx", "source": pt.Layer,
+		})
+	}
+	layer.Shown = len(layer.Points)
+	layer.Total = len(points)
+	return layer, rows
+}
+
+func rawWithheldPointsSummary(pts []spawnPoint) string {
+	var parts []string
+	limit := len(pts)
+	if limit > 5 {
+		limit = 5
+	}
+	for i := 0; i < limit; i++ {
+		p := pts[i]
+		if p.Layer != "world:questie" {
+			parts = append(parts, fmt.Sprintf("%s: map %d (%.2f, %.2f) world yards", p.Layer, p.Map, p.X, p.Y))
+		} else {
+			parts = append(parts, fmt.Sprintf("%s: map %d (%.2f, %.2f) unplottable", p.Layer, p.Map, p.X, p.Y))
+		}
+	}
+	return strings.Join(parts, "; ")
 }
 
 type flightPin struct {
@@ -769,15 +878,20 @@ func buildLocateQuestView(ctx context.Context, pool *pgxpool.Pool, qid int64, sc
 		g      locateGroup
 		name   string
 		groups []spawnGroup
+		ls     *layerSet
 	}
 	resolved := make([]resolvedGroup, 0, len(groups))
 	allGroups := map[int64]bool{}
+	var totalStats spawnGroupStats
 	for _, g := range groups {
 		rg := resolvedGroup{g: g, name: npcNames[g.ID]}
 		if g.Kind == "npc" || g.Kind == "object" {
 			pts, ls, _ := pgSpawnPoints(ctx, pool, g.Kind, g.ID)
-			_ = ls
-			rg.groups = groupSpawnsByUIMap(ctx, pool, pts, geoms)
+			rg.ls = ls
+			var st spawnGroupStats
+			rg.groups, st = groupSpawnsWithStats(ctx, pool, pts, geoms)
+			totalStats.WithheldYards += st.WithheldYards
+			totalStats.WithheldSentinel += st.WithheldSentinel
 			for _, sg := range rg.groups {
 				allGroups[sg.UIMap] = true
 			}
@@ -851,10 +965,15 @@ func buildLocateQuestView(ctx context.Context, pool *pgxpool.Pool, qid int64, sc
 		if len(rg.g.Roles) > 1 {
 			lid = fmt.Sprintf("%s-%d", rg.g.Kind, rg.g.ID)
 		}
+		layerProv := pointLayersLabel(points)
+		if layerProv == "" {
+			layerProv = layerSetLayerLabel(rg.ls)
+		}
 		layer := ViewMapLayer{
 			ID: lid, Kind: "pins", Label: label,
 			Entity: ViewEntityRef{Kind: rg.g.Kind, ID: rg.g.ID}, Roles: rg.g.Roles,
-			Precision: "approx", Provenance: "world:questie",
+			Precision: "approx", Provenance: layerProv,
+			Points: []ViewMapPoint{},
 		}
 		name := rg.name
 		if name == "" {
@@ -865,11 +984,11 @@ func buildLocateQuestView(ctx context.Context, pool *pgxpool.Pool, qid int64, sc
 				layer.Truncated = true
 				break
 			}
-			layer.Points = append(layer.Points, ViewMapPoint{X: pt.X, Y: pt.Y, Precision: "approx", Source: "world:questie"})
+			layer.Points = append(layer.Points, ViewMapPoint{X: pt.X, Y: pt.Y, Precision: "approx", Source: pt.Layer})
 			rows = append(rows, map[string]any{
 				"label": name, "kind": rg.g.Kind, "id": rg.g.ID, "role": role,
 				"roles": append([]string{}, rg.g.Roles...), "zone": pt.Zone,
-				"x": pt.X, "y": pt.Y, "precision": "approx", "source": "world:questie",
+				"x": pt.X, "y": pt.Y, "precision": "approx", "source": pt.Layer,
 			})
 		}
 		layer.Shown = len(layer.Points)
@@ -897,6 +1016,7 @@ func buildLocateQuestView(ctx context.Context, pool *pgxpool.Pool, qid int64, sc
 	alt := fmt.Sprintf("Quest %s (#%d): %s", title, qid, "objective pins")
 	focus := ViewMapFocus{Entity: ViewEntityRef{Kind: "quest", ID: qid}, Label: title}
 	view := buildMapView(viewZone, geom, focus, layers, rows, gaps, prov, alt)
+	view.Note = spawnWithheldNote(totalStats)
 	status := "answered"
 	total := 0
 	if view.TotalMatch != nil {
@@ -1820,7 +1940,8 @@ func queryRareNPCs(ctx context.Context, pool *pgxpool.Pool, zoneQuery string) (*
 		var firstX, firstY float64
 		hasXY := false
 		for _, p := range pts {
-			if p.Map == zid {
+			if p.Layer == "world:questie" && p.Map == zid &&
+				p.X >= 0 && p.X <= 100 && p.Y >= 0 && p.Y <= 100 {
 				spawnCount++
 				if !hasXY {
 					firstX, firstY, hasXY = p.X, p.Y, true
