@@ -204,6 +204,7 @@ func handleAsk(w http.ResponseWriter, r *http.Request) {
 				}
 			}
 			vm.FieldPairs, vm.DetailFieldPairs = partitionFieldPairs(resp.Fields, linkKeys)
+			vm.FieldPairs, vm.DetailFieldPairs = filterRedundantPrimaryPairs(resp.Intent, vm.FieldPairs, vm.DetailFieldPairs)
 		}
 		if buildMeta.TargetBuild == "" {
 			buildMeta.TargetBuild = resp.Build
