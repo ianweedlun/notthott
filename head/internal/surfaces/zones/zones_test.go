@@ -3,8 +3,11 @@ package zones
 import (
 	"context"
 	"errors"
+	"fmt"
+	"math"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -211,4 +214,77 @@ func TestZonesFilteredZeroOutOfRangeAndMaxInt64(t *testing.T) {
 	if bad := zoneRun(q, "/zones?page=9223372036854775808", false); bad.Code != http.StatusBadRequest {
 		t.Errorf("GET /zones?page=MaxInt64+1 status = %d, want 400", bad.Code)
 	}
+}
+
+func TestZoneMapPinCoordinates(t *testing.T) {
+	renderMap := func(vm DetailViewModel) string {
+		t.Helper()
+		var sb strings.Builder
+		if err := ZoneMap(vm).Render(context.Background(), &sb); err != nil {
+			t.Fatalf("render ZoneMap: %v", err)
+		}
+		return sb.String()
+	}
+	attrVal := func(el interface{ Attr(string) (string, bool) }, name string) string {
+		t.Helper()
+		v, ok := el.Attr(name)
+		if !ok {
+			t.Fatalf("missing attribute %s", name)
+		}
+		return v
+	}
+
+	pin := PinVM{Kind: "dungeon", Name: "Deadmines", Href: "/dungeons/36", XPct: 38.2, YPct: 77.5, Letter: "D", Title: "Dungeon: Deadmines"}
+
+	t.Run("art viewBox scales percent to pixels", func(t *testing.T) {
+		vm := DetailViewModel{ID: "40", Name: "Westfall", HasArt: true, ArtURL: "/map-art/1436.png", ArtW: 1002, ArtH: 668, Pins: []PinVM{pin}}
+		doc := semtest.ParseHTML(t, renderMap(vm))
+		svg := doc.Find("figure.zone-map svg").First()
+		if svg.Length() == 0 {
+			t.Fatal("art map svg not found")
+		}
+		vb := attrVal(svg, "viewBox")
+		var minX, minY, vbW, vbH float64
+		if _, err := fmt.Sscanf(vb, "%f %f %f %f", &minX, &minY, &vbW, &vbH); err != nil || minX != 0 || minY != 0 || vbW != 1002 || vbH != 668 {
+			t.Fatalf("viewBox = %q, want 0 0 1002 668 (err=%v)", vb, err)
+		}
+		c := svg.Find("circle").First()
+		cx, errX := strconv.ParseFloat(attrVal(c, "cx"), 64)
+		cy, errY := strconv.ParseFloat(attrVal(c, "cy"), 64)
+		r, errR := strconv.ParseFloat(attrVal(c, "r"), 64)
+		if errX != nil || errY != nil || errR != nil {
+			t.Fatalf("bad circle coords cx=%q cy=%q r=%q: %v %v %v", attrVal(c, "cx"), attrVal(c, "cy"), attrVal(c, "r"), errX, errY, errR)
+		}
+		gotXPct := cx / vbW * 100
+		gotYPct := cy / vbH * 100
+		t.Logf("rendered circle cx=%.2f cy=%.2f r=%.2f viewBox=%q -> relative to <img> box x=%.4f%% y=%.4f%%", cx, cy, r, vb, gotXPct, gotYPct)
+		if math.Abs(gotXPct-38.2) > 0.05 || math.Abs(gotYPct-77.5) > 0.05 {
+			t.Errorf("pin center relative to image = (%.4f%%, %.4f%%), want (38.2%%, 77.5%%) within 0.05", gotXPct, gotYPct)
+		}
+		if r <= 0 {
+			t.Errorf("circle radius = %.2f, want > 0", r)
+		}
+		txt := svg.Find("text").First()
+		tx, _ := strconv.ParseFloat(attrVal(txt, "x"), 64)
+		ty, _ := strconv.ParseFloat(attrVal(txt, "y"), 64)
+		if math.Abs(tx-cx) > 0.01 || math.Abs(ty-cy) > 0.01 {
+			t.Errorf("pin label (x=%.2f y=%.2f) not centered on circle (cx=%.2f cy=%.2f)", tx, ty, cx, cy)
+		}
+	})
+
+	t.Run("schematic fallback unchanged", func(t *testing.T) {
+		vm := DetailViewModel{ID: "40", Name: "Westfall", HasArt: false, Pins: []PinVM{pin}}
+		doc := semtest.ParseHTML(t, renderMap(vm))
+		svg := doc.Find("figure.zone-map svg").First()
+		if vb, _ := svg.Attr("viewBox"); vb != "0 0 100 100" {
+			t.Fatalf("schematic viewBox = %q, want 0 0 100 100", vb)
+		}
+		c := svg.Find("circle").First()
+		if cx, _ := c.Attr("cx"); cx != "38.20" {
+			t.Errorf("schematic cx = %q, want 38.20", cx)
+		}
+		if cy, _ := c.Attr("cy"); cy != "77.50" {
+			t.Errorf("schematic cy = %q, want 77.50", cy)
+		}
+	})
 }
