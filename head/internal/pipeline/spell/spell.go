@@ -41,6 +41,12 @@ type SpellRow struct {
 	AuraDescription *string
 	PowerCost       *string
 	IconID          *int64
+	CastTimeMS      *int64
+	RangeMinYards   *float64
+	RangeMaxYards   *float64
+	DurationMS      *int64
+	CooldownMS      *int64
+	GCDMS           *int64
 }
 
 // Data holds all loaded spell records from a client export SQLite.
@@ -313,6 +319,21 @@ func Load(dbPath string) (*Data, error) {
 		}
 	}
 
+	baseFacts, err := loadBaseFacts(db)
+	if err != nil {
+		return nil, err
+	}
+	for sid, bf := range baseFacts {
+		if r, ok := byID[sid]; ok {
+			r.CastTimeMS = bf.castTimeMS
+			r.RangeMinYards = bf.rangeMinYards
+			r.RangeMaxYards = bf.rangeMaxYards
+			r.DurationMS = bf.durationMS
+			r.CooldownMS = bf.cooldownMS
+			r.GCDMS = bf.gcdMS
+		}
+	}
+
 	ids := make([]int64, 0, len(byID))
 	for id := range byID {
 		ids = append(ids, id)
@@ -356,6 +377,36 @@ func Synthesize(ctx *oracle.SynthContext, data *Data) error {
 		}
 		if r.IconID != nil {
 			if err := ctx.AddBase("spell", r.ID, "icon_id", *r.IconID, "client:SpellMisc.SpellIconFileDataID"); err != nil {
+				return err
+			}
+		}
+		if r.CastTimeMS != nil {
+			if err := ctx.AddBase("spell", r.ID, "cast_time_ms", *r.CastTimeMS, "client:SpellCastTimes.Base"); err != nil {
+				return err
+			}
+		}
+		if r.RangeMinYards != nil {
+			if err := ctx.AddBase("spell", r.ID, "range_min_yards", *r.RangeMinYards, "client:SpellRange.RangeMin_0"); err != nil {
+				return err
+			}
+		}
+		if r.RangeMaxYards != nil {
+			if err := ctx.AddBase("spell", r.ID, "range_max_yards", *r.RangeMaxYards, "client:SpellRange.RangeMax_0"); err != nil {
+				return err
+			}
+		}
+		if r.DurationMS != nil {
+			if err := ctx.AddBase("spell", r.ID, "duration_ms", *r.DurationMS, "client:SpellDuration.Duration"); err != nil {
+				return err
+			}
+		}
+		if r.CooldownMS != nil {
+			if err := ctx.AddBase("spell", r.ID, "cooldown_ms", *r.CooldownMS, "client:SpellCooldowns.RecoveryTime"); err != nil {
+				return err
+			}
+		}
+		if r.GCDMS != nil {
+			if err := ctx.AddBase("spell", r.ID, "gcd_ms", *r.GCDMS, "client:SpellCooldowns.StartRecoveryTime"); err != nil {
 				return err
 			}
 		}

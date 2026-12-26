@@ -72,6 +72,7 @@ type Data struct {
 	TaxiPaths           []TaxiPathRow
 	TaxiPathPoints      map[int64][]TaxiPathPoint
 	TaxiZoneByHead      map[string]int64
+	ItemAllowableClass  map[int64]int64 // ItemSparse.ID -> raw signed AllowableClass mask (-1 = unrestricted)
 }
 
 // Load reads the pinned client export SQLite read-only.
@@ -373,6 +374,10 @@ func Load(dbPath string) (*Data, error) {
 			}
 		}
 		rows.Close()
+	}
+
+	if d.ItemAllowableClass, err = loadAllowableClass(db); err != nil {
+		return nil, err
 	}
 
 	return d, nil
