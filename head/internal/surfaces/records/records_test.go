@@ -2,11 +2,15 @@ package records_test
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -14,6 +18,7 @@ import (
 	"github.com/ianweedlun/notthott/head/internal/oracle2"
 	"github.com/ianweedlun/notthott/head/internal/platform"
 	"github.com/ianweedlun/notthott/head/internal/semtest"
+	"github.com/ianweedlun/notthott/head/internal/surfaces/models"
 	"github.com/ianweedlun/notthott/head/internal/surfaces/records"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -718,5 +723,82 @@ func TestBrowseFilteredZeroOutOfRangeAndMaxInt64(t *testing.T) {
 		if badRec.Code != http.StatusBadRequest {
 			t.Errorf("GET %s?page=MaxInt64+1 status = %d, want 400", base, badRec.Code)
 		}
+	}
+}
+
+func TestModelZeroMaterialQualifierOnRecordPages(t *testing.T) {
+	dir := t.TempDir()
+	glbItem := []byte("glTF-item-nonzero")
+	sumItem := sha256.Sum256(glbItem)
+	shaItem := hex.EncodeToString(sumItem[:])
+	if err := os.WriteFile(filepath.Join(dir, "148234.glb"), glbItem, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	glbNPC := []byte("glTF-npc-zero")
+	sumNPC := sha256.Sum256(glbNPC)
+	shaNPC := hex.EncodeToString(sumNPC[:])
+	if err := os.WriteFile(filepath.Join(dir, "126061.glb"), glbNPC, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	manifest := map[string]any{
+		"schema":    "notthott-model-manifest/1",
+		"build":     "1.60.1.71542",
+		"build_key": "8974db196b2e67b4609f41ce1a88f552",
+		"locale":    "enUS",
+		"layer":     "base",
+		"counts":    map[string]any{"requested": 2, "exported": 2},
+		"models": map[string]any{
+			"148234": map[string]any{
+				"fdid": 148234, "name": "sword_2h_ashbringer02.m2", "first_set_kind": "item",
+				"file": "148234.glb", "bytes": len(glbItem), "sha256": shaItem, "status": "exported",
+				"triangles": 292, "materials": 3, "textures": 3,
+				"entities": []map[string]any{{"item_id": 10057}},
+			},
+			"126061": map[string]any{
+				"fdid": 126061, "name": "squirrel.m2", "first_set_kind": "creature",
+				"file": "126061.glb", "bytes": len(glbNPC), "sha256": shaNPC, "status": "exported",
+				"triangles": 138, "materials": 0, "textures": 0,
+				"creature_ids_sample": []int64{10057},
+			},
+		},
+	}
+	raw, _ := json.Marshal(manifest)
+	if err := os.WriteFile(filepath.Join(dir, "manifest.json"), raw, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := models.SetDir(dir); err != nil {
+		t.Fatalf("SetDir: %v", err)
+	}
+	t.Cleanup(func() { _ = models.SetDir("") })
+
+	router := newOfflineRouter()
+	const wantQual = "Exporter-resolved from M2-internal references only; the pinned client has display-layer textures this exporter does not apply — known gap."
+
+	// NPC 10057 has 0/0 materials & textures -> qualifier rendered, counts preserved as 0.
+	npcRec := httptest.NewRecorder()
+	router.ServeHTTP(npcRec, httptest.NewRequest(http.MethodGet, "/npcs/10057", nil))
+	if npcRec.Code != http.StatusOK {
+		t.Fatalf("GET /npcs/10057 = %d", npcRec.Code)
+	}
+	npcBody := npcRec.Body.String()
+	if !strings.Contains(npcBody, wantQual) {
+		t.Errorf("GET /npcs/10057 missing 0/0 qualifier %q", wantQual)
+	}
+	npcDoc := semtest.ParseHTML(t, npcBody)
+	if got := strings.TrimSpace(npcDoc.Find("table.model-table tr:contains('Materials') td").Text()); got != "0" {
+		t.Errorf("GET /npcs/10057 Materials = %q, want 0", got)
+	}
+	if got := strings.TrimSpace(npcDoc.Find("table.model-table tr:contains('Textures') td").Text()); got != "0" {
+		t.Errorf("GET /npcs/10057 Textures = %q, want 0", got)
+	}
+
+	// Item 10057 has 3/3 materials & textures -> qualifier NOT rendered.
+	itemRec := httptest.NewRecorder()
+	router.ServeHTTP(itemRec, httptest.NewRequest(http.MethodGet, "/items/10057", nil))
+	if itemRec.Code != http.StatusOK {
+		t.Fatalf("GET /items/10057 = %d", itemRec.Code)
+	}
+	if strings.Contains(itemRec.Body.String(), wantQual) {
+		t.Errorf("GET /items/10057 (3/3 materials/textures) unexpectedly rendered 0/0 qualifier")
 	}
 }

@@ -130,3 +130,78 @@ func TestCoverageAndModelsCoverageStates(t *testing.T) {
 		t.Errorf("unexpected item media_model evidence: %q", rep.Matrix["item"]["media_model"].Evidence)
 	}
 }
+
+func TestModelsCoverageZeroMaterialQualifier(t *testing.T) {
+	h := platform.NewRouterWithPinger(nil, func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			next.ServeHTTP(w, r.WithContext(coverage.WithQuerier(r.Context(), stubCoverageQuerier{})))
+		})
+	}, coverage.Routes())
+
+	dir := t.TempDir()
+	manifest := map[string]any{
+		"schema":        "notthott-model-manifest/1",
+		"build":         "1.60.1.71542",
+		"build_key":     "8974db196b2e67b4609f41ce1a88f552",
+		"locale":        "enUS",
+		"layer":         "base",
+		"source_db":     "wowf-1.60.1.71542.sqlite",
+		"source_sha256": "102cabc069801d1e7f14e8ce724942aef7732db54469e50b475b935b3cc5ca42",
+		"counts": map[string]any{
+			"requested": 4, "exported": 3, "export-failed": 1,
+		},
+		"first_set": map[string]any{
+			"requested": 4, "item": 2, "creature": 2,
+			"item_universe_lod0_fdids": 4215, "item_universe_all_lod_fdids": 4877,
+			"creature_universe_fdids": 1071,
+		},
+		"models": map[string]any{
+			"148234": map[string]any{
+				"fdid": 148234, "first_set_kind": "item", "file": "148234.glb",
+				"sha256": strings.Repeat("a", 64), "status": "exported",
+				"materials": 3, "textures": 3,
+				"entities": []map[string]any{{"item_id": 19019}},
+			},
+			"126061": map[string]any{
+				"fdid": 126061, "first_set_kind": "creature", "file": "126061.glb",
+				"sha256": strings.Repeat("b", 64), "status": "exported",
+				"materials": 0, "textures": 0,
+				"creature_ids_sample": []int64{2671},
+			},
+			"126062": map[string]any{
+				"fdid": 126062, "first_set_kind": "item", "file": "126062.glb",
+				"sha256": strings.Repeat("c", 64), "status": "exported",
+				"materials": 0, "textures": 0,
+				"entities": []map[string]any{{"item_id": 1234}},
+			},
+		},
+	}
+	raw, _ := json.Marshal(manifest)
+	_ = os.WriteFile(filepath.Join(dir, "manifest.json"), raw, 0o644)
+	if err := models.SetDir(dir); err != nil {
+		t.Fatalf("SetDir: %v", err)
+	}
+	t.Cleanup(func() { _ = models.SetDir("") })
+
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/models/coverage", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /models/coverage = %d", rec.Code)
+	}
+	body := rec.Body.String()
+	for _, want := range []string{
+		"Exporter-resolved from M2-internal references only; the pinned client has display-layer textures this exporter does not apply — known gap",
+		"hated-wow-mcp 0.10.1",
+		"wow.export 0.2.19",
+		"1.60.1.71542",
+		"66.7%",
+		"1 item + 1 creature",
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("/models/coverage missing %q", want)
+		}
+	}
+	if strings.Contains(body, "at least 840 / 868") {
+		t.Errorf("/models/coverage should not emit 71542 868/357 sub-denominators for a 3-row fixture")
+	}
+}

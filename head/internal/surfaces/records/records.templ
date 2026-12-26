@@ -355,6 +355,11 @@ templ ModelViewerSection(m *models.RecordModelView) {
 					</tbody>
 				</table>
 			</div>
+			if m.ZeroMaterialQualifier {
+				<p class="model-material-qualifier text-xs text-base-content/75">
+					Exporter-resolved from M2-internal references only; the pinned client has display-layer textures this exporter does not apply — known gap.
+				</p>
+			}
 			<p class="text-xs text-base-content/70">
 				<a class="link link-primary" href="/models/coverage">Model coverage</a>
 			</p>

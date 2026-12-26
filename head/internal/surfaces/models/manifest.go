@@ -123,15 +123,18 @@ type entityKey struct {
 
 // Store holds the parsed model manifest and derived lookup indexes.
 type Store struct {
-	Dir          string
-	Manifest     Manifest
-	fileIndex    map[string]ServableFile
-	itemMap      map[int64]ModelRow
-	npcMap       map[int64]ModelRow
-	negControls  map[entityKey]NegativeControl
-	StatusCounts map[string]int
-	ItemFDIDs    int
-	NPCFDIDs     int
+	Dir               string
+	Manifest          Manifest
+	fileIndex         map[string]ServableFile
+	itemMap           map[int64]ModelRow
+	npcMap            map[int64]ModelRow
+	negControls       map[entityKey]NegativeControl
+	StatusCounts      map[string]int
+	ItemFDIDs         int
+	NPCFDIDs          int
+	ZeroMaterialTotal int
+	ZeroMaterialItems int
+	ZeroMaterialNPCs  int
 }
 
 var (
@@ -228,10 +231,20 @@ func LoadDir(dir string) (*Store, error) {
 		switch row.Status {
 		case "exported":
 			s.StatusCounts["exported"]++
+			zeroMat := row.Materials != nil && *row.Materials == 0 && row.Textures != nil && *row.Textures == 0
+			if zeroMat {
+				s.ZeroMaterialTotal++
+			}
 			if row.FirstSetKind == "item" {
 				s.ItemFDIDs++
+				if zeroMat {
+					s.ZeroMaterialItems++
+				}
 			} else if row.FirstSetKind == "creature" {
 				s.NPCFDIDs++
+				if zeroMat {
+					s.ZeroMaterialNPCs++
+				}
 			}
 		case "no-model-in-export":
 			s.StatusCounts["no-model-in-export"]++
@@ -310,6 +323,7 @@ type RecordModelView struct {
 	Triangles             string
 	Materials             string
 	Textures              string
+	ZeroMaterialQualifier bool
 	Bytes                 string
 	SHA256                string
 	ManifestCountsSummary string
@@ -382,6 +396,7 @@ func LookupRecord(kind, idStr string) *RecordModelView {
 				if row.Bytes > 0 {
 					bytesStr = render.FormatInt(row.Bytes)
 				}
+				zeroMat := row.Materials != nil && *row.Materials == 0 && row.Textures != nil && *row.Textures == 0
 				return &RecordModelView{
 					State:                 "exported",
 					FDID:                  row.FDID,
@@ -394,6 +409,7 @@ func LookupRecord(kind, idStr string) *RecordModelView {
 					Triangles:             dashOrInt(row.Triangles),
 					Materials:             dashOrInt(row.Materials),
 					Textures:              dashOrInt(row.Textures),
+					ZeroMaterialQualifier: zeroMat,
 					Bytes:                 bytesStr,
 					SHA256:                sha,
 					ManifestCountsSummary: countsSummary,
@@ -458,6 +474,9 @@ type CoverageSummary struct {
 	NPCFDIDsRequested      int
 	NPCUniverse            int
 	MappedNPCs             int
+	ZeroMaterialTotal      int
+	ZeroMaterialItems      int
+	ZeroMaterialNPCs       int
 	StatusCounts           map[string]int
 }
 
@@ -490,6 +509,9 @@ func Summary() CoverageSummary {
 		NPCFDIDsRequested:      s.Manifest.FirstSet.Creature,
 		NPCUniverse:            s.Manifest.FirstSet.CreatureUniverseFDIDs,
 		MappedNPCs:             len(s.npcMap),
+		ZeroMaterialTotal:      s.ZeroMaterialTotal,
+		ZeroMaterialItems:      s.ZeroMaterialItems,
+		ZeroMaterialNPCs:       s.ZeroMaterialNPCs,
 		StatusCounts:           s.StatusCounts,
 	}
 }

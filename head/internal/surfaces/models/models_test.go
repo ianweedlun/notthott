@@ -283,10 +283,13 @@ func TestRealManifest71542IfPresent(t *testing.T) {
 	if !sum.Wired || sum.Build != "1.60.1.71542" || sum.Exported != 1473 || sum.ExportFailed != 27 {
 		t.Fatalf("unexpected real manifest summary: %+v", sum)
 	}
-	if it := models.LookupRecord("item", "19019"); it == nil || it.State != "exported" || it.FDID != 148234 {
+	if sum.ZeroMaterialTotal != 1225 || sum.ZeroMaterialItems != 868 || sum.ZeroMaterialNPCs != 357 {
+		t.Fatalf("unexpected real zero-material counts: %+v", sum)
+	}
+	if it := models.LookupRecord("item", "19019"); it == nil || it.State != "exported" || it.FDID != 148234 || it.ZeroMaterialQualifier {
 		t.Fatalf("real item 19019 = %+v", it)
 	}
-	if npc := models.LookupRecord("npc", "2671"); npc == nil || npc.State != "exported" || npc.FDID != 126061 {
+	if npc := models.LookupRecord("npc", "2671"); npc == nil || npc.State != "exported" || npc.FDID != 126061 || !npc.ZeroMaterialQualifier || npc.Materials != "0" || npc.Textures != "0" {
 		t.Fatalf("real npc 2671 = %+v", npc)
 	}
 	if neg733 := models.LookupRecord("item", "733"); neg733 == nil || neg733.State != "no-model-in-export" {

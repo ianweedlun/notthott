@@ -264,6 +264,23 @@ templ ModelsCoveragePage(meta render.PageMeta, ms models.CoverageSummary) {
 					source <code>{ ms.SourceDB }</code>); 0/1,502 in-scope model FDIDs changed in 1.60.1.71619.
 					All export-only absence counts remain <code>unverified at install scope</code> (no <code>CLIENT-DISCOVERY-2.md</code> ledger row yet).
 				</p>
+				if ms.ZeroMaterialTotal > 0 {
+					<p class="model-material-qualifier text-xs text-base-content/80 max-w-prose">
+						<strong>0/0 materials &amp; textures:</strong>
+						<strong>{ render.FormatInt(int64(ms.ZeroMaterialTotal)) }</strong> of <strong>{ render.FormatInt(int64(ms.Exported)) }</strong>
+						exported rows (<strong>{ fmt.Sprintf("%.1f%%", float64(ms.ZeroMaterialTotal)*100/float64(ms.Exported)) }</strong>;
+						{ render.FormatInt(int64(ms.ZeroMaterialItems)) } item + { render.FormatInt(int64(ms.ZeroMaterialNPCs)) } creature)
+						report <code>materials=0</code> and <code>textures=0</code>.
+						Exporter-resolved from M2-internal references only; the pinned client has display-layer textures this exporter does not apply — known gap
+						(exporter <code>hated-wow-mcp 0.10.1</code> / <code>wow.export 0.2.19</code>, asset pin <code>{ ms.Build }</code>, key <code>{ ms.BuildKey }</code>;
+						describes what this exporter resolved in this sidecar, not install-wide absence and not that models lack client textures).
+						if ms.Build == "1.60.1.71542" && ms.ZeroMaterialItems == 868 && ms.ZeroMaterialNPCs == 357 {
+							Pinned <code>1.60.1.71542</code> display-layer texture bindings (<code>{ ms.SourceDB }</code>, <code>toolkit/scripts/count_model_display_textures.py</code>):
+							at least 840 / 868 zero-material item rows (856 / 868 via <code>ItemDisplayInfo.ModelMaterialResourcesID_0..1</code> → <code>TextureFileData</code>)
+							and 282 / 357 zero-material creature rows (<code>CreatureDisplayInfo.TextureVariationFileDataID_0 &gt; 0</code>).
+						}
+					</p>
+				}
 				<div class="overflow-x-auto rounded-box bg-base-200 border border-neutral">
 					<table class="table table-sm">
 						<thead>
