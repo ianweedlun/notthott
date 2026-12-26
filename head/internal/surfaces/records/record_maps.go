@@ -536,7 +536,11 @@ func buildNPCOrObjectLocations(
 				Label: fmt.Sprintf("%s spawn marker at %.2f, %.2f", zi.Name, p.X, p.Y),
 			}}
 			m := newRecordMapVM(a, zi.Name, zi.UIMapID, build, onePin)
-			m.Note = fmt.Sprintf("1 pin for %d verified zone points here (%d total) · world:questie", len(byArea[a]), total)
+			pointWord := "points"
+			if len(byArea[a]) == 1 {
+				pointWord = "point"
+			}
+			m.Note = fmt.Sprintf("1 pin for %d verified zone %s here (%d total) · world:questie", len(byArea[a]), pointWord, total)
 			sec.PrimaryMap = &m
 		} else {
 			sec.OtherZones = append(sec.OtherZones, LinkedEntity{Href: fmt.Sprintf("/zones/%d", a), Name: zi.Name})
@@ -1442,7 +1446,7 @@ func buildItemSourceMap(
 		zi := zinfos[a]
 		m := newRecordMapVM(a, zi.Name, zi.UIMapID, build, nil)
 		buildSourceMapPins(&m, byArea[a], candidates, cap, "#e8c15a", allNames, drawnSet)
-		m.Note = fmt.Sprintf("Showing %d of %d positioned source NPCs (%s) · world:questie", len(m.Pins), len(byArea[a]), pinCountPhrase(len(m.Pins)))
+		m.Note = fmt.Sprintf("Showing %d of %d positioned source NPCs in this zone (%s) · world:questie", len(m.Pins), len(byArea[a]), pinCountPhrase(len(m.Pins)))
 		vm.Maps = append(vm.Maps, m)
 	}
 	area1 := areaIDs[0]
