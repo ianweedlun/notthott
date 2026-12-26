@@ -2,7 +2,6 @@ package search
 
 import (
 	"fmt"
-	"strings"
 
 	"github.com/ianweedlun/notthott/head/internal/render"
 )
@@ -30,7 +29,7 @@ templ SearchPage(meta render.PageMeta, vm SearchViewModel) {
 				<p class="text-sm text-base-content/75">
 					Lookup by exact ID, name prefix, substring, or typo-tolerant trigram match across live statement-model kinds
 					if len(vm.LiveKinds) > 0 {
-						<span> ({ strings.Join(vm.LiveKinds, ", ") })</span>
+						<span> ({ searchLiveKindsSummary(vm.LiveKinds) })</span>
 					}
 					.
 				</p>
@@ -61,7 +60,7 @@ templ SearchPage(meta render.PageMeta, vm SearchViewModel) {
 				<select class="select select-sm select-bordered bg-base-100 border-neutral" name="kind" aria-label="Filter by kind">
 					<option value="" selected?={ vm.KindFilter == "" }>All live kinds</option>
 					for _, k := range vm.LiveKinds {
-						<option value={ k } selected?={ vm.KindFilter == k }>{ k }</option>
+						<option value={ k } selected?={ vm.KindFilter == k }>{ searchKindLabel(k) }</option>
 					}
 				</select>
 				<button type="submit" class="btn btn-sm btn-primary">Search</button>
