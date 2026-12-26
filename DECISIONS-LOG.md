@@ -461,3 +461,17 @@ I re-measured the brief's load-bearing counts read-only (`mode=ro`) against the 
   - `/home/ian/notthott-artifacts/COOKBOOK-DB-VALIDATION-2026-12-26.md` (audit `t_58f98a7e`) — Westfall `40` Forever ref `9-18` vs classic wiki `10-20`, Barrens `17` Forever ref `10-33` vs `10-25`, raid `16018` has no Wowhead `Level:` row vs previously derived `37-60`.
   - Implementation & operations record: `docs/evidence/RULES-V15-COOKBOOK-2026-12-26.md`; spec table in `ORACLE.md` (`## Field precedence table — level & zone recipes, rules v1.5`).
 - **Overturn status:** owner may overturn.
+
+## 2026-12-26 — ORACLE rules v1.5.1 (npc.subname EG title→Polestar + ledger, quest.prereq conflict ledger with Polestar winner kept, cookbook rebuild & promotion) (owner ruling)
+
+- **Date:** 2026-12-26
+- **Decider:** owner
+- **Owner ruling (verbatim):** "Approve rules follow up" (given in direct reply to our proposal for `npc.subname` `EG creature_details.title → Polestar` + ledger and prereq conflict-ledger logging).
+- **Scope (approved):**
+  1. **`npc.subname` `E → P` + conflict ledger:** non-blank EG Link `creature_details.title` (`world:eglink`) primary, falling back to non-blank Polestar `subname` (`world:polestar`); never emit blank `""` subname; when both non-blank and differing after `rstrip`, emit conflict ledger row carrying the Polestar loser value (`layer` = `world:polestar`, `conflict_with_layer` = `world:eglink`).
+  2. **`quest.prereq` conflict ledger with Polestar winner kept:** base `prereq` winner stays Polestar `quest_prereq` only (`world:polestar`, unchanged from v1; EG ignored; Questie never base or fill; when Polestar prereqs empty, no base and no conflict). Adds conflict-ledger rows comparing positive Questie `pre_quest_single`/`pre_quest_group` pre-ID sets (`id <= 0` negative encoding artifacts `-4962`/`-4963` excluded; `breadcrumb` kind excluded; deduped by ID preferring `pre_quest_single`; ID-set compare only, ignoring `mode`/`breadcrumb` alone) against Polestar `pr.Pre` IDs; conflict `value` uses `[]prereqOut` objects with `mode` set to the exact Questie relation kind string. Rules version bumped `"1.5"` → `"1.5.1"`.
+  3. **Cookbook rebuild & production promotion:** rebuild Go cookbook to a NEW PostgreSQL database, re-baseline `reprohash` (recomputed on the merged commit, not pinned to a self-test hash), and promote to production on `notthott-go.service` (live pre-promotion DB `oracle_v2_v15_afcce807` and old prod `oracle_v2_2b1030a5` untouched by the implementation self-test).
+- **Evidence citations:**
+  - `/home/ian/notthott-artifacts/EXTERNAL-MYSTERIES-2026-12-26.md` (fry card `t_791e441b`): `npc.subname` shared both non-empty **1,676**, equal **1,635**, **differ 41**; EG build **71542** titles matched **4/4** external subtitle checks on `15078` (`Fishing Extravaganza Prizes`), `251364` (`Weapon Merchant`), `272633` (`Elder Farseer`), `264508` (`Messenger of the Wild King`) vs Polestar wrong **4/4**. `quest.prereq` raw pool **77** set differences (before negative-ID artifact adjustment), P winner supported on tested Wowhead Series checks (Q-superset cases inconclusive).
+  - Recipe & measured self-test record: `docs/evidence/RULES-V151-COOKBOOK-2026-12-26.md`; spec table `ORACLE.md` (`## Field precedence table — subname & prereq ledger, rules v1.5.1`).
+- Overturn status: owner may overturn.
