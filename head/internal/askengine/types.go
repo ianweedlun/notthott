@@ -15,11 +15,19 @@ type Entity struct {
 }
 
 // Candidate represents one ambiguous match returned for disambiguation.
+// Subtext/PowerCost/IconID/QualityID/ItemLevel are optional additive hints used
+// by the /ask HTML candidate rows; /api/v1/ask projects candidates through its
+// own askCandidate envelope struct, so its JSON shape is unchanged.
 type Candidate struct {
-	Kind string `json:"kind"`
-	ID   int64  `json:"id"`
-	Name string `json:"name"`
-	Href string `json:"href,omitempty"`
+	Kind      string `json:"kind"`
+	ID        int64  `json:"id"`
+	Name      string `json:"name"`
+	Href      string `json:"href,omitempty"`
+	Subtext   string `json:"subtext,omitempty"`
+	PowerCost string `json:"power_cost,omitempty"`
+	IconID    *int64 `json:"icon_id,omitempty"`
+	QualityID *int64 `json:"quality_id,omitempty"`
+	ItemLevel *int64 `json:"item_level,omitempty"`
 }
 
 // SessionHistoryEntry records one turn in SessionState.History.

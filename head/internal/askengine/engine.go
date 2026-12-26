@@ -50,6 +50,7 @@ func Ask(ctx context.Context, store Store, query string, state *SessionState) Re
 	}
 	if state == nil {
 		resp := dispatch(ctx, store, text, nil)
+		resp = crossKindQuestTitleFallback(ctx, store, text, resp)
 		resp.Query = text
 		if resp.Build == "" && store != nil {
 			resp.Build = store.BuildMeta(ctx)
@@ -70,6 +71,7 @@ func Ask(ctx context.Context, store Store, query string, state *SessionState) Re
 		resp = followupAnswer(ctx, store, text, frag, sess)
 	} else {
 		resp = dispatch(ctx, store, text, sess)
+		resp = crossKindQuestTitleFallback(ctx, store, text, resp)
 		switch resp.Status {
 		case "answered", "partial":
 			usesSessionSide := isCompareQuery(text) &&
@@ -192,6 +194,51 @@ func dispatch(ctx context.Context, store Store, text string, sess *SessionState)
 		}
 	}
 
+	// 6a-w1. Ask Excellence Wave 1 natural reward / cost / NPC-quest intents.
+	// Anchored phrasings verified not to collide with frozen eval patterns.
+	for _, pat := range questRewardsPatterns {
+		if m := pat.FindStringSubmatch(text); m != nil {
+			if target := strings.TrimSpace(m[1]); target != "" {
+				return questRewardsAnswer(ctx, store, target)
+			}
+		}
+	}
+	for _, pat := range questCostPatterns {
+		if m := pat.FindStringSubmatch(text); m != nil {
+			if target := strings.TrimSpace(m[1]); target != "" {
+				return questMoneyAnswer(ctx, store, target)
+			}
+		}
+	}
+	for _, pat := range npcQuestsGivenPatterns {
+		if m := pat.FindStringSubmatch(text); m != nil {
+			if target := strings.TrimSpace(m[1]); target != "" {
+				return npcQuestsGivenAnswer(ctx, store, target)
+			}
+		}
+	}
+	for _, pat := range itemGetPatterns {
+		if m := pat.FindStringSubmatch(text); m != nil {
+			if target := strings.TrimSpace(m[1]); target != "" {
+				if r, ok := tryExactItemAcquisition(ctx, store, target); ok {
+					return r
+				}
+			}
+		}
+	}
+	for _, pat := range itemGetIDPatterns {
+		if m := pat.FindStringSubmatch(text); m != nil {
+			if r, ok := tryExactItemAcquisition(ctx, store, "item "+m[1]); ok {
+				return r
+			}
+		}
+	}
+	if m := spellOverviewRe.FindStringSubmatch(text); m != nil {
+		if id, err := strconv.ParseInt(m[1], 10, 64); err == nil {
+			return spellOverviewAnswer(ctx, store, id)
+		}
+	}
+
 	// 6b. Explicit-cue dungeon topics (bosses / entrance / overview).
 	// Entrance must run BEFORE step 7 map_locate so "where is the entrance to X"
 	// never falls into generic place_not_found. Never steals level-range or
@@ -248,6 +295,7 @@ func dispatch(ctx context.Context, store Store, text string, sess *SessionState)
 				return Response{Status: "error", Intent: "map_locate", Reason: err.Error()}
 			}
 			if r != nil {
+				mapLocatePinFallback(r)
 				return *r
 			}
 		}
@@ -286,6 +334,11 @@ func dispatch(ctx context.Context, store Store, text string, sess *SessionState)
 					return Response{Status: "error", Intent: "dungeon.level", Reason: err.Error()}
 				}
 				if r != nil {
+					if r.Status == "not_found" {
+						if zr := zoneLevelFallback(ctx, store, target); zr != nil {
+							return *zr
+						}
+					}
 					return *r
 				}
 			}
@@ -791,12 +844,17 @@ func spellAnswer(ctx context.Context, store Store, query string) Response {
 	if len(res.candidates) > 0 && len(extractIDs(query, "spell")) == 0 && spellFieldQuery(query) {
 		if frag := nameFragment(query); frag != "" {
 			if recs, err := store.SearchRecordsByName(ctx, "spell", frag); err == nil && len(recs) > len(res.candidates) {
-				return Response{Status: "ambiguous", Intent: "spell.fact", Candidates: toCandidates("spell", recs)}
+				cands := enrichAndSortSpellCandidates(ctx, store, toCandidates("spell", recs))
+				return Response{Status: "ambiguous", Intent: "spell.fact", Candidates: cands}
 			}
 		}
 	}
 	if res.status != "ok" {
-		return Response{Status: res.status, Intent: "spell.fact", Reason: res.reason, Candidates: res.candidates}
+		cands := res.candidates
+		if res.status == "ambiguous" {
+			cands = enrichAndSortSpellCandidates(ctx, store, cands)
+		}
+		return Response{Status: res.status, Intent: "spell.fact", Reason: res.reason, Candidates: cands}
 	}
 	return answerRecord(res.record, query, "spell.fact")
 }

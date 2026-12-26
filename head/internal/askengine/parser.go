@@ -268,13 +268,19 @@ func nameFragment(query string) string {
 		"what level is ",
 		"tell me about ",
 		"tell me about the ",
+		"show me ",
+		"details on ",
+		"details about ",
+		"info on ",
+		"info about ",
 		"about ",
 	}
 	strippedPrefix := false
 	for _, p := range prefixes {
 		if strings.HasPrefix(lowered, p) {
 			text = text[len(p):]
-			strippedPrefix = p == "tell me about " || p == "tell me about the " || p == "about "
+			strippedPrefix = p == "tell me about " || p == "tell me about the " || p == "about " ||
+				p == "show me " || p == "details on " || p == "details about " || p == "info on " || p == "info about "
 			break
 		}
 	}
@@ -297,7 +303,7 @@ func nameFragment(query string) string {
 	} else {
 		text = regexp.MustCompile(`(?i)^the\s+`).ReplaceAllString(text, "")
 	}
-	return strings.Trim(text, " ?.")
+	return strings.Trim(text, " ?.\"")
 }
 
 func splitLeadingField(fragment, kind string) (string, bool) {
