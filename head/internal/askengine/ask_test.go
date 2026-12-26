@@ -67,6 +67,10 @@ func (m *memStore) QueryDungeonLevel(_ context.Context, _ string) (*Response, er
 	return nil, ErrLayerUnavailable
 }
 
+func (m *memStore) QueryDungeonTopic(_ context.Context, _, _ string) (*Response, error) {
+	return nil, ErrLayerUnavailable
+}
+
 func (m *memStore) QueryItemSet(_ context.Context, _ string) (*Response, error) {
 	return nil, ErrLayerUnavailable
 }

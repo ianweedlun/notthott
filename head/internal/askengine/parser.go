@@ -88,6 +88,19 @@ var (
 		regexp.MustCompile(`(?i)^what\s+level\s+(?:should\s+i\s+be\s+for|is|for)\s+(?:the\s+)?(.+?)\s*[?.!]*$`),
 		regexp.MustCompile(`(?i)^(?:level\s+range|recommended\s+level)\s+(?:for|of)\s+(?:the\s+)?(.+?)\s*[?.!]*$`),
 	}
+	// Explicit-cue-only dungeon topics (D3 ruling): bare names never match these.
+	dungeonBossesPatterns = []*regexp.Regexp{
+		regexp.MustCompile(`(?i)^bosses\s+in\s+(.+?)\s*[?.!]*$`),
+		regexp.MustCompile(`(?i)^(?:who\s+are\s+the\s+bosses\s+in|what\s+bosses\s+are\s+in|what\s+are\s+the\s+bosses\s+in)\s+(.+?)\s*[?.!]*$`),
+	}
+	dungeonEntrancePatterns = []*regexp.Regexp{
+		regexp.MustCompile(`(?i)^entrance\s+to\s+(.+?)\s*[?.!]*$`),
+		regexp.MustCompile(`(?i)^where\s+(?:is|are)\s+(?:the\s+)?entrance\s+to\s+(.+?)\s*[?.!]*$`),
+	}
+	dungeonOverviewPatterns = []*regexp.Regexp{
+		regexp.MustCompile(`(?i)^dungeon\s+(.+?)\s*[?.!]*$`),
+		regexp.MustCompile(`(?i)^tell\s+me\s+about\s+(?:the\s+)?dungeon\s+(.+?)\s*[?.!]*$`),
+	}
 	itemSetPatterns = []*regexp.Regexp{
 		// "what is in set 201 and what are the bonuses?" — a combined set+bonus
 		// question anchors on the numeric set id and ignores the bonus clause.
