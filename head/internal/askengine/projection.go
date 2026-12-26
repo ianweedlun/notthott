@@ -16,6 +16,10 @@ func Headline(resp Response) (string, string) {
 		return locateHeadline(resp)
 	case "chain":
 		return chainHeadline(resp)
+	case "quest.prereq":
+		return wave4PrereqHeadline(resp)
+	case "zone.npcs":
+		return wave4ZoneNPCsHeadline(resp)
 	case "route_flight":
 		return routeHeadline(resp)
 	case "npc.rare":
