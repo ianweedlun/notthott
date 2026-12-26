@@ -1005,6 +1005,12 @@ func buildDetailViewModel(kind, id string, fieldRows []oracle2.FieldRow, stmts [
 					return makeField(prop, lbl, sideLbl, "present", false, nil)
 				}
 			}
+		case "allowable_class":
+			if kind == "item" {
+				if text, ok := formatItemAllowableClass(s); ok {
+					return makeField(prop, itemAllowableLabel, text, "present", false, nil)
+				}
+			}
 		case "classes":
 			if text, show := render.FormatClassMaskDisplay(s); show {
 				return makeField(prop, lbl, text, "present", false, nil)
