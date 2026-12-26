@@ -250,6 +250,17 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 				<h2 class="text-xs font-mono uppercase tracking-wider text-base-content/70">Dungeons in this zone</h2>
 				if vm.DungeonEmpty {
 					<p class="empty-note text-sm text-base-content/70">No dungeon page records this zone in the client Map table (<a class="link link-primary" href="/dungeons">browse all dungeons</a>).</p>
+					if len(vm.DerivedDungeons) > 0 {
+						<ul class="space-y-1 text-sm" aria-label="Derived entrance dungeons">
+							for _, d := range vm.DerivedDungeons {
+								<li>
+									@render.RecordLink(d.Href, d.Name, nil)
+									<span class="text-xs text-base-content/70 ml-1">(entrance on this UiMap, derived)</span>
+									<span class="text-xs font-mono text-base-content/65 ml-1">annot:cjber</span>
+								</li>
+							}
+						</ul>
+					}
 				} else {
 					<ul class="space-y-1 text-sm">
 						for _, d := range vm.Dungeons {
@@ -281,6 +292,44 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 					</ul>
 				}
 			</section>
+
+			<details class="rounded-box bg-base-200 border border-neutral p-3 text-sm space-y-2">
+				<summary class="cursor-pointer font-medium">NPCs in this zone ({ fmt.Sprintf("%d", len(vm.NPCs)) })</summary>
+				if len(vm.NPCs) == 0 {
+					<p class="empty-note text-xs text-base-content/70">No NPCs recorded in this zone — no NPC zone statements in { vm.RosterSource }.</p>
+				} else {
+					<p class="text-xs font-mono text-base-content/65">Source: { vm.RosterSource }</p>
+					<ul class="space-y-1 text-sm columns-1 sm:columns-2" aria-label="NPC roster">
+						for _, n := range vm.NPCs {
+							<li class="break-inside-avoid">
+								@render.RecordLink(n.Href, n.Name, nil)
+								if n.MetaTxt != "" {
+									<span class="text-xs text-base-content/65 ml-1">{ n.MetaTxt }</span>
+								}
+							</li>
+						}
+					</ul>
+				}
+			</details>
+
+			<details class="rounded-box bg-base-200 border border-neutral p-3 text-sm space-y-2">
+				<summary class="cursor-pointer font-medium">Objects in this zone ({ fmt.Sprintf("%d", len(vm.Objects)) })</summary>
+				if len(vm.Objects) == 0 {
+					<p class="empty-note text-xs text-base-content/70">No objects recorded in this zone — no object zone statements in { vm.RosterSource }.</p>
+				} else {
+					<p class="text-xs font-mono text-base-content/65">Source: { vm.RosterSource }</p>
+					<ul class="space-y-1 text-sm columns-1 sm:columns-2" aria-label="Object roster">
+						for _, o := range vm.Objects {
+							<li class="break-inside-avoid">
+								@render.RecordLink(o.Href, o.Name, nil)
+								if o.MetaTxt != "" {
+									<span class="text-xs text-base-content/65 ml-1">{ o.MetaTxt }</span>
+								}
+							</li>
+						}
+					</ul>
+				}
+			</details>
 
 			<section aria-label="Record fields" class="space-y-2">
 				<h2 class="text-xs font-mono uppercase tracking-wider text-base-content/70">{ vm.FieldsHeading }</h2>
