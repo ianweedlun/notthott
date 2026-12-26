@@ -29,12 +29,19 @@ type QuestStepNPC struct {
 
 type QuestStepObjectiveVM struct {
 	Kind     string
-	Count    int64
+	Count    *int64
 	Target   int64
 	Label    string // exact visible label text, shared verbatim with API objectives[].label
 	Prefix   string // text before the bracketed link when LinkHref != ""
 	LinkHref string // "" when target must render unlinked
 	LinkName string // unbracketed target name passed to render.RecordLink
+}
+
+type questStepTypedObjRaw struct {
+	Count  *int64 `json:"count"`
+	Kind   string `json:"kind"`
+	N      int64  `json:"n"`
+	Target *int64 `json:"target"`
 }
 
 type QuestStepsVM struct {
@@ -87,49 +94,55 @@ func questAppendUniqueString(dst []string, s string) []string {
 	return append(dst, s)
 }
 
+// questCountableObjectiveKind reports whether kind has a player-facing countable
+// step label; event/unidentified/unknown kinds are omitted from bullets.
+func questCountableObjectiveKind(kind string) bool {
+	switch kind {
+	case "item", "kill", "talk", "object", "npc":
+		return true
+	}
+	return false
+}
+
+// questKeepObjective mirrors apiv1.questStepsKeepObjective: only countable kinds
+// with a positive non-null target render as step bullets.
+func questKeepObjective(o questStepTypedObjRaw) bool {
+	return questCountableObjectiveKind(o.Kind) && o.Target != nil && *o.Target > 0
+}
+
 // questObjectiveParts returns the exact label string and optional link pieces
-// for one typed_objectives entry. Mirrored 1:1 by questStepsObjectiveParts in
-// apiv1 so HTML data-label and API label strings are byte-identical.
-func questObjectiveParts(kind string, count, target int64, targetExists bool, targetName string) (label, prefix, href, linkName string) {
+// for one retained typed_objectives entry (callers filter via questKeepObjective).
+// Mirrors apiv1.questStepsObjectiveParts 1:1 so HTML data-label and API label
+// strings are byte-identical. Null or non-positive count renders an unquantified
+// verb label with no number and no multiplication sign.
+func questObjectiveParts(kind string, count *int64, target int64, targetExists bool, targetName string) (label, prefix, href, linkName string) {
 	tid := strconv.FormatInt(target, 10)
+	var verb, fallback, hrefBase string
 	switch kind {
 	case "item":
-		if targetExists && targetName != "" {
-			return fmt.Sprintf("Collect %d × [%s]", count, targetName), fmt.Sprintf("Collect %d × ", count), "/items/" + tid, targetName
-		}
-		return fmt.Sprintf("Collect %d × Item #%d", count, target), "", "", ""
+		verb, fallback, hrefBase = "Collect", fmt.Sprintf("Item #%d", target), "/items/"
 	case "kill":
-		if targetExists && targetName != "" {
-			return fmt.Sprintf("Kill %d × [%s]", count, targetName), fmt.Sprintf("Kill %d × ", count), "/npcs/" + tid, targetName
-		}
-		return fmt.Sprintf("Kill %d × NPC #%d", count, target), "", "", ""
+		verb, fallback, hrefBase = "Kill", fmt.Sprintf("NPC #%d", target), "/npcs/"
 	case "talk":
-		if targetExists && targetName != "" {
-			return fmt.Sprintf("Talk to %d × [%s]", count, targetName), fmt.Sprintf("Talk to %d × ", count), "/npcs/" + tid, targetName
-		}
-		return fmt.Sprintf("Talk to %d × NPC #%d", count, target), "", "", ""
+		verb, fallback, hrefBase = "Talk to", fmt.Sprintf("NPC #%d", target), "/npcs/"
 	case "object":
-		if targetExists && targetName != "" {
-			return fmt.Sprintf("Use %d × [%s]", count, targetName), fmt.Sprintf("Use %d × ", count), "/objects/" + tid, targetName
-		}
-		return fmt.Sprintf("Use %d × Object #%d", count, target), "", "", ""
+		verb, fallback, hrefBase = "Use", fmt.Sprintf("Object #%d", target), "/objects/"
 	case "npc":
-		if targetExists && targetName != "" {
-			return fmt.Sprintf("Target %d × [%s]", count, targetName), fmt.Sprintf("Target %d × ", count), "/npcs/" + tid, targetName
-		}
-		return fmt.Sprintf("Target %d × NPC #%d", count, target), "", "", ""
+		verb, fallback, hrefBase = "Target", fmt.Sprintf("NPC #%d", target), "/npcs/"
 	default:
-		lbl := "Objective"
-		switch kind {
-		case "event":
-			lbl = "Event"
-		case "unidentified", "":
-			lbl = "Objective"
-		default:
-			lbl = strings.ToUpper(kind[:1]) + kind[1:]
-		}
-		return fmt.Sprintf("%s %d × target #%d", lbl, count, target), "", "", ""
+		return "", "", "", ""
 	}
+	quantified := count != nil && *count > 0
+	if targetExists && targetName != "" {
+		if quantified {
+			return fmt.Sprintf("%s %d × [%s]", verb, *count, targetName), fmt.Sprintf("%s %d × ", verb, *count), hrefBase + tid, targetName
+		}
+		return fmt.Sprintf("%s [%s]", verb, targetName), verb + " ", hrefBase + tid, targetName
+	}
+	if quantified {
+		return fmt.Sprintf("%s %d × %s", verb, *count, fallback), "", "", ""
+	}
+	return fmt.Sprintf("%s %s", verb, fallback), "", "", ""
 }
 
 func questSortedCandidateIDs(m map[int64]string) []int64 {
@@ -158,9 +171,9 @@ func buildQuestStepsAndChain(ctx context.Context, id string, byProp map[string]o
 			objectiveText = s
 		}
 	}
-	var typedObjs []jsonTypedObjective
+	var typedObjs []questStepTypedObjRaw
 	if r, ok := byProp["typed_objectives"]; ok {
-		typedObjs, _ = decodeJSONArray[jsonTypedObjective](r.ValueJSON)
+		typedObjs, _ = decodeJSONArray[questStepTypedObjRaw](r.ValueJSON)
 	}
 
 	// 3. Chain candidates from quest_relation + prereq.
@@ -249,7 +262,9 @@ func buildQuestStepsAndChain(ctx context.Context, id string, byProp map[string]o
 		addID(l.ID)
 	}
 	for _, o := range typedObjs {
-		addID(o.Target)
+		if o.Target != nil {
+			addID(*o.Target)
+		}
 	}
 	lookupIDs := make([]string, 0, len(idSet))
 	for s := range idSet {
@@ -336,6 +351,9 @@ func buildQuestStepsAndChain(ctx context.Context, id string, byProp map[string]o
 		}
 	}
 	for _, o := range typedObjs {
+		if !questKeepObjective(o) {
+			continue
+		}
 		lkKind := ""
 		switch o.Kind {
 		case "item":
@@ -345,15 +363,15 @@ func buildQuestStepsAndChain(ctx context.Context, id string, byProp map[string]o
 		case "object":
 			lkKind = "object"
 		}
-		tidStr := strconv.FormatInt(o.Target, 10)
+		tidStr := strconv.FormatInt(*o.Target, 10)
 		ex := lkKind != "" && targetExists(lkKind, tidStr)
 		tname := ""
 		if lkKind != "" {
 			tname = targetName(lkKind, tidStr)
 		}
-		label, prefix, href, linkName := questObjectiveParts(o.Kind, o.Count, o.Target, ex, tname)
+		label, prefix, href, linkName := questObjectiveParts(o.Kind, o.Count, *o.Target, ex, tname)
 		stepsVM.Objectives = append(stepsVM.Objectives, QuestStepObjectiveVM{
-			Kind: o.Kind, Count: o.Count, Target: o.Target,
+			Kind: o.Kind, Count: o.Count, Target: *o.Target,
 			Label: label, Prefix: prefix, LinkHref: href, LinkName: linkName,
 		})
 	}
