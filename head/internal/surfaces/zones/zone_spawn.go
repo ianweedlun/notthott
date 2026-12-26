@@ -56,20 +56,21 @@ func getZoneSpawnProvider(ctx context.Context) (zoneSpawnProvider, bool) {
 }
 
 const (
-	zoneSpawnNPCCap    = 80
-	zoneSpawnObjectCap = 60
-	zoneSpawnDataLayer = "world:questie"
-	zoneSpawnModeNPC   = "npc"
-	zoneSpawnModeObj   = "object"
-	zoneSpawnModeBoth  = "both"
-	zoneSpawnModeNone  = "none"
+	zoneSpawnNPCCap       = 80
+	zoneSpawnObjectCap    = 60
+	zoneSpawnDataLayer    = "world:questie"
+	zoneSpawnModeNPC      = "npc"
+	zoneSpawnModeObj      = "object"
+	zoneSpawnModeBoth     = "both"
+	zoneSpawnModeNone     = "none"
+	zoneSpawnModeServices = "services"
 )
 
 // zoneSpawnParseMode maps ?map_layers= to a supported layer mode. Unknown or
 // empty values fall back leniently to "npc" (matching existing detail params).
 func zoneSpawnParseMode(raw string) string {
 	switch raw {
-	case zoneSpawnModeNPC, zoneSpawnModeObj, zoneSpawnModeBoth, zoneSpawnModeNone:
+	case zoneSpawnModeNPC, zoneSpawnModeObj, zoneSpawnModeBoth, zoneSpawnModeNone, zoneSpawnModeServices:
 		return raw
 	default:
 		return zoneSpawnModeNPC

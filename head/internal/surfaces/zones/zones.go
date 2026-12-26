@@ -276,6 +276,10 @@ type DetailViewModel struct {
 	SpawnPins         []ZoneSpawnPinVM
 	SpawnLayerCaption string
 	SpawnTableCaption string
+	ShowServiceOption bool
+	ServicePins       []ZoneServicePinVM
+	ServiceTotal      int
+	ServiceProvText   string
 	URLPin            *URLPinVM
 	URLPinInvalid     bool
 	Dungeons          []DungeonVM
@@ -283,6 +287,8 @@ type DetailViewModel struct {
 	DungeonEmpty      bool
 	Quests            []QuestVM
 	QuestEmpty        bool
+	QuestChecklist    []ZoneQCheckItemVM
+	QuestCheckTotal   int
 	NPCs              []RosterItemVM
 	Objects           []RosterItemVM
 	RosterSource      string
@@ -570,6 +576,10 @@ func handleDetail(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "database error: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
+	if err := attachZoneServiceLayer(r.Context(), vm.MapLayers, det, &vm, hasStub); err != nil {
+		http.Error(w, "database error: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
 	title := vm.Name
 	if title == "" {
 		title = "Zone #" + rawID
@@ -849,6 +859,7 @@ func buildDetailVM(det *oracle2.ZoneDetail, meta oracle2.BuildMeta, npcs, object
 		}
 		vm.Quests = append(vm.Quests, QuestVM{Href: "/quests/" + qd.ID, Title: title, LevelTxt: lv})
 	}
+	vm.QuestChecklist, vm.QuestCheckTotal = zoneQCheckItems(vm.Quests)
 
 	// Fields table (generic loop over every v_field_provenance row, never drop one).
 	stmtsByProp := make(map[string][]oracle2.StatementRow)
