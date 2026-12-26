@@ -156,12 +156,28 @@ func pinFont(vm DetailViewModel) float64 {
 
 func fmtPct(v float64) string { return fmt.Sprintf("%.2f", v) }
 
+// pinCX and pinCY map 0–100 percentages into the SVG viewBox units: pixel units
+// on client art, 0–100 grid units on the schematic fallback.
+func pinCX(vm DetailViewModel, xpct float64) string {
+	if vm.HasArt && vm.ArtW > 0 {
+		return fmtPct(xpct * float64(vm.ArtW) / 100.0)
+	}
+	return fmtPct(xpct)
+}
+
+func pinCY(vm DetailViewModel, ypct float64) string {
+	if vm.HasArt && vm.ArtH > 0 {
+		return fmtPct(ypct * float64(vm.ArtH) / 100.0)
+	}
+	return fmtPct(ypct)
+}
+
 templ zonePins(vm DetailViewModel) {
 	for _, p := range vm.Pins {
 		<a href={ templ.SafeURL(p.Href) } class="zone-pin">
 			<title>{ p.Title }</title>
-			<circle cx={ fmtPct(p.XPct) } cy={ fmtPct(p.YPct) } r={ fmt.Sprintf("%.2f", pinRadius(vm)) } fill="#5eb98a" fill-opacity="0.35" stroke="#5eb98a" stroke-width={ fmt.Sprintf("%.2f", pinRadius(vm)/5.0) }/>
-			<text x={ fmtPct(p.XPct) } y={ fmtPct(p.YPct) } dy={ fmt.Sprintf("%.2f", pinFont(vm)*0.36) } text-anchor="middle" font-size={ fmt.Sprintf("%.2f", pinFont(vm)) } font-weight="700" fill="#0d0e11">{ p.Letter }</text>
+			<circle cx={ pinCX(vm, p.XPct) } cy={ pinCY(vm, p.YPct) } r={ fmt.Sprintf("%.2f", pinRadius(vm)) } fill="#5eb98a" fill-opacity="0.35" stroke="#5eb98a" stroke-width={ fmt.Sprintf("%.2f", pinRadius(vm)/5.0) }/>
+			<text x={ pinCX(vm, p.XPct) } y={ pinCY(vm, p.YPct) } dy={ fmt.Sprintf("%.2f", pinFont(vm)*0.36) } text-anchor="middle" font-size={ fmt.Sprintf("%.2f", pinFont(vm)) } font-weight="700" fill="#0d0e11">{ p.Letter }</text>
 		</a>
 	}
 }
