@@ -12,19 +12,27 @@ templ HomePage(meta render.PageMeta, cards []KindCard) {
 				Or do search — the bar below does both, and always tells you where the answer came from.
 			</p>
 			<div class="omniwrap max-w-2xl mx-auto mt-7">
-				<form class="omni flex items-center gap-2 rounded-full bg-base-200 border border-neutral px-4 py-2" method="get" action="/search">
-					<span class="icon text-base-content/60" aria-hidden="true">⌕</span>
-					<input
-						class="input input-ghost w-full bg-transparent focus:outline-none text-base"
-						name="q"
-						placeholder="Search, or ask a question…"
-						autocomplete="off"
-						spellcheck="false"
-						aria-label="Search, or ask"
-					/>
-					<button type="submit" class="mode-pill badge badge-outline font-mono text-[11px] cursor-pointer">SEARCH</button>
-					<kbd class="kbd kbd-xs font-mono">/</kbd>
-				</form>
+				<div class="omniwrap-inner relative" style="position:relative" data-omni>
+					<form class="omni flex items-center gap-2 rounded-full bg-base-200 border border-neutral px-4 py-2" method="get" action="/search">
+						<span class="icon text-base-content/60" aria-hidden="true">⌕</span>
+						<input
+							class="input input-ghost w-full bg-transparent focus:outline-none text-base"
+							name="q"
+							placeholder="Search, or ask a question…"
+							autocomplete="off"
+							spellcheck="false"
+							aria-label="Search, or ask"
+							role="combobox"
+							aria-haspopup="listbox"
+							aria-autocomplete="list"
+							aria-controls="hero-omni-listbox"
+							aria-expanded="false"
+						/>
+						<button type="submit" class="mode-pill badge badge-outline font-mono text-[11px] cursor-pointer">SEARCH</button>
+						<kbd class="kbd kbd-xs font-mono">/</kbd>
+					</form>
+					<div id="hero-omni-listbox" class="omnidrop drop" role="listbox" style="display:none;position:absolute;top:calc(100% + 4px);left:0;right:0;width:100%;max-height:70vh;overflow-y:auto;z-index:100;background-color:#181a1f;border:1px solid #2e3239;border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,0.45);color:#e8e9ec;"></div>
+				</div>
 				<div class="examples flex flex-wrap justify-center gap-2 mt-4">
 					<a class="ex btn btn-xs btn-ghost border border-neutral rounded-full" href="/search?q=thunderfury" data-q="thunderfury">thunderfury</a>
 					<a class="ex btn btn-xs btn-ghost border border-neutral rounded-full" href="/search?q=worn+shortsword" data-q="worn shortsword">worn shortsword</a>
