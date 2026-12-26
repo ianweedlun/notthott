@@ -333,18 +333,14 @@ func buildControls(opts oracle2.ZoneBrowseOptions, f oracle2.ZoneBrowseFilter) (
 	if len(opts.States) > 0 {
 		var sel []oracle2.SelectOption
 		for _, st := range opts.States {
-			sel = append(sel, oracle2.SelectOption{Value: st, Label: st})
+			sel = append(sel, oracle2.SelectOption{Value: st, Label: zoneStateOptionLabel(st)})
 		}
 		controls = append(controls, FilterControl{Param: "state", Label: "State", Type: "select", Value: f.State, Options: sel})
 	}
 	if len(opts.Continents) > 0 {
 		var sel []oracle2.SelectOption
 		for _, c := range opts.Continents {
-			lbl := "Continent " + strconv.FormatInt(c, 10)
-			if c == 0 {
-				lbl = "Continent 0 (none)"
-			}
-			sel = append(sel, oracle2.SelectOption{Value: strconv.FormatInt(c, 10), Label: lbl})
+			sel = append(sel, oracle2.SelectOption{Value: strconv.FormatInt(c, 10), Label: zoneContinentOptionLabel(c)})
 		}
 		controls = append(controls, FilterControl{Param: "continent", Label: "Continent", Type: "select", Value: f.Continent, Options: sel})
 	}
