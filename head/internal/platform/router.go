@@ -3,6 +3,7 @@ package platform
 import (
 	"context"
 	"encoding/json"
+	"io/fs"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -79,7 +80,7 @@ func NewRouterWithPinger(pinger Pinger, mw func(http.Handler) http.Handler, rout
 	r.Get("/health", HealthHandler(pinger))
 	r.Get("/healthz", HealthHandler(pinger))
 
-	staticFS := http.StripPrefix("/static/", http.FileServer(http.FS(static.FS)))
+	staticFS := http.StripPrefix("/static/", http.FileServer(http.FS(noDirFS{static.FS})))
 	r.Get("/static/*", staticFS.ServeHTTP)
 
 	var apiRoutes []Route
@@ -174,4 +175,23 @@ func HealthHandler(pinger Pinger) http.HandlerFunc {
 			"db":     "ok",
 		})
 	}
+}
+
+// noDirFS wraps an fs.FS and rejects directory opens as fs.ErrNotExist so
+// http.FileServer never renders HTML directory indexes or directory redirects.
+type noDirFS struct {
+	fs.FS
+}
+
+func (n noDirFS) Open(name string) (fs.File, error) {
+	f, err := n.FS.Open(name)
+	if err != nil {
+		return nil, err
+	}
+	info, err := f.Stat()
+	if err != nil || info.IsDir() {
+		_ = f.Close()
+		return nil, fs.ErrNotExist
+	}
+	return f, nil
 }
