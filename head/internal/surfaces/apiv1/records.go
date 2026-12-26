@@ -68,6 +68,9 @@ func handleRecord(kind, paramName string, minID int) http.HandlerFunc {
 			if kind == "quest" {
 				questStepsAttach(ctx, store, strconv.FormatInt(id, 10), rows, fields)
 			}
+			if kind == "quest" || kind == "npc" {
+				w7APIAttachQuestOrNPCFields(ctx, store, kind, strconv.FormatInt(id, 10), rows, fields)
+			}
 		}
 		writeJSON(w, http.StatusOK, rec)
 	}

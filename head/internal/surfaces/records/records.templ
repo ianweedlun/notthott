@@ -316,6 +316,12 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 			if vm.Model != nil {
 				@ModelViewerSection(vm.Model)
 			}
+			if vm.QuestRewards != nil {
+				@W7QuestRewardsSection(*vm.QuestRewards)
+			}
+			if vm.NPCQuests != nil {
+				@W7NPCQuestsSection(*vm.NPCQuests)
+			}
 			<div class="flex justify-end">
 				<a class="link link-primary font-mono" href={ templ.SafeURL("/api/v1/" + vm.Meta.Plural + "/" + fmt.Sprintf("%s", vm.ID)) }>JSON</a>
 			</div>

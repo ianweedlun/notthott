@@ -1,0 +1,109 @@
+package records
+
+import "fmt"
+
+templ W7QuestRewardsSection(s W7QuestRewardsVM) {
+	<section data-section="quest-rewards" aria-labelledby="quest-rewards-heading" class="space-y-3 rounded-box bg-base-200 border border-neutral p-4">
+		<h2 id="quest-rewards-heading" class="text-xs font-mono uppercase tracking-wider text-base-content/70">Rewards</h2>
+		if !s.HasAnyContent {
+			<p class="text-sm text-base-content/75">No structured rewards recorded in held layers.</p>
+		} else {
+			<div class="space-y-3 text-sm">
+				if len(s.Received) > 0 {
+					<div data-reward-group="received" class="space-y-1">
+						<h3 class="text-sm font-medium text-base-content">You receive</h3>
+						<ul class="list-disc pl-5 space-y-0.5">
+							for _, it := range s.Received {
+								<li data-reward-item="received" data-label={ it.Label }>
+									if it.Href != "" {
+										<a class="link link-hover font-medium" href={ templ.SafeURL(it.Href) }>{ it.LinkText }</a>{ it.Label[len(it.LinkText):] }
+									} else {
+										{ it.Label }
+									}
+								</li>
+							}
+						</ul>
+					</div>
+				}
+				if len(s.Choices) > 0 {
+					<div data-reward-group="choice" class="space-y-1">
+						<h3 class="text-sm font-medium text-base-content">Choose one</h3>
+						<ul class="list-disc pl-5 space-y-0.5">
+							for _, it := range s.Choices {
+								<li data-reward-item="choice" data-label={ it.Label }>
+									if it.Href != "" {
+										<a class="link link-hover font-medium" href={ templ.SafeURL(it.Href) }>{ it.LinkText }</a>{ it.Label[len(it.LinkText):] }
+									} else {
+										{ it.Label }
+									}
+								</li>
+							}
+						</ul>
+					</div>
+				}
+				if s.HasMoney {
+					<div class="space-y-0.5" data-reward-group="money">
+						<div class="text-sm font-medium text-base-content">Money</div>
+						<div data-reward-money="1" data-money-kind={ s.MoneyKind } class="text-sm tabular-nums">{ s.MoneyText }</div>
+					</div>
+				}
+				if len(s.Reputation) > 0 {
+					<div data-reward-group="reputation" class="space-y-1">
+						<h3 class="text-sm font-medium text-base-content">Reputation rewards</h3>
+						<ul class="list-disc pl-5 space-y-0.5">
+							for _, r := range s.Reputation {
+								<li data-reputation-reward="1" data-label={ r.Label }>
+									if r.Href != "" {
+										{ r.Prefix }<a class="link link-hover font-medium" href={ templ.SafeURL(r.Href) }>{ r.LinkText }</a>
+									} else {
+										{ r.Label }
+									}
+								</li>
+							}
+						</ul>
+					</div>
+				}
+			</div>
+		}
+		if s.Caption != "" {
+			<p class="text-xs text-base-content/65 break-words" style="text-wrap:pretty">{ s.Caption }</p>
+		}
+	</section>
+}
+
+templ W7NPCQuestsSection(s W7NPCQuestsVM) {
+	<section data-section="npc-quests" aria-labelledby="npc-quests-heading" class="space-y-3 rounded-box bg-base-200 border border-neutral p-4">
+		<h2 id="npc-quests-heading" class="text-xs font-mono uppercase tracking-wider text-base-content/70">Quests given &amp; turn-ins</h2>
+		<div class="space-y-4 text-sm">
+			<div data-npc-quests-group="given" class="space-y-1">
+				<h3 class="text-sm font-medium text-base-content">Quests given</h3>
+				if len(s.Given) > 0 {
+					<ul data-npc-quests-list="given" class="list-disc pl-5 space-y-0.5">
+						for _, q := range s.Given {
+							<li><a class="link link-hover font-medium" href={ templ.SafeURL(fmt.Sprintf("/quests/%d", q.ID)) }>{"[" + q.Title + "]"}</a></li>
+						}
+					</ul>
+					<p class="text-xs text-base-content/65">{ s.GivenCountText }</p>
+				} else {
+					<p class="text-sm text-base-content/75">No quests in held layers record this NPC as a quest giver.</p>
+				}
+			</div>
+			<div data-npc-quests-group="finished" class="space-y-1">
+				<h3 class="text-sm font-medium text-base-content">Quest turn-ins</h3>
+				if len(s.Finished) > 0 {
+					<ul data-npc-quests-list="finished" class="list-disc pl-5 space-y-0.5">
+						for _, q := range s.Finished {
+							<li><a class="link link-hover font-medium" href={ templ.SafeURL(fmt.Sprintf("/quests/%d", q.ID)) }>{"[" + q.Title + "]"}</a></li>
+						}
+					</ul>
+					<p class="text-xs text-base-content/65">{ s.FinishedCountText }</p>
+				} else {
+					<p class="text-sm text-base-content/75">No quests in held layers record this NPC as a quest finisher.</p>
+				}
+			</div>
+		</div>
+		if s.Caption != "" {
+			<p class="text-xs text-base-content/65 break-words" style="text-wrap:pretty">{ s.Caption }</p>
+		}
+	</section>
+}
