@@ -2,7 +2,8 @@ package static
 
 import "embed"
 
-// FS holds the self-hosted static assets (app.css, htmx.min.js) served at /static/.
+// FS holds the self-hosted static assets (app.css, htmx.min.js, model-viewer.js,
+// vendor/*) served at /static/.
 //
-//go:embed app.css htmx.min.js
+//go:embed app.css htmx.min.js model-viewer.js vendor
 var FS embed.FS

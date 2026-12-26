@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	"github.com/ianweedlun/notthott/head/internal/render"
+	"github.com/ianweedlun/notthott/head/internal/surfaces/models"
 )
 
 func heroName(vm DetailViewModel) string {
@@ -284,10 +285,113 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 					</table>
 				</div>
 			</section>
+			if vm.Model != nil {
+				@ModelViewerSection(vm.Model)
+			}
 			<div class="flex justify-end">
 				<a class="link link-primary font-mono" href={ templ.SafeURL("/api/v1/" + vm.Meta.Plural + "/" + fmt.Sprintf("%s", vm.ID)) }>JSON</a>
 			</div>
 		</div>
+	}
+}
+
+templ ModelViewerSection(m *models.RecordModelView) {
+	if m.State == "exported" {
+		<section
+			aria-label="3D model"
+			class="model-section space-y-3 rounded-box bg-base-200 border border-neutral p-4"
+			data-model-status={ m.ManifestStatus }
+			data-model-url={ m.FileURL }
+		>
+			<div class="flex flex-wrap items-baseline justify-between gap-2">
+				<h2 class="text-xs font-mono uppercase tracking-wider text-base-content/70">3D model</h2>
+				<p class="font-mono text-[11px] text-base-content/65">
+					FileDataID { fmt.Sprintf("%d", m.FDID) } · asset { m.AssetBuildPin } · { m.BytesUnchangedNote } · display only, no download
+				</p>
+			</div>
+			<div class="model-frame space-y-2">
+				<div class="model-canvas-wrap w-full h-72 sm:h-96 rounded-box bg-base-100 border border-neutral overflow-hidden relative">
+					<canvas
+						class="w-full h-full block focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
+						tabindex="0"
+						role="img"
+						aria-label={ fmt.Sprintf("3D model, FileDataID %d. Arrow keys rotate, plus and minus zoom, R resets the view.", m.FDID) }
+					></canvas>
+				</div>
+				<p class="model-status text-xs text-base-content/75 flex flex-wrap items-center gap-2">
+					<span class="model-status-text">Enable JavaScript to view the 3D model. The table below works without JavaScript.</span>
+					<button type="button" class="model-retry btn btn-xs btn-outline border-neutral" hidden>Retry</button>
+				</p>
+				<div class="model-controls flex flex-wrap gap-1.5" role="group" aria-label="3D model camera controls">
+					<button type="button" class="btn btn-xs btn-outline border-neutral" data-model-action="left">Rotate left</button>
+					<button type="button" class="btn btn-xs btn-outline border-neutral" data-model-action="right">Rotate right</button>
+					<button type="button" class="btn btn-xs btn-outline border-neutral" data-model-action="up">Tilt up</button>
+					<button type="button" class="btn btn-xs btn-outline border-neutral" data-model-action="down">Tilt down</button>
+					<button type="button" class="btn btn-xs btn-outline border-neutral" data-model-action="in">Zoom in</button>
+					<button type="button" class="btn btn-xs btn-outline border-neutral" data-model-action="out">Zoom out</button>
+					<button type="button" class="btn btn-xs btn-outline border-neutral" data-model-action="reset">Reset view</button>
+				</div>
+			</div>
+			<div class="overflow-x-auto rounded-box bg-base-100 border border-neutral">
+				<table class="model-table table table-sm">
+					<thead>
+						<tr class="text-xs text-base-content/70 border-neutral">
+							<th class="w-40">Field</th>
+							<th>Value</th>
+						</tr>
+					</thead>
+					<tbody class="text-xs">
+						<tr class="border-neutral"><th>Name</th><td>{ m.Name }</td></tr>
+						<tr class="border-neutral"><th>FileDataID</th><td class="font-mono tabular-nums">{ fmt.Sprintf("%d", m.FDID) }</td></tr>
+						<tr class="border-neutral"><th>Triangles</th><td class="font-mono tabular-nums">{ m.Triangles }</td></tr>
+						<tr class="border-neutral"><th>Materials</th><td class="font-mono tabular-nums">{ m.Materials }</td></tr>
+						<tr class="border-neutral"><th>Textures</th><td class="font-mono tabular-nums">{ m.Textures }</td></tr>
+						<tr class="border-neutral"><th>Bytes</th><td class="font-mono tabular-nums">{ m.Bytes }</td></tr>
+						<tr class="border-neutral"><th>SHA-256</th><td class="font-mono break-all">{ m.SHA256 }</td></tr>
+						<tr class="border-neutral"><th>Status</th><td class="font-mono">{ m.ManifestStatus }</td></tr>
+						<tr class="border-neutral"><th>Asset build</th><td class="font-mono">{ m.AssetBuildPin }</td></tr>
+						<tr class="border-neutral"><th>Source path</th><td class="font-mono break-all">{ m.SourcePath }</td></tr>
+						<tr class="border-neutral"><th>Manifest counts</th><td>{ m.ManifestCountsSummary }</td></tr>
+					</tbody>
+				</table>
+			</div>
+			<p class="text-xs text-base-content/70">
+				<a class="link link-primary" href="/models/coverage">Model coverage</a>
+			</p>
+			<script type="importmap">{"imports":{"three":"/static/vendor/three.module.min.js","three/addons/":"/static/vendor/addons/"}}</script>
+			<script type="module" src="/static/model-viewer.js"></script>
+		</section>
+	} else {
+		<section aria-label="3D model" class="model-section space-y-2 rounded-box bg-base-200 border border-neutral p-4">
+			<h2 class="text-xs font-mono uppercase tracking-wider text-base-content/70">3D model</h2>
+			<div class="model-empty space-y-1 text-xs text-base-content/80">
+				if m.State == "not-in-client-export" {
+					<p class="state-title font-semibold text-base-content">Not in this client build</p>
+					<p>
+						This record is not in the client Creature export (status <code>not-in-client-export</code> — install-wide check pending;
+						no <code>CLIENT-DISCOVERY-2.md</code> row yet). Manifest: { m.ManifestCountsSummary } · asset { m.AssetBuildPin }.
+						<a class="link link-primary" href="/models/coverage">Model coverage</a>
+					</p>
+				} else if m.State == "export-failed" {
+					<p class="state-title font-semibold text-base-content">Model export failed</p>
+					<p>
+						FileDataID <span class="font-mono">{ fmt.Sprintf("%d", m.FDID) }</span> is recorded as <code>export-failed</code>
+						({ m.FailureClass }) in the { m.AssetBuildPin } manifest; no model file is served.
+						Manifest: { m.ManifestCountsSummary }.
+						<a class="link link-primary" href="/models/coverage">Model coverage</a>
+					</p>
+				} else {
+					<p class="state-title font-semibold text-base-content">No model in this client export</p>
+					<p>
+						No exported model for this record in the { m.AssetBuildPin } sidecar subset
+						(status <code>no-model-in-export</code> — install-wide check pending; no <code>CLIENT-DISCOVERY-2.md</code> row yet,
+						so this is an export-level verdict, not a client-capability proof).
+						Manifest: { m.ManifestCountsSummary }.
+						<a class="link link-primary" href="/models/coverage">Model coverage</a>
+					</p>
+				}
+			</div>
+		</section>
 	}
 }
 

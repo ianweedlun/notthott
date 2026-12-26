@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	"github.com/ianweedlun/notthott/head/internal/render"
+	"github.com/ianweedlun/notthott/head/internal/surfaces/models"
 )
 
 func stateClass(state string) string {
@@ -216,7 +217,7 @@ templ nonOKTable(rows []NonOKRow, emptyText string) {
 	}
 }
 
-templ ModelsCoveragePage(meta render.PageMeta) {
+templ ModelsCoveragePage(meta render.PageMeta, ms models.CoverageSummary) {
 	@render.Shell(meta) {
 		<div class="wrap-wide space-y-4">
 			<div class="breadcrumbs text-xs text-base-content/70">
@@ -227,31 +228,90 @@ templ ModelsCoveragePage(meta render.PageMeta) {
 				</ul>
 			</div>
 			<h1 class="text-2xl font-semibold tracking-tight">Model coverage</h1>
-			<p class="text-sm text-base-content/80 max-w-prose">
-				Model counts are not carried in the statement store: the exported 3D model sidecar
-				(<code>--models-dir</code>) is not wired to this head, so item and NPC model counts are
-				<em>unavailable</em> — not zero.
-			</p>
-			<div class="overflow-x-auto rounded-box bg-base-200 border border-neutral">
-				<table class="table table-sm">
-					<thead>
-						<tr class="text-xs text-base-content/70 border-neutral">
-							<th>Facet</th>
-							<th>State</th>
-						</tr>
-					</thead>
-					<tbody>
-						<tr class="border-neutral">
-							<th class="text-xs">Items</th>
-							<td class="text-xs">unavailable (model sidecar not wired; <code>media_model</code> is missing for item on <a class="link link-primary" href="/coverage">Coverage</a>)</td>
-						</tr>
-						<tr class="border-neutral">
-							<th class="text-xs">NPCs</th>
-							<td class="text-xs">unavailable (model sidecar not wired; <code>media_model</code> is missing for npc on <a class="link link-primary" href="/coverage">Coverage</a>)</td>
-						</tr>
-					</tbody>
-				</table>
-			</div>
+			if !ms.Wired {
+				<p class="text-sm text-base-content/80 max-w-prose">
+					Model counts are not carried in the statement store: the exported 3D model sidecar
+					(<code>--models-dir</code>) is not wired to this head, so item and NPC model counts are
+					<em>unavailable</em> — not zero.
+				</p>
+				<div class="overflow-x-auto rounded-box bg-base-200 border border-neutral">
+					<table class="table table-sm">
+						<thead>
+							<tr class="text-xs text-base-content/70 border-neutral">
+								<th>Facet</th>
+								<th>State</th>
+							</tr>
+						</thead>
+						<tbody>
+							<tr class="border-neutral">
+								<th class="text-xs">Items</th>
+								<td class="text-xs">unavailable (model sidecar not wired; <code>media_model</code> is missing for item on <a class="link link-primary" href="/coverage">Coverage</a>)</td>
+							</tr>
+							<tr class="border-neutral">
+								<th class="text-xs">NPCs</th>
+								<td class="text-xs">unavailable (model sidecar not wired; <code>media_model</code> is missing for npc on <a class="link link-primary" href="/coverage">Coverage</a>)</td>
+							</tr>
+						</tbody>
+					</table>
+				</div>
+			} else {
+				<p class="text-sm text-base-content/80 max-w-prose">
+					Live manifest-backed 3D model sidecar (<code>--models-dir</code>):
+					<strong>{ render.FormatInt(int64(ms.Exported)) }</strong> exported of
+					<strong>{ render.FormatInt(int64(ms.Requested)) }</strong> requested in the bounded first-set slice
+					(<strong>{ render.FormatInt(int64(ms.ExportFailed)) }</strong> export-failed).
+					Asset pin: <code class="text-xs">{ ms.Build }</code> ({ ms.Locale }, { ms.Layer }, key <code>{ ms.BuildKey }</code>,
+					source <code>{ ms.SourceDB }</code>); 0/1,502 in-scope model FDIDs changed in 1.60.1.71619.
+					All export-only absence counts remain <code>unverified at install scope</code> (no <code>CLIENT-DISCOVERY-2.md</code> ledger row yet).
+				</p>
+				<div class="overflow-x-auto rounded-box bg-base-200 border border-neutral">
+					<table class="table table-sm">
+						<thead>
+							<tr class="text-xs text-base-content/70 border-neutral">
+								<th>Facet</th>
+								<th>Exported FDIDs (subset)</th>
+								<th>Mapped records (manifest)</th>
+								<th>Client universe FDIDs</th>
+								<th>Install scope</th>
+							</tr>
+						</thead>
+						<tbody class="text-xs">
+							<tr class="border-neutral">
+								<th>Items</th>
+								<td class="font-mono tabular-nums">{ render.FormatInt(int64(ms.ItemFDIDsExported)) } / { render.FormatInt(int64(ms.ItemFDIDsRequested)) }</td>
+								<td class="font-mono tabular-nums">{ render.FormatInt(int64(ms.MappedItems)) }</td>
+								<td class="font-mono tabular-nums">{ render.FormatInt(int64(ms.ItemUniverseAllLOD)) } ({ render.FormatInt(int64(ms.ItemUniverseLOD0)) } LOD0)</td>
+								<td><code>unverified at install scope</code></td>
+							</tr>
+							<tr class="border-neutral">
+								<th>NPCs (creatures)</th>
+								<td class="font-mono tabular-nums">{ render.FormatInt(int64(ms.NPCFDIDsExported)) } / { render.FormatInt(int64(ms.NPCFDIDsRequested)) }</td>
+								<td class="font-mono tabular-nums">{ render.FormatInt(int64(ms.MappedNPCs)) }</td>
+								<td class="font-mono tabular-nums">{ render.FormatInt(int64(ms.NPCUniverse)) }</td>
+								<td><code>unverified at install scope</code></td>
+							</tr>
+						</tbody>
+					</table>
+				</div>
+				<div class="overflow-x-auto rounded-box bg-base-200 border border-neutral">
+					<table class="table table-sm">
+						<thead>
+							<tr class="text-xs text-base-content/70 border-neutral">
+								<th>Manifest status</th>
+								<th>Rows</th>
+								<th>Scope</th>
+							</tr>
+						</thead>
+						<tbody class="text-xs">
+							<tr class="border-neutral"><th><code>exported</code></th><td class="font-mono tabular-nums">{ render.FormatInt(int64(ms.StatusCounts["exported"])) }</td><td>sidecar store fact (manifest row; display only)</td></tr>
+							<tr class="border-neutral"><th><code>export-failed</code></th><td class="font-mono tabular-nums">{ render.FormatInt(int64(ms.StatusCounts["export-failed"])) }</td><td>sidecar store fact (not served)</td></tr>
+							<tr class="border-neutral"><th><code>no-model-in-export</code></th><td class="font-mono tabular-nums">{ render.FormatInt(int64(ms.StatusCounts["no-model-in-export"])) }</td><td><code>unverified at install scope</code></td></tr>
+							<tr class="border-neutral"><th><code>not-in-client-export</code></th><td class="font-mono tabular-nums">{ render.FormatInt(int64(ms.StatusCounts["not-in-client-export"])) }</td><td><code>unverified at install scope</code></td></tr>
+							<tr class="border-neutral"><th><code>unstatused</code> (spike)</th><td class="font-mono tabular-nums">{ render.FormatInt(int64(ms.StatusCounts["unstatused"])) }</td><td>pre-schema spike rows</td></tr>
+						</tbody>
+					</table>
+				</div>
+			}
 		</div>
 	}
 }
