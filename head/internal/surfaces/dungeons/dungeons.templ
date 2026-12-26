@@ -244,6 +244,91 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 				}
 			</section>
 
+			<section class="space-y-2" aria-labelledby="entrance-map-heading">
+				<h2 id="entrance-map-heading" class="text-lg font-semibold">Entrance map</h2>
+				if vm.EntranceMap.HasCoords {
+					if vm.EntranceMap.HasArt {
+						<figure class="space-y-2">
+							<div class="relative rounded-box overflow-hidden border border-neutral bg-[#181c20]" style={ fmt.Sprintf("aspect-ratio: %d / %d;", vm.EntranceMap.ArtW, vm.EntranceMap.ArtH) }>
+								<img src={ templ.SafeURL(vm.EntranceMap.ArtURL) } alt={ "Entrance map of " + vm.Name } class="absolute inset-0 w-full h-full" loading="lazy" decoding="async"/>
+								<svg viewBox={ fmt.Sprintf("0 0 %d %d", vm.EntranceMap.ArtW, vm.EntranceMap.ArtH) } preserveAspectRatio="xMidYMid meet" class="absolute inset-0 w-full h-full" role="img" aria-label={ "Entrance pin on UiMap " + fmt.Sprint(vm.EntranceMap.UIMap) }>
+									<title>{ vm.EntranceMap.PinTitle }</title>
+									<circle cx={ vm.EntranceMap.CX } cy={ vm.EntranceMap.CY } r={ vm.EntranceMap.PinR } fill="#5eb98a" fill-opacity="0.35" stroke="#5eb98a" stroke-width="3"/>
+								</svg>
+							</div>
+							<figcaption class="text-xs text-base-content/70">
+								{ vm.EntranceMap.CaptionPrefix } · UiMap { fmt.Sprint(vm.EntranceMap.UIMap) } · { vm.EntranceMap.Layer }
+								if vm.EntranceMap.Build != "" {
+									<span> · build { vm.EntranceMap.Build }</span>
+								}
+								if vm.EntranceMap.ZoneGap {
+									<span> · derived entrance source (gaps: zone_not_recorded)</span>
+								}
+							</figcaption>
+						</figure>
+					} else {
+						<figure class="space-y-2">
+							<div class="relative rounded-box overflow-hidden border border-neutral bg-[#181c20]" style="aspect-ratio: 1 / 1;">
+								<svg viewBox="0 0 100 100" preserveAspectRatio="xMidYMid meet" class="absolute inset-0 w-full h-full" role="img" aria-label={ "Schematic entrance map for UiMap " + fmt.Sprint(vm.EntranceMap.UIMap) }>
+									<title>{ vm.EntranceMap.PinTitle }</title>
+									<circle cx={ vm.EntranceMap.CX } cy={ vm.EntranceMap.CY } r={ vm.EntranceMap.PinR } fill="#5eb98a" fill-opacity="0.35" stroke="#5eb98a" stroke-width="0.6"/>
+								</svg>
+							</div>
+							<figcaption class="text-xs text-base-content/70">
+								{ vm.EntranceMap.CaptionPrefix } · UiMap { fmt.Sprint(vm.EntranceMap.UIMap) } · { vm.EntranceMap.Layer }
+								if vm.EntranceMap.Build != "" {
+									<span> · build { vm.EntranceMap.Build }</span>
+								}
+								if vm.EntranceMap.ZoneGap {
+									<span> · derived entrance source (gaps: zone_not_recorded)</span>
+								}
+							</figcaption>
+						</figure>
+					}
+				} else {
+					<p class="empty-note text-sm text-base-content/70">No entrance coordinates recorded in held layers.</p>
+				}
+			</section>
+
+			<section class="space-y-3" aria-labelledby="loot-sources-heading">
+				<h2 id="loot-sources-heading" class="text-lg font-semibold">Loot and item sources (community layers)</h2>
+				if len(vm.LootRows) == 0 {
+					<p class="empty-note text-sm text-base-content/70">No item-source rows for matched bosses in held layers.</p>
+				} else {
+					<p class="rmeta text-xs text-base-content/75">Showing { fmt.Sprint(vm.LootShown) } of { fmt.Sprint(vm.LootTotal) } item-source links</p>
+					<div class="overflow-x-auto">
+						<table class="table table-zebra w-full text-sm">
+							<thead>
+								<tr>
+									<th>Item</th>
+									<th>Boss source</th>
+									<th>Chance</th>
+									<th>Basis / layer</th>
+								</tr>
+							</thead>
+							<tbody>
+								for _, row := range vm.LootRows {
+									<tr>
+										<td>
+											<span class="inline-flex items-center gap-2">
+												if row.IconID > 0 {
+													<img src={ fmt.Sprintf("/icons/%d.png", row.IconID) } alt="" class="w-5 h-5 rounded shrink-0" loading="lazy"/>
+												}
+												@render.RecordLink("/items/"+row.ItemID, row.ItemName, nil)
+											</span>
+										</td>
+										<td>@render.RecordLink(fmt.Sprintf("/npcs/%d", row.BossNPCID), row.BossName, nil)</td>
+										<td class="font-mono">{ row.ChanceText }</td>
+										<td class="text-xs text-base-content/80">{ row.Basis }</td>
+									</tr>
+								}
+							</tbody>
+						</table>
+					</div>
+					<p class="text-xs text-base-content/70">Community item-source records (world:polestar, world:eglink), not Forever-addon observed drop rates and not client-confirmed Forever loot.</p>
+				}
+			</section>
+
 			<section class="space-y-3" aria-labelledby="activities-heading">
 				<h2 id="activities-heading" class="text-lg font-semibold">Group-finder activities</h2>
 				if vm.ActivitiesEmpty {

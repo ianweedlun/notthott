@@ -155,6 +155,10 @@ type DetailViewModel struct {
 	MaxLevel        string
 	MaxPlayers      string
 	Entrance        EntranceVM
+	EntranceMap     EntranceMapVM
+	LootRows        []LootRowVM
+	LootShown       int
+	LootTotal       int
 	Encounters      []EncounterVM
 	EncountersEmpty bool
 	Activities      []string
@@ -387,6 +391,15 @@ func handleDetail(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	vm := buildDetailVM(rec, meta, stmts, derivedZoneID, derivedZoneName)
+	vm.EntranceMap = buildEntranceMapVM(rec, mapArtSidecarDir())
+	lootRows, lootTotal, err := loadDungeonLoot(r.Context(), q, rec)
+	if err != nil {
+		http.Error(w, "database error: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+	vm.LootRows = lootRows
+	vm.LootTotal = lootTotal
+	vm.LootShown = len(lootRows)
 	title := vm.Name
 	if title == "" {
 		title = "Dungeon #" + id
