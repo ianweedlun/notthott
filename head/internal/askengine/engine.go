@@ -192,6 +192,41 @@ func dispatch(ctx context.Context, store Store, text string, sess *SessionState)
 		}
 	}
 
+	// 6b. Explicit-cue dungeon topics (bosses / entrance / overview).
+	// Entrance must run BEFORE step 7 map_locate so "where is the entrance to X"
+	// never falls into generic place_not_found. Never steals level-range or
+	// chain phrasings, and bare names (Tell me about X) stay item.fact.
+	if len(worldCues(text)) == 0 {
+		dungeonTopics := []struct {
+			intent   string
+			patterns []*regexp.Regexp
+		}{
+			{dungeonBossesIntent, dungeonBossesPatterns},
+			{dungeonEntranceIntent, dungeonEntrancePatterns},
+			{dungeonOverviewIntent, dungeonOverviewPatterns},
+		}
+		for _, dt := range dungeonTopics {
+			for _, pat := range dt.patterns {
+				if m := pat.FindStringSubmatch(text); m != nil {
+					target := strings.TrimSpace(m[1])
+					if target == "" || isDungeonLevelQuery(text) || strings.Contains(strings.ToLower(target), "level") {
+						break
+					}
+					r, err := store.QueryDungeonTopic(ctx, dt.intent, target)
+					if err != nil {
+						if errors.Is(err, ErrLayerUnavailable) {
+							return Response{Status: "clarify", Intent: dt.intent, Reason: "dungeon_layer_unavailable"}
+						}
+						return Response{Status: "error", Intent: dt.intent, Reason: err.Error()}
+					}
+					if r != nil {
+						return *r
+					}
+				}
+			}
+		}
+	}
+
 	// 7. Map locate
 	for _, pat := range locatePatterns {
 		if pat.MatchString(text) {
@@ -365,6 +400,15 @@ func dispatch(ctx context.Context, store Store, text string, sess *SessionState)
 		return sp
 	}
 	return itemAnswer(ctx, store, text)
+}
+
+func isDungeonLevelQuery(text string) bool {
+	for _, pat := range dungeonLevelPatterns {
+		if pat.MatchString(text) {
+			return true
+		}
+	}
+	return false
 }
 
 func parseAreaRequest(text string) (AreaRequest, bool) {

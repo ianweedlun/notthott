@@ -22,6 +22,8 @@ func Headline(resp Response) (string, string) {
 		return rareHeadline(resp)
 	case "dungeon.level":
 		return dungeonHeadline(resp)
+	case dungeonOverviewIntent, dungeonBossesIntent, dungeonEntranceIntent:
+		return dungeonTopicHeadline(resp)
 	case "item_set":
 		return itemSetHeadline(resp)
 	case "diff":

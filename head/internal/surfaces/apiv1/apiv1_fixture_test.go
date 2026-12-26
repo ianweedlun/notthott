@@ -540,6 +540,10 @@ func (f *fixtureAskStore) QueryDungeonLevel(ctx context.Context, query string) (
 	return nil, askengine.ErrLayerUnavailable
 }
 
+func (f *fixtureAskStore) QueryDungeonTopic(ctx context.Context, intent, target string) (*askengine.Response, error) {
+	return nil, askengine.ErrLayerUnavailable
+}
+
 func (f *fixtureAskStore) QueryItemSet(ctx context.Context, query string) (*askengine.Response, error) {
 	return nil, askengine.ErrLayerUnavailable
 }

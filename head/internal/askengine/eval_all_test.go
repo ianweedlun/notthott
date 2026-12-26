@@ -13,7 +13,7 @@ import (
 )
 
 // TestAskEvalAll302Live runs every eval row with no skips against the live
-// PostgreSQL store. It is the strict gate: all 309 rows must pass.
+// PostgreSQL store. It is the strict gate: all 323 rows must pass.
 func TestAskEvalAll302Live(t *testing.T) {
 	dsn := os.Getenv("NOTTHOTT_DSN")
 	if dsn == "" {

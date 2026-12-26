@@ -320,6 +320,10 @@ func (s *Oracle2Store) QueryDungeonLevel(ctx context.Context, target string) (*R
 	return s.queryDungeonLevelC(ctx, target)
 }
 
+func (s *Oracle2Store) QueryDungeonTopic(ctx context.Context, intent, target string) (*Response, error) {
+	return s.queryDungeonTopic(ctx, intent, target)
+}
+
 func (s *Oracle2Store) QueryItemSet(ctx context.Context, target string) (*Response, error) {
 	q := strings.TrimSpace(strings.TrimPrefix(target, "#"))
 	if q == "" {

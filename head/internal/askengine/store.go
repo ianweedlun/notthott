@@ -43,6 +43,11 @@ type Store interface {
 	// QueryDungeonLevel looks up a dungeon's level range.
 	QueryDungeonLevel(ctx context.Context, query string) (*Response, error)
 
+	// QueryDungeonTopic looks up an explicit-cue dungeon overview, bosses,
+	// or entrance question. intent is one of dungeon.overview, dungeon.bosses,
+	// dungeon.entrance; target is the captured dungeon name or ID.
+	QueryDungeonTopic(ctx context.Context, intent, target string) (*Response, error)
+
 	// QueryItemSet looks up an item set by ID or name.
 	QueryItemSet(ctx context.Context, query string) (*Response, error)
 

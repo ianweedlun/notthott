@@ -138,6 +138,12 @@ func renderAskView(v *askengine.ViewPayload) string {
 		return renderRowsTable(v, []string{"npc_id", "name"}, []string{"NPC", "Name"})
 	case "dungeon_level", "item_set":
 		return renderGenericView(v)
+	case "dungeon_bosses":
+		return renderDungeonBossesView(v)
+	case "dungeon_entrance":
+		return renderDungeonEntranceView(v)
+	case "dungeon_overview":
+		return renderDungeonOverviewView(v)
 	case "diff":
 		return `<p class="diff-note">Build diff: see <a href="/diff">/diff</a>.</p>`
 	}
@@ -730,6 +736,80 @@ func renderRowsTable(v *askengine.ViewPayload, cols, heads []string) string {
 		b.WriteString(`</tr>`)
 	}
 	b.WriteString(`</tbody></table></div>`)
+	b.WriteString(gapsHTML(v.Gaps))
+	return b.String()
+}
+
+func renderDungeonBossesView(v *askengine.ViewPayload) string {
+	if len(v.Rows) == 0 {
+		return gapsHTML(v.Gaps)
+	}
+	var b strings.Builder
+	b.WriteString(`<div class="sources-tablewrap"><table class="sources-table"><caption>Client DungeonEncounter names in client order.</caption><thead><tr><th>Encounter</th><th>Match / note</th></tr></thead><tbody>`)
+	for _, r := range v.Rows {
+		name := strOf(r["name"])
+		href := strOf(r["npc_href"])
+		derived, _ := r["derived"].(bool)
+		label := "no NPC match recorded (client DungeonEncounter name)"
+		if derived {
+			label = "derived name match (derived_name_match)"
+		}
+		b.WriteString(`<tr><td>`)
+		if derived && href != "" {
+			b.WriteString(recLink(href, name))
+		} else {
+			b.WriteString(esc(name))
+		}
+		fmt.Fprintf(&b, `</td><td>%s</td></tr>`, esc(label))
+	}
+	b.WriteString(`</tbody></table></div>`)
+	if len(v.Provenance) > 0 {
+		b.WriteString(`<p class="text-xs max-w-prose">Encounter source: ` + html.EscapeString(strings.Join(v.Provenance, " · ")) + `.</p>`)
+	}
+	b.WriteString(gapsHTML(v.Gaps))
+	return b.String()
+}
+
+func renderDungeonEntranceView(v *askengine.ViewPayload) string {
+	var b strings.Builder
+	if len(v.Rows) > 0 {
+		r := v.Rows[0]
+		if _, ok := intOf(r["ui_map"]); ok {
+			xp, _ := floatOf(r["x_percent"])
+			yp, _ := floatOf(r["y_percent"])
+			const W, H = 400, 240
+			px, py := xp/100*W, yp/100*H
+			fmt.Fprintf(&b, `<div class="locate-map"><svg class="locate-svg" viewBox="0 0 %d %d" role="img" aria-label="%s">`, W, H, html.EscapeString(v.Alt))
+			fmt.Fprintf(&b, `<rect x="0" y="0" width="%d" height="%d" fill="#181c20"/>`, W, H)
+			b.WriteString(svgGrid(W, H))
+			fmt.Fprintf(&b, `<circle cx="%.1f" cy="%.1f" r="7" fill="#e8b04b" stroke="#181c20" stroke-width="2"/>`, px, py)
+			b.WriteString(`</svg></div>`)
+		}
+	}
+	b.WriteString(`<div class="sources-tablewrap"><table class="sources-table"><thead><tr><th>ui_map</th><th>x</th><th>y</th><th>x (percent)</th><th>y (percent)</th><th>Zone</th></tr></thead><tbody>`)
+	for _, r := range v.Rows {
+		zoneLabel := "not recorded (zone_not_recorded)"
+		if z := strOf(r["zone_name"]); z != "" {
+			zoneLabel = z
+		}
+		fmt.Fprintf(&b, `<tr><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td></tr>`,
+			esc(r["ui_map"]), esc(r["x"]), esc(r["y"]), esc(r["x_percent"]), esc(r["y_percent"]), esc(zoneLabel))
+	}
+	b.WriteString(`</tbody></table></div>`)
+	if len(v.Provenance) > 0 {
+		b.WriteString(`<p class="text-xs max-w-prose">Entrance source: ` + html.EscapeString(strings.Join(v.Provenance, " · ")) + ` (cjber/tweaks-forever); level/encounter facts from client build.</p>`)
+	}
+	b.WriteString(gapsHTML(v.Gaps))
+	return b.String()
+}
+
+func renderDungeonOverviewView(v *askengine.ViewPayload) string {
+	var b strings.Builder
+	b.WriteString(`<p class="text-xs max-w-prose">Summary fields above.`)
+	if len(v.Provenance) > 0 {
+		b.WriteString(` Provenance pins: ` + html.EscapeString(strings.Join(v.Provenance, " · ")) + ` (cjber/tweaks-forever for entrance).`)
+	}
+	b.WriteString(`</p>`)
 	b.WriteString(gapsHTML(v.Gaps))
 	return b.String()
 }

@@ -45,6 +45,9 @@ func (stubStore) QueryArea(_ context.Context, _ askengine.AreaRequest) (*askengi
 func (stubStore) QueryDungeonLevel(_ context.Context, _ string) (*askengine.Response, error) {
 	return nil, askengine.ErrLayerUnavailable
 }
+func (stubStore) QueryDungeonTopic(_ context.Context, _, _ string) (*askengine.Response, error) {
+	return nil, askengine.ErrLayerUnavailable
+}
 func (stubStore) QueryItemSet(_ context.Context, _ string) (*askengine.Response, error) {
 	return nil, askengine.ErrLayerUnavailable
 }

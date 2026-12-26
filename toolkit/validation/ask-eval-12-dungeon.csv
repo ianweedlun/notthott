@@ -1,0 +1,15 @@
+query,intent,entity_kind,entity_id,field,expected_status,expected_value,expected_missing,expected_empty_text,expected_event,expected_candidate_ids,expected_session_entity,setup,reset,chain,expected_reason,search_term,notes
+what bosses are in Deadmines?,dungeon.bosses,dungeon,36,encounter_count,answered,8,,,,,,,,,,,D3 #274 explicit boss cue; 8 client DungeonEncounter rows.
+who are the bosses in Deadmines?,dungeon.bosses,dungeon,36,derived_match_count,answered,7,,,,,,,,,,,"D3 #274: 7 derived_name_match encounters, never claim all 8 derived."
+bosses in Deadmines,dungeon.bosses,dungeon,36,no_npc_match_count,answered,1,,,,,,,,,,,D3 #274: Rhahk'Zor has no NPC match; no fake NPC link.
+where is the entrance to Deadmines?,dungeon.entrance,dungeon,36,ui_map,answered,1436,,,,,,,,,,,D3 #274: entrance routed before map_locate place_not_found.
+entrance to Deadmines,dungeon.entrance,dungeon,36,x_percent,answered,38.2,,,,,,,,,,,D3 #274: x 0.382 = 38.2 percent.
+where is the entrance to the Deadmines?,dungeon.entrance,dungeon,36,y_percent,answered,77.5,,,,,,,,,,,"D3 #274: y 0.775 = 77.5 percent; zone_not_recorded, never Westfall."
+dungeon Deadmines,dungeon.overview,dungeon,36,name,answered,Deadmines,,,,,,,,,,,D3 #274: explicit 'dungeon <name>' overview cue.
+Tell me about dungeon Deadmines,dungeon.overview,dungeon,36,derived_match_count,answered,7,,,,,,,,,,,D3 #274: 'Tell me about dungeon <name>' explicit cue.
+bosses in Atlantis,dungeon.bosses,dungeon,,,not_found,,,,,,,,,,dungeon_not_found,,"D3 #274 negative: unknown dungeon reported, not guessed."
+Tell me about Deadmines,item.fact,item,1927,,answered,,,,,,,,,,,,D3 #274 control: bare name stays item.fact Deadmines Cleaver 1927.
+what level is the Deadmines?,dungeon.level,dungeon,36,min_level,answered,17,,,,,,,,,,,D3 #274 control: dungeon.level unchanged (Deadmines 17-26).
+what level should I be for Uldaman?,dungeon.level,dungeon,70,min_level,answered,41,,,,,,,,,,,D3 #274 control: level phrasing never stolen by overview.
+chain for quest 135,quest.fact,quest,135,,answered,,,,,,,"{""version"":1}",,,,,D3 #274 control: chain fall-through unchanged.
+prereqs for quest 135,quest.fact,quest,135,,answered,,,,,,,"{""version"":1}",,,,,D3 #274 control: prereq fall-through unchanged.
