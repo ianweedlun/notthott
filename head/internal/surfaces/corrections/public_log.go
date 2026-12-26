@@ -1,0 +1,228 @@
+package corrections
+
+import (
+	"fmt"
+	"net/url"
+	"strconv"
+	"strings"
+)
+
+// publicLogPageSize is the fixed page size of the public read-only proposal log.
+const publicLogPageSize = 25
+
+const (
+	publicLogPrivacyCaption = "Public read-only proposal log. Submitter and reviewer names are not published (no public accounts). Open proposals are unreviewed user submissions and are never applied to record values automatically."
+	publicLogUnavailableMsg = "Public proposal log temporarily unavailable."
+	publicLogEmptyMsg       = "No public correction proposals recorded yet."
+)
+
+// publicLogEntry is one folded public proposal. Submitter and reviewer names
+// (and review notes) are intentionally never carried here, for HTML or JSON.
+type publicLogEntry struct {
+	AuditID     string `json:"audit_id"`
+	Kind        string `json:"kind"`
+	ID          string `json:"id"`
+	URL         string `json:"url"`
+	Field       string `json:"field"`
+	Current     string `json:"current"`
+	Proposed    string `json:"proposed"`
+	Status      string `json:"status"`
+	StatusLabel string `json:"status_label"`
+	Evidence    string `json:"evidence"`
+	// RecordLabel is the HTML link/plain-text label; never serialized to JSON.
+	RecordLabel string `json:"-"`
+}
+
+// publicLogVM is the view model for the public log section.
+type publicLogVM struct {
+	FilterKind  string
+	Page        int
+	PageSize    int
+	Count       int
+	Returned    int
+	Proposals   []publicLogEntry
+	Unavailable bool
+	Caption     string
+	JSONURL     string
+	PrevURL     string
+	NextURL     string
+	FirstURL    string
+}
+
+// publicLogJSONResponse documents count (total matching proposals across all
+// pages) vs returned (len(proposals), the exact slice for the requested page).
+type publicLogJSONResponse struct {
+	Count     int              `json:"count"`
+	Page      int              `json:"page"`
+	PageSize  int              `json:"page_size"`
+	Returned  int              `json:"returned"`
+	Proposals []publicLogEntry `json:"proposals"`
+}
+
+func publicLogNormalizeKind(filterKind string) string {
+	switch strings.TrimSpace(filterKind) {
+	case "item":
+		return "item"
+	case "spell":
+		return "spell"
+	default:
+		return "all"
+	}
+}
+
+// publicLogTruncate shortens s to at most maxRunes runes including the ellipsis.
+func publicLogTruncate(s string, maxRunes int) string {
+	r := []rune(s)
+	if maxRunes <= 0 || len(r) <= maxRunes {
+		return s
+	}
+	return string(r[:maxRunes-1]) + "…"
+}
+
+func publicLogStatusLabel(status string) string {
+	switch status {
+	case "open", "":
+		return "Pending review"
+	case "approved":
+		return "Approved"
+	case "applied":
+		return "Applied"
+	case "accepted":
+		return "Accepted"
+	case "rejected", "declined":
+		return "Rejected"
+	default:
+		s := strings.ReplaceAll(status, "_", " ")
+		r := []rune(s)
+		if len(r) > 0 && r[0] >= 'a' && r[0] <= 'z' {
+			r[0] -= 'a' - 'A'
+		}
+		return string(r)
+	}
+}
+
+func publicLogPageHref(filterKind string, page int) string {
+	v := url.Values{}
+	v.Set("page", strconv.Itoa(page))
+	if filterKind != "all" {
+		v.Set("log_kind", filterKind)
+	}
+	return "/corrections?" + v.Encode()
+}
+
+func publicLogJSONHref(filterKind string) string {
+	v := url.Values{}
+	v.Set("format", "json")
+	if filterKind != "all" {
+		v.Set("log_kind", filterKind)
+	}
+	return "/corrections?" + v.Encode()
+}
+
+// loadPublicLog reads the audit log at path, folds reviews exactly like
+// handleAdminCorrections, applies the optional log_kind filter and slices out
+// the requested 1-based page. Submitter/reviewer identities are never copied.
+func loadPublicLog(path string, filterKind string, page int) publicLogVM {
+	filterKind = publicLogNormalizeKind(filterKind)
+	if page < 1 {
+		page = 1
+	}
+	vm := publicLogVM{
+		FilterKind: filterKind,
+		Page:       page,
+		PageSize:   publicLogPageSize,
+		Proposals:  make([]publicLogEntry, 0),
+		JSONURL:    publicLogJSONHref(filterKind),
+		FirstURL:   publicLogPageHref(filterKind, 1),
+	}
+
+	records, err := ReadAuditLog(path)
+	if err != nil {
+		vm.Unavailable = true
+		vm.Caption = publicLogUnavailableMsg
+		return vm
+	}
+
+	// Parity with handleAdminCorrections' review fold: map reviews by audit_id,
+	// exclude review records from proposals, override non-empty review status.
+	reviews := map[string]ReviewValue{}
+	var folded []AuditRecord
+	for _, rec := range records {
+		if rec.IsReview {
+			reviews[rec.AuditID] = rec.Review
+			continue
+		}
+		folded = append(folded, rec)
+	}
+
+	entries := make([]publicLogEntry, 0, len(folded))
+	for _, e := range folded {
+		if filterKind != "all" && e.Kind != filterKind {
+			continue
+		}
+		status := e.Status
+		if status == "" {
+			status = "open"
+		}
+		if rv, ok := reviews[e.AuditID]; ok && rv.Status != "" {
+			status = rv.Status
+		}
+
+		recURL := ""
+		recordLabel := e.Kind + " #" + e.ID
+		switch e.Kind {
+		case "item":
+			recURL = "/items/" + e.ID
+			recordLabel = "Item #" + e.ID
+		case "spell":
+			recURL = "/spells/" + e.ID
+			recordLabel = "Spell #" + e.ID
+		}
+		entries = append(entries, publicLogEntry{
+			AuditID:     e.AuditID,
+			Kind:        e.Kind,
+			ID:          e.ID,
+			URL:         recURL,
+			Field:       e.Field,
+			Current:     publicLogTruncate(e.Current, 80),
+			Proposed:    publicLogTruncate(e.Proposed, 80),
+			Status:      status,
+			StatusLabel: publicLogStatusLabel(status),
+			Evidence:    publicLogTruncate(e.Evidence, 100),
+			RecordLabel: recordLabel,
+		})
+	}
+
+	vm.Count = len(entries)
+	start := (page - 1) * publicLogPageSize
+	end := start + publicLogPageSize
+	if start > vm.Count {
+		start = vm.Count
+	}
+	if end > vm.Count {
+		end = vm.Count
+	}
+	if start < end {
+		vm.Proposals = append(vm.Proposals, entries[start:end]...)
+	}
+	vm.Returned = len(vm.Proposals)
+
+	switch {
+	case vm.Count == 0:
+		vm.Caption = "Showing 0 of 0 proposals (0 proposals)"
+	case vm.Returned == 0:
+		vm.Caption = fmt.Sprintf("Showing 0 of %d proposals", vm.Count)
+	default:
+		first := (page-1)*publicLogPageSize + 1
+		last := first + vm.Returned - 1
+		vm.Caption = fmt.Sprintf("Showing %d–%d of %d proposals", first, last, vm.Count)
+	}
+
+	if page > 1 && vm.Count > 0 {
+		vm.PrevURL = publicLogPageHref(filterKind, page-1)
+	}
+	if end < vm.Count {
+		vm.NextURL = publicLogPageHref(filterKind, page+1)
+	}
+	return vm
+}
