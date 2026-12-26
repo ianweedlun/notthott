@@ -624,6 +624,8 @@ type buildDiffVM struct {
 	ModViews          []buildDiffModRowView
 	AddedPrevHref     string
 	AddedNextHref     string
+	OutOfRangePage    bool
+	Page1Href         string
 	Page              int
 	TotalClientTables int
 	JSONHref          string
@@ -633,6 +635,9 @@ type buildDiffVM struct {
 func buildDiffRangeCaption(start, end, total int, noun string) string {
 	if total == 0 {
 		return fmt.Sprintf("Showing 0 of 0 %s", noun)
+	}
+	if start > end {
+		return fmt.Sprintf("Showing 0 of %d %s", total, noun)
 	}
 	if start == 1 && end == total {
 		return fmt.Sprintf("Showing %d of %d %s", total, total, noun)
@@ -845,6 +850,13 @@ func handleBuildDiff(w http.ResponseWriter, r *http.Request) {
 		}
 		if page > 1 && page <= lastAddedPage {
 			vm.AddedPrevHref = buildDiffPageHref(detail.Summary.Name, page-1)
+		}
+		lastRemovedPage := (len(detail.RemovedIDs) + buildDiffPageSize - 1) / buildDiffPageSize
+		addedOutOfRange := len(detail.AddedIDs) > 0 && page > lastAddedPage
+		removedOutOfRange := len(detail.RemovedIDs) > 0 && page > lastRemovedPage
+		if addedOutOfRange || removedOutOfRange {
+			vm.OutOfRangePage = true
+			vm.Page1Href = buildDiffPageHref(detail.Summary.Name, 1)
 		}
 	}
 	_ = buildDiffRenderBuild(w, r, http.StatusOK, vm)
