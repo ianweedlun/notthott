@@ -213,14 +213,63 @@ func statusHumanLabel(status string) string {
 }
 
 var (
-	reMoneyEqParen   = regexp.MustCompile(`\s*\([^)]*money\s*=\s*-?\d+[^)]*\)`)
-	reProvParen      = regexp.MustCompile(`\s*\([^)]*v_field_provenance[^)]*\)`)
-	reReasonParen    = regexp.MustCompile(`\s*\(reason:\s*[^)]+\)`)
-	reGapsSentence   = regexp.MustCompile(`\s*Gaps:\s*[^.]*\.`)
-	reSourceSentence = regexp.MustCompile(`\s*Source(?: layers)?:\s*[^.]*\.`)
-	reUiMapToken     = regexp.MustCompile(`,?\s*UiMap\s+\d+`)
-	reZoneResolve    = regexp.MustCompile(`\s*Resolved exact zone name to zone \d+[^.]*\.`)
+	reMoneyEqParen = regexp.MustCompile(`\s*\([^)]*money\s*=\s*-?\d+[^)]*\)`)
+	reProvParen    = regexp.MustCompile(`\s*\([^)]*v_field_provenance[^)]*\)`)
+	reReasonParen  = regexp.MustCompile(`\s*\(reason:\s*[^)]+\)`)
+	reLayerParen   = regexp.MustCompile(`\s*\(layer\s+[^)]*\)`)
+	reUiMapToken   = regexp.MustCompile(`,?\s*UiMap\s+\d+`)
 )
+
+// stripMachineSentences removes whole machine/source sentences by splitting on
+// ". " so decimal build numbers like 1.60.1.71619 are never split mid-version.
+func stripMachineSentences(s string) string {
+	var kept []string
+	for _, part := range strings.Split(s, ". ") {
+		trimmed := strings.TrimSpace(part)
+		if strings.HasPrefix(trimmed, "Gaps:") ||
+			strings.HasPrefix(trimmed, "Source:") ||
+			strings.HasPrefix(trimmed, "Source layers:") ||
+			strings.HasPrefix(trimmed, "Resolved exact zone name to zone") ||
+			strings.Contains(part, "quest.prereq") ||
+			strings.Contains(part, "breadcrumb: true") ||
+			strings.Contains(part, "class_mask_mode") {
+			continue
+		}
+		kept = append(kept, part)
+	}
+	return strings.Join(kept, ". ")
+}
+
+// filterRedundantPrimaryPairs moves raw unit-less / headline-duplicate fields out
+// of the visible primary fact rows into detail for intents whose headline or
+// typed view already states them cleanly. partitionFieldPairs stays untouched.
+func filterRedundantPrimaryPairs(intent string, primary, detail []FieldPair) ([]FieldPair, []FieldPair) {
+	if intent != "spell.attr" && intent != "item.class_mask" {
+		return primary, detail
+	}
+	redundant := map[string]bool{
+		"name": true, "subtext": true, "cast_time_ms": true,
+		"cooldown_ms": true, "duration_ms": true, "gcd_ms": true,
+		"range_min_yards": true, "range_max_yards": true,
+		"allowable_class": true, "allowed_classes": true,
+	}
+	seen := make(map[string]bool, len(detail))
+	for _, fp := range detail {
+		seen[fp.Key] = true
+	}
+	var newPrimary, moved []FieldPair
+	for _, fp := range primary {
+		if redundant[fp.Key] {
+			if !seen[fp.Key] {
+				moved = append(moved, fp)
+				seen[fp.Key] = true
+			}
+			continue
+		}
+		newPrimary = append(newPrimary, fp)
+	}
+	return newPrimary, append(append([]FieldPair(nil), detail...), moved...)
+}
 
 // cleanDisplayBody strips machine equations, v_field_provenance DB view names,
 // raw reason codes and near-duplicate text from the visible supporting sentence.
@@ -230,19 +279,17 @@ func cleanDisplayBody(vm AskViewModel) string {
 	if b == "" {
 		return ""
 	}
-	mode := ""
-	if vm.Resp.View != nil {
-		mode = vm.Resp.View.Mode
+	if vm.Resp.View != nil && bespokeViewMode(vm.Resp.View.Mode) {
+		return ""
 	}
-	if mode == "quest_rewards" || mode == "zone_level" {
+	if vm.Resp.Intent == "spell.attr" && strings.Contains(vm.Main, "Cast time:") {
 		return ""
 	}
 	b = reMoneyEqParen.ReplaceAllString(b, "")
 	b = reProvParen.ReplaceAllString(b, "")
 	b = reReasonParen.ReplaceAllString(b, "")
-	b = reGapsSentence.ReplaceAllString(b, "")
-	b = reZoneResolve.ReplaceAllString(b, "")
-	b = reSourceSentence.ReplaceAllString(b, "")
+	b = reLayerParen.ReplaceAllString(b, "")
+	b = stripMachineSentences(b)
 	b = reUiMapToken.ReplaceAllString(b, "")
 	// Strip any remaining clause mentioning the DB view or machine money equation.
 	if strings.Contains(b, "v_field_provenance") || strings.Contains(b, "money =") || strings.Contains(b, "money=") {
