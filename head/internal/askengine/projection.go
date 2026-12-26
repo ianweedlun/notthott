@@ -66,9 +66,20 @@ func Headline(resp Response) (string, string) {
 		if m, b, ok := wave3ItemMaskHeadline(resp); ok {
 			return m, b
 		}
+	case "item.class_mask":
+		if m, b, ok := wave3ItemMaskHeadline(resp); ok {
+			return m, b
+		}
 	case "npc.fact":
 		if _, hasLevel := resp.Fields["level"]; hasLevel && len(resp.Fields) == 1 {
 			return wave2NPCLevelHeadline(resp)
+		}
+	case "spell.attr":
+		if resp.Status == "answered" && exStr(resp.Fields["spell_attr"]) != "" {
+			return wave3SpellAttrHeadline(resp)
+		}
+		if strings.HasPrefix(resp.Reason, "spell_") && strings.HasSuffix(resp.Reason, "_not_held") {
+			return wave2SpellAttrPartialHeadline(resp)
 		}
 	case "spell.fact":
 		if resp.Status == "answered" && exStr(resp.Fields["spell_attr"]) != "" {

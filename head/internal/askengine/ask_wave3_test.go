@@ -41,6 +41,8 @@ func w3BaseStore() *w2tStore {
 	w2tPutRec(s, "item", 900005, "Same Mask Orb", map[string]any{"allowable_class": int64(128)})
 	w2tPutRec(s, "item", 900006, "Same Mask Orb", map[string]any{"allowable_class": int64(128)})
 	w2tPutRec(s, "item", 900007, "No Mask Ring", map[string]any{"icon_id": int64(1)})
+	w2tPutRec(s, "item", 22011, "Beastmaster's Bindings", map[string]any{"allowable_class": int64(-1)})
+	w2tPutRec(s, "item", 226885, "Beastmaster's Bindings", map[string]any{"allowable_class": int64(4)})
 	return s
 }
 
@@ -62,129 +64,129 @@ func TestAskWave3Golden(t *testing.T) {
 	cases := []tc{
 		{
 			name: "possessive cast time answered", q: "What is Frostbolt's cast time?",
-			intent: "spell.fact", status: "answered", entKind: "spell", entID: 116,
+			intent: "spell.attr", status: "answered", entKind: "spell", entID: 116,
 			mainHas: []string{"Frostbolt", "Rank 1", "1.5 sec"}, fieldEq: map[string]string{"cast_time_ms": "1500"},
 		},
 		{
 			name: "of cast time answered", q: "What is the cast time of Frostbolt?",
-			intent: "spell.fact", status: "answered", entKind: "spell", entID: 116,
+			intent: "spell.attr", status: "answered", entKind: "spell", entID: 116,
 			mainHas: []string{"Frostbolt (Rank 1)", "Cast time: 1.5 sec"}, mainNo: []string{"$", "not recorded"},
 		},
 		{
 			name: "rank 2 possessive cast time 1.8 sec", q: "What is Frostbolt rank 2's cast time?",
-			intent: "spell.fact", status: "answered", entKind: "spell", entID: 205,
+			intent: "spell.attr", status: "answered", entKind: "spell", entID: 205,
 			mainHas: []string{"Frostbolt", "Rank 2", "1.8 sec"}, fieldEq: map[string]string{"cast_time_ms": "1800"},
 		},
 		{
 			name: "range answered min zero", q: "What is the range of Frostbolt?",
-			intent: "spell.fact", status: "answered", entKind: "spell", entID: 116,
+			intent: "spell.attr", status: "answered", entKind: "spell", entID: 116,
 			mainHas: []string{"Range: 0–30 yd"}, fieldEq: map[string]string{"range_min_yards": "0", "range_max_yards": "30"},
 		},
 		{
 			name: "cooldown zero is none not 0ms", q: "What is the cooldown of Frostbolt?",
-			intent: "spell.fact", status: "answered", entKind: "spell", entID: 116,
+			intent: "spell.attr", status: "answered", entKind: "spell", entID: 116,
 			mainHas: []string{"Cooldown: none"}, mainNo: []string{"0 ms"}, fieldEq: map[string]string{"cooldown_ms": "0"},
 		},
 		{
 			name: "duration how long last 5 sec", q: "How long does Frostbolt last?",
-			intent: "spell.fact", status: "answered", entKind: "spell", entID: 116,
+			intent: "spell.attr", status: "answered", entKind: "spell", entID: 116,
 			mainHas: []string{"Duration: 5 sec"}, fieldEq: map[string]string{"duration_ms": "5000"},
 		},
 		{
 			name: "duration of 6 sec rank 2", q: "What is the duration of Frostbolt rank 2?",
-			intent: "spell.fact", status: "answered", entKind: "spell", entID: 205,
+			intent: "spell.attr", status: "answered", entKind: "spell", entID: 205,
 			mainHas: []string{"Duration: 6 sec"}, fieldEq: map[string]string{"duration_ms": "6000"},
 		},
 		{
 			name: "GCD possessive bonus", q: "What is Frostbolt's GCD?",
-			intent: "spell.fact", status: "answered", entKind: "spell", entID: 116,
+			intent: "spell.attr", status: "answered", entKind: "spell", entID: 116,
 			mainHas: []string{"1.5 sec"}, fieldEq: map[string]string{"gcd_ms": "1500"},
 		},
 		{
 			name: "GCD of bonus", q: "What is the GCD of Frostbolt?",
-			intent: "spell.fact", status: "answered", entKind: "spell", entID: 116,
+			intent: "spell.attr", status: "answered", entKind: "spell", entID: 116,
 			mainHas: []string{"1.5 sec"}, fieldEq: map[string]string{"gcd_ms": "1500"},
 		},
 		// Item class list phrasings (4 variants) on Ley Orb (mask 128 = Mage).
 		{
 			name: "which classes can use Ley Orb", q: "Which classes can use Ley Orb?",
-			intent: "item.fact", status: "answered", entKind: "item", entID: 7508,
+			intent: "item.class_mask", status: "answered", entKind: "item", entID: 7508,
 			mainHas: []string{"Ley Orb", "Classes (client mask): Mage"}, bodyHas: []string{"armor/skill proficiency"},
 			fieldEq: map[string]string{"allowable_class": "128"},
 		},
 		{
 			name: "what classes can use Ley Orb", q: "What classes can use Ley Orb?",
-			intent: "item.fact", status: "answered", entKind: "item", entID: 7508,
+			intent: "item.class_mask", status: "answered", entKind: "item", entID: 7508,
 			mainHas: []string{"Mage"},
 		},
 		{
 			name: "which classes can equip Ley Orb", q: "Which classes can equip Ley Orb?",
-			intent: "item.fact", status: "answered", entKind: "item", entID: 7508,
+			intent: "item.class_mask", status: "answered", entKind: "item", entID: 7508,
 			mainHas: []string{"Classes (client mask): Mage"},
 		},
 		{
 			name: "what classes can equip Ley Orb", q: "What classes can equip Ley Orb?",
-			intent: "item.fact", status: "answered", entKind: "item", entID: 7508,
+			intent: "item.class_mask", status: "answered", entKind: "item", entID: 7508,
 			mainHas: []string{"Classes (client mask): Mage"},
 		},
 		{
 			name: "mask 5 decodes Warrior Hunter order", q: "Which classes can use Gnarled Harpoon?",
-			intent: "item.fact", status: "answered", entKind: "item", entID: 209047,
+			intent: "item.class_mask", status: "answered", entKind: "item", entID: 209047,
 			mainHas: []string{"Classes (client mask): Warrior, Hunter"}, mainNo: []string{"Mage"},
 		},
 		{
 			name: "mask -1 unrestricted no class list claim", q: "Which classes can use Black Mageweave Robe?",
-			intent: "item.fact", status: "answered", entKind: "item", entID: 10001,
+			intent: "item.class_mask", status: "answered", entKind: "item", entID: 10001,
 			mainHas: []string{"Black Mageweave Robe — No explicit class restriction (client mask)"},
 			mainNo:  []string{"Warrior", "client mask): Mage"},
 			bodyHas: []string{"Client AllowableClass = -1 (all class bits); armor/skill proficiency rules are separate."},
 		},
 		{
 			name: "Can a mage use Ley Orb allowed", q: "Can a mage use Ley Orb?",
-			intent: "item.fact", status: "answered", entKind: "item", entID: 7508,
+			intent: "item.class_mask", status: "answered", entKind: "item", entID: 7508,
 			mainHas: []string{"Allowed by client class mask: Mage"},
 		},
 		{
 			name: "Can a Mage use Ley Orb capitalized", q: "Can a Mage use Ley Orb?",
-			intent: "item.fact", status: "answered", entKind: "item", entID: 7508,
+			intent: "item.class_mask", status: "answered", entKind: "item", entID: 7508,
 			mainHas: []string{"Allowed by client class mask: Mage"},
 		},
 		{
 			name: "Can a hunter use Ley Orb blocked", q: "Can a hunter use Ley Orb?",
-			intent: "item.fact", status: "answered", entKind: "item", entID: 7508,
+			intent: "item.class_mask", status: "answered", entKind: "item", entID: 7508,
 			mainHas: []string{"Not allowed by client class mask: Hunter"}, bodyHas: []string{"Mage"},
 			fieldEq: map[string]string{"mask_allows_class": "false"},
 		},
 		{
 			name: "Can a mage use Knight-Captain girdle blocked mask 4 Hunter", q: "Can a mage use Knight-Captain's Chain Girdle?",
-			intent: "item.fact", status: "answered", entKind: "item", entID: 16400,
+			intent: "item.class_mask", status: "answered", entKind: "item", entID: 16400,
 			mainHas: []string{"Not allowed by client class mask: Mage"}, bodyHas: []string{"Hunter"},
 		},
 		{
 			name: "Can a hunter use Knight-Captain girdle allowed mask 4", q: "Can a hunter use Knight-Captain's Chain Girdle?",
-			intent: "item.fact", status: "answered", entKind: "item", entID: 16400,
+			intent: "item.class_mask", status: "answered", entKind: "item", entID: 16400,
 			mainHas: []string{"Allowed by client class mask: Hunter"},
 		},
 		{
 			name: "Can a warlock use -1 mask robe allowed no restriction", q: "Can a warlock use Black Mageweave Robe?",
-			intent: "item.fact", status: "answered", entKind: "item", entID: 10001,
+			intent: "item.class_mask", status: "answered", entKind: "item", entID: 10001,
 			mainHas: []string{"Allowed by client class mask: no class restriction recorded"},
 			mainNo:  []string{"Not allowed"},
 		},
 		{
 			name: "strip leading article a on item target", q: "Can a mage use a Ley Orb?",
-			intent: "item.fact", status: "answered", entKind: "item", entID: 7508,
+			intent: "item.class_mask", status: "answered", entKind: "item", entID: 7508,
 			mainHas: []string{"Allowed by client class mask: Mage"},
 		},
 		// Negative controls / fallback behaviors.
 		{
 			name: "mask bit 6 (32) never emits Death Knight", q: "Which classes can use Bit Six Relic?",
-			intent: "item.fact", status: "answered", entKind: "item", entID: 900001,
+			intent: "item.class_mask", status: "answered", entKind: "item", entID: 900001,
 			mainHas: []string{"Warrior"}, mainNo: []string{"Death", "Mage"},
 		},
 		{
 			name: "mask only bit 32 zero known Forever classes", q: "Which classes can use Only Six Bit Band?",
-			intent: "item.fact", status: "answered", entKind: "item", entID: 900002,
+			intent: "item.class_mask", status: "answered", entKind: "item", entID: 900002,
 			mainHas: []string{"none of the 9 Forever client classes"}, mainNo: []string{"Death"},
 		},
 		{
@@ -198,7 +200,7 @@ func TestAskWave3Golden(t *testing.T) {
 		},
 		{
 			name: "agreeing exact item masks answer", q: "Which classes can use Same Mask Orb?",
-			intent: "item.fact", status: "answered", entKind: "item", entID: 900005,
+			intent: "item.class_mask", status: "answered", entKind: "item", entID: 900005,
 			mainHas: []string{"Mage"},
 		},
 		{
@@ -246,6 +248,35 @@ func TestAskWave3Golden(t *testing.T) {
 		},
 		{
 			name: "control Mankriks wife unaffected", q: "Mankrik's wife",
+			intent: "item.fact", status: "not_found", reason: "item_not_found",
+		},
+		// Additive explicit item-ID class-mask queries (deterministic on dual-named items).
+		{
+			name: "which classes can use item 226885", q: "Which classes can use item 226885?",
+			intent: "item.class_mask", status: "answered", entKind: "item", entID: 226885,
+			mainHas: []string{"Hunter"}, mainNo: []string{"Mage"},
+		},
+		{
+			name: "what classes can use item 226885", q: "What classes can use item 226885?",
+			intent: "item.class_mask", status: "answered", entKind: "item", entID: 226885,
+			mainHas: []string{"Classes (client mask): Hunter"},
+		},
+		{
+			name: "can a mage use item 226885 negative mask 4", q: "Can a mage use item 226885?",
+			intent: "item.class_mask", status: "answered", entKind: "item", entID: 226885,
+			mainHas: []string{"Not allowed by client class mask: Mage"}, bodyHas: []string{"Hunter"},
+		},
+		{
+			name: "can a mage use item 22011 allowed mask -1", q: "Can a mage use item 22011?",
+			intent: "item.class_mask", status: "answered", entKind: "item", entID: 22011,
+			mainHas: []string{"Allowed by client class mask: no class restriction recorded"},
+		},
+		{
+			name: "bare Beastmaster's Bindings conflict stays ambiguous", q: "Can a mage use Beastmaster's Bindings?",
+			intent: "item.fact", status: "ambiguous", reason: "allowable_class_conflict",
+		},
+		{
+			name: "nonexistent explicit item ID honest not_found", q: "Can a mage use item 99999999?",
 			intent: "item.fact", status: "not_found", reason: "item_not_found",
 		},
 	}
@@ -389,6 +420,23 @@ func TestAskWave3Golden(t *testing.T) {
 		}
 		if d, _ := r.Fields["description"].(string); !strings.Contains(d, "$d") {
 			t.Fatalf("description lost $d: %q", d)
+		}
+	})
+	t.Run("Headline parity on spell.attr and item.class_mask", func(t *testing.T) {
+		for _, q := range []string{
+			"What is Frostbolt's cast time?", "What is the range of Frostbolt?",
+			"What is the cooldown of Frostbolt?", "How long does Frostbolt last?",
+			"Which classes can use Ley Orb?", "Can a mage use item 22011?", "Can a mage use item 226885?",
+		} {
+			r := Ask(ctx, w3BaseStore(), q, nil)
+			if r.Status != "answered" || (r.Intent != "spell.attr" && r.Intent != "item.class_mask") {
+				t.Fatalf("%q: status=%s intent=%s", q, r.Status, r.Intent)
+			}
+			m1, b1 := Headline(r)
+			m2, b2 := Headline(r)
+			if m1 != m2 || b1 != b2 || m1 == "" {
+				t.Fatalf("%q: Headline mismatch %q vs %q", q, m1, m2)
+			}
 		}
 	})
 }
