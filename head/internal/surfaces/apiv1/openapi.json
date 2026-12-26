@@ -7451,6 +7451,226 @@
                 "additionalProperties": true,
                 "description": "Includes `zone_id`/`zone_kind` from the world layer plus `zone_name`/`zone_name_source` resolved from the client layer: positive IDs via AreaTable, negative IDs via QuestSort by absolute value; 0 is unspecified and stays unresolved. Provenance for both zone-name fields is layer `client` at the client export build. When the world DB is a v2 import (feature-detected by the typed link tables / new quests columns, never by filename), `rewards` is the typed `quest_rewards` list (provenance layer `world`, source `world:questie quest_rewards`, with a `caveat` that these are QuestieDB-derived typed links, not from the client export) and the optional v2 fields `related_quest_items`, `start_items`, `objectives_text_lines`, `reputation_reward`, `source_item_id` and `required_source_items` are present with honest nulls. `linked_items` stays the untyped union in both versions. On a v1 world DB the field set is unchanged: `rewards` is null with `rewards_not_in_export`. With `--oracle` set, the record instead carries the Oracle synthesis: one synthesised value per field for text (`title`, `description`, `objective_text`), typed objectives (`typed_objectives`), `rewards` (`[{id, name, kind, count}]` with `kind` item/choice), `reputation_rewards` (the raw chosen `[{faction, amount}]` list), `reputation_reward_named` (`[{faction_id, faction_name, amount}]` with names derived from the client `Faction.Name_lang`; its provenance is layer `derived` pinned at the client build + locale, distinct from the chosen raw list's world-layer provenance), `money`, `prereq`, giver/finisher groups, and `side`/`min_level`/`races`/`classes`/`type`; each provenance `layer` is the winning field's `*_src`. `xp` is always null with an `xp_not_in_oracle` provenance note (XP is not synthesised in rules v1). The world-v2-only fields and `related_quests`/`linked_items` are absent in oracle mode. Honest nulls stay null (e.g. the 648 QuestieDB-null objective texts). Losing layers appear only in `oracle_conflicts`.",
                 "properties": {
+                  "steps": {
+                    "type": "object",
+                    "description": "Additive structured Quest steps mirroring the HTML Quest steps section: giver/finisher IDs in the same order as fields.givers/fields.finishers, objective_text, human-readable typed objective labels, and source layers.",
+                    "properties": {
+                      "givers": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "integer"
+                            },
+                            "name": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "name"
+                          ]
+                        }
+                      },
+                      "finishers": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "integer"
+                            },
+                            "name": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "name"
+                          ]
+                        }
+                      },
+                      "objective_text": {
+                        "type": "string"
+                      },
+                      "objectives": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "type": "string"
+                            },
+                            "count": {
+                              "type": "integer"
+                            },
+                            "target": {
+                              "type": "integer"
+                            },
+                            "target_name": {
+                              "type": "string"
+                            },
+                            "label": {
+                              "type": "string",
+                              "description": "Exact human-readable label rendered on the HTML objective item."
+                            }
+                          },
+                          "required": [
+                            "kind",
+                            "count",
+                            "target",
+                            "target_name",
+                            "label"
+                          ]
+                        }
+                      },
+                      "layers": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "required": [
+                      "givers",
+                      "finishers",
+                      "objective_text",
+                      "objectives",
+                      "layers"
+                    ]
+                  },
+                  "chain": {
+                    "type": "object",
+                    "description": "Additive Quest chain groups mirroring the HTML Quest chain links (existence-filtered against kind='quest' before ascending-ID cap of 15 per group; group arrays equal HTML link IDs in DOM order and *_total equals pre-cap valid count).",
+                    "properties": {
+                      "previous": {
+                        "type": "array",
+                        "maxItems": 15,
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "integer"
+                            },
+                            "title": {
+                              "type": "string"
+                            },
+                            "relation": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "title",
+                            "relation"
+                          ]
+                        }
+                      },
+                      "next": {
+                        "type": "array",
+                        "maxItems": 15,
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "integer"
+                            },
+                            "title": {
+                              "type": "string"
+                            },
+                            "relation": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "title",
+                            "relation"
+                          ]
+                        }
+                      },
+                      "breadcrumbs": {
+                        "type": "array",
+                        "maxItems": 15,
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "integer"
+                            },
+                            "title": {
+                              "type": "string"
+                            },
+                            "relation": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "title",
+                            "relation"
+                          ]
+                        }
+                      },
+                      "group": {
+                        "type": "array",
+                        "maxItems": 15,
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "integer"
+                            },
+                            "title": {
+                              "type": "string"
+                            },
+                            "relation": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "title",
+                            "relation"
+                          ]
+                        }
+                      },
+                      "previous_total": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "next_total": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "breadcrumbs_total": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "group_total": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "layers": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "required": [
+                      "previous",
+                      "next",
+                      "breadcrumbs",
+                      "group",
+                      "previous_total",
+                      "next_total",
+                      "breadcrumbs_total",
+                      "group_total",
+                      "layers"
+                    ]
+                  },
                   "zone_id": {
                     "type": [
                       "integer",

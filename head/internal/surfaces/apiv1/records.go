@@ -65,6 +65,9 @@ func handleRecord(kind, paramName string, minID int) http.HandlerFunc {
 		applyNameConflict(kind, rec, info, conflictedFields)
 		if fields, ok := rec["fields"].(map[string]any); ok {
 			attachSectionFields(ctx, store, kind, strconv.FormatInt(id, 10), stmts, rows, fields)
+			if kind == "quest" {
+				questStepsAttach(ctx, store, strconv.FormatInt(id, 10), rows, fields)
+			}
 		}
 		writeJSON(w, http.StatusOK, rec)
 	}

@@ -291,6 +291,12 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 			if vm.QuestLocations != nil {
 				@QuestLocationsSection(*vm.QuestLocations)
 			}
+			if vm.QuestSteps != nil {
+				@QuestStepsSection(*vm.QuestSteps)
+			}
+			if vm.QuestChain != nil {
+				@QuestChainSection(*vm.QuestChain)
+			}
 			if vm.Vendor != nil {
 				@VendorExtrasSections(*vm.Vendor)
 			}
