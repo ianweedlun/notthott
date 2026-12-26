@@ -90,7 +90,7 @@ func TestAskWave3LivePG(t *testing.T) {
 		} {
 			r := Ask(ctx, store, c.q, nil)
 			m, b := Headline(r)
-			if r.Intent != "spell.fact" || r.Status != "answered" || r.Reason != "" {
+			if r.Intent != "spell.attr" || r.Status != "answered" || r.Reason != "" {
 				t.Fatalf("%q: got intent=%s status=%s reason=%q", c.q, r.Intent, r.Status, r.Reason)
 			}
 			if r.Entity == nil || r.Entity.Kind != "spell" || r.Entity.ID != 116 {
@@ -140,7 +140,7 @@ func TestAskWave3LivePG(t *testing.T) {
 				q := sprintfClassQuery(tmpl, name)
 				r := Ask(ctx, store, q, nil)
 				m, b := Headline(r)
-				if r.Status != "answered" || r.Intent != "item.fact" || r.Entity == nil || r.Entity.ID != id {
+				if r.Status != "answered" || r.Intent != "item.class_mask" || r.Entity == nil || r.Entity.ID != id {
 					t.Fatalf("%q: status=%s intent=%s entity=%+v reason=%s", q, r.Status, r.Intent, r.Entity, r.Reason)
 				}
 				if gotM := exInt64OrZero(r.Fields["allowable_class"]); gotM != mask {
@@ -183,7 +183,7 @@ func TestAskWave3LivePG(t *testing.T) {
 			wantAllow := mask == -1 || uint32(int32(mask))&(uint32(1)<<uint(tc.clsID-1)) != 0
 			r := Ask(ctx, store, "Can a "+strings.ToLower(tc.clsName)+" use "+name+"?", nil)
 			m, b := Headline(r)
-			if r.Status != "answered" || r.Intent != "item.fact" || r.Entity == nil || r.Entity.ID != tc.id {
+			if r.Status != "answered" || r.Intent != "item.class_mask" || r.Entity == nil || r.Entity.ID != tc.id {
 				t.Fatalf("id=%d cls=%s: status=%s intent=%s entity=%+v", tc.id, tc.clsName, r.Status, r.Intent, r.Entity)
 			}
 			gotAllow := r.Fields["mask_allows_class"] == true

@@ -45,6 +45,7 @@ var (
 	wave3SpellGCDPossRe   = regexp.MustCompile(`(?i)^what\s+is\s+(.+?)'s\s+(?:gcd|global\s+cooldown)\s*[?.!]*$`)
 	wave3SpellGCDOfRe     = regexp.MustCompile(`(?i)^what\s+is\s+(?:the\s+)?(?:gcd|global\s+cooldown)\s+of\s+(.+?)\s*[?.!]*$`)
 	wave3LeadingArticleRe = regexp.MustCompile(`(?i)^a\s+`)
+	wave3ItemIDTargetRe   = regexp.MustCompile(`(?i)^item\s+#?(\d+)$`)
 )
 
 // wave3PreDispatch runs immediately after wave2PreDispatch (step 6a-w3). Every
@@ -192,7 +193,7 @@ func heldSpellAttrAnswer(ctx context.Context, store Store, spellTarget, attrKey 
 	}
 	r := Response{
 		Status:     "answered",
-		Intent:     "spell.fact",
+		Intent:     "spell.attr",
 		Entity:     &Entity{Kind: "spell", ID: rec.ID, Name: name, Href: kindHref("spell", rec.ID)},
 		Fields:     fields,
 		Provenance: rec.Provenance,
@@ -297,13 +298,25 @@ func wave3LoadItemEntries(ctx context.Context, store Store, rawTarget string) []
 		tryTargets = append(tryTargets, strings.TrimSpace(stripped))
 	}
 	var ids []int64
-	for _, t := range tryTargets {
-		if t == "" {
-			continue
+	if m := wave3ItemIDTargetRe.FindStringSubmatch(target); m != nil {
+		id, err := strconv.ParseInt(m[1], 10, 64)
+		if err != nil || id <= 0 {
+			return nil
 		}
-		ids = exactIDsByNameProp(ctx, store, "item", "name", t)
-		if len(ids) > 0 {
-			break
+		rec, err := store.GetRecord(ctx, "item", id)
+		if err != nil || rec == nil {
+			return nil
+		}
+		ids = []int64{id}
+	} else {
+		for _, t := range tryTargets {
+			if t == "" {
+				continue
+			}
+			ids = exactIDsByNameProp(ctx, store, "item", "name", t)
+			if len(ids) > 0 {
+				break
+			}
 		}
 	}
 	if len(ids) == 0 {
@@ -419,6 +432,7 @@ func itemClassMaskListAnswer(ctx context.Context, store Store, rawTarget string)
 		allowed = []string{}
 	}
 	r.Status = "answered"
+	r.Intent = "item.class_mask"
 	r.Fields = map[string]any{
 		"name":            chosen.name,
 		"allowable_class": chosen.mask,
@@ -489,6 +503,7 @@ func itemClassMaskCanUseAnswer(ctx context.Context, store Store, rawTarget strin
 		allowedNames = []string{}
 	}
 	r.Status = "answered"
+	r.Intent = "item.class_mask"
 	r.Fields = map[string]any{
 		"name":              chosen.name,
 		"allowable_class":   chosen.mask,
