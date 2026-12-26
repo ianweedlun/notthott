@@ -1,0 +1,882 @@
+package apiv1
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"math"
+	"sort"
+	"strconv"
+	"strings"
+
+	"github.com/ianweedlun/notthott/head/internal/oracle2"
+	"github.com/ianweedlun/notthott/head/internal/render"
+)
+
+// Additive record-API fields mirroring the SSR sections shipped on HTML record
+// pages (Locations, Sources, Taught by, Loot and item sources, Quest locations).
+// Every builder here is best-effort: a failing optional query omits only its own
+// optional field(s) and never affects base fields or the HTTP 200 status.
+
+const (
+	sectionLocationRowCap = 10
+	sectionLocationMaxOut = 50
+	sectionSourceRowCap   = 30
+	sectionTrainerRowCap  = 25
+	sectionLootRowCap     = 30
+)
+
+// sectionStatementQuerier is the optional cross-entity statement read extension
+// on Store. Its SQL ordering matches records.pgStatementQuerier exactly so the
+// first-N rows selected here are the exact rows rendered in the HTML tables.
+type sectionStatementQuerier interface {
+	SectionStatements(ctx context.Context, kinds, entityIDs []string) ([]oracle2.StatementRow, error)
+}
+
+// sectionLootQuerier is the optional cross-entity item_source read extension on
+// Store for dungeon matched-boss loot (SQL mirrors dungeons.ItemSourceRows).
+type sectionLootQuerier interface {
+	SectionItemSourceRows(ctx context.Context, npcIDs []int64) ([]oracle2.StatementRow, error)
+}
+
+func (l livePGStore) SectionStatements(ctx context.Context, kinds, entityIDs []string) ([]oracle2.StatementRow, error) {
+	out := make([]oracle2.StatementRow, 0)
+	if l.pool == nil || len(kinds) == 0 || len(entityIDs) == 0 {
+		return out, nil
+	}
+	rows, err := l.pool.Query(ctx, `
+SELECT guid, kind, entity_id, property, value_json::text, rank, layer,
+       COALESCE(source, ''), COALESCE(target_build, ''), COALESCE(retrieved_at, '')
+  FROM public.statements
+ WHERE kind = ANY($1) AND entity_id = ANY($2)
+ ORDER BY kind, entity_id, property, rank DESC, guid ASC`, kinds, entityIDs)
+	if err != nil {
+		return nil, fmt.Errorf("query section statements: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var r oracle2.StatementRow
+		if err := rows.Scan(&r.GUID, &r.Kind, &r.EntityID, &r.Property, &r.ValueJSON,
+			&r.Rank, &r.Layer, &r.Source, &r.TargetBuild, &r.RetrievedAt); err != nil {
+			return nil, fmt.Errorf("scan section statement: %w", err)
+		}
+		out = append(out, r)
+	}
+	return out, rows.Err()
+}
+
+func (l livePGStore) SectionItemSourceRows(ctx context.Context, npcIDs []int64) ([]oracle2.StatementRow, error) {
+	if len(npcIDs) == 0 || l.pool == nil {
+		return nil, nil
+	}
+	idStrs := make([]string, 0, len(npcIDs))
+	for _, id := range npcIDs {
+		idStrs = append(idStrs, strconv.FormatInt(id, 10))
+	}
+	const sqlText = `
+SELECT s.entity_id, s.property, s.value_json::text, s.layer, COALESCE(s.target_build, '')
+  FROM public.statements s
+ WHERE s.kind = 'item_source'
+   AND s.property IN ('designed', 'recorded', 'chance')
+   AND (
+        (jsonb_typeof(s.value_json) = 'array' AND EXISTS (
+            SELECT 1 FROM jsonb_array_elements(s.value_json) e
+            WHERE e->>'source_kind' = 'npc' AND e->>'source_id' = ANY($1::text[])
+        ))
+        OR
+        (jsonb_typeof(s.value_json) = 'object' AND s.value_json->>'source_kind' = 'npc'
+         AND s.value_json->>'source_id' = ANY($1::text[]))
+   )
+ ORDER BY s.property, s.entity_id, s.guid`
+	rows, err := l.pool.Query(ctx, sqlText, idStrs)
+	if err != nil {
+		return nil, fmt.Errorf("query item_source statements: %w", err)
+	}
+	defer rows.Close()
+	var out []oracle2.StatementRow
+	for rows.Next() {
+		var r oracle2.StatementRow
+		if err := rows.Scan(&r.EntityID, &r.Property, &r.ValueJSON, &r.Layer, &r.TargetBuild); err != nil {
+			return nil, fmt.Errorf("scan item_source statement: %w", err)
+		}
+		r.Kind = "item_source"
+		out = append(out, r)
+	}
+	return out, rows.Err()
+}
+
+// attachSectionFields adds only new keys to fields; it never mutates or removes
+// any existing key. Optional subquery errors cause that section to be omitted.
+func attachSectionFields(ctx context.Context, store Store, kind, id string, ownStmts []oracle2.StatementRow, rows []oracle2.FieldRow, fields map[string]any) {
+	if fields == nil || store == nil {
+		return
+	}
+	sq, _ := store.(sectionStatementQuerier)
+	switch kind {
+	case "npc", "object":
+		attachSectionLocations(ctx, sq, kind, id, ownStmts, fields)
+	case "item":
+		attachSectionItemSources(ctx, sq, id, ownStmts, fields)
+	case "spell":
+		attachSectionTaughtBy(ctx, sq, id, ownStmts, fields)
+	case "dungeon":
+		attachSectionLootSources(ctx, store, id, rows, fields)
+	case "quest":
+		attachSectionQuestMapPins(ctx, sq, rows, fields)
+	}
+}
+
+type sectionSpawnPoint struct {
+	X   float64 `json:"x"`
+	Y   float64 `json:"y"`
+	Map int64   `json:"map"`
+}
+
+func sectionDecodeArray[T any](raw string) ([]T, bool) {
+	if raw == "" || raw == "null" {
+		return nil, false
+	}
+	var direct []T
+	if err := json.Unmarshal([]byte(raw), &direct); err == nil {
+		return direct, true
+	}
+	var inner string
+	if err := json.Unmarshal([]byte(raw), &inner); err == nil {
+		if err := json.Unmarshal([]byte(inner), &direct); err == nil {
+			return direct, true
+		}
+	}
+	return nil, false
+}
+
+func sectionValidZonePct(x, y float64) bool {
+	return !math.IsNaN(x) && !math.IsNaN(y) && !math.IsInf(x, 0) && !math.IsInf(y, 0) &&
+		x >= 0 && x <= 100 && y >= 0 && y <= 100
+}
+
+// sectionVerifiedPoints mirrors records.verifiedSpawnPoints: only
+// world:questie property='points' zone percentages in [0,100] with map > 0.
+func sectionVerifiedPoints(stmts []oracle2.StatementRow, entityID string) []sectionSpawnPoint {
+	var pts []sectionSpawnPoint
+	for _, st := range stmts {
+		if st.EntityID != entityID || st.Property != "points" || st.Layer != "world:questie" {
+			continue
+		}
+		arr, ok := sectionDecodeArray[sectionSpawnPoint](st.ValueJSON)
+		if !ok {
+			continue
+		}
+		for _, p := range arr {
+			if !sectionValidZonePct(p.X, p.Y) || p.Map <= 0 {
+				continue
+			}
+			pts = append(pts, p)
+		}
+	}
+	return pts
+}
+
+func sectionInt64FromJSON(raw string) (int64, bool) {
+	trimmed := strings.TrimSpace(raw)
+	s, ok := oracle2.DecodeJSONString(trimmed)
+	if !ok {
+		return 0, false
+	}
+	v, err := strconv.ParseInt(strings.TrimSpace(s), 10, 64)
+	return v, err == nil
+}
+
+// sectionZoneUIMaps resolves zone AreaTable ID -> uimap_id best-effort. A zone
+// lookup failure yields an empty map (uimap_id 0 = unknown) rather than an error.
+func sectionZoneUIMaps(ctx context.Context, sq sectionStatementQuerier, areaIDs []int64) map[int64]int64 {
+	out := make(map[int64]int64, len(areaIDs))
+	if sq == nil || len(areaIDs) == 0 {
+		return out
+	}
+	ids := make([]string, 0, len(areaIDs))
+	for _, a := range areaIDs {
+		ids = append(ids, strconv.FormatInt(a, 10))
+	}
+	stmts, err := sq.SectionStatements(ctx, []string{"zone"}, ids)
+	if err != nil {
+		return out
+	}
+	for _, st := range stmts {
+		if st.Kind != "zone" || st.Property != "uimap_id" {
+			continue
+		}
+		id, err := strconv.ParseInt(st.EntityID, 10, 64)
+		if err != nil || out[id] != 0 {
+			continue
+		}
+		if v, ok := sectionInt64FromJSON(st.ValueJSON); ok && v > 0 {
+			out[id] = v
+		}
+	}
+	return out
+}
+
+func attachSectionLocations(ctx context.Context, sq sectionStatementQuerier, kind, id string, ownStmts []oracle2.StatementRow, fields map[string]any) {
+	var stmts []oracle2.StatementRow
+	if sq != nil {
+		got, err := sq.SectionStatements(ctx, []string{kind + "_spawn"}, []string{id})
+		if err != nil {
+			return // best-effort: omit locations on optional query error
+		}
+		stmts = got
+	} else {
+		stmts = ownStmts
+	}
+	pts := sectionVerifiedPoints(stmts, id)
+	total := len(pts)
+
+	byArea := make(map[int64][]sectionSpawnPoint)
+	for _, p := range pts {
+		byArea[p.Map] = append(byArea[p.Map], p)
+	}
+	areaIDs := make([]int64, 0, len(byArea))
+	for a := range byArea {
+		areaIDs = append(areaIDs, a)
+	}
+	// Same primary-zone-first order as records.buildNPCOrObjectLocations:
+	// most verified points first, tie-break by area ID ascending.
+	sort.Slice(areaIDs, func(i, j int) bool {
+		if len(byArea[areaIDs[i]]) != len(byArea[areaIDs[j]]) {
+			return len(byArea[areaIDs[i]]) > len(byArea[areaIDs[j]])
+		}
+		return areaIDs[i] < areaIDs[j]
+	})
+	uimaps := sectionZoneUIMaps(ctx, sq, areaIDs)
+
+	// First emit the exact rows (and order) rendered in the HTML Locations table
+	// so every visible row is guaranteed to be contained in `locations`.
+	locs := make([]map[string]any, 0, sectionLocationMaxOut)
+	type locKey struct {
+		zoneID int64
+		x, y   float64
+	}
+	seen := make(map[locKey]bool)
+	for _, a := range areaIDs {
+		for _, p := range byArea[a] {
+			if len(locs) >= sectionLocationRowCap {
+				break
+			}
+			locs = append(locs, map[string]any{
+				"zone_id":  a,
+				"uimap_id": uimaps[a],
+				"x_pct":    p.X,
+				"y_pct":    p.Y,
+				"layer":    "world:questie",
+			})
+			seen[locKey{a, p.X, p.Y}] = true
+		}
+	}
+
+	// Fill up to sectionLocationMaxOut with a deterministic (zone_id, x_pct,
+	// y_pct) sample of the remaining verified points so machine consumers get a
+	// compact, bounded list while locations_total reports the true SQL total.
+	rest := make([]sectionSpawnPoint, 0, len(pts))
+	for _, p := range pts {
+		if !seen[locKey{p.Map, p.X, p.Y}] {
+			rest = append(rest, p)
+		}
+	}
+	sort.SliceStable(rest, func(i, j int) bool {
+		if rest[i].Map != rest[j].Map {
+			return rest[i].Map < rest[j].Map
+		}
+		if rest[i].X != rest[j].X {
+			return rest[i].X < rest[j].X
+		}
+		return rest[i].Y < rest[j].Y
+	})
+	for _, p := range rest {
+		if len(locs) >= sectionLocationMaxOut {
+			break
+		}
+		locs = append(locs, map[string]any{
+			"zone_id":  p.Map,
+			"uimap_id": uimaps[p.Map],
+			"x_pct":    p.X,
+			"y_pct":    p.Y,
+			"layer":    "world:questie",
+		})
+	}
+	fields["locations"] = locs
+	fields["locations_total"] = total
+}
+
+type sectionItemSourceRaw struct {
+	SourceID   int64    `json:"source_id"`
+	SourceKind string   `json:"source_kind"`
+	Chance     *float64 `json:"chance"`
+	Windows    *int64   `json:"windows"`
+}
+
+func sectionDecodeSingleItemSource(raw string) (sectionItemSourceRaw, bool) {
+	var out sectionItemSourceRaw
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" || trimmed == "null" {
+		return out, false
+	}
+	if err := json.Unmarshal([]byte(trimmed), &out); err == nil {
+		return out, true
+	}
+	var inner string
+	if err := json.Unmarshal([]byte(trimmed), &inner); err == nil {
+		if err := json.Unmarshal([]byte(inner), &out); err == nil {
+			return out, true
+		}
+	}
+	return sectionItemSourceRaw{}, false
+}
+
+func attachSectionItemSources(ctx context.Context, sq sectionStatementQuerier, id string, ownStmts []oracle2.StatementRow, fields map[string]any) {
+	stmts := ownStmts
+	if sq != nil {
+		got, err := sq.SectionStatements(ctx, []string{"item_source"}, []string{id})
+		if err != nil {
+			return // omit sources on optional query error
+		}
+		stmts = got
+	}
+	sources, total := sectionSourcesFromStatements(stmts, id)
+	fields["sources"] = sources
+	fields["sources_total"] = total
+}
+
+func sectionSourcesFromStatements(stmts []oracle2.StatementRow, id string) ([]map[string]any, int) {
+	byProp := make(map[string][]oracle2.StatementRow)
+	for _, st := range stmts {
+		if st.Kind == "item_source" && st.EntityID == id {
+			switch st.Property {
+			case "designed", "recorded", "chance":
+				byProp[st.Property] = append(byProp[st.Property], st)
+			}
+		}
+	}
+	type rawEntry struct {
+		r     sectionItemSourceRaw
+		basis string
+		layer string
+	}
+	var entries []rawEntry
+	add := func(r sectionItemSourceRaw, basis, layer string) {
+		if r.SourceID <= 0 {
+			return
+		}
+		entries = append(entries, rawEntry{r: r, basis: basis, layer: layer})
+	}
+	// Same basis order and per-statement iteration as records.buildItemSources.
+	for _, prop := range []string{"designed", "recorded", "chance"} {
+		for _, st := range byProp[prop] {
+			if prop == "designed" || prop == "recorded" {
+				if arr, ok := sectionDecodeArray[sectionItemSourceRaw](st.ValueJSON); ok {
+					for _, r := range arr {
+						add(r, prop, st.Layer)
+					}
+				}
+				continue
+			}
+			if obj, ok := sectionDecodeSingleItemSource(st.ValueJSON); ok {
+				add(obj, "chance", st.Layer)
+			} else if arr, ok := sectionDecodeArray[sectionItemSourceRaw](st.ValueJSON); ok {
+				for _, r := range arr {
+					add(r, "chance", st.Layer)
+				}
+			}
+		}
+	}
+	total := len(entries)
+	limit := total
+	if limit > sectionSourceRowCap {
+		limit = sectionSourceRowCap
+	}
+	sources := make([]map[string]any, 0, limit)
+	for i := 0; i < limit; i++ {
+		e := entries[i]
+		// Store as *float64 so a nil chance serializes as JSON null, never 0.
+		var chance any
+		if e.r.Chance != nil {
+			chance = *e.r.Chance
+		}
+		row := map[string]any{
+			"source_kind": e.r.SourceKind,
+			"source_id":   e.r.SourceID,
+			"basis":       e.basis,
+			"chance":      chance,
+			"layer":       e.layer,
+		}
+		if e.r.Windows != nil {
+			row["windows"] = *e.r.Windows
+		}
+		sources = append(sources, row)
+	}
+	return sources, total
+}
+
+func sectionAnyToInt64(v any) (int64, bool) {
+	switch n := v.(type) {
+	case float64:
+		return int64(n), true
+	case int64:
+		return n, true
+	case int:
+		return int64(n), true
+	case json.Number:
+		v, err := n.Int64()
+		return v, err == nil
+	case string:
+		v, err := strconv.ParseInt(strings.TrimSpace(n), 10, 64)
+		return v, err == nil
+	}
+	return 0, false
+}
+
+func sectionCostCopper(v any) (int64, bool) {
+	return sectionAnyToInt64(v)
+}
+
+// sectionTrainerCostText mirrors records.formatTrainerCostMap exactly (uses
+// render.FormatMoney on the numeric cost keys sorted numerically then by key).
+func sectionTrainerCostText(costs map[string]any) string {
+	if len(costs) == 0 {
+		return "—"
+	}
+	keys := make([]string, 0, len(costs))
+	for k := range costs {
+		keys = append(keys, k)
+	}
+	sort.Slice(keys, func(i, j int) bool {
+		ai, aok := strconv.ParseInt(strings.TrimSpace(keys[i]), 10, 64)
+		bi, bok := strconv.ParseInt(strings.TrimSpace(keys[j]), 10, 64)
+		an, bn := aok == nil, bok == nil
+		if an && bn {
+			return ai < bi
+		}
+		if an != bn {
+			return an
+		}
+		return keys[i] < keys[j]
+	})
+	parts := make([]string, 0, len(keys))
+	for _, k := range keys {
+		copper, ok := sectionCostCopper(costs[k])
+		if !ok {
+			continue
+		}
+		parts = append(parts, fmt.Sprintf("%s: %s", k, render.FormatMoney(copper)))
+	}
+	if len(parts) == 0 {
+		return "—"
+	}
+	return strings.Join(parts, " · ")
+}
+
+type sectionTrainerRaw struct {
+	NPCID    int64          `json:"npc_id"`
+	Level    any            `json:"level"`
+	RankText string         `json:"rank_text"`
+	Costs    map[string]any `json:"costs"`
+}
+
+func sectionTaughtByFromStatements(stmts []oracle2.StatementRow, id string, names map[int64]string) ([]map[string]any, int) {
+	type parsedRow struct {
+		raw   sectionTrainerRaw
+		layer string
+	}
+	var all []parsedRow
+	for _, st := range stmts {
+		if st.Kind != "trainer_service" || st.Property != "trainers" || st.EntityID != id {
+			continue
+		}
+		arr, ok := sectionDecodeArray[sectionTrainerRaw](st.ValueJSON)
+		if !ok {
+			continue
+		}
+		for _, t := range arr {
+			if t.NPCID <= 0 {
+				continue
+			}
+			all = append(all, parsedRow{raw: t, layer: st.Layer})
+		}
+	}
+	total := len(all)
+	limit := total
+	if limit > sectionTrainerRowCap {
+		limit = sectionTrainerRowCap
+	}
+	out := make([]map[string]any, 0, limit)
+	for i := 0; i < limit; i++ {
+		t := all[i].raw
+		lvlTxt := "—"
+		var lvl any
+		if lv, ok := sectionAnyToInt64(t.Level); ok {
+			lvl = lv
+			if lv != 0 {
+				lvlTxt = strconv.FormatInt(lv, 10)
+			}
+		}
+		rankTxt := t.RankText
+		if strings.TrimSpace(rankTxt) == "" {
+			rankTxt = "—"
+		}
+		costs := t.Costs
+		if costs == nil {
+			costs = map[string]any{}
+		}
+		row := map[string]any{
+			"npc_id":       t.NPCID,
+			"level":        lvl,
+			"level_text":   lvlTxt,
+			"rank_text":    rankTxt,
+			"costs":        costs,
+			"cost_text":    sectionTrainerCostText(t.Costs),
+			"source_layer": all[i].layer,
+		}
+		if nm := names[t.NPCID]; nm != "" {
+			row["npc_name"] = nm
+		}
+		out = append(out, row)
+	}
+	return out, total
+}
+
+type sectionLootRawEntry struct {
+	Chance     *float64        `json:"chance"`
+	SourceID   json.RawMessage `json:"source_id"`
+	SourceKind string          `json:"source_kind"`
+}
+
+func (e sectionLootRawEntry) sourceIDInt() (int64, bool) {
+	raw := bytes.TrimSpace(e.SourceID)
+	if len(raw) == 0 {
+		return 0, false
+	}
+	var n int64
+	if err := json.Unmarshal(raw, &n); err == nil {
+		return n, true
+	}
+	var s string
+	if err := json.Unmarshal(raw, &s); err == nil {
+		v, perr := strconv.ParseInt(strings.TrimSpace(s), 10, 64)
+		return v, perr == nil
+	}
+	return 0, false
+}
+
+func sectionParseItemSourceValue(valueJSON string) []sectionLootRawEntry {
+	trimmed := strings.TrimSpace(valueJSON)
+	if trimmed == "" {
+		return nil
+	}
+	var raws []json.RawMessage
+	switch trimmed[0] {
+	case '[':
+		if err := json.Unmarshal([]byte(trimmed), &raws); err != nil {
+			return nil
+		}
+	case '{':
+		raws = []json.RawMessage{json.RawMessage(trimmed)}
+	default:
+		return nil
+	}
+	out := make([]sectionLootRawEntry, 0, len(raws))
+	for _, r := range raws {
+		var e sectionLootRawEntry
+		if err := json.Unmarshal(r, &e); err == nil {
+			out = append(out, e)
+		}
+	}
+	return out
+}
+
+func sectionLootFromStatements(stmts []oracle2.StatementRow, bossIDs map[int64]bool) ([]map[string]any, int) {
+	type collectedLoot struct {
+		itemID   string
+		itemInt  int64
+		npcID    int64
+		chance   *float64
+		property string
+		layer    string
+	}
+	var all []collectedLoot
+	for _, st := range stmts {
+		if st.Kind != "item_source" || st.EntityID == "" {
+			continue
+		}
+		itemInt, err := strconv.ParseInt(st.EntityID, 10, 64)
+		if err != nil {
+			continue
+		}
+		for _, e := range sectionParseItemSourceValue(st.ValueJSON) {
+			if e.SourceKind != "npc" {
+				continue
+			}
+			sid, ok := e.sourceIDInt()
+			if !ok || !bossIDs[sid] {
+				continue
+			}
+			all = append(all, collectedLoot{
+				itemID:   st.EntityID,
+				itemInt:  itemInt,
+				npcID:    sid,
+				chance:   e.Chance,
+				property: st.Property,
+				layer:    st.Layer,
+			})
+		}
+	}
+	// Exact sort order of dungeons.collectMatchedLoot.
+	sort.SliceStable(all, func(i, j int) bool {
+		a, b := all[i], all[j]
+		if a.itemInt != b.itemInt {
+			return a.itemInt < b.itemInt
+		}
+		if a.property != b.property {
+			return a.property < b.property
+		}
+		if a.npcID != b.npcID {
+			return a.npcID < b.npcID
+		}
+		return a.layer < b.layer
+	})
+	total := len(all)
+	limit := total
+	if limit > sectionLootRowCap {
+		limit = sectionLootRowCap
+	}
+	rows := make([]map[string]any, 0, limit)
+	for i := 0; i < limit; i++ {
+		c := all[i]
+		var chance any
+		chanceTxt := "not recorded"
+		if c.chance != nil {
+			chance = *c.chance
+			chanceTxt = strconv.FormatFloat(*c.chance, 'f', -1, 64) + "%"
+		}
+		rows = append(rows, map[string]any{
+			"item_id":       c.itemInt,
+			"source_npc_id": c.npcID,
+			"basis":         c.property,
+			"chance":        chance,
+			"layer":         c.layer,
+			"chance_text":   chanceTxt,
+		})
+	}
+	return rows, total
+}
+
+func sectionQuestNPCIDs(rows []oracle2.FieldRow, prop string) []int64 {
+	var out []int64
+	seen := map[int64]bool{}
+	for _, r := range rows {
+		if r.Property != prop {
+			continue
+		}
+		arr, ok := sectionDecodeArray[struct {
+			ID   int64  `json:"id"`
+			Kind string `json:"kind"`
+		}](r.ValueJSON)
+		if !ok {
+			continue
+		}
+		for _, el := range arr {
+			if el.Kind == "npc" && el.ID > 0 && !seen[el.ID] {
+				seen[el.ID] = true
+				out = append(out, el.ID)
+			}
+		}
+	}
+	return out
+}
+
+func attachSectionQuestMapPins(ctx context.Context, sq sectionStatementQuerier, rows []oracle2.FieldRow, fields map[string]any) {
+	givers := sectionQuestNPCIDs(rows, "givers")
+	finishers := sectionQuestNPCIDs(rows, "finishers")
+	pinsOut := make([]map[string]any, 0)
+	if len(givers) == 0 && len(finishers) == 0 {
+		fields["map_pins"] = pinsOut
+		return
+	}
+	if sq == nil {
+		return // cross-NPC npc_spawn lookup needs SectionStatements
+	}
+	idSet := map[string]bool{}
+	var ids []string
+	for _, nid := range append(append([]int64{}, givers...), finishers...) {
+		s := strconv.FormatInt(nid, 10)
+		if !idSet[s] {
+			idSet[s] = true
+			ids = append(ids, s)
+		}
+	}
+	stmts, err := sq.SectionStatements(ctx, []string{"npc_spawn"}, ids)
+	if err != nil {
+		return // omit map_pins on optional query error
+	}
+
+	// Mirror records.buildQuestLocations: one pin per NPC per zone using that
+	// NPC's first verified point in the zone, givers first then finishers.
+	ptsByNPCArea := make(map[string]map[int64][]sectionSpawnPoint)
+	areaSet := map[int64]bool{}
+	for _, s := range ids {
+		pts := sectionVerifiedPoints(stmts, s)
+		m := make(map[int64][]sectionSpawnPoint)
+		for _, p := range pts {
+			m[p.Map] = append(m[p.Map], p)
+			areaSet[p.Map] = true
+		}
+		ptsByNPCArea[s] = m
+	}
+	var areaIDs []int64
+	for a := range areaSet {
+		areaIDs = append(areaIDs, a)
+	}
+	sort.Slice(areaIDs, func(i, j int) bool { return areaIDs[i] < areaIDs[j] })
+	uimaps := sectionZoneUIMaps(ctx, sq, areaIDs)
+
+	giverSet := map[int64]bool{}
+	for _, g := range givers {
+		giverSet[g] = true
+	}
+	type pinEntry struct {
+		npcID int64
+		p     sectionSpawnPoint
+	}
+	for _, a := range areaIDs {
+		byNPC := make(map[int64]pinEntry)
+		var order []int64
+		addRole := func(list []int64) {
+			for _, nid := range list {
+				pts := ptsByNPCArea[strconv.FormatInt(nid, 10)][a]
+				if len(pts) == 0 {
+					continue
+				}
+				if _, exists := byNPC[nid]; !exists {
+					byNPC[nid] = pinEntry{npcID: nid, p: pts[0]}
+					order = append(order, nid)
+				}
+			}
+		}
+		addRole(givers)
+		addRole(finishers)
+		for _, nid := range order {
+			role := "finisher"
+			if giverSet[nid] {
+				role = "giver"
+			}
+			e := byNPC[nid]
+			pinsOut = append(pinsOut, map[string]any{
+				"npc_id":   e.npcID,
+				"role":     role,
+				"uimap_id": uimaps[a],
+				"x_pct":    e.p.X,
+				"y_pct":    e.p.Y,
+				"layer":    "world:questie",
+			})
+		}
+	}
+	fields["map_pins"] = pinsOut
+}
+
+func attachSectionTaughtBy(ctx context.Context, sq sectionStatementQuerier, id string, ownStmts []oracle2.StatementRow, fields map[string]any) {
+	stmts := ownStmts
+	if sq != nil {
+		got, err := sq.SectionStatements(ctx, []string{"trainer_service"}, []string{id})
+		if err != nil {
+			return // omit taught_by on optional query error
+		}
+		stmts = got
+	}
+	// Resolve NPC names best-effort from npc name statements.
+	names := map[int64]string{}
+	if sq != nil {
+		var pre []sectionTrainerRaw
+		for _, st := range stmts {
+			if st.Kind != "trainer_service" || st.Property != "trainers" || st.EntityID != id {
+				continue
+			}
+			if arr, ok := sectionDecodeArray[sectionTrainerRaw](st.ValueJSON); ok {
+				pre = append(pre, arr...)
+			}
+		}
+		idSet := map[string]bool{}
+		var npcIDs []string
+		for _, t := range pre {
+			s := strconv.FormatInt(t.NPCID, 10)
+			if t.NPCID > 0 && !idSet[s] {
+				idSet[s] = true
+				npcIDs = append(npcIDs, s)
+			}
+		}
+		if len(npcIDs) > 0 {
+			if nstmts, err := sq.SectionStatements(ctx, []string{"npc"}, npcIDs); err == nil {
+				for _, st := range nstmts {
+					if st.Kind == "npc" && st.Property == "name" {
+						if nid, perr := strconv.ParseInt(st.EntityID, 10, 64); perr == nil && names[nid] == "" {
+							if s, ok := oracle2.DecodeJSONString(st.ValueJSON); ok && strings.TrimSpace(s) != "" {
+								names[nid] = strings.TrimSpace(s)
+							}
+						}
+					}
+				}
+			}
+		}
+	}
+	taught, total := sectionTaughtByFromStatements(stmts, id, names)
+	fields["taught_by"] = taught
+	fields["taught_by_total"] = total
+}
+
+func attachSectionLootSources(ctx context.Context, store Store, id string, rows []oracle2.FieldRow, fields map[string]any) {
+	lq, ok := store.(sectionLootQuerier)
+	if !ok {
+		return // fixture stores without loot extension omit loot_sources cleanly
+	}
+	_ = id
+	// Extract matched boss NPC IDs from the encounters field provenance row.
+	var bossIDsList []int64
+	seenBoss := map[int64]bool{}
+	for _, f := range rows {
+		if f.Property != "encounters" {
+			continue
+		}
+		var encs []struct {
+			BossNPC *struct {
+				ID int64 `json:"id"`
+			} `json:"boss_npc"`
+		}
+		raw := strings.TrimSpace(f.ValueJSON)
+		if raw != "" && raw != "null" {
+			_ = json.Unmarshal([]byte(raw), &encs)
+			if len(encs) == 0 {
+				if v := decodeFieldValue(raw); v != nil {
+					if b, err := json.Marshal(v); err == nil {
+						_ = json.Unmarshal(b, &encs)
+					}
+				}
+			}
+		}
+		for _, e := range encs {
+			if e.BossNPC != nil && e.BossNPC.ID > 0 && !seenBoss[e.BossNPC.ID] {
+				seenBoss[e.BossNPC.ID] = true
+				bossIDsList = append(bossIDsList, e.BossNPC.ID)
+			}
+		}
+	}
+	if len(bossIDsList) == 0 {
+		fields["loot_sources"] = []map[string]any{}
+		fields["loot_sources_total"] = 0
+		return
+	}
+	sort.Slice(bossIDsList, func(i, j int) bool { return bossIDsList[i] < bossIDsList[j] })
+	stmts, err := lq.SectionItemSourceRows(ctx, bossIDsList)
+	if err != nil {
+		return // omit loot_sources on optional query error
+	}
+	loot, total := sectionLootFromStatements(stmts, seenBoss)
+	fields["loot_sources"] = loot
+	fields["loot_sources_total"] = total
+}

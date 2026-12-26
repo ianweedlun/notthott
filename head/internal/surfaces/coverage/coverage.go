@@ -9,6 +9,8 @@ import (
 	"os"
 	"strings"
 
+	"github.com/jackc/pgx/v5"
+
 	"github.com/ianweedlun/notthott/head/internal/oracle2"
 	"github.com/ianweedlun/notthott/head/internal/platform"
 	"github.com/ianweedlun/notthott/head/internal/render"
@@ -152,7 +154,7 @@ var navDepth = map[string]int{
 
 var mediaScope = map[string]map[string]bool{
 	"media_icon":    {"item": true, "spell": true, "item_set": true},
-	"media_map":     {"zone": true, "npc": true, "object": true},
+	"media_map":     {"zone": true, "npc": true, "object": true, "quest": true, "dungeon": true},
 	"media_model":   {"item": true, "npc": true},
 	"media_tooltip": {"item": true, "spell": true},
 }
@@ -180,11 +182,13 @@ var definitions = map[string]string{
 		"per-record client icon field). Dungeon has an icon slot " +
 		"that is 0-populated in this build — see gap " +
 		"dungeon_icon_absent.",
-	"media_map": "Record-page map pins. Live for zone/npc/object; held for " +
-		"item (recorded sources), spell (trainer positions), " +
-		"quest (giver/finisher pins), dungeon (community-layer " +
-		"maps, 35/47). By design for item_set/faction/reputation " +
-		"(not geographic records).",
+	"media_map": "Map pins or map art on record pages; a cell is ok when the " +
+		"kind's map data is present. Covers zone maps, NPC/object " +
+		"world:questie spawn maps, quest giver/finisher maps, and " +
+		"dungeon Entrance maps on exterior zone art (interior dungeon " +
+		"floor maps are not yet surfaced and are not required for ok). " +
+		"Held for item (source map) and spell (trainer map). " +
+		"By design for item_set/faction/reputation (not geographic records).",
 	"media_model": "Exported 3D record model in the sidecar manifest. Live " +
 		"for item/npc; held for object (GameObjectDisplayInfo, " +
 		"1,181 reachable FDIDs). By design for spell/quest/zone/" +
@@ -220,8 +224,6 @@ type naDetail struct {
 var heldCells = map[string]naDetail{
 	"spell.media_map":    {Slice: "D1-3", Reason: "held: planned slice D1-3 (spell trainer map)", Evidence: "703 spells in 867 trainer services with positioned trainers (2.1% of served spells; brief §3 D1-3)"},
 	"npc.media_icon":     {Slice: "D1-4", Reason: "held: planned slice D1-4 (NPC portrait/family icon)", Evidence: "540/15,829 NPCs reachable: 34 portrait, 506 family icon (3.4%; brief §3 D1-4)"},
-	"dungeon.media_map":  {Slice: "D1-5", Reason: "held: planned slice D1-5 (dungeon map)", Evidence: "35/47 dungeons have a community-layer map source (cjber); 12 honest empty (brief §3 D1-5)"},
-	"quest.media_map":    {Slice: "D1-6", Reason: "held: planned slice D1-6 (quest map)", Evidence: "6,167/6,362 quests have a giver/finisher spawn or zone assignment (96.9%; brief §3 D1-6)"},
 	"item.media_map":     {Slice: "D1-7", Reason: "held: planned slice D1-7 (item source map)", Evidence: "2,776/32,104 items have a mapped drop/vendor source (8.6%; brief §3 D1-7)"},
 	"object.media_model": {Slice: "D1-8", Reason: "held: planned slice D1-8 (object model)", Evidence: "6,208/14,716 objects resolve to 1,181 distinct GameObjectDisplayInfo FDIDs (brief §3 D1-8)"},
 }
@@ -321,6 +323,182 @@ type Report struct {
 
 func newCell(status string) Cell { return Cell{Status: status} }
 
+// mapSQLQuerier is an optional pgx-style QueryRow capability. *pgxpool.Pool
+// satisfies it in production; unit-test Querier stubs that do not implement it
+// fall back to CoverageFacts for npc/object and verified layer scope for
+// quest/dungeon entrance maps.
+type mapSQLQuerier interface {
+	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+}
+
+// Spawn map counts query public.statements directly (never v_field_provenance,
+// which window-scans the whole table). Point rows count only when at least one
+// element has numeric 0..100 x/y zone percentages and a map (AreaTable zone
+// entity_id) that carries a uimap_id statement — the exact inputs record pages
+// use to pick zone map art.
+const spawnMapCountSQL = `-- coverage-map:spawn_rows
+WITH zmap AS MATERIALIZED (
+    SELECT DISTINCT entity_id FROM public.statements WHERE kind = 'zone' AND property = 'uimap_id'
+)
+SELECT count(*)::bigint AS total_rows,
+       count(*) FILTER (WHERE EXISTS (
+           SELECT 1 FROM jsonb_array_elements(s.value_json) p
+           WHERE jsonb_typeof(p) = 'object'
+             AND jsonb_typeof(p->'x') = 'number' AND jsonb_typeof(p->'y') = 'number'
+             AND (p->>'x')::float8 BETWEEN 0 AND 100 AND (p->>'y')::float8 BETWEEN 0 AND 100
+             AND (p->>'map') IN (SELECT entity_id FROM zmap)
+       ))::bigint AS qualifying_rows
+  FROM public.statements s
+ WHERE s.kind = $1 AND s.property = 'points' AND s.layer = 'world:questie'
+   AND jsonb_typeof(s.value_json) = 'array'`
+
+const questMapCountSQL = `-- coverage-map:quest_giver_finisher
+WITH zmap AS MATERIALIZED (
+    SELECT DISTINCT entity_id FROM public.statements WHERE kind = 'zone' AND property = 'uimap_id'
+), posnpc AS MATERIALIZED (
+    SELECT DISTINCT s.entity_id AS npc_id
+      FROM public.statements s, jsonb_array_elements(s.value_json) p(value)
+     WHERE s.kind = 'npc_spawn' AND s.property = 'points' AND s.layer = 'world:questie'
+       AND jsonb_typeof(s.value_json) = 'array' AND jsonb_typeof(p.value) = 'object'
+       AND jsonb_typeof(p.value->'x') = 'number' AND jsonb_typeof(p.value->'y') = 'number'
+       AND (p.value->>'x')::float8 BETWEEN 0 AND 100 AND (p.value->>'y')::float8 BETWEEN 0 AND 100
+       AND (p.value->>'map') IN (SELECT entity_id FROM zmap)
+), qnpc AS MATERIALIZED (
+    SELECT DISTINCT s.entity_id AS qid, (el.value->>'id') AS npc_id
+      FROM public.statements s, jsonb_array_elements(s.value_json) el(value)
+     WHERE s.kind = 'quest' AND s.property IN ('givers', 'finishers')
+       AND jsonb_typeof(s.value_json) = 'array' AND jsonb_typeof(el.value) = 'object'
+       AND el.value->>'kind' = 'npc'
+)
+SELECT count(DISTINCT q.qid)::bigint FROM qnpc q JOIN posnpc p ON p.npc_id = q.npc_id`
+
+const dungeonEntranceCountSQL = `-- coverage-map:dungeon_entrance
+SELECT count(DISTINCT entity_id)::bigint
+  FROM public.statements
+ WHERE kind = 'dungeon' AND property = 'entrance'
+   AND jsonb_typeof(value_json) = 'object'
+   AND jsonb_typeof(value_json->'ui_map') = 'number'
+   AND (value_json->>'ui_map')::bigint > 0
+   AND (value_json->>'x')::float8 BETWEEN 0 AND 1
+   AND (value_json->>'y')::float8 BETWEEN 0 AND 1`
+
+type mapSQLFacts struct {
+	active   bool
+	npcTotal int64
+	npcQual  int64
+	npcErr   error
+	objTotal int64
+	objQual  int64
+	objErr   error
+	questN   int64
+	questErr error
+	dungN    int64
+	dungErr  error
+}
+
+func queryMapSQLFacts(ctx context.Context, q mapSQLQuerier) mapSQLFacts {
+	ms := mapSQLFacts{active: true}
+	err := q.QueryRow(ctx, spawnMapCountSQL, "npc_spawn").Scan(&ms.npcTotal, &ms.npcQual)
+	ms.npcErr = err
+	err = q.QueryRow(ctx, spawnMapCountSQL, "object_spawn").Scan(&ms.objTotal, &ms.objQual)
+	ms.objErr = err
+	ms.questErr = q.QueryRow(ctx, questMapCountSQL).Scan(&ms.questN)
+	ms.dungErr = q.QueryRow(ctx, dungeonEntranceCountSQL).Scan(&ms.dungN)
+	return ms
+}
+
+func buildMediaMapCell(kind string, positive bool, layerReason, layerEvidence string, facts oracle2.CoverageFacts, ms mapSQLFacts) Cell {
+	layerMissing := Cell{Status: "missing", Reason: layerReason, Evidence: layerEvidence}
+	switch kind {
+	case "zone":
+		n := facts.ZoneUIMapAreas
+		if positive && n > 0 {
+			return Cell{Status: "ok", Evidence: fmt.Sprintf("%s areas with a UiMapAssignment in serving layer", render.FormatInt(n))}
+		}
+		if positive {
+			return Cell{Status: "missing", Reason: "no qualifying map data in the serving layer", Evidence: fmt.Sprintf("qualifying rows: %s", render.FormatInt(n))}
+		}
+		return layerMissing
+	case "npc", "object":
+		if !positive {
+			return layerMissing
+		}
+		label := "NPC"
+		if kind == "object" {
+			label = "object"
+		}
+		if ms.active {
+			qual, total, qerr := ms.npcQual, ms.npcTotal, ms.npcErr
+			if kind == "object" {
+				qual, total, qerr = ms.objQual, ms.objTotal, ms.objErr
+			}
+			switch {
+			case qerr != nil:
+				return Cell{Status: "missing", Reason: fmt.Sprintf("%s_spawn map count query failed", kind), Evidence: qerr.Error()}
+			case qual > 0:
+				return Cell{
+					Status: "ok",
+					Evidence: fmt.Sprintf("%s of %s %s_spawn point rows (world:questie) carry verified 0-100%% zone points on a zone with uimap_id; maps render on %s record pages",
+						render.FormatInt(qual), render.FormatInt(total), kind, label),
+				}
+			default:
+				return Cell{
+					Status:   "missing",
+					Reason:   fmt.Sprintf("no %s_spawn point rows (world:questie) with 0-100%% points on a zone uimap_id", kind),
+					Evidence: fmt.Sprintf("qualifying %s_spawn rows: 0 (of %s world:questie point rows)", kind, render.FormatInt(total)),
+				}
+			}
+		}
+		// Fallback when the Querier supplies no SQL interface (unit-test stubs).
+		n := facts.NPCSpawnRows
+		if kind == "object" {
+			n = facts.ObjectSpawnRows
+		}
+		if n > 0 {
+			return Cell{Status: "ok", Evidence: fmt.Sprintf("%s %s spawn rows reported in coverage facts; maps render on %s record pages", render.FormatInt(n), kind, label)}
+		}
+		return Cell{Status: "missing", Reason: "no qualifying map data in the serving layer", Evidence: "qualifying rows: 0"}
+	case "quest":
+		if !positive {
+			return layerMissing
+		}
+		if ms.active {
+			switch {
+			case ms.questErr != nil:
+				return Cell{Status: "missing", Reason: "quest giver/finisher map count query failed", Evidence: ms.questErr.Error()}
+			case ms.questN > 0:
+				return Cell{
+					Status:   "ok",
+					Evidence: fmt.Sprintf("Quest giver/finisher maps live on quest pages (verified world:questie NPC points); %s quests with a positionable giver/finisher NPC", render.FormatInt(ms.questN)),
+				}
+			default:
+				return Cell{Status: "missing", Reason: "no quests with a positionable giver/finisher NPC on zone uimap_id", Evidence: "positionable giver/finisher quests: 0 (world:questie)"}
+			}
+		}
+		return Cell{Status: "ok", Evidence: "Quest giver/finisher maps render on quest pages with verified world:questie NPC points (/map-art)"}
+	case "dungeon":
+		if !positive {
+			return layerMissing
+		}
+		if ms.active {
+			switch {
+			case ms.dungErr != nil:
+				return Cell{Status: "missing", Reason: "dungeon entrance map count query failed", Evidence: ms.dungErr.Error()}
+			case ms.dungN > 0:
+				return Cell{
+					Status:   "ok",
+					Evidence: fmt.Sprintf("Entrance map (exterior zone art) live on %s dungeons; interior floor maps not yet surfaced", render.FormatInt(ms.dungN)),
+				}
+			default:
+				return Cell{Status: "missing", Reason: "no dungeons with recorded entrance coordinates on zone art", Evidence: "dungeons with entrance coords: 0; interior floor maps not yet surfaced"}
+			}
+		}
+		return Cell{Status: "ok", Evidence: "Entrance map (exterior zone art) renders on dungeon record pages (annot:cjber); interior floor maps not yet surfaced"}
+	default:
+		return Cell{Status: "n-a", Evidence: "no map facet on this kind; map media applies to zone/npc/object/quest/dungeon and item/spell maps are held"}
+	}
+}
+
 func cellState(c Cell) string {
 	if c.Status == "ok" {
 		return "ok"
@@ -337,8 +515,27 @@ func cellState(c Cell) string {
 	return "missing"
 }
 
-// BuildReport assembles the coverage matrix from live statement-model facts.
+// BuildReport assembles the coverage matrix from statement-model facts without
+// an attached SQL pool (unit-test entry point).
 func BuildReport(facts oracle2.CoverageFacts) Report {
+	return buildReport(context.Background(), facts, nil)
+}
+
+// BuildReportWithQuerier assembles the coverage matrix, using optional live map
+// count SQL when q implements mapSQLQuerier (as *pgxpool.Pool does).
+func BuildReportWithQuerier(ctx context.Context, facts oracle2.CoverageFacts, q Querier) Report {
+	var sqlQ mapSQLQuerier
+	if q != nil {
+		sqlQ, _ = q.(mapSQLQuerier)
+	}
+	return buildReport(ctx, facts, sqlQ)
+}
+
+func buildReport(ctx context.Context, facts oracle2.CoverageFacts, sqlQ mapSQLQuerier) Report {
+	var ms mapSQLFacts
+	if sqlQ != nil {
+		ms = queryMapSQLFacts(ctx, sqlQ)
+	}
 	rep := Report{
 		Build:          facts.TargetBuild,
 		RetrievedAt:    facts.RetrievedAt,
@@ -444,30 +641,9 @@ func BuildReport(facts oracle2.CoverageFacts) Report {
 
 		// media_map
 		if mediaScope["media_map"][kind] {
-			var n int64
-			label := "rows with spawns"
-			switch kind {
-			case "zone":
-				n = facts.ZoneUIMapAreas
-				label = "areas with a UiMapAssignment"
-			case "npc":
-				n = facts.NPCSpawnRows
-			case "object":
-				n = facts.ObjectSpawnRows
-			}
-			if positive && n > 0 {
-				cells["media_map"] = Cell{Status: "ok", Evidence: fmt.Sprintf("%s %s in serving layer", render.FormatInt(n), label)}
-			} else if positive {
-				cells["media_map"] = Cell{
-					Status:   "missing",
-					Reason:   "no qualifying map data in the serving layer",
-					Evidence: fmt.Sprintf("qualifying rows: %s", render.FormatInt(n)),
-				}
-			} else {
-				cells["media_map"] = Cell{Status: "missing", Reason: reason, Evidence: evidence}
-			}
+			cells["media_map"] = buildMediaMapCell(kind, positive, reason, evidence, facts, ms)
 		} else {
-			cells["media_map"] = Cell{Status: "n-a", Evidence: "map facet is zone/npc/object-only here"}
+			cells["media_map"] = Cell{Status: "n-a", Evidence: "no map facet on this kind; map media applies to zone/npc/object/quest/dungeon and item/spell maps are held"}
 		}
 
 		// media_model: live manifest-backed when --models-dir is wired, missing otherwise.
@@ -615,9 +791,13 @@ func handleCoverage(w http.ResponseWriter, r *http.Request) {
 	var (
 		facts oracle2.CoverageFacts
 		err   error
+		sqlQ  mapSQLQuerier
 	)
 	if q, ok := getQuerier(r.Context()); ok {
 		facts, err = q.QueryCoverageFacts(r.Context())
+		// Optional local SQL capability via type assertion: stubs without it
+		// fall back to facts; SQL-capable fakes exercise the live query path.
+		sqlQ, _ = q.(mapSQLQuerier)
 	} else {
 		pool := platform.PoolFromContext(r.Context())
 		if pool == nil {
@@ -625,12 +805,13 @@ func handleCoverage(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		facts, err = oracle2.QueryCoverageFacts(r.Context(), pool)
+		sqlQ = pool
 	}
 	if err != nil {
 		http.Error(w, "database error: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
-	report := BuildReport(facts)
+	report := buildReport(r.Context(), facts, sqlQ)
 	pageMeta := render.PageMeta{
 		Title:          "Coverage",
 		Build:          facts.TargetBuild,

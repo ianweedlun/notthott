@@ -237,6 +237,8 @@ func indexMeta(ctx context.Context, store IndexStore) (render.PageMeta, bool) {
 }
 
 func writeOutOfRange(w http.ResponseWriter, r *http.Request, meta render.PageMeta, kind, title string, page, lastPage int, validHref string, hasRecords bool) {
+	meta.Title = title
+	meta.FullTitle = false
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(http.StatusNotFound)
 	_ = OutOfRangePage(meta, kind, title, page, lastPage, validHref, hasRecords).Render(r.Context(), w)
