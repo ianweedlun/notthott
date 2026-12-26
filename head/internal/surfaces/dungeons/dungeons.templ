@@ -216,10 +216,11 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 											}
 										</td>
 										<td>
-											if e.Boss != "" {
-												{ e.Boss }
+											if e.Href != "" {
+												@render.RecordLink(e.Href, e.Boss, nil)
 											} else {
 												<span class="text-base-content/60">—</span>
+												<span class="block text-xs text-base-content/60">no exact-name NPC match</span>
 											}
 										</td>
 									</tr>
@@ -227,6 +228,19 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 							</tbody>
 						</table>
 					</div>
+					<p class="text-xs text-base-content/70">Matched boss links use derived_name_match (exact-name match against world NPC names, not an identity claim); unmatched encounters have no NPC link.</p>
+				}
+			</section>
+
+			<section class="space-y-2" aria-labelledby="getting-there-heading">
+				<h2 id="getting-there-heading" class="text-lg font-semibold">Getting there</h2>
+				if vm.Entrance.HasLink {
+					<p class="text-sm"><span>{ vm.Entrance.Prefix }</span>@render.RecordLink(vm.Entrance.ZoneHref, vm.Entrance.ZoneName, nil)<span>{ vm.Entrance.Suffix }</span></p>
+				} else {
+					<p class="text-sm">{ vm.Entrance.PlainText }</p>
+				}
+				if vm.Entrance.Kind == "derived" || vm.Entrance.Kind == "coords_only" || vm.Entrance.Kind == "none" {
+					<p class="text-xs text-base-content/70">gaps: zone_not_recorded</p>
 				}
 			</section>
 

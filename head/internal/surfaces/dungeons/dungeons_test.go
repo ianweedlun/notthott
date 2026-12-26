@@ -19,6 +19,20 @@ type stubQuerier struct {
 	total int64
 	types []string
 	rec   *oracle2.DungeonRecord
+
+	uimapZones map[int64]uimapZoneStub
+	uimapCalls []int64
+}
+
+type uimapZoneStub struct {
+	id   int64
+	name string
+}
+
+func (s *stubQuerier) ZoneByUIMap(_ context.Context, uimapID int64) (int64, string, error) {
+	s.uimapCalls = append(s.uimapCalls, uimapID)
+	z := s.uimapZones[uimapID]
+	return z.id, z.name, nil
 }
 
 func (s *stubQuerier) BuildMeta(context.Context) (oracle2.BuildMeta, error) { return s.meta, nil }
