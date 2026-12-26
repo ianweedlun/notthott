@@ -20,6 +20,7 @@ import (
 	"github.com/ianweedlun/notthott/head/internal/askengine"
 	"github.com/ianweedlun/notthott/head/internal/oracle2"
 	"github.com/ianweedlun/notthott/head/internal/platform"
+	"github.com/ianweedlun/notthott/head/internal/render"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -820,6 +821,52 @@ func normalizeRecordFields(kind string, rows []oracle2.FieldRow) (fields map[str
 	case "zone":
 		for _, key := range []string{"name", "state", "uimap_id", "uimap_name", "assignment_area_id"} {
 			addNull(key)
+		}
+	}
+
+	// Additive display strings only: raw fields and missing/gaps stay untouched.
+	// Optional keys are omitted when the mask is zero/unmapped (absent == no restriction).
+	maskString := func(v any) (string, bool) {
+		switch x := v.(type) {
+		case string:
+			return x, true
+		case json.Number:
+			return x.String(), true
+		case float64:
+			return strconv.FormatFloat(x, 'f', -1, 64), true
+		case int64:
+			return strconv.FormatInt(x, 10), true
+		case int:
+			return strconv.Itoa(x), true
+		}
+		return "", false
+	}
+	switch kind {
+	case "quest":
+		if v, ok := fields["classes"]; ok && v != nil {
+			if raw, ok := maskString(v); ok {
+				if text, show := render.FormatClassMaskDisplay(raw); show {
+					fields["classes_text"] = text
+				}
+			}
+		}
+		if v, ok := fields["races"]; ok && v != nil {
+			if raw, ok := maskString(v); ok {
+				if text, show := render.FormatRaceMaskDisplay(raw); show {
+					fields["races_text"] = text
+				}
+			}
+		}
+	case "npc":
+		if v, ok := fields["level"]; ok && v != nil {
+			for _, r := range rows {
+				if r.Property == "level" {
+					if text, ok := render.FormatNPCLevelDisplay(r.ValueJSON); ok {
+						fields["level_display"] = text
+					}
+					break
+				}
+			}
 		}
 	}
 	return fields, missing, gaps

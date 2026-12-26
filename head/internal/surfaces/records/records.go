@@ -1005,6 +1005,22 @@ func buildDetailViewModel(kind, id string, fieldRows []oracle2.FieldRow, stmts [
 					return makeField(prop, lbl, sideLbl, "present", false, nil)
 				}
 			}
+		case "classes":
+			if text, show := render.FormatClassMaskDisplay(s); show {
+				return makeField(prop, lbl, text, "present", false, nil)
+			}
+			return makeField(prop, lbl, "", "empty", false, nil)
+		case "races":
+			if text, show := render.FormatRaceMaskDisplay(s); show {
+				return makeField(prop, lbl, text, "present", false, nil)
+			}
+			return makeField(prop, lbl, "", "empty", false, nil)
+		case "level":
+			if kind == "npc" {
+				if text, ok := render.FormatNPCLevelDisplay(r.ValueJSON); ok {
+					return makeField(prop, lbl, text, "present", false, nil)
+				}
+			}
 		case "zone":
 			if zid, err := strconv.Atoi(s); err == nil {
 				if zid > 0 {
