@@ -216,6 +216,18 @@ type ZoneSpawnPinVM struct {
 	Title     string
 }
 
+// RarePinVM is one plotted representative listed-rare NPC pin on a zone map.
+type RarePinVM struct {
+	ID    string
+	Name  string
+	Href  string
+	XPct  float64
+	YPct  float64
+	XText string
+	YText string
+	Title string
+}
+
 type DungeonVM struct {
 	Href         string
 	Name         string
@@ -280,6 +292,10 @@ type DetailViewModel struct {
 	ServicePins       []ZoneServicePinVM
 	ServiceTotal      int
 	ServiceProvText   string
+	RareOverlayOn     bool
+	RarePins          []RarePinVM
+	RareLayerNote     string
+	RareToggleHref    string
 	URLPin            *URLPinVM
 	URLPinInvalid     bool
 	Dungeons          []DungeonVM
@@ -575,6 +591,57 @@ func handleDetail(w http.ResponseWriter, r *http.Request) {
 	if err := attachZoneServiceLayer(r.Context(), vm.MapLayers, det, &vm, hasStub); err != nil {
 		http.Error(w, "database error: "+err.Error(), http.StatusInternalServerError)
 		return
+	}
+	areaZoneID, _ := strconv.ParseInt(det.ID, 10, 64)
+	rareOn := strings.TrimSpace(r.URL.Query().Get("rare")) == "1"
+	qToggle := r.URL.Query()
+	if rareOn {
+		qToggle.Del("rare")
+	} else {
+		qToggle.Set("rare", "1")
+	}
+	vm.RareToggleHref = "/zones/" + url.PathEscape(det.ID)
+	if enc := qToggle.Encode(); enc != "" {
+		vm.RareToggleHref += "?" + enc
+	}
+	if rareOn {
+		vm.RareOverlayOn = true
+		var uimapID int64
+		if det.UIMapID != nil {
+			uimapID = *det.UIMapID
+		}
+		if !hasStub {
+			if pool := platform.PoolFromContext(r.Context()); pool != nil && areaZoneID > 0 {
+				rarePins, err := oracle2.QueryZoneRareSpawnPins(r.Context(), pool, areaZoneID, uimapID, vm.TargetBuild)
+				if err != nil {
+					http.Error(w, "database error: "+err.Error(), http.StatusInternalServerError)
+					return
+				}
+				for _, p := range rarePins {
+					idStr := strconv.FormatInt(p.NPCID, 10)
+					name := p.Name
+					if name == "" {
+						name = "NPC " + idStr
+					}
+					xt := fmt.Sprintf("%.2f", p.XPct)
+					yt := fmt.Sprintf("%.2f", p.YPct)
+					vm.RarePins = append(vm.RarePins, RarePinVM{
+						ID:    idStr,
+						Name:  name,
+						Href:  "/npcs/" + idStr,
+						XPct:  p.XPct,
+						YPct:  p.YPct,
+						XText: xt,
+						YText: yt,
+						Title: fmt.Sprintf("Listed rare NPC: %s (%s,%s)", name, xt, yt),
+					})
+				}
+			}
+		}
+		vm.RareLayerNote = fmt.Sprintf(
+			"%d build-matched listed rare NPC(s) from community:foreverdb shown at their first recorded world:questie spawn position on this map (position pins, not patrol paths; listing and positions are separate sources).",
+			len(vm.RarePins),
+		)
 	}
 	title := vm.Name
 	if title == "" {

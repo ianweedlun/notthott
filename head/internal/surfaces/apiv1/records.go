@@ -175,6 +175,36 @@ func handleZone(w http.ResponseWriter, r *http.Request) {
 		missing = append(missing, "name")
 		gaps = append(gaps, "zone_name_missing")
 	}
+	var uimapID int64
+	switch v := fields["uimap_id"].(type) {
+	case int64:
+		uimapID = v
+	case float64:
+		uimapID = int64(v)
+	case int:
+		uimapID = int64(v)
+	case string:
+		uimapID, _ = strconv.ParseInt(strings.TrimSpace(v), 10, 64)
+	}
+	rareOut := []map[string]any{}
+	if pool := platform.PoolFromContext(ctx); pool != nil && id > 0 {
+		if rarePins, rerr := oracle2.QueryZoneRareSpawnPins(ctx, pool, id, uimapID, info.Version); rerr == nil {
+			for _, p := range rarePins {
+				rareOut = append(rareOut, map[string]any{
+					"npc_id":         p.NPCID,
+					"name":           p.Name,
+					"area_id":        p.AreaID,
+					"uimap_id":       p.UIMapID,
+					"x_pct":          p.XPct,
+					"y_pct":          p.YPct,
+					"role":           "rare",
+					"position_layer": "world:questie",
+					"rare_layer":     "community:foreverdb",
+				})
+			}
+		}
+	}
+	fields["rare_map_pins"] = rareOut
 	rec := baseRecord("zone", id, info)
 	rec["fields"] = fields
 	rec["missing"] = missing
