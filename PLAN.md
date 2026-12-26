@@ -545,7 +545,6 @@ did not touch. The sweep runs after the round's fix batch deploys, not before; t
 a new dated file and its triage footer is appended by the orchestrator. First standing round:
 QA GAP SWEEP 02 (t_45fb4848, gated on t_b45bc2dc + t_66e315de).
 
-
 ## 19. Owner directive — no assumed client capabilities (2026-12-22)
 
 Owner: *"We need to make sure we are no longer ASSUMING what the client data can and cannot
