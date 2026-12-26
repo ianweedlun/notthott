@@ -1750,6 +1750,16 @@
               "maximum": 100,
               "default": 50
             }
+          },
+          {
+            "name": "id",
+            "in": "query",
+            "required": false,
+            "description": "Optional exact entity_id filter (positive decimal integer). When set, returns at most one row with total 0 or 1 and page 1 (HTTP 200 with empty rows array when the ID is not in this diff kind or does not match an explicit non-'all' verdict, and page ignored); non-integer or non-positive id returns 400 invalid_id.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
           }
         ],
         "responses": {

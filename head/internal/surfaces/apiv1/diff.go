@@ -219,6 +219,18 @@ func handleDiffKind(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	rawID := strings.TrimSpace(q.Get("id"))
+	hasID := rawID != ""
+	canonicalID := ""
+	if hasID {
+		parsedID, err := strconv.ParseInt(rawID, 10, 64)
+		if err != nil || parsedID <= 0 || strconv.FormatInt(parsedID, 10) != rawID {
+			writeDiffError(w, http.StatusBadRequest, "invalid_id", "id must be a positive decimal integer entity_id.", nil)
+			return
+		}
+		canonicalID = strconv.FormatInt(parsedID, 10)
+	}
+
 	page, pageSize, code, detail := parsePageParams(q, 50)
 	if code != "" {
 		writeDiffError(w, http.StatusBadRequest, code, detail, nil)
@@ -237,27 +249,43 @@ func handleDiffKind(w http.ResponseWriter, r *http.Request) {
 	}
 	defer store.Close()
 
-	queryPage := page
-	if platform.PageOffsetOverflows(page, pageSize) {
-		queryPage = 1
-	}
-	rows, total, err := store.Entities(kind, verdict, queryPage, pageSize)
-	if err != nil {
-		writeDiffError(w, http.StatusInternalServerError, "diff_unavailable", "the attached diff artifact could not be read.", nil)
-		return
-	}
-	lastPage := (total + pageSize - 1) / pageSize
-	if lastPage < 1 {
-		lastPage = 1
-	}
-	if page > lastPage {
-		writeDiffError(w, http.StatusNotFound, "page_not_found",
-			"Requested page beyond the last page of diff rows.",
-			map[string]any{"page": page, "last_page": lastPage, "total": total})
-		return
-	}
-	if rows == nil {
+	var rows []oracle2.DiffEntityRow
+	var total int
+	if hasID {
+		row, err := store.EntityByID(kind, canonicalID)
+		if err != nil {
+			writeDiffError(w, http.StatusInternalServerError, "diff_unavailable", "the attached diff artifact could not be read.", nil)
+			return
+		}
 		rows = []oracle2.DiffEntityRow{}
+		page = 1
+		if row != nil && (verdict == "all" || row.Verdict == verdict) {
+			rows = append(rows, *row)
+			total = 1
+		}
+	} else {
+		queryPage := page
+		if platform.PageOffsetOverflows(page, pageSize) {
+			queryPage = 1
+		}
+		rows, total, err = store.Entities(kind, verdict, queryPage, pageSize)
+		if err != nil {
+			writeDiffError(w, http.StatusInternalServerError, "diff_unavailable", "the attached diff artifact could not be read.", nil)
+			return
+		}
+		lastPage := (total + pageSize - 1) / pageSize
+		if lastPage < 1 {
+			lastPage = 1
+		}
+		if page > lastPage {
+			writeDiffError(w, http.StatusNotFound, "page_not_found",
+				"Requested page beyond the last page of diff rows.",
+				map[string]any{"page": page, "last_page": lastPage, "total": total})
+			return
+		}
+		if rows == nil {
+			rows = []oracle2.DiffEntityRow{}
+		}
 	}
 	writeJSON(w, http.StatusOK, diffKindRowsResponse{
 		Policy:   data.Policy,

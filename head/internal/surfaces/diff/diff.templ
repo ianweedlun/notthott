@@ -96,6 +96,10 @@ templ DiffPage(vm DiffViewModel) {
 						}
 					</select>
 				</label>
+				<label class="flex flex-col gap-1 text-xs text-base-content/70">
+					<span>Entity ID</span>
+					<input type="number" min="1" step="1" name="id" value={ vm.EntityID } placeholder="e.g. 40" class="input input-xs input-bordered bg-base-100 border-neutral text-base-content"/>
+				</label>
 				<button type="submit" class="bf-btn btn btn-xs btn-primary">Apply</button>
 				<a class="bf-clear link link-hover text-xs text-base-content/70 pb-1" href="/diff">Clear</a>
 			</form>
@@ -162,14 +166,22 @@ templ DiffPage(vm DiffViewModel) {
 				</div>
 			</details>
 
-			if vm.KindView {
+			if vm.KindView || vm.EntityID != "" {
 				<section class="space-y-2">
-					<h2 class="text-lg font-semibold">{ kindLabel(vm.Kind) } records</h2>
+					if vm.EntityID != "" && vm.Kind == "" {
+						<h2 class="text-lg font-semibold">Entity ID { vm.EntityID } lookup</h2>
+					} else {
+						<h2 class="text-lg font-semibold">{ kindLabel(vm.Kind) } records</h2>
+					}
 					if len(vm.Records) > 0 {
 						<p class="rmeta text-xs text-base-content/75">
 							Showing <strong>{ render.FormatInt(int64(vm.RecordStart)) }–{ render.FormatInt(int64(vm.RecordEnd)) }</strong>
 							of <strong>{ render.FormatInt(int64(vm.Total)) }</strong>
-							{ strings.ToLower(kindLabel(vm.Kind)) }
+							if vm.Kind != "" {
+								{ " " + strings.ToLower(kindLabel(vm.Kind)) }
+							} else {
+								{ " matching records" }
+							}
 						</p>
 					} else {
 						<p class="rmeta text-xs text-base-content/75"><strong>0</strong> records</p>
@@ -179,6 +191,9 @@ templ DiffPage(vm DiffViewModel) {
 							<table class="table table-sm">
 								<thead>
 									<tr>
+										if vm.Kind == "" {
+											<th>Kind</th>
+										}
 										<th>Entity ID</th>
 										<th>Verdict</th>
 										<th>Changed fields</th>
@@ -187,6 +202,9 @@ templ DiffPage(vm DiffViewModel) {
 								<tbody>
 									for _, row := range vm.Records {
 										<tr>
+											if vm.Kind == "" {
+												<td class="text-xs">{ kindLabel(row.Kind) }</td>
+											}
 											<td><a class="link link-hover font-mono text-xs" href={ templ.SafeURL(entityHref(row.Kind, row.EntityID)) }>{ row.EntityID }</a></td>
 											<td>
 												if row.Verdict == "unchanged" {
@@ -201,6 +219,8 @@ templ DiffPage(vm DiffViewModel) {
 								</tbody>
 							</table>
 						</div>
+					} else if vm.EntityID != "" {
+						<p class="empty-note text-sm text-base-content/70">No entity with ID { vm.EntityID } matches these filters.</p>
 					} else {
 						<p class="empty-note text-sm text-base-content/70">No entities compared for this kind with these filters.</p>
 					}
