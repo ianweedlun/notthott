@@ -1011,6 +1011,42 @@ func buildDetailViewModel(kind, id string, fieldRows []oracle2.FieldRow, stmts [
 					return makeField(prop, itemAllowableLabel, text, "present", false, nil)
 				}
 			}
+		case "cast_time_ms":
+			if kind == "spell" {
+				if lbl, txt, ok := formatSpellBaseFact(prop, s); ok {
+					return makeField(prop, lbl, txt, "present", false, nil)
+				}
+			}
+		case "duration_ms":
+			if kind == "spell" {
+				if lbl, txt, ok := formatSpellBaseFact(prop, s); ok {
+					return makeField(prop, lbl, txt, "present", false, nil)
+				}
+			}
+		case "cooldown_ms":
+			if kind == "spell" {
+				if lbl, txt, ok := formatSpellBaseFact(prop, s); ok {
+					return makeField(prop, lbl, txt, "present", false, nil)
+				}
+			}
+		case "gcd_ms":
+			if kind == "spell" {
+				if lbl, txt, ok := formatSpellBaseFact(prop, s); ok {
+					return makeField(prop, lbl, txt, "present", false, nil)
+				}
+			}
+		case "range_min_yards":
+			if kind == "spell" {
+				if lbl, txt, ok := formatSpellBaseFact(prop, s); ok {
+					return makeField(prop, lbl, txt, "present", false, nil)
+				}
+			}
+		case "range_max_yards":
+			if kind == "spell" {
+				if lbl, txt, ok := formatSpellBaseFact(prop, s); ok {
+					return makeField(prop, lbl, txt, "present", false, nil)
+				}
+			}
 		case "classes":
 			if text, show := render.FormatClassMaskDisplay(s); show {
 				return makeField(prop, lbl, text, "present", false, nil)
