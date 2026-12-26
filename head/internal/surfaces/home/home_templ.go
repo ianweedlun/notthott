@@ -40,7 +40,7 @@ func HomePage(meta render.PageMeta, cards []KindCard) templ.Component {
 				}()
 			}
 			ctx = templ.InitializeContext(ctx)
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 1, "<div class=\"wrap-home max-w-4xl mx-auto\"><h1 class=\"hero-h text-4xl sm:text-5xl font-normal tracking-tight text-center\">Don’t search. <em class=\"italic text-primary\">Ask.</em></h1><p class=\"sub text-center text-base-content/75 mt-3 max-w-xl mx-auto\">Or do search — the bar below does both, and always tells you where the answer came from.</p><div class=\"omniwrap max-w-2xl mx-auto mt-7\"><form class=\"omni flex items-center gap-2 rounded-full bg-base-200 border border-neutral px-4 py-2\" method=\"get\" action=\"/search\"><span class=\"icon text-base-content/60\" aria-hidden=\"true\">⌕</span> <input class=\"input input-ghost w-full bg-transparent focus:outline-none text-base\" name=\"q\" placeholder=\"Search, or ask a question…\" autocomplete=\"off\" spellcheck=\"false\" aria-label=\"Search, or ask\"> <button type=\"submit\" class=\"mode-pill badge badge-outline font-mono text-[11px] cursor-pointer\">SEARCH</button> <kbd class=\"kbd kbd-xs font-mono\">/</kbd></form><div class=\"examples flex flex-wrap justify-center gap-2 mt-4\"><a class=\"ex btn btn-xs btn-ghost border border-neutral rounded-full\" href=\"/search?q=thunderfury\" data-q=\"thunderfury\">thunderfury</a> <a class=\"ex btn btn-xs btn-ghost border border-neutral rounded-full\" href=\"/search?q=worn+shortsword\" data-q=\"worn shortsword\">worn shortsword</a> <a class=\"ex q btn btn-xs btn-ghost border border-primary/40 text-primary rounded-full\" href=\"/ask?q=who+sells+coarse+thread%3F\" data-q=\"who sells coarse thread?\">“who sells coarse thread?”</a> <a class=\"ex q btn btn-xs btn-ghost border border-primary/40 text-primary rounded-full\" href=\"/ask?q=who+teaches+Frostbolt+rank+1%3F\" data-q=\"who teaches Frostbolt rank 1?\">“who teaches Frostbolt rank 1?”</a></div></div><p class=\"srchint text-center text-xs text-base-content/70 mt-5 max-w-xl mx-auto\">Search covers items, spells, quests, NPCs, vendors, trainers, and objects by name or ID, or ask a question. Answers cite the build row they came from — reported, not guessed.</p><section class=\"kinds mt-10\" aria-label=\"Browse the reference\"><h2 class=\"kinds-h text-xs font-mono uppercase tracking-wider text-base-content/70 mb-3\">Browse the reference</h2><div class=\"kindgrid grid grid-cols-2 sm:grid-cols-4 gap-3\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 1, "<div class=\"wrap-home max-w-4xl mx-auto\"><h1 class=\"hero-h text-4xl sm:text-5xl font-normal tracking-tight text-center\">Don’t search. <em class=\"italic text-primary\">Ask.</em></h1><p class=\"sub text-center text-base-content/75 mt-3 max-w-xl mx-auto\">Or do search — the bar below does both, and always tells you where the answer came from.</p><div class=\"omniwrap max-w-2xl mx-auto mt-7\"><div class=\"omniwrap-inner relative\" data-omni><form class=\"omni flex items-center gap-2 rounded-full bg-base-200 border border-neutral px-4 py-2\" method=\"get\" action=\"/search\"><span class=\"icon text-base-content/60\" aria-hidden=\"true\">⌕</span> <input class=\"input input-ghost w-full bg-transparent focus:outline-none text-base\" name=\"q\" placeholder=\"Search, or ask a question…\" autocomplete=\"off\" spellcheck=\"false\" aria-label=\"Search, or ask\" role=\"combobox\" aria-haspopup=\"listbox\" aria-autocomplete=\"list\" aria-controls=\"hero-omni-listbox\" aria-expanded=\"false\"> <button type=\"submit\" class=\"mode-pill badge badge-outline font-mono text-[11px] cursor-pointer\">SEARCH</button> <kbd class=\"kbd kbd-xs font-mono\">/</kbd></form><div id=\"hero-omni-listbox\" class=\"omnidrop drop\" role=\"listbox\" style=\"display:none\"></div></div><div class=\"examples flex flex-wrap justify-center gap-2 mt-4\"><a class=\"ex btn btn-xs btn-ghost border border-neutral rounded-full\" href=\"/search?q=thunderfury\" data-q=\"thunderfury\">thunderfury</a> <a class=\"ex btn btn-xs btn-ghost border border-neutral rounded-full\" href=\"/search?q=worn+shortsword\" data-q=\"worn shortsword\">worn shortsword</a> <a class=\"ex q btn btn-xs btn-ghost border border-primary/40 text-primary rounded-full\" href=\"/ask?q=who+sells+coarse+thread%3F\" data-q=\"who sells coarse thread?\">“who sells coarse thread?”</a> <a class=\"ex q btn btn-xs btn-ghost border border-primary/40 text-primary rounded-full\" href=\"/ask?q=who+teaches+Frostbolt+rank+1%3F\" data-q=\"who teaches Frostbolt rank 1?\">“who teaches Frostbolt rank 1?”</a></div></div><p class=\"srchint text-center text-xs text-base-content/70 mt-5 max-w-xl mx-auto\">Search covers items, spells, quests, NPCs, vendors, trainers, and objects by name or ID, or ask a question. Answers cite the build row they came from — reported, not guessed.</p><section class=\"kinds mt-10\" aria-label=\"Browse the reference\"><h2 class=\"kinds-h text-xs font-mono uppercase tracking-wider text-base-content/70 mb-3\">Browse the reference</h2><div class=\"kindgrid grid grid-cols-2 sm:grid-cols-4 gap-3\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -52,7 +52,7 @@ func HomePage(meta render.PageMeta, cards []KindCard) templ.Component {
 				var templ_7745c5c3_Var3 string
 				templ_7745c5c3_Var3, templ_7745c5c3_Err = templruntime.NewAttributeExpression(templ.SafeURL(card.Href)).ResolveURL(ctx)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/home/home.templ`, Line: 42, Col: 155}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/home/home.templ`, Line: 50, Col: 155}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var3)
 				if templ_7745c5c3_Err != nil {
@@ -65,7 +65,7 @@ func HomePage(meta render.PageMeta, cards []KindCard) templ.Component {
 				var templ_7745c5c3_Var4 string
 				templ_7745c5c3_Var4, templ_7745c5c3_Err = templ.JoinStringErrs(card.Label)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/home/home.templ`, Line: 43, Col: 71}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/home/home.templ`, Line: 51, Col: 71}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var4))
 				if templ_7745c5c3_Err != nil {
@@ -78,7 +78,7 @@ func HomePage(meta render.PageMeta, cards []KindCard) templ.Component {
 				var templ_7745c5c3_Var5 string
 				templ_7745c5c3_Var5, templ_7745c5c3_Err = templ.JoinStringErrs(card.CountText)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/home/home.templ`, Line: 44, Col: 91}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/home/home.templ`, Line: 52, Col: 91}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var5))
 				if templ_7745c5c3_Err != nil {

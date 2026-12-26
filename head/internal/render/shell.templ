@@ -23,18 +23,26 @@ templ Shell(meta PageMeta) {
 					<a class="logo text-lg font-bold tracking-tight text-base-content no-underline" href="/">
 						Notth<em class="not-italic text-primary">ott</em>
 					</a>
-					<form class="flex items-center gap-1 flex-1 min-w-44 max-w-xs" method="get" action="/search">
-						<input
-							class="input input-xs input-bordered w-full bg-base-100 border-neutral text-xs"
-							type="search"
-							name="q"
-							placeholder="Search, or ask…"
-							autocomplete="off"
-							spellcheck="false"
-							aria-label="Search, or ask"
-						/>
-						<button type="submit" class="btn btn-xs btn-ghost font-mono text-[11px] text-primary">SEARCH</button>
-					</form>
+					<div class="navomniwrap relative flex items-center flex-1 min-w-44 max-w-xs" data-omni>
+						<form class="flex items-center gap-1 w-full" method="get" action="/search">
+							<input
+								class="input input-xs input-bordered w-full bg-base-100 border-neutral text-xs"
+								type="search"
+								name="q"
+								placeholder="Search, or ask…"
+								autocomplete="off"
+								spellcheck="false"
+								aria-label="Search, or ask"
+								role="combobox"
+								aria-haspopup="listbox"
+								aria-autocomplete="list"
+								aria-controls="nav-omni-listbox"
+								aria-expanded="false"
+							/>
+							<button type="submit" class="mode-pill btn btn-xs btn-ghost font-mono text-[11px] text-primary">SEARCH</button>
+						</form>
+						<div id="nav-omni-listbox" class="omnidrop" role="listbox" style="display:none"></div>
+					</div>
 					<div class="navlinks flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
 						for _, item := range NavLinks() {
 							if item.Secondary {
@@ -74,6 +82,251 @@ templ Shell(meta PageMeta) {
 					<p class="disclaimer leading-relaxed">{ FooterDisclaimer }</p>
 				</div>
 			</footer>
+			<script>
+			(function () {
+			  var QUALITY = {0:'#9d9d9d',1:'#ffffff',2:'#1eff00',3:'#3d8fe8',4:'#b06ae8',5:'#ff8000'};
+			  function isQuestion(q) {
+			    return /\?\s*$/.test(q)
+			      || /^\s*(what|who|does|is|how|where|when|which|compare)\b/i.test(q)
+			      || /\brare\s+(?:mobs|creatures|monsters|npcs?)\b/i.test(q);
+			  }
+			  function el(tag, cls, text) {
+			    var n = document.createElement(tag);
+			    if (cls) n.className = cls;
+			    if (text != null) n.textContent = text;
+			    return n;
+			  }
+			  function iconTile(iconId) {
+			    var tile = el('span', 'omni-ic');
+			    tile.style.cssText = 'position:relative;display:inline-flex;width:20px;height:20px;border-radius:4px;overflow:hidden;flex:none;background:#23262c;border:1px solid #2e3239;align-items:center;justify-content:center;';
+			    tile.setAttribute('aria-hidden', 'true');
+			    var ph = el('span', 'noicon', '?');
+			    ph.style.cssText = 'font-size:12px;line-height:1;color:#9aa0a8;';
+			    tile.appendChild(ph);
+			    if (iconId) {
+			      var im = document.createElement('img');
+			      im.alt = '';
+			      im.src = '/icons/' + encodeURIComponent(iconId) + '.png';
+			      im.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;display:block;';
+			      im.addEventListener('error', function () { im.remove(); });
+			      tile.appendChild(im);
+			    }
+			    return tile;
+			  }
+			  function wire(wrap) {
+			    if (wrap.getAttribute('data-omni-wired') === '1') return;
+			    wrap.setAttribute('data-omni-wired', '1');
+			    var form = wrap.querySelector('form');
+			    var input = form ? form.querySelector('input[name="q"]') : wrap.querySelector('input[name="q"]');
+			    var drop = wrap.querySelector('[role="listbox"]');
+			    var pill = wrap.querySelector('.mode-pill');
+			    if (!input || !drop) return;
+			    var timer = null;
+			    var seq = 0;
+			    var activeIdx = -1;
+			    var selectOnClick = false;
+
+			    function options() {
+			      return Array.prototype.slice.call(drop.querySelectorAll('[role="option"]'));
+			    }
+			    function isOpen() {
+			      return drop.style.display === 'block';
+			    }
+			    function clearActive() {
+			      activeIdx = -1;
+			      options().forEach(function (o) {
+			        o.classList.remove('active');
+			        o.setAttribute('aria-selected', 'false');
+			        o.style.background = '';
+			        o.style.outline = '';
+			      });
+			      input.removeAttribute('aria-activedescendant');
+			    }
+			    function setActive(i) {
+			      var opts = options();
+			      if (!opts.length) return;
+			      activeIdx = ((i % opts.length) + opts.length) % opts.length;
+			      opts.forEach(function (o, j) {
+			        var on = j === activeIdx;
+			        o.classList.toggle('active', on);
+			        o.setAttribute('aria-selected', on ? 'true' : 'false');
+			        o.style.background = on ? '#23262c' : '';
+			        o.style.outline = on ? '2px solid #5eb98a' : '';
+			        o.style.outlineOffset = on ? '-2px' : '';
+			      });
+			      input.setAttribute('aria-activedescendant', opts[activeIdx].id);
+			    }
+			    function closeList() {
+			      drop.style.display = 'none';
+			      input.setAttribute('aria-expanded', 'false');
+			      clearActive();
+			    }
+			    function setPill(q) {
+			      if (!pill) return;
+			      var ask = isQuestion(q);
+			      pill.textContent = ask ? 'ASK' : 'SEARCH';
+			      pill.classList.toggle('ask', ask);
+			      pill.setAttribute('aria-label', ask ? 'Ask this question' : 'Search');
+			    }
+			    function go(q) {
+			      q = q.trim();
+			      if (!q) return;
+			      window.location.href = (isQuestion(q) ? '/ask?q=' : '/search?q=') + encodeURIComponent(q);
+			    }
+			    function render(q, results) {
+			      drop.textContent = '';
+			      if (isQuestion(q)) {
+			        var ar = el('a', 'ask-row');
+			        ar.setAttribute('role', 'option');
+			        ar.setAttribute('aria-selected', 'false');
+			        ar.href = '/ask?q=' + encodeURIComponent(q);
+			        ar.style.cssText = 'display:flex;align-items:center;gap:12px;padding:11px 14px;text-decoration:none;color:#e8e9ec;border-bottom:1px solid #23262c;cursor:pointer;';
+			        var tag = el('span', 'tag', 'Ask');
+			        tag.style.cssText = 'font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#5eb98a;border:1px solid rgba(94,185,138,.4);border-radius:5px;padding:2px 7px;flex:none;';
+			        ar.appendChild(tag);
+			        var qt = el('span', 'q', '\u201C' + q + '\u201D');
+			        qt.style.cssText = 'flex:1;min-width:0;overflow-wrap:anywhere;font-size:13.5px;';
+			        ar.appendChild(qt);
+			        var goSpan = el('span', 'go', 'answer \u21B5');
+			        goSpan.style.cssText = 'margin-left:auto;color:#5eb98a;font-size:12px;flex:none;';
+			        ar.appendChild(goSpan);
+			        drop.appendChild(ar);
+			      }
+			      if (!results.length) {
+			        var empty = el('div', 'empty-row', 'No matches in this build.');
+			        empty.style.cssText = 'padding:12px 14px;font-size:13px;color:#9aa0a8;';
+			        drop.appendChild(empty);
+			      }
+			      results.slice(0, 8).forEach(function (r) {
+			        var a = el('a', 'row');
+			        a.setAttribute('role', 'option');
+			        a.setAttribute('aria-selected', 'false');
+			        a.href = r.path || ('/search?q=' + encodeURIComponent(q));
+			        a.style.cssText = 'display:flex;align-items:center;gap:10px;padding:10px 14px;color:#e8e9ec;text-decoration:none;border-bottom:1px solid #23262c;cursor:pointer;min-height:24px;';
+			        a.appendChild(iconTile(r.icon_id));
+			        if (r.kind) {
+			          var kind = el('span', 'kind', r.kind);
+			          kind.style.cssText = 'font-family:monospace;font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:#9aa0a8;flex:none;';
+			          a.appendChild(kind);
+			        }
+			        var name = el('span', 'n', r.name || ('#' + r.id));
+			        name.style.cssText = 'flex:1;font-size:14px;font-weight:500;min-width:0;overflow-wrap:anywhere;';
+			        if (r.kind === 'item' && QUALITY[r.quality_id]) name.style.color = QUALITY[r.quality_id];
+			        else if (r.kind === 'spell') name.style.color = '#8fb3e8';
+			        a.appendChild(name);
+			        var idSpan = el('span', 'id', '#' + r.id);
+			        idSpan.setAttribute('aria-hidden', 'true');
+			        idSpan.style.cssText = 'font-family:monospace;font-size:12px;color:#9aa0a8;flex:none;margin-left:auto;';
+			        a.appendChild(idSpan);
+			        drop.appendChild(a);
+			      });
+			      var va = el('a', 'viewall', 'View all search results \u2192');
+			      va.href = '/search?q=' + encodeURIComponent(q);
+			      va.style.cssText = 'display:block;text-align:center;padding:10px;font-size:12.5px;font-weight:600;color:#5eb98a;text-decoration:none;background:#181a1f;';
+			      drop.appendChild(va);
+			      options().forEach(function (o, i) { o.id = drop.id + '-opt-' + i; });
+			      clearActive();
+			      drop.style.display = 'block';
+			      input.setAttribute('aria-expanded', 'true');
+			    }
+
+			    setPill(input.value);
+			    input.addEventListener('focus', function () {
+			      if (!input.value) return;
+			      selectOnClick = true;
+			      requestAnimationFrame(function () { input.select(); });
+			    });
+			    input.addEventListener('mouseup', function (ev) {
+			      if (selectOnClick && input.value) {
+			        selectOnClick = false;
+			        ev.preventDefault();
+			        input.select();
+			      }
+			    });
+			    input.addEventListener('input', function () {
+			      var q = input.value;
+			      setPill(q);
+			      if (timer) clearTimeout(timer);
+			      seq++;
+			      closeList();
+			      if (!q.trim()) return;
+			      var mySeq = seq;
+			      timer = setTimeout(function () {
+			        fetch('/api/v1/search?q=' + encodeURIComponent(q.trim()) + '&limit=8')
+			          .then(function (r) { return r.ok ? r.json() : { results: [] }; })
+			          .then(function (data) {
+			            if (mySeq !== seq || input.value !== q) return;
+			            render(q, (data && data.results) || []);
+			          })
+			          .catch(function () { /* dropdown is a preview; native form submit still works */ });
+			      }, 150);
+			    });
+			    drop.addEventListener('mouseover', function (ev) {
+			      var row = ev.target && ev.target.closest ? ev.target.closest('[role="option"]') : null;
+			      if (row) { var i = options().indexOf(row); if (i >= 0) setActive(i); }
+			    });
+			    input.addEventListener('keydown', function (ev) {
+			      var opts = options();
+			      var open = isOpen();
+			      if (ev.key === 'ArrowDown' && opts.length) {
+			        ev.preventDefault();
+			        if (!open) { drop.style.display = 'block'; input.setAttribute('aria-expanded', 'true'); }
+			        setActive(activeIdx < 0 || activeIdx >= opts.length ? 0 : activeIdx + 1);
+			      } else if (ev.key === 'ArrowUp' && opts.length) {
+			        ev.preventDefault();
+			        if (!open) { drop.style.display = 'block'; input.setAttribute('aria-expanded', 'true'); }
+			        setActive(activeIdx < 0 || activeIdx >= opts.length ? opts.length - 1 : activeIdx - 1);
+			      } else if (ev.key === 'Home' && opts.length && open) {
+			        ev.preventDefault(); setActive(0);
+			      } else if (ev.key === 'End' && opts.length && open) {
+			        ev.preventDefault(); setActive(opts.length - 1);
+			      } else if (ev.key === 'Escape') {
+			        seq++;
+			        closeList();
+			      } else if (ev.key === 'Enter') {
+			        if (activeIdx >= 0 && opts[activeIdx] && open) {
+			          ev.preventDefault();
+			          window.location.href = opts[activeIdx].href;
+			        } else if (!form) {
+			          ev.preventDefault();
+			          go(input.value);
+			        }
+			      }
+			    });
+			    if (form) form.addEventListener('submit', function (ev) {
+			      var opts = options();
+			      if (activeIdx >= 0 && opts[activeIdx] && isOpen()) {
+			        ev.preventDefault();
+			        window.location.href = opts[activeIdx].href;
+			      } else if (isQuestion(input.value)) {
+			        ev.preventDefault();
+			        go(input.value);
+			      }
+			    });
+			    document.addEventListener('click', function (ev) {
+			      if (!wrap.contains(ev.target)) closeList();
+			    });
+			  }
+			  document.querySelectorAll('[data-omni]').forEach(wire);
+			  document.querySelectorAll('.ex[data-q]').forEach(function (b) {
+			    b.addEventListener('click', function (ev) {
+			      var hero = document.querySelector('.omni input[name="q"]') || document.querySelector('[data-omni] input[name="q"]');
+			      if (!hero) return;
+			      ev.preventDefault();
+			      hero.value = b.getAttribute('data-q');
+			      hero.dispatchEvent(new Event('input', { bubbles: true }));
+			      hero.focus();
+			    });
+			  });
+			  document.addEventListener('keydown', function (ev) {
+			    var tag = (ev.target && ev.target.tagName) || '';
+			    if (ev.key === '/' && tag !== 'INPUT' && tag !== 'TEXTAREA' && tag !== 'SELECT' && !ev.ctrlKey && !ev.metaKey && !ev.altKey) {
+			      var first = document.querySelector('.omni input[name="q"]') || document.querySelector('[data-omni] input[name="q"]');
+			      if (first) { ev.preventDefault(); first.focus(); }
+			    }
+			  });
+			})();
+			</script>
 		</body>
 	</html>
 }
