@@ -267,6 +267,35 @@ type SpellTrainersVM struct {
 	Build string
 }
 
+// ItemSourceMapVM plots up to 2 zone maps for positioned NPC item sources.
+// Total plotted pins across the block stay <= 30 so the section never becomes
+// a wall of overlapping dots and caption counts stay exact.
+type ItemSourceMapVM struct {
+	Maps            []RecordMapVM
+	TotalSourceNPCs int
+	PositionedNPCs  int
+	DrawnNPCs       int
+	Caption         string
+	Build           string
+}
+
+// SpellTrainerMapVM plots up to 2 zone maps for positioned spell trainers.
+type SpellTrainerMapVM struct {
+	Maps            []RecordMapVM
+	TotalTrainers   int
+	PositionedCount int
+	PlottedCount    int
+	Caption         string
+	Build           string
+}
+
+func pinCountPhrase(n int) string {
+	if n == 1 {
+		return "1 pin"
+	}
+	return fmt.Sprintf("%d pins", n)
+}
+
 // Raw statement payload shapes.
 
 type spawnPointRaw struct {
@@ -691,7 +720,7 @@ func buildQuestLocations(
 			m.PinLinks = append(m.PinLinks, LinkedEntity{Href: "/npcs/" + ns, Name: name, Suffix: roleSuffix})
 		}
 		m.Legend = "G pickup · T turn-in"
-		m.Note = fmt.Sprintf("%d pins · world:questie", len(m.Pins))
+		m.Note = fmt.Sprintf("%s · world:questie", pinCountPhrase(len(m.Pins)))
 		out.Maps = append(out.Maps, m)
 	}
 
@@ -1215,12 +1244,331 @@ func attachDetailExtras(
 			return err
 		}
 		vm.ItemSources = sources
+		sm, err := buildItemSourceMap(ctx, vm.ID, allNames, ensureNames, stmtSrc, build)
+		if err != nil {
+			return err
+		}
+		vm.ItemSourceMap = sm
 	case "spell":
 		tr, err := buildSpellTrainers(ctx, vm.ID, allNames, ensureNames, stmtSrc, build)
 		if err != nil {
 			return err
 		}
 		vm.Trainers = tr
+		tm, err := buildSpellTrainerMap(ctx, vm.ID, allNames, ensureNames, stmtSrc, build)
+		if err != nil {
+			return err
+		}
+		vm.TrainerMap = tm
 	}
 	return nil
+}
+
+// groupNPCPointsByArea collapses verified world:questie points to at most one
+// deterministic point per (NPC, area) pair so each NPC draws one pin per map.
+func groupNPCPointsByArea(stmts []oracle2.StatementRow, npcIDs []int64) (map[int64]map[int64]spawnPointRaw, map[int64]bool, int) {
+	byArea := map[int64]map[int64]spawnPointRaw{}
+	positioned := map[int64]bool{}
+	polestarOnly := 0
+	sorted := append([]int64(nil), npcIDs...)
+	sort.Slice(sorted, func(i, j int) bool { return sorted[i] < sorted[j] })
+	for _, nid := range sorted {
+		ns := strconv.FormatInt(nid, 10)
+		pts, _, hasPolestar := verifiedSpawnPoints(stmts, ns)
+		if len(pts) == 0 {
+			if hasPolestar {
+				polestarOnly++
+			}
+			continue
+		}
+		positioned[nid] = true
+		perNPCArea := map[int64][]spawnPointRaw{}
+		for _, p := range pts {
+			perNPCArea[p.Map] = append(perNPCArea[p.Map], p)
+		}
+		for areaID, arr := range perNPCArea {
+			chosen := arr[0]
+			for _, p := range arr[1:] {
+				if p.X < chosen.X || (p.X == chosen.X && p.Y < chosen.Y) {
+					chosen = p
+				}
+			}
+			if byArea[areaID] == nil {
+				byArea[areaID] = map[int64]spawnPointRaw{}
+			}
+			byArea[areaID][nid] = chosen
+		}
+	}
+	return byArea, positioned, polestarOnly
+}
+
+func rankedAreaIDs(byArea map[int64]map[int64]spawnPointRaw) []int64 {
+	ids := make([]int64, 0, len(byArea))
+	for a, m := range byArea {
+		if len(m) > 0 {
+			ids = append(ids, a)
+		}
+	}
+	sort.Slice(ids, func(i, j int) bool {
+		if len(byArea[ids[i]]) != len(byArea[ids[j]]) {
+			return len(byArea[ids[i]]) > len(byArea[ids[j]])
+		}
+		return ids[i] < ids[j]
+	})
+	return ids
+}
+
+func sortedNPCsOfArea(m map[int64]spawnPointRaw) []int64 {
+	ids := make([]int64, 0, len(m))
+	for id := range m {
+		ids = append(ids, id)
+	}
+	sort.Slice(ids, func(i, j int) bool { return ids[i] < ids[j] })
+	return ids
+}
+
+func buildSourceMapPins(m *RecordMapVM, areaNPCs map[int64]spawnPointRaw, npcIDs []int64, limit int, color string, allNames map[oracle2.EntityRef]string, drawnSet map[int64]bool) {
+	for _, nid := range npcIDs {
+		if len(m.Pins) >= limit {
+			break
+		}
+		p := areaNPCs[nid]
+		ns := strconv.FormatInt(nid, 10)
+		name := lookupEntityName(allNames, "npc", ns, "NPC")
+		m.Pins = append(m.Pins, MapPinVM{
+			XPct: p.X, YPct: p.Y,
+			Href: "/npcs/" + ns, Color: color,
+			Label: fmt.Sprintf("%s (%.2f, %.2f)", name, p.X, p.Y),
+		})
+		m.PinLinks = append(m.PinLinks, LinkedEntity{Href: "/npcs/" + ns, Name: name})
+		drawnSet[nid] = true
+	}
+}
+
+func buildItemSourceMap(
+	ctx context.Context,
+	id string,
+	allNames map[oracle2.EntityRef]string,
+	ensureNames func(context.Context, []oracle2.EntityRef) error,
+	stmtSrc StatementQuerier,
+	build string,
+) (*ItemSourceMapVM, error) {
+	vm := &ItemSourceMapVM{Build: build}
+	if stmtSrc == nil {
+		return vm, nil
+	}
+	stmts, err := stmtSrc.QueryStatementsByKinds(ctx, []string{"item_source"}, []string{id})
+	if err != nil {
+		return nil, err
+	}
+	npcSet := map[int64]bool{}
+	layerSet := map[string]bool{}
+	var npcIDs []int64
+	addSrc := func(r itemSourceRaw, layer string) {
+		if r.SourceKind != "npc" || r.SourceID <= 0 {
+			return
+		}
+		if layer != "" {
+			layerSet[layer] = true
+		}
+		if !npcSet[r.SourceID] {
+			npcSet[r.SourceID] = true
+			npcIDs = append(npcIDs, r.SourceID)
+		}
+	}
+	for _, st := range stmts {
+		if st.Kind != "item_source" || st.EntityID != id {
+			continue
+		}
+		switch st.Property {
+		case "designed", "recorded":
+			if arr, ok := decodeJSONArray[itemSourceRaw](st.ValueJSON); ok {
+				for _, r := range arr {
+					addSrc(r, st.Layer)
+				}
+			}
+		case "chance":
+			if obj, ok := decodeSingleItemSource(st.ValueJSON); ok {
+				addSrc(obj, st.Layer)
+			} else if arr, ok := decodeJSONArray[itemSourceRaw](st.ValueJSON); ok {
+				for _, r := range arr {
+					addSrc(r, st.Layer)
+				}
+			}
+		}
+	}
+	sort.Slice(npcIDs, func(i, j int) bool { return npcIDs[i] < npcIDs[j] })
+	vm.TotalSourceNPCs = len(npcIDs)
+	if len(npcIDs) == 0 {
+		vm.Caption = "No verified world:questie source positions to map for this item; no NPC item-source rows in held layers."
+		return vm, nil
+	}
+	idStrs := make([]string, 0, len(npcIDs))
+	refs := make([]oracle2.EntityRef, 0, len(npcIDs))
+	for _, nid := range npcIDs {
+		s := strconv.FormatInt(nid, 10)
+		idStrs = append(idStrs, s)
+		refs = append(refs, oracle2.EntityRef{Kind: "npc", ID: s})
+	}
+	if ensureNames != nil {
+		_ = ensureNames(ctx, refs)
+	}
+	spawnStmts, err := stmtSrc.QueryStatementsByKinds(ctx, []string{"npc_spawn"}, idStrs)
+	if err != nil {
+		return nil, err
+	}
+	byArea, positionedSet, _ := groupNPCPointsByArea(spawnStmts, npcIDs)
+	vm.PositionedNPCs = len(positionedSet)
+	areaIDs := rankedAreaIDs(byArea)
+	if len(areaIDs) == 0 {
+		vm.Caption = "No verified world:questie source positions to map for this item; see Sources table below for item-source rows or data absence."
+		return vm, nil
+	}
+	loadIDs := areaIDs
+	if len(loadIDs) > 4 {
+		loadIDs = loadIDs[:4]
+	}
+	zinfos := loadZoneInfos(ctx, stmtSrc, ensureNames, allNames, loadIDs)
+
+	// Deterministic rule: map 1 is the area with most distinct positioned source
+	// NPCs (up to 30 pins). Map 2 is added only when area 2 has >=5 distinct
+	// positioned NPCs and new NPCs remain within the 30-pin block budget.
+	const blockPinCap = 30
+	drawnSet := map[int64]bool{}
+	appendMapForArea := func(a int64, candidates []int64, cap int) {
+		if cap <= 0 || len(candidates) == 0 {
+			return
+		}
+		zi := zinfos[a]
+		m := newRecordMapVM(a, zi.Name, zi.UIMapID, build, nil)
+		buildSourceMapPins(&m, byArea[a], candidates, cap, "#e8c15a", allNames, drawnSet)
+		m.Note = fmt.Sprintf("Showing %d of %d positioned source NPCs (%s) · world:questie", len(m.Pins), len(byArea[a]), pinCountPhrase(len(m.Pins)))
+		vm.Maps = append(vm.Maps, m)
+	}
+	area1 := areaIDs[0]
+	appendMapForArea(area1, sortedNPCsOfArea(byArea[area1]), blockPinCap)
+	if len(areaIDs) > 1 && len(vm.Maps[0].Pins) < blockPinCap {
+		rem := blockPinCap - len(vm.Maps[0].Pins)
+		for _, a2 := range areaIDs[1:] {
+			if len(byArea[a2]) < 5 {
+				continue
+			}
+			var fresh []int64
+			for _, nid := range sortedNPCsOfArea(byArea[a2]) {
+				if !drawnSet[nid] {
+					fresh = append(fresh, nid)
+				}
+			}
+			if len(fresh) == 0 {
+				continue
+			}
+			appendMapForArea(a2, fresh, minInt(rem, 30))
+			break
+		}
+	}
+	vm.DrawnNPCs = len(drawnSet)
+	layers := make([]string, 0, len(layerSet))
+	for l := range layerSet {
+		layers = append(layers, l)
+	}
+	sort.Strings(layers)
+	layersTxt := strings.Join(layers, ", ")
+	if layersTxt == "" {
+		layersTxt = "unlabeled item_source rows"
+	}
+	vm.Caption = fmt.Sprintf("NPC sources from community item_source layers (%s); positions are world:questie spawn points, not Forever-addon observed drop locations. Drawn %d of %d positioned source NPCs (%d not drawn on these maps; full list in Sources table).",
+		layersTxt, vm.DrawnNPCs, vm.PositionedNPCs, vm.PositionedNPCs-vm.DrawnNPCs)
+	return vm, nil
+}
+
+func minInt(a, b int) int {
+	if a < b {
+		return a
+	}
+	return b
+}
+
+func buildSpellTrainerMap(
+	ctx context.Context,
+	id string,
+	allNames map[oracle2.EntityRef]string,
+	ensureNames func(context.Context, []oracle2.EntityRef) error,
+	stmtSrc StatementQuerier,
+	build string,
+) (*SpellTrainerMapVM, error) {
+	vm := &SpellTrainerMapVM{Build: build}
+	if stmtSrc == nil {
+		return vm, nil
+	}
+	stmts, err := stmtSrc.QueryStatementsByKinds(ctx, []string{"trainer_service"}, []string{id})
+	if err != nil {
+		return nil, err
+	}
+	npcSet := map[int64]bool{}
+	var npcIDs []int64
+	for _, st := range stmts {
+		if st.Kind != "trainer_service" || st.Property != "trainers" || st.EntityID != id {
+			continue
+		}
+		arr, ok := decodeJSONArray[trainerServiceRaw](st.ValueJSON)
+		if !ok {
+			continue
+		}
+		for _, t := range arr {
+			if t.NPCID > 0 && !npcSet[t.NPCID] {
+				npcSet[t.NPCID] = true
+				npcIDs = append(npcIDs, t.NPCID)
+			}
+		}
+	}
+	sort.Slice(npcIDs, func(i, j int) bool { return npcIDs[i] < npcIDs[j] })
+	vm.TotalTrainers = len(npcIDs)
+	if len(npcIDs) == 0 {
+		vm.Caption = "No verified world:questie positions for this spell's recorded trainers (no trainer_service rows in held layers)."
+		return vm, nil
+	}
+	idStrs := make([]string, 0, len(npcIDs))
+	refs := make([]oracle2.EntityRef, 0, len(npcIDs))
+	for _, nid := range npcIDs {
+		s := strconv.FormatInt(nid, 10)
+		idStrs = append(idStrs, s)
+		refs = append(refs, oracle2.EntityRef{Kind: "npc", ID: s})
+	}
+	if ensureNames != nil {
+		_ = ensureNames(ctx, refs)
+	}
+	spawnStmts, err := stmtSrc.QueryStatementsByKinds(ctx, []string{"npc_spawn"}, idStrs)
+	if err != nil {
+		return nil, err
+	}
+	byArea, positionedSet, _ := groupNPCPointsByArea(spawnStmts, npcIDs)
+	vm.PositionedCount = len(positionedSet)
+	areaIDs := rankedAreaIDs(byArea)
+	if len(areaIDs) == 0 {
+		vm.Caption = "No verified world:questie positions for this spell's recorded trainers"
+		return vm, nil
+	}
+	loadIDs := areaIDs
+	if len(loadIDs) > 2 {
+		loadIDs = loadIDs[:2]
+	}
+	zinfos := loadZoneInfos(ctx, stmtSrc, ensureNames, allNames, loadIDs)
+	drawnSet := map[int64]bool{}
+	for i, a := range areaIDs {
+		if i >= 2 {
+			break
+		}
+		zi := zinfos[a]
+		m := newRecordMapVM(a, zi.Name, zi.UIMapID, build, nil)
+		// One pin per trainer on that zone (50 safety cap).
+		buildSourceMapPins(&m, byArea[a], sortedNPCsOfArea(byArea[a]), 50, "#5eb98a", allNames, drawnSet)
+		m.Note = fmt.Sprintf("%s · world:questie", pinCountPhrase(len(m.Pins)))
+		vm.Maps = append(vm.Maps, m)
+	}
+	vm.PlottedCount = len(drawnSet)
+	vm.Caption = fmt.Sprintf("%d of %d trainers positioned in world:questie", vm.PlottedCount, vm.TotalTrainers)
+	if rem := vm.TotalTrainers - vm.PlottedCount; rem > 0 {
+		vm.Caption += fmt.Sprintf("; %d trainer(s) lack verified zone-percent points on these maps (Polestar-only or off drawn zones) and are unplotted", rem)
+	}
+	return vm, nil
 }

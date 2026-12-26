@@ -623,7 +623,9 @@ type DetailViewModel struct {
 	QuestLocations *QuestLocationsVM
 	Vendor         *VendorExtrasVM
 	ItemSources    *ItemSourcesVM
+	ItemSourceMap  *ItemSourceMapVM
 	Trainers       *SpellTrainersVM
+	TrainerMap     *SpellTrainerMapVM
 }
 
 type jsonEntityLink struct {
@@ -792,10 +794,11 @@ var propertyLabels = map[string]string{
 	"subtext":            "Subtext",
 	"stock":              "Stock",
 	"positions":          "Positions",
+	"power_cost":         "Power cost",
 }
 
 func labelForProperty(kind, prop string) string {
-	if kind == "spell" && prop == "description" {
+	if (kind == "spell" || kind == "quest") && prop == "description" {
 		return "Description"
 	}
 	if lbl, ok := propertyLabels[prop]; ok {

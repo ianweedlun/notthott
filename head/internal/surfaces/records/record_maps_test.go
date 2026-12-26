@@ -425,7 +425,7 @@ func TestQuestLocationsCrossZoneSameZoneRolesAndRepNames(t *testing.T) {
 		t.Errorf("reputation_rewards conflict drawer raw values were altered")
 	}
 	// Quest description label non-regression.
-	if got := strings.TrimSpace(doc.Find("tr[data-field='description'] th").Text()); got != "Completion text" {
+	if got := strings.TrimSpace(doc.Find("tr[data-field='description'] th").Text()); got != "Description" {
 		t.Errorf("quest description label regressed: %q", got)
 	}
 }

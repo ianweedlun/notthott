@@ -7,8 +7,9 @@
 #     status=ok when qualifying data is present (SQL world:questie verified zone-%
 #     points; quest giver/finisher NPC points; dungeon Entrance map on exterior
 #     zone art — interior dungeon floor maps are explicitly not yet surfaced).
-#   - item.media_map and spell.media_map remain honestly held (D1-7 / D1-3):
-#     those record pages render source/trainer tables, not maps.
+#   - item.media_map and spell.media_map are status=ok: item source NPC maps
+#     and spell trainer maps render with world:questie positions (honest note
+#     when an item/spell has 0 positioned sources/trainers).
 #
 # Usage: scripts/verify_coverage_maps_truth.sh [BASE]
 #        BASE defaults to $BASE env or http://127.0.0.1:8124.
@@ -146,18 +147,21 @@ report(
     "status=ok,bare_d15=0,legend_entrance_noted=1",
 )
 
-# C3: item.media_map and spell.media_map remain honestly held (no maps on those pages).
+# C3: item.media_map and spell.media_map are live ok (source/trainer maps with
+# world:questie positions), disposition empty, legend consistent (not held).
 c3_details = []
 c3_ok = True
-for kind, slice_id in (("item", "D1-7"), ("spell", "D1-3")):
+for kind in ("item", "spell"):
     ref = f"{kind}.media_map"
     st_code, disp = cells.get(ref, ("absent", ""))
-    rtxt = row_for(ref)
-    ok = st_code == "n-a" and disp == "held_pending_slice" and "held" in rtxt and slice_id in rtxt
+    stale_held = "planned slice D1-7" in html or "planned slice D1-3" in html
+    legend_ok = ("item source maps" in legend_map and "spell trainer maps" in legend_map
+                 and "item (source map)" not in legend_map and "spell (trainer map)" not in legend_map)
+    ok = st_code == "ok" and disp == "" and not stale_held and legend_ok
     if not ok:
         c3_ok = False
-    c3_details.append(f"{ref}=status:{st_code}/disp:{disp},held_row:{int(ok)}")
-report(c3_ok, "C3_item_spell_maps_still_held", ";".join(c3_details), "item=D1-7_held,spell=D1-3_held")
+    c3_details.append(f"{ref}=status:{st_code}/disp:{disp or '-'},stale_held:{int(stale_held)},legend_ok:{int(legend_ok)}")
+report(c3_ok, "C3_item_spell_maps_live_ok", ";".join(c3_details), "item=ok,spell=ok,legend_live_no_held")
 
 # C4: cross-check live record pages on the same BASE render real /map-art/ images.
 for path in ("/npcs/1213", "/quests/65", "/dungeons/36"):
