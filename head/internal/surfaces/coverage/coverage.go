@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"os"
+	"strings"
 
 	"github.com/ianweedlun/notthott/head/internal/oracle2"
 	"github.com/ianweedlun/notthott/head/internal/platform"
@@ -37,9 +39,70 @@ func getQuerier(ctx context.Context) (Querier, bool) {
 
 var iconsDir string
 
+// Deployment passes --icons-dir to platform.IconsRoutes, whose flag default in
+// cmd/notthott/main.go is also /home/ian/notthott-icons; main.go does not call
+// SetIconsDir, so this fallback keeps coverage aligned with the serving route.
+// SetIconsDir or NOTTHOTT_ICONS_DIR still override it.
+var fallbackIconsDir = "/home/ian/notthott-icons"
+
 // SetIconsDir records the icon sidecar directory (--icons-dir) so the media
-// icon facet can report whether the sidecar is wired. Empty means not wired.
+// icon facet can report whether the sidecar is wired. Empty clears the explicit
+// override and falls back to NOTTHOTT_ICONS_DIR, then the deployment default.
 func SetIconsDir(dir string) { iconsDir = dir }
+
+func effectiveIconsDir() string {
+	if iconsDir != "" {
+		return iconsDir
+	}
+	if envDir := os.Getenv("NOTTHOTT_ICONS_DIR"); envDir != "" {
+		return envDir
+	}
+	return fallbackIconsDir
+}
+
+// iconsSidecarAvailable reports whether the effective icon directory exists,
+// is a directory, and contains at least one <digits>.png icon file. Directory
+// reads are batched so huge sidecar directories are never fully sorted.
+func iconsSidecarAvailable() bool {
+	dir := effectiveIconsDir()
+	f, err := os.Open(dir)
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	if st, err := f.Stat(); err != nil || !st.IsDir() {
+		return false
+	}
+	for {
+		entries, err := f.ReadDir(256)
+		for _, e := range entries {
+			name := e.Name()
+			if e.IsDir() || !strings.HasSuffix(name, ".png") {
+				continue
+			}
+			digits := strings.TrimSuffix(name, ".png")
+			if digits == "" {
+				continue
+			}
+			numeric := true
+			for i := 0; i < len(digits); i++ {
+				if digits[i] < '0' || digits[i] > '9' {
+					numeric = false
+					break
+				}
+			}
+			if numeric {
+				return true
+			}
+		}
+		if err != nil {
+			return false
+		}
+		if len(entries) == 0 {
+			return false
+		}
+	}
+}
 
 // Routes exports the coverage surface routes.
 func Routes() []platform.Route {
@@ -285,7 +348,8 @@ func BuildReport(facts oracle2.CoverageFacts) Report {
 		StateCounts:    map[string]int{"ok": 0, "missing": 0, "held_pending_slice": 0, "by_design": 0},
 		StateLabels:    stateLabel,
 	}
-	iconsEnabled := iconsDir != ""
+	// Computed once per report build, never inside the kind loop.
+	iconsEnabled := iconsSidecarAvailable()
 
 	layerReason := func(kind string, count int64, present bool) (string, string) {
 		if !present {
@@ -358,11 +422,11 @@ func BuildReport(facts oracle2.CoverageFacts) Report {
 			}
 			switch {
 			case positive && iconsEnabled && n > 0:
-				cells["media_icon"] = Cell{Status: "ok", Evidence: fmt.Sprintf("%s %s; icons sidecar configured", render.FormatInt(n), label)}
+				cells["media_icon"] = Cell{Status: "ok", Evidence: fmt.Sprintf("%s %s; icon statements present; icons sidecar serving configured", render.FormatInt(n), label)}
 			case positive && n > 0:
 				cells["media_icon"] = Cell{
 					Status:   "missing",
-					Reason:   "icon data present but no icons sidecar configured (--icons-dir); record pages render no icon tile",
+					Reason:   "icon data present but icons sidecar directory missing or empty (no <id>.png files found)",
 					Evidence: fmt.Sprintf("%s %s", render.FormatInt(n), label),
 				}
 			case positive:

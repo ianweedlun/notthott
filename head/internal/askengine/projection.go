@@ -142,7 +142,13 @@ func locateHeadline(resp Response) (string, string) {
 		}
 		return "Ambiguous place", "More than one record matches: " + strings.Join(names, ", ") + ". Use a fuller name or an ID; no map was picked."
 	case "not_found":
-		return "No location found", fmt.Sprintf("No map location matches %q in this build. Reason: %s.", resp.Query, resp.Reason)
+		body := fmt.Sprintf("No map location matches %q in this build. Reason: %s.", resp.Query, resp.Reason)
+		if resp.Fields != nil {
+			if note, ok := resp.Fields["withheld_note"].(string); ok && note != "" {
+				body += " " + note
+			}
+		}
+		return "No location found", body
 	case "clarify":
 		return "Location unavailable", "The locate data is not available in this build. Reason: " + resp.Reason + "."
 	}
@@ -183,6 +189,9 @@ func locateHeadline(resp Response) (string, string) {
 		body = fmt.Sprintf("Quest %s (#%d): %s on %s, UiMap %d.", focusLabel, focusID, strings.Join(layerBits, "; "), zoneName, uimap)
 	}
 	body += " Coordinates are zone percent, not yards."
+	if v.Note != "" {
+		body += " " + v.Note
+	}
 	body += gapNote(v)
 	return main, body
 }

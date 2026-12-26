@@ -330,8 +330,11 @@ func resolveReleaseIndexPath(configured string) string {
 // without an explicit path. The contract test's bare Config{} is not injected
 // and stays unattached (503), preserving the 503-when-unattached contract.
 func DefaultServerConfig() Config {
+	indexPath := resolveReleaseIndexPath("")
 	return Config{
-		ReleaseIndexPath: resolveReleaseIndexPath(""),
+		ReleaseIndexPath: indexPath,
+		ArtifactPaths:    resolveArtifactPaths(indexPath),
+		BuildKey:         resolveArtifactBuildKey(indexPath),
 		DiffPath:         os.Getenv("NOTTHOTT_DIFF_PATH"),
 		CodeSHA:          os.Getenv("NOTTHOTT_CODE_SHA"),
 		CodeSource:       os.Getenv("NOTTHOTT_CODE_SOURCE"),

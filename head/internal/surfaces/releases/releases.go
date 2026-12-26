@@ -92,10 +92,23 @@ func diffArtifact() (path, sha, state string) {
 
 func servedBuildFor(ctx context.Context) oracle2.ServedBuild {
 	m := buildMetaFor(ctx)
-	// The PostgreSQL statement store carries the target build version; it
-	// does not carry the client build_key. BuildKey stays empty so the build
-	// pin check renders `unverified` (never a fabricated match).
-	return oracle2.ServedBuild{Version: m.TargetBuild, BuildKey: ""}
+	// Match apiv1's served build_key resolution: the current release's pinned
+	// client build_key (cfg.BuildKey), falling back to the release index entry
+	// for the running build version when BuildInfo reports a key.
+	key := ""
+	if rels, err := loadIndex(); err == nil && rels != nil {
+		if cur := oracle2.CurrentRelease(rels); cur != nil {
+			key = cur.Build.BuildKey
+		}
+		if key == "" && m.TargetBuild != "" {
+			for _, r := range rels {
+				if r.Build.Version == m.TargetBuild && r.Build.BuildKey != "" {
+					key = r.Build.BuildKey
+				}
+			}
+		}
+	}
+	return oracle2.ServedBuild{Version: m.TargetBuild, BuildKey: key}
 }
 
 // ServedCell is the rendered "Matches served" cell for one pin check.
@@ -344,7 +357,7 @@ func handleDataReleases(w http.ResponseWriter, r *http.Request) {
 	if current := oracle2.CurrentRelease(rels); current != nil {
 		diffPath, diffSHA, diffState := diffArtifact()
 		served := servedBuildFor(ctx)
-		sc := oracle2.ServedChecks(*current, current, served, diffPath, diffSHA, diffState)
+		sc := releaseServedCheck(*current, current, served, diffPath, diffSHA, diffState)
 		vm.Banner = indexPinBanner(sc, *current, served)
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -395,7 +408,7 @@ func handleDataReleaseDetail(w http.ResponseWriter, r *http.Request) {
 	}
 	diffPath, diffSHA, diffState := diffArtifact()
 	served := servedBuildFor(ctx)
-	sc := oracle2.ServedChecks(*rel, current, served, diffPath, diffSHA, diffState)
+	sc := releaseServedCheck(*rel, current, served, diffPath, diffSHA, diffState)
 	statusLine, statusBadge := servedStatusLine(sc, *rel, served, currentID)
 	isCurrent := sc.ReleaseCurrent
 

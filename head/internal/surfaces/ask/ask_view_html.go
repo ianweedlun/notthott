@@ -219,58 +219,47 @@ func renderAreaView(v *askengine.ViewPayload) string {
 
 func renderMapView(v *askengine.ViewPayload) string {
 	if v.Zone == nil || len(v.Layers) == 0 {
-		return gapsHTML(v.Gaps)
+		return gapsHTML(v.Gaps) + renderMapNote(v)
 	}
-	const W, H = 1002, 668
-	var b strings.Builder
-	b.WriteString(`<div class="locate-map"><div class="locate-map-frame" style="aspect-ratio:1002/668">`)
-	fmt.Fprintf(&b, `<svg class="locate-svg" style="position:relative" viewBox="0 0 %d %d" preserveAspectRatio="xMidYMid meet" role="img" aria-label="%s">`,
-		W, H, html.EscapeString(v.Alt))
-	fmt.Fprintf(&b, `<rect x="0" y="0" width="%d" height="%d" fill="#181c20"/>`, W, H)
-	b.WriteString(svgGrid(W, H))
-	for _, lay := range v.Layers {
-		for _, pt := range lay.Points {
-			px := pt.X / 100.0 * W
-			py := pt.Y / 100.0 * H
-			role := "pin"
-			if len(lay.Roles) > 0 {
-				role = lay.Roles[0]
-			}
-			title := lay.Label
-			if title == "" {
-				title = lay.Entity.Kind + " pin"
-			}
-			group := ""
-			if lay.Entity.Kind == "npc" {
-				group = fmt.Sprintf(`<a class="locate-pin zone-pin" href="/npcs/%d">`, lay.Entity.ID)
-			} else {
-				group = `<g class="locate-pin zone-pin">`
-			}
-			closeTag := `</g>`
-			if lay.Entity.Kind == "npc" {
-				closeTag = `</a>`
-			}
-			shape := fmt.Sprintf(`<circle cx="%.1f" cy="%.1f" r="20" fill="#2fbf71" stroke="#101418" stroke-width="5"/>`, px, py)
-			switch {
-			case lay.Kind == "flight":
-				shape = fmt.Sprintf(`<polygon points="%.1f,%.1f %.1f,%.1f %.1f,%.1f %.1f,%.1f" fill="#7cc7ff" stroke="#101418" stroke-width="5"/>`,
-					px, py-24, px+24, py, px, py+24, px-24, py)
-			case role == "finisher":
-				shape = fmt.Sprintf(`<polygon points="%.1f,%.1f %.1f,%.1f %.1f,%.1f %.1f,%.1f" fill="#f2c14e" stroke="#101418" stroke-width="5"/>`,
-					px, py-24, px+24, py, px, py+24, px-24, py)
-			case role == "target":
-				shape = fmt.Sprintf(`<polygon points="%.1f,%.1f %.1f,%.1f %.1f,%.1f" fill="#e06c75" stroke="#101418" stroke-width="5"/>`,
-					px, py-26, px+24, py+20, px-24, py+20)
-			}
-			fmt.Fprintf(&b, `%s<title>%s</title>%s%s`, group, html.EscapeString(title), shape, closeTag)
-		}
-	}
-	b.WriteString(`</svg></div>`)
 	uimap := int64(0)
 	if v.Zone.UIMapID != nil {
 		uimap = *v.Zone.UIMapID
 	}
-	fmt.Fprintf(&b, `<p class="locate-cap">Map art unavailable for UiMap %d — schematic grid, not client art. Coordinates are zone percent, not yards.</p>`, uimap)
+	art, hasArt := findSidecarArt(uimap)
+	var b strings.Builder
+	b.WriteString(`<div class="locate-map">`)
+	if hasArt {
+		fmt.Fprintf(&b, `<figure class="locate-map-frame locate-figure" style="position:relative;margin:0"><img src="/map-art/%d.png" alt="Map of %s" style="display:block;width:100%%;height:auto"/>`,
+			uimap, html.EscapeString(v.Zone.Name))
+		fmt.Fprintf(&b, `<svg class="locate-svg" style="position:absolute;top:0;left:0;width:100%%;height:100%%" viewBox="0 0 %d %d" preserveAspectRatio="xMidYMid meet" role="img" aria-label="%s">`,
+			art.Width, art.Height, html.EscapeString(v.Alt))
+		for _, lay := range v.Layers {
+			for _, pt := range lay.Points {
+				if !inZonePct(pt.X, pt.Y) {
+					continue
+				}
+				b.WriteString(renderMapPinGroup(lay, art.px(pt.X), art.py(pt.Y), float64(art.Width)/100.0))
+			}
+		}
+		b.WriteString(`</svg></figure>`)
+		fmt.Fprintf(&b, `<p class="locate-cap">Client sidecar map art, UiMap %d (build %s); pin sources: %s.</p>`,
+			uimap, clientMapBuild, esc(mapCoordinateSources(v.Layers)))
+	} else {
+		b.WriteString(`<div class="locate-map-frame"><svg class="locate-svg" style="position:relative" viewBox="0 0 100 100" preserveAspectRatio="xMidYMid meet" role="img" aria-label="`)
+		b.WriteString(html.EscapeString(v.Alt))
+		b.WriteString(`"><rect x="0" y="0" width="100" height="100" fill="#181c20"/>`)
+		b.WriteString(svgGrid(100, 100))
+		for _, lay := range v.Layers {
+			for _, pt := range lay.Points {
+				if !inZonePct(pt.X, pt.Y) {
+					continue
+				}
+				b.WriteString(renderMapPinGroup(lay, pt.X, pt.Y, 1.0))
+			}
+		}
+		b.WriteString(`</svg></div>`)
+		fmt.Fprintf(&b, `<p class="locate-cap">Map art unavailable for UiMap %d — schematic grid, not client art.</p>`, uimap)
+	}
 	b.WriteString(`<div class="locate-chips">`)
 	for _, lay := range v.Layers {
 		precision := "client precision"
@@ -280,7 +269,7 @@ func renderMapView(v *askengine.ViewPayload) string {
 		fmt.Fprintf(&b, `<span class="locate-chip">%s: %s · %s · %d of %d pins</span>`,
 			esc(lay.Label), esc(lay.Provenance), esc(precision), lay.Shown, lay.Total)
 	}
-	b.WriteString(`</div></div>`)
+	b.WriteString(`</div>` + renderMapNote(v) + `</div>`)
 	if len(v.Rows) > 0 {
 		b.WriteString(`<div class="locate-tablewrap"><table class="locate-table"><thead><tr><th>Pin</th><th>Role</th><th>Spawn zone</th><th>X %</th><th>Y %</th><th>Precision</th></tr></thead><tbody>`)
 		for _, r := range v.Rows {
@@ -311,21 +300,60 @@ func renderMapView(v *askengine.ViewPayload) string {
 	return b.String()
 }
 
+func renderMapNote(v *askengine.ViewPayload) string {
+	if v.Note == "" {
+		return ""
+	}
+	return `<p class="locate-note">` + html.EscapeString(v.Note) + `</p>`
+}
+
+func renderMapPinGroup(lay askengine.ViewMapLayer, px, py, u float64) string {
+	title := lay.Label
+	if title == "" {
+		title = lay.Entity.Kind + " pin"
+	}
+	group, closeTag := `<g class="locate-pin zone-pin">`, `</g>`
+	switch lay.Entity.Kind {
+	case "npc":
+		group, closeTag = fmt.Sprintf(`<a class="locate-pin zone-pin" href="/npcs/%d">`, lay.Entity.ID), `</a>`
+	case "object":
+		group, closeTag = fmt.Sprintf(`<a class="locate-pin zone-pin" href="/objects/%d">`, lay.Entity.ID), `</a>`
+	}
+	return fmt.Sprintf(`%s<title>%s</title>%s%s`, group, html.EscapeString(title), mapArtPinShape(lay, px, py, u), closeTag)
+}
+
 func renderRouteView(v *askengine.ViewPayload) string {
-	const W, H = 1002, 668
+	if v.UIMap == nil {
+		return gapsHTML(v.Gaps)
+	}
+	art, hasArt := findSidecarArt(v.UIMap.ID)
+	var W, H float64
 	var b strings.Builder
-	b.WriteString(`<div class="route-map"><div class="route-map-frame" style="aspect-ratio:1002/668">`)
-	fmt.Fprintf(&b, `<svg class="route-svg" style="position:relative" viewBox="0 0 %d %d" preserveAspectRatio="xMidYMid meet" role="img" aria-label="%s">`,
-		W, H, html.EscapeString(v.Alt))
-	fmt.Fprintf(&b, `<rect x="0" y="0" width="%d" height="%d" fill="#181c20"/>`, W, H)
-	b.WriteString(svgGrid(W, H))
+	b.WriteString(`<div class="route-map">`)
+	if hasArt {
+		W, H = float64(art.Width), float64(art.Height)
+		zoneName := v.UIMap.Name
+		if zoneName == "" {
+			zoneName = fmt.Sprintf("UiMap %d", v.UIMap.ID)
+		}
+		fmt.Fprintf(&b, `<figure class="route-map-frame route-figure" style="position:relative;margin:0"><img src="/map-art/%d.png" alt="Map of %s" style="display:block;width:100%%;height:auto"/>`,
+			v.UIMap.ID, html.EscapeString(zoneName))
+		fmt.Fprintf(&b, `<svg class="route-svg" style="position:absolute;top:0;left:0;width:100%%;height:100%%" viewBox="0 0 %d %d" preserveAspectRatio="xMidYMid meet" role="img" aria-label="%s">`,
+			art.Width, art.Height, html.EscapeString(v.Alt))
+	} else {
+		W, H = 100, 100
+		b.WriteString(`<div class="route-map-frame"><svg class="route-svg" style="position:relative" viewBox="0 0 100 100" preserveAspectRatio="xMidYMid meet" role="img" aria-label="`)
+		b.WriteString(html.EscapeString(v.Alt))
+		b.WriteString(`"><rect x="0" y="0" width="100" height="100" fill="#181c20"/>`)
+		b.WriteString(svgGrid(100, 100))
+	}
 	for _, leg := range v.Legs {
 		pts := make([]string, 0, len(leg.Points))
 		for _, pt := range leg.Points {
 			if len(pt) < 2 {
 				continue
 			}
-			pts = append(pts, fmt.Sprintf("%.1f,%.1f", pt[0]/100.0*W, pt[1]/100.0*H))
+			pts = append(pts, fmt.Sprintf("%.2f,%.2f", pt[0]/100.0*W, pt[1]/100.0*H))
 		}
 		if len(pts) >= 2 {
 			fmt.Fprintf(&b, `<polyline points="%s" fill="none" stroke="#101418" stroke-width="10" stroke-linejoin="round" stroke-linecap="round"/>`, strings.Join(pts, " "))
@@ -334,17 +362,23 @@ func renderRouteView(v *askengine.ViewPayload) string {
 	}
 	if v.From != nil {
 		fx, fy := v.From.X/100.0*W, v.From.Y/100.0*H
-		fmt.Fprintf(&b, `<g><title>%s — flight start</title><circle cx="%.1f" cy="%.1f" r="26" fill="#2fbf71" stroke="#101418" stroke-width="5"/></g>`,
-			html.EscapeString(v.From.Name), fx, fy)
+		u := W / 100.0
+		fmt.Fprintf(&b, `<g><title>%s — flight start</title><circle cx="%.2f" cy="%.2f" r="%.2f" fill="#2fbf71" stroke="#101418" stroke-width="%.2f"/></g>`,
+			html.EscapeString(v.From.Name), fx, fy, 2.6*u, 0.5*u)
 	}
 	if v.To != nil {
 		tx, ty := v.To.X/100.0*W, v.To.Y/100.0*H
-		fmt.Fprintf(&b, `<g><title>%s — flight destination</title><polygon points="%.1f,%.1f %.1f,%.1f %.1f,%.1f %.1f,%.1f" fill="#e06c75" stroke="#101418" stroke-width="5"/></g>`,
-			html.EscapeString(v.To.Name), tx, ty-28, tx+28, ty, tx, ty+28, tx-28, ty)
+		u := W / 100.0
+		fmt.Fprintf(&b, `<g><title>%s — flight destination</title><polygon points="%.2f,%.2f %.2f,%.2f %.2f,%.2f %.2f,%.2f" fill="#e06c75" stroke="#101418" stroke-width="0.5"/></g>`,
+			html.EscapeString(v.To.Name), tx, ty-2.8*u, tx+2.8*u, ty, tx, ty+2.8*u, tx-2.8*u, ty)
 	}
-	b.WriteString(`</svg></div>`)
-	fmt.Fprintf(&b, `<p class="route-cap">Map art unavailable for UiMap %d — schematic grid, not client art. The route line and endpoints are client taxi data projected onto the UiMap frame.</p></div>`,
-		v.UIMap.ID)
+	if hasArt {
+		fmt.Fprintf(&b, `</svg></figure><p class="route-cap">Client sidecar map art, UiMap %d (build %s); route line and endpoints in UiMap percent.</p></div>`,
+			v.UIMap.ID, clientMapBuild)
+	} else {
+		fmt.Fprintf(&b, `</svg></div><p class="route-cap">Map art unavailable for UiMap %d — schematic grid, not client art. Route line and endpoints are client taxi data in UiMap percent.</p></div>`,
+			v.UIMap.ID)
+	}
 	if len(v.Rows) > 0 {
 		b.WriteString(`<div class="route-tablewrap"><table class="route-table"><thead><tr><th>Leg</th><th>From → To</th><th>Path</th><th>Cost</th><th>Path nodes</th><th>Length</th></tr></thead><tbody>`)
 		for _, r := range v.Rows {
@@ -774,16 +808,33 @@ func renderDungeonEntranceView(v *askengine.ViewPayload) string {
 	var b strings.Builder
 	if len(v.Rows) > 0 {
 		r := v.Rows[0]
-		if _, ok := intOf(r["ui_map"]); ok {
+		if uimap, ok := intOf(r["ui_map"]); ok {
 			xp, _ := floatOf(r["x_percent"])
 			yp, _ := floatOf(r["y_percent"])
-			const W, H = 400, 240
-			px, py := xp/100*W, yp/100*H
-			fmt.Fprintf(&b, `<div class="locate-map"><svg class="locate-svg" viewBox="0 0 %d %d" role="img" aria-label="%s">`, W, H, html.EscapeString(v.Alt))
-			fmt.Fprintf(&b, `<rect x="0" y="0" width="%d" height="%d" fill="#181c20"/>`, W, H)
-			b.WriteString(svgGrid(W, H))
-			fmt.Fprintf(&b, `<circle cx="%.1f" cy="%.1f" r="7" fill="#e8b04b" stroke="#181c20" stroke-width="2"/>`, px, py)
-			b.WriteString(`</svg></div>`)
+			if inZonePct(xp, yp) {
+				zoneName := strings.TrimSpace(strOf(r["zone_name"]))
+				alt := fmt.Sprintf("Map of UiMap %d", uimap)
+				if zoneName != "" {
+					alt = "Map of " + zoneName
+				}
+				if art, hasArt := findSidecarArt(uimap); hasArt {
+					px, py := art.px(xp), art.py(yp)
+					u := float64(art.Width) / 100.0
+					fmt.Fprintf(&b, `<div class="locate-map"><figure class="locate-figure" style="position:relative;margin:0"><img src="/map-art/%d.png" alt="%s" style="display:block;width:100%%;height:auto"/>`,
+						uimap, html.EscapeString(alt))
+					fmt.Fprintf(&b, `<svg class="locate-svg" style="position:absolute;top:0;left:0;width:100%%;height:100%%" viewBox="0 0 %d %d" preserveAspectRatio="xMidYMid meet" role="img" aria-label="%s">`,
+						art.Width, art.Height, html.EscapeString(v.Alt))
+					fmt.Fprintf(&b, `<circle cx="%.2f" cy="%.2f" r="%.2f" fill="#e8b04b" stroke="#181c20" stroke-width="%.2f"/></svg></figure>`,
+						px, py, 0.7*u, 0.2*u)
+					fmt.Fprintf(&b, `<p class="locate-cap">Client sidecar map art, UiMap %d (build %s); entrance in UiMap percent.</p></div>`, uimap, clientMapBuild)
+				} else {
+					fmt.Fprintf(&b, `<div class="locate-map"><svg class="locate-svg" viewBox="0 0 100 100" role="img" aria-label="%s">`, html.EscapeString(v.Alt))
+					b.WriteString(`<rect x="0" y="0" width="100" height="100" fill="#181c20"/>`)
+					b.WriteString(svgGrid(100, 100))
+					fmt.Fprintf(&b, `<circle cx="%.2f" cy="%.2f" r="1.75" fill="#e8b04b" stroke="#181c20" stroke-width="0.5"/></svg>`+
+						`<p class="locate-cap">Map art unavailable for UiMap %d — schematic grid, not client art.</p></div>`, xp, yp, uimap)
+				}
+			}
 		}
 	}
 	b.WriteString(`<div class="sources-tablewrap"><table class="sources-table"><thead><tr><th>ui_map</th><th>x</th><th>y</th><th>x (percent)</th><th>y (percent)</th><th>Zone</th></tr></thead><tbody>`)

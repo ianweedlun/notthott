@@ -104,6 +104,7 @@ func newReleasesRouter(t *testing.T, indexPath, diffPath, policy string, q stubQ
 	t.Setenv("NOTTHOTT_RELEASE_INDEX", indexPath)
 	t.Setenv("NOTTHOTT_DIFF_DB", diffPath)
 	t.Setenv("NOTTHOTT_DIFF_POLICY", policy)
+	t.Setenv("NOTTHOTT_ARTIFACT_DIR", t.TempDir())
 	mw := func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			next.ServeHTTP(w, r.WithContext(WithQuerier(r.Context(), q)))

@@ -1,0 +1,301 @@
+package records
+
+import (
+	"fmt"
+
+	"github.com/ianweedlun/notthott/head/internal/render"
+)
+
+templ recordMapPins(m RecordMapVM) {
+	for _, p := range m.Pins {
+		if p.Href != "" {
+			<a href={ templ.SafeURL(p.Href) } aria-label={ p.Label }>
+				<circle data-pin="1" cx={ mapPinCX(m, p.XPct) } cy={ mapPinCY(m, p.YPct) } r={ mapPinRadius(m) } fill={ p.Color } fill-opacity="0.9" stroke="#0d0e11" stroke-width={ mapPinStrokeWidth(m) }/>
+			</a>
+		} else {
+			<circle data-pin="1" cx={ mapPinCX(m, p.XPct) } cy={ mapPinCY(m, p.YPct) } r={ mapPinRadius(m) } fill={ p.Color } fill-opacity="0.9" stroke="#0d0e11" stroke-width={ mapPinStrokeWidth(m) }/>
+		}
+	}
+}
+
+templ RecordMapFigure(m RecordMapVM) {
+	<figure class="record-map space-y-2">
+		if m.HasArt {
+			<div class="rounded-box overflow-hidden border border-neutral bg-[#181c20]" style={ fmt.Sprintf("position:relative;aspect-ratio:%d / %d;", m.ArtW, m.ArtH) }>
+				<img src={ templ.SafeURL(m.ArtURL) } alt={ "Map of " + m.ZoneName } style="position:absolute;inset:0;width:100%;height:100%;" loading="lazy" decoding="async"/>
+				<svg viewBox={ mapViewBox(m) } preserveAspectRatio="xMidYMid meet" style="position:absolute;inset:0;width:100%;height:100%;" role="img" aria-label={ "Map pins in " + m.ZoneName }>
+					@recordMapPins(m)
+				</svg>
+			</div>
+		} else {
+			<div class="rounded-box overflow-hidden border border-neutral bg-[#181c20]" style="position:relative;aspect-ratio:1 / 1;">
+				<svg viewBox="0 0 100 100" preserveAspectRatio="xMidYMid meet" style="position:absolute;inset:0;width:100%;height:100%;" role="img" aria-label={ "Schematic map of " + m.ZoneName }>
+					<line x1="0" y1="25" x2="100" y2="25" stroke="#3a4249" stroke-width="0.3"/>
+					<line x1="0" y1="50" x2="100" y2="50" stroke="#3a4249" stroke-width="0.3"/>
+					<line x1="0" y1="75" x2="100" y2="75" stroke="#3a4249" stroke-width="0.3"/>
+					<line x1="25" y1="0" x2="25" y2="100" stroke="#3a4249" stroke-width="0.3"/>
+					<line x1="50" y1="0" x2="50" y2="100" stroke="#3a4249" stroke-width="0.3"/>
+					<line x1="75" y1="0" x2="75" y2="100" stroke="#3a4249" stroke-width="0.3"/>
+					@recordMapPins(m)
+				</svg>
+			</div>
+		}
+		<figcaption class="text-xs text-base-content/70 space-y-1">
+			<div class="flex flex-wrap items-center gap-x-2 gap-y-1">
+				@render.RecordLink(m.ZoneHref, m.ZoneName, nil)
+				<span>{ m.Note }</span>
+				if m.Build != "" {
+					<span class="font-mono text-xs text-base-content/60">build { m.Build }</span>
+				}
+			</div>
+			if m.Legend != "" {
+				<div class="text-base-content/65">{ m.Legend }</div>
+			}
+			if len(m.PinLinks) > 0 {
+				<div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+					for _, pl := range m.PinLinks {
+						<span class="inline-flex items-baseline gap-1">
+							@render.RecordLink(pl.Href, pl.Name, pl.Quality)
+							if pl.Suffix != "" {
+								<span class="text-xs text-base-content/70">{ pl.Suffix }</span>
+							}
+						</span>
+					}
+				</div>
+			}
+		</figcaption>
+	</figure>
+}
+
+templ LocationsSection(sec LocationsSectionVM) {
+	<section data-section="locations" aria-label="Locations" class="space-y-3 rounded-box bg-base-200 border border-neutral p-4">
+		<div class="flex flex-wrap items-baseline justify-between gap-2">
+			<h2 class="text-xs font-mono uppercase tracking-wider text-base-content/70">Locations</h2>
+			if sec.Build != "" {
+				<span class="font-mono text-xs text-base-content/60">world:questie · build { sec.Build }</span>
+			}
+		</div>
+		if sec.VendorLink != nil {
+			<p class="text-xs text-base-content/85">
+				<span>Vendor page:</span>
+				@render.RecordLink(sec.VendorLink.Href, sec.VendorLink.Name, sec.VendorLink.Quality)
+			</p>
+		}
+		if len(sec.Rows) > 0 {
+			<div class="overflow-x-auto rounded-box bg-base-100 border border-neutral">
+				<table class="locations-table table table-sm">
+					<thead>
+						<tr class="text-xs text-base-content/70 border-neutral">
+							<th>Zone</th>
+							<th>X %</th>
+							<th>Y %</th>
+							<th>Source layer</th>
+						</tr>
+					</thead>
+					<tbody>
+						for _, r := range sec.Rows {
+							<tr class="border-neutral align-top">
+								<td>@render.RecordLink(r.ZoneHref, r.ZoneName, nil)</td>
+								<td class="tabular-nums">{ r.XPct }</td>
+								<td class="tabular-nums">{ r.YPct }</td>
+								<td class="font-mono text-xs">{ r.Layer }</td>
+							</tr>
+						}
+					</tbody>
+				</table>
+			</div>
+			if sec.TotalPoints > len(sec.Rows) {
+				<p class="text-xs text-base-content/70">Showing { fmt.Sprintf("%d", len(sec.Rows)) } of { fmt.Sprintf("%d", sec.TotalPoints) }</p>
+			}
+			if sec.PrimaryMap != nil {
+				@RecordMapFigure(*sec.PrimaryMap)
+			}
+			if len(sec.OtherZones) > 0 {
+				<p class="text-xs text-base-content/75 flex flex-wrap items-baseline gap-x-2">
+					<span>Also in:</span>
+					for _, oz := range sec.OtherZones {
+						@render.RecordLink(oz.Href, oz.Name, oz.Quality)
+					}
+				</p>
+			}
+		} else if sec.HasPolestar {
+			<p class="text-xs text-base-content/80">No zone-percent spawn points in world:questie; world:polestar yard points unplotted</p>
+		} else {
+			<p class="text-xs text-base-content/75">No verified world:questie spawn points in held layers.</p>
+		}
+	</section>
+}
+
+templ QuestLocationsSection(q QuestLocationsVM) {
+	<section data-section="quest-locations" aria-label="Quest locations" class="space-y-3 rounded-box bg-base-200 border border-neutral p-4">
+		<div class="flex flex-wrap items-baseline justify-between gap-2">
+			<h2 class="text-xs font-mono uppercase tracking-wider text-base-content/70">Quest locations</h2>
+			if q.Build != "" {
+				<span class="font-mono text-xs text-base-content/60">world:questie · build { q.Build }</span>
+			}
+		</div>
+		if len(q.Maps) > 0 {
+			<div class="space-y-4">
+				for _, m := range q.Maps {
+					@RecordMapFigure(m)
+				}
+			</div>
+		}
+		if q.MoreZones > 0 {
+			<p class="text-xs text-base-content/70">Showing { fmt.Sprintf("%d", len(q.Maps)) } of { fmt.Sprintf("%d", len(q.Maps)+q.MoreZones) } zone maps</p>
+		}
+		if len(q.Unplotted) > 0 {
+			<p class="text-xs text-base-content/75 flex flex-wrap items-baseline gap-x-2">
+				<span>No verified world:questie point for:</span>
+				for _, u := range q.Unplotted {
+					@render.RecordLink(u.Href, u.Name, u.Quality)
+				}
+			</p>
+		}
+	</section>
+}
+
+templ VendorExtrasSections(v VendorExtrasVM) {
+	if v.StockTotal > 0 || len(v.Stock) > 0 {
+		<section data-section="vendor-stock" aria-label="Stock" class="space-y-3 rounded-box bg-base-200 border border-neutral p-4">
+			<div class="flex flex-wrap items-baseline justify-between gap-2">
+				<h2 class="text-xs font-mono uppercase tracking-wider text-base-content/70">Stock</h2>
+				<span class="font-mono text-xs text-base-content/60">{ fmt.Sprintf("%d items", v.StockTotal) } · world:eglink · build { v.Build }</span>
+			</div>
+			<div class="overflow-x-auto rounded-box bg-base-100 border border-neutral">
+				<table class="stock-table table table-sm">
+					<thead>
+						<tr class="text-xs text-base-content/70 border-neutral">
+							<th>Item</th>
+							<th>Stack</th>
+							if v.HasLimitColumn {
+								<th>Limit</th>
+							}
+							<th>Price</th>
+						</tr>
+					</thead>
+					<tbody>
+						for _, row := range v.Stock {
+							<tr class="border-neutral align-top" data-stock-price={ fmt.Sprintf("%d", row.PriceCopper) }>
+								<td>@render.RecordLink(row.ItemLink.Href, row.ItemLink.Name, row.ItemLink.Quality)</td>
+								<td class="tabular-nums">{ row.StackText }</td>
+								if v.HasLimitColumn {
+									<td class="tabular-nums">{ row.LimitText }</td>
+								}
+								<td class="tabular-nums">{ row.PriceText }</td>
+							</tr>
+						}
+					</tbody>
+				</table>
+			</div>
+		</section>
+	}
+	if len(v.Positions) > 0 || v.NPCPageLink != nil {
+		<section data-section="vendor-positions" aria-label="Vendor locations" class="space-y-3 rounded-box bg-base-200 border border-neutral p-4">
+			<div class="flex flex-wrap items-baseline justify-between gap-2">
+				<h2 class="text-xs font-mono uppercase tracking-wider text-base-content/70">Vendor locations</h2>
+				<span class="font-mono text-xs text-base-content/60">world:eglink · build { v.Build }</span>
+			</div>
+			if v.NPCPageLink != nil {
+				<p class="text-xs text-base-content/85 flex flex-wrap items-baseline gap-x-2">
+					<span>NPC page:</span>
+					@render.RecordLink(v.NPCPageLink.Href, v.NPCPageLink.Name, v.NPCPageLink.Quality)
+				</p>
+			}
+			if len(v.Positions) > 0 {
+				<ul class="space-y-1 text-xs text-base-content/90">
+					for _, p := range v.Positions {
+						<li class="flex flex-wrap items-baseline gap-x-2">
+							@render.RecordLink(p.ZoneLink.Href, p.ZoneLink.Name, p.ZoneLink.Quality)
+							<span class="tabular-nums text-base-content/70">{ p.Coords }</span>
+						</li>
+					}
+				</ul>
+			}
+			if v.PositionMap != nil {
+				@RecordMapFigure(*v.PositionMap)
+			}
+		</section>
+	}
+}
+
+templ ItemSourcesSection(s ItemSourcesVM) {
+	<section data-section="item-sources" aria-label="Sources" class="space-y-3 rounded-box bg-base-200 border border-neutral p-4">
+		<h2 class="text-xs font-mono uppercase tracking-wider text-base-content/70">Sources</h2>
+		if len(s.Rows) == 0 {
+			<p class="text-xs text-base-content/75">No item-source rows in held layers</p>
+		} else {
+			<p class="text-xs text-base-content/70">
+				<span>{ fmt.Sprintf("Showing %d of %d", len(s.Rows), s.Total) }</span>
+				<span class="font-mono text-xs">{ s.LayersText } · build { s.Build }</span>
+			</p>
+			<div class="overflow-x-auto rounded-box bg-base-100 border border-neutral">
+				<table class="sources-table table table-sm">
+					<thead>
+						<tr class="text-xs text-base-content/70 border-neutral">
+							<th>Source</th>
+							<th>Basis</th>
+							<th>Chance</th>
+							<th>Source layer</th>
+						</tr>
+					</thead>
+					<tbody>
+						for _, r := range s.Rows {
+							<tr class="border-neutral align-top">
+								<td>
+									if r.SourceHref != "" {
+										@render.RecordLink(r.SourceHref, r.SourceName, nil)
+									} else {
+										{ r.SourceText }
+									}
+								</td>
+								<td class="text-xs">{ r.Basis }</td>
+								<td class="chance tabular-nums text-xs">{ r.ChanceText }</td>
+								<td class="font-mono text-xs">{ r.Layer }</td>
+							</tr>
+						}
+					</tbody>
+				</table>
+			</div>
+		}
+	</section>
+}
+
+templ SpellTrainersSection(t SpellTrainersVM) {
+	<section data-section="spell-trainers" aria-label="Taught by (trainer records)" class="space-y-3 rounded-box bg-base-200 border border-neutral p-4">
+		<h2 class="text-xs font-mono uppercase tracking-wider text-base-content/70">Taught by (trainer records)</h2>
+		if len(t.Rows) == 0 {
+			<p class="text-xs text-base-content/75">No trainer_service rows in held layers for this spell.</p>
+		} else {
+			<p class="text-xs text-base-content/70">
+				<span>{ fmt.Sprintf("Showing %d of %d", len(t.Rows), t.Total) }</span>
+				<span>world:eglink recorded trainer services (annotation, not a client-verified complete class-trainer census). Cost key: copper.</span>
+				<span class="font-mono text-xs">build { t.Build }</span>
+			</p>
+			<div class="overflow-x-auto rounded-box bg-base-100 border border-neutral">
+				<table class="trainers-table table table-sm">
+					<thead>
+						<tr class="text-xs text-base-content/70 border-neutral">
+							<th>Trainer</th>
+							<th>Required level</th>
+							<th>Cost</th>
+							<th>Rank</th>
+							<th>Source layer</th>
+						</tr>
+					</thead>
+					<tbody>
+						for _, r := range t.Rows {
+							<tr class="border-neutral align-top">
+								<td>@render.RecordLink(r.TrainerLink.Href, r.TrainerLink.Name, r.TrainerLink.Quality)</td>
+								<td class="tabular-nums text-xs">{ r.LevelText }</td>
+								<td class="text-xs tabular-nums">{ r.CostText }</td>
+								<td class="text-xs">{ r.RankText }</td>
+								<td class="font-mono text-xs">{ r.Layer }</td>
+							</tr>
+						}
+					</tbody>
+				</table>
+			</div>
+		}
+	</section>
+}

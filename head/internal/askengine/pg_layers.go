@@ -883,12 +883,14 @@ type worldEdge struct {
 	Relation string
 }
 
-// spawnPoint is one projected NPC/object spawn (map, x, y, z).
+// spawnPoint is one NPC/object spawn tuple plus its true DB statement layer.
+// Layer is read from public.statements.layer (never trusted from tuple JSON).
 type spawnPoint struct {
-	Map int64   `json:"map"`
-	X   float64 `json:"x"`
-	Y   float64 `json:"y"`
-	Z   float64 `json:"z"`
+	Map   int64   `json:"map"`
+	X     float64 `json:"x"`
+	Y     float64 `json:"y"`
+	Z     float64 `json:"z"`
+	Layer string  `json:"-"`
 }
 
 // taxiNode is one client flight node.
