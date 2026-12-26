@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"image"
 	_ "image/png"
+	"math"
 	"net/http"
 	"net/url"
 	"os"
@@ -230,6 +231,16 @@ type FieldVM struct {
 	Statements []oracle2.StatementRow
 }
 
+// URLPinVM is a user-supplied ?pin=x,y,Label map marker (never a DB record).
+type URLPinVM struct {
+	XPct       float64
+	YPct       float64
+	XText      string
+	YText      string
+	Label      string
+	ShortLabel string
+}
+
 type DetailViewModel struct {
 	ID              string
 	Name            string
@@ -244,6 +255,8 @@ type DetailViewModel struct {
 	ArtH            int
 	Pins            []PinVM
 	PinNote         string
+	URLPin          *URLPinVM
+	URLPinInvalid   bool
 	Dungeons        []DungeonVM
 	DerivedDungeons []DungeonVM
 	DungeonEmpty    bool
@@ -530,6 +543,7 @@ func handleDetail(w http.ResponseWriter, r *http.Request) {
 	}
 
 	vm := buildDetailVM(det, meta, npcs, objects)
+	parseURLPin(r, &vm)
 	title := vm.Name
 	if title == "" {
 		title = "Zone #" + rawID
@@ -538,6 +552,48 @@ func handleDetail(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	if err := DetailPage(pageMeta, vm).Render(r.Context(), w); err != nil {
 		http.Error(w, "render error: "+err.Error(), http.StatusInternalServerError)
+	}
+}
+
+// parseURLPin parses ?pin=x,y,Label (0–100 percent coords). Invalid values set
+// URLPinInvalid and render no marker; label is rune-truncated to 80 runes.
+func parseURLPin(r *http.Request, vm *DetailViewModel) {
+	q := r.URL.Query()
+	if !q.Has("pin") {
+		return
+	}
+	parts := strings.SplitN(q.Get("pin"), ",", 3)
+	if len(parts) < 2 {
+		vm.URLPinInvalid = true
+		return
+	}
+	x, errX := strconv.ParseFloat(strings.TrimSpace(parts[0]), 64)
+	y, errY := strconv.ParseFloat(strings.TrimSpace(parts[1]), 64)
+	if errX != nil || errY != nil ||
+		math.IsNaN(x) || math.IsNaN(y) || math.IsInf(x, 0) || math.IsInf(y, 0) ||
+		x < 0 || x > 100 || y < 0 || y > 100 {
+		vm.URLPinInvalid = true
+		return
+	}
+	label := ""
+	if len(parts) == 3 {
+		label = parts[2]
+	}
+	if label == "" {
+		label = "Shared pin"
+	}
+	if runes := []rune(label); len(runes) > 80 {
+		label = string(runes[:80])
+	}
+	short := label
+	if runes := []rune(label); len(runes) > 28 {
+		short = string(runes[:27]) + "…"
+	}
+	vm.URLPin = &URLPinVM{
+		XPct: x, YPct: y,
+		XText: strconv.FormatFloat(x, 'f', -1, 64),
+		YText: strconv.FormatFloat(y, 'f', -1, 64),
+		Label: label, ShortLabel: short,
 	}
 }
 

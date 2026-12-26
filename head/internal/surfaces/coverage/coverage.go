@@ -154,7 +154,7 @@ var navDepth = map[string]int{
 
 var mediaScope = map[string]map[string]bool{
 	"media_icon":    {"item": true, "spell": true, "item_set": true},
-	"media_map":     {"zone": true, "npc": true, "object": true, "quest": true, "dungeon": true},
+	"media_map":     {"zone": true, "npc": true, "object": true, "quest": true, "dungeon": true, "item": true, "spell": true},
 	"media_model":   {"item": true, "npc": true},
 	"media_tooltip": {"item": true, "spell": true},
 }
@@ -187,7 +187,9 @@ var definitions = map[string]string{
 		"world:questie spawn maps, quest giver/finisher maps, and " +
 		"dungeon Entrance maps on exterior zone art (interior dungeon " +
 		"floor maps are not yet surfaced and are not required for ok). " +
-		"Held for item (source map) and spell (trainer map). " +
+		"Also live: item source maps (NPC source pins) and spell trainer maps " +
+		"with world:questie positions; items or spells with 0 positioned " +
+		"sources/trainers show an honest note and table instead of a blank map. " +
 		"By design for item_set/faction/reputation (not geographic records).",
 	"media_model": "Exported 3D record model in the sidecar manifest. Live " +
 		"for item/npc; held for object (GameObjectDisplayInfo, " +
@@ -222,9 +224,7 @@ type naDetail struct {
 }
 
 var heldCells = map[string]naDetail{
-	"spell.media_map":    {Slice: "D1-3", Reason: "held: planned slice D1-3 (spell trainer map)", Evidence: "703 spells in 867 trainer services with positioned trainers (2.1% of served spells; brief §3 D1-3)"},
 	"npc.media_icon":     {Slice: "D1-4", Reason: "held: planned slice D1-4 (NPC portrait/family icon)", Evidence: "540/15,829 NPCs reachable: 34 portrait, 506 family icon (3.4%; brief §3 D1-4)"},
-	"item.media_map":     {Slice: "D1-7", Reason: "held: planned slice D1-7 (item source map)", Evidence: "2,776/32,104 items have a mapped drop/vendor source (8.6%; brief §3 D1-7)"},
 	"object.media_model": {Slice: "D1-8", Reason: "held: planned slice D1-8 (object model)", Evidence: "6,208/14,716 objects resolve to 1,181 distinct GameObjectDisplayInfo FDIDs (brief §3 D1-8)"},
 }
 
@@ -494,8 +494,28 @@ func buildMediaMapCell(kind string, positive bool, layerReason, layerEvidence st
 			}
 		}
 		return Cell{Status: "ok", Evidence: "Entrance map (exterior zone art) renders on dungeon record pages (annot:cjber); interior floor maps not yet surfaced"}
+	case "item":
+		if !positive {
+			return layerMissing
+		}
+		return Cell{
+			Status: "ok",
+			Evidence: "Item source maps live on item pages for NPC sources with positioned coordinates " +
+				"(1,794/1,979 NPC-sourced items have >=1 source NPC with world:questie points; measured 2026-12-26 layer census on build 1.60.1.71619); " +
+				"items with 0 positioned sources show an honest note + Sources table",
+		}
+	case "spell":
+		if !positive {
+			return layerMissing
+		}
+		return Cell{
+			Status: "ok",
+			Evidence: "Spell trainer maps live on spell pages with positioned trainers " +
+				"(12/15 recorded trainer NPCs have world:questie spawns; measured 2026-12-26 layer census on build 1.60.1.71619); " +
+				"honest note shown when 0 positioned trainers",
+		}
 	default:
-		return Cell{Status: "n-a", Evidence: "no map facet on this kind; map media applies to zone/npc/object/quest/dungeon and item/spell maps are held"}
+		return Cell{Status: "n-a", Evidence: "no map facet on this kind; map media applies to zone/npc/object/quest/dungeon/item/spell"}
 	}
 }
 
@@ -643,7 +663,7 @@ func buildReport(ctx context.Context, facts oracle2.CoverageFacts, sqlQ mapSQLQu
 		if mediaScope["media_map"][kind] {
 			cells["media_map"] = buildMediaMapCell(kind, positive, reason, evidence, facts, ms)
 		} else {
-			cells["media_map"] = Cell{Status: "n-a", Evidence: "no map facet on this kind; map media applies to zone/npc/object/quest/dungeon and item/spell maps are held"}
+			cells["media_map"] = Cell{Status: "n-a", Evidence: "no map facet on this kind; map media applies to zone/npc/object/quest/dungeon/item/spell"}
 		}
 
 		// media_model: live manifest-backed when --models-dir is wired, missing otherwise.

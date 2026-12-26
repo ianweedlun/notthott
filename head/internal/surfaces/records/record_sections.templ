@@ -10,10 +10,10 @@ templ recordMapPins(m RecordMapVM) {
 	for _, p := range m.Pins {
 		if p.Href != "" {
 			<a href={ templ.SafeURL(p.Href) } aria-label={ p.Label }>
-				<circle data-pin="1" cx={ mapPinCX(m, p.XPct) } cy={ mapPinCY(m, p.YPct) } r={ mapPinRadius(m) } fill={ p.Color } fill-opacity="0.9" stroke="#0d0e11" stroke-width={ mapPinStrokeWidth(m) }/>
+				<circle data-pin="1" cx={ mapPinCX(m, p.XPct) } cy={ mapPinCY(m, p.YPct) } r={ mapPinRadius(m) } fill={ p.Color } fill-opacity="0.9" stroke="#0d0e11" stroke-width={ mapPinStrokeWidth(m) }></circle>
 			</a>
 		} else {
-			<circle data-pin="1" cx={ mapPinCX(m, p.XPct) } cy={ mapPinCY(m, p.YPct) } r={ mapPinRadius(m) } fill={ p.Color } fill-opacity="0.9" stroke="#0d0e11" stroke-width={ mapPinStrokeWidth(m) }/>
+			<circle data-pin="1" cx={ mapPinCX(m, p.XPct) } cy={ mapPinCY(m, p.YPct) } r={ mapPinRadius(m) } fill={ p.Color } fill-opacity="0.9" stroke="#0d0e11" stroke-width={ mapPinStrokeWidth(m) }></circle>
 		}
 	}
 }
@@ -30,12 +30,12 @@ templ RecordMapFigure(m RecordMapVM) {
 		} else {
 			<div class="rounded-box overflow-hidden border border-neutral bg-[#181c20]" style="position:relative;aspect-ratio:1 / 1;">
 				<svg viewBox="0 0 100 100" preserveAspectRatio="xMidYMid meet" style="position:absolute;inset:0;width:100%;height:100%;" role="img" aria-label={ "Schematic map of " + m.ZoneName }>
-					<line x1="0" y1="25" x2="100" y2="25" stroke="#3a4249" stroke-width="0.3"/>
-					<line x1="0" y1="50" x2="100" y2="50" stroke="#3a4249" stroke-width="0.3"/>
-					<line x1="0" y1="75" x2="100" y2="75" stroke="#3a4249" stroke-width="0.3"/>
-					<line x1="25" y1="0" x2="25" y2="100" stroke="#3a4249" stroke-width="0.3"/>
-					<line x1="50" y1="0" x2="50" y2="100" stroke="#3a4249" stroke-width="0.3"/>
-					<line x1="75" y1="0" x2="75" y2="100" stroke="#3a4249" stroke-width="0.3"/>
+					<line x1="0" y1="25" x2="100" y2="25" stroke="#3a4249" stroke-width="0.3"></line>
+					<line x1="0" y1="50" x2="100" y2="50" stroke="#3a4249" stroke-width="0.3"></line>
+					<line x1="0" y1="75" x2="100" y2="75" stroke="#3a4249" stroke-width="0.3"></line>
+					<line x1="25" y1="0" x2="25" y2="100" stroke="#3a4249" stroke-width="0.3"></line>
+					<line x1="50" y1="0" x2="50" y2="100" stroke="#3a4249" stroke-width="0.3"></line>
+					<line x1="75" y1="0" x2="75" y2="100" stroke="#3a4249" stroke-width="0.3"></line>
 					@recordMapPins(m)
 				</svg>
 			</div>
@@ -296,6 +296,48 @@ templ SpellTrainersSection(t SpellTrainersVM) {
 					</tbody>
 				</table>
 			</div>
+		}
+	</section>
+}
+
+templ ItemSourceMapSection(s ItemSourceMapVM) {
+	<section data-section="item-source-map" aria-labelledby="item-source-map-heading" class="space-y-3 rounded-box bg-base-200 border border-neutral p-4">
+		<div class="flex flex-wrap items-baseline justify-between gap-2">
+			<h2 id="item-source-map-heading" class="text-xs font-mono uppercase tracking-wider text-base-content/70">Source map</h2>
+			if s.Build != "" {
+				<span class="font-mono text-xs text-base-content/60">world:questie · build { s.Build }</span>
+			}
+		</div>
+		if len(s.Maps) > 0 {
+			<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,18rem),1fr));gap:1rem;">
+				for _, m := range s.Maps {
+					@RecordMapFigure(m)
+				}
+			</div>
+			<p class="text-xs text-base-content/70">{ s.Caption }</p>
+		} else {
+			<p class="text-xs text-base-content/80">{ s.Caption }</p>
+		}
+	</section>
+}
+
+templ SpellTrainerMapSection(s SpellTrainerMapVM) {
+	<section data-section="spell-trainer-map" aria-labelledby="spell-trainer-map-heading" class="space-y-3 rounded-box bg-base-200 border border-neutral p-4">
+		<div class="flex flex-wrap items-baseline justify-between gap-2">
+			<h2 id="spell-trainer-map-heading" class="text-xs font-mono uppercase tracking-wider text-base-content/70">Trainer map</h2>
+			if s.Build != "" {
+				<span class="font-mono text-xs text-base-content/60">world:questie · build { s.Build }</span>
+			}
+		</div>
+		if len(s.Maps) > 0 {
+			<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,18rem),1fr));gap:1rem;">
+				for _, m := range s.Maps {
+					@RecordMapFigure(m)
+				}
+			</div>
+			<p class="text-xs text-base-content/75">{ s.Caption }</p>
+		} else {
+			<p class="text-xs text-base-content/80">{ s.Caption }</p>
 		}
 	</section>
 }

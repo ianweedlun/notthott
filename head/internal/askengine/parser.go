@@ -96,6 +96,8 @@ var (
 	dungeonEntrancePatterns = []*regexp.Regexp{
 		regexp.MustCompile(`(?i)^entrance\s+to\s+(.+?)\s*[?.!]*$`),
 		regexp.MustCompile(`(?i)^where\s+(?:is|are)\s+(?:the\s+)?entrance\s+to\s+(.+?)\s*[?.!]*$`),
+		regexp.MustCompile(`(?i)^what(?:'s|\s+is)\s+the\s+entrance\s+to\s+(.+?)\s*[?.!]*$`),
+		regexp.MustCompile(`(?i)^how\s+do\s+i\s+(?:find|get\s+to)\s+the\s+entrance\s+to\s+(.+?)\s*[?.!]*$`),
 	}
 	dungeonOverviewPatterns = []*regexp.Regexp{
 		regexp.MustCompile(`(?i)^dungeon\s+(.+?)\s*[?.!]*$`),

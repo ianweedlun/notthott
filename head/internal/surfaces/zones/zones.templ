@@ -172,25 +172,66 @@ func pinCY(vm DetailViewModel, ypct float64) string {
 	return fmtPct(ypct)
 }
 
+func urlPinDataAttr(vm DetailViewModel, axis string) string {
+	if vm.URLPin == nil {
+		return ""
+	}
+	if axis == "x" {
+		return pinCX(vm, vm.URLPin.XPct)
+	}
+	return pinCY(vm, vm.URLPin.YPct)
+}
+
 templ zonePins(vm DetailViewModel) {
 	for _, p := range vm.Pins {
 		<a href={ templ.SafeURL(p.Href) } class="zone-pin">
 			<title>{ p.Title }</title>
-			<circle cx={ pinCX(vm, p.XPct) } cy={ pinCY(vm, p.YPct) } r={ fmt.Sprintf("%.2f", pinRadius(vm)) } fill="#5eb98a" fill-opacity="0.35" stroke="#5eb98a" stroke-width={ fmt.Sprintf("%.2f", pinRadius(vm)/5.0) }/>
-			<text x={ pinCX(vm, p.XPct) } y={ pinCY(vm, p.YPct) } dy={ fmt.Sprintf("%.2f", pinFont(vm)*0.36) } text-anchor="middle" font-size={ fmt.Sprintf("%.2f", pinFont(vm)) } font-weight="700" fill="#0d0e11">{ p.Letter }</text>
+			<circle cx={ pinCX(vm, p.XPct) } cy={ pinCY(vm, p.YPct) } r={ fmt.Sprintf("%.2f", pinRadius(vm)) } fill="#5eb98a" fill-opacity="0.35" stroke="#5eb98a" stroke-width={ fmt.Sprintf("%.2f", pinRadius(vm)/5.0) } data-base-r={ fmt.Sprintf("%.2f", pinRadius(vm)) } data-base-stroke={ fmt.Sprintf("%.2f", pinRadius(vm)/5.0) }/>
+			<text x={ pinCX(vm, p.XPct) } y={ pinCY(vm, p.YPct) } dy={ fmt.Sprintf("%.2f", pinFont(vm)*0.36) } text-anchor="middle" font-size={ fmt.Sprintf("%.2f", pinFont(vm)) } font-weight="700" fill="#0d0e11" data-base-font={ fmt.Sprintf("%.2f", pinFont(vm)) } data-base-dy={ fmt.Sprintf("%.2f", pinFont(vm)*0.36) }>{ p.Letter }</text>
 		</a>
 	}
 }
 
+templ zoneURLPin(vm DetailViewModel) {
+	if vm.URLPin != nil {
+		<g class="url-pin" data-x-pct={ vm.URLPin.XText } data-y-pct={ vm.URLPin.YText } data-label={ vm.URLPin.Label } aria-label={ vm.URLPin.Label }>
+			<circle cx={ pinCX(vm, vm.URLPin.XPct) } cy={ pinCY(vm, vm.URLPin.YPct) } r={ fmt.Sprintf("%.2f", pinRadius(vm)) } fill="#c9a86a" fill-opacity="0.45" stroke="#c9a86a" stroke-width={ fmt.Sprintf("%.2f", pinRadius(vm)/4.0) } data-base-r={ fmt.Sprintf("%.2f", pinRadius(vm)) } data-base-stroke={ fmt.Sprintf("%.2f", pinRadius(vm)/4.0) } data-x-pct={ vm.URLPin.XText } data-y-pct={ vm.URLPin.YText }/>
+			<text x={ pinCX(vm, vm.URLPin.XPct) } y={ pinCY(vm, vm.URLPin.YPct) } dy={ fmt.Sprintf("%.2f", pinRadius(vm)*1.4 + pinFont(vm)) } text-anchor="middle" font-size={ fmt.Sprintf("%.2f", pinFont(vm)) } font-weight="700" fill="#c9a86a" data-base-font={ fmt.Sprintf("%.2f", pinFont(vm)) } data-base-dy={ fmt.Sprintf("%.2f", pinRadius(vm)*1.4 + pinFont(vm)) }>{ vm.URLPin.ShortLabel }</text>
+		</g>
+	}
+}
+
+templ zonePinNotices(vm DetailViewModel) {
+	if vm.URLPin != nil {
+		<p class="text-xs text-base-content/75">Shared URL pin: { vm.URLPin.Label } at { vm.URLPin.XText }, { vm.URLPin.YText } (user-supplied link label, not a database record).</p>
+	}
+	if vm.URLPinInvalid {
+		<p class="text-xs text-warning">Invalid pin parameter (expected pin=x,y,Label with 0–100 coordinates)</p>
+	}
+}
+
 templ ZoneMap(vm DetailViewModel) {
+	<style>
+		.zone-map-stage { touch-action: none; user-select: none; }
+		.zone-map-stage:focus-visible { outline: 2px solid #5eb98a; outline-offset: 2px; }
+		.zone-map-stage svg { cursor: grab; }
+		.zone-map-stage.zm-dragging svg { cursor: grabbing; }
+		.zone-map-stage .zm-toolbar { position: absolute; top: 8px; left: 8px; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; max-width: calc(100% - 16px); padding: 4px; border-radius: 8px; background: rgba(20, 22, 26, 0.88); border: 1px solid #2e3239; }
+		.zone-map-stage .zm-btn { min-width: 32px; min-height: 32px; padding: 2px 8px; font-size: 12px; line-height: 1.2; color: #e8e9ec; background: #1d2127; border: 1px solid #3a4249; border-radius: 6px; cursor: pointer; }
+		.zone-map-stage .zm-btn:hover { background: #2a3038; }
+		.zone-map-stage .zm-btn:focus-visible { outline: 2px solid #5eb98a; outline-offset: 1px; }
+		.zone-map-stage .zm-status { font-size: 11px; color: #b0b6be; font-variant-numeric: tabular-nums; padding: 0 4px; white-space: nowrap; }
+	</style>
 	if vm.HasArt {
 		<figure class="zone-map space-y-2">
-			<div class="relative rounded-box overflow-hidden border border-neutral bg-[#181c20]" style={ fmt.Sprintf("aspect-ratio: %d / %d;", vm.ArtW, vm.ArtH) }>
+			<div class="zone-map-stage relative rounded-box overflow-hidden border border-neutral bg-[#181c20]" data-map-zoom="true" data-initial-pin-x={ urlPinDataAttr(vm, "x") } data-initial-pin-y={ urlPinDataAttr(vm, "y") } style={ fmt.Sprintf("aspect-ratio: %d / %d;", vm.ArtW, vm.ArtH) }>
 				<img src={ templ.SafeURL(vm.ArtURL) } alt={ "Map of " + vm.Name } class="absolute inset-0 w-full h-full" loading="lazy" decoding="async"/>
-				<svg viewBox={ fmt.Sprintf("0 0 %d %d", vm.ArtW, vm.ArtH) } preserveAspectRatio="xMidYMid meet" class="absolute inset-0 w-full h-full" role="img" aria-label={ "Pins on the map of " + vm.Name }>
+				<svg viewBox={ fmt.Sprintf("0 0 %d %d", vm.ArtW, vm.ArtH) } preserveAspectRatio="xMidYMid meet" class="absolute inset-0 w-full h-full" role="img" aria-label={ "Pins on the map of " + vm.Name } data-initial-pin-x={ urlPinDataAttr(vm, "x") } data-initial-pin-y={ urlPinDataAttr(vm, "y") }>
 					@zonePins(vm)
+					@zoneURLPin(vm)
 				</svg>
 			</div>
+			@zonePinNotices(vm)
 			<figcaption class="text-xs text-base-content/70">
 				Map art: { vm.Name } — client sidecar (display-only)
 				if vm.TargetBuild != "" {
@@ -200,8 +241,8 @@ templ ZoneMap(vm DetailViewModel) {
 		</figure>
 	} else {
 		<figure class="zone-map space-y-2">
-			<div class="relative rounded-box overflow-hidden border border-neutral bg-[#181c20]" style="aspect-ratio: 1 / 1;">
-				<svg viewBox="0 0 100 100" preserveAspectRatio="xMidYMid meet" class="absolute inset-0 w-full h-full" role="img" aria-label={ "Schematic map of " + vm.Name }>
+			<div class="zone-map-stage relative rounded-box overflow-hidden border border-neutral bg-[#181c20]" data-map-zoom="true" data-initial-pin-x={ urlPinDataAttr(vm, "x") } data-initial-pin-y={ urlPinDataAttr(vm, "y") } style="aspect-ratio: 1 / 1;">
+				<svg viewBox="0 0 100 100" preserveAspectRatio="xMidYMid meet" class="absolute inset-0 w-full h-full" role="img" aria-label={ "Schematic map of " + vm.Name } data-initial-pin-x={ urlPinDataAttr(vm, "x") } data-initial-pin-y={ urlPinDataAttr(vm, "y") }>
 					<line x1="0" y1="25" x2="100" y2="25" stroke="#3a4249" stroke-width="0.3"/>
 					<line x1="0" y1="50" x2="100" y2="50" stroke="#3a4249" stroke-width="0.3"/>
 					<line x1="0" y1="75" x2="100" y2="75" stroke="#3a4249" stroke-width="0.3"/>
@@ -209,8 +250,10 @@ templ ZoneMap(vm DetailViewModel) {
 					<line x1="50" y1="0" x2="50" y2="100" stroke="#3a4249" stroke-width="0.3"/>
 					<line x1="75" y1="0" x2="75" y2="100" stroke="#3a4249" stroke-width="0.3"/>
 					@zonePins(vm)
+					@zoneURLPin(vm)
 				</svg>
 			</div>
+			@zonePinNotices(vm)
 			<figcaption class="text-xs text-base-content/70">
 				Map art unavailable — schematic grid (no sidecar art for this UiMap).
 			</figcaption>
@@ -258,6 +301,7 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 			</div>
 
 			@ZoneMap(vm)
+			<script src="/static/zonemap.js" defer></script>
 			if vm.PinNote != "" {
 				<p class="rmeta text-xs text-base-content/70">{ vm.PinNote }</p>
 			}
