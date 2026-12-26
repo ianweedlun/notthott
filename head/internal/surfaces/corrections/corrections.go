@@ -92,6 +92,8 @@ type CorrectionParams struct {
 	Kind  string
 	ID    string
 	Field string
+	// Log is the optional public read-only proposal log rendered below the form.
+	Log *publicLogVM
 }
 
 // RecordedViewModel is the confirmation page after a proposal is appended.
@@ -146,6 +148,28 @@ func handleCorrections(w http.ResponseWriter, r *http.Request) {
 		ID:    strings.TrimSpace(q.Get("id")),
 		Field: strings.TrimSpace(q.Get("field")),
 	}
+	page := 1
+	if p, err := strconv.Atoi(q.Get("page")); err == nil && p >= 1 {
+		page = p
+	}
+	logVM := loadPublicLog(oracle2.ResolveAuditLogPath(), q.Get("log_kind"), page)
+	if q.Get("format") == "json" {
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		if logVM.Unavailable {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			_ = json.NewEncoder(w).Encode(map[string]string{"error": "log_unavailable"})
+			return
+		}
+		_ = json.NewEncoder(w).Encode(publicLogJSONResponse{
+			Count:     logVM.Count,
+			Page:      logVM.Page,
+			PageSize:  logVM.PageSize,
+			Returned:  logVM.Returned,
+			Proposals: logVM.Proposals,
+		})
+		return
+	}
+	params.Log = &logVM
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	if err := CorrectionsPage(pageMetaFor(r.Context(), "Corrections"), params).Render(r.Context(), w); err != nil {
 		http.Error(w, "render error: "+err.Error(), http.StatusInternalServerError)
