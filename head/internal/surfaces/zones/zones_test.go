@@ -4,15 +4,23 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"image"
+	"image/png"
+	"io/fs"
 	"math"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/ianweedlun/notthott/head/internal/oracle2"
 	"github.com/ianweedlun/notthott/head/internal/semtest"
+	"github.com/ianweedlun/notthott/head/static"
 )
 
 type stubZonesQuerier struct {
@@ -287,4 +295,171 @@ func TestZoneMapPinCoordinates(t *testing.T) {
 			t.Errorf("schematic cy = %q, want 77.50", cy)
 		}
 	})
+}
+
+func setupWestfallArtFixture(t *testing.T) *detailStubQuerier {
+	t.Helper()
+	dir := t.TempDir()
+	f, err := os.Create(filepath.Join(dir, "1436.png"))
+	if err != nil {
+		t.Fatalf("create fixture png: %v", err)
+	}
+	if err := png.Encode(f, image.NewRGBA(image.Rect(0, 0, 1002, 668))); err != nil {
+		t.Fatalf("encode fixture png: %v", err)
+	}
+	if err := f.Close(); err != nil {
+		t.Fatalf("close fixture png: %v", err)
+	}
+	oldDir := mapArtDir
+	SetMapArtDir(dir)
+	t.Cleanup(func() { SetMapArtDir(oldDir) })
+	uimap := int64(1436)
+	return &detailStubQuerier{
+		meta: oracle2.BuildMeta{TargetBuild: "1.60.1.71619"},
+		det: &oracle2.ZoneDetail{
+			ID: "40", Name: "Westfall", UIMapID: &uimap,
+			Pins: []oracle2.ZonePin{{Kind: "dungeon", ID: "36", Name: "Deadmines", XPct: 38.2, YPct: 77.5}},
+		},
+	}
+}
+
+func TestZoneMapDetailDefaultAndZoomScript(t *testing.T) {
+	q := setupWestfallArtFixture(t)
+	rec := runZoneDetail(q, "40")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /zones/40 status = %d, want 200", rec.Code)
+	}
+	body := rec.Body.String()
+	doc := semtest.ParseHTML(t, body)
+	svg := doc.Find("figure.zone-map svg").First()
+	if vb, _ := svg.Attr("viewBox"); vb != "0 0 1002 668" {
+		t.Errorf("default viewBox = %q, want 0 0 1002 668", vb)
+	}
+	c := svg.Find("a.zone-pin circle").First()
+	if cx, _ := c.Attr("cx"); cx != "382.76" {
+		t.Errorf("entity pin cx = %q, want 382.76", cx)
+	}
+	if cy, _ := c.Attr("cy"); cy != "517.70" {
+		t.Errorf("entity pin cy = %q, want 517.70", cy)
+	}
+	if href, _ := svg.Find("a.zone-pin").First().Attr("href"); href != "/dungeons/36" {
+		t.Errorf("entity pin href = %q, want /dungeons/36", href)
+	}
+	if doc.Find(`script[src="/static/zonemap.js"][defer]`).Length() != 1 {
+		t.Errorf("expected deferred /static/zonemap.js script tag, got %d", doc.Find(`script[src="/static/zonemap.js"]`).Length())
+	}
+	if doc.Find("g.url-pin").Length() != 0 {
+		t.Error("default page without ?pin= rendered a .url-pin marker")
+	}
+	if strings.Contains(body, "Shared URL pin:") || strings.Contains(body, "Invalid pin parameter") {
+		t.Error("default page rendered URL-pin caption/note without ?pin=")
+	}
+}
+
+func TestZoneDetailURLPin(t *testing.T) {
+	q := setupWestfallArtFixture(t)
+
+	t.Run("valid pin renders SSR marker and provenance", func(t *testing.T) {
+		rec := runZoneDetail(q, "40?pin=38.2,77.5,"+url.QueryEscape("Deadmines Entrance"))
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d, want 200", rec.Code)
+		}
+		body := rec.Body.String()
+		doc := semtest.ParseHTML(t, body)
+		g := doc.Find("g.url-pin").First()
+		if g.Length() != 1 {
+			t.Fatalf("g.url-pin count = %d, want 1", g.Length())
+		}
+		if xp, _ := g.Attr("data-x-pct"); xp != "38.2" {
+			t.Errorf("data-x-pct = %q, want 38.2", xp)
+		}
+		if yp, _ := g.Attr("data-y-pct"); yp != "77.5" {
+			t.Errorf("data-y-pct = %q, want 77.5", yp)
+		}
+		if al, _ := g.Attr("aria-label"); al != "Deadmines Entrance" {
+			t.Errorf("aria-label = %q, want Deadmines Entrance", al)
+		}
+		c := g.Find("circle").First()
+		if cx, _ := c.Attr("cx"); cx != "382.76" {
+			t.Errorf("url pin circle cx = %q, want 382.76", cx)
+		}
+		if cy, _ := c.Attr("cy"); cy != "517.70" {
+			t.Errorf("url pin circle cy = %q, want 517.70", cy)
+		}
+		if !strings.Contains(body, "Shared URL pin:") || !strings.Contains(body, "Deadmines Entrance") || !strings.Contains(body, "not a database record") {
+			t.Error("missing URL-pin provenance caption")
+		}
+		svg := doc.Find("figure.zone-map svg").First()
+		if ix, _ := svg.Attr("data-initial-pin-x"); ix != "382.76" {
+			t.Errorf("svg data-initial-pin-x = %q, want 382.76", ix)
+		}
+		if iy, _ := svg.Attr("data-initial-pin-y"); iy != "517.70" {
+			t.Errorf("svg data-initial-pin-y = %q, want 517.70", iy)
+		}
+	})
+
+	t.Run("XSS label escaped", func(t *testing.T) {
+		payload := "<script>window.__xss=1</script>"
+		rec := runZoneDetail(q, "40?pin=50,50,"+url.QueryEscape(payload))
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d, want 200", rec.Code)
+		}
+		body := rec.Body.String()
+		if strings.Contains(body, "<script>window.__xss") {
+			t.Error("raw <script> XSS payload rendered unescaped")
+		}
+		if !strings.Contains(body, "&lt;script&gt;") {
+			t.Error("expected escaped &lt;script&gt; in HTML")
+		}
+		if semtest.ParseHTML(t, body).Find("g.url-pin").Length() != 1 {
+			t.Error("XSS URL pin should still render its marker safely")
+		}
+	})
+
+	t.Run("label rune truncation and empty default", func(t *testing.T) {
+		long := strings.Repeat("é", 95)
+		rec := runZoneDetail(q, "40?pin=10,20,"+url.QueryEscape(long))
+		g := semtest.ParseHTML(t, rec.Body.String()).Find("g.url-pin").First()
+		al, _ := g.Attr("aria-label")
+		if n := utf8.RuneCountInString(al); n != 80 {
+			t.Errorf("truncated aria-label rune count = %d, want 80", n)
+		}
+		if strings.Trim(al, "é") != "" {
+			t.Error("truncated label split or altered multibyte runes")
+		}
+		rec2 := runZoneDetail(q, "40?pin=10,20,")
+		g2 := semtest.ParseHTML(t, rec2.Body.String()).Find("g.url-pin").First()
+		if al2, _ := g2.Attr("aria-label"); al2 != "Shared pin" {
+			t.Errorf("empty label default = %q, want Shared pin", al2)
+		}
+	})
+
+	t.Run("invalid pin parameters render note and no marker", func(t *testing.T) {
+		for _, target := range []string{
+			"40?pin=abc,50,x", "40?pin=250,-5,bad", "40?pin=NaN,50,x",
+			"40?pin=50,%2BInf,x", "40?pin=10", "40?pin=",
+		} {
+			rec := runZoneDetail(q, target)
+			if rec.Code != http.StatusOK {
+				t.Errorf("%s status = %d, want 200", target, rec.Code)
+			}
+			body := rec.Body.String()
+			if strings.Contains(body, `class="url-pin"`) || semtest.ParseHTML(t, body).Find(".url-pin").Length() != 0 {
+				t.Errorf("%s rendered a .url-pin marker", target)
+			}
+			if !strings.Contains(body, "Invalid pin parameter") {
+				t.Errorf("%s missing invalid pin note", target)
+			}
+		}
+	})
+}
+
+func TestZoneMapStaticEmbed(t *testing.T) {
+	info, err := fs.Stat(static.FS, "zonemap.js")
+	if err != nil {
+		t.Fatalf("zonemap.js missing from static.FS: %v", err)
+	}
+	if info.Size() <= 1500 {
+		t.Errorf("zonemap.js embedded size = %d, want > 1500", info.Size())
+	}
 }
