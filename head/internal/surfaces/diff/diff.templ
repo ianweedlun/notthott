@@ -53,6 +53,7 @@ templ DiffPage(vm DiffViewModel) {
 			</div>
 			<h1 class="text-2xl font-semibold tracking-tight">Diff</h1>
 			<p class="rmeta text-sm text-base-content/80">{ vm.PinLine }</p>
+			<p class="text-xs text-base-content/75"><a class="link link-primary" href="/diff?mode=build">Build changelog (client build-to-build)</a></p>
 
 			if vm.Cross {
 				<p class="annot-line text-sm text-base-content/80">

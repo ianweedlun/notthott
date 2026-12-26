@@ -1,0 +1,170 @@
+package diff
+
+import (
+	"fmt"
+	"strconv"
+
+	"github.com/ianweedlun/notthott/head/internal/render"
+)
+
+templ BuildDiffPage(vm buildDiffVM) {
+	@render.Shell(vm.Meta) {
+		<div class="wrap-wide space-y-5">
+			<div class="breadcrumbs text-xs text-base-content/70">
+				<ul>
+					<li><a href="/">Home</a></li>
+					<li><a href="/diff">Diff</a></li>
+					<li>Build changelog</li>
+				</ul>
+			</div>
+			<h1 class="text-2xl font-semibold tracking-tight">Build changelog</h1>
+
+			if !vm.Available {
+				<p class="annot-line text-sm text-base-content/85 max-w-prose">Build snapshot comparison is unavailable on this server: { vm.Reason }. No comparison numbers are shown because the client SQLite snapshots were not opened.</p>
+				<p class="text-xs text-base-content/70"><a class="link link-primary" href="/diff">Back to Forever vs Classic Era diff</a></p>
+			} else {
+				<p class="annot-line text-sm text-base-content/85 max-w-prose">
+					Client build-to-build comparison: { vm.FromBuild } → { vm.ToBuild } — client DB2 row changes between two Forever build exports, not Classic Era vs Forever.
+				</p>
+
+				<form class="bfilters flex flex-wrap items-end gap-3 p-4 rounded-box bg-base-200 border border-neutral" method="get" action="/diff">
+					<input type="hidden" name="mode" value="build"/>
+					if vm.IsDetail {
+						<input type="hidden" name="page_size" value="50"/>
+					}
+					<label class="flex flex-col gap-1 text-xs text-base-content/70">
+						<span>Table</span>
+						<select name="table" class="select select-xs select-bordered bg-base-100 border-neutral text-base-content">
+							for _, opt := range vm.TableOptions {
+								<option value={ opt.Value } selected?={ opt.Selected }>{ opt.Label }</option>
+							}
+						</select>
+					</label>
+					<button type="submit" class="bf-btn btn btn-xs btn-primary">Apply</button>
+					<a class="bf-clear link link-hover text-xs text-base-content/70 pb-1" href={ templ.SafeURL(vm.ClearHref) }>Clear filters</a>
+					<a class="link link-hover text-xs text-primary pb-1" href={ templ.SafeURL(vm.JSONHref) }>Download build diff JSON</a>
+				</form>
+
+				<p class="text-xs text-base-content/70">
+					{ strconv.Itoa(len(vm.Tables)) } core DB2 tables compared (of { strconv.Itoa(vm.TotalClientTables) } total client tables).
+					Net row delta = Added IDs − Removed IDs; zero net row delta does not mean unchanged (shared rows can still change values).
+				</p>
+
+				if !vm.IsDetail {
+					<section class="space-y-2">
+						<div class="sources-tablewrap rounded-box bg-base-200 border border-neutral" style="overflow-x: auto; max-width:100%;">
+							<table class="table table-sm">
+								<thead>
+									<tr>
+										<th>Table</th>
+										<th>Rows { vm.FromBuild }</th>
+										<th>Rows { vm.ToBuild }</th>
+										<th>Net row delta</th>
+										<th>Added IDs</th>
+										<th>Removed IDs</th>
+										<th>Modified rows</th>
+									</tr>
+								</thead>
+								<tbody>
+									for _, row := range vm.Tables {
+										<tr>
+											<td><a class="link link-hover font-mono" href={ templ.SafeURL("/diff?mode=build&table=" + row.Name) }>{ row.Name }</a></td>
+											<td class="num font-mono text-xs">{ strconv.FormatInt(row.RowsA, 10) }</td>
+											<td class="num font-mono text-xs">{ strconv.FormatInt(row.RowsB, 10) }</td>
+											<td class="num font-mono text-xs">{ strconv.FormatInt(row.NetDelta, 10) }</td>
+											<td class="num font-mono text-xs">{ strconv.Itoa(row.Added) }</td>
+											<td class="num font-mono text-xs">{ strconv.Itoa(row.Removed) }</td>
+											<td class="num font-mono text-xs">{ strconv.Itoa(row.Modified) }</td>
+										</tr>
+									}
+								</tbody>
+							</table>
+						</div>
+					</section>
+					<p class="text-xs text-base-content/70">Provenance: { vm.ProvLine }</p>
+					<p class="text-xs"><a class="link link-primary" href="/diff">Compare Forever vs Classic Era on the main Diff page</a></p>
+				} else {
+					<section class="space-y-2">
+						<h2 class="text-lg font-semibold">{ vm.Detail.Summary.Name }: { vm.FromBuild } → { vm.ToBuild }</h2>
+						<p class="text-xs text-base-content/80">
+							Added { strconv.Itoa(vm.Detail.Summary.Added) } · Removed { strconv.Itoa(vm.Detail.Summary.Removed) } · Modified { strconv.Itoa(vm.Detail.Summary.Modified) } shared rows. Raw client DB2 values from build snapshots (IDs keyed by client table ID). Not human-written buff/nerf notes; unchanged values are omitted from modified rows.
+						</p>
+					</section>
+
+					<section class="space-y-2">
+						<h3 class="text-base font-semibold">Added in { vm.ToBuild }</h3>
+						<p class="rmeta text-xs text-base-content/75"><strong>{ vm.AddedCaption }</strong></p>
+						if len(vm.AddedRows) > 0 {
+							<ul class="list-disc pl-5 space-y-0.5 text-xs font-mono">
+								for _, r := range vm.AddedRows {
+									<li>{ r.Text }</li>
+								}
+							</ul>
+						} else {
+							<p class="empty-note text-xs text-base-content/70">No added IDs on this page.</p>
+						}
+					</section>
+
+					<section class="space-y-2">
+						<h3 class="text-base font-semibold">Removed from { vm.FromBuild }</h3>
+						<p class="rmeta text-xs text-base-content/75"><strong>{ vm.RemovedCaption }</strong></p>
+						if len(vm.RemovedRows) > 0 {
+							<ul class="list-disc pl-5 space-y-0.5 text-xs font-mono">
+								for _, r := range vm.RemovedRows {
+									<li>{ r.Text }</li>
+								}
+							</ul>
+						} else {
+							<p class="empty-note text-xs text-base-content/70">No removed IDs on this page.</p>
+						}
+						if vm.AddedPrevHref != "" || vm.AddedNextHref != "" {
+							<nav class="pager flex items-center gap-3 text-xs" aria-label="ID pages">
+								if vm.AddedPrevHref != "" {
+									<a class="btn btn-xs btn-outline border-neutral" rel="prev" href={ templ.SafeURL(vm.AddedPrevHref) }>‹ Previous</a>
+								}
+								if vm.AddedNextHref != "" {
+									<a class="btn btn-xs btn-outline border-neutral" rel="next" href={ templ.SafeURL(vm.AddedNextHref) }>Next ›</a>
+								}
+								<span class="pmeta text-base-content/70 font-mono">Page { fmt.Sprintf("%d", vm.Page) }</span>
+							</nav>
+						}
+					</section>
+
+					<section class="space-y-2">
+						<h3 class="text-base font-semibold">Modified rows (shared IDs)</h3>
+						<p class="rmeta text-xs text-base-content/75"><strong>{ vm.ModifiedCaption }</strong></p>
+						if len(vm.ModViews) > 0 {
+							<div class="sources-tablewrap rounded-box bg-base-200 border border-neutral" style="overflow-x: auto; max-width:100%;">
+								<table class="table table-sm">
+									<thead>
+										<tr>
+											<th>Row</th>
+											<th>Changed fields (up to 4)</th>
+										</tr>
+									</thead>
+									<tbody>
+										for _, m := range vm.ModViews {
+											<tr>
+												<td class="font-mono text-xs whitespace-nowrap">ID { strconv.FormatInt(m.ID, 10) }</td>
+												<td class="text-xs">
+													<ul class="space-y-0.5">
+														for _, c := range m.Changes {
+															<li class="break-all"><span class="font-mono">{ c.Field }</span>: <span class="font-mono">{ c.From }</span> → <span class="font-mono">{ c.To }</span></li>
+														}
+													</ul>
+												</td>
+											</tr>
+										}
+									</tbody>
+								</table>
+							</div>
+						} else {
+							<p class="empty-note text-xs text-base-content/70">No shared rows changed values in this table.</p>
+						}
+					</section>
+					<p class="text-xs text-base-content/70">Provenance: { vm.ProvLine }</p>
+				}
+			}
+		</div>
+	}
+}
