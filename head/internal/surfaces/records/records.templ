@@ -297,8 +297,14 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 			if vm.ItemSources != nil {
 				@ItemSourcesSection(*vm.ItemSources)
 			}
+			if vm.ItemSourceMap != nil {
+				@ItemSourceMapSection(*vm.ItemSourceMap)
+			}
 			if vm.Trainers != nil {
 				@SpellTrainersSection(*vm.Trainers)
+			}
+			if vm.TrainerMap != nil {
+				@SpellTrainerMapSection(*vm.TrainerMap)
 			}
 			if vm.Model != nil {
 				@ModelViewerSection(vm.Model)

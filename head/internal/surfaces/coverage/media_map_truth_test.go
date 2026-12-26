@@ -166,14 +166,14 @@ func TestMediaMapTruthSQLPathAndLegend(t *testing.T) {
 			t.Errorf("%s.media_map = %v, want status=ok disposition empty", kind, got)
 		}
 	}
-	for kind, slice := range map[string]string{"item": "D1-7", "spell": "D1-3"} {
+	for _, kind := range []string{"item", "spell"} {
 		got := states[kind+".media_map"]
-		if got[0] != "n-a" || got[1] != "held_pending_slice" {
-			t.Errorf("%s.media_map must stay held n-a, got %v", kind, got)
+		if got[0] != "ok" || got[1] != "" {
+			t.Errorf("%s.media_map must be ok with empty disposition, got %v", kind, got)
 		}
-		heldSec := htmlSection(body, "Held")
-		if !strings.Contains(heldSec, kind+".media_map") || !strings.Contains(heldSec, "planned slice "+slice) {
-			t.Errorf("Held detail table must still list %s.media_map %s", kind, slice)
+		c := coverage.BuildReport(facts).Matrix[kind]["media_map"]
+		if c.Status != "ok" || c.Disposition == "held_pending_slice" || !strings.Contains(c.Evidence, "world:questie") || strings.Contains(c.Reason+c.Evidence, "planned slice") {
+			t.Errorf("BuildReport %s.media_map = %+v, want ok non-held evidence citing world:questie", kind, c)
 		}
 	}
 
@@ -184,19 +184,19 @@ func TestMediaMapTruthSQLPathAndLegend(t *testing.T) {
 			t.Errorf("%s.media_map must NOT appear in Missing detail rows", kind)
 		}
 	}
-	for _, kind := range []string{"quest", "dungeon"} {
+	for _, kind := range []string{"quest", "dungeon", "item", "spell"} {
 		if strings.Contains(heldSec, kind+".media_map") {
 			t.Errorf("%s.media_map must NOT appear in Held detail rows", kind)
 		}
 	}
-	for _, bad := range []string{"planned slice D1-5", "planned slice D1-6", "map facet is zone/npc/object-only"} {
+	for _, bad := range []string{"planned slice D1-5", "planned slice D1-6", "planned slice D1-7", "planned slice D1-3", "map facet is zone/npc/object-only"} {
 		if strings.Contains(body, bad) {
 			t.Errorf("rendered /coverage still contains stale text %q", bad)
 		}
 	}
 
 	defsSec := htmlSection(body, "Surface definitions")
-	for _, want := range []string{"world:questie", "giver/finisher", "Entrance maps on exterior zone art", "interior dungeon floor maps", "Held for item", "spell (trainer map)", "item_set/faction/reputation"} {
+	for _, want := range []string{"world:questie", "giver/finisher", "Entrance maps on exterior zone art", "interior dungeon floor maps", "item source maps", "spell trainer maps", "item_set/faction/reputation"} {
 		if !strings.Contains(defsSec, want) {
 			t.Errorf("Media: map legend definition missing %q", want)
 		}
@@ -269,8 +269,9 @@ func TestMediaMapFallbackWithoutSQLInterface(t *testing.T) {
 		}
 	}
 	for _, kind := range []string{"item", "spell"} {
-		if got := states[kind+".media_map"]; got[1] != "held_pending_slice" {
-			t.Errorf("%s.media_map fallback must stay held, got %v", kind, got)
+		got := states[kind+".media_map"]
+		if got[0] != "ok" || got[1] != "" {
+			t.Errorf("%s.media_map fallback must be ok, got %v", kind, got)
 		}
 	}
 
