@@ -562,10 +562,11 @@ func genericCompareAnswer(ctx context.Context, store Store, kind, leftRaw, right
 	if lSt == "ambiguous" || rSt == "ambiguous" {
 		// AskCandidate.kind enum covers quest and npc (not item_set); for an
 		// item_set name tie the options are listed in copy rather than emitted
-		// with an out-of-enum kind tag.
+		// with an out-of-enum kind tag. Candidates stays a non-nil empty slice
+		// (never nil -> JSON null, which violates AskResult).
 		if kind != "item_set" {
 			seen := map[int64]bool{}
-			var cands []Candidate
+			cands := make([]Candidate, 0, len(lCands)+len(rCands))
 			for _, c := range append(append([]Candidate{}, lCands...), rCands...) {
 				if seen[c.ID] {
 					continue
@@ -583,7 +584,8 @@ func genericCompareAnswer(ctx context.Context, store Store, kind, leftRaw, right
 		sort.Strings(opts)
 		return Response{
 			Status: "ambiguous", Intent: intent, Reason: "compare_entity_ambiguous",
-			Fields: map[string]any{"candidate_sets": strings.Join(opts, ", ")},
+			Candidates: []Candidate{},
+			Fields:     map[string]any{"candidate_sets": strings.Join(opts, ", ")},
 		}
 	}
 

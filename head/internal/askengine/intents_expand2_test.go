@@ -184,3 +184,30 @@ func TestExpand2GenericCompareUnit(t *testing.T) {
 		t.Fatalf("holiday clarify body missing house sign-off: %q", hb)
 	}
 }
+
+func TestExpand2ItemSetTieCandidatesNonNil(t *testing.T) {
+	// Item_set name tie: Candidates must be non-nil empty (never nil -> JSON null),
+	// with the tied set IDs still disclosed in the body rather than fabricated as
+	// out-of-enum AskCandidate rows.
+	tieStore := &memStore{
+		build: "1.60.1.71619",
+		records: map[string]map[int64]*RecordData{
+			"item_set": {
+				201:  {Kind: "item_set", ID: 201, Name: "Arcanist Regalia", Fields: map[string]any{"name": "Arcanist Regalia"}},
+				2138: {Kind: "item_set", ID: 2138, Name: "Arcanist Regalia", Fields: map[string]any{"name": "Arcanist Regalia"}},
+			},
+		},
+	}
+	ctx := context.Background()
+	tie, ok := compareGenericBranch(ctx, tieStore, "Compare set Arcanist Regalia and set 201")
+	if !ok || tie.Status != "ambiguous" || tie.Intent != intentCompareSets {
+		t.Fatalf("item_set tie expected compare.sets ambiguous, got ok=%v %+v", ok, tie)
+	}
+	if tie.Candidates == nil || len(tie.Candidates) != 0 {
+		t.Fatalf("item_set tie Candidates = %#v, want non-nil empty slice", tie.Candidates)
+	}
+	_, tieBody := expand2Headline(*tie)
+	if !strings.Contains(tieBody, "#201") || !strings.Contains(tieBody, "#2138") {
+		t.Fatalf("item_set tie body must list both held set IDs: %q", tieBody)
+	}
+}

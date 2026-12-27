@@ -401,8 +401,19 @@ for q, want_st, reason in miss_cases:
 
 # Fail-closed name tie on a real 2-NPC exact name (Aana -> 2 distinct NPC IDs).
 da = api("Compare Aana and Jitters")
-if da["status"] != "ambiguous" or da["intent"] != "compare.npcs" or len(da.get("candidates") or []) < 2:
-    c5_errors.append(f"ambiguous NPC tie failed closed check: status={da['status']} ncands={len(da.get('candidates') or [])}")
+if da["status"] != "ambiguous" or da["intent"] != "compare.npcs" or not isinstance(da.get("candidates"), list) or len(da["candidates"]) < 2:
+    c5_errors.append(f"ambiguous NPC tie failed closed check: status={da['status']} candidates={da.get('candidates')!r}")
+
+# Item_set name tie: AskResult candidates must be a JSON array (never null), with
+# no fabricated item_set rows (AskCandidate.kind enum lacks item_set) and the tied
+# set IDs still disclosed in body copy without a first-ID pick.
+ds_tie = api("Compare set Arcanist Regalia and set 201")
+if ds_tie["status"] != "ambiguous" or ds_tie["intent"] != "compare.sets":
+    c5_errors.append(f"item_set tie status/intent = {ds_tie['status']}/{ds_tie['intent']}, want ambiguous/compare.sets")
+if not isinstance(ds_tie.get("candidates"), list) or len(ds_tie["candidates"]) != 0:
+    c5_errors.append(f"item_set tie candidates shape wrong: {ds_tie.get('candidates')!r} (want [])")
+if "#201" not in ds_tie["body"] or "No first result is chosen" not in ds_tie["body"]:
+    c5_errors.append(f"item_set tie body lost tied set IDs or no-pick disclosure: {ds_tie['body']!r}")
 da_ids = sorted(c["id"] for c in (da.get("candidates") or []))
 sql_aana = sorted(int(x) for x in psql("SELECT DISTINCT entity_id FROM v_field_provenance WHERE kind='npc' AND property='name' AND lower(value_json #>> '{}')='aana'").splitlines())
 if da_ids != sql_aana:
@@ -458,6 +469,7 @@ oa_queries = [s[0] for s in samples] + [
     "what level is Uldaman?", "what bosses are in Uldaman?", "what is the entrance to Uldaman?",
     "Where does Linen Cloth drop?", "What does Holy Strike rank 3 do?",
     "Compare item 39 and item 44.", "Compare spell 116 and spell 143.",
+    "Compare set Arcanist Regalia and set 201",
 ]
 oa_bad, seen_kinds = [], set()
 for q in oa_queries:
@@ -465,6 +477,8 @@ for q in oa_queries:
     errs = list(validator.iter_errors(d))
     if errs:
         oa_bad.append(f"{q!r}: {errs[0].message[:180]}")
+    if d.get("status") == "ambiguous" and not isinstance(d.get("candidates"), list):
+        oa_bad.append(f"{q!r}: status=ambiguous but candidates={d.get('candidates')!r} (want list)")
     k = (d.get("view") or {}).get("kind")
     if k:
         seen_kinds.add(k)

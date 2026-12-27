@@ -383,7 +383,9 @@ func buildAskEnvelope(ctx context.Context, query string, resp askengine.Response
 	}
 
 	if resp.Status == "ambiguous" {
-		env.Candidates = nil
+		// Keep env.Candidates non-nil ([]askCandidate{} from initialization):
+		// AskResult types candidates as array, never null, even on ties whose
+		// options are only in copy (e.g. item_set compare name ties).
 		if len(resp.Candidates) > 0 {
 			for _, c := range resp.Candidates {
 				fields, err := store.AskCandidateFields(ctx, c.Kind, c.ID)
