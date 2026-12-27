@@ -242,7 +242,7 @@ func SearchPage(meta render.PageMeta, vm SearchViewModel) templ.Component {
 				}()
 			}
 			ctx = templ.InitializeContext(ctx)
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 10, "<script src=\"/embed/tooltips.js\" defer></script> <div class=\"max-w-4xl mx-auto space-y-6\"><header class=\"space-y-2\"><h1 class=\"text-2xl font-semibold tracking-tight\">Search</h1><p class=\"text-sm text-base-content/75\">Lookup by exact ID, name prefix, substring, or typo-tolerant trigram match across live statement-model kinds ")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 10, "<script src=\"/embed/tooltips.js\" defer></script> <div class=\"max-w-4xl mx-auto space-y-6\"><header class=\"space-y-2\"><h1 class=\"text-2xl font-semibold tracking-tight\">Search</h1><p class=\"text-sm text-base-content/75\" style=\"max-width:62ch;\">Lookup by exact ID, name prefix, substring, or typo-tolerant trigram match across live statement-model kinds ")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
