@@ -2,6 +2,7 @@ package zones
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/ianweedlun/notthott/head/internal/render"
 )
@@ -189,11 +190,49 @@ func zoneSpawnColor(kind string) string {
 	return "#4aa3df"
 }
 
+func zoneDisplayName(name string) string {
+	if name == "" {
+		return "(name not available)"
+	}
+	return name
+}
+
+func zoneNotthottAttrs(href string) templ.Attributes {
+	var kind, id string
+	switch {
+	case strings.HasPrefix(href, "/npcs/"):
+		kind, id = "npc", strings.TrimPrefix(href, "/npcs/")
+	case strings.HasPrefix(href, "/quests/"):
+		kind, id = "quest", strings.TrimPrefix(href, "/quests/")
+	case strings.HasPrefix(href, "/objects/"):
+		kind, id = "object", strings.TrimPrefix(href, "/objects/")
+	case strings.HasPrefix(href, "/spells/"):
+		kind, id = "spell", strings.TrimPrefix(href, "/spells/")
+	case strings.HasPrefix(href, "/items/"):
+		kind, id = "item", strings.TrimPrefix(href, "/items/")
+	default:
+		return nil
+	}
+	if id == "" {
+		return nil
+	}
+	for i := 0; i < len(id); i++ {
+		if id[i] < '0' || id[i] > '9' {
+			return nil
+		}
+	}
+	return templ.Attributes{"data-notthott": kind + ":" + id}
+}
+
+templ zoneRecordLink(href string, name string) {
+	<a class="link link-hover font-medium text-base-content" href={ templ.SafeURL(href) } { zoneNotthottAttrs(href)... }>{ render.BracketName(zoneDisplayName(name)) }</a>
+}
+
 templ zoneSpawnPins(vm DetailViewModel) {
 	if len(vm.SpawnPins) > 0 {
 		<g class="zone-spawn-pins">
 			for _, p := range vm.SpawnPins {
-				<a href={ templ.SafeURL(p.Href) } class="zone-spawn-pin" data-pin-kind={ p.Kind } aria-label={ p.Title }>
+				<a href={ templ.SafeURL(p.Href) } class="zone-spawn-pin" data-pin-kind={ p.Kind } aria-label={ p.Title } { zoneNotthottAttrs(p.Href)... }>
 					<title>{ p.Title }</title>
 					<circle cx={ pinCX(vm, p.XPct) } cy={ pinCY(vm, p.YPct) } r={ fmt.Sprintf("%.2f", pinRadius(vm)) } fill={ zoneSpawnColor(p.Kind) } fill-opacity="0.55" stroke={ zoneSpawnColor(p.Kind) } stroke-width={ fmt.Sprintf("%.2f", pinRadius(vm)/5.0) } data-base-r={ fmt.Sprintf("%.2f", pinRadius(vm)) } data-base-stroke={ fmt.Sprintf("%.2f", pinRadius(vm)/5.0) } data-x-pct={ p.XText } data-y-pct={ p.YText }/>
 				</a>
@@ -206,7 +245,7 @@ templ zoneServicePins(vm DetailViewModel) {
 	if len(vm.ServicePins) > 0 {
 		<g class="zone-service-pins">
 			for _, p := range vm.ServicePins {
-				<a href={ templ.SafeURL(p.Href) } class="zone-service-pin" data-pin-kind="service" data-role={ p.Role } aria-label={ p.Title }>
+				<a href={ templ.SafeURL(p.Href) } class="zone-service-pin" data-pin-kind="service" data-role={ p.Role } aria-label={ p.Title } { zoneNotthottAttrs(p.Href)... }>
 					<title>{ p.Title }</title>
 					<circle cx={ pinCX(vm, p.XPct) } cy={ pinCY(vm, p.YPct) } r={ fmt.Sprintf("%.2f", pinRadius(vm)) } fill="#9bd65a" fill-opacity="0.6" stroke="#9bd65a" stroke-width={ fmt.Sprintf("%.2f", pinRadius(vm)/5.0) } data-base-r={ fmt.Sprintf("%.2f", pinRadius(vm)) } data-base-stroke={ fmt.Sprintf("%.2f", pinRadius(vm)/5.0) } data-x-pct={ p.XText } data-y-pct={ p.YText }/>
 				</a>
@@ -219,7 +258,7 @@ templ zoneRarePins(vm DetailViewModel) {
 	if vm.RareOverlayOn {
 		<g class="rare-spawn-pins">
 			for _, p := range vm.RarePins {
-				<a href={ templ.SafeURL(p.Href) } class="rare-spawn-pin" data-pin-kind="rare" data-npc-id={ p.ID } aria-label={ p.Title }>
+				<a href={ templ.SafeURL(p.Href) } class="rare-spawn-pin" data-pin-kind="rare" data-npc-id={ p.ID } aria-label={ p.Title } { zoneNotthottAttrs(p.Href)... }>
 					<title>{ p.Title }</title>
 					<circle cx={ pinCX(vm, p.XPct) } cy={ pinCY(vm, p.YPct) } r={ fmt.Sprintf("%.2f", pinRadius(vm)*1.15) } fill="#c9a86a" stroke="#0d0e11" stroke-width="1.5" data-base-r={ fmt.Sprintf("%.2f", pinRadius(vm)*1.15) } data-base-stroke="1.5" data-x-pct={ p.XText } data-y-pct={ p.YText }/>
 					<text x={ pinCX(vm, p.XPct) } y={ pinCY(vm, p.YPct) } dy={ fmt.Sprintf("%.2f", pinFont(vm)*0.36) } text-anchor="middle" font-size={ fmt.Sprintf("%.2f", pinFont(vm)) } font-weight="700" fill="#0d0e11" pointer-events="none" data-base-font={ fmt.Sprintf("%.2f", pinFont(vm)) } data-base-dy={ fmt.Sprintf("%.2f", pinFont(vm)*0.36) }>R</text>
@@ -238,7 +277,7 @@ templ zoneRareSection(vm DetailViewModel) {
 				<ul class="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-xs">
 					for _, p := range vm.RarePins {
 						<li class="flex items-center justify-between gap-2 rounded bg-base-200 border border-neutral px-3 py-2.5">
-							<span>@render.RecordLink(p.Href, p.Name, nil)</span>
+							<span>@zoneRecordLink(p.Href, p.Name)</span>
 							<span class="font-mono text-base-content/70 tabular-nums">{ p.XText }, { p.YText }</span>
 						</li>
 					}
@@ -274,7 +313,7 @@ templ zoneServiceSection(vm DetailViewModel) {
 							for _, p := range vm.ServicePins {
 								<tr class="border-neutral">
 									<td class="text-xs">{ p.Role }</td>
-									<td class="text-xs">@render.RecordLink(p.Href, p.Name, nil)</td>
+									<td class="text-xs">@zoneRecordLink(p.Href, p.Name)</td>
 									<td class="font-mono text-xs tabular-nums">{ p.XText }</td>
 									<td class="font-mono text-xs tabular-nums">{ p.YText }</td>
 								</tr>
@@ -317,7 +356,7 @@ templ zoneQuestChecklist(vm DetailViewModel) {
 							for _, q := range vm.QuestChecklist {
 								<tr class="border-neutral" data-checklist-quest={ q.ID }>
 									<td><input type="checkbox" data-quest-check={ q.ID } id={ "zqc-" + q.ID } disabled/></td>
-									<td><a class="link link-primary" href={ templ.SafeURL(q.Href) }>{ q.Title }</a></td>
+									<td><a class="link link-primary" href={ templ.SafeURL(q.Href) } { zoneNotthottAttrs(q.Href)... }>{ q.Title }</a></td>
 									<td class="text-xs text-base-content/70">{ q.LevelTxt }</td>
 								</tr>
 							}
@@ -416,7 +455,7 @@ templ zoneSpawnControls(vm DetailViewModel) {
 							for _, p := range vm.SpawnPins {
 								<tr class="border-neutral">
 									<td class="text-xs">{ p.KindLabel }</td>
-									<td class="text-xs">@render.RecordLink(p.Href, p.Name, nil)</td>
+									<td class="text-xs">@zoneRecordLink(p.Href, p.Name)</td>
 									<td class="font-mono text-xs tabular-nums">{ p.XText }</td>
 									<td class="font-mono text-xs tabular-nums">{ p.YText }</td>
 								</tr>
@@ -432,7 +471,7 @@ templ zoneSpawnControls(vm DetailViewModel) {
 
 templ zonePins(vm DetailViewModel) {
 	for _, p := range vm.Pins {
-		<a href={ templ.SafeURL(p.Href) } class="zone-pin">
+		<a href={ templ.SafeURL(p.Href) } class="zone-pin" { zoneNotthottAttrs(p.Href)... }>
 			<title>{ p.Title }</title>
 			<circle cx={ pinCX(vm, p.XPct) } cy={ pinCY(vm, p.YPct) } r={ fmt.Sprintf("%.2f", pinRadius(vm)) } fill="#5eb98a" fill-opacity="0.35" stroke="#5eb98a" stroke-width={ fmt.Sprintf("%.2f", pinRadius(vm)/5.0) } data-base-r={ fmt.Sprintf("%.2f", pinRadius(vm)) } data-base-stroke={ fmt.Sprintf("%.2f", pinRadius(vm)/5.0) }/>
 			<text x={ pinCX(vm, p.XPct) } y={ pinCY(vm, p.YPct) } dy={ fmt.Sprintf("%.2f", pinFont(vm)*0.36) } text-anchor="middle" font-size={ fmt.Sprintf("%.2f", pinFont(vm)) } font-weight="700" fill="#0d0e11" data-base-font={ fmt.Sprintf("%.2f", pinFont(vm)) } data-base-dy={ fmt.Sprintf("%.2f", pinFont(vm)*0.36) }>{ p.Letter }</text>
@@ -615,7 +654,7 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 					<ul class="space-y-1 text-sm columns-1 sm:columns-2">
 						for _, q := range vm.Quests {
 							<li class="break-inside-avoid">
-								@render.RecordLink(q.Href, q.Title, nil)
+								@zoneRecordLink(q.Href, q.Title)
 								if q.LevelTxt != "" {
 									<span class="text-xs text-base-content/65 ml-1">{ q.LevelTxt }</span>
 								}
@@ -636,7 +675,7 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 					<ul class="space-y-1 text-sm columns-1 sm:columns-2" aria-label="NPC roster">
 						for _, n := range vm.NPCs {
 							<li class="break-inside-avoid">
-								@render.RecordLink(n.Href, n.Name, nil)
+								@zoneRecordLink(n.Href, n.Name)
 								if n.MetaTxt != "" {
 									<span class="text-xs text-base-content/65 ml-1">{ n.MetaTxt }</span>
 								}
@@ -655,7 +694,7 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 					<ul class="space-y-1 text-sm columns-1 sm:columns-2" aria-label="Object roster">
 						for _, o := range vm.Objects {
 							<li class="break-inside-avoid">
-								@render.RecordLink(o.Href, o.Name, nil)
+								@zoneRecordLink(o.Href, o.Name)
 								if o.MetaTxt != "" {
 									<span class="text-xs text-base-content/65 ml-1">{ o.MetaTxt }</span>
 								}
@@ -709,6 +748,7 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 				<a class="link link-primary font-mono" href={ templ.SafeURL(vm.JSONHref) }>JSON</a>
 			</p>
 		</div>
+		<script src="/embed/tooltips.js" defer></script>
 	}
 }
 
