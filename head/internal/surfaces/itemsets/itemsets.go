@@ -516,6 +516,9 @@ func formatFieldValue(r oracle2.FieldRow) (string, string) {
 	if r.ValueJSON == "" || r.ValueJSON == "null" {
 		return "", "missing"
 	}
+	if summary, ok := formatStructuredFieldCell(r.Property, r.ValueJSON); ok {
+		return summary, "present"
+	}
 	s, ok := oracle2.DecodeJSONString(r.ValueJSON)
 	if !ok {
 		return "", "missing"
@@ -524,4 +527,50 @@ func formatFieldValue(r oracle2.FieldRow) (string, string) {
 		return "", "empty"
 	}
 	return s, "present"
+}
+
+// itemSetStructuredCell is the minimal typed shape parsed from the members and
+// bonuses array payloads summarized in the Fields table.
+type itemSetStructuredCell struct {
+	Name      *string `json:"name"`
+	Threshold *int64  `json:"threshold"`
+}
+
+// formatStructuredFieldCell renders an honest count summary for the structured
+// array properties instead of the serialized JSON; the raw payload stays in the
+// row's provenance drawer. ok=false keeps the scalar fallback unchanged.
+func formatStructuredFieldCell(property, raw string) (string, bool) {
+	switch property {
+	case "members", "bonuses":
+	default:
+		return "", false
+	}
+	var rows []itemSetStructuredCell
+	if err := json.Unmarshal([]byte(raw), &rows); err != nil {
+		return "", false
+	}
+	if property == "members" {
+		named := 0
+		for _, m := range rows {
+			if m.Name != nil && *m.Name != "" {
+				named++
+			}
+		}
+		s := fmt.Sprintf("%d members listed", len(rows))
+		if named != len(rows) {
+			s += fmt.Sprintf(" · %d named", named)
+		}
+		return s, true
+	}
+	s := fmt.Sprintf("%d set bonuses", len(rows))
+	first, hasFirst := int64(0), false
+	for _, b := range rows {
+		if b.Threshold != nil && (!hasFirst || *b.Threshold < first) {
+			first, hasFirst = *b.Threshold, true
+		}
+	}
+	if hasFirst {
+		s += fmt.Sprintf(" (first at %d pieces)", first)
+	}
+	return s, true
 }
