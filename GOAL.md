@@ -5,7 +5,7 @@
 Match foreverdb.net on the baseline bar — a player coming from ForeverDB must find a real,
 trustworthy Forever database here — then beat it on the five wedges it structurally cannot match.
 **Match is the floor, not the win:** we do not win by out-breadthing them (FEATURES.md §2.1/§4 —
-they have vendors, gear/BiS planner, sim, logs, armory, years of head start on surfaces we hold no
+they have vendors, gear/BiS planner, sim, logs, armory, months of head start on surfaces we hold no
 honest data for).
 
 **One-line version:** make Notthott the trustworthy, map-first, ask-with-graphics WoW: Forever

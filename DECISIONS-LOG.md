@@ -475,3 +475,14 @@ I re-measured the brief's load-bearing counts read-only (`mode=ro`) against the 
   - `/home/ian/notthott-artifacts/EXTERNAL-MYSTERIES-2026-12-26.md` (fry card `t_791e441b`): `npc.subname` shared both non-empty **1,676**, equal **1,635**, **differ 41**; EG build **71542** titles matched **4/4** external subtitle checks on `15078` (`Fishing Extravaganza Prizes`), `251364` (`Weapon Merchant`), `272633` (`Elder Farseer`), `264508` (`Messenger of the Wild King`) vs Polestar wrong **4/4**. `quest.prereq` raw pool **77** set differences (before negative-ID artifact adjustment), P winner supported on tested Wowhead Series checks (Q-superset cases inconclusive).
   - Recipe & measured self-test record: `docs/evidence/RULES-V151-COOKBOOK-2026-12-26.md`; spec table `ORACLE.md` (`## Field precedence table — subname & prereq ledger, rules v1.5.1`).
 - Overturn status: owner may overturn.
+
+## 2026-12-27 — Talent calculator in scope + breadth catch-up directive (owner rulings)
+
+- **Date:** 2026-12-27
+- **Decider:** owner
+- **Owner ruling 1 (verbatim):** "Option 1 please. ForeverDB has a talent calculator" (with @url https://foreverdb.net/classes?go=talents; earlier: "Talent calculator?"). Chose the full calculator (Option 1 of the presented options) over a static talent browser or wait-for-data.
+- **Scope (approved):** full talent calculator as a parity surface vs ForeverDB — data import (talent 432 / talent_tab 27 statement kinds, pure Go `pipeline/talentimport/`, PR #377), class-name resolution (`talent_tab.class_name` from ChrClasses mask join, PR #382), `/talents` browse + 27 class tree pages (PR #386), interactive point-picker calculator with shareable build links (T3, in flight). Planner budget rules (51 points at 60, 31/tree, 5/tier) are UI conventions disclosed on-page, NOT client-table statements — provenance statements cover only client-table facts.
+- **Owner ruling 2 (verbatim):** "Years? WoW Forever has been out for months. We gotta catch up." — breadth catch-up of held-but-unwired surfaces is in scope (recorded basis: HELD-DATA-FEASIBILITY §8; consumables index shipped PR #376; mount 144 / title 41 / holiday 23 import in flight). GOAL.md's "years of head start" corrected to "months" in the same change.
+- **Executed under standing pre-authorization:** Batch-2 (v2026.12.7, reprohash 9632d939..., statements 867,090) and Batch-2b (v2026.12.8, reprohash cafa2ff3..., statements 867,117) additive-kind DB promotions — new release-index entries + dated canon-reprohash re-baselines + systemd DSN drop-ins, per the recorded promotion recipe.
+- **Evidence citations:** docs/evidence/TALENT-IMPORT-2026-12-27.md, TALENT-CLASSNAME-2026-12-27.md, TALENTS-SURFACE-2026-12-27.md (PRs #377, #382, #386).
+- **Overturn status:** owner may overturn.
