@@ -37,19 +37,15 @@ jobs:
           EVENT_NAME: ${{ github.event_name }}
           BASE_REF: ${{ github.base_ref }}
         run: |
+          set -euo pipefail
           if [ "$EVENT_NAME" != "pull_request" ]; then
             # Push to main: run everything.
             echo "changed=true" >> "$GITHUB_OUTPUT"
           else
             git fetch origin "$BASE_REF"
             BASE="$(git merge-base HEAD FETCH_HEAD)"
-            if git diff --name-only "$BASE" HEAD -- \
-                 toolkit scripts/smoke_install.sh .github/workflows/ci.yml \
-                 | grep -q .; then
-              echo "changed=true" >> "$GITHUB_OUTPUT"
-            else
-              echo "changed=false" >> "$GITHUB_OUTPUT"
-            fi
+            # Keep rename sources in the list so a moved toolkit file still counts.
+            git diff --name-only --no-renames "$BASE" HEAD | bash scripts/ci_change_gate.sh
           fi
 
       - name: Report detection
