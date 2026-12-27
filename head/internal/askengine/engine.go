@@ -145,6 +145,9 @@ func dispatch(ctx context.Context, store Store, text string, sess *SessionState)
 	}
 
 	// 4. Flight route
+	if place := flightDeparturePlace(text); place != "" {
+		return flightDeparturesAnswer(ctx, store, place)
+	}
 	for i, pat := range routePatterns {
 		if m := pat.FindStringSubmatch(text); m != nil {
 			var fromQ, toQ string

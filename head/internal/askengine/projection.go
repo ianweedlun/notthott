@@ -22,6 +22,8 @@ func Headline(resp Response) (string, string) {
 		return wave4ZoneNPCsHeadline(resp)
 	case "route_flight":
 		return routeHeadline(resp)
+	case "flight.departures":
+		return flightDeparturesHeadline(resp)
 	case "npc.rare":
 		return rareHeadline(resp)
 	case "dungeon.level":

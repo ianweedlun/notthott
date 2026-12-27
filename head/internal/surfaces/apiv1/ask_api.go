@@ -399,6 +399,12 @@ func buildAskEnvelope(ctx context.Context, query string, resp askengine.Response
 
 	handled := false
 	switch resp.Intent {
+	case "flight.departures":
+		env.Main, env.Body = askengine.Headline(resp)
+		env.Trace = intentTrace(resp, info)
+		// Departures are projected as text; AskResult only accepts registered view kinds.
+		resp.View = nil
+		handled = true
 	case "area", "map_locate", "chain", "route_flight", "npc.rare",
 		"dungeon.level", "item_set", "diff", "item.sources",
 		"vendors.sold_by", "trainers.taught_by", "reputation",
