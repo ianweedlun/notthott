@@ -65,7 +65,7 @@ templ BrowseResults(vm BrowseViewModel) {
 			<ul class="results divide-y divide-neutral rounded-box bg-base-200 border border-neutral" role="list">
 				for _, item := range vm.Items {
 					<li class="px-4 py-2.5 flex items-center gap-3 hover:bg-base-300/40 transition-colors">
-						<span class="badge badge-xs badge-outline font-mono text-[11px] shrink-0">ZONE</span>
+						<span class="badge badge-xs badge-outline font-mono text-xs shrink-0">ZONE</span>
 						<span class="min-w-0 flex-1 flex flex-wrap items-baseline gap-x-2">
 							@render.RecordLink(item.Href, item.Name, nil)
 							if item.Detail != "" {
@@ -572,7 +572,7 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 						<span class="badge badge-sm badge-ghost font-mono">state { vm.State }</span>
 					}
 					if vm.TargetBuild != "" {
-						<span class="font-mono text-[11px] text-base-content/65">Build { vm.TargetBuild }</span>
+						<span class="font-mono text-xs text-base-content/65">Build { vm.TargetBuild }</span>
 					}
 				</div>
 				<h1 class="text-2xl font-semibold tracking-tight">
@@ -734,7 +734,7 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 										if f.HasProv {
 											@render.ProvenanceDrawer(f.ProvRow, f.Statements)
 										} else {
-											<span class="font-mono text-[11px] text-base-content/55">no statement</span>
+											<span class="font-mono text-xs text-base-content/55">no statement</span>
 										}
 									</td>
 								</tr>
