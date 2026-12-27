@@ -20,6 +20,21 @@ var searchKindLabels = map[string]string{
 	"item_set":     "Item sets",
 	"spell_effect": "Spell effects",
 	"spell_power":  "Spell power",
+
+	"creature_family": "Creature families",
+	"holiday":         "Holidays",
+	"item_source":     "Item sources",
+	"mount":           "Mounts",
+	"npc_spawn":       "NPC spawns",
+	"quest_relation":  "Quest relations",
+	"race":            "Races",
+	"reputation":      "Reputation",
+	"talent":          "Talents",
+	"talent_tab":      "Talent tabs",
+	"taxi_node":       "Flight points",
+	"title":           "Titles",
+	"trainer_service": "Trainer services",
+	"zone_level":      "Zone levels",
 }
 
 // searchKindBadgeLabels maps machine kind keys to singular human badge labels.

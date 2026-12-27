@@ -35,13 +35,6 @@ func TestSearchKindLabelKnownDistinct(t *testing.T) {
 func TestSearchKindLabelFallback(t *testing.T) {
 	cases := map[string]string{
 		"foo_bar":         "Foo Bar",
-		"item_source":     "Item Source",
-		"zone_level":      "Zone Level",
-		"npc_spawn":       "Npc Spawn",
-		"quest_relation":  "Quest Relation",
-		"taxi_node":       "Taxi Node",
-		"trainer_service": "Trainer Service",
-		"reputation":      "Reputation",
 	}
 	seen := map[string]string{}
 	for k, want := range searchKindLabels {
