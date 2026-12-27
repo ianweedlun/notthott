@@ -41,6 +41,8 @@ import (
 	"github.com/ianweedlun/notthott/head/internal/surfaces/layerindex"
 	"github.com/ianweedlun/notthott/head/internal/surfaces/models"
 	"github.com/ianweedlun/notthott/head/internal/surfaces/mounts"
+	"github.com/ianweedlun/notthott/head/internal/surfaces/pets"
+	"github.com/ianweedlun/notthott/head/internal/surfaces/races"
 	"github.com/ianweedlun/notthott/head/internal/surfaces/records"
 	"github.com/ianweedlun/notthott/head/internal/surfaces/releases"
 	"github.com/ianweedlun/notthott/head/internal/surfaces/reputation"
@@ -108,6 +110,8 @@ func buildApp() *cli.Command {
 
 					zones.SetMapArtDir(cmd.String("map-art-dir"))
 					whatsnew.SetIconDir(cmd.String("icons-dir"))
+					races.SetIconDir(cmd.String("icons-dir"))
+					pets.SetIconDir(cmd.String("icons-dir"))
 					if err := models.SetDir(cmd.String("models-dir")); err != nil {
 						return fmt.Errorf("load models-dir: %w", err)
 					}
@@ -126,6 +130,8 @@ func buildApp() *cli.Command {
 						events.Routes(),
 						mounts.Routes(),
 						titles.Routes(),
+						races.Routes(),
+						pets.Routes(),
 						zones.Routes(),
 						coverage.Routes(),
 						reputation.Routes(),

@@ -1,0 +1,224 @@
+package pets
+
+import (
+	"fmt"
+
+	"github.com/ianweedlun/notthott/head/internal/render"
+)
+
+templ surfaceStyle() {
+	<style type="text/css">
+		.pf-grid { display: grid; grid-template-columns: 1fr; gap: 12px; }
+		@media (min-width: 640px) { .pf-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+		@media (min-width: 1120px) { .pf-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+		.pf-tile-lg { width: 48px; height: 48px; }
+		.pf-measure { max-width: 65ch; text-wrap: pretty; }
+		.pf-val { display: inline-block; max-width: 56ch; }
+	</style>
+}
+
+templ familyIcon(iconID int64, ok bool, name string, large bool) {
+	if ok {
+		<span class={ "inline-flex items-center justify-center rounded border border-neutral bg-base-300 overflow-hidden shrink-0", templ.KV("pf-tile-lg", large), templ.KV("w-6 h-6", !large) } data-icon-state="image">
+			<img src={ fmt.Sprintf("/icons/%d.png", iconID) } alt={ name } loading="lazy" class="w-full h-full object-cover"/>
+		</span>
+	} else {
+		<span class={ "inline-flex flex-col items-center justify-center rounded border border-neutral bg-base-300 text-base-content/60 shrink-0", templ.KV("pf-tile-lg", large), templ.KV("w-6 h-6", !large) } data-icon-state="placeholder" aria-label="No icon art held">
+			if large {
+				<span class="text-sm font-semibold leading-none">?</span>
+				<span class="text-xs leading-tight">no icon</span>
+			} else {
+				<span class="text-xs" aria-hidden="true">?</span>
+			}
+		</span>
+	}
+}
+
+templ BrowsePage(meta render.PageMeta, vm BrowseViewModel) {
+	@render.Shell(meta) {
+		@surfaceStyle()
+		<div class="space-y-5" data-surface="pets">
+			<div class="breadcrumbs text-xs text-base-content/70">
+				<ul>
+					<li><a href="/">Home</a></li>
+					<li>Pet families</li>
+				</ul>
+			</div>
+			<div class="flex flex-wrap items-start justify-between gap-3">
+				<div class="space-y-2">
+					<h1 class="text-2xl font-semibold tracking-tight">Pet families</h1>
+					<p class="text-sm text-base-content/80 max-w-3xl">
+						All { fmt.Sprintf("%d", vm.TotalAll) } client creature families from the game client (build { meta.Build }), with held diet masks and sidecar icons.
+					</p>
+				</div>
+				<a class="btn btn-xs btn-outline text-xs" href="/races">Races</a>
+			</div>
+
+			<section class="space-y-2 rounded border border-neutral bg-base-200 p-3 text-xs text-base-content/80" aria-label="Data coverage and gaps">
+				<p class="pf-measure">
+					<strong>{ fmt.Sprintf("%d", vm.TotalAll) }</strong> families ·
+					<strong>{ fmt.Sprintf("%d", vm.IconCountAll) }</strong> with sidecar icon images ·
+					<strong>{ fmt.Sprintf("%d", vm.FoodNonzeroAll) }</strong> with a non-zero food mask ·
+					<strong>{ fmt.Sprintf("%d", vm.FoodZeroAll) }</strong> with food mask 0.
+				</p>
+				<p class="pf-measure">
+					Diet is the raw client food bitmask: the client export holds the numeric mask but no table naming its food bits, so food categories (such as meat or fish) are never guessed here. Zero means no diet bits are set — a distinct state from a missing value.
+				</p>
+				<p class="pf-measure" data-npc-family-note="omitted-no-join">
+					Creatures by family are not linked: NPC records in the served database hold only name, level, zone and subname (no family field). All 27 client families are shown unfiltered, including warlock minion families and Remote Control.
+				</p>
+			</section>
+
+			<form class="bfilters flex flex-wrap items-end gap-3 p-3 rounded bg-base-200 border border-neutral" method="get" action="/pets">
+				<label class="flex flex-col gap-1 text-xs text-base-content/80">
+					<span>Family name</span>
+					<input type="text" name="q" placeholder="Wolf, Cat…" value={ vm.Query } class="input input-xs bg-base-100 border border-neutral text-xs w-44"/>
+				</label>
+				<label class="flex flex-col gap-1 text-xs text-base-content/80">
+					<span>Diet food mask</span>
+					<select name="food" class="select select-xs bg-base-100 border border-neutral text-xs">
+						for _, opt := range vm.FoodOptions {
+							<option value={ opt.Value } selected?={ vm.FoodFilter == opt.Value }>{ opt.Label }</option>
+						}
+					</select>
+				</label>
+				<button type="submit" class="btn btn-xs btn-primary text-xs">Filter</button>
+				if vm.HasFilters {
+					<a class="link link-hover text-xs text-base-content/70" href="/pets">Clear filters</a>
+				}
+			</form>
+
+			<p class="text-xs text-base-content/80" data-pet-shown={ fmt.Sprintf("%d", vm.ShownCount) }>
+				Showing <strong>{ fmt.Sprintf("%d", vm.ShownCount) }</strong> of <strong>{ fmt.Sprintf("%d", vm.TotalAll) }</strong> family cards
+			</p>
+
+			if vm.Empty {
+				<div class="rounded border border-neutral bg-base-200 p-4 text-sm text-base-content/80" data-empty-results="true">
+					<p>No pet families match these filters.</p>
+					<a class="link link-primary text-sm" href="/pets">Clear the filters</a>
+				</div>
+			} else {
+				<div class="pf-grid" id="family-cards">
+					for _, card := range vm.Cards {
+						<article class="rounded border border-neutral bg-base-200 p-3 flex flex-col gap-2" data-family-card={ card.ID } data-food-mask={ fmt.Sprintf("%d", card.FoodMask) }>
+							<div class="flex items-start gap-3">
+								@familyIcon(card.IconID, card.IconOK, card.Name, true)
+								<div class="min-w-0 flex-1 space-y-1">
+									<a class="link link-hover font-semibold text-sm" href={ templ.SafeURL(card.Href) }>{ render.BracketName(card.Name) }</a>
+									<p class="text-xs text-base-content/80">#{ card.ID } · { card.FoodLabel }</p>
+								</div>
+							</div>
+							<div class="text-xs text-base-content/70 space-y-1">
+								if card.TalentType != 0 {
+									<p>Talent category code { fmt.Sprintf("%d", card.TalentType) } (label not held)</p>
+								}
+								<p>
+									Skill line { fmt.Sprintf("%d", card.SkillLine0) }
+									if card.HasSkillLine1 {
+										<span> · { fmt.Sprintf("%d", card.SkillLine1) }</span>
+									}
+								</p>
+							</div>
+							if card.HasFoodProv {
+								<div class="flex items-center justify-between gap-2 text-xs text-base-content/60">
+									<span>Diet mask source</span>
+									@render.ProvenanceDrawer(card.FoodProv, nil)
+								</div>
+							}
+						</article>
+					}
+				</div>
+			}
+			<script src="/embed/tooltips.js" defer></script>
+		</div>
+	}
+}
+
+templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
+	@render.Shell(meta) {
+		@surfaceStyle()
+		<div class="space-y-5" data-surface="pet-detail" data-family-id={ vm.ID }>
+			<div class="breadcrumbs text-xs text-base-content/70">
+				<ul>
+					<li><a href="/">Home</a></li>
+					<li><a href="/pets">Pet families</a></li>
+					<li>{ vm.Name }</li>
+				</ul>
+			</div>
+			<div class="flex flex-wrap items-start justify-between gap-4 rounded border border-neutral bg-base-200 p-4">
+				<div class="flex items-start gap-4 min-w-0">
+					@familyIcon(vm.IconID, vm.IconOK, vm.Name, true)
+					<div class="space-y-1 min-w-0">
+						<h1 class="text-2xl font-semibold tracking-tight">{ vm.Name }</h1>
+						<p class="text-sm text-base-content/80">Family #{ vm.ID } · { vm.FoodLabel }</p>
+						if !vm.IconOK {
+							if vm.HasIconStmt {
+								<p class="text-xs text-base-content/70">Client icon ID { fmt.Sprintf("%d", vm.IconID) } is recorded, but its PNG is not in the icon sidecar.</p>
+							} else {
+								<p class="text-xs text-base-content/70">No icon image ID is recorded for this family in the client (icon value 0 or absent) — placeholder shown.</p>
+							}
+						}
+					</div>
+				</div>
+				<div class="flex items-center gap-3 text-sm">
+					<a class="btn btn-xs btn-outline text-xs" href="/pets">All families</a>
+					<a class="btn btn-xs btn-outline text-xs" href={ templ.SafeURL(vm.JSONHref) } data-json-link="pet">JSON</a>
+				</div>
+			</div>
+
+			<div class="rp-note-grid space-y-2 rounded border border-neutral bg-base-200 p-4 text-sm text-base-content/85">
+				<h2 class="text-lg font-semibold text-base-content">Held facts &amp; honest gaps</h2>
+				<p class="pf-measure"><strong>Diet:</strong> { vm.FoodLabel }. The numeric diet bitmask is held, but the client export has no table of food-bit labels, so specific food types are never invented.</p>
+				<p class="pf-measure" data-creatures-by-family="omitted"><strong>Creatures in this family:</strong> not linked — the served NPC records carry name, level, zone and subname only, with no family membership field to join on.</p>
+			</div>
+
+			<section id="fields" class="space-y-3" aria-label="All statements and provenance">
+				<h2 class="text-lg font-semibold">All statements &amp; provenance</h2>
+				<p class="text-xs text-base-content/75">Every row is a held statement for this family entity; expand the provenance column for source column, build and raw value.</p>
+				if len(vm.Fields) == 0 {
+					<p class="text-sm text-base-content/75 italic">No statements are recorded for this family.</p>
+				} else {
+					<div class="overflow-x-auto rounded border border-neutral bg-base-200">
+						<table class="table table-zebra w-full text-sm">
+							<thead>
+								<tr>
+									<th scope="col">Field</th>
+									<th scope="col">Value</th>
+									<th scope="col">State</th>
+									<th scope="col">Provenance</th>
+								</tr>
+							</thead>
+							<tbody>
+								for _, f := range vm.Fields {
+									<tr data-field={ f.Property }>
+										<td class="font-medium text-sm">{ f.Label }</td>
+										<td class="text-sm align-top"><span class="pf-val">{ f.ValueText }</span></td>
+										<td><span class="text-xs text-base-content/75">{ f.Status }</span></td>
+										<td>@render.ProvenanceDrawer(f.ProvRow, f.Stmts)</td>
+									</tr>
+								}
+							</tbody>
+						</table>
+					</div>
+				}
+			</section>
+		</div>
+	}
+}
+
+templ NotFoundPage(meta render.PageMeta, id string) {
+	@render.Shell(meta) {
+		<div class="space-y-4">
+			<div class="breadcrumbs text-xs text-base-content/70">
+				<ul>
+					<li><a href="/">Home</a></li>
+					<li><a href="/pets">Pet families</a></li>
+					<li>#{ id }</li>
+				</ul>
+			</div>
+			<h1 class="text-2xl font-semibold tracking-tight">Pet family not available</h1>
+			<p class="text-sm text-base-content/80">No pet family with ID #{ id } is recorded in this build (27 families are held). A lookup miss is reported as not available — this page does not fabricate a record.</p>
+			<a class="btn btn-xs btn-outline text-xs" href="/pets">All families</a>
+		</div>
+	}
+}

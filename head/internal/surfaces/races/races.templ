@@ -1,0 +1,359 @@
+package races
+
+import (
+	"fmt"
+
+	"github.com/ianweedlun/notthott/head/internal/render"
+)
+
+templ surfaceStyle() {
+	<style type="text/css">
+		.rp-grid { display: grid; grid-template-columns: 1fr; gap: 12px; }
+		@media (min-width: 640px) { .rp-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+		@media (min-width: 1120px) { .rp-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+		.rp-subgrid { display: grid; grid-template-columns: 1fr; gap: 10px; }
+		@media (min-width: 640px) { .rp-subgrid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+		@media (min-width: 1000px) { .rp-subgrid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+		.rp-tile-lg { width: 56px; height: 56px; }
+		.rp-tile-md { width: 32px; height: 32px; }
+		.rp-matrix th, .rp-matrix td { text-align: center; vertical-align: middle; }
+		.rp-matrix .rp-left { text-align: left; }
+		.rp-yes { color: #5eb98a; display: inline-flex; vertical-align: middle; }
+		.rp-measure { max-width: 65ch; text-wrap: pretty; }
+		.rp-val { display: inline-block; max-width: 56ch; }
+	</style>
+}
+
+templ crestTile(c CrestVM, alt string) {
+	if c.ImageAvail {
+		<span class="rp-tile-lg inline-flex items-center justify-center rounded border border-neutral bg-base-300 overflow-hidden shrink-0" data-icon-state="image">
+			<img data-crest-image="true" src={ fmt.Sprintf("/icons/%d.png", c.ImageID) } alt={ alt } loading="lazy" class="w-full h-full object-cover"/>
+		</span>
+	} else {
+		<span class="rp-tile-lg inline-flex items-center justify-center rounded border border-neutral bg-base-300 text-base-content/75 shrink-0" data-icon-state="placeholder" data-crest-fdid={ fmt.Sprintf("%d", c.FDID) } title="Client crest art held by FDID; PNG not yet extracted to the icon sidecar" aria-label="Crest placeholder — art not extracted">
+			<span class="text-base font-semibold">{ c.Initials }</span>
+		</span>
+	}
+}
+
+templ smallIcon(iconID int64, ok bool, alt string) {
+	if ok {
+		<span class="w-6 h-6 inline-flex items-center justify-center rounded border border-neutral bg-base-300 overflow-hidden shrink-0" data-icon-state="image">
+			<img src={ fmt.Sprintf("/icons/%d.png", iconID) } alt={ alt } loading="lazy" class="w-full h-full object-cover"/>
+		</span>
+	} else {
+		<span class="w-6 h-6 inline-flex items-center justify-center rounded border border-neutral bg-base-300 text-xs text-base-content/60 shrink-0" data-icon-state="placeholder" aria-hidden="true">?</span>
+	}
+}
+
+templ BrowsePage(meta render.PageMeta, vm BrowseViewModel) {
+	@render.Shell(meta) {
+		@surfaceStyle()
+		<div class="space-y-5" data-surface="races">
+			<div class="breadcrumbs text-xs text-base-content/70">
+				<ul>
+					<li><a href="/">Home</a></li>
+					<li>Races</li>
+				</ul>
+			</div>
+			<div class="flex flex-wrap items-start justify-between gap-3">
+				<div class="space-y-2">
+					<h1 class="text-2xl font-semibold tracking-tight">Races</h1>
+					<p class="text-sm text-base-content/80 max-w-3xl">
+						Playable race-class availability, racial abilities and client lore from the Forever game client (build { meta.Build }), grouped by the client side flag.
+					</p>
+				</div>
+				<div class="flex items-center gap-3 text-sm">
+					<a class="btn btn-xs btn-outline text-xs" href="/pets">Pet families</a>
+				</div>
+			</div>
+
+			<section class="space-y-2 rounded border border-neutral bg-base-200 p-3 text-xs text-base-content/80" aria-label="Data coverage and gaps">
+				<p class="rp-measure">
+					<strong>{ fmt.Sprintf("%d", vm.TotalAll) }</strong> client races:
+					{ fmt.Sprintf("%d", vm.AllianceAll) } Alliance (code 0), { fmt.Sprintf("%d", vm.HordeAll) } Horde (code 1), { fmt.Sprintf("%d", vm.NeutralAll) } neutral/NPC (code 2).
+					Character-creation class rows are held for { fmt.Sprintf("%d", vm.WithClassesAll) } races (absent on { fmt.Sprintf("%d", vm.TotalAll - vm.WithClassesAll) }), and racial rows for { fmt.Sprintf("%d", vm.WithRacialAll) }.
+					Crest art PNGs are not yet extracted to the sidecar ({ fmt.Sprintf("%d", vm.CrestFDIDHeld) } crest IDs held), so initials placeholders stand in until the art card lands.
+				</p>
+			</section>
+
+			<form class="bfilters flex flex-wrap items-end gap-3 p-3 rounded bg-base-200 border border-neutral" method="get" action="/races">
+				<label class="flex flex-col gap-1 text-xs text-base-content/80">
+					<span>Name or lore title</span>
+					<input type="text" name="q" placeholder="Race name…" value={ vm.Query } class="input input-xs bg-base-100 border border-neutral text-xs w-44"/>
+				</label>
+				<label class="flex flex-col gap-1 text-xs text-base-content/80">
+					<span>Faction</span>
+					<select name="faction" class="select select-xs bg-base-100 border border-neutral text-xs">
+						for _, opt := range vm.FactionOptions {
+							<option value={ opt.Value } selected?={ vm.Faction == opt.Value }>{ opt.Label }</option>
+						}
+					</select>
+				</label>
+				<label class="flex flex-col gap-1 text-xs text-base-content/80">
+					<span>Class availability</span>
+					<select name="classes" class="select select-xs bg-base-100 border border-neutral text-xs">
+						for _, opt := range vm.ClassesOptions {
+							<option value={ opt.Value } selected?={ vm.ClassesFilter == opt.Value }>{ opt.Label }</option>
+						}
+					</select>
+				</label>
+				<button type="submit" class="btn btn-xs btn-primary text-xs">Filter</button>
+				if vm.HasFilters {
+					<a class="link link-hover text-xs text-base-content/70" href="/races">Clear filters</a>
+				}
+			</form>
+
+			<section id="matrix" class="space-y-3" aria-label="Class availability matrix">
+				<div class="flex flex-wrap items-baseline justify-between gap-2">
+					<h2 class="text-lg font-semibold">Race × class availability matrix</h2>
+					<span class="text-xs text-base-content/70">{ fmt.Sprintf("%d of %d matrix cells available (10 races with held rows × 9 classes)", vm.Matrix.Pairs, vm.Matrix.Cells) }</span>
+				</div>
+				<p class="text-xs text-base-content/75 rp-measure">
+					Check = explicit client availability row; blank = no held row. The 48 sub-races without held rows are omitted rather than given fabricated matrix rows.
+				</p>
+				<div class="overflow-x-auto rounded border border-neutral bg-base-200 p-2">
+					<table class="table table-zebra w-full text-sm rp-matrix" data-matrix="race-class">
+						<thead>
+							<tr>
+								<th scope="col" class="rp-left">Race</th>
+								for _, col := range vm.Matrix.Classes {
+									<th scope="col" data-class-id={ fmt.Sprintf("%d", col.ID) }>{ col.Name }</th>
+								}
+							</tr>
+						</thead>
+						<tbody>
+							for _, row := range vm.Matrix.Rows {
+								<tr data-matrix-race={ row.RaceID }>
+									<td class="rp-left"><a class="link link-hover font-medium" href={ templ.SafeURL(row.Href) }>{ render.BracketName(row.Name) }</a></td>
+									for _, cell := range row.Cells {
+										if cell.Available {
+											<td data-available="true"><span class="rp-yes" role="img" aria-label="Available"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M3 8.5l3.2 3.2L13 4.5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path></svg></span></td>
+										} else {
+											<td data-available="false"></td>
+										}
+									}
+								</tr>
+							}
+						</tbody>
+					</table>
+				</div>
+			</section>
+
+			<p class="text-xs text-base-content/80" data-race-shown={ fmt.Sprintf("%d", vm.ShownCount) }>
+				Showing <strong>{ fmt.Sprintf("%d", vm.ShownCount) }</strong> of <strong>{ fmt.Sprintf("%d", vm.TotalAll) }</strong> race cards
+			</p>
+
+			if vm.Empty {
+				<div class="rounded border border-neutral bg-base-200 p-4 text-sm text-base-content/80" data-empty-results="true">
+					<p>No races match these filters.</p>
+					<a class="link link-primary text-sm" href="/races">Clear the filters</a>
+				</div>
+			} else {
+				for _, g := range vm.Groups {
+					<section class="space-y-3" data-faction-group={ g.Key } aria-label={ g.Label }>
+						<h2 class="text-lg font-semibold">{ g.Label } <span class="text-sm font-normal text-base-content/70">({ fmt.Sprintf("%d", g.Count) })</span></h2>
+						<div class="rp-grid">
+							for _, card := range g.Cards {
+								@raceCard(card)
+							}
+						</div>
+					</section>
+				}
+			}
+			<script src="/embed/tooltips.js" defer></script>
+		</div>
+	}
+}
+
+templ raceCard(card RaceCardVM) {
+	<article class="rounded border border-neutral bg-base-200 p-3 flex flex-col gap-2" data-race-card={ card.ID } data-alliance-group={ card.FactionGroup } data-has-classes={ fmt.Sprintf("%t", card.HasClasses) }>
+		<div class="flex items-start gap-3">
+			@crestTile(card.Crest, card.DisplayName)
+			<div class="min-w-0 flex-1 space-y-1">
+				<a class="link link-hover font-semibold text-base" href={ templ.SafeURL(card.Href) }>{ render.BracketName(card.DisplayName) }</a>
+				<div class="text-xs text-base-content/70 flex items-center gap-2">
+					<span>{ card.FactionLabel }</span>
+				</div>
+			</div>
+		</div>
+		if len(card.Racials) > 0 {
+			<ul class="flex flex-wrap gap-2 list-none" aria-label="Racial abilities">
+				for _, ab := range card.Racials {
+					<li class="inline-flex items-center gap-1.5 rounded border border-neutral bg-base-300 px-2 py-1 text-xs">
+						@smallIcon(ab.IconID, ab.IconOK, ab.Title)
+						<span>{ ab.Title }</span>
+					</li>
+				}
+			</ul>
+		}
+		<details class="rc-lore rounded border border-neutral bg-base-100 p-2 text-xs">
+			<summary class="cursor-pointer select-none text-base-content/80 font-medium">Lore</summary>
+			<div class="mt-2 text-sm text-base-content/85">
+				if card.LoreEmpty {
+					<p class="italic text-base-content/70">No lore text held for this race (explicit empty string in client).</p>
+				} else {
+					<p>@render.ClientText(card.LoreText)</p>
+				}
+			</div>
+		</details>
+		if card.HasLoreProv {
+			<div class="flex items-center justify-end text-xs text-base-content/60" aria-label="Lore field provenance">
+				@render.ProvenanceDrawer(card.LoreProv, nil)
+			</div>
+		}
+	</article>
+}
+
+templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
+	@render.Shell(meta) {
+		@surfaceStyle()
+		<div class="space-y-5" data-surface="race-detail" data-race-id={ vm.ID }>
+			<div class="breadcrumbs text-xs text-base-content/70">
+				<ul>
+					<li><a href="/">Home</a></li>
+					<li><a href="/races">Races</a></li>
+					<li>{ vm.DisplayName }</li>
+				</ul>
+			</div>
+			<div class="flex flex-wrap items-start justify-between gap-4 rounded border border-neutral bg-base-200 p-4">
+				<div class="flex items-start gap-4 min-w-0">
+					@crestTile(vm.Crest, vm.DisplayName)
+					<div class="space-y-1 min-w-0">
+						<h1 class="text-2xl font-semibold tracking-tight">{ vm.DisplayName }</h1>
+						<p class="text-sm text-base-content/80">
+							{ vm.AllianceLabel } side · Race #{ vm.ID }
+							if vm.CreatureTypeName != "" {
+								<span> · { vm.CreatureTypeName }</span>
+							}
+						</p>
+						if !vm.Crest.ImageAvail {
+							<p class="text-xs text-base-content/70 rp-measure">Crest image { fmt.Sprintf("%d", vm.Crest.FDID) } is recorded in the client; its art PNG is not yet in the icon sidecar (extraction is a separate card).</p>
+						}
+					</div>
+				</div>
+				<div class="flex items-center gap-3 text-sm">
+					<a class="btn btn-xs btn-outline text-xs" href="/races">All races</a>
+					<a class="btn btn-xs btn-outline text-xs" href={ templ.SafeURL(vm.JSONHref) } data-json-link="race">JSON</a>
+				</div>
+			</div>
+
+			<div class="rp-subgrid">
+				<section class="space-y-2 rounded border border-neutral bg-base-200 p-4" aria-label="Lore">
+					<h2 class="text-lg font-semibold">Lore</h2>
+					if vm.LoreDescription == "" {
+						<p class="text-sm text-base-content/75 italic rp-measure">No lore description text is held for this race (the client value is an explicit empty string).</p>
+					} else {
+						<p class="text-sm text-base-content/90 rp-measure">@render.ClientText(vm.LoreDescription)</p>
+					}
+					<p class="text-xs text-base-content/75">
+						Lore title: <strong>{ vm.LoreName }</strong> · Short name:
+						if vm.ShortName == "" {
+							<span>explicitly empty in client</span>
+						} else {
+							<strong>{ vm.ShortName }</strong>
+						}
+					</p>
+				</section>
+				<section class="space-y-2 rounded border border-neutral bg-base-200 p-4" id="class-availability" aria-label="Available classes">
+					<h2 class="text-lg font-semibold">Class availability</h2>
+					if vm.HasClasses && len(vm.ClassNames) > 0 {
+						<ul class="flex flex-wrap gap-2 list-none" data-class-list="held">
+							for _, cn := range vm.ClassNames {
+								<li class="rounded border border-neutral bg-base-300 px-2 py-1 text-sm" data-class-name={ cn }>{ cn }</li>
+							}
+						</ul>
+						<p class="text-xs text-base-content/70 rp-measure">From client character-creation availability rows ({ fmt.Sprintf("%d", len(vm.ClassNames)) } classes).</p>
+					} else {
+						<p class="text-sm text-base-content/80 italic rp-measure" data-class-list="missing">No class availability rows are held for this race in the character-creation table (a missing client record for this entity).</p>
+					}
+				</section>
+			</div>
+
+			<section id="racial-abilities" class="space-y-3" aria-label="Racial abilities">
+				<h2 class="text-lg font-semibold">Client racial abilities</h2>
+				if len(vm.Abilities) == 0 {
+					<p class="text-sm text-base-content/80 italic rounded border border-neutral bg-base-200 p-3 rp-measure" data-abilities-empty="true">No client racial ability rows are held for this race in this build (statements absent on this entity).</p>
+				} else {
+					<div class="rp-subgrid">
+						for _, ab := range vm.Abilities {
+							<div class="flex items-start gap-3 rounded border border-neutral bg-base-200 p-3" data-racial-ability={ ab.Title }>
+								@smallIcon(ab.IconID, ab.IconOK, ab.Title)
+								<div class="min-w-0 space-y-1">
+									<p class="text-sm font-semibold">{ ab.Title }</p>
+									<p class="text-sm text-base-content/85">@render.ClientText(ab.Description)</p>
+									<p class="text-xs text-base-content/65">{ ab.RawName } · icon { fmt.Sprintf("%d", ab.IconID) }</p>
+								</div>
+							</div>
+						}
+					</div>
+				}
+			</section>
+
+			<section id="racial-spells" class="space-y-3" aria-label="Racial spells">
+				<h2 class="text-lg font-semibold">Racial spell links</h2>
+				if len(vm.Spells) == 0 {
+					<p class="text-sm text-base-content/80 italic rounded border border-neutral bg-base-200 p-3 rp-measure" data-spells-empty="true">No racial spell links are held for this race in this build. Rank variants appear as distinct spell IDs on races that hold them.</p>
+				} else {
+					<ul class="rp-subgrid rp-subgrid-3 list-none">
+						for _, sp := range vm.Spells {
+							<li class="flex items-center gap-2 rounded border border-neutral bg-base-200 p-2">
+								@smallIcon(sp.IconID, sp.IconOK, sp.Name)
+								<a class="link link-hover text-sm" href={ templ.SafeURL(sp.Href) } data-notthott={ "spell:" + sp.ID } data-spell-id={ sp.ID }>{ render.BracketName(sp.Name) }</a>
+							</li>
+						}
+					</ul>
+				}
+			</section>
+
+			<section id="fields" class="space-y-3" aria-label="All statements and provenance">
+				<h2 class="text-lg font-semibold">All statements &amp; provenance</h2>
+				<p class="text-xs text-base-content/75">Every row is a held statement for this race entity, with its human label and raw value inside the closed provenance drawer.</p>
+				if len(vm.Fields) == 0 {
+					<p class="text-sm text-base-content/75 italic">No statements are recorded for this race.</p>
+				} else {
+					<div class="overflow-x-auto rounded border border-neutral bg-base-200">
+						<table class="table table-zebra w-full text-sm">
+							<thead>
+								<tr>
+									<th scope="col">Field</th>
+									<th scope="col">Value</th>
+									<th scope="col">State</th>
+									<th scope="col">Provenance</th>
+								</tr>
+							</thead>
+							<tbody>
+								for _, f := range vm.Fields {
+									<tr data-field={ f.Property }>
+										<td class="font-medium text-sm">{ f.Label }</td>
+										<td class="text-sm align-top"><span class="rp-val">{ f.ValueText }</span></td>
+										<td><span class="text-xs text-base-content/75">{ f.Status }</span></td>
+										<td>@render.ProvenanceDrawer(f.ProvRow, f.Stmts)</td>
+									</tr>
+								}
+							</tbody>
+						</table>
+					</div>
+				}
+			</section>
+			<script src="/embed/tooltips.js" defer></script>
+		</div>
+	}
+}
+
+templ NotFoundPage(meta render.PageMeta, id string) {
+	@render.Shell(meta) {
+		<div class="space-y-4">
+			<div class="breadcrumbs text-xs text-base-content/70">
+				<ul>
+					<li><a href="/">Home</a></li>
+					<li><a href="/races">Races</a></li>
+					<li>#{ id }</li>
+				</ul>
+			</div>
+			<h1 class="text-2xl font-semibold tracking-tight">Race not available</h1>
+			<p class="text-sm text-base-content/80">No race with ID #{ id } is recorded in this build (58 race entities are held). A lookup miss is reported as not available — this page does not fabricate a record.</p>
+			<a class="btn btn-xs btn-outline text-xs" href="/races">All races</a>
+		</div>
+	}
+}
