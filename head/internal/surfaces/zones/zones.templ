@@ -46,7 +46,7 @@ templ BrowsePage(meta render.PageMeta, vm BrowseViewModel) {
 						}
 					</label>
 				}
-				<button type="submit" class="bf-btn btn btn-xs btn-primary">Filter</button>
+				<button type="submit" class="bf-btn btn btn-xs btn-primary text-xs">Filter</button>
 				if vm.HasFilters {
 					<a class="bf-clear link link-hover text-xs text-base-content/70 pb-1" href="/zones">Clear filters</a>
 				}
@@ -90,10 +90,10 @@ templ BrowseResults(vm BrowseViewModel) {
 		if vm.PrevHref != "" || vm.NextHref != "" {
 			<nav class="pager flex items-center gap-3 text-xs" aria-label="Index pages">
 				if vm.PrevHref != "" {
-					<a class="btn btn-xs btn-outline border-neutral" rel="prev" href={ templ.SafeURL(vm.PrevHref) }>‹ Previous</a>
+					<a class="btn btn-xs btn-outline border-neutral text-xs" rel="prev" href={ templ.SafeURL(vm.PrevHref) }>‹ Previous</a>
 				}
 				if vm.NextHref != "" {
-					<a class="btn btn-xs btn-outline border-neutral" rel="next" href={ templ.SafeURL(vm.NextHref) }>Next ›</a>
+					<a class="btn btn-xs btn-outline border-neutral text-xs" rel="next" href={ templ.SafeURL(vm.NextHref) }>Next ›</a>
 				}
 				<span class="pmeta text-base-content/70 font-mono">Page { fmt.Sprintf("%d", vm.Page) }</span>
 			</nav>
@@ -333,7 +333,7 @@ templ zoneQuestChecklist(vm DetailViewModel) {
 		<h2>Zone quest checklist</h2>
 		<p class="text-xs text-base-content/80">Ticks are stored on this device only — local to this browser, with no sync across browsers or accounts.</p>
 		<div class="flex flex-wrap items-center gap-3 text-xs">
-			<button type="button" id="guide-clear" class="btn btn-xs btn-outline border-neutral">Clear all checklist ticks</button>
+			<button type="button" id="guide-clear" class="btn btn-xs btn-outline border-neutral text-xs">Clear all checklist ticks</button>
 			<span data-quest-check-count aria-live="polite">{ fmt.Sprintf("0 of %d ticked", len(vm.QuestChecklist)) }</span>
 		</div>
 		<noscript><p>Checklist ticking needs JavaScript. Quest links and the table below work without JavaScript.</p></noscript>
@@ -432,7 +432,7 @@ templ zoneSpawnControls(vm DetailViewModel) {
 					<option value="services" selected?={ vm.MapLayers == "services" }>Service NPCs (Inns, Trainers, Flight Masters)</option>
 				}
 			</select>
-			<button type="submit" class="bf-btn btn btn-xs btn-primary">Apply</button>
+			<button type="submit" class="bf-btn btn btn-xs btn-primary text-xs">Apply</button>
 		</form>
 		if vm.SpawnLayerCaption != "" {
 			<p class="rmeta text-xs text-base-content/75" style="text-wrap: pretty;">{ vm.SpawnLayerCaption }</p>
@@ -507,7 +507,7 @@ templ ZoneMap(vm DetailViewModel) {
 		.zone-map-stage .zm-btn { min-width: 32px; min-height: 32px; padding: 2px 8px; font-size: 12px; line-height: 1.2; color: #e8e9ec; background: #1d2127; border: 1px solid #3a4249; border-radius: 6px; cursor: pointer; }
 		.zone-map-stage .zm-btn:hover { background: #2a3038; }
 		.zone-map-stage .zm-btn:focus-visible { outline: 2px solid #5eb98a; outline-offset: 1px; }
-		.zone-map-stage .zm-status { font-size: 11px; color: #b0b6be; font-variant-numeric: tabular-nums; padding: 0 4px; white-space: nowrap; }
+		.zone-map-stage .zm-status { font-size: 12px; color: #b0b6be; font-variant-numeric: tabular-nums; padding: 0 4px; white-space: nowrap; }
 	</style>
 	if vm.HasArt {
 		<figure class="zone-map space-y-2">

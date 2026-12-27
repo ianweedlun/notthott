@@ -168,7 +168,7 @@ func BrowsePage(meta render.PageMeta, vm BrowseViewModel) templ.Component {
 					return templ_7745c5c3_Err
 				}
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 16, "<button type=\"submit\" class=\"bf-btn btn btn-xs btn-primary\">Filter</button> ")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 16, "<button type=\"submit\" class=\"bf-btn btn btn-xs btn-primary text-xs\">Filter</button> ")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -319,14 +319,14 @@ func BrowseResults(vm BrowseViewModel) templ.Component {
 				return templ_7745c5c3_Err
 			}
 			if vm.PrevHref != "" {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 33, "<a class=\"btn btn-xs btn-outline border-neutral\" rel=\"prev\" href=\"")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 33, "<a class=\"btn btn-xs btn-outline border-neutral text-xs\" rel=\"prev\" href=\"")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 				var templ_7745c5c3_Var14 string
 				templ_7745c5c3_Var14, templ_7745c5c3_Err = templruntime.NewAttributeExpression(templ.SafeURL(vm.PrevHref)).ResolveURL(ctx)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/zones/zones.templ`, Line: 93, Col: 98}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/zones/zones.templ`, Line: 93, Col: 106}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var14)
 				if templ_7745c5c3_Err != nil {
@@ -338,14 +338,14 @@ func BrowseResults(vm BrowseViewModel) templ.Component {
 				}
 			}
 			if vm.NextHref != "" {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 35, "<a class=\"btn btn-xs btn-outline border-neutral\" rel=\"next\" href=\"")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 35, "<a class=\"btn btn-xs btn-outline border-neutral text-xs\" rel=\"next\" href=\"")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 				var templ_7745c5c3_Var15 string
 				templ_7745c5c3_Var15, templ_7745c5c3_Err = templruntime.NewAttributeExpression(templ.SafeURL(vm.NextHref)).ResolveURL(ctx)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/zones/zones.templ`, Line: 96, Col: 98}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/zones/zones.templ`, Line: 96, Col: 106}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var15)
 				if templ_7745c5c3_Err != nil {
@@ -1698,7 +1698,7 @@ func zoneQuestChecklist(vm DetailViewModel) templ.Component {
 		}
 		ctx = templ.InitializeContext(ctx)
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 137, "<section data-section=\"zone-quest-checklist\" class=\"space-y-2 rounded-box bg-base-200 border border-neutral p-4\"><h2>Zone quest checklist</h2><p class=\"text-xs text-base-content/80\">Ticks are stored on this device only — local to this browser, with no sync across browsers or accounts.</p><div class=\"flex flex-wrap items-center gap-3 text-xs\"><button type=\"button\" id=\"guide-clear\" class=\"btn btn-xs btn-outline border-neutral\">Clear all checklist ticks</button> <span data-quest-check-count aria-live=\"polite\">")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 137, "<section data-section=\"zone-quest-checklist\" class=\"space-y-2 rounded-box bg-base-200 border border-neutral p-4\"><h2>Zone quest checklist</h2><p class=\"text-xs text-base-content/80\">Ticks are stored on this device only — local to this browser, with no sync across browsers or accounts.</p><div class=\"flex flex-wrap items-center gap-3 text-xs\"><button type=\"button\" id=\"guide-clear\" class=\"btn btn-xs btn-outline border-neutral text-xs\">Clear all checklist ticks</button> <span data-quest-check-count aria-live=\"polite\">")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -1971,7 +1971,7 @@ func zoneSpawnControls(vm DetailViewModel) templ.Component {
 					return templ_7745c5c3_Err
 				}
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 168, "</select> <button type=\"submit\" class=\"bf-btn btn btn-xs btn-primary\">Apply</button></form>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 168, "</select> <button type=\"submit\" class=\"bf-btn btn btn-xs btn-primary text-xs\">Apply</button></form>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -2686,7 +2686,7 @@ func ZoneMap(vm DetailViewModel) templ.Component {
 		}
 		ctx = templ.InitializeContext(ctx)
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 222, "<style>\n\t\t.zone-map-stage { touch-action: none; user-select: none; }\n\t\t.zone-map-stage:focus-visible { outline: 2px solid #5eb98a; outline-offset: 2px; }\n\t\t.zone-map-stage svg { cursor: grab; }\n\t\t.zone-map-stage.zm-dragging svg { cursor: grabbing; }\n\t\t.zone-map-stage .zm-toolbar { position: absolute; top: 8px; left: 8px; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; max-width: calc(100% - 16px); padding: 4px; border-radius: 8px; background: rgba(20, 22, 26, 0.88); border: 1px solid #2e3239; }\n\t\t.zone-map-stage .zm-btn { min-width: 32px; min-height: 32px; padding: 2px 8px; font-size: 12px; line-height: 1.2; color: #e8e9ec; background: #1d2127; border: 1px solid #3a4249; border-radius: 6px; cursor: pointer; }\n\t\t.zone-map-stage .zm-btn:hover { background: #2a3038; }\n\t\t.zone-map-stage .zm-btn:focus-visible { outline: 2px solid #5eb98a; outline-offset: 1px; }\n\t\t.zone-map-stage .zm-status { font-size: 11px; color: #b0b6be; font-variant-numeric: tabular-nums; padding: 0 4px; white-space: nowrap; }\n\t</style>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 222, "<style>\n\t\t.zone-map-stage { touch-action: none; user-select: none; }\n\t\t.zone-map-stage:focus-visible { outline: 2px solid #5eb98a; outline-offset: 2px; }\n\t\t.zone-map-stage svg { cursor: grab; }\n\t\t.zone-map-stage.zm-dragging svg { cursor: grabbing; }\n\t\t.zone-map-stage .zm-toolbar { position: absolute; top: 8px; left: 8px; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; max-width: calc(100% - 16px); padding: 4px; border-radius: 8px; background: rgba(20, 22, 26, 0.88); border: 1px solid #2e3239; }\n\t\t.zone-map-stage .zm-btn { min-width: 32px; min-height: 32px; padding: 2px 8px; font-size: 12px; line-height: 1.2; color: #e8e9ec; background: #1d2127; border: 1px solid #3a4249; border-radius: 6px; cursor: pointer; }\n\t\t.zone-map-stage .zm-btn:hover { background: #2a3038; }\n\t\t.zone-map-stage .zm-btn:focus-visible { outline: 2px solid #5eb98a; outline-offset: 1px; }\n\t\t.zone-map-stage .zm-status { font-size: 12px; color: #b0b6be; font-variant-numeric: tabular-nums; padding: 0 4px; white-space: nowrap; }\n\t</style>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
