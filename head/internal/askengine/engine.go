@@ -222,6 +222,12 @@ func dispatch(ctx context.Context, store Store, text string, sess *SessionState)
 		return *r
 	}
 
+	// 6a-expand2. Phase-2 deterministic expansion: alias batch + holiday.schedule.
+	// Patterns verified against 323 frozen + 21 phase-1 queries (0 collisions).
+	if r, ok := expand2PreDispatch(ctx, store, text); ok {
+		return *r
+	}
+
 	// 6a-w1. Ask Excellence Wave 1 natural reward / cost / NPC-quest intents.
 	// Anchored phrasings verified not to collide with frozen eval patterns.
 	for _, pat := range questRewardsPatterns {
@@ -912,6 +918,12 @@ func worldAnswer(ctx context.Context, store Store, kind, query string) Response 
 }
 
 func compareAnswer(ctx context.Context, store Store, query string, sess *SessionState) Response {
+	// Additive branch for generic compare.quests / compare.npcs / compare.sets.
+	// Returns handled=false for every item/spell compare so the frozen logic
+	// below is untouched.
+	if r, ok := compareGenericBranch(ctx, store, query); ok {
+		return *r
+	}
 	itemIDs := extractIDs(query, "item")
 	spellIDs := extractIDs(query, "spell")
 	if len(itemIDs) > 0 && len(spellIDs) > 0 {

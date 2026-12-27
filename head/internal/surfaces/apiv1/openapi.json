@@ -3013,6 +3013,12 @@
               },
               {
                 "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/AskCompareRecordsView"
+              },
+              {
+                "$ref": "#/components/schemas/AskHolidayScheduleView"
               }
             ]
           },
@@ -10090,6 +10096,124 @@
           "note": {
             "type": "string",
             "description": "Present when no release is recorded, or when the release diff pin does not match the attached artifact."
+          }
+        }
+      },
+      "AskCompareRecordsView": {
+        "type": "object",
+        "description": "Generic record-fact comparison table for compare.quests, compare.npcs and compare.sets (mode refines quests/npcs/sets).",
+        "required": [
+          "kind",
+          "alt",
+          "rows",
+          "total_matching",
+          "cap",
+          "truncated",
+          "gaps",
+          "provenance"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "compare_records"
+            ]
+          },
+          "alt": {
+            "type": "string",
+            "maxLength": 240
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "total_matching": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "cap": {
+            "type": "integer"
+          },
+          "truncated": {
+            "type": "boolean"
+          },
+          "gaps": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "code"
+              ]
+            }
+          },
+          "provenance": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "AskHolidayScheduleView": {
+        "type": "object",
+        "description": "Held holiday calendar facts: Duration_0 hours label, WoWDBDefs flags label, and recorded packed Date_N value counts. Decoded real-world calendar dates are not held and are never invented.",
+        "required": [
+          "kind",
+          "alt",
+          "rows",
+          "total_matching",
+          "cap",
+          "truncated",
+          "gaps",
+          "provenance"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "holiday_schedule"
+            ]
+          },
+          "alt": {
+            "type": "string",
+            "maxLength": 240
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "total_matching": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "cap": {
+            "type": "integer"
+          },
+          "truncated": {
+            "type": "boolean"
+          },
+          "gaps": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "code"
+              ]
+            }
+          },
+          "provenance": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         }
       }

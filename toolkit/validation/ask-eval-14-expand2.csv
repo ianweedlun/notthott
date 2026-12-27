@@ -1,0 +1,12 @@
+query,intent,entity_kind,entity_id,field,expected_status,expected_value,expected_reason,expected_view_kind,expected_view_mode,expected_view_zone_id
+which quests does Jitters give?,npc.quests_given,npc,288,given_total,answered,2,,dungeon_level,npc_quests,
+how many pieces are in set 201?,item_set,item_set,201,piece_count,partial,8,,item_set,,
+how many pieces are in set 202?,item_set,item_set,202,piece_count,partial,8,,item_set,,
+how many rare mobs are in Redridge Mountains?,npc.rare,npc,,rare_count,answered,8,,rare,,44
+Compare quest 5 and quest 93,compare.quests,quest,5;93,,answered,,,compare_records,quests,
+Compare npc Jitters and npc Tharynn Bouden,compare.npcs,npc,288;66,,partial,,,compare_records,npcs,
+Compare set 201 and set 202,compare.sets,item_set,201;202,,answered,,,compare_records,sets,
+Compare quest 999999 and quest 93,compare.quests,quest,,,not_found,,compare_entity_not_resolved,,,
+when is the Darkmoon Faire?,holiday.schedule,holiday,263;264,duration_hours,answered,168,,holiday_schedule,schedule,
+when is Feast of Winter Veil?,holiday.schedule,holiday,141,duration_hours,answered,432,,holiday_schedule,schedule,
+when is the Atlantis Festival?,holiday.schedule,holiday,,,not_found,,holiday_not_found,,,
