@@ -14,6 +14,8 @@
 #   ICONS_DIR     icon sidecar dir (default /home/ian/notthott-icons).
 #   TALENT_BG_DIR tree background sidecar dir (default
 #                 /home/ian/notthott-artifacts/talent-tree-bg-71542).
+#   IMPECCABLE    detector launcher (default shared Hermes skill).
+#   IMP_CDP_PORT  private Chromium DevTools port (default adjacent to PORT).
 #
 # Highest Trainable Ranks SQL definition (reproducible read-only oracle):
 #   Qualifying class trainer_service rows are those where an element e of
@@ -40,6 +42,7 @@ EXTERNAL_BASE="${EXTERNAL_BASE:-}"
 CHROME_BIN="${CHROME_BIN:-/home/ian/.cache/ms-playwright/chromium-1260/chrome-linux64/chrome}"
 ICONS_DIR="${ICONS_DIR:-/home/ian/notthott-icons}"
 TALENT_BG_DIR="${TALENT_BG_DIR:-/home/ian/notthott-artifacts/talent-tree-bg-71542}"
+IMPECCABLE="${IMPECCABLE:-$HOME/.hermes/skills/creative/impeccable/scripts/impeccable}"
 BUDGET_JSON="${BUDGET_JSON:-/home/ian/notthott-serve/deploy/toolkit/density-budget.json}"
 if [[ ! -f "$BUDGET_JSON" ]]; then
   BUDGET_JSON="$ROOT/toolkit/density-budget.json"
@@ -478,6 +481,86 @@ if [[ "$DENS_OK" == "True" ]]; then
   report 0 density_druid_seeded "($DENS_DETAIL)"
 else
   report 1 density_druid_seeded "($DENS_DETAIL)"
+fi
+
+# ---- (e) Impeccable on both populated Talent Order builds at both sizes ----
+# Attach to Playwright's Chromium rather than the detector's system-browser
+# launcher, which can fail to create its profile on this host.
+if [[ ${#PW_RUNNER[@]} -gt 0 ]] && command -v "$IMPECCABLE" >/dev/null; then
+  IMP_CDP_PORT="${IMP_CDP_PORT:-$((PORT_NUM == 65535 || PORT_NUM == 8122 || PORT_NUM % 10 == 9 ? PORT_NUM - 1 : PORT_NUM + 1))}"
+  IMP_OUT="$TMP_WORK/imp-results.tsv"
+  BASE_URL="$BASE_URL" CHROME_BIN="$CHROME_BIN" IMPECCABLE="$IMPECCABLE" \
+    IMP_CDP_PORT="$IMP_CDP_PORT" PORT_NUM="$PORT_NUM" TMPDIR="$TMP_WORK/chrome-tmp" \
+    "${PW_RUNNER[@]}" >"$IMP_OUT" <<'PY'
+import json, os, socket, subprocess, sys
+from playwright.sync_api import sync_playwright
+
+port = int(os.environ["IMP_CDP_PORT"])
+if not 1024 <= port <= 65535 or port in (8123, int(os.environ["PORT_NUM"])):
+    raise SystemExit("Invalid private Chromium DevTools port")
+with socket.socket() as sock:
+    if sock.connect_ex(("127.0.0.1", port)) == 0:
+        raise SystemExit(f"Private Chromium DevTools port {port} is already occupied")
+
+def known_baseline(finding):
+    rule, selector = finding["antipattern"], finding["selector"]
+    return (
+        (rule == "dark-glow" and selector.startswith("section.tcalc-tree")
+         and selector.endswith(" > img.talent-icon.rounded"))
+        or (rule == "straggler" and selector == "p.disclaimer.leading-relaxed"
+            and finding.get("advisory") is True)
+    )
+
+with sync_playwright() as pw:
+    browser = pw.chromium.launch(executable_path=os.environ["CHROME_BIN"], headless=True,
+                                 args=[f"--remote-debugging-port={port}"])
+    try:
+        page = browser.new_page()
+        for slug, seed in (("druid", "761:1,762:4,921:2,763:1"), ("mage", "74:2,76:3,75:2")):
+            for w, h in ((1440, 900), (390, 844)):
+                url = f"{os.environ['BASE_URL']}/talents/{slug}?b={seed}"
+                page.set_viewport_size({"width": w, "height": h})
+                response = page.goto(url, wait_until="networkidle", timeout=20000)
+                if not response or not response.ok or page.url != url or not page.locator("[data-order-step]").count():
+                    raise RuntimeError(f"Seeded Talent Order did not render: {url}")
+                scan = subprocess.run([os.environ["IMPECCABLE"], "detect", "--cdp", str(port),
+                                       "--target", url, "--json", "--no-config"],
+                                      capture_output=True, text=True, timeout=60)
+                if scan.returncode not in (0, 2):
+                    raise RuntimeError(f"Impeccable failed for {url}: {scan.stderr.strip()}")
+                findings = json.loads(scan.stdout)
+                cramped = sum(f["antipattern"] == "cramped-padding" for f in findings)
+                order = page.evaluate("""selectors => selectors.filter(selector => selector &&
+                    [...document.querySelectorAll(selector)].some(el =>
+                        el.matches('ol, li') && el.closest('[data-talent-order-list]'))).length""",
+                    [f["selector"] for f in findings])
+                unexpected = [f for f in findings if not known_baseline(f)]
+                ok = not (cramped or order or unexpected)
+                primary = sum(not f.get("advisory", False) for f in findings)
+                glow = sum(f["antipattern"] == "dark-glow" and known_baseline(f) for f in findings)
+                footer = sum(f["antipattern"] == "straggler" and known_baseline(f) for f in findings)
+                print(f"impeccable_{slug}_{w}x{h}\t{ok}\tfindings={len(findings)} primary={primary} "
+                      f"cramped-padding={cramped} order-list={order} baseline_icon_glow={glow} "
+                      f"baseline_footer_straggler={footer} unexpected={len(unexpected)}")
+                for f in unexpected[:5]:
+                    print(f"{url}: {f['antipattern']} on {f['selector']}", file=sys.stderr)
+    finally:
+        browser.close()
+PY
+  IMP_RC=$?
+  if [[ "$IMP_RC" == 0 ]]; then
+    while IFS=$'\t' read -r name ok detail; do
+      if [[ "$ok" == "True" ]]; then
+        report 0 "$name" "($detail)"
+      else
+        report 1 "$name" "($detail)"
+      fi
+    done < "$IMP_OUT"
+  else
+    report 1 impeccable_probe "(scan did not complete, exit=$IMP_RC)"
+  fi
+else
+  report 1 impeccable_probe "(Impeccable or Playwright unavailable: $IMPECCABLE)"
 fi
 
 echo "SUMMARY pass_count=${P_COUNT} fail_count=${F_COUNT}"
