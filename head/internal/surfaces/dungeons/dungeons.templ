@@ -217,7 +217,11 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 										</td>
 										<td>
 											if e.Href != "" {
-												@render.RecordLink(e.Href, e.Boss, nil)
+												if e.Boss != "" {
+													<a class="link link-hover font-medium text-base-content" href={ templ.SafeURL(e.Href) } data-notthott={ "npc:" + e.BossNPCID }>{ render.BracketName(e.Boss) }</a>
+												} else {
+													<a class="link link-hover font-medium text-base-content" href={ templ.SafeURL(e.Href) } data-notthott={ "npc:" + e.BossNPCID }>{ render.BracketName("(name not available)") }</a>
+												}
 											} else {
 												<span class="text-base-content/60">—</span>
 												<span class="block text-xs text-base-content/60">no exact-name NPC match</span>
@@ -386,6 +390,7 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 				<a class="btn btn-xs btn-outline border-neutral" href="/dungeons">All dungeons</a>
 			</div>
 		</div>
+		<script src="/embed/tooltips.js" defer></script>
 	}
 }
 
