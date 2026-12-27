@@ -801,6 +801,9 @@ var propertyLabels = map[string]string{
 	"positions":          "Positions",
 	"power_cost":         "Power cost",
 	"aura_description":   "Aura description",
+	"distinct_items":     "Distinct items",
+	"entries_count":      "Entries",
+	"last_seen":          "Last seen",
 }
 
 var (
