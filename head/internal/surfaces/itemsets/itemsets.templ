@@ -28,7 +28,7 @@ templ BrowsePage(meta render.PageMeta, vm BrowseViewModel) {
 					<label class="flex flex-col gap-1 text-xs text-base-content/70">
 						<span>{ ctrl.Label }</span>
 						if ctrl.Type == "select" {
-							<select name={ ctrl.Param } class="select select-xs select-bordered bg-base-100 border-neutral text-base-content">
+							<select name={ ctrl.Param } class="select select-xs select-bordered bg-base-100 border-neutral text-base-content text-xs">
 								<option value="">Any</option>
 								for _, opt := range ctrl.Options {
 									<option value={ opt.Value } selected?={ ctrl.Value == opt.Value }>{ opt.Label }</option>
@@ -40,7 +40,7 @@ templ BrowsePage(meta render.PageMeta, vm BrowseViewModel) {
 								name={ ctrl.Param }
 								placeholder="Name…"
 								value={ ctrl.Value }
-								class="input input-xs input-bordered bg-base-100 border-neutral w-44 text-base-content"
+								class="input input-xs input-bordered bg-base-100 border-neutral w-44 text-base-content text-xs"
 							/>
 						}
 					</label>
@@ -50,6 +50,7 @@ templ BrowsePage(meta render.PageMeta, vm BrowseViewModel) {
 					<a class="bf-clear link link-hover text-xs text-base-content/70 pb-1" href="/item-sets">Clear filters</a>
 				}
 			</form>
+			<p class="text-xs text-base-content/70">The class filter matches item sets with at least one member item whose recorded class restriction (allowable_class) is that class.</p>
 			@BrowseResults(vm)
 		</div>
 	}

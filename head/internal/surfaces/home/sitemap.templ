@@ -1,0 +1,39 @@
+package home
+
+import (
+	"github.com/ianweedlun/notthott/head/internal/render"
+)
+
+templ SitemapPage(meta render.PageMeta, groups []render.IntentGroup) {
+	@render.Shell(meta) {
+		<div class="wrap-wide space-y-6 max-w-5xl mx-auto">
+			<div class="breadcrumbs text-xs text-base-content/70">
+				<ul>
+					<li><a href="/">Home</a></li>
+					<li>Sitemap</li>
+				</ul>
+			</div>
+			<h1 class="text-2xl font-semibold tracking-tight">Sitemap</h1>
+			<p class="text-xs text-base-content/70" style="font-size:12px">
+				Every public Notthott surface, grouped by what you are trying to do. Machine-readable list:
+				<a class="link link-primary" href="/sitemap-pages.xml">sitemap-pages.xml</a>.
+			</p>
+			for _, g := range groups {
+				<section class="sitemap-group space-y-2" aria-label={ g.Title }>
+					<h2 class="text-sm font-semibold text-base-content">{ g.Title }</h2>
+					<ul class="flex flex-wrap gap-x-4 gap-y-2 text-xs" style="list-style:none;padding:0;margin:0">
+						for _, l := range g.Links {
+							<li>
+								if l.External {
+									<a class="link link-hover text-base-content/85 text-xs" href={ templ.SafeURL(l.Href) } rel="noopener noreferrer">{ l.Label }</a>
+								} else {
+									<a class="link link-hover text-base-content/85 text-xs" href={ templ.SafeURL(l.Href) }>{ l.Label }</a>
+								}
+							</li>
+						}
+					</ul>
+				</section>
+			}
+		</div>
+	}
+}

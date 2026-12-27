@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"net/url"
 	"regexp"
 	"strconv"
 	"strings"
@@ -369,36 +368,7 @@ func browseLastPage(total int64, pageSize int) int {
 }
 
 func browsePageHref(plural string, f oracle2.BrowseFilter, page int) string {
-	v := url.Values{}
-	if f.Query != "" {
-		v.Set("q", f.Query)
-	}
-	if f.Quality != "" {
-		v.Set("quality", f.Quality)
-	}
-	if f.Slot != "" {
-		v.Set("slot", f.Slot)
-	}
-	if f.Zone != "" {
-		v.Set("zone", f.Zone)
-	}
-	if f.Side != "" {
-		v.Set("side", f.Side)
-	}
-	if f.LevelMin != nil {
-		v.Set("level_min", strconv.Itoa(*f.LevelMin))
-	}
-	if f.LevelMax != nil {
-		v.Set("level_max", strconv.Itoa(*f.LevelMax))
-	}
-	if f.LevelUnknown {
-		v.Set("level_unknown", "unknown")
-	}
-	v.Set("page", strconv.Itoa(page))
-	if f.PageSize != 50 {
-		v.Set("page_size", strconv.Itoa(f.PageSize))
-	}
-	return "/" + plural + "?" + v.Encode()
+	return browsePageHrefExtra(plural, f, extraBrowseParams{}, page)
 }
 
 func formatBrowseDetail(kind string, row oracle2.BrowseRow, zoneNames map[int]string) string {
@@ -461,16 +431,23 @@ func handleBrowse(kind string) http.HandlerFunc {
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
 		}
+		ex, err := parseExtraBrowse(kind, r)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
 		requestedPage := filter.Page
 		queryFilter := filter
 		if platform.PageOffsetOverflows(requestedPage, filter.PageSize) {
 			queryFilter.Page = 1
 		}
 
+		pool := platform.PoolFromContext(r.Context())
 		var (
-			meta oracle2.BuildMeta
-			opts oracle2.BrowseOptions
-			res  oracle2.BrowseResult
+			meta     oracle2.BuildMeta
+			opts     oracle2.BrowseOptions
+			extraOpt extraBrowseOptions
+			res      oracle2.BrowseResult
 		)
 
 		if q, ok := getQuerier(r.Context()); ok {
@@ -478,11 +455,12 @@ func handleBrowse(kind string) http.HandlerFunc {
 			if err == nil {
 				opts, err = q.QueryBrowseOptions(r.Context(), kind)
 			}
-			if err == nil {
+			if err == nil && ex.active() && pool != nil {
+				res, err = queryExtraBrowseRecords(r.Context(), pool, kind, queryFilter, ex)
+			} else if err == nil {
 				res, err = q.QueryBrowseRecords(r.Context(), kind, queryFilter)
 			}
 		} else {
-			pool := platform.PoolFromContext(r.Context())
 			if pool == nil {
 				http.Error(w, "database pool not configured", http.StatusServiceUnavailable)
 				return
@@ -491,9 +469,14 @@ func handleBrowse(kind string) http.HandlerFunc {
 			if err == nil {
 				opts, err = oracle2.QueryBrowseOptions(r.Context(), pool, kind)
 			}
-			if err == nil {
+			if err == nil && (kind == "item" || kind == "spell") && ex.active() {
+				res, err = queryExtraBrowseRecords(r.Context(), pool, kind, queryFilter, ex)
+			} else if err == nil {
 				res, err = oracle2.QueryBrowseRecords(r.Context(), pool, kind, queryFilter)
 			}
+		}
+		if err == nil && pool != nil && (kind == "item" || kind == "spell") {
+			extraOpt, err = queryExtraBrowseOptions(r.Context(), pool, kind)
 		}
 		if err != nil {
 			http.Error(w, "database error", http.StatusInternalServerError)
@@ -507,8 +490,8 @@ func handleBrowse(kind string) http.HandlerFunc {
 		if requestedPage > lastPage {
 			hasFilters := filter.Query != "" || filter.Quality != "" || filter.Slot != "" ||
 				filter.Zone != "" || filter.Side != "" ||
-				filter.LevelMin != nil || filter.LevelMax != nil || filter.LevelUnknown
-			validHref := browsePageHref(km.Plural, filter, lastPage)
+				filter.LevelMin != nil || filter.LevelMax != nil || filter.LevelUnknown || ex.active()
+			validHref := browsePageHrefExtra(km.Plural, filter, ex, lastPage)
 			pageMeta := render.PageMeta{
 				Title:          km.Label,
 				Build:          meta.TargetBuild,
@@ -525,6 +508,8 @@ func handleBrowse(kind string) http.HandlerFunc {
 		}
 
 		controls, hasFilters, notes := buildControls(kind, opts, filter)
+		controls, notes = appendExtraControls(kind, controls, extraOpt, ex, notes)
+		hasFilters = hasFilters || ex.active()
 		items := make([]BrowseItem, 0, len(res.Rows))
 		for _, row := range res.Rows {
 			items = append(items, BrowseItem{
@@ -544,10 +529,10 @@ func handleBrowse(kind string) http.HandlerFunc {
 		}
 		var prevHref, nextHref string
 		if res.Page > 1 {
-			prevHref = browsePageHref(km.Plural, filter, res.Page-1)
+			prevHref = browsePageHrefExtra(km.Plural, filter, ex, res.Page-1)
 		}
 		if int64(res.Page*res.PageSize) < res.Total {
-			nextHref = browsePageHref(km.Plural, filter, res.Page+1)
+			nextHref = browsePageHrefExtra(km.Plural, filter, ex, res.Page+1)
 		}
 
 		vm := BrowseViewModel{
