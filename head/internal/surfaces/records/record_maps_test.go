@@ -501,7 +501,7 @@ func TestSpellDescriptionLabelAndTrainersSection(t *testing.T) {
 
 	// Honest empty state on spell with 0 trainer_service rows (no empty table).
 	doc2 := semtest.ParseHTML(t, getDetailHTML(t, h, "/spells/11"))
-	if !strings.Contains(doc2.Text(), "No trainer_service rows in held layers for this spell.") {
+	if !strings.Contains(doc2.Text(), "No trainer_service rows recorded for this spell.") {
 		t.Errorf("spell 11 missing exact honest empty trainer note")
 	}
 	if doc2.Find("table.trainers-table").Length() != 0 {
@@ -664,7 +664,7 @@ func TestItemSourcesArraysObjectNullChanceCapAndKindLookup(t *testing.T) {
 	}
 	// Absent item_source -> short honest empty state.
 	docEmpty := semtest.ParseHTML(t, getDetailHTML(t, h, "/items/3001"))
-	if !strings.Contains(docEmpty.Text(), "No item-source rows in held layers") {
+	if !strings.Contains(docEmpty.Text(), "No item-source rows recorded") {
 		t.Errorf("absent item_source missing honest empty state")
 	}
 }

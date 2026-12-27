@@ -14,7 +14,7 @@ const FooterDisclaimer = "Notthott is an independent fan project. Not affiliated
 
 // DefaultMetaDescription is the fallback share/search description when a page
 // supplies no specific summary.
-const DefaultMetaDescription = "Provenance-first WoW: Forever reference — values shown with build, locale and source, or reported as missing."
+const DefaultMetaDescription = "WoW: Forever reference — items, spells, quests, NPCs, dungeons, and maps from the pinned client build."
 
 // PageMeta carries page-level chrome metadata for Shell.
 type PageMeta struct {

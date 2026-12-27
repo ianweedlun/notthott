@@ -1445,7 +1445,7 @@ func buildItemSourceMap(
 	sort.Slice(npcIDs, func(i, j int) bool { return npcIDs[i] < npcIDs[j] })
 	vm.TotalSourceNPCs = len(npcIDs)
 	if len(npcIDs) == 0 {
-		vm.Caption = "No verified world:questie source positions to map for this item; no NPC item-source rows in held layers."
+		vm.Caption = "No verified world:questie source positions to map for this item; no NPC item-source rows recorded."
 		return vm, nil
 	}
 	idStrs := make([]string, 0, len(npcIDs))
@@ -1569,7 +1569,7 @@ func buildSpellTrainerMap(
 	sort.Slice(npcIDs, func(i, j int) bool { return npcIDs[i] < npcIDs[j] })
 	vm.TotalTrainers = len(npcIDs)
 	if len(npcIDs) == 0 {
-		vm.Caption = "No verified world:questie positions for this spell's recorded trainers (no trainer_service rows in held layers)."
+		vm.Caption = "No verified world:questie positions for this spell's recorded trainers (no trainer_service rows recorded)."
 		return vm, nil
 	}
 	idStrs := make([]string, 0, len(npcIDs))

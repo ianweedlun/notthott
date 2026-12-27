@@ -173,12 +173,12 @@ func TestExpandExactResolutionFailClosed(t *testing.T) {
 
 func TestExpandMissCopyHonestyAndDomainSpec(t *testing.T) {
 	domainMains := map[string]string{
-		"no_recipe_data":                     "We hold no recipe or profession-craft data",
-		"no_item_teaches_spell_data":         "We hold no item-teaches-spell data",
-		"no_item_rep_requirement_data":       "We hold no item reputation-requirement data",
-		"no_dungeon_loot_data":               "We hold no dungeon loot mapping",
-		"no_profession_trainer_service_data": "We hold no trainer-service rows for professions (npc trainer labels are held)",
-		"no_spell_learn_level_data":          "We hold no spell learn-level table",
+		"no_recipe_data":                     "We don't have recipe or profession-craft data yet",
+		"no_item_teaches_spell_data":         "We don't have item-teaches-spell data yet",
+		"no_item_rep_requirement_data":       "We don't have item reputation-requirement data yet",
+		"no_dungeon_loot_data":               "We don't have dungeon loot data yet",
+		"no_profession_trainer_service_data": "We don't have profession trainer data yet (trainer labels are recorded)",
+		"no_spell_learn_level_data":          "We don't have spell learn-level data yet",
 	}
 	for reason, wantMain := range domainMains {
 		resp := Response{Status: "not_found", Intent: intentUnheldDomain, Reason: reason, Build: "1.60.1.71619",
@@ -217,11 +217,11 @@ func assertHonestMissBody(t *testing.T, ctxLabel, m, b string) {
 	t.Helper()
 	lb := strings.ToLower(b)
 	lm := strings.ToLower(m)
-	if !strings.Contains(b, "Reported, not guessed.") {
-		t.Errorf("%s: body missing 'Reported, not guessed.': %s", ctxLabel, b)
+	if strings.Contains(b, "Reported, not guessed.") {
+		t.Errorf("%s: body still carries retired tagline: %s", ctxLabel, b)
 	}
-	if !strings.Contains(lb, "held") && !strings.Contains(lb, "not recorded") {
-		t.Errorf("%s: body missing held/not recorded language: %s", ctxLabel, b)
+	if !strings.Contains(lb, "recorded") {
+		t.Errorf("%s: body missing recorded/not recorded honesty language: %s", ctxLabel, b)
 	}
 	for _, bad := range []string{"does not exist", "never", "sells nothing", "nobody trains"} {
 		if strings.Contains(lb, bad) || strings.Contains(lm, bad) {

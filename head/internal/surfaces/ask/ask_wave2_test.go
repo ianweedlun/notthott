@@ -191,8 +191,8 @@ func TestAskWave2XSSAndCaptionFontClasses(t *testing.T) {
 		t.Errorf("XSS payload unescaped")
 	}
 
-	// QA-UX-ROUND-71 #319: the four provenance <p> captions must be text-xs (12px),
-	// never text-[11px] tiny-text (non-advisory impeccable violation).
+	// UX copy cleanup: per-answer source captions removed from default view;
+	// 11px tiny-text ban and house text-xs floor remain enforced.
 	vr := &askengine.ViewPayload{Kind: "dungeon_level", Mode: "quest_rewards", Provenance: []string{"world:questie"}, Rows: []map[string]any{}}
 	vmv := &askengine.ViewPayload{Kind: "dungeon_level", Mode: "quest_money", Provenance: []string{"world:questie"}, Rows: []map[string]any{}}
 	vz := &askengine.ViewPayload{Kind: "dungeon_level", Mode: "zone_level", Provenance: []string{"client"}, Rows: []map[string]any{{"min_level": 9, "max_level": 18}}}
@@ -201,8 +201,10 @@ func TestAskWave2XSSAndCaptionFontClasses(t *testing.T) {
 		if strings.Contains(out, `<p class="text-[11px]`) {
 			t.Errorf("11px provenance <p> caption still present: %s", out)
 		}
-		if !strings.Contains(out, `<p class="text-xs font-mono text-base-content/60">`) {
-			t.Errorf("expected text-xs provenance caption in %s", out)
+		for _, retired := range []string{"Reward sources:", "Money source layer:", "Layer:", "Quest relation source:"} {
+			if strings.Contains(out, retired) {
+				t.Errorf("per-answer source caption %q must be removed from default view in %s", retired, out)
+			}
 		}
 	}
 }

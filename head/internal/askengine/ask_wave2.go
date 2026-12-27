@@ -446,11 +446,11 @@ func wave2TurnInHeadline(resp Response) (string, string) {
 	}
 	switch resp.Status {
 	case "not_found":
-		return "No such quest for turn-in", fmt.Sprintf("No quest matched %q, so no turn-in NPC is reported. Reported, not guessed.", resp.Query)
+		return "No such quest for turn-in", fmt.Sprintf("No quest matched %q, so no turn-in NPC is reported.", resp.Query)
 	case "ambiguous":
 		return "Multiple quests share this title", "More than one quest variant matches; pick a specific quest from the linked candidates so a turn-in target is not guessed."
 	case "partial":
-		return fmt.Sprintf("Turn-in target not recorded for %s", title), fmt.Sprintf("Quest %s (#%d) has no finisher NPC recorded in the held layers (reason: %s). Givers are never substituted as turn-in targets.", title, qid, resp.Reason)
+		return fmt.Sprintf("Turn-in target not recorded for %s", title), fmt.Sprintf("Quest %s (#%d) has no finisher NPC recorded (reason: %s). Givers are never substituted as turn-in targets.", title, qid, resp.Reason)
 	}
 	var labels []string
 	for _, el := range exRawArray(resp.Fields["finishers"]) {
@@ -465,7 +465,7 @@ func wave2TurnInHeadline(resp Response) (string, string) {
 		}
 	}
 	if len(labels) == 0 {
-		return fmt.Sprintf("Turn-in target not recorded for %s", title), "No finisher recorded in held layers."
+		return fmt.Sprintf("Turn-in target not recorded for %s", title), "No finisher recorded."
 	}
 	main := "Turn in to " + strings.Join(labels, " or ")
 	body := fmt.Sprintf("Turn in %s (quest #%d) to %s. Turn-in targets come from the quest's held finishers field; givers are listed separately and never substituted here.", title, qid, strings.Join(labels, ", "))
@@ -602,7 +602,7 @@ func wave2SpellAttrPartialHeadline(resp Response) (string, string) {
 	} else if resp.Entity != nil {
 		main = fmt.Sprintf("%s — %s not recorded in held data (spell #%d)", name, label, resp.Entity.ID)
 	}
-	body := fmt.Sprintf("Held spell properties in v_field_provenance are only name, subtext, description, aura_description, power_cost, and icon_id. SpellMisc is not yet imported for this attribute in the held layers, so no %s value is invented.", label)
+	body := fmt.Sprintf("Recorded spell properties are only name, subtext, description, aura_description, power_cost, and icon_id. SpellMisc is not imported yet for this attribute, so no %s value is shown.", label)
 	if rank1 != nil && resp.Entity != nil && rank1.ID != resp.Entity.ID {
 		body += fmt.Sprintf(" Showing Rank 1 spell #%d of %d matching ranks; pick a specific rank below for its held spell record.", rank1.ID, len(resp.Candidates))
 	}

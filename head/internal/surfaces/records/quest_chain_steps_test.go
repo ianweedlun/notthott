@@ -223,7 +223,7 @@ func TestQuestChainEmptyStateHTML(t *testing.T) {
 	if chain.Length() != 1 {
 		t.Fatalf("quest-chain section must always be present on quests, count=%d", chain.Length())
 	}
-	if !strings.Contains(chain.Text(), "No chain or prerequisite links in held layers.") {
+	if !strings.Contains(chain.Text(), "No chain or prerequisite links recorded.") {
 		t.Errorf("empty chain note missing, text = %q", chain.Text())
 	}
 	if n := chain.Find(`a[href^="/quests/"]`).Length(); n != 0 {

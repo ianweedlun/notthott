@@ -6,7 +6,7 @@ templ W7QuestRewardsSection(s W7QuestRewardsVM) {
 	<section data-section="quest-rewards" aria-labelledby="quest-rewards-heading" class="space-y-3 rounded-box bg-base-200 border border-neutral p-4">
 		<h2 id="quest-rewards-heading" class="text-xs font-mono uppercase tracking-wider text-base-content/70">Rewards</h2>
 		if !s.HasAnyContent {
-			<p class="text-sm text-base-content/75">No structured rewards recorded in held layers.</p>
+			<p class="text-sm text-base-content/75">No structured rewards recorded.</p>
 		} else {
 			<div class="space-y-3 text-sm">
 				if len(s.Received) > 0 {
@@ -93,7 +93,7 @@ templ W7NPCQuestsSection(s W7NPCQuestsVM) {
 					</ul>
 					<p class="text-xs text-base-content/65">{ s.GivenCountText }</p>
 				} else {
-					<p class="text-sm text-base-content/75">No quests in held layers record this NPC as a quest giver.</p>
+					<p class="text-sm text-base-content/75">No quests record this NPC as a quest giver.</p>
 				}
 			</div>
 			<div data-npc-quests-group="finished" class="space-y-1">
@@ -106,7 +106,7 @@ templ W7NPCQuestsSection(s W7NPCQuestsVM) {
 					</ul>
 					<p class="text-xs text-base-content/65">{ s.FinishedCountText }</p>
 				} else {
-					<p class="text-sm text-base-content/75">No quests in held layers record this NPC as a quest finisher.</p>
+					<p class="text-sm text-base-content/75">No quests record this NPC as a quest finisher.</p>
 				}
 			</div>
 		</div>

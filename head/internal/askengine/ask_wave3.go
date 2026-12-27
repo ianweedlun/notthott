@@ -552,7 +552,7 @@ func wave3ItemMaskHeadline(resp Response) (string, string, bool) {
 	}
 	if resp.Status == "not_found" {
 		return "No such item in this build",
-			fmt.Sprintf("No item with that exact name matched %q, so no AllowableClass answer is reported. Reported, not guessed.", resp.Query), true
+			fmt.Sprintf("No item with that exact name matched %q, so no AllowableClass answer is reported.", resp.Query), true
 	}
 	if resp.Status == "ambiguous" {
 		return "Multiple matching items disagree on class mask",
@@ -571,7 +571,7 @@ func wave3ItemMaskHeadline(resp Response) (string, string, bool) {
 	switch {
 	case resp.Reason == "allowable_class_not_held":
 		return fmt.Sprintf("%s — AllowableClass not recorded in held item data", itemName),
-			"Client AllowableClass property is absent on this item record in the held layer; class usability is reported as not recorded, never guessed." + provSuffix, true
+			"Class usability is not recorded on this item; no class value is guessed." + provSuffix, true
 	case mode == "classes":
 		mask, _ := exInt64(resp.Fields["allowable_class"])
 		if mask == -1 {

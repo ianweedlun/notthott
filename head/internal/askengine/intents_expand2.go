@@ -720,17 +720,17 @@ func expand2Headline(resp Response) (string, string) {
 			}
 			main := fmt.Sprintf("%s: %s", name, durTxt)
 			body := fmt.Sprintf(
-				"%d holiday record(s) matched in the held calendar (client Holidays, build %s). Duration_0 is held as hours (%s); flags decode from WoWDBDefs (%s). Packed Date_N values are held per record (shown as recorded value counts; raw integers in row data): the export provides no calendar-date decode, and a resolved real-world next start date and server timezone are not held. No real-world date is invented. Reported, not guessed.",
+				"%d holiday record(s) matched in the held calendar (client Holidays, build %s). Duration_0 is held as hours (%s); flags decode from WoWDBDefs (%s). Packed Date_N values are held per record (shown as recorded value counts; raw integers in row data): the export provides no calendar-date decode, and a resolved real-world next start date and server timezone are not held. No real-world date is invented.",
 				n, b, durTxt, flagsTxt)
 			return main, body
 		case "not_found":
 			target := exStr(f["target"])
-			return "Holiday not recorded in the held layers", fmt.Sprintf(
-				"No exact holiday name or ID %q is recorded in the held holiday calendar (build %s). Only holiday names and IDs present in the held client Holidays rows match; real-world dates are never invented for missing records. Reported, not guessed.", target, b)
+			return "Holiday not recorded in our data", fmt.Sprintf(
+				"No exact holiday name or ID %q is recorded in the holiday calendar (build %s). Only recorded holiday names and IDs match; real-world dates are never invented for missing records.", target, b)
 		case "clarify":
-			return "Holiday data layer unavailable", "The held holiday layer is not available to this store, so holiday duration and calendar values cannot be read here. Reported, not guessed."
+			return "Holiday data layer unavailable", "The held holiday layer is not available to this store, so holiday duration and calendar values cannot be read here."
 		default:
-			return "Holiday schedule lookup did not complete", "The held holiday rows could not be read without error; no date or duration was invented. Reported, not guessed."
+			return "Holiday schedule lookup did not complete", "The held holiday rows could not be read without error; no date or duration was invented."
 		}
 	}
 	return expand2CompareHeadline(resp)
@@ -759,36 +759,35 @@ func expand2CompareHeadline(resp Response) (string, string) {
 			names = append(names, e.Name)
 		}
 		if len(names) < 2 {
-			return "Comparison resolved to fewer than two records", "Both comparison sides must resolve to held records. Reported, not guessed."
+			return "Comparison resolved to fewer than two records", "Both comparison sides must resolve to held records."
 		}
 		nFields := 0
 		if resp.View != nil && len(resp.View.Rows) > 0 {
 			nFields = len(resp.View.Rows) - 1
 		}
 		main := fmt.Sprintf("Compare %s vs %s", names[0], names[1])
-		body := fmt.Sprintf("Compared %d held %s fields side by side (values and missing fields in the table; source layers and builds in provenance).", nFields, kindLabel)
+		body := fmt.Sprintf("Compared %d %s fields side by side (values and missing fields in the table).", nFields, kindLabel)
 		if len(resp.Missing) > 0 {
 			body += " Not recorded on at least one side: " + strings.Join(resp.Missing, ", ") + " (shown as not recorded, never filled in)."
 		}
-		body += " Reported, not guessed."
 		return main, body
 	case "ambiguous":
 		if opts := exStr(f["candidate_sets"]); opts != "" {
-			return "Multiple held item sets share that exact name", "Matching held sets: " + opts + ". No first result is chosen; name an exact set ID to compare. Reported, not guessed."
+			return "Multiple held item sets share that exact name", "Matching held sets: " + opts + ". No first result is chosen; name an exact set ID to compare."
 		}
 		return "Multiple held records share that exact name", fmt.Sprintf(
-			"%d exact-name candidates are listed below in the held layers (build %s); no first result is chosen. Pick a candidate record ID to compare. Reported, not guessed.", len(resp.Candidates), b)
+			"%d exact-name candidates are listed below from recorded data (build %s); no first result is chosen. Pick a candidate record ID to compare.", len(resp.Candidates), b)
 	case "not_found":
 		mt := exStr(f["missing_target"])
 		if mt == "" {
 			mt = "one or both comparison sides"
 		}
-		return "Comparison target not in the held layers", fmt.Sprintf(
-			"No exact held %s record matched %s by ID or full name (build %s). Short-name aliases and first-ID picks are not substituted. Reported, not guessed.", kindLabel, mt, b)
+		return "Comparison target not recorded", fmt.Sprintf(
+			"No exact %s record matched %s by ID or full name in our recorded data (build %s). Short-name aliases and first-ID picks are not substituted.", kindLabel, mt, b)
 	default: // clarify
 		if resp.Reason == "mixed_entity_types_not_supported" {
-			return "Cannot compare across different record types", "Quests, NPCs, item sets, items and spells compare within their own held record type only. Compare two quests, two NPCs, or two item sets in one question. Reported, not guessed."
+			return "Cannot compare across different record types", "Quests, NPCs, item sets, items and spells compare within their own held record type only. Compare two quests, two NPCs, or two item sets in one question."
 		}
-		return "Comparison needs two targets of one type", "Name two quests, two NPCs, or two item sets (by ID or exact full name) to compare their held fields. Reported, not guessed."
+		return "Comparison needs two targets of one type", "Name two quests, two NPCs, or two item sets (by ID or exact full name) to compare their held fields."
 	}
 }

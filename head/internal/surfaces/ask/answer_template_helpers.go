@@ -88,6 +88,7 @@ var internalFieldKeys = map[string]bool{
 	"reason":          true,
 	"givers":          true,
 	"finishers":       true,
+	"entrance_source": true,
 }
 
 func isInternalFieldKey(k string) bool { return internalFieldKeys[k] }
@@ -463,7 +464,7 @@ func questRewardsBuckets(v *askengine.ViewPayload) (fixed, choice []viewLinkItem
 
 func viewProvenanceText(prov []string) string {
 	if len(prov) == 0 {
-		return "held layers"
+		return "recorded data"
 	}
 	return strings.Join(prov, ", ")
 }
@@ -561,7 +562,7 @@ func npcQuestLevelText(r map[string]any) string {
 
 func npcQuestGroups(v *askengine.ViewPayload) npcQuestGroupsData {
 	var d npcQuestGroupsData
-	d.GivenEmptyMsg = "No quests given recorded in held layers for this NPC."
+	d.GivenEmptyMsg = "No quests given recorded for this NPC."
 	if v == nil {
 		return d
 	}

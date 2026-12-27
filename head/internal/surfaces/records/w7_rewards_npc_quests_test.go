@@ -230,8 +230,8 @@ func TestW7NPCQuestsFromRowsAndRenderParity(t *testing.T) {
 	if err := W7NPCQuestsSection(*empty).Render(context.Background(), &ebuf); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(ebuf.String(), "No quests in held layers record this NPC as a quest giver.") ||
-		!strings.Contains(ebuf.String(), "No quests in held layers record this NPC as a quest finisher.") {
+	if !strings.Contains(ebuf.String(), "No quests record this NPC as a quest giver.") ||
+		!strings.Contains(ebuf.String(), "No quests record this NPC as a quest finisher.") {
 		t.Fatal("honest empty state copy missing")
 	}
 }

@@ -146,7 +146,7 @@ func TestFix302EndToEndVMHTMLObjectives(t *testing.T) {
 			}
 		})
 		if len(want[qid]) == 0 {
-			if strings.TrimSpace(doc.Find(`[data-step="objectives"]`).Text()) == "Objectivesnot recorded in held layers" && byID[qid]["objective_text"].ValueJSON != `""` {
+			if strings.TrimSpace(doc.Find(`[data-step="objectives"]`).Text()) == "Objectivesnot recorded" && byID[qid]["objective_text"].ValueJSON != `""` {
 				t.Errorf("quest %s lost objective_text summary when bullets omitted", qid)
 			}
 		}

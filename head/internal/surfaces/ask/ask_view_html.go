@@ -935,9 +935,6 @@ func renderDungeonBossesView(v *askengine.ViewPayload) string {
 		fmt.Fprintf(&b, `</td><td>%s</td></tr>`, esc(label))
 	}
 	b.WriteString(`</tbody></table></div>`)
-	if len(v.Provenance) > 0 {
-		b.WriteString(`<p class="text-xs max-w-prose">Encounter source: ` + html.EscapeString(strings.Join(v.Provenance, " · ")) + `.</p>`)
-	}
 	b.WriteString(gapsHTML(v.Gaps))
 	return b.String()
 }
@@ -985,20 +982,13 @@ func renderDungeonEntranceView(v *askengine.ViewPayload) string {
 			esc(r["ui_map"]), esc(r["x"]), esc(r["y"]), esc(r["x_percent"]), esc(r["y_percent"]), esc(zoneLabel))
 	}
 	b.WriteString(`</tbody></table></div>`)
-	if len(v.Provenance) > 0 {
-		b.WriteString(`<p class="text-xs max-w-prose">Entrance source: ` + html.EscapeString(strings.Join(v.Provenance, " · ")) + ` (cjber/tweaks-forever); level/encounter facts from client build.</p>`)
-	}
 	b.WriteString(gapsHTML(v.Gaps))
 	return b.String()
 }
 
 func renderDungeonOverviewView(v *askengine.ViewPayload) string {
 	var b strings.Builder
-	b.WriteString(`<p class="text-xs max-w-prose">Summary fields above.`)
-	if len(v.Provenance) > 0 {
-		b.WriteString(` Provenance pins: ` + html.EscapeString(strings.Join(v.Provenance, " · ")) + ` (cjber/tweaks-forever for entrance).`)
-	}
-	b.WriteString(`</p>`)
+
 	b.WriteString(gapsHTML(v.Gaps))
 	return b.String()
 }

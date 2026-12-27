@@ -210,7 +210,7 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 						<div class="flex items-center gap-2">
 							<span class="badge badge-sm badge-outline font-mono">{ vm.Meta.Upper } #{ vm.ID }</span>
 						</div>
-						<p>Every field below traces directly to <code>v_field_provenance</code>. Expand any row for statement-level provenance and conflicts.</p>
+						<p>Expand a row for details and conflicts.</p>
 					</div>
 				</div>
 			} else {
@@ -451,7 +451,7 @@ templ ChainQuestChecklistSection(vm ChainQCheckVM) {
 		<h2>Chain checklist</h2>
 		<p class="text-xs text-base-content/75">Checklist ticks are stored on this device only — local to this browser, with no sync across browsers or accounts.</p>
 		if vm.OnlySelf {
-			<p class="text-xs text-base-content/70">Checklist covers this quest (no chain links in held layers)</p>
+			<p class="text-xs text-base-content/70">Checklist covers this quest (no chain links recorded)</p>
 		} else if vm.Total > len(vm.Items) {
 			<p class="text-xs text-base-content/70">Showing { fmt.Sprintf("%d", len(vm.Items)) } of { fmt.Sprintf("%d", vm.Total) } chain quests in checklist</p>
 		}

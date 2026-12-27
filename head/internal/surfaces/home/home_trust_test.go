@@ -50,16 +50,9 @@ func TestHomeTrustCopy(t *testing.T) {
 	}
 
 	text := strings.Join(strings.Fields(trust.Text()), " ")
-	for _, phrase := range []string{
-		"No ads",
-		"no third-party scripts",
-		"no trackers",
-		"no news feed",
-		"never written by an AI",
-	} {
-		if !strings.Contains(text, phrase) {
-			t.Errorf("p.home-trust text %q missing phrase %q", text, phrase)
-		}
+	wantTrust := "No ads, no third-party scripts, no trackers, no news feed. Deterministic answers — never written by an AI. Data from the pinned WoW Forever client build."
+	if text != wantTrust {
+		t.Errorf("p.home-trust text = %q, want exact %q", text, wantTrust)
 	}
 
 	cls, _ := trust.Attr("class")

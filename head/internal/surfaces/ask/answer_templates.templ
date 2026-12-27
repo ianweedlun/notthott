@@ -168,9 +168,8 @@ templ QuestRewardsView(v *askengine.ViewPayload) {
 			</section>
 		}
 		if len(d.Fixed) == 0 && len(d.Choice) == 0 && len(d.Money) == 0 {
-			<p class="text-xs text-base-content/75" style="margin:0;">No item or money rewards recorded in the held layers for this quest (reported, not guessed).</p>
+			<p class="text-xs text-base-content/75" style="margin:0;">No item or money rewards recorded for this quest.</p>
 		}
-		<p class="text-xs font-mono text-base-content/60">Reward sources: { viewProvenanceText(v.Provenance) }</p>
 	</div>
 }
 
@@ -192,7 +191,7 @@ templ QuestMoneyView(v *askengine.ViewPayload) {
 				<div class="text-sm font-semibold" data-reward-money data-money-kind={ mr.Kind }>{ mr.Text }</div>
 			}
 		} else {
-			<div data-reward-money data-money-kind="none" class="text-sm text-base-content/80">No turn-in cost or money reward recorded in held layers.</div>
+			<div data-reward-money data-money-kind="none" class="text-sm text-base-content/80">No turn-in cost or money reward recorded.</div>
 		}
 		if len(d.All) > 0 {
 			<section>
@@ -208,7 +207,6 @@ templ QuestMoneyView(v *askengine.ViewPayload) {
 				}
 			</section>
 		}
-		<p class="text-xs font-mono text-base-content/60">Money source layer: { viewProvenanceText(v.Provenance) }</p>
 	</div>
 }
 
@@ -223,7 +221,6 @@ templ ZoneLevelView(v *askengine.ViewPayload) {
 		if zl.Method != "" {
 			<div class="text-xs text-base-content/75">Method: { zl.Method }</div>
 		}
-		<p class="text-xs font-mono text-base-content/60">Layer: { viewProvenanceText(v.Provenance) }</p>
 	</div>
 }
 
@@ -260,7 +257,6 @@ templ NPCQuestsView(v *askengine.ViewPayload) {
 				</div>
 			</details>
 		}
-		<p class="text-xs font-mono text-base-content/60">Quest relation source: { viewProvenanceText(v.Provenance) }</p>
 	</div>
 }
 
@@ -268,7 +264,7 @@ templ QuestPrereqView(v *askengine.ViewPayload) {
 	{{ items := prereqLinkItems(v) }}
 	<div class="space-y-3 text-sm" data-view-mode="quest_prereq" style="display:grid;row-gap:10px;">
 		if len(items) == 0 {
-			<p class="text-sm text-base-content/80 max-w-prose" style="margin:0;">No prerequisite quests listed in the held field.</p>
+			<p class="text-sm text-base-content/80 max-w-prose" style="margin:0;">No prerequisite quests recorded.</p>
 		} else {
 			<ul class="flex flex-wrap list-none" style="display:flex;flex-wrap:wrap;gap:8px 16px;list-style:none;margin:0;padding:0;">
 				for _, it := range items {
@@ -281,7 +277,6 @@ templ QuestPrereqView(v *askengine.ViewPayload) {
 				}
 			</ul>
 		}
-		<p class="text-xs text-base-content/70 max-w-prose" style="margin:0;">Source: held quest prerequisite field ({ viewProvenanceText(v.Provenance) }).</p>
 	</div>
 }
 
@@ -306,6 +301,6 @@ templ ZoneNPCsView(v *askengine.ViewPayload) {
 				</ul>
 			}
 		</section>
-		<p class="text-xs text-base-content/70 max-w-prose" style="margin:0;">Source: held zone-assignment layer ({ viewProvenanceText(v.Provenance) }); not an exhaustive world spawn census.</p>
+		<p class="text-xs text-base-content/70 max-w-prose" style="margin:0;">Not an exhaustive world spawn census.</p>
 	</div>
 }

@@ -180,8 +180,8 @@ func TestExpand2GenericCompareUnit(t *testing.T) {
 		t.Fatalf("non-PG holiday got %+v", h)
 	}
 	_, hb := expand2Headline(h)
-	if !strings.Contains(hb, "Reported, not guessed.") {
-		t.Fatalf("holiday clarify body missing house sign-off: %q", hb)
+	if strings.Contains(hb, "Reported, not guessed.") {
+		t.Fatalf("holiday clarify body still carries retired tagline: %q", hb)
 	}
 }
 

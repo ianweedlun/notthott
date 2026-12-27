@@ -290,14 +290,14 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 						</figure>
 					}
 				} else {
-					<p class="empty-note text-sm text-base-content/70">No entrance coordinates recorded in held layers.</p>
+					<p class="empty-note text-sm text-base-content/70">No entrance coordinates recorded.</p>
 				}
 			</section>
 
 			<section class="space-y-3" aria-labelledby="loot-sources-heading">
 				<h2 id="loot-sources-heading" class="text-lg font-semibold">Loot and item sources (community layers)</h2>
 				if len(vm.LootRows) == 0 {
-					<p class="empty-note text-sm text-base-content/70">No item-source rows for matched bosses in held layers.</p>
+					<p class="empty-note text-sm text-base-content/70">No item-source rows recorded for matched bosses.</p>
 				} else {
 					<p class="rmeta text-xs text-base-content/75">Showing { fmt.Sprint(vm.LootShown) } of { fmt.Sprint(vm.LootTotal) } item-source links</p>
 					<div class="overflow-x-auto">
@@ -398,7 +398,7 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 							</table>
 							</div>
 							<p class="text-xs text-base-content/65">
-							Every row above is read from the statement model (public.v_field_provenance); expand a row for its layer/source/build provenance. The value is the winning statement, and missing means no statement carries that property.
+							Expand a row for details.
 							</p>
 				}
 			</section>

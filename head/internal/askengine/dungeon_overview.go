@@ -353,7 +353,7 @@ func dungeonTopicHeadline(resp Response) (string, string) {
 		case "ambiguous":
 			return dungeonHeadline(resp)
 		case "not_found":
-			return "No such dungeon", fmt.Sprintf("No dungeon matches %q in the client tables. Reported, not guessed.", resp.Query)
+			return "No such dungeon", fmt.Sprintf("No dungeon matches %q in the client tables.", resp.Query)
 		case "clarify":
 			return "Dungeon layer unavailable", "The dungeon layer is not available in this build. Reason: " + resp.Reason + "."
 		}
@@ -369,13 +369,13 @@ func dungeonTopicHeadline(resp Response) (string, string) {
 
 	case dungeonEntranceIntent:
 		if resp.Status == "not_found" {
-			return "No such dungeon", fmt.Sprintf("No dungeon matches %q in the client tables. Reported, not guessed.", resp.Query)
+			return "No such dungeon", fmt.Sprintf("No dungeon matches %q in the client tables.", resp.Query)
 		}
 		if resp.Status == "clarify" {
 			return "Dungeon layer unavailable", "The dungeon layer is not available in this build. Reason: " + resp.Reason + "."
 		}
 		if resp.Fields["ui_map"] == nil {
-			return name + ": entrance not recorded", "Entrance coordinates are not recorded in our data for this dungeon (missing: entrance). Reported, not guessed."
+			return name + ": entrance not recorded", "Entrance coordinates are not recorded in our data for this dungeon (missing: entrance)."
 		}
 		uiMap := valStr(resp.Fields, "ui_map")
 		xp := valStr(resp.Fields, "x_percent")
@@ -389,7 +389,7 @@ func dungeonTopicHeadline(resp Response) (string, string) {
 
 	default: // dungeon.overview
 		if resp.Status == "not_found" {
-			return "No such dungeon", fmt.Sprintf("No dungeon matches %q in the client tables. Reported, not guessed.", resp.Query)
+			return "No such dungeon", fmt.Sprintf("No dungeon matches %q in the client tables.", resp.Query)
 		}
 		if resp.Status == "clarify" {
 			return "Dungeon layer unavailable", "The dungeon layer is not available in this build. Reason: " + resp.Reason + "."

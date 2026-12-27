@@ -461,17 +461,17 @@ func wave4PrereqHeadline(resp Response) (string, string) {
 			reason = "quest_not_found"
 		}
 		return "No matching quest for prerequisite lookup",
-			fmt.Sprintf("No quest matched %q in the held quest layer (reason: %s). Reported, not guessed; no prerequisite answer is substituted.", resp.Query, reason)
+			fmt.Sprintf("No quest matched %q in the held quest layer (reason: %s). No prerequisite answer is substituted.", resp.Query, reason)
 	case "ambiguous":
 		return "Multiple quests share this exact title",
 			"More than one quest ID matches that exact title with differing prerequisite results. Pick a specific linked quest candidate by ID; no prerequisite was guessed."
 	case "partial":
 		if resp.Reason == "prereq_not_recorded" {
 			return fmt.Sprintf("No prerequisite winner recorded in held data for %s", targetLabel),
-				fmt.Sprintf("The quest.prereq winner row is absent from v_field_provenance for %s (reason: prereq_not_recorded). Missing winner data is distinct from an explicitly empty prerequisite list, so an absent row is reported as missing data rather than an empty result.", targetLabel)
+				fmt.Sprintf("Prerequisite data is not recorded for %s. Missing data is distinct from an explicitly empty prerequisite list, so no prerequisite list is assumed.", targetLabel)
 		}
 		return fmt.Sprintf("Prerequisite data not available for %s", targetLabel),
-			"Prerequisite winner data could not be read from the held layer (reason: " + resp.Reason + "). Reported, not guessed."
+			"Prerequisite data could not be read right now (reason: " + resp.Reason + ")."
 	}
 
 	var rows []map[string]any
@@ -480,7 +480,7 @@ func wave4PrereqHeadline(resp Response) (string, string) {
 	}
 	if len(rows) == 0 {
 		return fmt.Sprintf("No prerequisites recorded in held field for %s", targetLabel),
-			fmt.Sprintf("The held quest.prereq field on %s is present and empty (prereq = []). This present-but-empty state is distinct from an absent winner row.", targetLabel)
+			fmt.Sprintf("The held quest.prereq field on %s is present and empty (prereq = []). This present-but-empty state is distinct from missing prerequisite data.", targetLabel)
 	}
 
 	labels := make([]string, 0, len(rows))
@@ -542,11 +542,6 @@ func wave4PrereqHeadline(resp Response) (string, string) {
 	}
 	if len(missingTitleIDs) > 0 {
 		body += " Prerequisite ID(s) #" + strings.Join(missingTitleIDs, ", #") + " have no held quest title (title lookup missing); rendered by ID and never dropped."
-	}
-	if len(resp.Provenance) > 0 {
-		body += " Source: " + strings.Join(resp.Provenance, ", ") + "."
-	} else {
-		body += " Source: held quest.prereq winner field (v_field_provenance)."
 	}
 	return main, body
 }
@@ -707,14 +702,14 @@ func wave4ZoneNPCsHeadline(resp Response) (string, string) {
 	switch resp.Status {
 	case "not_found":
 		return "No matching zone for NPC list",
-			fmt.Sprintf("No exact zone record matched %q in held zone.name data. Reported, not guessed; no NPC or item list was substituted.", resp.Query)
+			fmt.Sprintf("No exact zone record matched %q in held zone.name data. No NPC or item list was substituted.", resp.Query)
 	case "partial":
 		if resp.Reason == "zone_npc_zone_assignment_empty" {
 			return fmt.Sprintf("%s: 0 NPCs in held zone data (zone assignment empty)", zoneName),
 				fmt.Sprintf("0 NPCs carry a held npc.zone assignment for %s (zone %d). The world:questie zone annotation has no rows for this zone ID; open the linked zone page (/zones/%d) for held spawn map layers rather than assuming this zone has no mobs.", zoneName, zoneID, zoneID)
 		}
 		return fmt.Sprintf("%s — held zone NPC assignment layer unavailable", zoneName),
-			"The npc.zone provenance query is not available in this configuration (reason: " + resp.Reason + "). Reported, not guessed."
+			"The npc.zone provenance query is not available in this configuration (reason: " + resp.Reason + ")."
 	}
 
 	names := make([]string, 0, 6)

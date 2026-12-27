@@ -24,7 +24,7 @@ templ QuestStepsSection(s QuestStepsVM) {
 						}
 					</div>
 				} else {
-					<div class="mt-0.5 text-xs text-base-content/75">Given by: not recorded in held layers</div>
+					<div class="mt-0.5 text-xs text-base-content/75">Given by: not recorded</div>
 				}
 			</li>
 			<li data-step="objectives">
@@ -50,7 +50,7 @@ templ QuestStepsSection(s QuestStepsVM) {
 						<p class="mt-1 text-xs text-base-content/65">Layer: { s.ObjectiveLayer }</p>
 					}
 				} else if s.ObjectiveText == "" {
-					<p class="mt-0.5 text-xs text-base-content/75">not recorded in held layers</p>
+					<p class="mt-0.5 text-xs text-base-content/75">not recorded</p>
 				}
 			</li>
 			<li data-step="turnin">
@@ -62,7 +62,7 @@ templ QuestStepsSection(s QuestStepsVM) {
 						}
 					</div>
 				} else {
-					<div class="mt-0.5 text-xs text-base-content/75">Finished by: not recorded in held layers</div>
+					<div class="mt-0.5 text-xs text-base-content/75">Finished by: not recorded</div>
 				}
 			</li>
 		</ol>
@@ -81,7 +81,7 @@ templ QuestChainSection(c QuestChainVM) {
 			if c.LookupFailed {
 				<p class="text-sm text-base-content/75">Chain link lookup unavailable.</p>
 			} else {
-				<p class="text-sm text-base-content/75">No chain or prerequisite links in held layers.</p>
+				<p class="text-sm text-base-content/75">No chain or prerequisite links recorded.</p>
 			}
 		} else {
 			<div class="space-y-2.5 text-sm">
