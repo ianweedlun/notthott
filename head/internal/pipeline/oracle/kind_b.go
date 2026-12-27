@@ -5,6 +5,7 @@ import (
 
 	"github.com/ianweedlun/notthott/head/internal/pipeline/breadthimport"
 	"github.com/ianweedlun/notthott/head/internal/pipeline/faction"
+	"github.com/ianweedlun/notthott/head/internal/pipeline/racepetimport"
 	"github.com/ianweedlun/notthott/head/internal/pipeline/reputation"
 	"github.com/ianweedlun/notthott/head/internal/pipeline/talentimport"
 	"github.com/ianweedlun/notthott/head/internal/pipeline/zone"
@@ -102,6 +103,28 @@ func init() {
 	})
 	RegisterKind("holiday", func(ctx *SynthContext) error {
 		stmts, err := breadthimport.BuildHolidayStatements(breadthimport.Options{
+			ClientDB:    resolveClientDBForB(ctx),
+			TargetBuild: ctx.TargetBuild(),
+		})
+		if err != nil {
+			return err
+		}
+		ctx.AddStatements(stmts)
+		return nil
+	})
+	RegisterKind("race", func(ctx *SynthContext) error {
+		stmts, err := racepetimport.BuildRaceStatements(racepetimport.Options{
+			ClientDB:    resolveClientDBForB(ctx),
+			TargetBuild: ctx.TargetBuild(),
+		})
+		if err != nil {
+			return err
+		}
+		ctx.AddStatements(stmts)
+		return nil
+	})
+	RegisterKind("creature_family", func(ctx *SynthContext) error {
+		stmts, err := racepetimport.BuildCreatureFamilyStatements(racepetimport.Options{
 			ClientDB:    resolveClientDBForB(ctx),
 			TargetBuild: ctx.TargetBuild(),
 		})
