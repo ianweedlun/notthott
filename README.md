@@ -56,7 +56,7 @@ the self-host runbook (deployment, backups, upgrades).
 
 ## Honest limits
 
-- **Pinned build:** data is pinned to Forever build `1.60.1.71542`, enUS,
+- **Pinned build:** data is pinned to Forever build `1.60.1.71619`, enUS,
   single-locale. Other builds and locales are not covered.
 - **Private data:** the PostgreSQL databases the server needs live outside the
   repo and are not distributed; you need your own export to run an instance.
