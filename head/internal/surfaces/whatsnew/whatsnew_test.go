@@ -1,0 +1,301 @@
+package whatsnew
+
+import (
+	"context"
+	"database/sql"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/PuerkitoBio/goquery"
+	"github.com/ianweedlun/notthott/head/internal/oracle2"
+	"github.com/ianweedlun/notthott/head/internal/platform"
+)
+
+type fakeQuerier struct {
+	meta  oracle2.BuildMeta
+	byKey map[string]map[string]EntityMeta
+}
+
+func (f fakeQuerier) QueryBuildMeta(context.Context) (oracle2.BuildMeta, error) {
+	return f.meta, nil
+}
+
+func (f fakeQuerier) EntityMeta(_ context.Context, kind string, ids []string) (map[string]EntityMeta, error) {
+	out := map[string]EntityMeta{}
+	for _, id := range ids {
+		if m, ok := f.byKey[kind][id]; ok {
+			out[id] = m
+		}
+	}
+	return out, nil
+}
+
+func writeFixtureArtifact(t *testing.T) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "diff-fixture.sqlite")
+	db, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatalf("open sqlite: %v", err)
+	}
+	defer db.Close()
+	stmts := []string{
+		`PRAGMA user_version = 1`,
+		`CREATE TABLE diff_meta(key TEXT, value TEXT)`,
+		`CREATE TABLE diff_table(table_name TEXT, status TEXT, both INTEGER, only_live INTEGER, only_era INTEGER, changed INTEGER, id_column_live TEXT, id_column_era TEXT, live_rows INTEGER, era_rows INTEGER, live_column_names_json TEXT, era_column_names_json TEXT, only_live_columns INTEGER, only_era_columns INTEGER)`,
+		`CREATE TABLE diff_entity(kind TEXT, entity_id TEXT, verdict TEXT, changed_fields_json TEXT, live_hash TEXT, era_hash TEXT)`,
+		`CREATE TABLE diff_kind_summary(kind TEXT, verdict TEXT, count INTEGER)`,
+		`CREATE TABLE diff_field_status(kind TEXT, field TEXT, status TEXT, count INTEGER)`,
+	}
+	for _, s := range stmts {
+		if _, err := db.Exec(s); err != nil {
+			t.Fatalf("exec %q: %v", s, err)
+		}
+	}
+	meta := map[string]string{
+		"diff.kinds":                `["item","npc","object","quest","spell"]`,
+		"diff.schema_version":       "1",
+		"diff.tool_version":         "diff-v0-1",
+		"live._meta.product":        "wowf",
+		"live._meta.build_version":  "1.60.1.71619",
+		"live._meta.build_key":      "2544a6cbf19971cf97258bcc87b3285c",
+		"live._meta.dbcache_status": "applied",
+		"live._meta.locale":         "enUS",
+		"live.file_name":            "wowf-1.60.1.71619.sqlite",
+		"era._meta.product":         "wow_classic_era",
+		"era._meta.build_version":   "1.15.9.71313",
+		"era._meta.build_key":       "e9ece7b81caa1e36953fda756d341de7",
+		"era._meta.dbcache_status":  "missing",
+		"era._meta.locale":          "enUS",
+		"era.file_name":             "classicera-1.15.9.71313.sqlite",
+	}
+	for k, v := range meta {
+		if _, err := db.Exec(`INSERT INTO diff_meta(key, value) VALUES (?, ?)`, k, v); err != nil {
+			t.Fatalf("insert meta: %v", err)
+		}
+	}
+	summary := [][3]any{
+		{"item", "only_live", 2}, {"item", "only_era", 1}, {"item", "changed", 2}, {"item", "unchanged", 5},
+		{"spell", "only_live", 2}, {"spell", "only_era", 1}, {"spell", "changed", 1}, {"spell", "unchanged", 3},
+		{"quest", "only_live", 2}, {"quest", "only_era", 0}, {"quest", "changed", 0}, {"quest", "unchanged", 4},
+		{"npc", "only_live", 1}, {"npc", "only_era", 0}, {"npc", "changed", 0}, {"npc", "unchanged", 1},
+		{"object", "only_live", 0}, {"object", "only_era", 1}, {"object", "changed", 0}, {"object", "unchanged", 2},
+	}
+	for _, r := range summary {
+		if _, err := db.Exec(`INSERT INTO diff_kind_summary(kind, verdict, count) VALUES (?, ?, ?)`, r[0], r[1], r[2]); err != nil {
+			t.Fatalf("insert summary: %v", err)
+		}
+	}
+	entities := [][4]string{
+		{"item", "7066", "only_live", `{}`},
+		{"item", "10037", "only_live", `{}`},
+		{"item", "40", "changed", `{"quality":true,"name":true}`},
+		{"item", "43", "changed", `{"item_level":true}`},
+		{"item", "41", "only_era", `{}`},
+		{"item", "1", "unchanged", `{}`},
+		{"spell", "87", "only_live", `{}`},
+		{"spell", "424", "only_live", `{}`},
+		{"spell", "45", "changed", `{"cost":true}`},
+		{"spell", "1", "unchanged", `{}`},
+		{"quest", "3382", "only_live", `{}`},
+		{"quest", "82027", "only_live", `{}`},
+		{"quest", "10", "unchanged", `{}`},
+		{"npc", "2671", "only_live", `{}`},
+		{"npc", "2", "unchanged", `{}`},
+		{"object", "1738", "only_era", `{}`},
+	}
+	for _, e := range entities {
+		if _, err := db.Exec(`INSERT INTO diff_entity(kind, entity_id, verdict, changed_fields_json) VALUES (?, ?, ?, ?)`, e[0], e[1], e[2], e[3]); err != nil {
+			t.Fatalf("insert entity: %v", err)
+		}
+	}
+	for _, tbl := range []string{"ItemSparse", "SpellName", "QuestV2", "Creature", "GameObjects"} {
+		if _, err := db.Exec(`INSERT INTO diff_table(table_name,status,both,only_live,only_era,changed,id_column_live,id_column_era,live_rows,era_rows,live_column_names_json,era_column_names_json,only_live_columns,only_era_columns) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+			tbl, "shared", 1, 1, 0, 1, "ID", "ID", 2, 1, `["ID"]`, `["ID"]`, 0, 0); err != nil {
+			t.Fatalf("insert table: %v", err)
+		}
+	}
+	if _, err := db.Exec(`INSERT INTO diff_field_status(kind, field, status, count) VALUES ('item','name','changed',1)`); err != nil {
+		t.Fatalf("insert field: %v", err)
+	}
+	return path
+}
+
+func setupEnv(t *testing.T) (string, string) {
+	t.Helper()
+	art := writeFixtureArtifact(t)
+	t.Setenv("NOTTHOTT_DIFF_DB", art)
+	t.Setenv("NOTTHOTT_DIFF_PATH", "")
+	t.Setenv("NOTTHOTT_RELEASE_INDEX", "")
+	t.Setenv("NOTTHOTT_DIFF_POLICY", "live_vs_era")
+
+	iconDir := t.TempDir()
+	// Only icon 135016 has a sidecar PNG on disk (dummy bytes in temp dir, never committed).
+	if err := os.WriteFile(filepath.Join(iconDir, "135016.png"), []byte("fake-png"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	SetIconDir(iconDir)
+	t.Cleanup(func() { SetIconDir(DefaultIconDir) })
+	return art, iconDir
+}
+
+func newTestRouter(q Querier) http.Handler {
+	mw := func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			next.ServeHTTP(w, r.WithContext(WithQuerier(r.Context(), q)))
+		})
+	}
+	return platform.NewRouterWithPinger(nil, mw, Routes())
+}
+
+func sampleQuerier() fakeQuerier {
+	q := 2
+	return fakeQuerier{
+		meta: oracle2.BuildMeta{TargetBuild: "1.60.1.71619", StatementCount: 869579},
+		byKey: map[string]map[string]EntityMeta{
+			"item": {
+				"7066":  {Name: "Exotic Silk Dress", IconID: 135016, Quality: &q},
+				"10037": {Name: "DEPRECATED", IconID: 133763}, // icon PNG absent from sidecar -> placeholder
+				"40":    {Name: "Recruit's Boots"},
+				"43":    {Name: "Squire's Boots"},
+			},
+			"spell": {
+				"87":  {Name: "Windwalk"},
+				"424": {Name: "Earthquake"},
+				"45":  {Name: "War Stomp"},
+			},
+			"quest": {
+				"3382": {Name: "A Crew Under Fire"},
+				// 82027 intentionally has no served-DB name -> honest gap text.
+			},
+			"npc": {
+				"2671": {Name: "Mechanical Squirrel"},
+			},
+		},
+	}
+}
+
+func get(t *testing.T, h http.Handler, target string) (*httptest.ResponseRecorder, *goquery.Document) {
+	t.Helper()
+	req := httptest.NewRequest(http.MethodGet, target, nil)
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	doc, err := goquery.NewDocumentFromReader(strings.NewReader(rec.Body.String()))
+	if err != nil {
+		t.Fatalf("parse html: %v", err)
+	}
+	return rec, doc
+}
+
+func TestRoutesExportsWhatsNew(t *testing.T) {
+	rs := Routes()
+	if len(rs) != 1 || rs[0].Pattern != "/whats-new" || rs[0].Method != http.MethodGet {
+		t.Fatalf("unexpected routes: %+v", rs)
+	}
+}
+
+func TestWhatsNewPageRendersCountsLinksAndHonestEmpty(t *testing.T) {
+	setupEnv(t)
+	h := newTestRouter(sampleQuerier())
+	rec, doc := get(t, h, "/whats-new")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, body=%s", rec.Code, rec.Body.String()[:300])
+	}
+	// Headline cards carry SQL-verifiable item counts.
+	wantHeadline := map[string]string{"only_live": "2", "only_era": "1", "changed": "2"}
+	for verdict, cnt := range wantHeadline {
+		el := doc.Find(`[data-headline-verdict="` + verdict + `"]`)
+		if el.AttrOr("data-count", "") != cnt {
+			t.Errorf("headline %s data-count = %q, want %s", verdict, el.AttrOr("data-count", ""), cnt)
+		}
+	}
+	// [Name] bracket record links.
+	foundBracket := false
+	doc.Find(`a[href="/items/7066"]`).Each(func(_ int, s *goquery.Selection) {
+		if strings.TrimSpace(s.Text()) == "[Exotic Silk Dress]" {
+			foundBracket = true
+		}
+	})
+	if !foundBracket {
+		t.Errorf("expected [Exotic Silk Dress] bracket link to /items/7066")
+	}
+	// Quest title resolution uses quest Name from EntityMeta.
+	if doc.Find(`a[href="/quests/3382"]`).Text() != "[A Crew Under Fire]" {
+		t.Errorf("expected quest bracket link [A Crew Under Fire], got %q", doc.Find(`a[href="/quests/3382"]`).Text())
+	}
+	// Unnamed diff row renders honest gap text and never an invented [Name] link to /quests/82027.
+	if doc.Find(`a[href="/quests/82027"]`).Length() != 0 {
+		t.Errorf("unnamed quest must not link as a bracketed record name")
+	}
+	if !strings.Contains(doc.Find(`[data-section="new"][data-kind="quest"]`).Text(), "name not held in served DB") {
+		t.Errorf("missing honest name-gap text")
+	}
+	// Changed rows also resolve names (not just the first-cached New finds batch).
+	if doc.Find(`[data-section="changed"][data-kind="item"] a[href="/items/40"]`).Text() != "[Recruit's Boots]" {
+		t.Errorf("expected changed item bracket link [Recruit's Boots], got %q", doc.Find(`[data-section="changed"][data-kind="item"] a[href="/items/40"]`).Text())
+	}
+	// Changed deep-dive links to /diff?kind=item&id=40.
+	if doc.Find(`a.wn-diff-link[href="/diff?kind=item&id=40"]`).Length() != 1 {
+		t.Errorf("expected changed deep-dive link /diff?kind=item&id=40")
+	}
+	// Icon image vs placeholder.
+	imgWrap := doc.Find(`[data-section="new"][data-kind="item"] [data-icon-state="image"]`)
+	if imgWrap.Length() != 1 || imgWrap.Find("img").Length() != 1 {
+		t.Errorf("expected 1 sidecar-backed image icon, got %d", imgWrap.Length())
+	}
+	if doc.Find(`[data-section="new"][data-kind="item"] [data-icon-state="placeholder"]`).Length() == 0 {
+		t.Errorf("expected honest placeholder for missing sidecar PNG")
+	}
+	// Honest empties for 0-changed kinds (quest, npc, object).
+	for _, kind := range []string{"quest", "npc", "object"} {
+		if doc.Find(`[data-section="changed"][data-kind="`+kind+`"] [data-empty-kind="`+kind+`"]`).Length() != 1 {
+			t.Errorf("expected honest empty for changed kind %s", kind)
+		}
+	}
+	// Provenance drawers are closed and never nested (Method M / JS-off contract).
+	if doc.Find(`details[open]`).Length() != 0 {
+		t.Errorf("all details must be closed by default")
+	}
+	if doc.Find(`details details`).Length() != 0 {
+		t.Errorf("no nested details allowed")
+	}
+	// Coverage kind labels have no raw underscores.
+	doc.Find(`[data-coverage-kind] td:first-child`).Each(func(_ int, s *goquery.Selection) {
+		if strings.Contains(s.Text(), "_") {
+			t.Errorf("snake_case label in kind cell: %q", s.Text())
+		}
+	})
+	if doc.Find(`[data-whats-new]`).AttrOr("data-all-counts-match", "") != "true" {
+		t.Errorf("expected all_counts_match=true")
+	}
+}
+
+func TestWhatsNewKindFilterAndErrors(t *testing.T) {
+	setupEnv(t)
+	h := newTestRouter(sampleQuerier())
+
+	rec, doc := get(t, h, "/whats-new?kind=spell")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("filter status = %d", rec.Code)
+	}
+	if doc.Find(`[data-section="new"]`).Length() != 1 || doc.Find(`[data-section="new"][data-kind="spell"]`).Length() != 1 {
+		t.Errorf("kind filter did not restrict New finds to spell")
+	}
+	if doc.Find(`[data-coverage-kind]`).Length() != 5 {
+		t.Errorf("coverage table must remain all-kinds when filtered")
+	}
+
+	if code, _ := get(t, h, "/whats-new?kind=bogus"); code.Code != http.StatusBadRequest {
+		t.Errorf("invalid kind status = %d, want 400", code.Code)
+	}
+
+	// Detached artifact -> 503 honest state page.
+	t.Setenv("NOTTHOTT_DIFF_DB", "")
+	t.Setenv("NOTTHOTT_DIFF_PATH", "")
+	if code, _ := get(t, h, "/whats-new"); code.Code != http.StatusServiceUnavailable {
+		t.Errorf("unattached diff status = %d, want 503", code.Code)
+	}
+}
