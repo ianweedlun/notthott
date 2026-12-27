@@ -166,6 +166,12 @@ templ AskResult(vm AskViewModel) {
 				@ReputationAnswerView(vm.Resp.View)
 			} else if vm.Resp.View != nil && vm.Resp.View.Kind == "area" {
 				@AreaAnswerView(vm.Resp.View)
+			} else if vm.Resp.View != nil && vm.Resp.View.Kind == "item_sources" {
+				@ItemSourcesView(vm.Resp.View)
+			} else if vm.Resp.View != nil && vm.Resp.View.Kind == "vendors_sold_by" {
+				@VendorsSoldByView(vm.Resp.View)
+			} else if vm.Resp.View != nil && vm.Resp.View.Kind == "trainers_taught_by" {
+				@TrainersTaughtByView(vm.Resp.View)
 			} else if rawViewAllowed(vm) {
 				<div class="text-sm space-y-2 min-w-0" style="min-width:0;max-width:100%;">
 					@templ.Raw(vm.ViewHTML)
