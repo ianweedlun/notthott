@@ -527,6 +527,8 @@ func dungeonPropLabel(prop string) string {
 		return "Name"
 	case "instance_type":
 		return "Instance type"
+	case "instance_type_id":
+		return "Instance type ID"
 	case "zone_id":
 		return "Zone ID"
 	case "zone_name":
@@ -539,8 +541,23 @@ func dungeonPropLabel(prop string) string {
 		return "Max players"
 	case "encounter_count":
 		return "Encounter count"
+	case "encounters":
+		return "Encounters"
+	case "entrance":
+		return "Entrance"
+	case "group_finder_activities":
+		return "Group-finder activities"
+	case "dungeon_zones":
+		return "Dungeon zones"
 	}
 	return prop
+}
+
+func pluralNoun(n int, singular, plural string) string {
+	if n == 1 {
+		return singular
+	}
+	return plural
 }
 
 func formatFieldValue(r oracle2.FieldRow) (string, string) {
@@ -581,13 +598,13 @@ func formatStructuredField(r oracle2.FieldRow) (string, bool) {
 		if err := json.Unmarshal([]byte(r.ValueJSON), &acts); err != nil {
 			return "", false
 		}
-		return fmt.Sprintf("%d group-finder activities", len(acts)), true
+		return fmt.Sprintf("%d group-finder %s", len(acts), pluralNoun(len(acts), "activity", "activities")), true
 	case "dungeon_zones":
 		var zones []int64
 		if err := json.Unmarshal([]byte(r.ValueJSON), &zones); err != nil {
 			return "", false
 		}
-		return fmt.Sprintf("%d dungeon zone(s)", len(zones)), true
+		return fmt.Sprintf("%d dungeon %s", len(zones), pluralNoun(len(zones), "zone", "zones")), true
 	case "entrance":
 		var e oracle2.DungeonEntrance
 		if err := json.Unmarshal([]byte(r.ValueJSON), &e); err != nil {

@@ -44,8 +44,8 @@ func TestDungeonStructuredFieldsRenderSummariesAndRawInDrawer(t *testing.T) {
 		rawCheck string
 	}{
 		{"encounters", "3 encounters · 2 with boss NPC links", `"boss_npc"`},
-		{"group_finder_activities", "1 group-finder activities", `"difficulty_id"`},
-		{"dungeon_zones", "1 dungeon zone(s)", `[1436]`},
+		{"group_finder_activities", "1 group-finder activity", `"difficulty_id"`},
+		{"dungeon_zones", "1 dungeon zone", `[1436]`},
 		{"entrance", "(38.2, 77.5) on UiMap 1436", `"ui_map"`},
 	}
 	for _, tc := range cases {
@@ -95,8 +95,8 @@ func TestDungeonStructuredFieldEmptyArraysSummarize(t *testing.T) {
 	}{
 		{"encounters", `[]`, "0 encounters · 0 with boss NPC links"},
 		{"group_finder_activities", `[]`, "0 group-finder activities"},
-		{"dungeon_zones", `[]`, "0 dungeon zone(s)"},
-		{"dungeon_zones", `[1427, 1428]`, "2 dungeon zone(s)"},
+		{"dungeon_zones", `[]`, "0 dungeon zones"},
+		{"dungeon_zones", `[1427, 1428]`, "2 dungeon zones"},
 	}
 	for _, tc := range cases {
 		got, status := formatFieldValue(oracle2.FieldRow{Property: tc.prop, ValueJSON: tc.raw})
