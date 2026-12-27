@@ -1,0 +1,156 @@
+package ask
+
+import (
+	"github.com/ianweedlun/notthott/head/internal/askengine"
+)
+
+// Typed declarative components for /ask dungeon views: dungeon_bosses,
+// dungeon_entrance, and dungeon_overview.
+
+templ DungeonBossesView(v *askengine.ViewPayload) {
+	<div class="dungeon-bosses-view space-y-3 min-w-0" style="min-width:0;max-width:100%;" data-dung-view="dungeon_bosses">
+		if v != nil {
+			{{ d := dungeonBossesData(v) }}
+			if len(d.Rows) > 0 {
+				<h3 class="text-sm font-semibold" style="margin:0;text-wrap:balance;">Boss encounters</h3>
+				<div class="sources-tablewrap overflow-x-auto max-w-full min-w-0" style="max-width:100%;">
+					<table class="sources-table table table-sm w-full" style="max-width:100%;width:100%;border-collapse:collapse;">
+						<caption>Client DungeonEncounter names in client order.</caption>
+						<thead>
+							<tr class="border-b border-neutral text-xs font-medium text-base-content/75">
+								<th style="padding:6px 8px;text-align:left;">Encounter</th>
+								<th style="padding:6px 8px;text-align:left;">Match / note</th>
+							</tr>
+						</thead>
+						<tbody>
+							for _, row := range d.Rows {
+								<tr data-dung-view-row="1" class="border-b border-neutral/50 last:border-0">
+									<td style="padding:6px 8px;overflow-wrap:anywhere;">
+										if row.HasLink {
+											<a href={ row.Href }>[{ row.Name }]</a>
+										} else {
+											{ row.Name }
+										}
+									</td>
+									<td class="text-xs" style="padding:6px 8px;overflow-wrap:anywhere;">{ row.Label }</td>
+								</tr>
+							}
+						</tbody>
+					</table>
+				</div>
+				if d.Provenance != "" {
+					<p class="text-xs max-w-prose" style="margin:0;">Encounter source: { d.Provenance }.</p>
+				}
+			}
+			if d.GapsText != "" {
+				<p class="area-gaps text-xs text-base-content/75 max-w-[65ch]" style="max-width:65ch;overflow-wrap:break-word;margin:0;">Gaps: { d.GapsText }.</p>
+			}
+		}
+	</div>
+}
+
+templ DungeonEntranceView(v *askengine.ViewPayload) {
+	<div class="dungeon-entrance-view space-y-3 min-w-0" style="min-width:0;max-width:100%;" data-dung-view="dungeon_entrance">
+		if v != nil {
+			{{ d := dungeonEntranceData(v) }}
+			<h3 class="text-sm font-semibold" style="margin:0;text-wrap:balance;">Entrance location</h3>
+			if d.Map.HasMap {
+				if d.Map.HasArt {
+					<div class="locate-map" style="border:1px solid #2e3239;border-radius:8px;padding:8px;background:#0d0e11;">
+						<figure class="locate-figure" style="position:relative;margin:0">
+							<img src={ d.Map.ImageSrc } alt={ d.Map.ImageAlt } style="display:block;width:100%;height:auto"/>
+							<svg class="locate-svg" style="position:absolute;top:0;left:0;width:100%;height:100%" viewBox={ dungeonArtViewBox(d.Map) } preserveAspectRatio="xMidYMid meet" role="img" aria-label={ d.Map.AriaLabel }>
+								<circle cx={ d.Map.PinCX } cy={ d.Map.PinCY } r={ d.Map.PinR } fill="#e8b04b" stroke="#181c20" stroke-width={ d.Map.PinStroke }/>
+							</svg>
+						</figure>
+						<p class="locate-cap">{ d.Map.Caption }</p>
+					</div>
+				} else {
+					<div class="locate-map">
+						<svg class="locate-svg" viewBox="0 0 100 100" role="img" aria-label={ d.Map.AriaLabel }>
+							<rect x="0" y="0" width="100" height="100" fill="#181c20"/>
+							for _, l := range d.Map.GridLines {
+								<line x1={ l.X1 } y1={ l.Y1 } x2={ l.X2 } y2={ l.Y2 } stroke="#3a4249"/>
+							}
+							<circle cx={ d.Map.PinCX } cy={ d.Map.PinCY } r="1.75" fill="#e8b04b" stroke="#181c20" stroke-width="0.5"/>
+						</svg>
+						<p class="locate-cap">{ d.Map.Caption }</p>
+					</div>
+				}
+			}
+			<div class="sources-tablewrap overflow-x-auto max-w-full min-w-0" style="max-width:100%;">
+				<table class="sources-table table table-sm w-full" style="max-width:100%;width:100%;table-layout:fixed;border-collapse:collapse;">
+					<thead>
+						<tr class="border-b border-neutral text-xs font-medium text-base-content/75">
+							<th style="padding:6px 4px;text-align:left;overflow-wrap:anywhere;">UiMap</th>
+							<th style="padding:6px 4px;text-align:left;overflow-wrap:anywhere;">X</th>
+							<th style="padding:6px 4px;text-align:left;overflow-wrap:anywhere;">Y</th>
+							<th style="padding:6px 4px;text-align:left;overflow-wrap:anywhere;">X %</th>
+							<th style="padding:6px 4px;text-align:left;overflow-wrap:anywhere;">Y %</th>
+							<th style="padding:6px 4px;text-align:left;overflow-wrap:anywhere;">Zone</th>
+						</tr>
+					</thead>
+					<tbody>
+						for _, row := range d.Rows {
+							<tr data-dung-view-row="1" class="border-b border-neutral/50 last:border-0">
+								<td style="padding:6px 4px;overflow-wrap:anywhere;">{ row.UIMap }</td>
+								<td style="padding:6px 4px;overflow-wrap:anywhere;">{ row.X }</td>
+								<td style="padding:6px 4px;overflow-wrap:anywhere;">{ row.Y }</td>
+								<td style="padding:6px 4px;overflow-wrap:anywhere;">{ row.XPercent }</td>
+								<td style="padding:6px 4px;overflow-wrap:anywhere;">{ row.YPercent }</td>
+								<td style="padding:6px 4px;overflow-wrap:anywhere;">{ row.ZoneLabel }</td>
+							</tr>
+						}
+					</tbody>
+				</table>
+			</div>
+			if d.Provenance != "" {
+				<p class="text-xs max-w-prose" style="margin:0;">Entrance source: { d.Provenance } (cjber/tweaks-forever); level/encounter facts from client build.</p>
+			}
+			if d.GapsText != "" {
+				<p class="area-gaps text-xs text-base-content/75 max-w-[65ch]" style="max-width:65ch;overflow-wrap:break-word;margin:0;">Gaps: { d.GapsText }.</p>
+			}
+		}
+	</div>
+}
+
+templ DungeonOverviewView(v *askengine.ViewPayload) {
+	<div class="dungeon-overview-view space-y-3 min-w-0" style="min-width:0;max-width:100%;" data-dung-view="dungeon_overview">
+		if v != nil {
+			{{ d := dungeonOverviewData(v) }}
+			<h3 class="text-sm font-semibold" style="margin:0;text-wrap:balance;">Dungeon summary</h3>
+			if len(d.Rows) > 0 {
+				<ul class="overview-stats space-y-1 text-sm list-none" style="list-style:none;margin:0;padding:0;">
+					for _, row := range d.Rows {
+						<li data-dung-view-row="1" style="display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px;padding:7px 0;border-bottom:1px solid #23262c;min-width:0;">
+							<span class="font-medium" style="min-width:0;overflow-wrap:break-word;">{ row.Name }</span>
+							if row.TypeText != "" {
+								<span class="text-xs text-base-content/75">{ row.TypeText }</span>
+							}
+							if row.LevelText != "" {
+								<span class="font-mono text-xs text-base-content/80 tabular-nums">{ row.LevelText }</span>
+							}
+							if row.EncounterText != "" {
+								<span class="text-xs text-base-content/80">{ row.EncounterText }</span>
+							}
+							if row.BossText != "" {
+								<span class="text-xs text-base-content/80">{ row.BossText }</span>
+							}
+							if row.PlayersText != "" {
+								<span class="text-xs text-base-content/80">{ row.PlayersText }</span>
+							}
+							<span class="text-xs text-base-content/80">{ row.ZoneText }</span>
+							if row.EntranceText != "" {
+								<span class="text-xs text-base-content/80">{ row.EntranceText }</span>
+							}
+						</li>
+					}
+				</ul>
+			}
+			<p class="text-xs max-w-prose" style="margin:0;">{ d.SummaryLine }</p>
+			if d.GapsText != "" {
+				<p class="area-gaps text-xs text-base-content/75 max-w-[65ch]" style="max-width:65ch;overflow-wrap:break-word;margin:0;">Gaps: { d.GapsText }.</p>
+			}
+		}
+	</div>
+}
