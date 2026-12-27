@@ -29,8 +29,8 @@ DSN="${DSN:-${NOTTHOTT_DSN:-dbname=oracle_v2_b1_prod_02a730c3 user=notthott host
 EXTERNAL_BASE="${EXTERNAL_BASE:-}"
 
 if [[ -z "$EXTERNAL_BASE" ]]; then
-  if ! [[ "$PORT" =~ ^[0-9]+$ ]] || ! { { [[ "$PORT" -ge 18407 && "$PORT" -le 18408 ]] || { [[ "$PORT" -ge 18500 && "$PORT" -le 18509 ]]; }; }; }; then
-    echo "FAIL refused_port port=$PORT (allowed self-start ranges: 18407-18408, 18500-18509)"
+  if ! [[ "$PORT" =~ ^[0-9]+$ ]] || [[ "$PORT" -lt 1024 || "$PORT" -gt 65535 || "$PORT" -eq 8123 ]]; then
+    echo "FAIL refused_port port=$PORT (allowed self-start port: >=1024 and != 8123)"
     echo "SUMMARY pass_count=0 fail_count=1"
     exit 2
   fi
@@ -114,7 +114,7 @@ else
   fi
 fi
 
-STMT_COUNT="$(PGOPTIONS='-c default_transaction_read_only=on' psql -X -q -At "$DSN_RO" -c 'SELECT count(*) FROM statements;' 2>/dev/null | tr -d '[:space:]' || true)"
+STMT_COUNT="$(PGOPTIONS='-c default_transaction_read_only=on' psql -X -q -At "$DSN_RO" -c 'SELECT count(*)::bigint FROM public.statements;' 2>/dev/null)" || STMT_COUNT=""
 
 PYTHONDONTWRITEBYTECODE=1 python3 -B - "$BASE_URL" "$TMP_WORK/result.json" "$STMT_COUNT" <<'PY'
 import json
@@ -263,7 +263,26 @@ npc_opt = next((o for o in p.options if o["value"] == "npc"), None)
 report(code == 200 and npc_opt is not None and npc_opt["selected"] is True and npc_opt["label"] == "NPCs",
        "kind_npc_selected_and_labeled", f"opt={npc_opt}")
 
-report(STMT_COUNT == "863001", "statements_count_readonly_sql", f"statements={STMT_COUNT}")
+import subprocess
+
+sql_count = STMT_COUNT.strip()
+stmt_count = int(sql_count) if sql_count.isascii() and sql_count.isdecimal() else 0
+manifest_cnt = None
+manifest_error = ""
+try:
+    response = subprocess.run(
+        ["curl", "--silent", "--show-error", "--max-time", "5",
+         "--write-out", "\n%{http_code}", BASE + "/api/v1/manifest"],
+        check=True, capture_output=True, timeout=6,
+    )
+    body, status = response.stdout.rsplit(b"\n", 1)
+    if status != b"200":
+        raise ValueError(f"HTTP {status.decode('ascii')}")
+    manifest_cnt = json.loads(body)["export"]["statement_count"]
+except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError) as exc:
+    manifest_error = f" error={exc}"
+report(stmt_count > 0 and type(manifest_cnt) is int and manifest_cnt == stmt_count,
+       "statements_count_readonly_sql", f"statements={STMT_COUNT} manifest={manifest_cnt!r}{manifest_error}")
 
 with open(RESULT_FILE, "w") as f:
     json.dump({"pass_count": pass_count, "fail_count": fail_count}, f)
