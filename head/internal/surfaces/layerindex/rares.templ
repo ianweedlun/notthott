@@ -135,7 +135,16 @@ templ RareDetailPage(vm RareDetailVM) {
 					<table class="table table-zebra w-full text-sm rare-fields-table">
 						<tbody>
 							<tr data-field="level"><th class="text-left font-medium w-40">Level</th><td>{ vm.LevelText }</td></tr>
-							<tr data-field="zone"><th class="text-left font-medium w-40">Zone</th><td>{ vm.ZoneText }</td></tr>
+							<tr data-field="zone">
+								<th class="text-left font-medium w-40">Zone</th>
+								<td>
+									if vm.ZoneHref != "" {
+										<a class="link link-hover" data-zone-link href={ vm.ZoneHref }>{ "[" + vm.ZoneText + "]" }</a>
+									} else {
+										{ vm.ZoneText }
+									}
+								</td>
+							</tr>
 							if vm.HasSubtitle {
 								<tr data-field="subname"><th class="text-left font-medium w-40">Subtitle</th><td>{ vm.Subtitle }</td></tr>
 							}
@@ -166,7 +175,13 @@ templ RareDetailPage(vm RareDetailVM) {
 										<td>{ p.X }</td>
 										<td>{ p.Y }</td>
 										<td>{ p.Z }</td>
-										<td>{ p.Area }</td>
+										<td>
+											if p.AreaZoneName != "" && p.Area != "" && p.Area != "0" {
+												<a class="link link-hover" data-area-zone-link href={ "/zones/" + p.Area }>{ "[" + p.AreaZoneName + "]" }</a>
+											} else {
+												{ p.Area }
+											}
+										</td>
 									</tr>
 								}
 							</tbody>
