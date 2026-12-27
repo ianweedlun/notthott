@@ -335,6 +335,19 @@ SELECT e.id,
 	return ZoneBrowseResult{Rows: out, Total: total, Page: f.Page, PageSize: f.PageSize}, nil
 }
 
+func scanZoneQuestRow(row interface{ Scan(...any) error }) (ZoneQuestRow, error) {
+	var quest ZoneQuestRow
+	// The LEFT JOIN can miss when a quest has no level statement.
+	var level *string
+	if err := row.Scan(&quest.ID, &quest.Title, &level); err != nil {
+		return ZoneQuestRow{}, err
+	}
+	if level != nil {
+		quest.Level = sbOptInt(*level)
+	}
+	return quest, nil
+}
+
 // QueryZoneDetail loads the statement-backed /zones/{id} record, its quests,
 // its dungeon refs, and coordinate-bearing pins. Returns (nil, nil) when the
 // zone entity does not exist.
@@ -410,12 +423,12 @@ SELECT q.entity_id,
 		return nil, fmt.Errorf("query zone quests: %w", err)
 	}
 	for qRows.Next() {
-		var qid, title, lvStr string
-		if err := qRows.Scan(&qid, &title, &lvStr); err != nil {
+		quest, err := scanZoneQuestRow(qRows)
+		if err != nil {
 			qRows.Close()
 			return nil, fmt.Errorf("scan zone quest: %w", err)
 		}
-		det.Quests = append(det.Quests, ZoneQuestRow{ID: qid, Title: title, Level: sbOptInt(lvStr)})
+		det.Quests = append(det.Quests, quest)
 	}
 	qRows.Close()
 	if err := qRows.Err(); err != nil {
