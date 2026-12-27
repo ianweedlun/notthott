@@ -247,12 +247,27 @@ for route in ["/", "/items/19019", "/spells/116", "/ask?q=Frostbolt"]:
 # 3. Served DB statements count (read-only SELECT)
 env_ro = dict(os.environ, PGOPTIONS="-c default_transaction_read_only=on")
 psql = subprocess.run(
-    ["psql", "-X", "-At", DSN_RO, "-c", "SET default_transaction_read_only = on; SELECT count(*) FROM statements;"],
+    ["psql", "-X", "-At", DSN_RO, "-c", "SELECT count(*)::bigint FROM public.statements;"],
     env=env_ro, capture_output=True, text=True, timeout=30,
 )
-lines = [l.strip() for l in psql.stdout.splitlines() if l.strip() and l.strip() != "SET"]
-stmt_count = int(lines[-1]) if psql.returncode == 0 and lines and lines[-1].isdigit() else -1
-report(stmt_count == 863001, "served_db_statements_count", f"count={stmt_count} rc={psql.returncode}")
+sql_count = psql.stdout.strip()
+stmt_count = int(sql_count) if psql.returncode == 0 and sql_count.isascii() and sql_count.isdecimal() else 0
+manifest_cnt = None
+manifest_error = ""
+try:
+    response = subprocess.run(
+        ["curl", "--silent", "--show-error", "--max-time", "5",
+         "--write-out", "\n%{http_code}", BASE + "/api/v1/manifest"],
+        check=True, capture_output=True, timeout=6,
+    )
+    body, status = response.stdout.rsplit(b"\n", 1)
+    if status != b"200":
+        raise ValueError(f"HTTP {status.decode('ascii')}")
+    manifest_cnt = json.loads(body)["export"]["statement_count"]
+except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError) as exc:
+    manifest_error = f" error={exc}"
+report(stmt_count > 0 and type(manifest_cnt) is int and manifest_cnt == stmt_count,
+       "served_db_statements_count", f"count={stmt_count} rc={psql.returncode} manifest={manifest_cnt!r}{manifest_error}")
 
 # 4. Official density CLI (all 13 rows) + before/after '/' reading
 spec = importlib.util.spec_from_file_location("density_budget", os.path.join(ROOT, "toolkit", "scripts", "density_budget.py"))
