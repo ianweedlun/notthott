@@ -91,3 +91,4 @@ The interaction maps 1:1 onto the real engine: question detection = the frame-ty
 ## Pipeline state (board)
 
 All build + QA-fix cards done and blessed (navigation, colors, grounding, waterfall, ask readability). Gated queue: QA re-attack (ROUND-02) → grandma round (ROUND-03). After those: production self-host/SLA — the only item needing an owner decision (hosting). The language is locked: build each new screen directly in it and wire to the live API early.
+- House design tokens: build new surfaces to [DESIGN-tokens.md](DESIGN-tokens.md) (Google DESIGN.md token spec distilled from shipped pages — 12px floor; the owner-locked serif italic Ask hero above is unchanged).
