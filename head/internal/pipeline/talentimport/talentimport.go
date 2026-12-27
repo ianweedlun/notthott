@@ -1,6 +1,6 @@
 // Package talentimport synthesizes canonical talent_tab and talent entities and
 // statements from the pinned client export (TalentTab, Talent, SpellName,
-// ChrClasses) read read-only.
+// ChrClasses, SpellMisc) read read-only.
 package talentimport
 
 import (
@@ -156,6 +156,39 @@ func resolveClassName(mask *int64, classes map[int64]string) (string, bool) {
 	return name, true
 }
 
+// loadSpellIcons maps SpellMisc.SpellID -> SpellMisc.SpellIconFileDataID for
+// every non-zero icon in the pinned export. SpellMisc rows are keyed by their
+// own ID and reference a spell through the SpellID column; where a spell has
+// several SpellMisc rows (one per DifficultyID; 111 such spells in build
+// 1.60.1.71619, none differing in icon), the first non-zero icon in
+// SpellMisc.ID order wins.
+func loadSpellIcons(db *sql.DB) (map[int64]int64, error) {
+	rows, err := db.Query(`SELECT SpellID, SpellIconFileDataID FROM SpellMisc
+		WHERE SpellIconFileDataID IS NOT NULL AND SpellIconFileDataID <> 0
+		ORDER BY SpellID ASC, ID ASC`)
+	if err != nil {
+		return nil, fmt.Errorf("query SpellMisc: %w", err)
+	}
+	defer rows.Close()
+	icons := map[int64]int64{}
+	for rows.Next() {
+		var spellID, icon sql.NullInt64
+		if err := rows.Scan(&spellID, &icon); err != nil {
+			return nil, fmt.Errorf("scan SpellMisc: %w", err)
+		}
+		if !spellID.Valid || spellID.Int64 == 0 || !icon.Valid {
+			continue
+		}
+		if _, seen := icons[spellID.Int64]; !seen {
+			icons[spellID.Int64] = icon.Int64
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate SpellMisc: %w", err)
+	}
+	return icons, nil
+}
+
 func addStmt(stmts *[]oracle2.StatementInput, kind string, id int64, prop string, val any, src, targetBuild string) error {
 	if val == nil {
 		return nil
@@ -271,6 +304,16 @@ func BuildTabStatements(opts Options) ([]oracle2.StatementInput, error) {
 //   - name = SpellName.Name_lang of the base rank spell (first non-zero
 //     SpellRank_N). Missing spell name -> explicit empty string "" (never
 //     invented, never borrowed from a higher rank);
+//   - description = raw Talent.Description_lang, same convention as name: NULL
+//     -> property absent (missing), present text (including the empty string)
+//     -> emitted raw ("" = explicit no-text). In build 1.60.1.71619 the column
+//     is present but empty on all 432 rows, so every talent emits "";
+//   - icon_fdid = SpellMisc.SpellIconFileDataID of the base rank spell, joined
+//     through SpellMisc.SpellID = base rank spell (SpellMisc.ID is the
+//     SpellMisc row id, NOT the spell id: joining on it yields icon 0 on every
+//     talent). Emitted only where the base rank spell has a SpellMisc row with
+//     a non-zero icon; otherwise property absent (missing), never borrowed
+//     from a higher rank;
 //   - prereq_talents = JSON array of {"talent_id","rank"} for each non-zero
 //     PrereqTalent_N with its PrereqRank_N, in N=0..2 order; emitted only when
 //     at least one PrereqTalent_N is non-zero (a PrereqRank_N without a
@@ -317,7 +360,12 @@ func BuildStatements(opts Options) ([]oracle2.StatementInput, error) {
 	}
 	nameRows.Close()
 
-	rows, err := db.Query(`SELECT ID, TierID, Flags, ColumnIndex, TabID, ClassID, OverridesSpellID, RequiredSpellID,
+	icons, err := loadSpellIcons(db)
+	if err != nil {
+		return nil, err
+	}
+
+	rows, err := db.Query(`SELECT ID, Description_lang, TierID, Flags, ColumnIndex, TabID, ClassID, OverridesSpellID, RequiredSpellID,
 		CategoryMask_0, CategoryMask_1,
 		SpellRank_0, SpellRank_1, SpellRank_2, SpellRank_3, SpellRank_4, SpellRank_5, SpellRank_6, SpellRank_7, SpellRank_8,
 		PrereqTalent_0, PrereqTalent_1, PrereqTalent_2, PrereqRank_0, PrereqRank_1, PrereqRank_2
@@ -331,12 +379,13 @@ func BuildStatements(opts Options) ([]oracle2.StatementInput, error) {
 	for rows.Next() {
 		var (
 			id                                                  int64
+			desc                                                sql.NullString
 			tier, flags, colIdx, tabID, classID, overrides, req sql.NullInt64
 			cat0, cat1                                          sql.NullInt64
 			sr                                                  [9]sql.NullInt64
 			pt, pr                                              [3]sql.NullInt64
 		)
-		if err := rows.Scan(&id, &tier, &flags, &colIdx, &tabID, &classID, &overrides, &req,
+		if err := rows.Scan(&id, &desc, &tier, &flags, &colIdx, &tabID, &classID, &overrides, &req,
 			&cat0, &cat1,
 			&sr[0], &sr[1], &sr[2], &sr[3], &sr[4], &sr[5], &sr[6], &sr[7], &sr[8],
 			&pt[0], &pt[1], &pt[2], &pr[0], &pr[1], &pr[2]); err != nil {
@@ -440,6 +489,27 @@ func BuildStatements(opts Options) ([]oracle2.StatementInput, error) {
 		}
 		if err := add("name", name, "client:SpellName.Name_lang"); err != nil {
 			return nil, err
+		}
+
+		// Description: raw Talent.Description_lang. NULL column value leaves
+		// the property absent (missing); a present value (including the empty
+		// string) is emitted raw, mirroring the talent name convention.
+		if d := strPtr(desc); d != nil {
+			if err := add("description", *d, "client:Talent.Description_lang"); err != nil {
+				return nil, err
+			}
+		}
+
+		// Icon FDID of the base rank spell. SpellMisc links to the spell via
+		// SpellMisc.SpellID; absent (missing) when the base rank spell has no
+		// SpellMisc row with a non-zero icon — never borrowed from a higher
+		// rank.
+		if baseSID != 0 {
+			if icon, ok := icons[baseSID]; ok {
+				if err := add("icon_fdid", icon, "client:SpellMisc.SpellIconFileDataID"); err != nil {
+					return nil, err
+				}
+			}
 		}
 	}
 	if err := rows.Err(); err != nil {
