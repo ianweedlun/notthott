@@ -56,18 +56,18 @@ type IntentGroup struct {
 }
 
 // DatabaseGroups returns the four player-intent groups of the Database menu.
-// Only destinations that exist and return HTTP 200 on this tree are linked:
-// /races and /pets are intentionally omitted until F2 ships their routes
-// (F1 import still blocked at base; shipping 404 links in nav is a defect).
+// Only destinations that exist and return HTTP 200 are linked.
 func DatabaseGroups() []IntentGroup {
 	return []IntentGroup{
 		{
 			Key:   "your-character",
 			Title: "Your character",
 			Links: []SurfaceLink{
+				{Label: "Races", Href: "/races", Glyph: "users"},
 				{Label: "Talents", Href: "/talents", Glyph: "spark", CountKind: "talent"},
 				{Label: "Titles", Href: "/titles", Glyph: "crown", CountKind: "title"},
 				{Label: "Mounts", Href: "/mounts", Glyph: "compass", CountKind: "mount"},
+				{Label: "Pets", Href: "/pets", Glyph: "leaf"},
 			},
 		},
 		{
@@ -86,6 +86,7 @@ func DatabaseGroups() []IntentGroup {
 			Title: "The world",
 			Links: []SurfaceLink{
 				{Label: "Zones", Href: "/zones", Glyph: "map", CountKind: "zone"},
+				{Label: "Travel", Href: "/travel", Glyph: "compass"},
 				{Label: "Dungeons", Href: "/dungeons", Glyph: "castle", CountKind: "dungeon"},
 				{Label: "Quests", Href: "/quests", Glyph: "scroll", CountKind: "quest"},
 				{Label: "NPCs", Href: "/npcs", Glyph: "users", CountKind: "npc"},
