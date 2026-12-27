@@ -1,7 +1,16 @@
 {
   "version": 1,
-  "states": ["living", "live-stale", "live-open", "historical"],
-  "checked_states": ["living", "live-stale", "live-open"],
+  "states": [
+    "living",
+    "live-stale",
+    "live-open",
+    "historical"
+  ],
+  "checked_states": [
+    "living",
+    "live-stale",
+    "live-open"
+  ],
   "immutable_exclusions": [
     "docs/evidence/**"
   ],
@@ -57,6 +66,7 @@
     "toolkit/validation/scorecard-run02.md": "historical",
     "toolkit/validation/scorecard-run03.md": "historical",
     "toolkit/validation/scorecard-run04.md": "historical",
-    "toolkit/validation/scorecard-template.md": "living"
+    "toolkit/validation/scorecard-template.md": "living",
+    "DESIGN-tokens.md": "living"
   }
 }
