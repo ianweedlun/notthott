@@ -1,11 +1,12 @@
 // Package talentimport synthesizes canonical talent_tab and talent entities and
-// statements from the pinned client export (TalentTab, Talent, SpellName) read
-// read-only.
+// statements from the pinned client export (TalentTab, Talent, SpellName,
+// ChrClasses) read read-only.
 package talentimport
 
 import (
 	"database/sql"
 	"fmt"
+	"math/bits"
 	"strconv"
 
 	"github.com/ianweedlun/notthott/head/internal/oracle2"
@@ -111,6 +112,50 @@ func loadTabs(db *sql.DB) ([]tabRow, error) {
 	return tabs, nil
 }
 
+func loadClasses(db *sql.DB) (map[int64]string, error) {
+	rows, err := db.Query(`SELECT ID, Name_lang FROM ChrClasses ORDER BY ID ASC`)
+	if err != nil {
+		return nil, fmt.Errorf("query ChrClasses: %w", err)
+	}
+	defer rows.Close()
+	classes := map[int64]string{}
+	for rows.Next() {
+		var id int64
+		var name sql.NullString
+		if err := rows.Scan(&id, &name); err != nil {
+			return nil, fmt.Errorf("scan ChrClasses: %w", err)
+		}
+		if name.Valid {
+			classes[id] = name.String
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate ChrClasses: %w", err)
+	}
+	return classes, nil
+}
+
+// resolveClassName maps a TalentTab.ClassMask to its ChrClasses.Name_lang via
+// the house mask rule mask = 1 << (ChrClasses.ID - 1). Only a mask with
+// exactly one set bit that resolves to a named ChrClasses row yields a name;
+// a zero-bit, multi-bit or unresolvable mask reports resolved=false so the
+// caller emits an honest empty string.
+func resolveClassName(mask *int64, classes map[int64]string) (string, bool) {
+	if mask == nil || *mask <= 0 {
+		return "", false
+	}
+	m := uint64(*mask)
+	if m&(m-1) != 0 {
+		return "", false
+	}
+	id := int64(bits.TrailingZeros64(m)) + 1
+	name, ok := classes[id]
+	if !ok {
+		return "", false
+	}
+	return name, true
+}
+
 func addStmt(stmts *[]oracle2.StatementInput, kind string, id int64, prop string, val any, src, targetBuild string) error {
 	if val == nil {
 		return nil
@@ -141,7 +186,12 @@ func addStmt(stmts *[]oracle2.StatementInput, kind string, id int64, prop string
 //   - NULL client value -> property absent (missing);
 //   - present text (including empty string) -> value is the raw client text
 //     (empty string = explicit no-text);
-//   - description is emitted only where non-empty.
+//   - description is emitted only where non-empty;
+//   - class_name = ChrClasses.Name_lang resolved from ClassMask via
+//     1 << (ChrClasses.ID - 1), emitted for every tab (27). A mask that does
+//     not have exactly one set bit or does not resolve yields the honest
+//     empty string "" (source client:TalentTab.ClassMask); a resolved name is
+//     sourced client:ChrClasses.Name_lang.
 func BuildTabStatements(opts Options) ([]oracle2.StatementInput, error) {
 	clientPath, targetBuild := defaultOpts(opts)
 	db, err := openClient(clientPath)
@@ -151,6 +201,10 @@ func BuildTabStatements(opts Options) ([]oracle2.StatementInput, error) {
 	defer db.Close()
 
 	tabs, err := loadTabs(db)
+	if err != nil {
+		return nil, err
+	}
+	classes, err := loadClasses(db)
 	if err != nil {
 		return nil, err
 	}
@@ -186,6 +240,14 @@ func BuildTabStatements(opts Options) ([]oracle2.StatementInput, error) {
 			if err := addStmt(&stmts, KindTalentTab, t.ID, "description", *t.Description, "client:TalentTab.Description_lang", targetBuild); err != nil {
 				return nil, err
 			}
+		}
+		className, resolved := resolveClassName(t.ClassMask, classes)
+		classNameSource := "client:ChrClasses.Name_lang"
+		if !resolved {
+			classNameSource = "client:TalentTab.ClassMask"
+		}
+		if err := addStmt(&stmts, KindTalentTab, t.ID, "class_name", className, classNameSource, targetBuild); err != nil {
+			return nil, err
 		}
 	}
 	return stmts, nil
