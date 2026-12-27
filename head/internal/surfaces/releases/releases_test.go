@@ -123,11 +123,17 @@ func get(t *testing.T, h http.Handler, method, target string) *httptest.Response
 
 func TestDataReleasesIndexDetailCookbook(t *testing.T) {
 	indexPath := writeIndex(t, fixtureIndex)
+	const testCanonPin = "b777b9da2584e1c5b9731bc7579804e5a5b188779e7ad88af48f1d3e0b54f332"
+	pinPath := filepath.Join(t.TempDir(), "canon-reprohash")
+	if err := os.WriteFile(pinPath, []byte(testCanonPin+"\n"), 0o644); err != nil {
+		t.Fatalf("write canon pin: %v", err)
+	}
+	t.Setenv("NOTTHOTT_CANON_REPROHASH_FILE", pinPath)
 	// No diff artifact attached: the release block must stay honest, not fake a pin.
 	h := newReleasesRouter(t, indexPath, "", "", stubQuerier{
 		meta: oracle2.BuildMeta{TargetBuild: "1.60.1.71619", StatementCount: 573612},
 		repro: oracle2.ReproHashResult{
-			ReproHash:  RecordedBaselineReproHash,
+			ReproHash:  testCanonPin,
 			Entities:   105039,
 			Statements: 573612,
 			Qualifiers: 5560,
@@ -226,7 +232,7 @@ func TestDataReleasesIndexDetailCookbook(t *testing.T) {
 		t.Errorf("GET /data-releases/v2026.9.9 status = %d, want 404", rec.Code)
 	}
 
-	// Cookbook: pinned recipes + live repro verification against the recorded baseline.
+	// Cookbook: pinned recipes + live repro verification against the canonical pin.
 	rec = get(t, h, http.MethodGet, "/data-releases/cookbook")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("GET /data-releases/cookbook status = %d, want 200", rec.Code)
@@ -235,8 +241,9 @@ func TestDataReleasesIndexDetailCookbook(t *testing.T) {
 	for _, want := range []string{
 		"Verify reproducibility",
 		"Record a data release",
-		RecordedBaselineReproHash,
-		"match",
+		"Canonical reprohash pin:",
+		testCanonPin,
+		"matches canonical reprohash pin",
 		"v2026.1.2",
 	} {
 		if !strings.Contains(cook, want) {
@@ -288,6 +295,12 @@ func TestDataReleasesUnattachedAndMalformed(t *testing.T) {
 
 func TestCookbookWithoutReproVerificationIsHonest(t *testing.T) {
 	indexPath := writeIndex(t, fixtureIndex)
+	const testCanonPin = "b777b9da2584e1c5b9731bc7579804e5a5b188779e7ad88af48f1d3e0b54f332"
+	pinPath := filepath.Join(t.TempDir(), "canon-reprohash")
+	if err := os.WriteFile(pinPath, []byte(testCanonPin+"\n"), 0o644); err != nil {
+		t.Fatalf("write canon pin: %v", err)
+	}
+	t.Setenv("NOTTHOTT_CANON_REPROHASH_FILE", pinPath)
 	h := newReleasesRouter(t, indexPath, "", "", stubQuerier{
 		meta:     oracle2.BuildMeta{TargetBuild: "1.60.1.71619", StatementCount: 573612},
 		reproErr: context.DeadlineExceeded,
@@ -298,14 +311,14 @@ func TestCookbookWithoutReproVerificationIsHonest(t *testing.T) {
 	}
 	body := rec.Body.String()
 	// Without a reproducible hash the page must say the live hash is
-	// unavailable and must not present the recorded baseline as a match.
+	// unavailable and must not present the canonical pin as a match.
 	if !strings.Contains(body, "Live reprohash: unavailable") {
 		t.Errorf("cookbook does not report the live reprohash as unavailable when verification failed")
 	}
-	if strings.Contains(body, "reprohash match") {
+	if strings.Contains(body, "matches canonical reprohash pin") || strings.Contains(body, "reprohash match") {
 		t.Errorf("cookbook claims a reprohash match when verification failed")
 	}
-	if strings.Contains(body, "Live reprohash: "+RecordedBaselineReproHash) {
-		t.Errorf("cookbook presents the recorded baseline as the live hash without verification")
+	if strings.Contains(body, "Live reprohash: "+testCanonPin) || strings.Contains(body, "Live reprohash: "+RecordedBaselineReproHash) {
+		t.Errorf("cookbook presents a pinned hash as the live hash without verification")
 	}
 }

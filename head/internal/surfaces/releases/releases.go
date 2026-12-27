@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"os"
 	"sort"
 	"strings"
 	"sync"
@@ -33,10 +34,46 @@ func getQuerier(ctx context.Context) Querier {
 	return nil
 }
 
-// RecordedBaselineReproHash is the canonical Go-cookbook reprohash recorded
-// in head/README.md (S5b-STACK, 11+2 kinds). The cookbook page compares the
-// live PostgreSQL reprohash against this dated baseline.
+// RecordedBaselineReproHash is the superseded pre-Batch-1 D3 reference hash (historical only).
 const RecordedBaselineReproHash = "f3d30488ec06a3cc1fb3e2c4db43767b257b8130c12b0653d3d5243344e1ae10"
+
+const (
+	defaultCanonReproHashFile = "/home/ian/notthott-serve/canon-reprohash"
+	envCanonReproHashFile     = "NOTTHOTT_CANON_REPROHASH_FILE"
+)
+
+func isLowerHex64(s string) bool {
+	if len(s) != 64 {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if !((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f')) {
+			return false
+		}
+	}
+	return true
+}
+
+// loadCanonicalReproHash reads the expected canonical reprohash pin from
+// NOTTHOTT_CANON_REPROHASH_FILE (if set) or /home/ian/notthott-serve/canon-reprohash.
+// Returns ("", false) when the file is missing, unreadable, or not a valid
+// 64-character lowercase hex digest. Never falls back to RecordedBaselineReproHash.
+func loadCanonicalReproHash() (string, bool) {
+	path := strings.TrimSpace(os.Getenv(envCanonReproHashFile))
+	if path == "" {
+		path = defaultCanonReproHashFile
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return "", false
+	}
+	pin := strings.TrimSpace(string(raw))
+	if !isLowerHex64(pin) {
+		return "", false
+	}
+	return pin, true
+}
 
 // Routes exports the data-release surface's HTTP routes.
 func Routes() []platform.Route {
@@ -581,20 +618,22 @@ type LayerPinRow struct {
 
 // CookbookViewModel is the data-release cookbook page data.
 type CookbookViewModel struct {
-	Meta          render.PageMeta
-	ServedBuild   string
-	Statements    string
-	HasRepro      bool
-	ReproHash     string
-	ReproCounts   string
-	Baseline      string
-	BaselineMatch bool
-	HasRelease    bool
-	CurrentID     string
-	CurrentHref   string
-	Layers        []LayerPinRow
-	Steps         []RecipeStep
-	Notice        string
+	Meta                 render.PageMeta
+	ServedBuild          string
+	Statements           string
+	HasRepro             bool
+	ReproHash            string
+	ReproCounts          string
+	HasBaseline          bool
+	Baseline             string
+	BaselineMatch        bool
+	HistoricalD3Baseline string
+	HasRelease           bool
+	CurrentID            string
+	CurrentHref          string
+	Layers               []LayerPinRow
+	Steps                []RecipeStep
+	Notice               string
 }
 
 // reproCache caches the live reprohash per process (computed once; the
@@ -633,11 +672,14 @@ func handleCookbook(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	buildMeta := buildMetaFor(ctx)
 	rels, err := loadIndex()
+	canonPin, hasCanonPin := loadCanonicalReproHash()
 	vm := CookbookViewModel{
-		Meta:        pageMetaFor(ctx, "Data-release cookbook"),
-		ServedBuild: dash(buildMeta.TargetBuild),
-		Statements:  render.FormatInt(buildMeta.StatementCount),
-		Baseline:    RecordedBaselineReproHash,
+		Meta:                 pageMetaFor(ctx, "Data-release cookbook"),
+		ServedBuild:          dash(buildMeta.TargetBuild),
+		Statements:           render.FormatInt(buildMeta.StatementCount),
+		HasBaseline:          hasCanonPin,
+		Baseline:             canonPin,
+		HistoricalD3Baseline: RecordedBaselineReproHash,
 	}
 	if err != nil {
 		vm.Notice = "The attached release metadata is unreadable or malformed; no release pins are shown."
@@ -649,7 +691,7 @@ func handleCookbook(w http.ResponseWriter, r *http.Request) {
 		vm.ReproHash = repro.ReproHash
 		vm.ReproCounts = fmt.Sprintf("%s entities · %s statements · %s qualifiers",
 			render.FormatInt(repro.Entities), render.FormatInt(repro.Statements), render.FormatInt(repro.Qualifiers))
-		vm.BaselineMatch = repro.ReproHash == RecordedBaselineReproHash
+		vm.BaselineMatch = hasCanonPin && repro.ReproHash == canonPin
 	}
 	if rels != nil {
 		if current := oracle2.CurrentRelease(rels); current != nil {
