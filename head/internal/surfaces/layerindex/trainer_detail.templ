@@ -25,7 +25,7 @@ templ TrainerDetailPage(vm TrainerDetailVM) {
 						<span class="badge badge-sm badge-ghost font-mono">{ vm.Availability }</span>
 					}
 					if vm.TargetBuild != "" {
-						<span class="font-mono text-[11px] text-base-content/65">Build { vm.TargetBuild }</span>
+						<span class="font-mono text-xs text-base-content/80">Build { vm.TargetBuild }</span>
 					}
 				</div>
 				<h1 class="text-2xl font-semibold tracking-tight">
@@ -50,7 +50,7 @@ templ TrainerDetailPage(vm TrainerDetailVM) {
 						No EG Link recorded services for this trainer in the held trainer layer.
 					</p>
 				} else {
-					<p class="text-xs text-base-content/70">
+					<p class="text-xs text-base-content/70 max-w-[65ch]">
 						Services observed by { vm.SourcesPlayers } player(s); sample, not a complete spell list.
 						trainer_type <span class="font-mono">{ vm.TrainerType }</span> · tradeskill { vm.Tradeskill } · last seen { vm.LastSeen }.
 					</p>
@@ -119,7 +119,7 @@ templ TrainerDetailPage(vm TrainerDetailVM) {
 					<details class="text-sm">
 						<summary>Class spell list with level and fee ({ fmt.Sprintf("%d", vm.ClassSpellCount) } spells; class-level, not per-NPC)</summary>
 						if vm.ClassCaveat != "" {
-							<p class="text-xs text-base-content/70 mt-2">{ vm.ClassCaveat }</p>
+							<p class="text-xs text-base-content/70 mt-2 max-w-[65ch]">{ vm.ClassCaveat }</p>
 						}
 						<div class="overflow-x-auto mt-2">
 							<table class="table table-zebra w-full text-sm">
@@ -166,11 +166,11 @@ templ TrainerDetailPage(vm TrainerDetailVM) {
 						<h3 class="text-sm font-semibold">
 							Set #{ fmt.Sprintf("%d", st.SetID) }
 							if st.Confidence != "" {
-								<span class="font-mono text-[11px] text-base-content/65">({ st.Confidence })</span>
+								<span class="font-mono text-xs text-base-content/80">({ st.Confidence })</span>
 							}
 						</h3>
 						if len(st.NPCs) > 0 {
-							<p class="text-xs text-base-content/75">
+							<p class="text-xs text-base-content/75 max-w-sm">
 								Co-set trainer NPCs:
 								for i, n := range st.NPCs {
 									if i > 0 {
@@ -240,8 +240,8 @@ templ TrainerDetailPage(vm TrainerDetailVM) {
 			}
 
 			<details class="prov-drawer text-xs">
-				<summary class="cursor-pointer select-none text-base-content/70 hover:text-base-content font-mono text-[11px]">Where this came from</summary>
-				<div class="mt-2 p-2.5 rounded bg-base-300/60 border border-neutral space-y-2 font-mono text-[11px] text-base-content/85">
+				<summary class="cursor-pointer select-none text-base-content/70 hover:text-base-content font-mono text-xs">Where this came from</summary>
+				<div class="mt-2 p-2.5 rounded bg-base-300/60 border border-neutral space-y-2 font-mono text-xs text-base-content/85">
 					for _, l := range vm.Layers {
 						<div>
 							<span class="text-base-content/60">layer:</span> { l.Layer } · <span class="text-base-content/60">status:</span> { l.Status }
@@ -269,7 +269,7 @@ templ TrainerDetailPage(vm TrainerDetailVM) {
 
 			<div class="flex flex-wrap items-center gap-3 text-sm">
 				<a class="link link-primary font-mono" href={ templ.SafeURL(vm.JSONHref) }>JSON</a>
-				<a class="btn btn-xs btn-outline border-neutral" href="/trainers">All trainers</a>
+				<a class="btn btn-xs btn-outline border-neutral text-xs" href="/trainers">All trainers</a>
 			</div>
 			<script src="/embed/tooltips.js" defer></script>
 		</div>
