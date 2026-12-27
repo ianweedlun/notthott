@@ -81,7 +81,7 @@ func BrowsePage(meta render.PageMeta, vm BrowseViewModel) templ.Component {
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
-					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 5, "\" class=\"select select-xs select-bordered bg-base-100 border-neutral text-base-content\"><option value=\"\">Any</option> ")
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 5, "\" class=\"select select-xs select-bordered bg-base-100 border-neutral text-base-content text-xs\"><option value=\"\">Any</option> ")
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
@@ -158,7 +158,7 @@ func BrowsePage(meta render.PageMeta, vm BrowseViewModel) templ.Component {
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
-					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 14, "\" class=\"input input-xs input-bordered bg-base-100 border-neutral w-44 text-base-content\">")
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 14, "\" class=\"input input-xs input-bordered bg-base-100 border-neutral w-44 text-base-content text-xs\">")
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
@@ -1911,7 +1911,7 @@ func zoneSpawnControls(vm DetailViewModel) templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 156, "\" class=\"bfilters flex flex-wrap items-end gap-3 p-3 rounded-box bg-base-200 border border-neutral\"><label for=\"map-layers-select\" class=\"text-xs font-medium text-base-content\">Map layers</label> <select id=\"map-layers-select\" name=\"map_layers\" class=\"select select-xs select-bordered bg-base-100 border-neutral text-base-content\"><option value=\"npc\"")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 156, "\" class=\"bfilters flex flex-wrap items-end gap-3 p-3 rounded-box bg-base-200 border border-neutral\"><label for=\"map-layers-select\" class=\"text-xs font-medium text-base-content\">Map layers</label> <select id=\"map-layers-select\" name=\"map_layers\" class=\"select select-xs select-bordered bg-base-100 border-neutral text-base-content text-xs\"><option value=\"npc\"")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}

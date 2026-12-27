@@ -103,13 +103,13 @@ templ BuildDiffPage(vm buildDiffVM) {
 					}
 					<label class="flex flex-col gap-1 text-xs text-base-content/70">
 						<span>Table</span>
-						<select name="table" class="select select-xs select-bordered bg-base-100 border-neutral text-base-content">
+						<select name="table" class="select select-xs select-bordered bg-base-100 border-neutral text-base-content text-xs">
 							for _, opt := range vm.TableOptions {
 								<option value={ opt.Value } selected?={ opt.Selected }>{ opt.Label }</option>
 							}
 						</select>
 					</label>
-					<button type="submit" class="bf-btn btn btn-xs btn-primary">Apply</button>
+					<button type="submit" class="bf-btn btn btn-xs btn-primary text-xs">Apply</button>
 					<a class="bf-clear link link-hover text-xs text-base-content/70 pb-1" href={ templ.SafeURL(vm.ClearHref) }>Clear filters</a>
 					<a class="link link-hover text-xs text-primary pb-1" href={ templ.SafeURL(vm.JSONHref) }>Download build diff JSON</a>
 				</form>
@@ -136,10 +136,10 @@ templ BuildDiffPage(vm buildDiffVM) {
 							if vm.SummaryPrevHref != "" || vm.SummaryNextHref != "" {
 								<nav class="pager flex items-center gap-3 text-xs" aria-label="Comparable table pages">
 									if vm.SummaryPrevHref != "" {
-										<a class="btn btn-xs btn-outline border-neutral" rel="prev" href={ templ.SafeURL(vm.SummaryPrevHref) }>‹ Previous</a>
+										<a class="btn btn-xs btn-outline border-neutral text-xs" rel="prev" href={ templ.SafeURL(vm.SummaryPrevHref) }>‹ Previous</a>
 									}
 									if vm.SummaryNextHref != "" {
-										<a class="btn btn-xs btn-outline border-neutral" rel="next" href={ templ.SafeURL(vm.SummaryNextHref) }>Next ›</a>
+										<a class="btn btn-xs btn-outline border-neutral text-xs" rel="next" href={ templ.SafeURL(vm.SummaryNextHref) }>Next ›</a>
 									}
 									<span class="pmeta text-base-content/70 font-mono">Page { fmt.Sprintf("%d", vm.Page) }</span>
 								</nav>
@@ -222,10 +222,10 @@ templ BuildDiffPage(vm buildDiffVM) {
 						if vm.AddedPrevHref != "" || vm.AddedNextHref != "" {
 							<nav class="pager flex items-center gap-3 text-xs" aria-label="ID pages">
 								if vm.AddedPrevHref != "" {
-									<a class="btn btn-xs btn-outline border-neutral" rel="prev" href={ templ.SafeURL(vm.AddedPrevHref) }>‹ Previous</a>
+									<a class="btn btn-xs btn-outline border-neutral text-xs" rel="prev" href={ templ.SafeURL(vm.AddedPrevHref) }>‹ Previous</a>
 								}
 								if vm.AddedNextHref != "" {
-									<a class="btn btn-xs btn-outline border-neutral" rel="next" href={ templ.SafeURL(vm.AddedNextHref) }>Next ›</a>
+									<a class="btn btn-xs btn-outline border-neutral text-xs" rel="next" href={ templ.SafeURL(vm.AddedNextHref) }>Next ›</a>
 								}
 								<span class="pmeta text-base-content/70 font-mono">Page { fmt.Sprintf("%d", vm.Page) }</span>
 							</nav>

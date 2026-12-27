@@ -20,13 +20,13 @@ templ servedValue(cell *ServedCell) {
 	} else if cell.IsMatch {
 		<span data-status={ cell.Status }>match</span>
 	} else if cell.IsMismatch {
-		<span data-status={ cell.Status }><span class="badge badge-xs badge-error">{ cell.Status }</span> — { cell.Detail }</span>
+		<span data-status={ cell.Status }><span class="badge badge-xs badge-error text-xs">{ cell.Status }</span> — { cell.Detail }</span>
 	} else if cell.IsNotRecorded {
-		<span class="badge badge-xs badge-warning" data-status={ cell.Status }>not recorded</span>
+		<span class="badge badge-xs badge-warning text-xs" data-status={ cell.Status }>not recorded</span>
 	} else if cell.IsNotChecked {
 		<span class="text-base-content/60" data-status={ cell.Status }>not checked — artifact file not present on server</span>
 	} else if cell.IsUnverified {
-		<span data-status={ cell.Status }><span class="badge badge-xs badge-warning">unverified</span> — { cell.Detail }</span>
+		<span data-status={ cell.Status }><span class="badge badge-xs badge-warning text-xs">unverified</span> — { cell.Detail }</span>
 	} else {
 		<span class="text-base-content/60" data-status={ cell.Status }>not checked</span>
 	}
@@ -42,7 +42,7 @@ templ detailRows(rows []DetailRow) {
 						if row.Served != nil {
 							@servedValue(row.Served)
 						} else if row.NotRecord {
-							<span class="badge badge-xs badge-warning">not recorded</span>
+							<span class="badge badge-xs badge-warning text-xs">not recorded</span>
 						} else if row.IsCode {
 							<code class="font-mono break-all">{ row.Value }</code>
 						} else {
@@ -114,7 +114,7 @@ templ DataReleasesPage(vm DataReleasesViewModel) {
 									if row.HasDiff {
 										<span class="font-mono">{ row.DiffID }</span>
 									} else {
-										<span class="badge badge-xs badge-warning">not recorded</span>
+										<span class="badge badge-xs badge-warning text-xs">not recorded</span>
 									}
 								</td>
 							</tr>
@@ -149,7 +149,7 @@ templ DataReleaseDetailPage(vm DataReleaseDetailViewModel) {
 			</p>
 			<p class="annot-line text-xs text-base-content/80">
 				if vm.StatusBadge == "bad" {
-					<span class="badge badge-xs badge-error">Release pins do not match served data</span>
+					<span class="badge badge-xs badge-error text-xs">Release pins do not match served data</span>
 					<span class="text-base-content/70">{ vm.StatusLine }</span>
 				} else {
 					<span class="text-base-content/70">{ vm.StatusLine }</span>
@@ -167,7 +167,7 @@ templ DataReleaseDetailPage(vm DataReleaseDetailViewModel) {
 				<h2 class="text-lg font-semibold">Layer pins</h2>
 				if !vm.HasLayers {
 					<p class="empty-note text-sm text-base-content/70">
-						No layer pins recorded. <span class="badge badge-xs badge-warning">not recorded</span>
+						No layer pins recorded. <span class="badge badge-xs badge-warning text-xs">not recorded</span>
 					</p>
 				} else {
 					for _, layer := range vm.Layers {
@@ -185,7 +185,7 @@ templ DataReleaseDetailPage(vm DataReleaseDetailViewModel) {
 				<h2 class="text-lg font-semibold">Diff artifact</h2>
 				if !vm.HasDiff {
 					<p class="empty-note text-sm text-base-content/70">
-						This release carries no diff artifact. <span class="badge badge-xs badge-warning">not recorded</span>
+						This release carries no diff artifact. <span class="badge badge-xs badge-warning text-xs">not recorded</span>
 					</p>
 				} else {
 					<div class="bg-base-200 border border-neutral rounded-box px-2">

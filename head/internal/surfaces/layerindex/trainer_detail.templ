@@ -292,7 +292,7 @@ templ TrainerNotFoundPage(meta render.PageMeta, id int64) {
 				The <a class="link link-primary" href={ templ.SafeURL(fmt.Sprintf("/npcs/%d", id)) } data-notthott={ fmt.Sprintf("npc:%d", id) }>NPC #{ fmt.Sprintf("%d", id) } record</a> may still exist.
 			</p>
 			<div class="flex flex-wrap items-center gap-3 text-sm">
-				<a class="btn btn-xs btn-outline border-neutral" href="/trainers">All trainers</a>
+				<a class="btn btn-xs btn-outline border-neutral text-xs" href="/trainers">All trainers</a>
 			</div>
 			<script src="/embed/tooltips.js" defer></script>
 		</div>

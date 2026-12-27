@@ -28,7 +28,7 @@ templ BrowsePage(meta render.PageMeta, vm BrowseViewModel) {
 					<label class="flex flex-col gap-1 text-xs text-base-content/70">
 						<span>{ ctrl.Label }</span>
 						if ctrl.Type == "select" {
-							<select name={ ctrl.Param } class="select select-xs select-bordered bg-base-100 border-neutral text-base-content">
+							<select name={ ctrl.Param } class="select select-xs select-bordered bg-base-100 border-neutral text-base-content text-xs">
 								<option value="">Any</option>
 								for _, opt := range ctrl.Options {
 									<option value={ opt.Value } selected?={ ctrl.Value == opt.Value }>{ opt.Label }</option>
@@ -40,12 +40,12 @@ templ BrowsePage(meta render.PageMeta, vm BrowseViewModel) {
 								name={ ctrl.Param }
 								placeholder="Name…"
 								value={ ctrl.Value }
-								class="input input-xs input-bordered bg-base-100 border-neutral w-44 text-base-content"
+								class="input input-xs input-bordered bg-base-100 border-neutral w-44 text-base-content text-xs"
 							/>
 						}
 					</label>
 				}
-				<button type="submit" class="bf-btn btn btn-xs btn-primary">Filter</button>
+				<button type="submit" class="bf-btn btn btn-xs btn-primary text-xs">Filter</button>
 				if vm.HasFilters {
 					<a class="bf-clear link link-hover text-xs text-base-content/70 pb-1" href="/dungeons">Clear filters</a>
 				}
@@ -89,10 +89,10 @@ templ BrowseResults(vm BrowseViewModel) {
 		if vm.PrevHref != "" || vm.NextHref != "" {
 			<nav class="pager flex items-center gap-3 text-xs" aria-label="Index pages">
 				if vm.PrevHref != "" {
-					<a class="btn btn-xs btn-outline border-neutral" rel="prev" href={ templ.SafeURL(vm.PrevHref) }>‹ Previous</a>
+					<a class="btn btn-xs btn-outline border-neutral text-xs" rel="prev" href={ templ.SafeURL(vm.PrevHref) }>‹ Previous</a>
 				}
 				if vm.NextHref != "" {
-					<a class="btn btn-xs btn-outline border-neutral" rel="next" href={ templ.SafeURL(vm.NextHref) }>Next ›</a>
+					<a class="btn btn-xs btn-outline border-neutral text-xs" rel="next" href={ templ.SafeURL(vm.NextHref) }>Next ›</a>
 				}
 				<span class="pmeta text-base-content/70 font-mono">Page { fmt.Sprintf("%d", vm.Page) }</span>
 			</nav>
@@ -404,8 +404,8 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 			</section>
 
 			<div class="flex flex-wrap items-center gap-3 text-sm">
-				<a class="btn btn-xs btn-outline border-neutral" href={ templ.SafeURL(vm.JSONHref) }>JSON</a>
-				<a class="btn btn-xs btn-outline border-neutral" href="/dungeons">All dungeons</a>
+				<a class="btn btn-xs btn-outline border-neutral text-xs" href={ templ.SafeURL(vm.JSONHref) }>JSON</a>
+				<a class="btn btn-xs btn-outline border-neutral text-xs" href="/dungeons">All dungeons</a>
 			</div>
 		</div>
 		<script src="/embed/tooltips.js" defer></script>
@@ -427,7 +427,7 @@ templ NotFoundPage(meta render.PageMeta, id string) {
 				No dungeon with ID #{ id } is recorded in this build. A lookup miss is reported as not available — this page does not fabricate a record.
 			</p>
 			<div class="flex flex-wrap items-center gap-3 text-sm">
-				<a class="btn btn-xs btn-outline border-neutral" href="/dungeons">All dungeons</a>
+				<a class="btn btn-xs btn-outline border-neutral text-xs" href="/dungeons">All dungeons</a>
 			</div>
 		</div>
 	}

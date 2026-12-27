@@ -96,7 +96,7 @@ func BrowsePage(meta render.PageMeta, vm BrowseViewModel) templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 5, "\" class=\"input input-xs input-bordered bg-base-100 border-neutral w-44 text-base-content\"></label> <label class=\"flex flex-col gap-1 text-xs text-base-content/70\"><span>Speed</span> <select name=\"speed\" class=\"select select-xs select-bordered bg-base-100 border-neutral text-base-content\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 5, "\" class=\"input input-xs input-bordered bg-base-100 border-neutral w-44 text-base-content text-xs\"></label> <label class=\"flex flex-col gap-1 text-xs text-base-content/70\"><span>Speed</span> <select name=\"speed\" class=\"select select-xs select-bordered bg-base-100 border-neutral text-base-content text-xs\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
