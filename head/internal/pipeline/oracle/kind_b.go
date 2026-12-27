@@ -3,6 +3,7 @@ package oracle
 import (
 	"os"
 
+	"github.com/ianweedlun/notthott/head/internal/pipeline/breadthimport"
 	"github.com/ianweedlun/notthott/head/internal/pipeline/faction"
 	"github.com/ianweedlun/notthott/head/internal/pipeline/reputation"
 	"github.com/ianweedlun/notthott/head/internal/pipeline/talentimport"
@@ -68,6 +69,39 @@ func init() {
 	})
 	RegisterKind("talent", func(ctx *SynthContext) error {
 		stmts, err := talentimport.BuildStatements(talentimport.Options{
+			ClientDB:    resolveClientDBForB(ctx),
+			TargetBuild: ctx.TargetBuild(),
+		})
+		if err != nil {
+			return err
+		}
+		ctx.AddStatements(stmts)
+		return nil
+	})
+	RegisterKind("mount", func(ctx *SynthContext) error {
+		stmts, err := breadthimport.BuildMountStatements(breadthimport.Options{
+			ClientDB:    resolveClientDBForB(ctx),
+			TargetBuild: ctx.TargetBuild(),
+		})
+		if err != nil {
+			return err
+		}
+		ctx.AddStatements(stmts)
+		return nil
+	})
+	RegisterKind("title", func(ctx *SynthContext) error {
+		stmts, err := breadthimport.BuildTitleStatements(breadthimport.Options{
+			ClientDB:    resolveClientDBForB(ctx),
+			TargetBuild: ctx.TargetBuild(),
+		})
+		if err != nil {
+			return err
+		}
+		ctx.AddStatements(stmts)
+		return nil
+	})
+	RegisterKind("holiday", func(ctx *SynthContext) error {
+		stmts, err := breadthimport.BuildHolidayStatements(breadthimport.Options{
 			ClientDB:    resolveClientDBForB(ctx),
 			TargetBuild: ctx.TargetBuild(),
 		})
