@@ -410,7 +410,7 @@ func buildAskEnvelope(ctx context.Context, query string, resp askengine.Response
 		"vendors.sold_by", "trainers.taught_by", "reputation",
 		"trainer.profession_in_zone", "trainer.spells_taught_by", "vendors.stock_by_npc",
 		"npc.drops", "item.price", "unheld_domain",
-		"compare.quests", "compare.npcs", "compare.sets", "holiday.schedule":
+		"compare.quests", "compare.npcs", "compare.sets", "compare.zones", "holiday.schedule":
 		env.Main, env.Body = askengine.Headline(resp)
 		env.Trace = intentTrace(resp, info)
 		handled = true

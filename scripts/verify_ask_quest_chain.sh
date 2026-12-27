@@ -109,10 +109,10 @@ PY
 EVAL_LOG="$TMP_WORK/eval.log"
 if (cd "$ROOT/head" && NOTTHOTT_DSN="$DSN_RO" go test -count=1 -v \
       -run '^TestAskEvalAll302Live$' ./internal/askengine/) >"$EVAL_LOG" 2>&1 &&
-    grep -q 'total=361 pass=361 fail=0$' "$EVAL_LOG" && ! grep -q -- '--- SKIP' "$EVAL_LOG"; then
-  echo 'PASS live_eval_361 (0 skips)' >>"$TMP_WORK/checks.log"
+    grep -q 'total=365 pass=365 fail=0$' "$EVAL_LOG" && ! grep -q -- '--- SKIP' "$EVAL_LOG"; then
+  echo 'PASS live_eval_365 (0 skips)' >>"$TMP_WORK/checks.log"
 else
-  echo 'FAIL live_eval_361' >>"$TMP_WORK/checks.log"
+  echo 'FAIL live_eval_365' >>"$TMP_WORK/checks.log"
 fi
 cat "$EVAL_LOG" "$TMP_WORK/checks.log"
 pass_count=$(grep -c '^PASS ' "$TMP_WORK/checks.log" || true)

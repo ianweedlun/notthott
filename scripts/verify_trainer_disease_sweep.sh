@@ -244,16 +244,16 @@ else
 fi
 
 # ---------------------------------------------------------------- 361 live eval
-say "== live eval 361 =="
+say "== live eval 365 =="
 EVAL_LOG="$TMP_WORK/eval.log"
 if [[ "$MODE" == baseline_report ]]; then
   say "INFO live_eval only runs against candidate code"
 elif (cd "$ROOT/head" && NOTTHOTT_DSN="$DSN_RO" go test -count=1 -v \
       -run TestAskEvalAll302Live ./internal/askengine) >"$EVAL_LOG" 2>&1; then
-  if grep -q 'total=361 pass=361 fail=0' "$EVAL_LOG" && ! grep -q -- '--- SKIP' "$EVAL_LOG"; then
-    say "PASS infra_live_eval_361 total=361 pass=361 fail=0 skips=0"
+  if grep -q 'total=365 pass=365 fail=0' "$EVAL_LOG" && ! grep -q -- '--- SKIP' "$EVAL_LOG"; then
+    say "PASS infra_live_eval_365 total=365 pass=365 fail=0 skips=0"
   else
-    say "FAIL infra_live_eval_361 log=$(grep -E 'total=|SKIP|FAIL' "$EVAL_LOG" | tail -3 | tr '\n' ' ')"
+    say "FAIL infra_live_eval_365 log=$(grep -E 'total=|SKIP|FAIL' "$EVAL_LOG" | tail -3 | tr '\n' ' ')"
   fi
 else
   say "FAIL infra_live_eval_361 exit_nonzero"
