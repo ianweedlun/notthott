@@ -16,18 +16,13 @@ import (
 // model by the Go cookbook; the helpers here read those statement kinds.
 
 // ---------------------------------------------------------------- trainers
-//
-// oracle_trainer_services maps spell -> trainer npc ids with the rank text and
-// costs; the Python head reads the same table.
-
-type trainerServiceRow struct {
-	NPCCount int
-	NPCIDs   []int64
-	Ranks    []string
+type trainerExportCoverage struct {
+	Trainers int `json:"trainers"`
+	Spells   int `json:"spells"`
 }
 
-func (s *Oracle2Store) queryTrainersForSpell(ctx context.Context, spellID int64) (*trainerServiceRow, *layerSet, error) {
-	return pgTrainersForSpell(ctx, s.pool, spellID)
+func (c trainerExportCoverage) description() string {
+	return fmt.Sprintf("The held trainer export records services for %d trainers and %d spells; it is not a complete trainer list.", c.Trainers, c.Spells)
 }
 
 // QueryTrainersTaughtBy answers "who teaches / where do I train <spell>".
@@ -35,16 +30,23 @@ func (s *Oracle2Store) QueryTrainersTaughtBy(ctx context.Context, rec *RecordDat
 	if rec == nil {
 		return nil, nil
 	}
-	tr, layers, err := s.queryTrainersForSpell(ctx, rec.ID)
+	rows, layers, err := pgTrainerServiceRows(ctx, s.pool, false, rec.ID)
 	if err != nil {
 		return nil, err
 	}
-	if tr == nil || tr.NPCCount == 0 {
-		return &Response{Status: "not_found", Intent: "trainers.taught_by", Reason: "trainer_not_found"}, nil
+	spells, trainers, _, _, err := pgExpandTrainerLayerStats(ctx, s.pool)
+	if err != nil {
+		return nil, err
 	}
-	entities := make([]Entity, 0, tr.NPCCount)
-	names := make([]string, 0, tr.NPCCount)
-	for _, id := range tr.NPCIDs {
+	entity := &Entity{Kind: "spell", ID: rec.ID, Name: rec.Name, Href: kindHref("spell", rec.ID)}
+	fields := map[string]any{"trainer_export_scope": trainerExportCoverage{Trainers: trainers, Spells: spells}}
+	ids := trainerNPCIDs(rows)
+	if len(ids) == 0 {
+		return &Response{Status: "not_found", Intent: "trainers.taught_by", Reason: "trainer_not_found", Entity: entity, Fields: fields}, nil
+	}
+	entities := make([]Entity, 0, len(ids))
+	names := make([]string, 0, len(ids))
+	for _, id := range ids {
 		name := ""
 		if n, nls, nerr := pgNPCNameAny(ctx, s.pool, id); nerr == nil {
 			name = n
@@ -56,12 +58,10 @@ func (s *Oracle2Store) QueryTrainersTaughtBy(ctx context.Context, rec *RecordDat
 		names = append(names, name)
 		entities = append(entities, Entity{Kind: "npc", ID: id, Name: name, Href: fmt.Sprintf("/npcs/%d", id)})
 	}
-	fields := map[string]any{
-		"recorded_count": tr.NPCCount,
-		"trainers":       names,
-	}
-	trainerRows := make([]map[string]any, 0, len(tr.NPCIDs))
-	for i, id := range tr.NPCIDs {
+	fields["recorded_count"] = len(ids)
+	fields["trainers"] = names
+	trainerRows := make([]map[string]any, 0, len(ids))
+	for i, id := range ids {
 		name := ""
 		if i < len(names) {
 			name = names[i]
@@ -71,8 +71,8 @@ func (s *Oracle2Store) QueryTrainersTaughtBy(ctx context.Context, rec *RecordDat
 		})
 	}
 	view := &ViewPayload{
-		Kind: "trainers_taught_by", Alt: fmt.Sprintf("%d recorded trainer(s) teach %s (#%d)", tr.NPCCount, rec.Name, rec.ID),
-		TotalMatch: intPtr(tr.NPCCount), Cap: 200, Rows: trainerRows,
+		Kind: "trainers_taught_by", Alt: fmt.Sprintf("%d recorded trainer(s) teach %s (#%d)", len(ids), rec.Name, rec.ID),
+		TotalMatch: intPtr(len(ids)), Cap: 200, Rows: trainerRows,
 		Provenance: layers.provenance(), Gaps: []GapEntry{},
 	}
 	normalizeView(view)
@@ -84,7 +84,7 @@ func (s *Oracle2Store) QueryTrainersTaughtBy(ctx context.Context, rec *RecordDat
 	return &Response{
 		Status:     "answered",
 		Intent:     "trainers.taught_by",
-		Entity:     &Entity{Kind: "spell", ID: rec.ID, Name: rec.Name, Href: kindHref("spell", rec.ID)},
+		Entity:     entity,
 		Entities:   entities,
 		Fields:     fields,
 		View:       view,

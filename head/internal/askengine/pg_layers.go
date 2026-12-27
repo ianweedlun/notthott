@@ -820,39 +820,53 @@ func pgItemSourceCounts(ctx context.Context, pool *pgxpool.Pool, itemID int64) (
 
 // ---------------------------------------------------------------- trainers
 
-// pgTrainersForSpell reads the spell's trainer service payload (kind
-// trainer_service, emitted from the pinned EG Link trainers.json).
-func pgTrainersForSpell(ctx context.Context, pool *pgxpool.Pool, spellID int64) (*trainerServiceRow, *layerSet, error) {
-	rows, err := queryFieldRows(ctx, pool, "trainer_service", strconv.FormatInt(spellID, 10), "trainers")
+// trainerServiceEntries is the shared source for forward, reverse, and coverage queries.
+const trainerServiceEntries = `
+  FROM public.v_field_provenance ts
+ CROSS JOIN LATERAL jsonb_array_elements(ts.value_json::jsonb) AS j(el)
+ WHERE ts.kind = 'trainer_service' AND ts.property = 'trainers'
+   AND j.el->>'npc_id' IS NOT NULL`
+
+func pgTrainerServiceRows(ctx context.Context, pool *pgxpool.Pool, byNPC bool, id int64) ([]expandTrainerRow, *layerSet, error) {
+	filter := ` AND ts.entity_id = $1`
+	if byNPC {
+		filter = ` AND j.el->>'npc_id' = $1`
+	}
+	rows, err := pool.Query(ctx, `SELECT ts.entity_id::bigint, j.el::text,
+ ts.layer, COALESCE(ts.target_build, ''), COALESCE(ts.source, '')`+trainerServiceEntries+filter+`
+ ORDER BY ts.entity_id::bigint, (j.el->>'npc_id')::bigint`, strconv.FormatInt(id, 10))
 	if err != nil {
 		return nil, nil, err
 	}
-	out := &trainerServiceRow{}
+	defer rows.Close()
 	ls := newLayerSet()
-	if len(rows) == 0 {
-		return out, ls, nil
+	var out []expandTrainerRow
+	for rows.Next() {
+		var sid int64
+		var raw, layer, build, source string
+		if err := rows.Scan(&sid, &raw, &layer, &build, &source); err != nil {
+			return nil, nil, err
+		}
+		r := parseExpandTrainerElement([]byte(raw), sid, 0)
+		r.SpellID = sid
+		r.Layer, r.Build, r.Source = layer, build, source
+		out = append(out, r)
+		ls.add(layer, build, source)
 	}
-	var arr []struct {
-		NPCID    int64   `json:"npc_id"`
-		RankText *string `json:"rank_text"`
-	}
-	if err := json.Unmarshal([]byte(rows[0].ValueJSON), &arr); err != nil {
-		return nil, nil, err
-	}
+	return out, ls, rows.Err()
+}
+
+func trainerNPCIDs(rows []expandTrainerRow) []int64 {
+	var ids []int64
 	seen := map[int64]bool{}
-	for _, e := range arr {
-		if !seen[e.NPCID] {
-			seen[e.NPCID] = true
-			out.NPCIDs = append(out.NPCIDs, e.NPCID)
-		}
-		if e.RankText != nil {
-			out.Ranks = append(out.Ranks, *e.RankText)
+	for _, row := range rows {
+		if row.NPCID > 0 && !seen[row.NPCID] {
+			seen[row.NPCID] = true
+			ids = append(ids, row.NPCID)
 		}
 	}
-	sort.Slice(out.NPCIDs, func(i, j int) bool { return out.NPCIDs[i] < out.NPCIDs[j] })
-	out.NPCCount = len(out.NPCIDs)
-	ls.add(rows[0].Layer, rows[0].Build, rows[0].Source)
-	return out, ls, nil
+	sort.Slice(ids, func(i, j int) bool { return ids[i] < ids[j] })
+	return ids
 }
 
 // -------------------------------------------------------------- item detail
@@ -1181,68 +1195,30 @@ func parseExpandTrainerElement(raw []byte, spellFallback, npcFallback int64) exp
 // pgExpandTrainerByNPC inverts trainer_service (entity_id = spell_id, property
 // 'trainers') for one trainer NPC id.
 func pgExpandTrainerByNPC(ctx context.Context, pool *pgxpool.Pool, npcID int64) ([]expandTrainerRow, *layerSet, error) {
-	ls := newLayerSet()
-	rows, err := pool.Query(ctx, `
-SELECT ts.entity_id, j.el::text, ts.layer, COALESCE(ts.target_build, ''), COALESCE(ts.source, '')
-  FROM public.v_field_provenance ts, jsonb_array_elements(ts.value_json::jsonb) AS j(el)
- WHERE ts.kind = 'trainer_service' AND ts.property = 'trainers'
-   AND j.el->>'npc_id' = $1
- ORDER BY ts.entity_id::bigint`, strconv.FormatInt(npcID, 10))
+	rows, ls, err := pgTrainerServiceRows(ctx, pool, true, npcID)
 	if err != nil {
 		return nil, nil, err
 	}
-	defer rows.Close()
-	var out []expandTrainerRow
+	out := rows[:0]
 	seen := map[int64]bool{}
-	for rows.Next() {
-		var eid, raw, layer, build, source string
-		if err := rows.Scan(&eid, &raw, &layer, &build, &source); err != nil {
-			return nil, nil, err
+	for _, row := range rows {
+		if !seen[row.SpellID] {
+			seen[row.SpellID] = true
+			out = append(out, row)
 		}
-		sid, perr := strconv.ParseInt(eid, 10, 64)
-		if perr != nil || seen[sid] {
-			continue
-		}
-		seen[sid] = true
-		r := parseExpandTrainerElement([]byte(raw), sid, npcID)
-		r.SpellID, r.NPCID = sid, npcID
-		r.Layer, r.Build, r.Source = layer, build, source
-		out = append(out, r)
-		ls.add(layer, build, source)
 	}
-	if err := rows.Err(); err != nil {
-		return nil, nil, err
-	}
-	sort.Slice(out, func(i, j int) bool { return out[i].SpellID < out[j].SpellID })
 	ls.merge(pgFillExpandSpellNames(ctx, pool, out))
 	return out, ls, nil
 }
 
-// pgExpandTrainerBySpell reads trainer_service for one spell id and returns the
-// per-trainer cost/rank entries.
+// pgExpandTrainerBySpell reads per-trainer cost/rank entries for a spell.
 func pgExpandTrainerBySpell(ctx context.Context, pool *pgxpool.Pool, spellID int64) ([]expandTrainerRow, *layerSet, error) {
-	frows, err := queryFieldRows(ctx, pool, "trainer_service", strconv.FormatInt(spellID, 10), "trainers")
+	rows, ls, err := pgTrainerServiceRows(ctx, pool, false, spellID)
 	if err != nil {
 		return nil, nil, err
 	}
-	ls := newLayerSet()
-	var out []expandTrainerRow
-	for _, fr := range frows {
-		ls.add(fr.Layer, fr.Build, fr.Source)
-		var arr []json.RawMessage
-		if json.Unmarshal([]byte(fr.ValueJSON), &arr) != nil {
-			continue
-		}
-		for _, el := range arr {
-			r := parseExpandTrainerElement(el, spellID, 0)
-			r.SpellID = spellID
-			r.Layer, r.Build, r.Source = fr.Layer, fr.Build, fr.Source
-			out = append(out, r)
-		}
-	}
-	sort.Slice(out, func(i, j int) bool { return out[i].NPCID < out[j].NPCID })
-	ls.merge(pgFillExpandSpellNames(ctx, pool, out))
-	return out, ls, nil
+	ls.merge(pgFillExpandSpellNames(ctx, pool, rows))
+	return rows, ls, nil
 }
 
 func pgFillExpandSpellNames(ctx context.Context, pool *pgxpool.Pool, rows []expandTrainerRow) *layerSet {
@@ -1297,12 +1273,13 @@ SELECT entity_id, property, value_json #>> '{}', layer, COALESCE(target_build, '
 func pgExpandTrainerLayerStats(ctx context.Context, pool *pgxpool.Pool) (int, int, string, string, error) {
 	var spells, trainers int
 	var layer, build string
-	err := pool.QueryRow(ctx, `
-SELECT count(DISTINCT ts.entity_id), count(DISTINCT j.el->>'npc_id'),
-       (SELECT t2.layer FROM public.v_field_provenance t2 WHERE t2.kind='trainer_service' AND t2.property='trainers' ORDER BY t2.entity_id LIMIT 1),
-       (SELECT COALESCE(t3.target_build, '') FROM public.v_field_provenance t3 WHERE t3.kind='trainer_service' AND t3.property='trainers' ORDER BY t3.entity_id LIMIT 1)
-  FROM public.v_field_provenance ts, jsonb_array_elements(ts.value_json::jsonb) AS j(el)
- WHERE ts.kind = 'trainer_service' AND ts.property = 'trainers'`).Scan(&spells, &trainers, &layer, &build)
+	err := pool.QueryRow(ctx, `WITH services AS (
+SELECT ts.entity_id, j.el->>'npc_id' AS npc_id, ts.layer, ts.target_build`+trainerServiceEntries+`
+)
+SELECT count(DISTINCT entity_id), count(DISTINCT npc_id),
+       COALESCE((SELECT layer FROM services ORDER BY entity_id, layer, target_build LIMIT 1), ''),
+       COALESCE((SELECT target_build FROM services ORDER BY entity_id, layer, target_build LIMIT 1), '')
+  FROM services`).Scan(&spells, &trainers, &layer, &build)
 	return spells, trainers, layer, build, err
 }
 
