@@ -127,16 +127,16 @@ func TestReputationFallbackAndEmptyStateContracts(t *testing.T) {
 		HasResult: true,
 		Resp: askengine.Response{
 			Status: "answered",
-			Intent: "area",
-			View:   &askengine.ViewPayload{Kind: "area"},
+			Intent: "route",
+			View:   &askengine.ViewPayload{Kind: "route"},
 		},
-		ViewHTML: "<div>legacy-area</div>",
+		ViewHTML: "<div>legacy-route</div>",
 	}
 	if convertedPresentation(legacyVM) {
-		t.Fatalf("expected convertedPresentation == false for unconverted area view")
+		t.Fatalf("expected convertedPresentation == false for unconverted route view")
 	}
 	if !rawViewAllowed(legacyVM) {
-		t.Fatalf("expected rawViewAllowed == true for unconverted area view")
+		t.Fatalf("expected rawViewAllowed == true for unconverted route view")
 	}
 
 	// spell.attr remains converted.
