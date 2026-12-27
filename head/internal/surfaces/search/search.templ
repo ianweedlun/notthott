@@ -181,7 +181,7 @@ templ SearchResults(vm SearchViewModel) {
 										}
 									</div>
 								</td>
-								<td><span class="badge badge-sm badge-ghost font-mono text-xs">{ h.Kind }</span></td>
+								<td><span class="badge badge-sm badge-ghost font-mono text-xs">{ searchKindBadgeLabel(h.Kind) }</span></td>
 								<td class="font-mono text-xs tabular-nums">{ h.ID }</td>
 								<td><span class="badge badge-sm badge-outline font-mono text-xs">{ tierLabel(h.Tier) }</span></td>
 							</tr>
