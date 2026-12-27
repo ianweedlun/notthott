@@ -486,3 +486,12 @@ I re-measured the brief's load-bearing counts read-only (`mode=ro`) against the 
 - **Executed under standing pre-authorization:** Batch-2 (v2026.12.7, reprohash 9632d939..., statements 867,090) and Batch-2b (v2026.12.8, reprohash cafa2ff3..., statements 867,117) additive-kind DB promotions — new release-index entries + dated canon-reprohash re-baselines + systemd DSN drop-ins, per the recorded promotion recipe.
 - **Evidence citations:** docs/evidence/TALENT-IMPORT-2026-12-27.md, TALENT-CLASSNAME-2026-12-27.md, TALENTS-SURFACE-2026-12-27.md (PRs #377, #382, #386).
 - **Overturn status:** owner may overturn.
+
+## 2026-12-27 — Ask stays no-model; determinism is the differentiator vs ForeverDB's LLM ask (owner ruling)
+
+- **Date:** 2026-12-27
+- **Decider:** owner
+- **Owner ruling (verbatim):** "I think we can still outdo their Ask LLM with our no-model design." (after seeing ForeverDB's /ask: "They even though of the ask thing I did" + https://foreverdb.net/ask). The orchestrator's earlier Option-1 (grounded LLM summary layer) proposal is OVERTURNED before implementation; fry's brief was steered mid-flight to a deterministic-intent expansion instead.
+- **Scope (approved):** no LLM/model/summary layer or provider wiring in Ask — ever, pending a new owner ruling. Coverage gaps close deterministically: 5 new intents (trainer.profession_in_zone, trainer.spells_taught_by, vendors.stock_by_npc, npc.drops, item.price) + domain-honest miss copy ("we hold no X data", never "does not exist"), additive eval rows only (frozen 323 untouched).
+- **Beat claim (measured in the fry brief, /home/ian/notthott-artifacts/ASK-NO-MODEL-COVERAGE-BRIEF-2026-12-27.md):** same question = same answer bytes; every value traceable to a statement row; zero hallucination surface; zero per-query cost; no external dependency; self-host unchanged; zero trackers on /ask (ForeverDB's /ask page runs 4 analytics/ads vendors).
+- **Overturn status:** owner may overturn.
