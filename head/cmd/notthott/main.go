@@ -47,6 +47,7 @@ import (
 	"github.com/ianweedlun/notthott/head/internal/surfaces/search"
 	"github.com/ianweedlun/notthott/head/internal/surfaces/talents"
 	"github.com/ianweedlun/notthott/head/internal/surfaces/titles"
+	"github.com/ianweedlun/notthott/head/internal/surfaces/whatsnew"
 	"github.com/ianweedlun/notthott/head/internal/surfaces/zones"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/urfave/cli/v3"
@@ -106,6 +107,7 @@ func buildApp() *cli.Command {
 					defer pool.Close()
 
 					zones.SetMapArtDir(cmd.String("map-art-dir"))
+					whatsnew.SetIconDir(cmd.String("icons-dir"))
 					if err := models.SetDir(cmd.String("models-dir")); err != nil {
 						return fmt.Errorf("load models-dir: %w", err)
 					}
@@ -133,6 +135,7 @@ func buildApp() *cli.Command {
 						corrections.Routes(),
 						layerindex.Routes(),
 						diff.Routes(),
+						whatsnew.Routes(),
 						releases.Routes(),
 						apiv1.Routes(),
 					)
