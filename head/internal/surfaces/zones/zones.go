@@ -967,6 +967,30 @@ func zonePropLabel(prop string) string {
 		return "Dungeons"
 	case "name":
 		return "Name"
+	case "zone_name":
+		return "Client zone name"
+	case "parent_uimap_id":
+		return "Parent UiMap ID"
+	case "continent_uimap_id":
+		return "Continent UiMap ID"
+	case "continent_uimap_name":
+		return "Continent UiMap name"
+	case "region_0":
+		return "Map region 0"
+	case "region_1":
+		return "Map region 1"
+	case "region_3":
+		return "Map region 3"
+	case "region_4":
+		return "Map region 4"
+	case "continent_region_0":
+		return "Continent map region 0"
+	case "continent_region_1":
+		return "Continent map region 1"
+	case "continent_region_3":
+		return "Continent map region 3"
+	case "continent_region_4":
+		return "Continent map region 4"
 	}
 	return prop
 }
