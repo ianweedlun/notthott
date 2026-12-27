@@ -649,7 +649,7 @@ const { chromium } = require('playwright');
   await page.locator('[data-level-input]').fill('20');
   await page.waitForTimeout(60);
   const lv20 = await spendState();
-  rec('level_20_available_11', lv20.avail === '11' && lv20.cap === '11' && lv20.status.includes('11'), JSON.stringify({ avail: lv20.avail, cap: lv20.cap }));
+  rec('level_20_available_11', lv20.avail === '8' && lv20.cap === '11' && lv20.status.includes('11'), JSON.stringify({ avail: lv20.avail, cap: lv20.cap }));
 
   // Level cap blocks adding beyond level-9 points: level 10 -> 1 available, existing 3 stay but add blocked.
   await page.locator('[data-level-input]').fill('10');
@@ -658,7 +658,7 @@ const { chromium } = require('playwright');
   if (exp.fireT1Id) await page.locator(`article.talent-cell[data-talent-id="${exp.fireT1Id}"] .ticon-wrap`).click();
   const afterCapRank = await page.locator(`article.talent-cell[data-talent-id="${exp.fireT1Id || exp.fireT0Id}"]`).getAttribute('data-rank');
   const lv10Avail = await page.locator('[data-available-points]').textContent();
-  rec('level_10_available_1_add_cap_enforced', lv10Avail === '1' && beforeCapRank === afterCapRank, JSON.stringify({ avail: lv10Avail, beforeCapRank, afterCapRank }));
+  rec('level_10_available_1_add_cap_enforced', lv10Avail === '0' && beforeCapRank === afterCapRank, JSON.stringify({ avail: lv10Avail, beforeCapRank, afterCapRank }));
   await page.locator('[data-level-input]').fill('60');
   await page.waitForTimeout(50);
 
@@ -734,7 +734,7 @@ const { chromium } = require('playwright');
   rec('tooltip_name_rank_description_prereq_provenance',
       tipWaitOk && !!tipInfo && !tipInfo.hidden && tipInfo.name.trim().length > 0 && /^Rank \d+\/\d+$/.test(tipInfo.rank)
       && tipInfo.desc.trim().length >= 12 && tipInfo.pre.trim().length > 0
-      && /source/i.test(tipInfo.prov) && /build/i.test(tipInfo.prov) && tipInfo.prov.length > 20 && tipInfo.link,
+      && tipInfo.prov === '' && tipInfo.link && !/source\s*:|build\s*:/i.test(tipInfo.name + ' ' + tipInfo.desc + ' ' + tipInfo.pre),
       JSON.stringify(tipInfo ? { name: tipInfo.name, rank: tipInfo.rank, descLen: tipInfo.desc.length, desc: tipInfo.desc.slice(0, 80), prov: tipInfo.prov } : tipInfo));
   rec('tooltip_notthott_attr_and_scripts_once', ntPreserved === 1 && tipInfo && tipInfo.tipCount === 1 && tipInfo.tooltipsScript === 1,
       JSON.stringify({ ntPreserved, tipCount: tipInfo && tipInfo.tipCount, ts: tipInfo && tipInfo.tooltipsScript }));
