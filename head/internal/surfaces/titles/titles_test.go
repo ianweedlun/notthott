@@ -291,7 +291,7 @@ func TestDetailRendersStatementsAndDrawers(t *testing.T) {
 		if label == "" || strings.Contains(label, "_") {
 			t.Errorf("property %s label = %q", prop, label)
 		}
-		if s.Find("details.prov-drawer").Length() != 1 {
+		if doc.Find("footer div[data-field='" + prop + "']").Length() != 1 {
 			t.Errorf("property %s missing provenance drawer", prop)
 		}
 	})
@@ -304,7 +304,7 @@ func TestDetailRendersStatementsAndDrawers(t *testing.T) {
 	if val := strings.TrimSpace(flagsRow.Find("td").Eq(1).Text()); val != "Earned/lost chat message suppressed" {
 		t.Errorf("flags value = %q", val)
 	}
-	if raw := strings.TrimSpace(flagsRow.Find("details code").First().Text()); raw != "4" {
+	if raw := strings.TrimSpace(doc.Find("footer div[data-field='flags'] code").First().Text()); raw != "4" {
 		t.Errorf("flags drawer raw = %q, want 4", raw)
 	}
 	if !strings.Contains(body, "How to earn") || !strings.Contains(body, "no quest, achievement or unlock column") {

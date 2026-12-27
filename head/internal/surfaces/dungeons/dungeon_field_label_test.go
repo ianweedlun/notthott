@@ -128,8 +128,8 @@ func TestDungeonDetailFieldsRenderHumanLabelsAndBadgeFloor(t *testing.T) {
 		visible := row.Clone()
 		visible.Find("details").Remove()
 		cells := visible.Find("td, th")
-		if cells.Length() < 3 {
-			t.Errorf("row[data-field=%q] cells = %d, want >= 3", prop, cells.Length())
+		if cells.Length() < 2 {
+			t.Errorf("row[data-field=%q] cells = %d, want >= 2", prop, cells.Length())
 			return
 		}
 		label := strings.TrimSpace(cells.Eq(0).Text())

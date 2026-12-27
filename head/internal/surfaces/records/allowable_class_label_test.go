@@ -85,7 +85,7 @@ func TestItemAllowableClassDetailViewModelAndHTML(t *testing.T) {
 			t.Errorf("item %s: visible td value = %q, want %q", tc.id, valText, tc.wantVal)
 		}
 		// Provenance drawer keeps raw value and client source untouched.
-		drawerText := strings.Join(strings.Fields(tr.Find("details").Text()), " ")
+		drawerText := strings.Join(strings.Fields(doc.Find("footer div[data-field='allowable_class']").First().Text()), " ")
 		if !strings.Contains(drawerText, "client:ItemSparse.AllowableClass") ||
 			!strings.Contains(drawerText, "raw: "+tc.raw) {
 			t.Errorf("item %s: provenance drawer missing source/raw: %q", tc.id, drawerText)

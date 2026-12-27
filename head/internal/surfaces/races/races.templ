@@ -198,9 +198,7 @@ templ raceCard(card RaceCardVM) {
 			</div>
 		</details>
 		if card.HasLoreProv {
-			<div class="flex items-center justify-end text-xs text-base-content/60" aria-label="Lore field provenance">
-				@render.ProvenanceDrawer(card.LoreProv, nil)
-			</div>
+			@render.ProvenanceDrawer(card.LoreProv, nil)
 		}
 	</article>
 }
@@ -319,16 +317,15 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 									<th scope="col">Field</th>
 									<th scope="col">Value</th>
 									<th scope="col">State</th>
-									<th scope="col">Provenance</th>
-								</tr>
+									</tr>
 							</thead>
 							<tbody>
 								for _, f := range vm.Fields {
+									@render.ProvenanceDrawer(f.ProvRow, f.Stmts)
 									<tr data-field={ f.Property }>
 										<td class="font-medium text-sm">{ f.Label }</td>
 										<td class="text-sm align-top"><span class="rp-val">{ f.ValueText }</span></td>
 										<td><span class="text-xs text-base-content/75">{ f.Status }</span></td>
-										<td>@render.ProvenanceDrawer(f.ProvRow, f.Stmts)</td>
 									</tr>
 								}
 							</tbody>

@@ -66,7 +66,7 @@ func TestDungeonStructuredFieldsRenderSummariesAndRawInDrawer(t *testing.T) {
 		if strings.Contains(got, `{"`) || strings.Contains(got, `": "`) || strings.HasPrefix(got, "[") {
 			t.Errorf("row[data-field=%q] visible value leaks raw JSON: %q", tc.prop, got)
 		}
-		drawer := strings.TrimSpace(row.Find("details").Text())
+		drawer := strings.TrimSpace(doc.Find("footer div[data-field='" + tc.prop + "']").Text())
 		if !strings.Contains(drawer, tc.rawCheck) {
 			t.Errorf("row[data-field=%q] drawer missing raw payload fragment %q: %q", tc.prop, tc.rawCheck, drawer)
 		}
@@ -82,7 +82,7 @@ func TestDungeonStructuredFieldsRenderSummariesAndRawInDrawer(t *testing.T) {
 	if got := strings.TrimSpace(nameVisible.Find("td").Eq(1).Text()); got != "Deadmines" {
 		t.Errorf("scalar name value = %q, want Deadmines", got)
 	}
-	if got := strings.TrimSpace(nameRow.Find("details code").Text()); got != `"Deadmines"` {
+	if got := strings.TrimSpace(doc.Find("footer div[data-field='name'] code").First().Text()); got != `"Deadmines"` {
 		t.Errorf("scalar name drawer raw = %q, want %q", got, `"Deadmines"`)
 	}
 }

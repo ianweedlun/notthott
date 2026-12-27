@@ -666,13 +666,22 @@ for tid in ("41", "61", "81"):
         if "_" in c["visible_text"]:
             snake_ok2 = False
             snake_errs.append(f"{talent_id} visible={c['visible_text'][:60]!r}")
-        if c["drawers"] != 1 or len(c["drawer_codes"]) < 1:
+        if c["drawers"] != 0 or c["drawer_codes"]:
             drawer_ok = False
-            drawer_errs.append(f"{talent_id} drawers={c['drawers']} codes={len(c['drawer_codes'])}")
-        for fld in c["drawer_fields"]:
-            if "_" in fld["label"]:
+            drawer_errs.append(f"{talent_id} drawers={c['drawers']} codes={len(c['drawer_codes'])} want 0")
+        if talent_id == next(iter(talent_map)):
+            footer = re.search(r"<footer\b[^>]*>(.*?)</footer>", body, re.S)
+            openings = re.findall(r'<details\b[^>]*class="[^"<>]*\bprov-drawer\b[^"<>]*"[^>]*>', body)
+            exact = '<details class="prov-drawer text-xs">'
+            fd = re.search(re.escape(exact) + r"(.*?)</details>", footer.group(1), re.S) if footer else None
+            if openings != [exact] or fd is None or "<code>" not in fd.group(1):
                 drawer_ok = False
-                drawer_errs.append(f"{talent_id} raw label={fld['label']!r}")
+                drawer_errs.append("expected one closed footer provenance drawer with raw values")
+            else:
+                labels = re.findall(r'<div data-field="[^"]+"[^>]*>\s*<div[^>]*>(.*?)</div>', fd.group(1), re.S)
+                if not labels or any(not label.strip() or "_" in label for label in labels):
+                    drawer_ok = False
+                    drawer_errs.append(f"missing or raw footer labels: {labels!r}")
         # prerequisite text resolved from SQL pairs + prerequisite names
         prq = props.get("prereq_talents") or []
         exp_parts = []
@@ -681,7 +690,9 @@ for tid in ("41", "61", "81"):
             rank = p.get("rank")
             pname = talent_names.get(pid, "")
             pdisp = pname if pname else "(name not available)"
-            exp_parts.append(f"Requires {rank} points in [{pdisp}]")
+            req = rank + 1
+            noun = "point" if req == 1 else "points"
+            exp_parts.append(f"Requires {req} {noun} in [{pdisp}]")
         expected_text = " · ".join(exp_parts)
         got = c["prereq"]
         if got != expected_text:

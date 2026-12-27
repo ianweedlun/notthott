@@ -241,11 +241,13 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 							<tr class="text-xs text-base-content/70 border-neutral">
 								<th class="w-40">Field</th>
 								<th>Value</th>
-								<th class="w-64">Provenance</th>
-							</tr>
+								</tr>
 						</thead>
 						<tbody>
 							for _, f := range vm.Fields {
+								if f.HasProv {
+									@render.ProvenanceDrawer(f.ProvRow, f.Statements)
+								}
 								<tr class="border-neutral align-top" data-field={ f.Property }>
 									<th class="font-medium text-xs text-base-content/80">{ f.Label }</th>
 									<td class="text-sm tabular-nums">
@@ -271,13 +273,6 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 												{ f.Text }
 											}
 										</div>
-									</td>
-									<td>
-										if f.HasProv {
-											@render.ProvenanceDrawer(f.ProvRow, f.Statements)
-										} else {
-											<span class="font-mono text-xs text-base-content/55">no statement</span>
-										}
 									</td>
 								</tr>
 							}

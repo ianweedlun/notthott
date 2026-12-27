@@ -421,7 +421,7 @@ func TestQuestLocationsCrossZoneSameZoneRolesAndRepNames(t *testing.T) {
 		t.Errorf("rep reward cell text = %q", repCell.Text())
 	}
 	// Conflict drawer untouched: raw conflicting value still rendered in drawer.
-	if !strings.Contains(body, "Conflicting statements:") || !strings.Contains(doc.Find("tr[data-field='reputation_rewards'] details.prov-drawer").Text(), "[[72,50]]") {
+	if !strings.Contains(body, "Conflicting statements:") || !strings.Contains(doc.Find("footer div[data-field='reputation_rewards']").Text(), "[[72,50]]") {
 		t.Errorf("reputation_rewards conflict drawer raw values were altered")
 	}
 	// Quest description label non-regression.
@@ -571,7 +571,7 @@ func TestVendorH1StockTableAndPositionsMatchInput(t *testing.T) {
 	if strings.Contains(stockCellVisible, `"item_id"`) {
 		t.Errorf("stock field row still shows raw JSON text: %q", stockCellVisible)
 	}
-	if !strings.Contains(doc.Find("tr[data-field='stock'] details.prov-drawer").Text(), `"item_id":2129`) {
+	if !strings.Contains(doc.Find("footer div[data-field='stock']").Text(), `"item_id":2129`) {
 		t.Errorf("provenance drawer raw JSON for stock missing")
 	}
 	// Positions rendered as linked zone + zone-percent coords, NPC page link present.

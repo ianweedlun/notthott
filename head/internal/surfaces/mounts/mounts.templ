@@ -175,11 +175,11 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 									<th scope="col">Property</th>
 									<th scope="col">Value</th>
 									<th scope="col">Status</th>
-									<th scope="col" class="w-64">Provenance</th>
-								</tr>
+									</tr>
 							</thead>
 							<tbody>
 								for _, f := range vm.Fields {
+									@render.ProvenanceDrawer(f.ProvRow, f.Stmts)
 									<tr data-field={ f.Property }>
 										<td class="font-mono text-xs">{ f.Label }</td>
 										<td class="text-sm">
@@ -194,7 +194,6 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 											}
 										</td>
 										<td><span class="badge badge-xs badge-ghost font-mono text-xs">{ f.Status }</span></td>
-										<td>@render.ProvenanceDrawer(f.ProvRow, f.Stmts)</td>
 									</tr>
 								}
 							</tbody>

@@ -239,33 +239,7 @@ templ TrainerDetailPage(vm TrainerDetailVM) {
 				</section>
 			}
 
-			<details class="prov-drawer text-xs">
-				<summary class="cursor-pointer select-none text-base-content/70 hover:text-base-content font-mono text-xs">Where this came from</summary>
-				<div class="mt-2 p-2.5 rounded bg-base-300/60 border border-neutral space-y-2 font-mono text-xs text-base-content/85">
-					for _, l := range vm.Layers {
-						<div>
-							<span class="text-base-content/60">layer:</span> { l.Layer } · <span class="text-base-content/60">status:</span> { l.Status }
-							if l.Attribution != "" {
-								<span> · { l.Attribution }</span>
-							}
-						</div>
-					}
-					for _, p := range vm.Provenance {
-						<div>
-							<span class="text-base-content/60">field:</span> { p.Field } · <span class="text-base-content/60">layer:</span> { p.Layer } · <span class="text-base-content/60">source:</span> { p.Source } · <span class="text-base-content/60">status:</span> { p.Status }
-						</div>
-					}
-					if len(vm.Missing) > 0 {
-						<div><span class="text-base-content/60">missing:</span> { fmt.Sprintf("%v", vm.Missing) }</div>
-					}
-					if len(vm.Gaps) > 0 {
-						<div><span class="text-base-content/60">gaps:</span> { fmt.Sprintf("%v", vm.Gaps) }</div>
-					}
-					<div>
-						<span class="text-base-content/60">statement build:</span> { vm.TargetBuild } · <span class="text-base-content/60">statements:</span> { fmt.Sprintf("%d", vm.StatementCnt) }
-					</div>
-				</div>
-			</details>
+			{{ render.CollectPageProvExtra(ctx, "trainer-detail", trainerProvenance(vm)) }}
 
 			<div class="flex flex-wrap items-center gap-3 text-sm">
 				<a class="link link-primary font-mono" href={ templ.SafeURL(vm.JSONHref) }>JSON</a>
@@ -301,4 +275,30 @@ templ TrainerNotFoundPage(meta render.PageMeta, id int64) {
 
 templ trainerTooltipLink(href string, name string, spec string) {
 	<a class="link link-hover font-medium text-base-content" href={ templ.SafeURL(href) } data-notthott={ spec }>{ render.BracketName(name) }</a>
+}
+templ trainerProvenance(vm TrainerDetailVM) {
+	<div class="mt-2 p-2.5 rounded bg-base-300/60 border border-neutral space-y-2 font-mono text-xs text-base-content/85">
+		for _, l := range vm.Layers {
+			<div>
+				<span class="text-base-content/60">layer:</span> { l.Layer } · <span class="text-base-content/60">status:</span> { l.Status }
+				if l.Attribution != "" {
+					<span> · { l.Attribution }</span>
+				}
+			</div>
+		}
+		for _, p := range vm.Provenance {
+			<div>
+				<span class="text-base-content/60">field:</span> { p.Field } · <span class="text-base-content/60">layer:</span> { p.Layer } · <span class="text-base-content/60">source:</span> { p.Source } · <span class="text-base-content/60">status:</span> { p.Status }
+			</div>
+		}
+		if len(vm.Missing) > 0 {
+			<div><span class="text-base-content/60">missing:</span> { fmt.Sprintf("%v", vm.Missing) }</div>
+		}
+		if len(vm.Gaps) > 0 {
+			<div><span class="text-base-content/60">gaps:</span> { fmt.Sprintf("%v", vm.Gaps) }</div>
+		}
+		<div>
+			<span class="text-base-content/60">statement build:</span> { vm.TargetBuild } · <span class="text-base-content/60">statements:</span> { fmt.Sprintf("%d", vm.StatementCnt) }
+		</div>
+	</div>
 }

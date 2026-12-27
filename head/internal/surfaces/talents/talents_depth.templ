@@ -33,12 +33,6 @@ templ TalentDepthPanel(vm ClassViewModel) {
 					}
 				</ol>
 			}
-			<details class="prov-drawer text-xs">
-				<summary class="cursor-pointer select-none text-xs text-base-content/75">provenance</summary>
-				<div class="mt-2 pt-2 border-t border-neutral/60 space-y-1 text-xs text-base-content/80">
-					<p>Derived deterministically from the validated build link using planner rules (level = 10 + (point − 1), tier ascending, tree order ascending, talent ID ascending).</p>
-				</div>
-			</details>
 		</section>
 		<section class="rounded-box bg-base-200 border border-neutral p-4 space-y-3 min-w-0" data-trainable-ranks="v1" aria-label="Highest Trainable Ranks">
 			<div class="flex flex-wrap items-center justify-between gap-2">
@@ -62,12 +56,6 @@ templ TalentDepthPanel(vm ClassViewModel) {
 					}
 				</ul>
 			}
-			<details class="prov-drawer text-xs">
-				<summary class="cursor-pointer select-none text-xs text-base-content/75">provenance</summary>
-				<div class="mt-2 pt-2 border-t border-neutral/60 space-y-1 text-xs text-base-content/80">
-					<p>Source: <code>{ trainableProvSummary(vm.TrainableRanksProv) }</code>. Highest trainable level row per distinct spell ID for this class trainer.</p>
-				</div>
-			</details>
 		</section>
 	</div>
 }

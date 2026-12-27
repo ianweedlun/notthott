@@ -504,3 +504,10 @@ I re-measured the brief's load-bearing counts read-only (`mode=ro`) against the 
 - **Scope (approved):** remove visible provenance strings (Source / layer / Build / build-version attribution lines) from hover tooltips across the product — talent calculator tooltip (`head/static/talents.js`) and record-link hover tooltips (`head/internal/surfaces/embed/tooltips.js` served at `/embed/tooltips.js` and loaded site-wide). Provenance remains available in collapsed `<details class="prov-drawer">` drawers on record pages and in DB/API provenance fields; embed hover links keep a plain `Notthott` link without build/version text.
 - **Evidence citations:** measured on deployed `65a8c90b…`/`7b9d12c1…` — `#talent-tooltip` `.tt-prov` rendered `Source: client:SpellName.Name_lang / client:Spell.Description_lang · Build: 1.60.1.71619`; `#notthott-tip` `.nt-prov a` rendered `Data: Notthott · WoW: Forever 1.60.1.71619`; remediation recorded in `docs/evidence/EMBED-TOOLTIP-NO-PROV-2026-12-27.md` and `docs/evidence/TALENT-HOVER-NO-PROVENANCE-2026-12-27.md`.
 - **Overturn status:** owner may overturn.
+
+## 2026-12-27 — One page-footer provenance drawer (owner ruling)
+
+- **Date:** 2026-12-27
+- **Decider:** owner
+- **Owner rulings (verbatim):** "Let's move any mention of provenance to the footer of the corresponding mage. I don't want it mucking up every page and answer." (transcription: page) and "Every surface. Zones, items, npcs, spells, everything."
+- **Scope (approved):** consolidate provenance into one collapsed `<details class="prov-drawer">` in the page `<footer>` wherever the page has provenance. Remove provenance drawers and columns from `<main>`; this supersedes the old per-field drawer convention. API and SQL provenance remain unchanged. Ask and What's New disclosures are addressed on the companion card.
