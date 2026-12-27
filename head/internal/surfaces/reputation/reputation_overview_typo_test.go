@@ -1,0 +1,95 @@
+package reputation
+
+import (
+	"net/http"
+	"strings"
+	"testing"
+
+	"github.com/ianweedlun/notthott/head/internal/oracle2"
+	"github.com/ianweedlun/notthott/head/internal/semtest"
+)
+
+func normalizeWS(s string) string {
+	return strings.Join(strings.Fields(s), " ")
+}
+
+func TestReputationOverviewLeadPrettyStyle(t *testing.T) {
+	q := &stubRepQuerier{
+		meta:    oracle2.BuildMeta{TargetBuild: "1.60.1.71619", StatementCount: 863001},
+		faction: oracle2.FactionRow{ID: 72, Name: "Stormwind", RepQuestCount: 700},
+		total:   120,
+	}
+
+	rec := repRun(q, "/reputation", false)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /reputation status = %d, want 200", rec.Code)
+	}
+
+	body := rec.Body.String()
+	doc := semtest.ParseHTML(t, body)
+
+	prettyNodes := doc.Find("p[data-rep-overview-pretty]")
+	if prettyNodes.Length() != 1 {
+		t.Fatalf("p[data-rep-overview-pretty] count = %d, want 1", prettyNodes.Length())
+	}
+
+	marker, exists := prettyNodes.First().Attr("data-rep-overview-pretty")
+	if !exists || marker != "1" {
+		t.Errorf("data-rep-overview-pretty = %q (exists=%v), want %q", marker, exists, "1")
+	}
+
+	styleAttr, hasStyle := prettyNodes.First().Attr("style")
+	if !hasStyle || !strings.Contains(styleAttr, "text-wrap: pretty") {
+		t.Errorf("lead <p> style = %q (exists=%v), want to contain %q", styleAttr, hasStyle, "text-wrap: pretty")
+	}
+
+	leadText := normalizeWS(prettyNodes.First().Text())
+	wantLead := "120 factions · 700 quests carry a reputation-reward list."
+	if leadText != wantLead {
+		t.Errorf("lead <p> text = %q, want %q", leadText, wantLead)
+	}
+}
+
+func TestReputationOverviewTextContentUnchanged(t *testing.T) {
+	q := &stubRepQuerier{
+		meta:    oracle2.BuildMeta{TargetBuild: "1.60.1.71619", StatementCount: 863001},
+		faction: oracle2.FactionRow{ID: 72, Name: "Stormwind", RepQuestCount: 700},
+		total:   120,
+	}
+
+	rec := repRun(q, "/reputation", false)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /reputation status = %d, want 200", rec.Code)
+	}
+
+	doc := semtest.ParseHTML(t, rec.Body.String())
+	mainText := normalizeWS(doc.Find("main").Text())
+	wantMain := "HomeReputationReputation120 factions · 700 quests carry a reputation-reward list.Name Filter Showing 1–1 of 120 resultsFACTION [Stormwind]700 rep quests #72Next › Page 1"
+	if mainText != wantMain {
+		t.Errorf("main normalized text = %q, want %q", mainText, wantMain)
+	}
+
+	if doc.Find(`main a[href="/factions/72"]`).Length() != 1 {
+		t.Errorf("expected 1 link to /factions/72 in <main>, got %d", doc.Find(`main a[href="/factions/72"]`).Length())
+	}
+}
+
+func TestReputationOverviewHXPartialNoTooltipScript(t *testing.T) {
+	q := &stubRepQuerier{
+		meta:    oracle2.BuildMeta{TargetBuild: "1.60.1.71619", StatementCount: 863001},
+		faction: oracle2.FactionRow{ID: 72, Name: "Stormwind", RepQuestCount: 700},
+		total:   120,
+	}
+
+	rec := repRun(q, "/reputation", true)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("HX GET /reputation status = %d, want 200", rec.Code)
+	}
+	body := rec.Body.String()
+	if strings.Contains(body, `/embed/tooltips.js`) {
+		t.Error("overview HX partial unexpectedly included /embed/tooltips.js")
+	}
+	if !strings.Contains(body, "[Stormwind]") {
+		t.Error("overview HX partial missing [Stormwind] row")
+	}
+}
