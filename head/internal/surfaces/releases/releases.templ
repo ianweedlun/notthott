@@ -241,15 +241,20 @@ templ CookbookPage(vm CookbookViewModel) {
 					<div class="grid gap-1 text-xs font-mono">
 						<div><span class="text-base-content/60">Target build:</span> <strong>{ vm.ServedBuild }</strong></div>
 						<div><span class="text-base-content/60">Statements in served store:</span> <strong>{ vm.Statements }</strong></div>
-						<div><span class="text-base-content/60">Recorded baseline reprohash (D3 baseline):</span> <code class="break-all">{ vm.Baseline }</code></div>
+						if vm.HasBaseline {
+							<div><span class="text-base-content/60">Canonical reprohash pin:</span> <code class="break-all">{ vm.Baseline }</code></div>
+						} else {
+							<div><span class="text-base-content/60">Canonical reprohash pin:</span> <span class="text-base-content/75">Canonical pin unavailable for comparison</span></div>
+						}
 						if vm.HasRepro {
-							<div>
-								<span class="text-base-content/60">Live reprohash:</span>
-								<code class="break-all">{ vm.ReproHash }</code>
-								if vm.BaselineMatch {
-									<span class="badge badge-xs badge-success">match</span>
+							<div class="flex flex-wrap items-center gap-2">
+								<span><span class="text-base-content/60">Live reprohash:</span> <code class="break-all">{ vm.ReproHash }</code></span>
+								if !vm.HasBaseline {
+									<span class="badge badge-sm badge-ghost text-xs">canonical pin unavailable</span>
+								} else if vm.BaselineMatch {
+									<span class="badge badge-sm badge-success text-xs">matches canonical reprohash pin</span>
 								} else {
-									<span class="badge badge-xs badge-warning">differs — baseline needs a dated re-baseline ruling</span>
+									<span class="badge badge-sm badge-warning text-xs">differs from canonical reprohash pin</span>
 								}
 							</div>
 							<div><span class="text-base-content/60">Live counts:</span> { vm.ReproCounts }</div>
@@ -257,6 +262,12 @@ templ CookbookPage(vm CookbookViewModel) {
 							<div class="text-base-content/60">Live reprohash: unavailable (no database attached)</div>
 						}
 					</div>
+					<details class="text-xs pt-1">
+						<summary class="cursor-pointer text-base-content/75">Historical pre-Batch-1 D3 baseline (superseded reference)</summary>
+						<p class="font-mono text-xs text-base-content/75 mt-1 break-all">
+							Superseded pre-Batch-1 D3 cookbook baseline: <code>{ vm.HistoricalD3Baseline }</code>
+						</p>
+					</details>
 				</div>
 			</section>
 
@@ -303,7 +314,7 @@ templ CookbookPage(vm CookbookViewModel) {
 											if layer.Pin != "" {
 												{ layer.Pin }
 											} else {
-												<span class="badge badge-xs badge-warning">not recorded</span>
+												<span class="badge badge-sm badge-warning text-xs">not recorded</span>
 											}
 										</td>
 										<td class="font-mono text-xs">{ layer.TargetBuild }</td>
