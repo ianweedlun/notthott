@@ -803,7 +803,15 @@ var propertyLabels = map[string]string{
 	"aura_description":   "Aura description",
 }
 
-var reAuraVarToken = regexp.MustCompile(`\$[A-Za-z]+\d*%?`)
+var (
+	reAuraVarToken   = regexp.MustCompile(`\$[A-Za-z]+\d*%?`)
+	reSpellBraceExpr = regexp.MustCompile(`\$\{[^}]*\}`)
+	reSpellDurPct    = regexp.MustCompile(`\$d%`)
+	reSpellDuration  = regexp.MustCompile(`\$d\b`)
+	reSpellVarPct    = regexp.MustCompile(`\$[A-Za-z]+\d*%`)
+	reSpellVar       = regexp.MustCompile(`\$[A-Za-z]+\d*`)
+	reSpellAngleRef  = regexp.MustCompile(`\$<[^>]*>`)
+)
 
 func formatAuraDisplay(s string) string {
 	clean := strings.Join(render.DecodeClientText(s), " ")
@@ -814,6 +822,27 @@ func formatAuraDisplay(s string) string {
 	out := reAuraVarToken.ReplaceAllString(clean, "[value]")
 	out = strings.TrimSpace(strings.ReplaceAll(out, "[value] .", "[value]."))
 	return strings.Join(strings.Fields(out), " ")
+}
+
+func formatSpellDescriptionDisplay(s string) string {
+	clean := strings.Join(render.DecodeClientText(s), " ")
+	clean = strings.Join(strings.Fields(clean), " ")
+	if strings.Contains(s, "$?") || strings.Contains(s, "$[") || strings.Contains(s, "$]") ||
+		strings.Contains(clean, "$?") || strings.Contains(clean, "$[") || strings.Contains(clean, "$]") {
+		return "Client tooltip template with conditional expressions (variable values not computed; full template in provenance)"
+	}
+	clean = reSpellBraceExpr.ReplaceAllString(clean, "[value]")
+	clean = reSpellDurPct.ReplaceAllString(clean, "[duration]")
+	clean = reSpellDuration.ReplaceAllString(clean, "[duration]")
+	clean = reSpellVarPct.ReplaceAllString(clean, "[value]")
+	clean = reSpellVar.ReplaceAllString(clean, "[value]")
+	clean = reSpellAngleRef.ReplaceAllString(clean, "[value]")
+	if strings.Contains(clean, "$") {
+		return "Client tooltip template (raw formula tokens in provenance)"
+	}
+	clean = strings.TrimSpace(strings.ReplaceAll(clean, "[value] .", "[value]."))
+	clean = strings.TrimSpace(strings.ReplaceAll(clean, "[duration] .", "[duration]."))
+	return strings.Join(strings.Fields(clean), " ")
 }
 
 func labelForProperty(kind, prop string) string {
@@ -995,6 +1024,9 @@ func buildDetailViewModel(kind, id string, fieldRows []oracle2.FieldRow, stmts [
 		case "aura_description":
 			return makeField(prop, lbl, formatAuraDisplay(s), "present", true, nil)
 		case "objective_text", "description":
+			if kind == "spell" && prop == "description" {
+				return makeField(prop, lbl, formatSpellDescriptionDisplay(s), "present", true, nil)
+			}
 			return makeField(prop, lbl, s, "present", true, nil)
 		case "quality":
 			if q, err := strconv.Atoi(s); err == nil {
