@@ -43,6 +43,7 @@ import (
 	"github.com/ianweedlun/notthott/head/internal/surfaces/releases"
 	"github.com/ianweedlun/notthott/head/internal/surfaces/reputation"
 	"github.com/ianweedlun/notthott/head/internal/surfaces/search"
+	"github.com/ianweedlun/notthott/head/internal/surfaces/talents"
 	"github.com/ianweedlun/notthott/head/internal/surfaces/zones"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/urfave/cli/v3"
@@ -116,6 +117,7 @@ func buildApp() *cli.Command {
 						consumables.Routes(),
 						search.Routes(),
 						ask.Routes(),
+						talents.Routes(),
 						zones.Routes(),
 						coverage.Routes(),
 						reputation.Routes(),
