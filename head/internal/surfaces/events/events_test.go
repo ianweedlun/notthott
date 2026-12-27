@@ -319,7 +319,7 @@ func TestDetailRendersAllStatementsAndDecodes(t *testing.T) {
 		if label == "" || strings.Contains(label, "_") {
 			t.Errorf("property %s label = %q", prop, label)
 		}
-		drawer := s.Find("details.prov-drawer")
+		drawer := doc.Find("footer div[data-field='" + prop + "']")
 		if drawer.Length() != 1 {
 			t.Errorf("property %s drawer count = %d, want 1", prop, drawer.Length())
 		}
@@ -352,10 +352,10 @@ func TestDetailRendersAllStatementsAndDecodes(t *testing.T) {
 			}
 		}
 	}
-	if raw := strings.TrimSpace(doc.Find("tr[data-field='flags'] details code").First().Text()); raw != "1" {
+	if raw := strings.TrimSpace(doc.Find("footer div[data-field='flags'] code").First().Text()); raw != "1" {
 		t.Errorf("flags drawer raw = %q, want 1", raw)
 	}
-	if raw := strings.TrimSpace(doc.Find("tr[data-field='dates'] details code").First().Text()); raw != "[526449024]" {
+	if raw := strings.TrimSpace(doc.Find("footer div[data-field='dates'] code").First().Text()); raw != "[526449024]" {
 		t.Errorf("dates drawer raw = %q, want [526449024]", raw)
 	}
 	if visible := visibleMainText(t, body); strings.Contains(visible, "_") {

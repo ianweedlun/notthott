@@ -115,7 +115,7 @@ func TestTrainerDetailTypographyNoTinyTextAndProseMaxWidth(t *testing.T) {
 	}
 
 	doc.Find("details.prov-drawer > summary").Each(func(_ int, s *goquery.Selection) {
-		if strings.TrimSpace(s.Text()) == "Where this came from" {
+		if strings.TrimSpace(s.Text()) == "Provenance" {
 			foundSummary = true
 			cls, _ := s.Attr("class")
 			if !strings.Contains(cls, "text-xs") {
@@ -124,7 +124,7 @@ func TestTrainerDetailTypographyNoTinyTextAndProseMaxWidth(t *testing.T) {
 		}
 	})
 	if !foundSummary {
-		t.Error("Where this came from summary not found")
+		t.Error("Provenance summary not found")
 	}
 
 	doc.Find("details.prov-drawer > div").Each(func(_ int, s *goquery.Selection) {

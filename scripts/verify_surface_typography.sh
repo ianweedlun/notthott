@@ -217,7 +217,7 @@ PAGES = [
         "zone_12",
         [
             ("build_chip_present", lambda b: re.search(r'<span class="font-mono[^"]*">Build </span>', b) is not None or re.search(r'<span class="font-mono[^"]*">Build\s', b) is not None),
-            ("no_statement_cell_present", lambda b: re.search(r'<span class="font-mono[^"]*">no statement</span>', b) is not None),
+            ("no_statement_cell_removed_from_main", lambda b: re.search(r'<span class="font-mono[^"]*">no statement</span>', b) is None),
         ],
     ),
     (
@@ -442,7 +442,7 @@ with sync_playwright() as p:
                         report(ok_shot, f"pw_screenshot_home_hero_{tag}", f"path={shot_home} bytes={os.path.getsize(shot_home) if os.path.isfile(shot_home) else 0}")
 
                     if slug == "zone_12":
-                        prov = page.locator("main details.prov-drawer > summary")
+                        prov = page.locator("footer details.prov-drawer > summary")
                         if prov.count() > 0:
                             prov.first.click()
                             page.wait_for_timeout(150)
@@ -450,7 +450,6 @@ with sync_playwright() as p:
                             for dkey, dlabel in (
                                 ("summary_fs", "pw_zone_drawer_summary_font"),
                                 ("body_fs", "pw_zone_drawer_body_font"),
-                                ("no_statement_fs", "pw_zone_drawer_no_statement_cell_font"),
                             ):
                                 val = d.get(dkey)
                                 if val is not None:
@@ -460,7 +459,7 @@ with sync_playwright() as p:
                                     f"{dlabel}_{tag}",
                                     f"font_px={val} body_text={d.get('body_text', '')[:60]!r}",
                                 )
-                            det = page.locator("main details.prov-drawer[open]").first
+                            det = page.locator("footer details.prov-drawer[open]").first
                             shot_drawer = os.path.join(SHOT_DIR, f"zones12-drawer-open-{width}x{height}.png")
                             det.screenshot(path=shot_drawer)
                             report(
@@ -471,7 +470,7 @@ with sync_playwright() as p:
                             prov.first.click()
                             page.wait_for_timeout(100)
                         else:
-                            report(False, f"pw_zone12_prov_drawer_present_{tag}", "no main details.prov-drawer > summary")
+                            report(False, f"pw_zone12_prov_drawer_present_{tag}", "no footer details.prov-drawer > summary")
                 except Exception as exc:
                     report(False, f"pw_exception_{tag}", f"err={str(exc)[:200]}")
                 finally:

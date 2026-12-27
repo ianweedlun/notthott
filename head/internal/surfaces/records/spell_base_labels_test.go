@@ -117,11 +117,11 @@ func TestSpellBaseLabelsDetailViewModelAndHTML(t *testing.T) {
 			t.Errorf("row %s rendered empty placeholder for present numeric value: %q", prop, valText)
 		}
 	}
-	drawer116 := strings.Join(strings.Fields(doc.Find(`tr[data-field="cast_time_ms"] details`).Text()), " ")
+	drawer116 := strings.Join(strings.Fields(doc.Find(`footer div[data-field="cast_time_ms"]`).Text()), " ")
 	if !strings.Contains(drawer116, "client:SpellCastTimes.Base") || !strings.Contains(drawer116, "raw: 1500") {
 		t.Errorf("cast_time_ms drawer lost raw provenance: %q", drawer116)
 	}
-	drawerCD := strings.Join(strings.Fields(doc.Find(`tr[data-field="cooldown_ms"] details`).Text()), " ")
+	drawerCD := strings.Join(strings.Fields(doc.Find(`footer div[data-field="cooldown_ms"]`).Text()), " ")
 	if !strings.Contains(drawerCD, "client:SpellCooldowns.RecoveryTime") || !strings.Contains(drawerCD, "raw: 0") {
 		t.Errorf("cooldown_ms drawer lost raw provenance: %q", drawerCD)
 	}

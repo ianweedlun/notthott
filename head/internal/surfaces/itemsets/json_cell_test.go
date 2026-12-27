@@ -159,7 +159,7 @@ func TestDetailPageStructuredFieldsSummarizedAndRawInDrawer(t *testing.T) {
 		if strings.Contains(valueCell, `{"`) || strings.Contains(valueCell, `": "`) {
 			t.Errorf("%s value cell still carries raw JSON: %q", tc.prop, valueCell)
 		}
-		drawer := row.Find("details.prov-drawer")
+		drawer := doc.Find("footer div[data-field='" + tc.prop + "']")
 		if drawer.Length() != 1 {
 			t.Fatalf("%s row provenance drawer count = %d, want 1", tc.prop, drawer.Length())
 		}

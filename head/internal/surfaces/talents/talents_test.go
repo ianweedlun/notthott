@@ -337,12 +337,12 @@ func TestTreePageRendersTalentsGrid(t *testing.T) {
 		}
 	}
 	drawerLabels := []string{}
-	doc.Find("article.talent-cell details[data-field], article.talent-cell .prov-drawer div[data-field]").Each(func(_ int, s *goquery.Selection) {
+	doc.Find("footer details.prov-drawer div[data-field]").Each(func(_ int, s *goquery.Selection) {
 		drawerLabels = append(drawerLabels, strings.TrimSpace(s.Find("div").First().Text()))
 	})
 	for _, l := range drawerLabels {
 		if strings.Contains(l, "_") {
-			t.Errorf("drawer property label %q contains a raw snake_case key", l)
+			t.Errorf("footer property label %q contains a raw snake_case key", l)
 		}
 	}
 	wantLabels := map[string]bool{
@@ -356,7 +356,7 @@ func TestTreePageRendersTalentsGrid(t *testing.T) {
 		"Requires talents": false,
 		"Name":             false,
 	}
-	doc.Find("article.talent-cell .prov-drawer div[data-field]").Each(func(_ int, s *goquery.Selection) {
+	doc.Find("footer details.prov-drawer div[data-field]").Each(func(_ int, s *goquery.Selection) {
 		lbl := strings.TrimSpace(s.Find("div").First().Text())
 		if _, ok := wantLabels[lbl]; ok {
 			wantLabels[lbl] = true
@@ -364,18 +364,28 @@ func TestTreePageRendersTalentsGrid(t *testing.T) {
 	})
 	for lbl, seen := range wantLabels {
 		if !seen {
-			t.Errorf("drawer human label %q not rendered", lbl)
+			t.Errorf("footer human label %q not rendered", lbl)
 		}
 	}
-	// Raw statement values stay inside the closed drawer as <code>.
-	if c32.Find("details.prov-drawer code").Length() == 0 {
-		t.Error("cell 32 provenance drawer has no raw statement values")
+	// Provenance moved to the page footer: no per-cell drawer, one closed footer drawer with <code>.
+	if c32.Find("details.prov-drawer").Length() != 0 {
+		t.Errorf("cell 32 details drawer count = %d, want 0", c32.Find("details.prov-drawer").Length())
 	}
-	if c32.Find("details.prov-drawer").Length() != 1 {
-		t.Errorf("cell 32 details drawer count = %d, want 1", c32.Find("details.prov-drawer").Length())
+	if got := doc.Find("article.talent-cell details.prov-drawer").Length(); got != 0 {
+		t.Errorf("per-talent drawer count = %d, want 0", got)
 	}
-	if got := doc.Find("article.talent-cell details.prov-drawer").Length(); got != 3 {
-		t.Errorf("per-talent drawer count = %d, want 3", got)
+	footerDrawer := doc.Find("footer details.prov-drawer")
+	if footerDrawer.Length() != 1 {
+		t.Fatalf("footer provenance drawer count = %d, want 1", footerDrawer.Length())
+	}
+	if footerDrawer.Find("code").Length() == 0 {
+		t.Error("footer provenance drawer has no raw statement values")
+	}
+	if !strings.Contains(body, `<details class="prov-drawer text-xs">`) {
+		t.Error(`footer drawer opening tag is not exactly "<details class=\"prov-drawer text-xs\">"`)
+	}
+	if strings.Contains(body, `<details class="prov-drawer text-xs" open`) {
+		t.Error("footer provenance drawer must render closed (no open attribute)")
 	}
 }
 

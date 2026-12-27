@@ -111,16 +111,7 @@ templ BrowsePage(meta render.PageMeta, vm BrowseViewModel) {
 					}
 				</nav>
 			}
-			<details class="prov-drawer text-xs">
-				<summary class="cursor-pointer select-none text-xs font-mono text-base-content/80">Data sources</summary>
-				<div class="mt-2 p-2.5 rounded bg-base-300/60 border border-neutral space-y-1 font-mono text-xs text-base-content/85">
-					<div>layer: client</div>
-					<div>build: { vm.TargetBuild }</div>
-					<div>source: client:TaxiNodes.Name_lang, client:TaxiNodes.ContinentID, client:TaxiNodes.Pos_0, client:TaxiNodes.Pos_1</div>
-					<div>source: client:TaxiPath.FromTaxiNode, client:TaxiPath.ToTaxiNode, client:TaxiPath.Cost, client:TaxiPathNode</div>
-					<div>TaxiPath endpoint 0 is an unassigned client sentinel with no flight point record; it is shown as plain text and never linked.</div>
-				</div>
-			</details>
+			{{ render.CollectPageProvExtra(ctx, "travel-sources", travelProvenance(vm)) }}
 		</div>
 	}
 }
@@ -176,11 +167,13 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 									<th scope="col">Destination</th>
 									<th scope="col">Cost</th>
 									<th scope="col">Waypoints</th>
-									<th scope="col">Provenance</th>
 								</tr>
 							</thead>
 							<tbody>
 								for _, r := range vm.Outgoing {
+									if r.HasProv {
+										@render.ProvenanceDrawer(r.ProvRow, nil)
+									}
 									<tr class="route-row outgoing-row" data-path-id={ r.PathID } data-to-node={ r.TargetID } data-cost-copper={ r.CostCopper }>
 										<td>
 											if r.HasTarget {
@@ -191,13 +184,6 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 										</td>
 										<td class="route-cost tabular-nums" data-cost-copper={ r.CostCopper }>{ r.CostText }</td>
 										<td class="tabular-nums">{ r.WaypointsText }</td>
-										<td>
-											if r.HasProv {
-												@render.ProvenanceDrawer(r.ProvRow, nil)
-											} else {
-												<span class="text-xs text-base-content/80">not recorded</span>
-											}
-										</td>
 									</tr>
 								}
 							</tbody>
@@ -218,11 +204,13 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 									<th scope="col">Origin</th>
 									<th scope="col">Cost</th>
 									<th scope="col">Waypoints</th>
-									<th scope="col">Provenance</th>
 								</tr>
 							</thead>
 							<tbody>
 								for _, r := range vm.Incoming {
+									if r.HasProv {
+										@render.ProvenanceDrawer(r.ProvRow, nil)
+									}
 									<tr class="route-row incoming-row" data-path-id={ r.PathID } data-from-node={ r.TargetID } data-cost-copper={ r.CostCopper }>
 										<td>
 											if r.HasTarget {
@@ -233,13 +221,6 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 										</td>
 										<td class="route-cost tabular-nums" data-cost-copper={ r.CostCopper }>{ r.CostText }</td>
 										<td class="tabular-nums">{ r.WaypointsText }</td>
-										<td>
-											if r.HasProv {
-												@render.ProvenanceDrawer(r.ProvRow, nil)
-											} else {
-												<span class="text-xs text-base-content/80">not recorded</span>
-											}
-										</td>
 									</tr>
 								}
 							</tbody>
@@ -259,16 +240,15 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 								<th scope="col">Property</th>
 								<th scope="col">Value</th>
 								<th scope="col">Status</th>
-								<th scope="col">Provenance</th>
 							</tr>
 						</thead>
 						<tbody>
 							for _, f := range vm.Fields {
+								@render.ProvenanceDrawer(f.ProvRow, nil)
 								<tr data-field={ f.Property }>
 									<td class="text-xs">{ f.Label }</td>
 									<td class="text-sm tabular-nums">{ f.ValueText }</td>
 									<td class="text-xs">{ f.Status }</td>
-									<td>@render.ProvenanceDrawer(f.ProvRow, nil)</td>
 								</tr>
 							}
 						</tbody>
@@ -325,4 +305,13 @@ templ OutOfRangePage(meta render.PageMeta, page int, lastPage int, validHref str
 			</div>
 		</div>
 	}
+}
+templ travelProvenance(vm BrowseViewModel) {
+	<div class="mt-2 p-2.5 rounded bg-base-300/60 border border-neutral space-y-1 font-mono text-xs text-base-content/85">
+		<div>layer: client</div>
+		<div>build: { vm.TargetBuild }</div>
+		<div>source: client:TaxiNodes.Name_lang, client:TaxiNodes.ContinentID, client:TaxiNodes.Pos_0, client:TaxiNodes.Pos_1</div>
+		<div>source: client:TaxiPath.FromTaxiNode, client:TaxiPath.ToTaxiNode, client:TaxiPath.Cost, client:TaxiPathNode</div>
+		<div>TaxiPath endpoint 0 is an unassigned client sentinel with no flight point record; it is shown as plain text and never linked.</div>
+	</div>
 }

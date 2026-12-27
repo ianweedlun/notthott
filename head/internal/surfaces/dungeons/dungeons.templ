@@ -376,22 +376,18 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 									<th>Property</th>
 									<th>Value</th>
 									<th>Status</th>
-									<th class="w-64">Provenance</th>
-								</tr>
+																	</tr>
 							</thead>
 							<tbody>
 								for _, f := range vm.Fields {
+									if f.HasProv {
+										@render.ProvenanceDrawer(f.ProvRow, f.Stmts)
+									}
 									<tr data-field={ f.Property }>
 										<td class="font-mono">{ f.Label }</td>
 										<td>{ f.Text }</td>
 										<td><span class="badge badge-xs badge-ghost font-mono text-xs">{ f.Status }</span></td>
-										<td>
-											if f.HasProv {
-												@render.ProvenanceDrawer(f.ProvRow, f.Stmts)
-											} else {
-												<span class="font-mono text-xs text-base-content/55">no statement</span>
-											}
-										</td>
+
 									</tr>
 								}
 							</tbody>

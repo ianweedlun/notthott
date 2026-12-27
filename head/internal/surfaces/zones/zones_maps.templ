@@ -72,14 +72,7 @@ templ MapsGalleryPage(meta render.PageMeta, vm MapsViewModel) {
 								if card.Meta != "" {
 									<p class="text-xs text-base-content/75">{ card.Meta }</p>
 								}
-								<details class="prov-drawer text-xs">
-									<summary class="cursor-pointer select-none text-xs text-base-content/70 hover:text-base-content">Map details</summary>
-									<div class="mt-1 space-y-0.5 text-xs text-base-content/75">
-										<div>Zone ID: { card.ID }</div>
-										<div>{ card.UIMapText }</div>
-										<div>{ card.ArtNote }</div>
-									</div>
-								</details>
+								{{ render.CollectPageProvExtra(ctx, "zone-map:"+card.ID, mapProvenance(card)) }}
 							</li>
 						}
 					</ul>
@@ -103,4 +96,11 @@ templ MapsGalleryPage(meta render.PageMeta, vm MapsViewModel) {
 			</div>
 		</div>
 	}
+}
+templ mapProvenance(card MapsCardVM) {
+	<div class="mt-1 space-y-0.5 text-xs text-base-content/75">
+		<div>Zone ID: { card.ID }</div>
+		<div>{ card.UIMapText }</div>
+		<div>{ card.ArtNote }</div>
+	</div>
 }

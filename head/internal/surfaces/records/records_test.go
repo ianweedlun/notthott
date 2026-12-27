@@ -398,8 +398,8 @@ func TestOfflineDetailPagesProvenanceEscapesAndEmptyMissing(t *testing.T) {
 	if strings.Contains(body, "conflict_value=") {
 		t.Errorf("GET /items/10057 still contains misleading conflict_value= label")
 	}
-	if doc.Find("details.prov-drawer").Length() < 5 {
-		t.Errorf("expected per-field provenance drawers, got %d", doc.Find("details.prov-drawer").Length())
+	if doc.Find("footer details.prov-drawer").Length() != 1 {
+		t.Errorf("expected one footer provenance drawer, got %d", doc.Find("footer details.prov-drawer").Length())
 	}
 
 	// Quest detail: client text escape-first + $b -> <br>, $n preserved, empty description, [Name] giver link

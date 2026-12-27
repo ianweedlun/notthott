@@ -232,7 +232,7 @@ func TestRareDetailStatusCodesAndContent(t *testing.T) {
 	if got := doc.Find("table.rare-points-table tbody tr.rare-point-row").Length(); got != 2 {
 		t.Errorf("point rows = %d, want 2", got)
 	}
-	if doc.Find("details.prov-drawer").Length() < 2 {
+	if doc.Find("footer div[data-field]").Length() < 2 {
 		t.Errorf("expected provenance drawers")
 	}
 	drawerRe := regexp.MustCompile(`(?s)<details\b[^>]*>.*?</details>`)
@@ -247,7 +247,7 @@ func TestRareDetailStatusCodesAndContent(t *testing.T) {
 			t.Errorf("detail missing %q", want)
 		}
 	}
-	if !strings.Contains(strings.TrimSpace(doc.Find("#provenance details.prov-drawer summary").First().Text()), "community:foreverdb") {
+	if !strings.Contains(strings.TrimSpace(doc.Find("footer details.prov-drawer").First().Text()), "community:foreverdb") {
 		t.Errorf("status prov-drawer summary should show community:foreverdb")
 	}
 	if !strings.Contains(body, "world:questie") || !strings.Contains(body, "1.60.1.69893") {
