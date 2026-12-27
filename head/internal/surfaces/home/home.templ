@@ -83,17 +83,6 @@ templ HomePageWithSummary(meta render.PageMeta, cards []KindCard, summary Intent
 						</div>
 					}
 				</div>
-				<details class="legacy-kinds mt-6">
-					<summary class="text-xs cursor-pointer text-base-content/70" style="font-size:12px">Index shortcuts</summary>
-					<div class="kindgrid grid grid-cols-2 sm:grid-cols-4 gap-3 mt-3">
-						for _, card := range cards {
-							<a class="kindcard card bg-base-200 border border-neutral hover:border-primary/50 transition-colors p-4 no-underline" href={ templ.SafeURL(card.Href) }>
-								<span class="kname font-semibold text-base-content">{ card.Label }</span>
-								<span class="kcount text-xs text-base-content/70 mt-1 tabular-nums">{ card.CountText }</span>
-							</a>
-						}
-					</div>
-				</details>
 			</section>
 		</div>
 	}
