@@ -86,10 +86,12 @@ func DatabaseGroups() []IntentGroup {
 			Title: "The world",
 			Links: []SurfaceLink{
 				{Label: "Zones", Href: "/zones", Glyph: "map", CountKind: "zone"},
+				{Label: "Maps", Href: "/maps", Glyph: "map"},
 				{Label: "Travel", Href: "/travel", Glyph: "compass"},
 				{Label: "Dungeons", Href: "/dungeons", Glyph: "castle", CountKind: "dungeon"},
 				{Label: "Quests", Href: "/quests", Glyph: "scroll", CountKind: "quest"},
 				{Label: "NPCs", Href: "/npcs", Glyph: "users", CountKind: "npc"},
+				{Label: "Rares", Href: "/rares", Glyph: "users"},
 				{Label: "Objects", Href: "/objects", Glyph: "box", CountKind: "object"},
 				{Label: "Events", Href: "/events", Glyph: "calendar", CountKind: "holiday"},
 			},
