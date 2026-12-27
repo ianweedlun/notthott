@@ -1,12 +1,12 @@
 package embed
 
-// tooltipsJS is the embeddable tooltip script ported verbatim from the Python
-// head (server.py `_EMBED_JS`). It reads the data-notthott attribute and
-// fetches /api/v1/<kind>s/<id> credential-free from the origin that served it.
+// tooltipsJS is the embeddable tooltip script. It reads the data-notthott
+// attribute and fetches /api/v1/<plural>/<id> credential-free from the origin that served it.
 const tooltipsJS = `
 (function () {
   'use strict';
-  var KINDS = { item: 'items', spell: 'spells', quest: 'quests', npc: 'npcs', object: 'objects' };
+  var KINDS = { item: 'items', spell: 'spells', quest: 'quests', npc: 'npcs', object: 'objects',
+    'item-set': 'item-sets', dungeon: 'dungeons', zone: 'zones', faction: 'factions' };
   var QUALITY = { 0: '#9d9d9d', 1: '#ffffff', 2: '#1eff00', 3: '#3d8fe8', 4: '#b06ae8', 5: '#ff8000', 6: '#e6cc80', 7: '#00ccff' };
   var FALLBACK_ATTRIBUTION = 'Data: Notthott · WoW: Forever 1.60.1.71619';
   var base = '';
@@ -56,61 +56,78 @@ const tooltipsJS = `
     if (parts.length !== 2) return null;
     var kind = parts[0].trim();
     var id = parts[1].trim();
-    if (!KINDS[kind] || !/^\d+$/.test(id)) return null;
+    if (!Object.prototype.hasOwnProperty.call(KINDS, kind) || !/^\d+$/.test(id)) return null;
     return { kind: kind, id: id };
   }
 
-  function factsFor(rec) {
+  function factsFor(rec, kind) {
     var f = rec.fields || {};
     var out = [];
     function line(v) { if (v != null && v !== '') out.push(String(v)); }
-    if (rec.kind === 'item') {
+    if (kind === 'item') {
       if (f.item_level != null) line('Item Level ' + f.item_level);
       if (f.required_level != null) line(f.required_level === 0 ? 'No minimum level' : 'Requires Level ' + f.required_level);
       line(f.description);
-    } else if (rec.kind === 'spell') {
+    } else if (kind === 'spell') {
       line(f.subtext); line(f.description); line(f.aura_description);
-    } else if (rec.kind === 'quest') {
+    } else if (kind === 'quest') {
       if (f.level != null) line('Level ' + f.level + ' quest');
       if (f.objective_text != null && f.objective_text !== '') line(String(f.objective_text).replace(/\$[bB]/g, '\n'));
       if (f.zone_id != null) line(f.zone_name ? 'Zone: ' + f.zone_name + ' (ID ' + f.zone_id + ')' : 'Zone ID ' + f.zone_id + ' (name not resolved)');
-    } else if (rec.kind === 'npc') {
+    } else if (kind === 'npc') {
       if (f.level != null && f.level !== '') line('Level ' + f.level);
       if (f.zone_id != null) line(f.zone_name ? 'Zone: ' + f.zone_name + ' (ID ' + f.zone_id + ')' : 'Zone ID ' + f.zone_id + ' (name not resolved)');
       if (f.spawns && f.spawns.point_count != null) line(f.spawns.point_count + ' spawn point(s) recorded');
       if (f.gives_quests && f.gives_quests.length) line('Gives ' + f.gives_quests.length + ' quest(s)');
-    } else if (rec.kind === 'object') {
+    } else if (kind === 'object') {
       if (f.zone_id != null) line(f.zone_name ? 'Zone: ' + f.zone_name + ' (ID ' + f.zone_id + ')' : 'Zone ID ' + f.zone_id + ' (name not resolved)');
       if (f.spawns && f.spawns.point_count != null) line(f.spawns.point_count + ' spawn point(s) recorded');
       if (f.linked_quests && f.linked_quests.length) line('Linked to ' + f.linked_quests.length + ' quest(s)');
-    } else {
-      line(f.name || f.title); line(f.description || f.objective_text);
+    } else if (kind === 'item-set') {
+      if (Array.isArray(f.members)) line('Set pieces: ' + f.members.length);
+      if (Array.isArray(f.bonuses)) line('Set bonuses: ' + f.bonuses.length);
+    } else if (kind === 'dungeon') {
+      if (f.min_level > 0) line('Levels: ' + f.min_level + (f.max_level_suggestion > f.min_level ? '–' + f.max_level_suggestion : '+'));
+      if (f.encounter_count != null) line('Encounters: ' + f.encounter_count);
+    } else if (kind === 'zone') {
+      var range = f.level_range;
+      if (range && range.min != null && range.max != null) {
+        line('Exploration level: ' + range.min + (range.max !== range.min ? '–' + range.max : ''));
+      }
+      if (f.uimap_name && f.uimap_name !== f.name) line('Map: ' + f.uimap_name);
+    } else if (kind === 'faction') {
+      line(f.description);
+      if (f.internal_template === true) line('Internal faction template');
+      if (f.rep_quest_count > 0) line('Reputation quests: ' + f.rep_quest_count);
     }
+    if (!out.length && typeof f.description === 'string') line(f.description.trim());
+    // The title already displays the name; do not repeat it as a fact.
     return out;
   }
 
-  function recordUrl(rec) {
-    return base + '/' + (KINDS[rec.kind] || 'items') + '/' + encodeURIComponent(rec.id);
+  function recordUrl(spec) {
+    return base + '/' + KINDS[spec.kind] + '/' + encodeURIComponent(spec.id);
   }
 
-  function render(rec, anchor) {
+  function render(rec, spec, anchor) {
     tip.textContent = '';
     var f = rec.fields || {};
-    tip.appendChild(el('div', 'nt-kind', rec.kind + ' · ' + rec.id));
+    var kind = spec.kind;
+    tip.appendChild(el('div', 'nt-kind', kind + ' · ' + spec.id));
     var name;
     if (rec.availability === 'not_available') {
       name = 'Not available in this build';
     } else {
-      name = f.name || f.title || (rec.kind + ' ' + rec.id);
+      name = f.name || f.title || (kind + ' ' + spec.id);
     }
     var nameEl = el('div', 'nt-name', String(name));
-    if (rec.kind === 'item' && QUALITY[f.quality_id]) nameEl.style.color = QUALITY[f.quality_id];
-    if (rec.kind === 'spell') nameEl.style.color = '#8fb3e8';
+    if (kind === 'item' && QUALITY[f.quality_id]) nameEl.style.color = QUALITY[f.quality_id];
+    if (kind === 'spell') nameEl.style.color = '#8fb3e8';
     tip.appendChild(nameEl);
     if (rec.availability === 'not_available') {
-      tip.appendChild(el('div', 'nt-fact', 'No ' + rec.kind + ' record with ID ' + rec.id + ' in this build.'));
+      tip.appendChild(el('div', 'nt-fact', 'No ' + kind + ' record with ID ' + spec.id + ' in this build.'));
     } else {
-      factsFor(rec).forEach(function (fact) { tip.appendChild(el('div', 'nt-fact', fact)); });
+      factsFor(rec, kind).forEach(function (fact) { tip.appendChild(el('div', 'nt-fact', fact)); });
       if (rec.missing && rec.missing.length) {
         tip.appendChild(el('div', 'nt-missing', 'Some fields are not available in this build.'));
       }
@@ -118,7 +135,7 @@ const tooltipsJS = `
     var build = rec.build && rec.build.version;
     var attribution = build ? 'Data: Notthott · WoW: Forever ' + build : FALLBACK_ATTRIBUTION;
     var link = el('a', null, attribution);
-    link.href = recordUrl(rec);
+    link.href = recordUrl(spec);
     var prov = el('div', 'nt-prov');
     prov.appendChild(link);
     tip.appendChild(prov);
@@ -150,9 +167,12 @@ const tooltipsJS = `
     if (!cache[key]) {
       var url = base + '/api/v1/' + KINDS[spec.kind] + '/' + encodeURIComponent(spec.id);
       cache[key] = fetch(url, { credentials: 'omit' })
-        .then(function (r) { return r.json(); })
+        .then(function (r) {
+          if (!r.ok) return { availability: 'not_available' };
+          return r.json();
+        })
         .catch(function () {
-          return { kind: spec.kind, id: Number(spec.id), availability: 'not_available', fields: {}, build: null };
+          return { availability: 'not_available' };
         });
     }
     return cache[key];
@@ -166,7 +186,7 @@ const tooltipsJS = `
     }
     current = anchor;
     fetchRecord(spec).then(function (rec) {
-      if (current === anchor) render(rec, anchor);
+      if (current === anchor) render(rec, spec, anchor);
     });
   }
 

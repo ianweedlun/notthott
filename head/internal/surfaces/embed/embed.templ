@@ -19,15 +19,10 @@ templ EmbedPage(vm EmbedViewModel) {
 				the item quality in the data), key facts, and an honest provenance line.
 				No API key, no cookies, no analytics.
 			</p>
-			<pre class="overflow-x-auto bg-base-300 border border-neutral rounded-box p-3 text-xs font-mono"><code>{ `<script src="https://notthott.example/embed/tooltips.js" defer></script>
-<a href="https://notthott.example/items/19019" data-notthott="item:19019">Thunderfury</a>
-<a href="https://notthott.example/spells/1" data-notthott="spell:1">A spell</a>
-<a href="https://notthott.example/quests/9001" data-notthott="quest:9001">A quest</a>
-<a href="https://notthott.example/npcs/111" data-notthott="npc:111">An NPC</a>
-<a href="https://notthott.example/objects/555" data-notthott="object:555">An object</a>` }</code></pre>
+			<pre class="overflow-x-auto bg-base-300 border border-neutral rounded-box p-3 text-xs font-mono"><code>{ vm.ExampleSnippet }</code></pre>
 
 			<section class="space-y-2">
-				<h2 class="text-lg font-semibold">The five kinds</h2>
+				<h2 class="text-lg font-semibold">Supported kinds</h2>
 				<div class="overflow-x-auto bg-base-200 border border-neutral rounded-box">
 					<table class="table table-sm">
 						<thead>
@@ -41,7 +36,7 @@ templ EmbedPage(vm EmbedViewModel) {
 							for _, row := range vm.Kinds {
 								<tr>
 									<td class="font-mono text-xs">{ row.Kind }</td>
-									<td><code>data-notthott="{ row.Kind + ":" + row.ExampleID }"</code></td>
+									<td><code>data-notthott="{ row.attribute() }"</code></td>
 									<td class="font-mono text-xs">
 										<code>/api/v1/{ row.Plural }/&#123;id&#125;</code> →
 										<code>/{ row.Plural }/&#123;id&#125;</code>
@@ -58,7 +53,7 @@ templ EmbedPage(vm EmbedViewModel) {
 				<ul class="text-sm text-base-content/80 list-disc pl-5 space-y-1">
 					<li>Shows on <b>hover</b> and on <b>keyboard focus</b>; <b>Escape</b> hides it. On touch screens the first tap shows the tooltip and the next tap follows the link.</li>
 					<li>Works at 390px wide: the tooltip is capped at the viewport width and kept on screen.</li>
-					<li>Fetches <code>GET /api/v1/&lt;kind&gt;s/&lt;id&gt;</code> from the same origin that served <code>tooltips.js</code>, with credentials omitted. CORS is <code>GET</code>/<code>HEAD</code> only.</li>
+					<li>Fetches <code>GET /api/v1/&lt;plural&gt;/&lt;id&gt;</code> from the origin that served <code>tooltips.js</code>, without credentials. CORS is <code>GET</code>/<code>HEAD</code> only.</li>
 					<li>An unknown ID renders an explicit “Not available in this build” tooltip — never invented data.</li>
 				</ul>
 			</section>
@@ -76,10 +71,10 @@ templ EmbedPage(vm EmbedViewModel) {
 			<section class="space-y-2">
 				<h2 class="text-lg font-semibold">Try it here</h2>
 				<p class="text-sm text-base-content/80">
-					This live example uses the same script and the same <code>item:19019</code> pattern:
-					<a class="link link-hover" href="/items/19019" data-notthott="item:19019">[Thunderfury, Blessed Blade of the Windseeker]</a>
-					(hover, focus, or tap). Unknown IDs say so:
-					<a class="link link-hover" href="/items/999999999" data-notthott="item:999999999">an unknown item ID</a>.
+					Hover, focus, or tap a record:
+					for _, row := range vm.Kinds {
+						<a class="link link-hover" href={ templ.URL(row.path()) } data-notthott={ row.attribute() }>[{ row.Name }]</a>{ " " }
+					}
 				</p>
 			</section>
 			<script src="/embed/tooltips.js" defer></script>
