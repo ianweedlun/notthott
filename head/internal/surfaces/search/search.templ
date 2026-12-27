@@ -2,9 +2,74 @@ package search
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/ianweedlun/notthott/head/internal/render"
 )
+
+// tooltipSpecFromHref returns "<kind>:<id>" only for the five tooltip-enabled
+// record paths (/items/<id>, /spells/<id>, /quests/<id>, /npcs/<id>, /objects/<id>),
+// and "" for every other href (zones, factions, dungeons, vendors, etc.).
+func tooltipSpecFromHref(href string) string {
+	path := href
+	if i := strings.IndexAny(path, "?#"); i >= 0 {
+		path = path[:i]
+	}
+	path = strings.TrimPrefix(path, "/")
+	slash := strings.IndexByte(path, '/')
+	if slash <= 0 {
+		return ""
+	}
+	plural, id := path[:slash], path[slash+1:]
+	if id == "" || strings.ContainsRune(id, '/') {
+		return ""
+	}
+	for i := 0; i < len(id); i++ {
+		if id[i] < '0' || id[i] > '9' {
+			return ""
+		}
+	}
+	switch plural {
+	case "items":
+		return "item:" + id
+	case "spells":
+		return "spell:" + id
+	case "quests":
+		return "quest:" + id
+	case "npcs":
+		return "npc:" + id
+	case "objects":
+		return "object:" + id
+	default:
+		return ""
+	}
+}
+
+func searchDisplayRecordName(name string) string {
+	if name == "" {
+		return "(name not available)"
+	}
+	return name
+}
+
+func searchLinkStyle(qualityID *int) string {
+	if qualityID == nil {
+		return ""
+	}
+	return fmt.Sprintf("color: %s;", render.QualityColor(*qualityID))
+}
+
+templ searchRecordLink(href string, name string, qualityID *int) {
+	if spec := tooltipSpecFromHref(href); spec != "" {
+		if qualityID != nil {
+			<a class="link link-hover font-medium" style={ searchLinkStyle(qualityID) } href={ templ.SafeURL(href) } data-notthott={ spec }>{ render.BracketName(searchDisplayRecordName(name)) }</a>
+		} else {
+			<a class="link link-hover font-medium text-base-content" href={ templ.SafeURL(href) } data-notthott={ spec }>{ render.BracketName(searchDisplayRecordName(name)) }</a>
+		}
+	} else {
+		@render.RecordLink(href, name, qualityID)
+	}
+}
 
 func tierLabel(tier int) string {
 	switch tier {
@@ -23,6 +88,7 @@ func tierLabel(tier int) string {
 
 templ SearchPage(meta render.PageMeta, vm SearchViewModel) {
 	@render.Shell(meta) {
+		<script src="/embed/tooltips.js" defer></script>
 		<div class="max-w-4xl mx-auto space-y-6">
 			<header class="space-y-2">
 				<h1 class="text-2xl font-semibold tracking-tight">Search</h1>
@@ -109,7 +175,7 @@ templ SearchResults(vm SearchViewModel) {
 											@render.IconTile(h.IconID, h.Name)
 										}
 										if h.Href != "" {
-											@render.RecordLink(h.Href, h.Name, h.Quality)
+											@searchRecordLink(h.Href, h.Name, h.Quality)
 										} else {
 											<span>{ h.Name }</span>
 										}
