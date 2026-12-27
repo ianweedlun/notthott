@@ -1238,7 +1238,16 @@ func vendorSoldByAnswer(ctx context.Context, store Store, frag string) Response 
 }
 
 func trainerTaughtByAnswer(ctx context.Context, store Store, frag string) Response {
-	res := resolveOne(ctx, store, "spell", frag)
+	var res resolveResult
+	if name, rank, ok := parseSpellRank(frag); ok && len(extractIDs(frag, "spell")) == 0 {
+		// The trainer patterns already extracted the name; generic cleanup can split it at "of".
+		res = resolveSpellNamedRank(ctx, store, name, rank)
+		if res.status == "" {
+			res = resolveResult{status: "not_found", reason: "spell_not_found"}
+		}
+	} else {
+		res = resolveOne(ctx, store, "spell", frag)
+	}
 	if res.status != "ok" {
 		return Response{Status: res.status, Intent: "trainers.taught_by", Reason: res.reason, Candidates: res.candidates}
 	}

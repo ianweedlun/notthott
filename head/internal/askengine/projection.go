@@ -540,8 +540,17 @@ func vendorsHeadline(resp Response) (string, string) {
 }
 
 func trainersHeadline(resp Response) (string, string) {
+	var scope string
+	if coverage, ok := resp.Fields["trainer_export_scope"].(trainerExportCoverage); ok {
+		scope = coverage.description()
+	}
 	switch resp.Status {
 	case "not_found":
+		if resp.Reason == "trainer_not_found" && resp.Entity != nil {
+			main := fmt.Sprintf("No recorded trainers for %s in held trainer export", resp.Entity.Name)
+			body := fmt.Sprintf("Spell #%d exists, but no services are recorded for it. %s", resp.Entity.ID, scope)
+			return main, strings.TrimSpace(body)
+		}
 		return "No such spell", fmt.Sprintf("No spell matches %q.", resp.Query)
 	case "ambiguous":
 		return "Ambiguous spell", "More than one spell matches; use the spell ID or rank."
@@ -567,6 +576,9 @@ func trainersHeadline(resp Response) (string, string) {
 	}
 	main := fmt.Sprintf("%d recorded trainer(s) teach %s", count, spellName)
 	body := fmt.Sprintf("Recorded trainers (world:eglink): %s.", strings.Join(names, ", "))
+	if scope != "" {
+		body += " " + scope
+	}
 	return main, body
 }
 
