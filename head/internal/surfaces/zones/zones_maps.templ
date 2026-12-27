@@ -1,0 +1,106 @@
+package zones
+
+import (
+	"fmt"
+
+	"github.com/ianweedlun/notthott/head/internal/render"
+)
+
+templ MapsGalleryPage(meta render.PageMeta, vm MapsViewModel) {
+	@render.Shell(meta) {
+		<style>
+			.maps-gallery-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr)); gap: 1rem; align-items: start; }
+			.map-thumb { aspect-ratio: 3 / 2; width: 100%; }
+		</style>
+		<div class="wrap-wide space-y-5">
+			<div class="breadcrumbs text-xs text-base-content/70">
+				<ul>
+					<li><a href="/">Home</a></li>
+					<li>Maps</li>
+				</ul>
+			</div>
+			<h1 class="text-2xl font-semibold tracking-tight">Maps</h1>
+			<p class="text-sm text-base-content/80">
+				Browse zones and open an interactive map. Cards show map art when art is available for the zone&apos;s UiMap, and a placeholder when it is not.
+			</p>
+			<form class="bfilters flex flex-wrap items-end gap-3 p-4 rounded-box bg-base-200 border border-neutral" method="get" action="/maps">
+				for _, ctrl := range vm.Controls {
+					<label class="flex flex-col gap-1 text-xs text-base-content/70 max-w-full">
+						<span>{ ctrl.Label }</span>
+						if ctrl.Type == "select" {
+							<select name={ ctrl.Param } class="select select-xs select-bordered bg-base-100 border-neutral text-base-content text-xs max-w-full">
+								<option value="">Any</option>
+								for _, opt := range ctrl.Options {
+									<option value={ opt.Value } selected?={ ctrl.Value == opt.Value }>{ opt.Label }</option>
+								}
+							</select>
+						} else {
+							<input type="text" name={ ctrl.Param } placeholder="Name…" value={ ctrl.Value } class="input input-xs input-bordered bg-base-100 border-neutral w-full sm:w-48 max-w-full text-base-content text-xs"/>
+						}
+					</label>
+				}
+				<button type="submit" class="bf-btn btn btn-xs btn-primary text-xs">Filter</button>
+				if vm.HasFilters {
+					<a class="bf-clear link link-hover text-xs text-base-content/70 pb-1" href="/maps">Clear filters</a>
+				}
+			</form>
+			<div id="maps-results" class="space-y-4">
+				<p class="rmeta text-xs text-base-content/80" data-total={ fmt.Sprintf("%d", vm.Total) } data-count={ fmt.Sprintf("%d", len(vm.Cards)) }>
+					if len(vm.Cards) > 0 {
+						Showing <strong>{ fmt.Sprintf("%d–%d", vm.Start, vm.End) }</strong> of <strong>{ render.FormatInt(vm.Total) }</strong> matching zones (<strong>{ fmt.Sprintf("%d", vm.ArtOnPage) }</strong> with map art on this page)
+					} else {
+						<strong>0</strong> matching zones
+						if vm.HasFilters {
+							<span>matching the current filters</span>
+						}
+					}
+				</p>
+				if len(vm.Cards) > 0 {
+					<ul id="maps-gallery" class="maps-gallery-grid" role="list">
+						for _, card := range vm.Cards {
+							<li class="map-card bg-base-200 border border-neutral rounded-box p-3 flex flex-col gap-2 min-w-0">
+								<div class="map-thumb overflow-hidden rounded bg-base-300/50">
+									if card.HasArt {
+										<img src={ card.ArtURL } alt={ card.Name } width={ fmt.Sprintf("%d", card.ArtW) } height={ fmt.Sprintf("%d", card.ArtH) } loading="lazy" class="w-full h-full object-cover"/>
+									} else {
+										<div class="w-full h-full flex items-center justify-center text-xs text-base-content/75 p-3 text-center">No map art available</div>
+									}
+								</div>
+								<h2 class="text-base font-medium leading-snug break-words">
+									@render.RecordLink(card.Href, card.Name, nil)
+								</h2>
+								if card.Meta != "" {
+									<p class="text-xs text-base-content/75">{ card.Meta }</p>
+								}
+								<details class="prov-drawer text-xs">
+									<summary class="cursor-pointer select-none text-xs text-base-content/70 hover:text-base-content">Map details</summary>
+									<div class="mt-1 space-y-0.5 text-xs text-base-content/75">
+										<div>Zone ID: { card.ID }</div>
+										<div>{ card.UIMapText }</div>
+										<div>{ card.ArtNote }</div>
+									</div>
+								</details>
+							</li>
+						}
+					</ul>
+				} else {
+					<p class="text-sm text-base-content/80">
+						No zones match these filters.
+						<a class="link link-primary" href="/maps">Show all maps</a>
+					</p>
+				}
+				if vm.PrevHref != "" || vm.NextHref != "" {
+					<nav class="pager flex flex-wrap items-center gap-3 text-xs" aria-label="Map gallery pages">
+						if vm.PrevHref != "" {
+							<a class="btn btn-xs btn-outline border-neutral text-xs" rel="prev" href={ templ.SafeURL(vm.PrevHref) }>‹ Previous</a>
+						}
+						if vm.NextHref != "" {
+							<a class="btn btn-xs btn-outline border-neutral text-xs" rel="next" href={ templ.SafeURL(vm.NextHref) }>Next ›</a>
+						}
+						<span class="pmeta text-base-content/70 font-mono text-xs">Page { fmt.Sprintf("%d", vm.Page) } of { fmt.Sprintf("%d", vm.LastPage) }</span>
+					</nav>
+				}
+			</div>
+		</div>
+	}
+}

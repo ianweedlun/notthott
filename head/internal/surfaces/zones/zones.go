@@ -56,6 +56,8 @@ func Routes() []platform.Route {
 		{Method: http.MethodGet, Pattern: "/zones", Handler: handleBrowse},
 		{Method: http.MethodGet, Pattern: "/zones/{id}", Handler: handleDetail},
 		{Method: http.MethodGet, Pattern: "/map-art/{file}", Handler: handleMapArt},
+		{Method: http.MethodGet, Pattern: "/maps", Handler: handleMapsGallery},
+		{Method: http.MethodGet, Pattern: "/maps/{id}", Handler: handleMapsByID},
 	}
 }
 
