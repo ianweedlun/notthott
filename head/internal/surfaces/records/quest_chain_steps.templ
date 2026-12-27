@@ -20,7 +20,7 @@ templ QuestStepsSection(s QuestStepsVM) {
 				if len(s.Givers) > 0 {
 					<div class="mt-0.5 flex flex-wrap items-baseline gap-x-3 gap-y-1 text-base-content/90">
 						for _, g := range s.Givers {
-							<span>@detailRecordLink(g.Href, g.Name, nil)</span>
+							@questStepEndpoint(g)
 						}
 					</div>
 				} else {
@@ -58,7 +58,7 @@ templ QuestStepsSection(s QuestStepsVM) {
 				if len(s.Finishers) > 0 {
 					<div class="mt-0.5 flex flex-wrap items-baseline gap-x-3 gap-y-1 text-base-content/90">
 						for _, f := range s.Finishers {
-							<span>@detailRecordLink(f.Href, f.Name, nil)</span>
+							@questStepEndpoint(f)
 						}
 					</div>
 				} else {
@@ -67,6 +67,15 @@ templ QuestStepsSection(s QuestStepsVM) {
 			</li>
 		</ol>
 	</section>
+}
+
+templ questStepEndpoint(step QuestStepNPC) {
+	<span>
+		@detailRecordLink(step.Href, step.Name, nil)
+		if step.MapHref != "" {
+			<a class="link text-xs" style="display:inline-block;margin-inline-start:0.5rem" data-step-map-link href={ templ.SafeURL(step.MapHref) }>Show on map</a>
+		}
+	</span>
 }
 
 templ QuestChainSection(c QuestChainVM) {
