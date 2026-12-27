@@ -2997,6 +2997,21 @@
                 "$ref": "#/components/schemas/AskDiffView"
               },
               {
+                "$ref": "#/components/schemas/AskTrainerProfessionView"
+              },
+              {
+                "$ref": "#/components/schemas/AskTrainerSpellsView"
+              },
+              {
+                "$ref": "#/components/schemas/AskVendorStockView"
+              },
+              {
+                "$ref": "#/components/schemas/AskNPCDropsView"
+              },
+              {
+                "$ref": "#/components/schemas/AskItemPriceView"
+              },
+              {
                 "type": "null"
               }
             ]
@@ -4071,6 +4086,301 @@
             "type": "string",
             "enum": [
               "trainers_taught_by"
+            ]
+          },
+          "alt": {
+            "type": "string",
+            "maxLength": 240
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "total_matching": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "cap": {
+            "type": "integer"
+          },
+          "truncated": {
+            "type": "boolean"
+          },
+          "gaps": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "code"
+              ]
+            }
+          },
+          "provenance": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "AskTrainerProfessionView": {
+        "type": "object",
+        "description": "Typed `trainer.profession_in_zone` answer: npc.subname profession trainer labels by zone (label evidence only, never a trainer_service relation).",
+        "required": [
+          "kind",
+          "alt",
+          "rows",
+          "total_matching",
+          "cap",
+          "truncated",
+          "gaps",
+          "provenance"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "trainer_profession_in_zone"
+            ]
+          },
+          "alt": {
+            "type": "string",
+            "maxLength": 240
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "total_matching": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "cap": {
+            "type": "integer"
+          },
+          "truncated": {
+            "type": "boolean"
+          },
+          "gaps": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "code"
+              ]
+            }
+          },
+          "provenance": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "AskTrainerSpellsView": {
+        "type": "object",
+        "description": "Typed `trainer.spells_taught_by` answer: trainer_service spells taught by an NPC or per-trainer cost entries for a spell.",
+        "required": [
+          "kind",
+          "alt",
+          "rows",
+          "total_matching",
+          "cap",
+          "truncated",
+          "gaps",
+          "provenance"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "trainer_spells_taught_by"
+            ]
+          },
+          "alt": {
+            "type": "string",
+            "maxLength": 240
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "total_matching": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "cap": {
+            "type": "integer"
+          },
+          "truncated": {
+            "type": "boolean"
+          },
+          "gaps": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "code"
+              ]
+            }
+          },
+          "provenance": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "AskVendorStockView": {
+        "type": "object",
+        "description": "Typed `vendors.stock_by_npc` answer: recorded vendor stock rows for one NPC.",
+        "required": [
+          "kind",
+          "alt",
+          "rows",
+          "total_matching",
+          "cap",
+          "truncated",
+          "gaps",
+          "provenance"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "vendor_stock_by_npc"
+            ]
+          },
+          "alt": {
+            "type": "string",
+            "maxLength": 240
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "total_matching": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "cap": {
+            "type": "integer"
+          },
+          "truncated": {
+            "type": "boolean"
+          },
+          "gaps": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "code"
+              ]
+            }
+          },
+          "provenance": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "AskNPCDropsView": {
+        "type": "object",
+        "description": "Typed `npc.drops` answer: inverted item_source rows naming an NPC as source.",
+        "required": [
+          "kind",
+          "alt",
+          "rows",
+          "total_matching",
+          "cap",
+          "truncated",
+          "gaps",
+          "provenance"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "npc_drops"
+            ]
+          },
+          "alt": {
+            "type": "string",
+            "maxLength": 240
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "total_matching": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "cap": {
+            "type": "integer"
+          },
+          "truncated": {
+            "type": "boolean"
+          },
+          "gaps": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "code"
+              ]
+            }
+          },
+          "provenance": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "AskItemPriceView": {
+        "type": "object",
+        "description": "Typed `item.price` answer: client buy_price and sell_price in g/s/c and raw copper.",
+        "required": [
+          "kind",
+          "alt",
+          "rows",
+          "total_matching",
+          "cap",
+          "truncated",
+          "gaps",
+          "provenance"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "item_price"
             ]
           },
           "alt": {

@@ -215,6 +215,13 @@ func dispatch(ctx context.Context, store Store, text string, sess *SessionState)
 		return *r
 	}
 
+	// 6a-expand. Deterministic no-model expansion: 5 intents + category-(b) domain
+	// miss copy. Patterns verified against the 323 frozen CSV queries (0 collisions);
+	// runs before questCostPatterns so item/training costs never misroute to quest.money.
+	if r, ok := expandPreDispatch(ctx, store, text); ok {
+		return *r
+	}
+
 	// 6a-w1. Ask Excellence Wave 1 natural reward / cost / NPC-quest intents.
 	// Anchored phrasings verified not to collide with frozen eval patterns.
 	for _, pat := range questRewardsPatterns {

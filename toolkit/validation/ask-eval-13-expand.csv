@@ -1,0 +1,22 @@
+query,intent,entity_kind,entity_id,field,expected_status,expected_value,expected_reason,expected_view_kind,expected_view_mode,expected_view_zone_id
+who trains Mining in Orgrimmar?,trainer.profession_in_zone,npc,3357,total_matching,answered,1,,trainer_profession_in_zone,profession_trainers,1637
+where is the mining trainer in Orgrimmar?,trainer.profession_in_zone,npc,3357,total_matching,answered,1,,trainer_profession_in_zone,profession_trainers,1637
+who trains Engineering in Orgrimmar?,trainer.profession_in_zone,,,,not_found,,profession_trainer_not_recorded,,,
+who trains Mining in Atlantis?,trainer.profession_in_zone,,,,not_found,,zone_not_found,,,
+what does Brother Wilhelm teach?,trainer.spells_taught_by,npc,927,total_matching,partial,147,,trainer_spells_taught_by,trainer_spells,
+which spells does Brother Wilhelm teach?,trainer.spells_taught_by,npc,927,total_matching,partial,147,,trainer_spells_taught_by,trainer_spells,
+how much does training spell 116 cost?,trainer.spells_taught_by,spell,116,training_cost_copper,answered,90,,trainer_spells_taught_by,trainer_cost,
+what does Marshal McBride teach?,trainer.spells_taught_by,,,,not_found,,trainer_services_not_recorded,,,
+how much does training Frostbolt cost?,trainer.spells_taught_by,,,,ambiguous,,spell_ambiguous,,,
+what does Tharynn Bouden sell?,vendors.stock_by_npc,npc,66,total_matching,answered,21,,vendor_stock_by_npc,vendor_stock,
+how many items does Tharynn Bouden sell?,vendors.stock_by_npc,npc,66,total_matching,answered,21,,vendor_stock_by_npc,vendor_stock,
+what is on vendor 66's stock?,vendors.stock_by_npc,npc,66,total_matching,answered,21,,vendor_stock_by_npc,vendor_stock,
+what does Marshal McBride sell?,vendors.stock_by_npc,,,,not_found,,vendor_stock_not_recorded,,,
+what can NPC 288 drop?,npc.drops,,,,not_found,,npc_drop_sources_not_recorded,,,
+what can Jitters drop?,npc.drops,,,,not_found,,npc_drop_sources_not_recorded,,,
+what can Gorishi Hive Guard drop?,npc.drops,npc,10040,total_matching,answered,5,,npc_drops,npc_drops,
+what can NPC 10040 drop?,npc.drops,npc,10040,total_matching,answered,5,,npc_drops,npc_drops,
+how much does Coarse Thread cost?,item.price,item,2320,buy_price,answered,10,,item_price,item_price,
+what does item 2320 sell for?,item.price,item,2320,sell_price,answered,2,,item_price,item_price,
+how much is item 2320?,item.price,item,2320,buy_price,answered,10,,item_price,item_price,
+what does Coarse Thread cost?,item.price,item,2320,buy_price,answered,10,,item_price,item_price,
