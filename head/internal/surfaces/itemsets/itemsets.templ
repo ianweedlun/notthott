@@ -222,7 +222,17 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 										<td>
 											<ul class="flex flex-wrap gap-x-3 gap-y-1">
 												for _, sp := range b.Spells {
-													<li>@render.RecordLink(sp.Href, sp.Name, nil)</li>
+													<li>
+														if sp.ID != "" {
+															if sp.Name != "" {
+																<a class="link link-hover font-medium text-base-content" href={ templ.SafeURL(sp.Href) } data-notthott={ "spell:" + sp.ID }>{ render.BracketName(sp.Name) }</a>
+															} else {
+																<a class="link link-hover font-medium text-base-content" href={ templ.SafeURL(sp.Href) } data-notthott={ "spell:" + sp.ID }>{ render.BracketName("(name not available)") }</a>
+															}
+														} else {
+															@render.RecordLink(sp.Href, sp.Name, nil)
+														}
+													</li>
 												}
 											</ul>
 										</td>
