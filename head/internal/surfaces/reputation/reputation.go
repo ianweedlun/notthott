@@ -588,3 +588,22 @@ func formatAmount(amt float64) string {
 	}
 	return s
 }
+
+func tooltipSpecFromHref(href string) string {
+	prefixes := []struct {
+		prefix string
+		kind   string
+	}{
+		{"/quests/", "quest"},
+		{"/items/", "item"},
+		{"/npcs/", "npc"},
+		{"/spells/", "spell"},
+		{"/objects/", "object"},
+	}
+	for _, p := range prefixes {
+		if id, ok := strings.CutPrefix(href, p.prefix); ok && id != "" && strings.Trim(id, "0123456789") == "" {
+			return p.kind + ":" + id
+		}
+	}
+	return ""
+}

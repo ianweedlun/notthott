@@ -242,7 +242,7 @@ templ FactionPage(meta render.PageMeta, vm FactionViewModel) {
 							<tbody>
 								for _, q := range vm.Quests {
 									<tr class="border-neutral align-top" data-quest={ q.Href }>
-										<td class="text-sm">@render.RecordLink(q.Href, q.Title, nil)</td>
+										<td class="text-sm">@tooltipRecordLink(q.Href, q.Title)</td>
 										<td class="text-sm tabular-nums">{ q.LevelTxt }</td>
 										<td class="text-sm">{ q.ZoneTxt }</td>
 										<td class="text-sm tabular-nums">{ q.AmountTxt }</td>
@@ -298,7 +298,7 @@ templ FactionPage(meta render.PageMeta, vm FactionViewModel) {
 						for _, it := range vm.Items {
 							<li>
 								if it.Href != "" {
-									@render.RecordLink(it.Href, it.Name, nil)
+									@tooltipRecordLink(it.Href, it.Name)
 									if it.Tail != "" {
 										<span class="text-xs text-base-content/70 ml-1">{ it.Tail }</span>
 									}
@@ -319,6 +319,19 @@ templ FactionPage(meta render.PageMeta, vm FactionViewModel) {
 				}
 			</p>
 		</div>
+		<script src="/embed/tooltips.js" defer></script>
+	}
+}
+
+templ tooltipRecordLink(href string, name string) {
+	if spec := tooltipSpecFromHref(href); spec != "" {
+		if name != "" {
+			<a class="link link-hover font-medium text-base-content" href={ templ.SafeURL(href) } data-notthott={ spec }>{ render.BracketName(name) }</a>
+		} else {
+			<a class="link link-hover font-medium text-base-content" href={ templ.SafeURL(href) } data-notthott={ spec }>{ render.BracketName("(name not available)") }</a>
+		}
+	} else {
+		@render.RecordLink(href, name, nil)
 	}
 }
 
