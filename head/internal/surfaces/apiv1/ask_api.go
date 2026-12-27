@@ -448,7 +448,7 @@ func buildAskEnvelope(ctx context.Context, query string, resp askengine.Response
 		}
 	}
 	if (resp.Status == "answered" || resp.Status == "partial") && resp.View != nil {
-		env.View = resp.View
+		env.View = viewForAPIEnvelope(resp.View)
 	} else {
 		env.View = nil
 	}
@@ -460,6 +460,52 @@ func buildAskEnvelope(ctx context.Context, query string, resp askengine.Response
 		env.Trace = append(env.Trace, "layers · "+strings.Join(env.Provenance, " · "))
 	}
 	return env
+}
+
+type askChainViewJSON struct {
+	*askengine.ViewPayload
+	Nodes      []askengine.ViewChainNode `json:"nodes"`
+	Edges      []askengine.ViewChainEdge `json:"edges"`
+	Rows       []map[string]any          `json:"rows"`
+	Gaps       []askengine.GapEntry      `json:"gaps"`
+	Provenance []string                  `json:"provenance"`
+}
+
+func viewForAPIEnvelope(v *askengine.ViewPayload) any {
+	if v == nil {
+		return nil
+	}
+	if v.Kind == "chain" {
+		nodes := v.Nodes
+		if nodes == nil {
+			nodes = []askengine.ViewChainNode{}
+		}
+		edges := v.Edges
+		if edges == nil {
+			edges = []askengine.ViewChainEdge{}
+		}
+		rows := v.Rows
+		if rows == nil {
+			rows = []map[string]any{}
+		}
+		gaps := v.Gaps
+		if gaps == nil {
+			gaps = []askengine.GapEntry{}
+		}
+		prov := v.Provenance
+		if prov == nil {
+			prov = []string{}
+		}
+		return askChainViewJSON{
+			ViewPayload: v,
+			Nodes:       nodes,
+			Edges:       edges,
+			Rows:        rows,
+			Gaps:        gaps,
+			Provenance:  prov,
+		}
+	}
+	return v
 }
 
 // envelopeProvenance surfaces the source layers and pinned builds that backed
