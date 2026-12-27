@@ -1420,7 +1420,7 @@ func TrainerNotFoundPage(meta render.PageMeta, id int64) templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 136, " record</a> may still exist.</p><div class=\"flex flex-wrap items-center gap-3 text-sm\"><a class=\"btn btn-xs btn-outline border-neutral\" href=\"/trainers\">All trainers</a></div><script src=\"/embed/tooltips.js\" defer></script></div>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 136, " record</a> may still exist.</p><div class=\"flex flex-wrap items-center gap-3 text-sm\"><a class=\"btn btn-xs btn-outline border-neutral text-xs\" href=\"/trainers\">All trainers</a></div><script src=\"/embed/tooltips.js\" defer></script></div>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}

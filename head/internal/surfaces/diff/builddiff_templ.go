@@ -518,7 +518,7 @@ func BuildDiffPage(vm buildDiffVM) templ.Component {
 						return templ_7745c5c3_Err
 					}
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 41, "<label class=\"flex flex-col gap-1 text-xs text-base-content/70\"><span>Table</span> <select name=\"table\" class=\"select select-xs select-bordered bg-base-100 border-neutral text-base-content\">")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 41, "<label class=\"flex flex-col gap-1 text-xs text-base-content/70\"><span>Table</span> <select name=\"table\" class=\"select select-xs select-bordered bg-base-100 border-neutral text-base-content text-xs\">")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
@@ -564,7 +564,7 @@ func BuildDiffPage(vm buildDiffVM) templ.Component {
 						return templ_7745c5c3_Err
 					}
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 47, "</select></label> <button type=\"submit\" class=\"bf-btn btn btn-xs btn-primary\">Apply</button> <a class=\"bf-clear link link-hover text-xs text-base-content/70 pb-1\" href=\"")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 47, "</select></label> <button type=\"submit\" class=\"bf-btn btn btn-xs btn-primary text-xs\">Apply</button> <a class=\"bf-clear link link-hover text-xs text-base-content/70 pb-1\" href=\"")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
@@ -648,14 +648,14 @@ func BuildDiffPage(vm buildDiffVM) templ.Component {
 								return templ_7745c5c3_Err
 							}
 							if vm.SummaryPrevHref != "" {
-								templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 56, "<a class=\"btn btn-xs btn-outline border-neutral\" rel=\"prev\" href=\"")
+								templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 56, "<a class=\"btn btn-xs btn-outline border-neutral text-xs\" rel=\"prev\" href=\"")
 								if templ_7745c5c3_Err != nil {
 									return templ_7745c5c3_Err
 								}
 								var templ_7745c5c3_Var40 string
 								templ_7745c5c3_Var40, templ_7745c5c3_Err = templruntime.NewAttributeExpression(templ.SafeURL(vm.SummaryPrevHref)).ResolveURL(ctx)
 								if templ_7745c5c3_Err != nil {
-									return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/diff/builddiff.templ`, Line: 139, Col: 110}
+									return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/diff/builddiff.templ`, Line: 139, Col: 118}
 								}
 								_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var40)
 								if templ_7745c5c3_Err != nil {
@@ -667,14 +667,14 @@ func BuildDiffPage(vm buildDiffVM) templ.Component {
 								}
 							}
 							if vm.SummaryNextHref != "" {
-								templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 58, "<a class=\"btn btn-xs btn-outline border-neutral\" rel=\"next\" href=\"")
+								templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 58, "<a class=\"btn btn-xs btn-outline border-neutral text-xs\" rel=\"next\" href=\"")
 								if templ_7745c5c3_Err != nil {
 									return templ_7745c5c3_Err
 								}
 								var templ_7745c5c3_Var41 string
 								templ_7745c5c3_Var41, templ_7745c5c3_Err = templruntime.NewAttributeExpression(templ.SafeURL(vm.SummaryNextHref)).ResolveURL(ctx)
 								if templ_7745c5c3_Err != nil {
-									return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/diff/builddiff.templ`, Line: 142, Col: 110}
+									return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/diff/builddiff.templ`, Line: 142, Col: 118}
 								}
 								_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var41)
 								if templ_7745c5c3_Err != nil {
@@ -1114,14 +1114,14 @@ func BuildDiffPage(vm buildDiffVM) templ.Component {
 							return templ_7745c5c3_Err
 						}
 						if vm.AddedPrevHref != "" {
-							templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 107, "<a class=\"btn btn-xs btn-outline border-neutral\" rel=\"prev\" href=\"")
+							templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 107, "<a class=\"btn btn-xs btn-outline border-neutral text-xs\" rel=\"prev\" href=\"")
 							if templ_7745c5c3_Err != nil {
 								return templ_7745c5c3_Err
 							}
 							var templ_7745c5c3_Var65 string
 							templ_7745c5c3_Var65, templ_7745c5c3_Err = templruntime.NewAttributeExpression(templ.SafeURL(vm.AddedPrevHref)).ResolveURL(ctx)
 							if templ_7745c5c3_Err != nil {
-								return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/diff/builddiff.templ`, Line: 225, Col: 107}
+								return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/diff/builddiff.templ`, Line: 225, Col: 115}
 							}
 							_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var65)
 							if templ_7745c5c3_Err != nil {
@@ -1133,14 +1133,14 @@ func BuildDiffPage(vm buildDiffVM) templ.Component {
 							}
 						}
 						if vm.AddedNextHref != "" {
-							templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 109, "<a class=\"btn btn-xs btn-outline border-neutral\" rel=\"next\" href=\"")
+							templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 109, "<a class=\"btn btn-xs btn-outline border-neutral text-xs\" rel=\"next\" href=\"")
 							if templ_7745c5c3_Err != nil {
 								return templ_7745c5c3_Err
 							}
 							var templ_7745c5c3_Var66 string
 							templ_7745c5c3_Var66, templ_7745c5c3_Err = templruntime.NewAttributeExpression(templ.SafeURL(vm.AddedNextHref)).ResolveURL(ctx)
 							if templ_7745c5c3_Err != nil {
-								return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/diff/builddiff.templ`, Line: 228, Col: 107}
+								return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/diff/builddiff.templ`, Line: 228, Col: 115}
 							}
 							_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var66)
 							if templ_7745c5c3_Err != nil {

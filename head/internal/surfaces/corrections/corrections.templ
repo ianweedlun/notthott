@@ -44,22 +44,22 @@ templ CorrectionsPage(meta render.PageMeta, params CorrectionParams) {
 							<div class="grid gap-3 sm:grid-cols-2">
 								<label class="flex flex-col gap-1 text-xs">
 									<span class="text-base-content/70">Record</span>
-									<select id="f-kind" name="kind" class="select select-xs select-bordered bg-base-100 border-neutral">
+									<select id="f-kind" name="kind" class="select select-xs select-bordered bg-base-100 border-neutral text-xs">
 										<option value="item" selected?={ params.Kind == "item" }>Item</option>
 										<option value="spell" selected?={ params.Kind == "spell" }>Spell</option>
 									</select>
 								</label>
 								<label class="flex flex-col gap-1 text-xs">
 									<span class="text-base-content/70">Record ID</span>
-									<input id="f-id" name="id" type="number" min="1" required value={ params.ID } class="input input-xs input-bordered bg-base-100 border-neutral"/>
+									<input id="f-id" name="id" type="number" min="1" required value={ params.ID } class="input input-xs input-bordered bg-base-100 border-neutral text-xs"/>
 								</label>
 								<label class="flex flex-col gap-1 text-xs">
 									<span class="text-base-content/70">Field</span>
-									<input id="f-field" name="field" required value={ params.Field } placeholder="item: description / spell: description" class="input input-xs input-bordered bg-base-100 border-neutral"/>
+									<input id="f-field" name="field" required value={ params.Field } placeholder="item: description / spell: description" class="input input-xs input-bordered bg-base-100 border-neutral text-xs"/>
 								</label>
 								<label class="flex flex-col gap-1 text-xs">
 									<span class="text-base-content/70">Current value <span class="text-base-content/50">optional</span></span>
-									<input id="f-current" name="current" class="input input-xs input-bordered bg-base-100 border-neutral"/>
+									<input id="f-current" name="current" class="input input-xs input-bordered bg-base-100 border-neutral text-xs"/>
 								</label>
 								<label class="flex flex-col gap-1 text-xs sm:col-span-2">
 									<span class="text-base-content/70">Proposed value <span class="text-warning">required</span></span>
@@ -75,7 +75,7 @@ templ CorrectionsPage(meta render.PageMeta, params CorrectionParams) {
 								</label>
 							</div>
 							<div class="flex flex-wrap items-center gap-3">
-								<button class="btn btn-xs btn-primary" type="submit">Send for review</button>
+								<button class="btn btn-xs btn-primary text-xs" type="submit">Send for review</button>
 								<span class="text-xs text-base-content/60">Nothing is applied on submit. A reviewer sees it first.</span>
 							</div>
 						</form>
@@ -107,13 +107,13 @@ templ publicLogSection(vm publicLogVM) {
 		<form method="get" action="/corrections" class="bfilters flex flex-wrap items-end gap-3 p-3 rounded-box bg-base-200 border border-neutral">
 			<label class="flex flex-col gap-1 text-xs">
 				<span class="text-base-content/70">Proposal kind</span>
-				<select name="log_kind" class="select select-xs select-bordered bg-base-100 border-neutral">
+				<select name="log_kind" class="select select-xs select-bordered bg-base-100 border-neutral text-xs">
 					<option value="all" selected?={ vm.FilterKind == "all" }>All kinds</option>
 					<option value="item" selected?={ vm.FilterKind == "item" }>Items</option>
 					<option value="spell" selected?={ vm.FilterKind == "spell" }>Spells</option>
 				</select>
 			</label>
-			<button class="btn btn-xs btn-outline border-neutral" type="submit">Filter log</button>
+			<button class="btn btn-xs btn-outline border-neutral text-xs" type="submit">Filter log</button>
 			<a class="link link-primary text-xs" href={ templ.SafeURL(vm.JSONURL) }>Download log JSON</a>
 		</form>
 		<p class="text-xs text-base-content/70">{ vm.Caption }</p>
@@ -242,12 +242,12 @@ templ AdminPage(vm AdminViewModel) {
 										<div class="text-base-content/80">{ row.Review }</div>
 										<form method="post" action={ templ.SafeURL("/admin/corrections/" + row.AuditID + "/review") } class="flex flex-wrap items-center gap-1 mt-1">
 											<input type="hidden" name="audit_id" value={ row.AuditID }/>
-											<select name="status" class="select select-xs select-bordered bg-base-100 border-neutral">
+											<select name="status" class="select select-xs select-bordered bg-base-100 border-neutral text-xs">
 												<option value="approved">approved</option>
 												<option value="rejected">rejected</option>
 											</select>
-											<input name="note" placeholder="note" class="input input-xs input-bordered bg-base-100 border-neutral w-28"/>
-											<button class="btn btn-xs btn-outline border-neutral">Apply</button>
+											<input name="note" placeholder="note" class="input input-xs input-bordered bg-base-100 border-neutral w-28 text-xs"/>
+											<button class="btn btn-xs btn-outline border-neutral text-xs">Apply</button>
 										</form>
 									</td>
 								</tr>

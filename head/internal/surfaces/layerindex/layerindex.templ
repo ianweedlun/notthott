@@ -75,13 +75,13 @@ templ LayerPage(vm IndexVM) {
 							name="q"
 							placeholder={ indexPlaceholder(vm.Kind) }
 							value={ vm.Query }
-							class="input input-xs input-bordered bg-base-100 border-neutral w-44 text-base-content"
+							class="input input-xs input-bordered bg-base-100 border-neutral w-44 text-base-content text-xs"
 						/>
 					</label>
 					if vm.Kind == "trainers" {
 						<label class="flex flex-col gap-1 text-xs text-base-content/70">
 							<span>Tier</span>
-							<select name="tier" class="select select-xs select-bordered bg-base-100 border-neutral text-base-content">
+							<select name="tier" class="select select-xs select-bordered bg-base-100 border-neutral text-base-content text-xs">
 								<option value="">Any</option>
 								for _, opt := range vm.TierOptions {
 									<option value={ opt.Value } selected?={ vm.Tier == opt.Value }>{ opt.Label }</option>
@@ -92,7 +92,7 @@ templ LayerPage(vm IndexVM) {
 					if vm.PageSize != 60 {
 						<input type="hidden" name="page_size" value={ fmt.Sprintf("%d", vm.PageSize) }/>
 					}
-					<button type="submit" class="bf-btn btn btn-xs btn-primary">Filter</button>
+					<button type="submit" class="bf-btn btn btn-xs btn-primary text-xs">Filter</button>
 					if vm.HasFilters {
 						<a class="bf-clear link link-hover text-xs text-base-content/70 pb-1" href={ templ.SafeURL("/" + vm.Kind) }>Clear filters</a>
 					}
@@ -146,10 +146,10 @@ templ BrowseResults(vm IndexVM) {
 			</p>
 			<nav class="pager flex items-center gap-3 text-xs" aria-label="Index pages">
 				if vm.PrevHref != "" {
-					<a class="btn btn-xs btn-outline border-neutral" rel="prev" href={ templ.SafeURL(vm.PrevHref) }>‹ Previous</a>
+					<a class="btn btn-xs btn-outline border-neutral text-xs" rel="prev" href={ templ.SafeURL(vm.PrevHref) }>‹ Previous</a>
 				}
 				if vm.NextHref != "" {
-					<a class="btn btn-xs btn-outline border-neutral" rel="next" href={ templ.SafeURL(vm.NextHref) }>Next ›</a>
+					<a class="btn btn-xs btn-outline border-neutral text-xs" rel="next" href={ templ.SafeURL(vm.NextHref) }>Next ›</a>
 				}
 			</nav>
 		} else if vm.HasFilters {

@@ -29,7 +29,7 @@ templ BrowsePage(meta render.PageMeta, vm BrowseViewModel) {
 					<label class="flex flex-col gap-1 text-xs text-base-content/70">
 						<span>{ ctrl.Label }</span>
 						if ctrl.Type == "select" {
-							<select name={ ctrl.Param } class="select select-xs select-bordered bg-base-100 border-neutral text-base-content">
+							<select name={ ctrl.Param } class="select select-xs select-bordered bg-base-100 border-neutral text-base-content text-xs">
 								<option value="">Any</option>
 								for _, opt := range ctrl.Options {
 									<option value={ opt.Value } selected?={ ctrl.Value == opt.Value }>{ opt.Label }</option>
@@ -41,7 +41,7 @@ templ BrowsePage(meta render.PageMeta, vm BrowseViewModel) {
 								name={ ctrl.Param }
 								placeholder="Name…"
 								value={ ctrl.Value }
-								class="input input-xs input-bordered bg-base-100 border-neutral w-44 text-base-content"
+								class="input input-xs input-bordered bg-base-100 border-neutral w-44 text-base-content text-xs"
 							/>
 						}
 					</label>
@@ -423,7 +423,7 @@ templ zoneSpawnControls(vm DetailViewModel) {
 	if vm.SpawnLayerEnabled {
 		<form method="get" action={ templ.SafeURL(vm.MapLayerAction) } class="bfilters flex flex-wrap items-end gap-3 p-3 rounded-box bg-base-200 border border-neutral">
 			<label for="map-layers-select" class="text-xs font-medium text-base-content">Map layers</label>
-			<select id="map-layers-select" name="map_layers" class="select select-xs select-bordered bg-base-100 border-neutral text-base-content">
+			<select id="map-layers-select" name="map_layers" class="select select-xs select-bordered bg-base-100 border-neutral text-base-content text-xs">
 				<option value="npc" selected?={ vm.MapLayers == "npc" }>NPC spawns</option>
 				<option value="object" selected?={ vm.MapLayers == "object" }>Object spawns</option>
 				<option value="both" selected?={ vm.MapLayers == "both" }>NPC and object spawns</option>
