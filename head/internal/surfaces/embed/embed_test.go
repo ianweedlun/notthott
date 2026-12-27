@@ -66,7 +66,7 @@ func TestTooltipsScriptContract(t *testing.T) {
 		"data-notthott",
 		"/api/v1/",
 		"credentials: 'omit'",
-		"Data: Notthott · WoW: Forever ",
+		"'Notthott'",
 		"Not available in this build",
 		"items", "spells", "quests", "npcs", "objects",
 	} {

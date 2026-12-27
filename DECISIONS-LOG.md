@@ -495,3 +495,12 @@ I re-measured the brief's load-bearing counts read-only (`mode=ro`) against the 
 - **Scope (approved):** no LLM/model/summary layer or provider wiring in Ask — ever, pending a new owner ruling. Coverage gaps close deterministically: 5 new intents (trainer.profession_in_zone, trainer.spells_taught_by, vendors.stock_by_npc, npc.drops, item.price) + domain-honest miss copy ("we hold no X data", never "does not exist"), additive eval rows only (frozen 323 untouched).
 - **Beat claim (measured in the fry brief, /home/ian/notthott-artifacts/ASK-NO-MODEL-COVERAGE-BRIEF-2026-12-27.md):** same question = same answer bytes; every value traceable to a statement row; zero hallucination surface; zero per-query cost; no external dependency; self-host unchanged; zero trackers on /ask (ForeverDB's /ask page runs 4 analytics/ads vendors).
 - **Overturn status:** owner may overturn.
+
+## 2026-12-27 — No provenance advertising in hover tooltips (owner ruling)
+
+- **Date:** 2026-12-27
+- **Decider:** owner
+- **Owner ruling (verbatim):** "Still seeing provenance hovers too much, especially on the talent calculator. Provenance doesn't need to be advertised everywhere."
+- **Scope (approved):** remove visible provenance strings (Source / layer / Build / build-version attribution lines) from hover tooltips across the product — talent calculator tooltip (`head/static/talents.js`) and record-link hover tooltips (`head/internal/surfaces/embed/tooltips.js` served at `/embed/tooltips.js` and loaded site-wide). Provenance remains available in collapsed `<details class="prov-drawer">` drawers on record pages and in DB/API provenance fields; embed hover links keep a plain `Notthott` link without build/version text.
+- **Evidence citations:** measured on deployed `65a8c90b…`/`7b9d12c1…` — `#talent-tooltip` `.tt-prov` rendered `Source: client:SpellName.Name_lang / client:Spell.Description_lang · Build: 1.60.1.71619`; `#notthott-tip` `.nt-prov a` rendered `Data: Notthott · WoW: Forever 1.60.1.71619`; remediation recorded in `docs/evidence/EMBED-TOOLTIP-NO-PROV-2026-12-27.md` and `docs/evidence/TALENT-HOVER-NO-PROVENANCE-2026-12-27.md`.
+- **Overturn status:** owner may overturn.
