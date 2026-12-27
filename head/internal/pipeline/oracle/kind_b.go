@@ -5,6 +5,7 @@ import (
 
 	"github.com/ianweedlun/notthott/head/internal/pipeline/faction"
 	"github.com/ianweedlun/notthott/head/internal/pipeline/reputation"
+	"github.com/ianweedlun/notthott/head/internal/pipeline/talentimport"
 	"github.com/ianweedlun/notthott/head/internal/pipeline/zone"
 )
 
@@ -48,6 +49,28 @@ func init() {
 			ClientDB:    resolveClientDBForB(ctx),
 			TargetBuild: ctx.TargetBuild(),
 		}, ctx.Statements())
+		if err != nil {
+			return err
+		}
+		ctx.AddStatements(stmts)
+		return nil
+	})
+	RegisterKind("talent_tab", func(ctx *SynthContext) error {
+		stmts, err := talentimport.BuildTabStatements(talentimport.Options{
+			ClientDB:    resolveClientDBForB(ctx),
+			TargetBuild: ctx.TargetBuild(),
+		})
+		if err != nil {
+			return err
+		}
+		ctx.AddStatements(stmts)
+		return nil
+	})
+	RegisterKind("talent", func(ctx *SynthContext) error {
+		stmts, err := talentimport.BuildStatements(talentimport.Options{
+			ClientDB:    resolveClientDBForB(ctx),
+			TargetBuild: ctx.TargetBuild(),
+		})
 		if err != nil {
 			return err
 		}
