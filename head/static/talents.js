@@ -144,7 +144,7 @@
   }
 
   // ---------------------------------------------------------------------
-  // Rich talent tooltip (house-consistent palette, provenance row included).
+  // Rich talent tooltip (house-consistent palette).
   // ---------------------------------------------------------------------
   var tipEl = null;
   var tipNameEl = null;
@@ -153,13 +153,23 @@
   var tipDescEl = null;
   var tipPrereqEl = null;
   var tipLinkEl = null;
-  var tipProvEl = null;
   var tipCell = null;
   var tipDescToken = 0;
   var spellCache = {};
 
   function decodeLines(s) {
     return String(s || "").replace(/\r\n/g, "\n").replace(/\$B/g, "\n").replace(/\$b/g, "\n");
+  }
+
+  function cleanTalentDesc(text) {
+    var formula = /\$(?:[a-z0-9?{<>\[\]]|\/\d)|%\$/i;
+    if (!formula.test(text)) return text;
+    // Keep only intact sentences, not fragments split at a decimal point.
+    var sentences = text.match(/[\s\S]+?(?:\.(?=\s|$)|$)/g) || [];
+    var clean = sentences.map(function (sentence) { return sentence.trim(); })
+      .filter(function (sentence) { return sentence.endsWith(".") && !formula.test(sentence); })
+      .join(" ");
+    return clean.length >= 12 ? clean : "Formula values are shown on the spell page.";
   }
 
   function mkEl(tag, cls, text) {
@@ -188,8 +198,6 @@
     tipPrereqEl.setAttribute("data-tip-prereq", "1");
     tipLinkEl = mkEl("a", "tt-spell");
     tipLinkEl.setAttribute("data-spell-link", "1");
-    tipProvEl = mkEl("div", "tt-prov");
-    tipProvEl.setAttribute("data-tip-prov", "1");
     tipEl.appendChild(mkEl("div", "tt-kind", "Talent"));
     tipEl.appendChild(tipNameEl);
     tipEl.appendChild(tipRankEl);
@@ -197,7 +205,6 @@
     tipEl.appendChild(tipDescEl);
     tipEl.appendChild(tipPrereqEl);
     tipEl.appendChild(tipLinkEl);
-    tipEl.appendChild(tipProvEl);
     document.body.appendChild(tipEl);
     return tipEl;
   }
@@ -264,7 +271,7 @@
     tipRankEl.textContent = "Rank " + rank + "/" + max;
     if (tDesc) {
       tipLabelEl.textContent = "Description";
-      tipDescEl.textContent = decodeLines(tDesc);
+      tipDescEl.textContent = cleanTalentDesc(decodeLines(tDesc));
       tipDescEl.setAttribute("data-ready", "1");
     } else if (spellID) {
       tipLabelEl.textContent = "Description (spell; client talent description empty)";
@@ -284,7 +291,6 @@
       tipLinkEl.hidden = true;
       tipLinkEl.textContent = "";
     }
-    tipProvEl.textContent = "Source: " + src + " · Build: " + (build || "unknown");
     tip.setAttribute("data-source", src);
     tip.setAttribute("data-build", build);
     tip.hidden = false;
@@ -299,11 +305,8 @@
         if (token !== tipDescToken || tipCell !== cell) return;
         var f = rec && rec.fields ? rec.fields : {};
         if (f.description && String(f.description).trim()) {
-          tipDescEl.textContent = decodeLines(f.description);
+          tipDescEl.textContent = cleanTalentDesc(decodeLines(f.description));
           tipDescEl.setAttribute("data-ready", "1");
-          if (rec.provenance && rec.provenance.description && rec.provenance.description.source) {
-            tipProvEl.textContent = "Source: " + src + " / " + rec.provenance.description.source + " · Build: " + (build || (rec.build && rec.build.version) || "");
-          }
         } else {
           tipDescEl.textContent = "Description not available for this talent in this build.";
           tipDescEl.setAttribute("data-ready", "1");
