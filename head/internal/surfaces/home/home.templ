@@ -1,15 +1,23 @@
 package home
 
-import "github.com/ianweedlun/notthott/head/internal/render"
+import (
+	"strconv"
+
+	"github.com/ianweedlun/notthott/head/internal/render"
+)
 
 templ HomePage(meta render.PageMeta, cards []KindCard) {
+	@HomePageWithSummary(meta, cards, IntentHomeSummary{})
+}
+
+templ HomePageWithSummary(meta render.PageMeta, cards []KindCard, summary IntentHomeSummary) {
 	@render.Shell(meta) {
 		<div class="wrap-home max-w-4xl mx-auto">
 			<h1 class="hero-h text-4xl sm:text-5xl font-normal tracking-tight text-center">
 				Don’t search. <em class="italic text-primary">Ask.</em>
 			</h1>
 			<p class="sub text-center text-base-content/75 mt-3 max-w-xl mx-auto">
-				Or do search — the bar below does both, and always tells you where the answer came from.
+				Or browse by name or ID — every answer cites its source.
 			</p>
 			<div class="omniwrap max-w-2xl mx-auto mt-7">
 				<div class="omniwrap-inner relative" style="position:relative" data-omni>
@@ -41,21 +49,51 @@ templ HomePage(meta render.PageMeta, cards []KindCard) {
 				</div>
 			</div>
 			<p class="srchint text-center text-xs text-base-content/70 mt-5 max-w-xl mx-auto">
-				Search covers items, spells, quests, NPCs, vendors, trainers, and objects by name or ID, or ask a question. Answers cite the build row they came from — reported, not guessed.
+				Search covers items, spells, quests, NPCs, vendors, trainers, and objects by name or ID, or ask a question.
 			</p>
 			<p class="home-trust text-center text-xs text-base-content/70 mt-2 max-w-xl mx-auto">
 				No ads, no third-party scripts, no trackers, no news feed. Deterministic answers — never written by an AI — with layer and build provenance.
 			</p>
 			<section class="kinds mt-10" aria-label="Browse the reference">
-				<h2 class="kinds-h text-xs font-mono uppercase tracking-wider text-base-content/70 mb-3">Browse the reference</h2>
-				<div class="kindgrid grid grid-cols-2 sm:grid-cols-4 gap-3">
-					for _, card := range cards {
-						<a class="kindcard card bg-base-200 border border-neutral hover:border-primary/50 transition-colors p-4 no-underline" href={ templ.SafeURL(card.Href) }>
-							<span class="kname font-semibold text-base-content">{ card.Label }</span>
-							<span class="kcount text-xs text-base-content/70 mt-1 tabular-nums">{ card.CountText }</span>
-						</a>
+				<h2 class="kinds-h text-xs font-mono uppercase tracking-wider text-base-content/70 mb-2">Browse the reference</h2>
+				if summary.HasStmt {
+					<p
+						class="bstats text-xs text-base-content/70 mb-4"
+						data-statements={ strconv.FormatInt(summary.Statement, 10) }
+						data-kinds={ strconv.Itoa(summary.Kinds) }
+						data-surfaces={ strconv.Itoa(summary.Surfaces) }
+					>{ render.FormatInt(summary.Statement) } statements, { strconv.Itoa(summary.Kinds) } kinds, { strconv.Itoa(summary.Surfaces) } surfaces</p>
+				}
+				<div class="intent-groups space-y-5">
+					for _, g := range summary.Groups {
+						<div class="intent-group">
+							<h3 class="text-xs font-semibold text-base-content/80 mb-2" style="font-size:12px">{ g.Title }</h3>
+							<div class="intent-grid grid grid-cols-2 sm:grid-cols-4 gap-3">
+								for _, c := range g.Cards {
+									<a class="intent-card card bg-base-200 border border-neutral hover:border-primary/50 transition-colors p-3 no-underline flex flex-col gap-1" href={ templ.SafeURL(c.Href) } data-surface={ c.Href }>
+										<span class="iname font-semibold text-sm text-base-content">{ c.Label }</span>
+										if c.HasCount {
+											<span class="icount text-xs text-base-content/70 tabular-nums" data-count-kind={ c.CountKind }>{ c.CountText }</span>
+										} else {
+											<span class="icount text-xs text-base-content/70">{ c.CountText }</span>
+										}
+									</a>
+								}
+							</div>
+						</div>
 					}
 				</div>
+				<details class="legacy-kinds mt-6">
+					<summary class="text-xs cursor-pointer text-base-content/70" style="font-size:12px">Index shortcuts</summary>
+					<div class="kindgrid grid grid-cols-2 sm:grid-cols-4 gap-3 mt-3">
+						for _, card := range cards {
+							<a class="kindcard card bg-base-200 border border-neutral hover:border-primary/50 transition-colors p-4 no-underline" href={ templ.SafeURL(card.Href) }>
+								<span class="kname font-semibold text-base-content">{ card.Label }</span>
+								<span class="kcount text-xs text-base-content/70 mt-1 tabular-nums">{ card.CountText }</span>
+							</a>
+						}
+					</div>
+				</details>
 			</section>
 		</div>
 	}

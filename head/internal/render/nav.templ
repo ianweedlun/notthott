@@ -1,0 +1,233 @@
+package render
+
+// NavChromeStyle holds layout rules for the intent menus and flat footer.
+// Explicit 12px font sizes are set directly on menu/footer rules so every
+// visible menu/footer label meets the 12px computed floor regardless of
+// daisyUI component defaults. Mobile (<768px) menus expand in normal flow
+// (collapsed <details> by default, zero horizontal overflow).
+templ NavChromeStyle() {
+	<style type="text/css">
+		.nav-bar-links { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+		.navmenu { position: relative; }
+		.navmenu > summary { list-style: none; cursor: pointer; user-select: none; font-size: 12px; line-height: 1.3; padding: 5px 8px; min-height: 28px; display: inline-flex; align-items: center; gap: 4px; border-radius: 8px; color: #d6d9de; border: 1px solid transparent; }
+		.navmenu > summary::-webkit-details-marker { display: none; }
+		.navmenu > summary:hover, .navmenu[open] > summary { background: #1c1f26; border-color: #2e3239; color: #ffffff; }
+		.navmenu > summary:focus-visible, .navlink-plain:focus-visible { outline: 2px solid #5eb98a; outline-offset: 2px; }
+		.navlink-plain { font-size: 12px; line-height: 1.3; padding: 5px 6px; min-height: 28px; display: inline-flex; align-items: center; border-radius: 6px; color: #d6d9de; text-decoration: none; }
+		.navlink-plain:hover { color: #ffffff; }
+		.navcaret { font-size: 12px; color: #9aa0a8; }
+		.navdrop { position: absolute; left: 0; top: calc(100% + 6px); z-index: 80; background-color: #14161a; border: 1px solid #2e3239; border-radius: 12px; padding: 10px; box-shadow: 0 12px 28px rgba(0,0,0,0.45); width: max-content; max-width: 340px; max-height: 78vh; overflow-y: auto; }
+		.navdrop-wide { width: max-content; max-width: min(720px, 92vw); }
+		.navclass-row { display: flex; align-items: center; gap: 10px; font-size: 12px; line-height: 1.3; padding: 6px 8px; min-height: 32px; border-radius: 8px; color: #e8e9ec; text-decoration: none; }
+		.navclass-row:hover { background-color: #1c1f26; color: #ffffff; }
+		.navclass-row:focus-visible, .navrow-link:focus-visible { outline: 2px solid #5eb98a; outline-offset: -1px; background-color: #1c1f26; }
+		.navclass-ic { width: 22px; height: 22px; border-radius: 5px; flex: none; border: 1px solid #2e3239; background: #181a1f; }
+		.navgrid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px 14px; }
+		@media (max-width: 900px) { .navgrid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+		.navgroup-h { font-size: 12px; font-weight: 600; color: #9aa0a8; padding: 4px 8px 6px; letter-spacing: 0.02em; white-space: nowrap; }
+		.navrow-link { display: flex; align-items: center; gap: 9px; font-size: 12px; line-height: 1.35; padding: 5px 8px; min-height: 30px; border-radius: 6px; color: #e8e9ec; text-decoration: none; }
+		.navrow-link:hover { background-color: #1c1f26; color: #ffffff; }
+		.navrow-ic { width: 22px; height: 22px; flex: none; color: #8fb3e8; }
+		.footer-flat { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 14px; list-style: none; padding: 0; margin: 0; }
+		.footer-flat a { font-size: 12px; line-height: 1.4; color: #b0b6be; display: inline-block; padding: 2px 0; }
+		.footer-flat a:hover { color: #e8e9ec; text-decoration: underline; }
+		@media (max-width: 767px) {
+			.navdrop, .navdrop-wide { position: static; width: 100%; max-width: 100%; box-shadow: none; margin-top: 4px; padding: 6px; max-height: none; }
+			.navmenu, .navlink-plain { flex: 1 1 100%; }
+			.navmenu > summary { width: 100%; justify-content: space-between; border-color: #2e3239; background: #181a1f; }
+			.navlink-plain { justify-content: space-between; border: 1px solid #2e3239; background: #181a1f; padding: 5px 10px; width: 100%; }
+			.build-drawer { margin-left: 0; }
+			.navgrid-4 { grid-template-columns: repeat(1, minmax(0, 1fr)); }
+		}
+	</style>
+}
+
+templ navGlyph(name string) {
+	if name == "" {
+		name = "book"
+	}
+	<svg class="navrow-ic" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false" style="width:22px;height:22px;flex:none;color:#8fb3e8">
+		switch name {
+			case "sword":
+				<path d="M14.5 3.5l6 0 0 6-10 10-4-4z"></path>
+				<path d="M5 19l-2 2M8 11l-5 5"></path>
+			case "layers":
+				<path d="M12 3l9 5-9 5-9-5z"></path>
+				<path d="M3 12l9 5 9-5M3 16l9 5 9-5"></path>
+			case "book":
+				<path d="M4 4h7a2 2 0 012 2v14H6a2 2 0 00-2 2z"></path>
+				<path d="M20 4h-7v16h5a2 2 0 012 2z"></path>
+			case "flask":
+				<path d="M9 3h6M10 3v6l-5 9a2 2 0 002 3h10a2 2 0 002-3l-5-9V3"></path>
+				<path d="M7 15h10"></path>
+			case "spark":
+				<path d="M12 2l2.4 6.6L21 11l-6.6 2.4L12 20l-2.4-6.6L3 11l6.6-2.4z"></path>
+			case "crown":
+				<path d="M3 7l4.5 4L12 4l4.5 7L21 7l-2 12H5z"></path>
+			case "compass":
+				<circle cx="12" cy="12" r="9"></circle>
+				<path d="M15.5 8.5l-2 5-5 2 2-5z"></path>
+			case "map":
+				<path d="M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3z"></path>
+				<path d="M9 3v15M15 6v15"></path>
+			case "castle":
+				<path d="M4 21V9h4V5h3v4h2V5h3v4h4v12z"></path>
+				<path d="M10 21v-5h4v5"></path>
+			case "scroll":
+				<path d="M6 3h12v15a3 3 0 01-3 3H6a3 3 0 003-3V6a3 3 0 00-3-3z"></path>
+				<path d="M10 8h5M10 12h5"></path>
+			case "users":
+				<circle cx="9" cy="8" r="3.5"></circle>
+				<path d="M2.5 20a6.5 6.5 0 0113 0"></path>
+				<path d="M16 4.5a3.5 3.5 0 010 7M18 14.5a6 6 0 013.5 5.5"></path>
+			case "box":
+				<path d="M3 7l9-4 9 4v10l-9 4-9-4z"></path>
+				<path d="M3 7l9 4 9-4M12 11v10"></path>
+			case "calendar":
+				<rect x="3" y="5" width="18" height="16" rx="2"></rect>
+				<path d="M8 3v4M16 3v4M3 10h18"></path>
+			case "hammer":
+				<path d="M13 5l6 6-2.5 2.5-6-6z"></path>
+				<path d="M11 7L3 15l4 4 8-8M16 3l5 5"></path>
+			case "shop":
+				<path d="M4 9l1.5-5h13L20 9"></path>
+				<path d="M5 9v11h14V9M9 20v-6h6v6"></path>
+			case "shield":
+				<path d="M12 3l8 3v6c0 5-4 8-8 9-4-1-8-4-8-9V6z"></path>
+			case "chart":
+				<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"></path>
+			case "diff":
+				<path d="M12 3v12M7 10l5 5 5-5M4 21h16"></path>
+			case "tag":
+				<path d="M3 11V4h7l11 11-7 7z"></path>
+				<circle cx="7.5" cy="8.5" r="1.2"></circle>
+			case "code":
+				<path d="M8 6l-6 6 6 6M16 6l6 6-6 6"></path>
+			case "server":
+				<rect x="3" y="4" width="18" height="6" rx="2"></rect>
+				<rect x="3" y="14" width="18" height="6" rx="2"></rect>
+				<path d="M7 7h.01M7 17h.01"></path>
+			default:
+				<circle cx="12" cy="12" r="9"></circle>
+		}
+	</svg>
+}
+
+templ navGlyphRow(links []SurfaceLink) {
+	for _, l := range links {
+		<li>
+			if l.External {
+				<a class="navrow-link" href={ templ.SafeURL(l.Href) } rel="noopener noreferrer" style="font-size:12px">
+					@navGlyph(l.Glyph)
+					<span>{ l.Label }</span>
+				</a>
+			} else {
+				<a class="navrow-link" href={ templ.SafeURL(l.Href) } style="font-size:12px">
+					@navGlyph(l.Glyph)
+					<span>{ l.Label }</span>
+				</a>
+			}
+		</li>
+	}
+}
+
+templ navCaret() {
+	<svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false" style="width:10px;height:10px;color:#9aa0a8"><path d="M6 9l6 6 6-6"/></svg>
+}
+
+templ classIcon(c ClassNavItem) {
+	<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke={ c.Color } stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false" style="width:22px;height:22px;flex:none">
+		switch c.Glyph {
+			case "sword":
+				<path d="M14.5 3.5l6 0 0 6-10 10-4-4z"></path>
+				<path d="M5 19l-2 2M8 11l-5 5"></path>
+			case "shield":
+				<path d="M12 3l8 3v6c0 5-4 8-8 9-4-1-8-4-8-9V6z"></path>
+				<path d="M12 8v8M8 12h8"></path>
+			case "bow":
+				<path d="M5 19C5 9 12 4 20 4c0 8-5 15-15 15z"></path>
+				<path d="M4 20L20 4M13 4h7v7"></path>
+			case "daggers":
+				<path d="M6 3l3 11-3 2-3-2zM18 3l3 11-3 2-3-2z"></path>
+				<path d="M6 16v5M18 16v5"></path>
+			case "sun":
+				<circle cx="12" cy="12" r="4"></circle>
+				<path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9L17 7M7 17l-2.1 2.1"></path>
+			case "bolt":
+				<path d="M13 2L4 14h7l-1 8 9-12h-7z"></path>
+			case "orb":
+				<circle cx="12" cy="12" r="6"></circle>
+				<path d="M12 2v4M12 18v4M2 12h4M18 12h4"></path>
+			case "skull":
+				<path d="M12 3a8 8 0 00-5 14v4h10v-4a8 8 0 00-5-14z"></path>
+				<path d="M9 11h.01M15 11h.01M10 21v-3M14 21v-3"></path>
+			default:
+				<path d="M20 4C10 4 4 10 4 20c10 0 16-6 16-16z"></path>
+				<path d="M4 20L16 8"></path>
+		}
+	</svg>
+}
+
+templ ClassesMenu() {
+	<details class="navmenu nav-classes" data-nav-menu="classes">
+		<summary>Classes @navCaret()</summary>
+		<div class="navdrop" style="width:230px">
+			<div class="navgroup-h">Class hubs &amp; talent trees</div>
+			<div class="navlist">
+				for _, c := range ClassNavItems() {
+					<a class="navclass-row" href={ templ.SafeURL(c.Href) } style="font-size:12px">
+						@classIcon(c)
+						<span>{ c.Name }</span>
+					</a>
+				}
+			</div>
+		</div>
+	</details>
+}
+
+templ DatabaseMenu() {
+	<details class="navmenu nav-database" data-nav-menu="database">
+		<summary>Database @navCaret()</summary>
+		<div class="navdrop navdrop-wide" style="width:680px;max-width:92vw">
+			<div class="navgrid-4">
+				for _, g := range DatabaseGroups() {
+					<div class="navgroup">
+						<div class="navgroup-h">{ g.Title }</div>
+						<ul style="list-style:none;margin:0;padding:0">
+							@navGlyphRow(g.Links)
+						</ul>
+					</div>
+				}
+			</div>
+		</div>
+	</details>
+}
+
+templ DataAPIMenu() {
+	<details class="navmenu nav-dataapi" data-nav-menu="dataapi">
+		<summary>Data &amp; API @navCaret()</summary>
+		<div class="navdrop" style="width:230px">
+			<div class="navgroup-h">Open data &amp; tooling</div>
+			<ul style="list-style:none;margin:0;padding:0">
+				@navGlyphRow(DataAPILinks())
+			</ul>
+		</div>
+	</details>
+}
+
+templ FooterSurfaces() {
+	<div class="w-full max-w-4xl mx-auto space-y-3">
+		<ul class="footer-flat" aria-label="All surfaces">
+			for _, l := range FooterLinks() {
+				<li>
+					if l.External {
+						<a href={ templ.SafeURL(l.Href) } rel="noopener noreferrer">{ l.Label }</a>
+					} else {
+						<a href={ templ.SafeURL(l.Href) }>{ l.Label }</a>
+					}
+				</li>
+			}
+		</ul>
+		<div class="text-xs text-base-content/70" style="font-size:12px">Deterministic answers only.</div>
+	</div>
+}

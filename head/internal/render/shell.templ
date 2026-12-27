@@ -20,6 +20,7 @@ templ Shell(meta PageMeta) {
 			<meta property="og:type" content="website"/>
 			<meta property="og:site_name" content="Notthott"/>
 			<link rel="stylesheet" href="/static/app.css"/>
+			@NavChromeStyle()
 			<script src="/static/htmx.min.js" defer></script>
 		</head>
 		<body class="min-h-screen flex flex-col bg-base-100 text-base-content antialiased">
@@ -48,14 +49,12 @@ templ Shell(meta PageMeta) {
 						</form>
 						<div id="nav-omni-listbox" class="omnidrop" role="listbox" style="display:none;position:absolute;top:calc(100% + 4px);left:0;right:0;width:100%;max-height:70vh;overflow-y:auto;z-index:100;background-color:#181a1f;border:1px solid #2e3239;border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,0.45);color:#e8e9ec;"></div>
 					</div>
-					<div class="navlinks flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
-						for _, item := range NavLinks() {
-							if item.Secondary {
-								<a class="navsec link link-hover text-base-content/70" href={ templ.SafeURL(item.Href) }>{ item.Label }</a>
-							} else {
-								<a class="link link-hover text-base-content/85" href={ templ.SafeURL(item.Href) }>{ item.Label }</a>
-							}
-						}
+					<div class="nav-bar-links navlinks text-xs">
+						<a class="navlink-plain" href="/search" style="font-size:12px">Search</a>
+						@ClassesMenu()
+						@DatabaseMenu()
+						<a class="navlink-plain" href="/whats-new" style="font-size:12px">What's new</a>
+						@DataAPIMenu()
 					</div>
 					<details class="build-drawer relative ml-auto">
 						<summary class="build-chip btn btn-xs btn-outline border-neutral font-mono text-xs cursor-pointer">Details</summary>
@@ -82,9 +81,9 @@ templ Shell(meta PageMeta) {
 				{ children... }
 			</main>
 			<footer class="footer footer-center border-t border-neutral mt-14 py-6 px-4 text-xs text-base-content/70">
-				<div class="max-w-prose space-y-2 text-center">
-					<div>Deterministic answers only — no guessing. Every value traces to a row in the pinned export.</div>
-					<p class="disclaimer leading-relaxed">{ FooterDisclaimer }</p>
+				<div class="max-w-4xl w-full space-y-3 text-center">
+					@FooterSurfaces()
+					<p class="disclaimer leading-relaxed max-w-prose mx-auto">{ FooterDisclaimer }</p>
 				</div>
 			</footer>
 			<script>
@@ -187,7 +186,7 @@ templ Shell(meta PageMeta) {
 			        ar.href = '/ask?q=' + encodeURIComponent(q);
 			        ar.style.cssText = 'display:flex;align-items:center;gap:12px;padding:11px 14px;text-decoration:none;color:#e8e9ec;border-bottom:1px solid #23262c;cursor:pointer;';
 			        var tag = el('span', 'tag', 'Ask');
-			        tag.style.cssText = 'font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#5eb98a;border:1px solid rgba(94,185,138,.4);border-radius:5px;padding:2px 7px;flex:none;';
+			        tag.style.cssText = 'font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#5eb98a;border:1px solid rgba(94,185,138,.4);border-radius:5px;padding:2px 7px;flex:none;';
 			        ar.appendChild(tag);
 			        var qt = el('span', 'q', '\u201C' + q + '\u201D');
 			        qt.style.cssText = 'flex:1;min-width:0;overflow-wrap:anywhere;font-size:13.5px;';
@@ -211,7 +210,7 @@ templ Shell(meta PageMeta) {
 			        a.appendChild(iconTile(r.icon_id));
 			        if (r.kind) {
 			          var kind = el('span', 'kind', r.kind);
-			          kind.style.cssText = 'font-family:monospace;font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:#9aa0a8;flex:none;';
+			          kind.style.cssText = 'font-family:monospace;font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:#9aa0a8;flex:none;';
 			          a.appendChild(kind);
 			        }
 			        var name = el('span', 'n', r.name || ('#' + r.id));
@@ -328,8 +327,35 @@ templ Shell(meta PageMeta) {
 			    if (ev.key === '/' && tag !== 'INPUT' && tag !== 'TEXTAREA' && tag !== 'SELECT' && !ev.ctrlKey && !ev.metaKey && !ev.altKey) {
 			      var first = document.querySelector('.omni input[name="q"]') || document.querySelector('[data-omni] input[name="q"]');
 			      if (first) { ev.preventDefault(); first.focus(); }
-			    }
-			  });
+			      }
+			      });
+			      // Progressive enhancement for native <details> nav menus: plain HTML
+			  // toggle works with JS off; JS adds accordion exclusivity, Escape-close
+			  // with focus return, and outside-click close.
+			  (function () {
+			    var menus = Array.prototype.slice.call(document.querySelectorAll('details.navmenu'));
+			    if (!menus.length) return;
+			    menus.forEach(function (m) {
+			      m.addEventListener('toggle', function () {
+			        if (m.open) {
+			          menus.forEach(function (other) { if (other !== m) other.open = false; });
+			        }
+			      });
+			    });
+			    document.addEventListener('click', function (ev) {
+			      menus.forEach(function (m) { if (m.open && !m.contains(ev.target)) m.open = false; });
+			    });
+			    document.addEventListener('keydown', function (ev) {
+			      if (ev.key !== 'Escape') return;
+			      menus.forEach(function (m) {
+			        if (m.open) {
+			          m.open = false;
+			          var s = m.querySelector('summary');
+			          if (s) s.focus();
+			        }
+			      });
+			    });
+			  })();
 			})();
 			</script>
 		</body>

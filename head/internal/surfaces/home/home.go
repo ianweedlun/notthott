@@ -72,13 +72,90 @@ func buildKindCards(counts map[string]int64) []KindCard {
 	return cards
 }
 
-// Routes exports the home surface's HTTP routes.
+// IntentCard represents one surface card inside a player-intent group on home.
+type IntentCard struct {
+	Label     string
+	Href      string
+	CountText string
+	CountKind string
+	HasCount  bool
+}
+
+// IntentCardGroup is one titled group of intent cards on home.
+type IntentCardGroup struct {
+	Title string
+	Cards []IntentCard
+}
+
+// IntentHomeSummary is the SQL-backed summary line above the home intent grid.
+type IntentHomeSummary struct {
+	Groups    []IntentCardGroup
+	Statement int64
+	HasStmt   bool
+	Kinds     int
+	Surfaces  int
+}
+
+func buildIntentHomeSummary(counts map[string]int64, meta oracle2.BuildMeta) IntentHomeSummary {
+	// Deduplicate shared hub hrefs within a group (Factions and Reputation both
+	// point to the /reputation overview hub) and carry over a known count kind.
+	var groups []IntentCardGroup
+	for _, g := range render.DatabaseGroups() {
+		ig := IntentCardGroup{Title: g.Title}
+		localIdx := map[string]int{}
+		for _, l := range g.Links {
+			if idx, ok := localIdx[l.Href]; ok {
+				if l.CountKind != "" {
+					ic := &ig.Cards[idx]
+					if !ic.HasCount {
+						if n, ok := counts[l.CountKind]; ok {
+							ic.CountText = render.FormatInt(n)
+							ic.CountKind = l.CountKind
+							ic.HasCount = true
+						}
+					}
+				}
+				continue
+			}
+			ic := IntentCard{Label: l.Label, Href: l.Href, CountText: "Browse"}
+			if l.CountKind != "" {
+				if n, ok := counts[l.CountKind]; ok {
+					ic.CountText = render.FormatInt(n)
+					ic.CountKind = l.CountKind
+					ic.HasCount = true
+				}
+			}
+			localIdx[l.Href] = len(ig.Cards)
+			ig.Cards = append(ig.Cards, ic)
+		}
+		groups = append(groups, ig)
+	}
+	return IntentHomeSummary{
+		Groups:    groups,
+		Statement: meta.StatementCount,
+		HasStmt:   meta.StatementCount > 0,
+		Kinds:     len(counts),
+		Surfaces:  len(render.PublicSurfacePaths()),
+	}
+}
+
+// Routes exports the home surface's HTTP routes (/, HTML sitemap, XML sitemap).
 func Routes() []platform.Route {
 	return []platform.Route{
 		{
 			Method:  http.MethodGet,
 			Pattern: "/",
 			Handler: handleHome,
+		},
+		{
+			Method:  http.MethodGet,
+			Pattern: "/sitemap",
+			Handler: handleSitemapPage,
+		},
+		{
+			Method:  http.MethodGet,
+			Pattern: "/sitemap-pages.xml",
+			Handler: handleSitemapXML,
 		},
 	}
 }
@@ -118,9 +195,10 @@ func handleHome(w http.ResponseWriter, r *http.Request) {
 		StatementCount: meta.StatementCount,
 	}
 	cards := buildKindCards(counts)
+	summary := buildIntentHomeSummary(counts, meta)
 
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	if err := HomePage(pageMeta, cards).Render(r.Context(), w); err != nil {
+	if err := HomePageWithSummary(pageMeta, cards, summary).Render(r.Context(), w); err != nil {
 		http.Error(w, "render error: "+err.Error(), http.StatusInternalServerError)
 	}
 }

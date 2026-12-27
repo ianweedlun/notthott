@@ -10,7 +10,7 @@ import (
 const FooterDisclaimer = "Notthott is an independent fan project. Not affiliated with, endorsed by, " +
 	"or sponsored by Blizzard Entertainment, Inc. World of Warcraft and " +
 	"Blizzard Entertainment are trademarks or registered trademarks of " +
-	"Blizzard Entertainment, Inc. in the U.S. and/or other countries."
+	"Blizzard Entertainment, Inc."
 
 // DefaultMetaDescription is the fallback share/search description when a page
 // supplies no specific summary.
@@ -50,28 +50,39 @@ type NavItem struct {
 	Secondary bool
 }
 
-// NavLinks returns the canonical primary navigation links in display order.
+// NavLinks returns the canonical local primary navigation links in the exact
+// document order their <a> elements appear inside Shell's <nav> (top-bar links
+// and dropdown menu rows). Where two rows share an href (e.g. Factions and
+// Reputation both pointing to the /reputation hub), the last rendered label
+// wins — matching how DOM nav-link consumers index links by href.
 func NavLinks() []NavItem {
-	return []NavItem{
-		{Label: "Quests", Href: "/quests"},
-		{Label: "Spells", Href: "/spells"},
-		{Label: "Items", Href: "/items"},
-		{Label: "NPCs", Href: "/npcs"},
-		{Label: "Objects", Href: "/objects"},
-		{Label: "Zones", Href: "/zones"},
-		{Label: "Dungeons", Href: "/dungeons"},
-		{Label: "Sets", Href: "/item-sets"},
-		{Label: "Reputation", Href: "/reputation"},
-		{Label: "Vendors", Href: "/vendors"},
-		{Label: "Trainers", Href: "/trainers"},
-		{Label: "Coverage", Href: "/coverage"},
-		{Label: "Diff", Href: "/diff"},
-		{Label: "Data releases", Href: "/data-releases"},
-		{Label: "Ask", Href: "/ask"},
-		{Label: "Corrections", Href: "/corrections"},
-		{Label: "Embed", Href: "/embed", Secondary: true},
-		{Label: "API", Href: "/api/v1/openapi.json", Secondary: true},
+	var ordered []NavItem
+	ordered = append(ordered, NavItem{Label: "Search", Href: "/search"})
+	for _, c := range ClassNavItems() {
+		ordered = append(ordered, NavItem{Label: c.Name, Href: c.Href})
 	}
+	ordered = append(ordered, NavItem{Label: "What's new", Href: "/whats-new"})
+	for _, g := range DatabaseGroups() {
+		for _, l := range g.Links {
+			ordered = append(ordered, NavItem{Label: l.Label, Href: l.Href})
+		}
+	}
+	for _, l := range DataAPILinks() {
+		if !l.External {
+			ordered = append(ordered, NavItem{Label: l.Label, Href: l.Href})
+		}
+	}
+	var out []NavItem
+	idxByHref := map[string]int{}
+	for _, it := range ordered {
+		if i, ok := idxByHref[it.Href]; ok {
+			out[i].Label = it.Label
+			continue
+		}
+		idxByHref[it.Href] = len(out)
+		out = append(out, it)
+	}
+	return out
 }
 
 // FormatInt formats a non-negative integer with thousands separators (e.g. 27,165).

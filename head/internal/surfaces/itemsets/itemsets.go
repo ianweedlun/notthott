@@ -274,8 +274,12 @@ func browseHref(f oracle2.ItemSetBrowseFilter, page int) string {
 	return "/item-sets?" + v.Encode()
 }
 
-func buildBrowseVM(res oracle2.ItemSetBrowseResult, f oracle2.ItemSetBrowseFilter) BrowseViewModel {
+func buildBrowseVM(res oracle2.ItemSetBrowseResult, f oracle2.ItemSetBrowseFilter, classSlug string) BrowseViewModel {
 	controls, hasFilters := buildControls(res, f)
+	if classSlug != "" {
+		hasFilters = true
+	}
+	controls = append(controls, classSelectControl(classSlug))
 	items := make([]BrowseItem, 0, len(res.Rows))
 	for _, row := range res.Rows {
 		detail := ""
@@ -308,16 +312,21 @@ func buildBrowseVM(res oracle2.ItemSetBrowseResult, f oracle2.ItemSetBrowseFilte
 		Start: start, End: end,
 	}
 	if res.Page > 1 {
-		vm.PrevHref = browseHref(f, res.Page-1)
+		vm.PrevHref = browseHrefClass(f, classSlug, res.Page-1)
 	}
 	if int64(res.Page*res.PageSize) < res.Total {
-		vm.NextHref = browseHref(f, res.Page+1)
+		vm.NextHref = browseHrefClass(f, classSlug, res.Page+1)
 	}
 	return vm
 }
 
 func handleBrowse(w http.ResponseWriter, r *http.Request) {
 	f, err := parseFilter(r)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	classSlug, err := parseClassParam(r)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
@@ -337,7 +346,13 @@ func handleBrowse(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "database error", http.StatusInternalServerError)
 		return
 	}
-	res, err := q.Browse(r.Context(), queryFilter)
+	res, err := func() (oracle2.ItemSetBrowseResult, error) {
+		pool := platform.PoolFromContext(r.Context())
+		if classSlug != "" && pool != nil {
+			return browseItemSetsWithClass(r.Context(), pool, queryFilter, classBitForSlug(classSlug))
+		}
+		return q.Browse(r.Context(), queryFilter)
+	}()
 	if err != nil {
 		http.Error(w, "database error", http.StatusInternalServerError)
 		return
@@ -347,8 +362,8 @@ func handleBrowse(w http.ResponseWriter, r *http.Request) {
 	// holds no item sets).
 	lastPage := itemSetLastPage(res.Total, res.PageSize)
 	if requestedPage > lastPage {
-		hasFilters := f.Query != "" || f.Skill != ""
-		validHref := browseHref(f, lastPage)
+		hasFilters := f.Query != "" || f.Skill != "" || classSlug != ""
+		validHref := browseHrefClass(f, classSlug, lastPage)
 		pageMeta := render.PageMeta{Title: "Item sets", Build: meta.TargetBuild, StatementCount: meta.StatementCount}
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.WriteHeader(http.StatusNotFound)
@@ -359,7 +374,7 @@ func handleBrowse(w http.ResponseWriter, r *http.Request) {
 		_ = OutOfRangePage(pageMeta, requestedPage, lastPage, validHref, res.Total > 0, hasFilters).Render(r.Context(), w)
 		return
 	}
-	vm := buildBrowseVM(res, f)
+	vm := buildBrowseVM(res, f, classSlug)
 	pageMeta := render.PageMeta{Title: "Item sets", Build: meta.TargetBuild, StatementCount: meta.StatementCount}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	if r.Header.Get("HX-Request") == "true" {
