@@ -527,7 +527,7 @@
       var cap = availCap();
       if (totalSpentEl) totalSpentEl.textContent = String(ts);
       if (capLabelEl) capLabelEl.textContent = String(cap);
-      if (availEl) availEl.textContent = String(cap);
+      if (availEl) availEl.textContent = String(Math.max(0, cap - ts));
       panel.setAttribute("data-avail-cap", String(cap));
       if (levelInput) levelInput.setAttribute("aria-valuenow", String(levelValue()));
       if (treeSpentEl) {

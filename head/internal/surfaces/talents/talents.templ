@@ -257,9 +257,9 @@ templ PlannerPanel(vm TreeViewModel) {
 		</div>
 		<div class="tstatus-bar" data-planner-status>
 			<label class="inline-flex items-center gap-2 text-xs" for="talent-level">Level <input id="talent-level" type="number" min="10" value="60" step="1" inputmode="numeric" aria-label="Level" data-level-input class="input input-xs input-bordered border-neutral bg-base-100 text-xs tlevel-in"/></label>
-			<span class="text-xs font-medium">Points <span class="font-mono text-xs font-bold" data-total-spent>{ fmt.Sprintf("%d", vm.TotalSpent) }</span>/<span class="font-mono text-xs" data-cap-label>51</span></span>
+			<span class="text-xs font-medium">Points <span class="font-mono text-xs font-bold" data-total-spent>{ fmt.Sprintf("%d", vm.TotalSpent) }</span>/<span class="font-mono text-xs" data-cap-label>{ fmt.Sprintf("%d", plannerTotalCap) }</span></span>
 			<span class="text-xs">Tree <span class="font-mono text-xs" data-tree-spent>{ fmt.Sprintf("%d", vm.TreeSpent) }</span>/31</span>
-			<span class="text-xs">Available: <span class="font-mono text-xs" data-available-points>51</span></span>
+			<span class="text-xs">Unspent: <span class="font-mono text-xs" data-available-points>{ fmt.Sprintf("%d", max(0, plannerTotalCap-vm.TotalSpent)) }</span></span>
 		</div>
 		<p class="text-xs text-base-content/80">Click a talent cell to add a point; right-click or Shift+click removes one. Each cell's + button is keyboard-focusable (Enter adds, Shift+Enter removes).</p>
 		if len(vm.Siblings) > 0 {
@@ -275,7 +275,7 @@ templ PlannerPanel(vm TreeViewModel) {
 			<p class="text-xs text-base-content/85 font-medium" data-planner-notice role="status">{ vm.BuildNotice }</p>
 		}
 		<p class="text-xs text-base-content/75" data-planner-disclosure>{ plannerDisclosureText }</p>
-		<p class="text-xs text-base-content/75">Available points equal level minus 9 (level 10 → 1 point, level 60 → 51), never above 51 total or 31 per tree.</p>
+		<p class="text-xs text-base-content/75">The total cap is level minus 9, up to 51; Unspent shows points remaining.</p>
 	</section>
 }
 
@@ -290,8 +290,8 @@ templ ClassPlannerPanel(vm ClassViewModel) {
 		</div>
 		<div class="tstatus-bar" data-planner-status>
 			<label class="inline-flex items-center gap-2 text-xs" for="talent-level">Level <input id="talent-level" type="number" min="10" value="60" step="1" inputmode="numeric" aria-label="Level" data-level-input class="input input-xs input-bordered border-neutral bg-base-100 text-xs tlevel-in"/></label>
-			<span class="text-xs font-medium">Points <span class="font-mono text-xs font-bold" data-total-spent>{ fmt.Sprintf("%d", vm.TotalSpent) }</span>/<span class="font-mono text-xs" data-cap-label>51</span></span>
-			<span class="text-xs">Available: <span class="font-mono text-xs" data-available-points>51</span></span>
+			<span class="text-xs font-medium">Points <span class="font-mono text-xs font-bold" data-total-spent>{ fmt.Sprintf("%d", vm.TotalSpent) }</span>/<span class="font-mono text-xs" data-cap-label>{ fmt.Sprintf("%d", plannerTotalCap) }</span></span>
+			<span class="text-xs">Unspent: <span class="font-mono text-xs" data-available-points>{ fmt.Sprintf("%d", max(0, plannerTotalCap-vm.TotalSpent)) }</span></span>
 			<span class="text-xs text-base-content/85">Per tree:</span>
 			for _, tr := range vm.Trees {
 				<span class="text-xs" data-status-tree={ tr.TabID }>{ tr.TabName } <span class="font-mono text-xs" data-tree-tally={ tr.TabID }>{ fmt.Sprintf("%d", tr.TreeSpent) }</span>/31</span>
@@ -303,7 +303,7 @@ templ ClassPlannerPanel(vm ClassViewModel) {
 			<p class="text-xs text-base-content/85 font-medium" data-planner-notice role="status">{ vm.BuildNotice }</p>
 		}
 		<p class="text-xs text-base-content/75" data-planner-disclosure>{ plannerDisclosureText }</p>
-		<p class="text-xs text-base-content/75">Available points equal level minus 9 (level 10 → 1 point, level 60 → 51), never above 51 total or 31 per tree.</p>
+		<p class="text-xs text-base-content/75">The total cap is level minus 9, up to 51; Unspent shows points remaining.</p>
 	</section>
 }
 
