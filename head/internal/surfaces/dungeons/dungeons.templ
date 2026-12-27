@@ -318,10 +318,28 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 												if row.IconID > 0 {
 													<img src={ fmt.Sprintf("/icons/%d.png", row.IconID) } alt="" class="w-5 h-5 rounded shrink-0" loading="lazy"/>
 												}
-												@render.RecordLink("/items/"+row.ItemID, row.ItemName, nil)
+												if row.ItemID != "" {
+													if row.ItemName != "" {
+														<a class="link link-hover font-medium text-base-content" href={ templ.SafeURL("/items/" + row.ItemID) } data-notthott={ "item:" + row.ItemID }>{ render.BracketName(row.ItemName) }</a>
+													} else {
+														<a class="link link-hover font-medium text-base-content" href={ templ.SafeURL("/items/" + row.ItemID) } data-notthott={ "item:" + row.ItemID }>{ render.BracketName("(name not available)") }</a>
+													}
+												} else {
+													@render.RecordLink("/items/"+row.ItemID, row.ItemName, nil)
+												}
 											</span>
 										</td>
-										<td>@render.RecordLink(fmt.Sprintf("/npcs/%d", row.BossNPCID), row.BossName, nil)</td>
+										<td>
+											if row.BossNPCID > 0 {
+												if row.BossName != "" {
+													<a class="link link-hover font-medium text-base-content" href={ templ.SafeURL(fmt.Sprintf("/npcs/%d", row.BossNPCID)) } data-notthott={ fmt.Sprintf("npc:%d", row.BossNPCID) }>{ render.BracketName(row.BossName) }</a>
+												} else {
+													<a class="link link-hover font-medium text-base-content" href={ templ.SafeURL(fmt.Sprintf("/npcs/%d", row.BossNPCID)) } data-notthott={ fmt.Sprintf("npc:%d", row.BossNPCID) }>{ render.BracketName("(name not available)") }</a>
+												}
+											} else {
+												@render.RecordLink(fmt.Sprintf("/npcs/%d", row.BossNPCID), row.BossName, nil)
+											}
+										</td>
 										<td class="font-mono">{ row.ChanceText }</td>
 										<td class="text-xs text-base-content/80">{ row.Basis }</td>
 									</tr>
