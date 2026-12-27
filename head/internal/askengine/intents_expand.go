@@ -810,24 +810,24 @@ func expandHeadline(resp Response) (string, string) {
 	}
 
 	if resp.Intent == intentUnheldDomain {
-		main := "We hold no data for that domain in the held layers"
+		main := "We don't have data for that domain yet"
 		clause := "requested relation"
 		switch resp.Reason {
 		case "no_recipe_data":
-			main, clause = "We hold no recipe or profession-craft data", "recipe, reagent, or profession-craft"
+			main, clause = "We don't have recipe or profession-craft data yet", "recipe, reagent, or profession-craft"
 		case "no_item_teaches_spell_data":
-			main, clause = "We hold no item-teaches-spell data", "item-teaches-spell"
+			main, clause = "We don't have item-teaches-spell data yet", "item-teaches-spell"
 		case "no_item_rep_requirement_data":
-			main, clause = "We hold no item reputation-requirement data", "item reputation-requirement"
+			main, clause = "We don't have item reputation-requirement data yet", "item reputation-requirement"
 		case "no_dungeon_loot_data":
-			main, clause = "We hold no dungeon loot mapping", "dungeon-to-NPC loot"
+			main, clause = "We don't have dungeon loot data yet", "dungeon-to-NPC loot"
 		case "no_profession_trainer_service_data":
-			main = "We hold no trainer-service rows for professions (npc trainer labels are held)"
+			main = "We don't have profession trainer data yet (trainer labels are recorded)"
 			clause = "profession trainer-service"
 		case "no_spell_learn_level_data":
-			main, clause = "We hold no spell learn-level table", "spell learn-level"
+			main, clause = "We don't have spell learn-level data yet", "spell learn-level"
 		}
-		body := fmt.Sprintf("Our held layers have no %s statements (build %s). We do hold: %s. ", clause, b, domainMissHeldList)
+		body := fmt.Sprintf("We don't have %s data yet for build %s (it is not recorded). Data we do have: %s. ", clause, b, domainMissHeldList)
 		if len(resp.Entities) > 0 {
 			links := make([]string, 0, len(resp.Entities))
 			for _, e := range resp.Entities {
@@ -835,7 +835,7 @@ func expandHeadline(resp Response) (string, string) {
 			}
 			body += "Held records: " + strings.Join(links, ", ") + ". "
 		}
-		body += "Reported, not guessed."
+		body = strings.TrimSpace(body)
 		return main, body
 	}
 
@@ -845,17 +845,17 @@ func expandHeadline(resp Response) (string, string) {
 		if resp.Reason == "zone_ambiguous" {
 			main = "Multiple zones share that exact name"
 		}
-		body := fmt.Sprintf("%d exact matches exist in the held layers (build %s); no first result is chosen for you. Choose a candidate to continue. Reported, not guessed.", len(resp.Candidates), b)
+		body := fmt.Sprintf("%d exact matches are recorded (build %s); no first result is chosen for you. Choose a candidate to continue.", len(resp.Candidates), b)
 		return main, body
 
 	case "not_found":
 		switch resp.Reason {
 		case "zone_not_found":
-			return "Zone not in the held layers", fmt.Sprintf("No exact zone name or ID matched the held zone layers (build %s). Zone names must match a held zone record. Reported, not guessed.", b)
+			return "Zone not recorded", fmt.Sprintf("No exact zone name or ID matched our recorded zone data (build %s). Zone names must match a recorded zone.", b)
 		case "profession_trainer_not_recorded":
 			skill, zone := exStr(f["skill"]), exStr(f["zone"])
 			main := fmt.Sprintf("We hold no %s label in %s", skill, zone)
-			body := fmt.Sprintf("No npc.subname trainer label for %s is recorded in %s in the held layers (build %s). Profession labels come from npc.subname annotations; structured trainer-service rows for professions are not held. Reported, not guessed.", skill, zone, b)
+			body := fmt.Sprintf("No trainer label for %s is recorded in %s (build %s). Trainer labels are community annotations; structured profession trainer-service data is not recorded.", skill, zone, b)
 			return main, body
 		case "trainer_services_not_recorded":
 			label := "that NPC"
@@ -868,14 +868,14 @@ func expandHeadline(resp Response) (string, string) {
 				prov = "world:eglink (1.60.1.71542)"
 			}
 			main := "No trainer-service rows held for " + label
-			body := fmt.Sprintf("Held trainer-service rows cover %d spells across %d trainers from %s; %s is not among them. Trainer-service rows are not recorded for this NPC in the held layers. Reported, not guessed.", sp, tr, prov, label)
+			body := fmt.Sprintf("Recorded trainer-service rows cover %d spells across %d trainers from %s; %s is not among them. Trainer-service rows are not recorded for this NPC.", sp, tr, prov, label)
 			return main, body
 		case "vendor_stock_not_recorded":
 			label := "this NPC"
 			if resp.Entity != nil {
 				label = fmt.Sprintf("%s (#%d)", resp.Entity.Name, resp.Entity.ID)
 			}
-			body := fmt.Sprintf("%s: no vendor stock rows held for this NPC in the held vendor layers — vendor stock is not recorded for this NPC among the 68 held vendor NPCs. Held stock rows are a recorded layer, not a live in-game census. Reported, not guessed.", label)
+			body := fmt.Sprintf("%s: no vendor stock rows held for this NPC in the held vendor layers — vendor stock is not recorded for this NPC among the 68 held vendor NPCs. Held stock rows are a recorded layer, not a live in-game census.", label)
 			return "No vendor stock rows held for this NPC", body
 		case "npc_drop_sources_not_recorded":
 			label := "this NPC"
@@ -883,18 +883,18 @@ func expandHeadline(resp Response) (string, string) {
 				label = fmt.Sprintf("%s (#%d)", resp.Entity.Name, resp.Entity.ID)
 			}
 			n := exIntDefault(f["item_source_npcs_held"], 4306)
-			body := fmt.Sprintf("Drop entries in item_source are not recorded for %s: we hold item_source rows for %d NPC sources in the held layers and none name this NPC. Reported, not guessed.", label, n)
+			body := fmt.Sprintf("Drop entries are not recorded for %s: recorded drop data covers %d NPC sources and none name this NPC.", label, n)
 			return "No item-source drop rows held for " + label, body
 		case "npc_not_found":
-			return "NPC not in the held layers", fmt.Sprintf("No exact NPC name or ID match was found in the held npc layers (build %s). Reported, not guessed.", b)
+			return "NPC not found in recorded data", fmt.Sprintf("No exact NPC name or ID match was found in our recorded NPC data (build %s).", b)
 		case "item_not_found":
-			return "Item not in the held layers", fmt.Sprintf("No exact item name or ID match was found in the held item layers (build %s). Reported, not guessed.", b)
+			return "Item not found in recorded data", fmt.Sprintf("No exact item name or ID match was found in our recorded item data (build %s).", b)
 		case "spell_not_found":
-			return "Spell not in the held layers", fmt.Sprintf("No exact spell name or ID match was found in the held spell layers (build %s). Reported, not guessed.", b)
+			return "Spell not found in recorded data", fmt.Sprintf("No exact spell name or ID match was found in our recorded spell data (build %s).", b)
 		case "trainer_service_cost_not_recorded":
-			return "Training cost not held for that spell", fmt.Sprintf("Trainer-service cost rows are not recorded in the held layers for that spell (build %s). Reported, not guessed.", b)
+			return "Training cost not held for that spell", fmt.Sprintf("Trainer-service costs are not recorded for that spell (build %s).", b)
 		case "item_price_not_recorded":
-			return "No buy or sell price held for this item", fmt.Sprintf("item.buy_price and item.sell_price are not recorded in the held price layers for that item (build %s). Reported, not guessed.", b)
+			return "No buy or sell price held for this item", fmt.Sprintf("Buy and sell prices are not recorded for that item (build %s).", b)
 		}
 	}
 
@@ -910,17 +910,17 @@ func expandHeadline(resp Response) (string, string) {
 				unit = "labels"
 			}
 			main := fmt.Sprintf("%s in %s: %d npc.subname %s held", skill, zone, derefIntPtr(v.TotalMatch), unit)
-			body := alt + " Label rows come from npc.subname annotations and assert no trainer-service relation. Reported, not guessed."
+			body := alt + " Label rows come from npc.subname annotations and assert no trainer-service relation."
 			return main, body
 		case viewKindTrainerSpells:
 			if v.Mode == "trainer_cost" {
 				if cc, ok := f["training_cost_copper"].(int64); ok {
 					main := fmt.Sprintf("%s: training cost %s (%d copper)", entityName(resp, "spell"), formatCopperGSC(cc), cc)
-					body := fmt.Sprintf("Training cost comes from trainer_service costs (%s). Raw standing-keyed costs and per-trainer entries are listed in the rows. Reported, not guessed.", strings.Join(v.Provenance, ", "))
+					body := fmt.Sprintf("Training cost comes from trainer_service costs (%s). Raw standing-keyed costs and per-trainer entries are listed in the rows.", strings.Join(v.Provenance, ", "))
 					return main, body
 				}
 				return fmt.Sprintf("%s: %d trainer-service cost entries", entityName(resp, "spell"), derefIntPtr(v.TotalMatch)),
-					alt + " Per-trainer costs and ranks are listed where held. Reported, not guessed."
+					alt + " Per-trainer costs and ranks are listed where held."
 			}
 			main := fmt.Sprintf("%s: %d spells recorded in trainer_service", entityName(resp, "trainer"), derefIntPtr(v.TotalMatch))
 			body := alt
@@ -928,15 +928,15 @@ func expandHeadline(resp Response) (string, string) {
 			if resp.Status == "partial" {
 				body += fmt.Sprintf(" Rank text is not recorded on %d rows and training cost is not recorded on %d rows.", mr, mc)
 			}
-			body += " Costs are raw trainer-service standing-keyed values in copper. Reported, not guessed."
+			body += " Costs are raw trainer-service standing-keyed values in copper."
 			return main, body
 		case viewKindVendorStock:
 			main := fmt.Sprintf("%s: %d items in held vendor stock", entityName(resp, "NPC"), derefIntPtr(v.TotalMatch))
-			body := alt + " Held vendor stock is a recorded layer with entry_sources shown per row, not a live census. Reported, not guessed."
+			body := alt + " Held vendor stock is a recorded layer with entry_sources shown per row, not a live census."
 			return main, body
 		case viewKindNPCDrops:
 			main := fmt.Sprintf("%s: %d item-source rows naming this NPC", entityName(resp, "NPC"), derefIntPtr(v.TotalMatch))
-			body := alt + " Chance is shown on designed rows where held; recorded rows are separate item_source entries. Reported, not guessed."
+			body := alt + " Chance is shown on designed rows where held; recorded rows are separate item_source entries."
 			return main, body
 		case viewKindItemPrice:
 			main := alt
@@ -948,11 +948,11 @@ func expandHeadline(resp Response) (string, string) {
 			if sp, ok := f["sell_price"].(int64); ok {
 				sellPart = fmt.Sprintf("sell %s (%d copper)", formatCopperGSC(sp), sp)
 			}
-			body := fmt.Sprintf("Client export prices: %s and %s, from %s. Buy and sell are separate statement fields. Reported, not guessed.", buyPart, sellPart, strings.Join(v.Provenance, ", "))
+			body := fmt.Sprintf("Client export prices: %s and %s, from %s. Buy and sell are separate statement fields.", buyPart, sellPart, strings.Join(v.Provenance, ", "))
 			return main, body
 		}
 	}
-	return "Deterministic answer", "Reported, not guessed."
+	return "Deterministic answer", "Only recorded values are shown."
 }
 
 func entityName(resp Response, fallback string) string {

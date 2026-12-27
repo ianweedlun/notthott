@@ -1124,7 +1124,7 @@ func DetailPage(meta render.PageMeta, vm DetailViewModel) templ.Component {
 						return templ_7745c5c3_Err
 					}
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 115, "</tbody></table></div><p class=\"text-xs text-base-content/65\">Every row above is read from the statement model (public.v_field_provenance); expand a row for its layer/source/build provenance.</p>")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 115, "</tbody></table></div><p class=\"text-xs text-base-content/65\">Expand a row for details.</p>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}

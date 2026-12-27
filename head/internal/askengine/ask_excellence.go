@@ -680,7 +680,7 @@ func questRewardsAnswer(ctx context.Context, store Store, rawTarget string) Resp
 			headline = "reputation: " + exRepAmount(rawReps[0].Amount) + " " + fn
 		}
 	default:
-		headline = "no item or money rewards recorded in held layers"
+		headline = "no item or money rewards recorded"
 	}
 
 	fields := map[string]any{
@@ -740,10 +740,10 @@ func questRewardsHeadline(resp Response) (string, string) {
 		body += " " + mt + "."
 	}
 	if fc+cc == 0 {
-		body += " No item rewards are recorded for this quest in the held layers (absent, not guessed); only rewards present in held layers are listed."
+		body += " No item rewards are recorded for this quest; only recorded rewards are listed."
 	}
 	if mt := exStr(resp.Fields["money_text"]); fc+cc == 0 && mt == "" {
-		body += " No money reward or turn-in cost is recorded in held layers either."
+		body += " No money reward or turn-in cost is recorded either."
 	}
 	if len(resp.Provenance) > 0 {
 		body += " Source layers: " + strings.Join(resp.Provenance, ", ") + "."
@@ -974,10 +974,7 @@ func questMoneyHeadline(resp Response) (string, string) {
 		if matches > 1 {
 			body += fmt.Sprintf(" and %d matching quest variants sharing this cost", matches-1)
 		}
-		body += ") requires this turn-in cost (money = " + strconv.FormatInt(m, 10) + " copper in v_field_provenance)."
-		if links := moneyLayerSummary(resp); links != "" {
-			body += " Source: " + links + "."
-		}
+		body += ") requires this turn-in cost (money = " + strconv.FormatInt(m, 10) + " copper)."
 		return main, body
 	case m > 0:
 		main := "No turn-in cost recorded (money reward: " + exFormatCopper(m) + ")"
@@ -988,7 +985,7 @@ func questMoneyHeadline(resp Response) (string, string) {
 		return main, body
 	default:
 		main := "No turn-in cost or money reward recorded for " + title
-		body := "No money value is recorded in held v_field_provenance rows for this quest; absence is reported explicitly, not guessed as zero cost."
+		body := "No money value is recorded for this quest; missing data is never treated as zero cost."
 		return main, body
 	}
 }
@@ -1171,9 +1168,6 @@ func zoneLevelHeadline(resp Response) (string, string) {
 	if hasMin && hasMax {
 		main := fmt.Sprintf("%s: levels %d–%d", name, mn, mx)
 		body := fmt.Sprintf("%s (zone %d) level range %d-%d (levels %d–%d); method: %s (%s).", name, zid, mn, mx, mn, mx, ml, m)
-		if len(resp.Provenance) > 0 {
-			body += " Source: " + strings.Join(resp.Provenance, ", ") + "."
-		}
 		return main, body
 	}
 	main := name + " — level range not recorded"
@@ -1363,7 +1357,7 @@ func npcQuestsGivenHeadline(resp Response) (string, string) {
 	matched := int(exInt64OrZero(resp.Fields["matched_npc_records"]))
 	if given == 0 {
 		main := "No quests given recorded for " + npcName
-		body := fmt.Sprintf("No quest givers rows in held layers list %s as a giver; %d turn-in quest(s) recorded. Reported from the pinned data, not inferred.", npcName, fin)
+		body := fmt.Sprintf("No quests record %s as a giver; %d turn-in quest(s) recorded.", npcName, fin)
 		if note := exStr(resp.Fields["layer_note"]); note != "" {
 			body = note + "."
 		}
@@ -1683,9 +1677,6 @@ func questOverviewHeadline(resp Response) (string, string) {
 	if obj := exStr(resp.Fields["objective_text"]); obj != "" {
 		obj = strings.ReplaceAll(obj, "$b", " ")
 		body += " Objective: " + obj
-	}
-	if len(resp.Provenance) > 0 {
-		body += " Source: " + strings.Join(resp.Provenance, ", ") + "."
 	}
 	return main, body
 }

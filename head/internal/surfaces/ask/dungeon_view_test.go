@@ -49,10 +49,13 @@ func TestRenderDungeonEntranceViewJSOffTableAndPin(t *testing.T) {
 		},
 	}
 	html := renderAskView(v)
-	for _, want := range []string{"<svg", "<table", "1436", "38.2", "77.5", "annot:cjber (1.60.1.71542)", "client (1.60.1.71619)", "zone_not_recorded"} {
+	for _, want := range []string{"<svg", "<table", "1436", "38.2", "77.5", "zone_not_recorded"} {
 		if !strings.Contains(html, want) {
 			t.Fatalf("entrance HTML missing %q: %s", want, html)
 		}
+	}
+	if strings.Contains(html, "Entrance source:") || strings.Contains(html, "tweaks-forever") {
+		t.Fatalf("entrance default view must not render source caption: %s", html)
 	}
 	if strings.Contains(html, "Westfall") {
 		t.Fatalf("entrance HTML must not assert Westfall: %s", html)

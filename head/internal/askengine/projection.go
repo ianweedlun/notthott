@@ -154,7 +154,7 @@ func areaHeadline(resp Response) (string, string) {
 			}
 			return fmt.Sprintf("0 quests in %s%s", zoneName, band), body
 		}
-		return "No matching zone", fmt.Sprintf("No area matches %q in this build. Reported, not guessed.", resp.Query)
+		return "No matching zone", fmt.Sprintf("No area matches %q in this build.", resp.Query)
 	}
 	if v == nil {
 		return "Area answer", resp.Reason
@@ -283,7 +283,7 @@ func chainHeadline(resp Response) (string, string) {
 		}
 		return "Ambiguous chain name", "The name matches more than one record: " + strings.Join(names, ", ") + ". Use a quest ID or a fuller title; no chain was picked."
 	case "not_found":
-		return "No such quest", fmt.Sprintf("No quest title in the pinned world layer matches %q. Reported, not guessed; no chain drawn.", resp.Query)
+		return "No such quest", fmt.Sprintf("No quest title in the pinned world layer matches %q. No chain drawn.", resp.Query)
 	case "clarify":
 		return "Chain layer unavailable", "The quest-chain view needs the world layer, which is not available in this build. No chain was guessed."
 	}
@@ -317,7 +317,7 @@ func routeHeadline(resp Response) (string, string) {
 	case "not_found":
 		switch resp.Reason {
 		case "route_no_path":
-			return "No flight path", "No directed taxi path of at most 4 legs connects those places in the pinned client tables. Reported, not guessed."
+			return "No flight path", "No directed taxi path of at most 4 legs connects those places in the pinned client tables."
 		case "route_place_not_found":
 			return "Place not found", "One of the places is not a client TaxiNodes name. Use a flight point name."
 		case "route_cross_map":
@@ -352,11 +352,11 @@ func rareHeadline(resp Response) (string, string) {
 			return "Which zone?", "Name a zone for rare mobs (for example, 'rare mobs in Duskwood')."
 		}
 		if resp.Reason == "area_level_out_of_range" {
-			return "Level out of range", "The level band must be within 1–60. Reported, not guessed."
+			return "Level out of range", "The level band must be within 1–60."
 		}
 		return "Rare layer unavailable", "The curated rare annotation is not available in this build. Reason: " + resp.Reason + "."
 	case "not_found":
-		return "No matching zone", fmt.Sprintf("No area matches %q in this build. Reported, not guessed.", resp.Query)
+		return "No matching zone", fmt.Sprintf("No area matches %q in this build.", resp.Query)
 	case "ambiguous":
 		return "Ambiguous zone", "The zone name matches more than one area. Use a zone ID."
 	}
@@ -398,7 +398,7 @@ func dungeonHeadline(resp Response) (string, string) {
 		}
 		return "Ambiguous dungeon", "Matches: " + strings.Join(names, ", ") + ". Use a dungeon ID."
 	case "not_found":
-		return "No such dungeon", fmt.Sprintf("No dungeon matches %q in the client tables. Reported, not guessed.", resp.Query)
+		return "No such dungeon", fmt.Sprintf("No dungeon matches %q in the client tables.", resp.Query)
 	case "clarify":
 		return "Dungeon layer unavailable", "The dungeon layer is not available in this build. Reason: " + resp.Reason + "."
 	}
@@ -434,7 +434,7 @@ func itemSetHeadline(resp Response) (string, string) {
 		}
 		return "Ambiguous item set", "Matches: " + strings.Join(names, ", ") + ". Use the numeric set ID."
 	case "not_found":
-		return "No such item set", fmt.Sprintf("No item set matches %q in this build. Reported, not guessed.", resp.Query)
+		return "No such item set", fmt.Sprintf("No item set matches %q in this build.", resp.Query)
 	case "clarify":
 		return "Item-set layer unavailable", "The item-set layer is not available in this build. Reason: " + resp.Reason + "."
 	}
@@ -458,12 +458,12 @@ func itemSetHeadline(resp Response) (string, string) {
 }
 
 func diffHeadline(resp Response) (string, string) {
-	return "Build diff", "The build-to-build diff is reported on /diff; no diff rows are generated in the ask answer. Reported, not guessed."
+	return "Build diff", "The build-to-build diff is reported on /diff; no diff rows are generated in the ask answer."
 }
 
 func itemSourcesHeadline(resp Response) (string, string) {
 	if resp.Status == "not_found" {
-		return "No such item", fmt.Sprintf("No item matches %q. Reported, not guessed.", resp.Query)
+		return "No such item", fmt.Sprintf("No item matches %q.", resp.Query)
 	}
 	if resp.Status == "ambiguous" {
 		return "Ambiguous item", "More than one item matches; use the numeric item ID."
@@ -498,7 +498,7 @@ func itemSourcesHeadline(resp Response) (string, string) {
 func vendorsHeadline(resp Response) (string, string) {
 	switch resp.Status {
 	case "not_found":
-		return "No such item", fmt.Sprintf("No item matches %q. Reported, not guessed.", resp.Query)
+		return "No such item", fmt.Sprintf("No item matches %q.", resp.Query)
 	case "ambiguous":
 		return "Ambiguous item", "More than one item matches; use the numeric item ID."
 	case "clarify":
@@ -540,7 +540,7 @@ func vendorsHeadline(resp Response) (string, string) {
 func trainersHeadline(resp Response) (string, string) {
 	switch resp.Status {
 	case "not_found":
-		return "No such spell", fmt.Sprintf("No spell matches %q. Reported, not guessed.", resp.Query)
+		return "No such spell", fmt.Sprintf("No spell matches %q.", resp.Query)
 	case "ambiguous":
 		return "Ambiguous spell", "More than one spell matches; use the spell ID or rank."
 	case "clarify":
@@ -573,7 +573,7 @@ func reputationHeadline(resp Response) (string, string) {
 	case "clarify":
 		return "Which faction?", "Name a faction (by name or ID, for example 'Stormwind reputation' or 'faction 72') to see its reputation overview."
 	case "not_found":
-		return "No such faction", fmt.Sprintf("No faction matches %q in this build. Reported, not guessed.", resp.Query)
+		return "No such faction", fmt.Sprintf("No faction matches %q in this build.", resp.Query)
 	case "ambiguous":
 		names := make([]string, 0, len(resp.Candidates))
 		for i, c := range resp.Candidates {
@@ -633,7 +633,7 @@ func reputationHeadline(resp Response) (string, string) {
 func fallbackHeadline(resp Response) (string, string) {
 	switch resp.Status {
 	case "not_found":
-		return "No match in this build", fmt.Sprintf("No record matched %q in this build. Reported, not guessed.", resp.Query)
+		return "No match in this build", fmt.Sprintf("No record matched %q in this build.", resp.Query)
 	case "ambiguous":
 		return fmt.Sprintf("%d possible matches", len(resp.Candidates)), "Ambiguous name; see candidates."
 	case "clarify":

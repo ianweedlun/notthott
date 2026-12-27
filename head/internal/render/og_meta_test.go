@@ -115,7 +115,7 @@ func TestOGMetaTagsEscaping(t *testing.T) {
 }
 
 func TestMetaDescriptionTrimAndFallback(t *testing.T) {
-	wantDefault := "Provenance-first WoW: Forever reference — values shown with build, locale and source, or reported as missing."
+	wantDefault := "WoW: Forever reference — items, spells, quests, NPCs, dungeons, and maps from the pinned client build."
 	if DefaultMetaDescription != wantDefault {
 		t.Errorf("DefaultMetaDescription = %q, want %q", DefaultMetaDescription, wantDefault)
 	}

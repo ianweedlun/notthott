@@ -123,7 +123,7 @@ templ LocationsSection(sec LocationsSectionVM) {
 		} else if sec.HasPolestar {
 			<p class="text-xs text-base-content/80">No zone-percent spawn points in world:questie; world:polestar yard points unplotted</p>
 		} else {
-			<p class="text-xs text-base-content/75">No verified world:questie spawn points in held layers.</p>
+			<p class="text-xs text-base-content/75">No verified world:questie spawn points recorded.</p>
 		}
 	</section>
 }
@@ -225,7 +225,7 @@ templ ItemSourcesSection(s ItemSourcesVM) {
 	<section data-section="item-sources" aria-label="Sources" class="space-y-3 rounded-box bg-base-200 border border-neutral p-4">
 		<h2 class="text-xs font-mono uppercase tracking-wider text-base-content/70">Sources</h2>
 		if len(s.Rows) == 0 {
-			<p class="text-xs text-base-content/75">No item-source rows in held layers</p>
+			<p class="text-xs text-base-content/75">No item-source rows recorded</p>
 		} else {
 			<p class="text-xs text-base-content/70">
 				<span>{ fmt.Sprintf("Showing %d of %d", len(s.Rows), s.Total) }</span>
@@ -267,7 +267,7 @@ templ SpellTrainersSection(t SpellTrainersVM) {
 	<section data-section="spell-trainers" aria-label="Taught by (trainer records)" class="space-y-3 rounded-box bg-base-200 border border-neutral p-4">
 		<h2 class="text-xs font-mono uppercase tracking-wider text-base-content/70">Taught by (trainer records)</h2>
 		if len(t.Rows) == 0 {
-			<p class="text-xs text-base-content/75">No trainer_service rows in held layers for this spell.</p>
+			<p class="text-xs text-base-content/75">No trainer_service rows recorded for this spell.</p>
 		} else {
 			<p class="text-xs text-base-content/70">
 				<span>{ fmt.Sprintf("Showing %d of %d", len(t.Rows), t.Total) }</span>

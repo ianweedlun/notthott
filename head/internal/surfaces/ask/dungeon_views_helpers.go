@@ -229,9 +229,8 @@ type dungeonOverviewRowItem struct {
 }
 
 type dungeonOverviewDataModel struct {
-	Rows        []dungeonOverviewRowItem
-	SummaryLine string
-	GapsText    string
+	Rows     []dungeonOverviewRowItem
+	GapsText string
 }
 
 func dungeonOverviewRow(r map[string]any) dungeonOverviewRowItem {
@@ -278,11 +277,7 @@ func dungeonOverviewData(v *askengine.ViewPayload) dungeonOverviewDataModel {
 		return dungeonOverviewDataModel{}
 	}
 	d := dungeonOverviewDataModel{
-		SummaryLine: "Summary fields above.",
-		GapsText:    areaGapsText(v.Gaps),
-	}
-	if len(v.Provenance) > 0 {
-		d.SummaryLine += " Provenance pins: " + strings.Join(v.Provenance, " · ") + " (cjber/tweaks-forever for entrance)."
+		GapsText: areaGapsText(v.Gaps),
 	}
 	d.Rows = make([]dungeonOverviewRowItem, 0, len(v.Rows))
 	for _, r := range v.Rows {

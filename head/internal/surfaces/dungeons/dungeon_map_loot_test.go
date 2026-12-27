@@ -179,7 +179,7 @@ func TestEntranceMapAbsentEntranceNoFakePin(t *testing.T) {
 	if sec.Find("circle").Length() != 0 || sec.Find("svg").Length() != 0 || sec.Find(`img[src^="/map-art/"]`).Length() != 0 {
 		t.Error("missing entrance rendered a fake pin or map image")
 	}
-	if !strings.Contains(sec.Text(), "No entrance coordinates recorded in held layers.") {
+	if !strings.Contains(sec.Text(), "No entrance coordinates recorded.") {
 		t.Errorf("missing honest no-entrance note: %s", sec.Text())
 	}
 	gt := sectionText(t, body, "getting-there-heading")
@@ -376,7 +376,7 @@ func TestLootCap30AndEmptyState(t *testing.T) {
 	}
 	emptyBody := newDetailReq(t, "/dungeons/36", qEmpty).Body.String()
 	emptySec := semtest.ParseHTML(t, emptyBody).Find(`section[aria-labelledby="loot-sources-heading"]`)
-	if !strings.Contains(emptySec.Text(), "No item-source rows for matched bosses in held layers.") || emptySec.Find("table").Length() != 0 {
+	if !strings.Contains(emptySec.Text(), "No item-source rows recorded for matched bosses.") || emptySec.Find("table").Length() != 0 {
 		t.Errorf("loot empty state mismatch: %s", emptySec.Text())
 	}
 }

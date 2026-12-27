@@ -181,7 +181,7 @@ func ReputationAnswerView(v *askengine.ViewPayload) templ.Component {
 					}
 				}
 			} else {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 17, "<p class=\"text-sm text-base-content/80\" style=\"margin:0;\">No quest reputation rewards recorded in held layers for this faction.</p>")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 17, "<p class=\"text-sm text-base-content/80\" style=\"margin:0;\">No quest reputation rewards recorded for this faction.</p>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}

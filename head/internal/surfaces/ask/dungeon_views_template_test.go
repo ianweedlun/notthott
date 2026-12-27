@@ -80,12 +80,14 @@ func TestDungeonBossesViewTemplateConvertedAndParity(t *testing.T) {
 		"Client DungeonEncounter names in client order.",
 		"no NPC match recorded (client DungeonEncounter name)",
 		"derived name match (derived_name_match)",
-		"Encounter source: client (1.60.1.71619).",
 		"Rhahk'Zor",
 	} {
 		if !strings.Contains(text, want) {
 			t.Errorf("bosses view text missing %q: %s", want, text)
 		}
+	}
+	if strings.Contains(text, "Encounter source:") {
+		t.Errorf("bosses view still renders Encounter source line: %s", text)
 	}
 	visDoc.Find("th").Each(func(_ int, s *goquery.Selection) {
 		if strings.Contains(s.Text(), "_") {
@@ -161,10 +163,13 @@ func TestDungeonEntranceViewTemplateConvertedAndParity(t *testing.T) {
 		t.Errorf("expected svg aria-label from view alt")
 	}
 	text := visDoc.Text()
-	for _, want := range []string{"1436", "38.2", "77.5", "not recorded (zone_not_recorded)", "annot:cjber (1.60.1.71542) · client (1.60.1.71619)", "Gaps: zone not recorded."} {
+	for _, want := range []string{"1436", "38.2", "77.5", "not recorded (zone_not_recorded)", "Gaps: zone not recorded."} {
 		if !strings.Contains(text, want) {
 			t.Errorf("entrance view text missing %q: %s", want, text)
 		}
+	}
+	if strings.Contains(text, "Entrance source:") || strings.Contains(text, "tweaks-forever") {
+		t.Errorf("entrance view still renders source line: %s", text)
 	}
 	if fullDoc.Find(`table`).Length() != 1 {
 		t.Errorf("expected entrance table, got %d", fullDoc.Find(`table`).Length())
@@ -256,12 +261,14 @@ func TestDungeonOverviewViewTemplateConvertedAndParity(t *testing.T) {
 		"Deadmines", "dungeon", "Levels 17–26", "8 encounters",
 		"7 derived boss matches, 1 without NPC match", "5 players",
 		"Zone: not recorded (zone_not_recorded)", "Entrance UiMap 1436 (0.382, 0.775)",
-		"Summary fields above. Provenance pins: annot:cjber (1.60.1.71542) · client (1.60.1.71619) (cjber/tweaks-forever for entrance).",
 		"Gaps: zone not recorded.",
 	} {
 		if !strings.Contains(text, want) {
 			t.Errorf("overview view text missing %q: %s", want, text)
 		}
+	}
+	if strings.Contains(text, "Provenance pins:") || strings.Contains(text, "tweaks-forever") {
+		t.Errorf("overview view still renders provenance pins line: %s", text)
 	}
 	assertRowsViewHeadingHierarchy(t, fullDoc)
 }

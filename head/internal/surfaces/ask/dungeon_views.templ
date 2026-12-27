@@ -38,9 +38,6 @@ templ DungeonBossesView(v *askengine.ViewPayload) {
 						</tbody>
 					</table>
 				</div>
-				if d.Provenance != "" {
-					<p class="text-xs max-w-prose" style="margin:0;">Encounter source: { d.Provenance }.</p>
-				}
 			}
 			if d.GapsText != "" {
 				<p class="area-gaps text-xs text-base-content/75 max-w-[65ch]" style="max-width:65ch;overflow-wrap:break-word;margin:0;">Gaps: { d.GapsText }.</p>
@@ -104,9 +101,6 @@ templ DungeonEntranceView(v *askengine.ViewPayload) {
 					</tbody>
 				</table>
 			</div>
-			if d.Provenance != "" {
-				<p class="text-xs max-w-prose" style="margin:0;">Entrance source: { d.Provenance } (cjber/tweaks-forever); level/encounter facts from client build.</p>
-			}
 			if d.GapsText != "" {
 				<p class="area-gaps text-xs text-base-content/75 max-w-[65ch]" style="max-width:65ch;overflow-wrap:break-word;margin:0;">Gaps: { d.GapsText }.</p>
 			}
@@ -147,7 +141,6 @@ templ DungeonOverviewView(v *askengine.ViewPayload) {
 					}
 				</ul>
 			}
-			<p class="text-xs max-w-prose" style="margin:0;">{ d.SummaryLine }</p>
 			if d.GapsText != "" {
 				<p class="area-gaps text-xs text-base-content/75 max-w-[65ch]" style="max-width:65ch;overflow-wrap:break-word;margin:0;">Gaps: { d.GapsText }.</p>
 			}

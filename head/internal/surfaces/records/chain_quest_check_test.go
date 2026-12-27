@@ -114,7 +114,7 @@ func TestChainQuestChecklistIsolatedQuestHonestCaption(t *testing.T) {
 	if sec.Find(`input[data-chain-quest-check]`).Length() != 1 {
 		t.Fatalf("isolated quest should list current quest itself once")
 	}
-	if !strings.Contains(sec.Text(), "Checklist covers this quest (no chain links in held layers)") {
+	if !strings.Contains(sec.Text(), "Checklist covers this quest (no chain links recorded)") {
 		t.Errorf("missing isolated quest honest caption")
 	}
 }
