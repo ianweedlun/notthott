@@ -628,13 +628,16 @@ type TreeViewModel struct {
 
 // ClassViewModel is the /talents/{classSlug} three-tree class page view model.
 type ClassViewModel struct {
-	ClassName   string
-	Slug        string
-	ClassMask   int64
-	Trees       []TreeViewModel
-	TotalSpent  int
-	BuildNotice string
-	Level       int
+	ClassName          string
+	Slug               string
+	ClassMask          int64
+	Trees              []TreeViewModel
+	TotalSpent         int
+	BuildNotice        string
+	Level              int
+	TalentOrder        []TalentOrderStepVM
+	TrainableRanks     []TrainableRankVM
+	TrainableRanksProv TrainableRanksProvenance
 }
 
 const notAvailableName = "(name not available)"
@@ -1281,6 +1284,16 @@ func handleClassSlug(w http.ResponseWriter, r *http.Request, slug string) {
 		TotalSpent:  model.total,
 		BuildNotice: notice,
 		Level:       60,
+		TalentOrder: buildTalentOrder(classTabs, allTalents, model.ranks),
+	}
+	if tq, ok := q.(TrainableRanksQuerier); ok {
+		trRows, trProv, terr := tq.ClassTrainableRanks(r.Context(), cvm.ClassName)
+		if terr != nil {
+			http.Error(w, "database error: "+terr.Error(), http.StatusInternalServerError)
+			return
+		}
+		cvm.TrainableRanks = buildTrainableRankVMs(trRows)
+		cvm.TrainableRanksProv = trProv
 	}
 	for i, t := range classTabs {
 		tv := buildTreeVM(&classTabs[i], tabTalents[i], icons, treePlan{
