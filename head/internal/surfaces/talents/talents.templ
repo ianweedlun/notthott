@@ -65,6 +65,7 @@ templ TreePage(meta render.PageMeta, vm TreeViewModel) {
 					{ fmt.Sprintf("%s · %d tier(s) · each cell's provenance drawer holds its statement rows", talentCountText(int64(vm.TalentCount)), len(vm.Tiers)) }
 				</p>
 			</div>
+			@PlannerPanel(vm)
 			if vm.Empty {
 				<p class="empty-note text-sm text-base-content/70">No talents are recorded for this tree in the pinned export.</p>
 			} else {
@@ -100,12 +101,43 @@ templ TreePage(meta render.PageMeta, vm TreeViewModel) {
 				<a class="btn btn-xs btn-outline border-neutral text-xs" href="/talents">All talent trees</a>
 			</div>
 			<script src="/embed/tooltips.js" defer></script>
+			<script src="/static/talents.js" defer></script>
 		</div>
 	}
 }
 
+templ PlannerPanel(vm TreeViewModel) {
+	<section class="talent-planner rounded-box bg-base-200 border border-neutral p-3 space-y-2 text-xs" id="talent-planner" data-tab-id={ vm.TabID } data-tree-cap={ fmt.Sprintf("%d", plannerTreeCap) } data-total-cap={ fmt.Sprintf("%d", plannerTotalCap) } data-tier-step={ fmt.Sprintf("%d", plannerTierStep) } data-other-build={ vm.OtherBuild } aria-label="Talent planner">
+		<div class="flex flex-wrap items-center justify-between gap-2">
+			<h2 class="text-sm font-semibold">Talent planner</h2>
+			<div class="flex flex-wrap items-center gap-2">
+				<button type="button" class="btn btn-xs btn-outline border-neutral text-xs planner-copy" data-planner-copy hidden>Copy link</button>
+				<button type="button" class="btn btn-xs btn-outline border-neutral text-xs planner-reset" data-planner-reset hidden>Reset</button>
+			</div>
+		</div>
+		<p class="text-xs text-base-content/85" aria-live="polite">
+			<span class="font-mono" data-tree-spent>{ fmt.Sprintf("%d", vm.TreeSpent) }</span>/31 points in this tree ·
+			<span class="font-mono" data-total-spent>{ fmt.Sprintf("%d", vm.TotalSpent) }</span>/51 points in this class
+		</p>
+		<p class="text-xs text-base-content/70">Click a talent cell to add a point; right-click or Shift+click removes one. Each cell's + button is keyboard-focusable (Enter adds, Shift+Enter removes).</p>
+		if len(vm.Siblings) > 0 {
+			<p class="text-xs text-base-content/80" data-planner-other>
+				Other trees in this build:
+				for _, s := range vm.Siblings {
+					<span class="inline-flex items-center gap-1 mr-2"><a class="link link-hover" data-other-tab={ s.TabID } href={ templ.SafeURL(s.Href) }>{ render.BracketName(s.Name) }</a> <span class="font-mono">{ fmt.Sprintf("%d", s.Spent) }</span></span>
+				}
+			</p>
+		}
+		<p class="font-mono text-xs" style="overflow-wrap:anywhere" data-planner-url hidden></p>
+		if vm.BuildNotice != "" {
+			<p class="text-xs text-base-content/85 font-medium" data-planner-notice role="status">{ vm.BuildNotice }</p>
+		}
+		<p class="text-xs text-base-content/70" data-planner-disclosure>{ plannerDisclosureText }</p>
+	</section>
+}
+
 templ TalentCell(t TalentVM) {
-	<article class="talent-cell space-y-1 p-1.5" data-talent-id={ t.ID }>
+	<article class="talent-cell space-y-1 p-1.5" data-talent-id={ t.ID } data-max-rank={ fmt.Sprintf("%d", t.MaxRank) } data-tier={ fmt.Sprintf("%d", t.Tier) } data-prereq={ t.PrereqJSON } data-rank={ fmt.Sprintf("%d", t.Rank) }>
 		if t.IconID > 0 {
 			<img src={ fmt.Sprintf("/icons/%d.png", t.IconID) } width="24" height="24" loading="lazy" alt="" class="talent-icon rounded border border-neutral"/>
 		}
@@ -117,6 +149,11 @@ templ TalentCell(t TalentVM) {
 		<div class="text-xs text-base-content/70">
 			<span class="talent-pips font-mono text-xs" aria-hidden="true">{ t.Pips }</span>
 			<span class="talent-maxrank"> { fmt.Sprintf("Max rank %d", t.MaxRank) }</span>
+		</div>
+		<div class="talent-rank-row flex items-center gap-1.5 text-xs">
+			<button type="button" class="talent-add btn btn-xs btn-outline border-neutral text-xs" data-talent-add hidden aria-label={ "Add a point to " + render.BracketName(t.DisplayName) }>+</button>
+			<span class="talent-rank-pips font-mono text-xs" data-rank-pips aria-hidden="true">{ t.RankPips }</span>
+			<span class="talent-rank-text font-mono text-xs" data-rank-text>{ t.RankText }</span>
 		</div>
 		if t.PrereqText != "" {
 			<p class="talent-prereq text-xs text-base-content/70">{ t.PrereqText }</p>
