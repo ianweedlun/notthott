@@ -1,0 +1,221 @@
+package titles
+
+import (
+	"fmt"
+
+	"github.com/ianweedlun/notthott/head/internal/render"
+)
+
+// TitleText / TitleBracket live in titles.go as Go templ.Component helpers so
+// the "%s" placeholder is rendered inside a code/mono span with zero inserted
+// whitespace (templ interpolates a space between adjacent template nodes).
+
+templ BrowsePage(meta render.PageMeta, vm BrowseViewModel) {
+	@render.Shell(meta) {
+		<div class="wrap-wide space-y-5">
+			<div class="breadcrumbs text-xs text-base-content/70">
+				<ul>
+					<li><a href="/">Home</a></li>
+					<li>Titles</li>
+				</ul>
+			</div>
+			<h1 class="text-2xl font-semibold tracking-tight">Titles</h1>
+			<p class="text-sm text-base-content/80">
+				{ fmt.Sprintf("%d titles from the client CharTitles table (build 1.60.1.71619)", vm.TotalAll) }
+			</p>
+			<p class="rmeta text-xs text-base-content/70">
+				The "%s" placeholder is shown as the client stores it inside a monospace span — no character name is invented. How-to-earn is not recorded: CharTitles in this build holds no quest or unlock column, so no quest link can be shown.
+			</p>
+			<form
+				class="bfilters flex flex-wrap items-end gap-3 p-4 rounded-box bg-base-200 border border-neutral"
+				method="get"
+				action="/titles"
+			>
+				<label class="flex flex-col gap-1 text-xs text-base-content/70">
+					<span>Name</span>
+					<input
+						type="text"
+						name="q"
+						placeholder="Name…"
+						value={ vm.Query }
+						class="input input-xs input-bordered bg-base-100 border-neutral w-44 text-base-content"
+					/>
+				</label>
+				<button type="submit" class="bf-btn btn btn-xs btn-primary text-xs">Filter</button>
+				if vm.HasFilters {
+					<a class="bf-clear link link-hover text-xs text-base-content/70 pb-1" href="/titles">Clear filters</a>
+				}
+			</form>
+			if len(vm.Items) > 0 {
+				<p class="rmeta text-xs text-base-content/75">
+					Showing <strong>{ fmt.Sprintf("%d–%d", vm.Start, vm.End) }</strong> of <strong>{ render.FormatInt(vm.Total) }</strong> results
+					if vm.Total > int64(vm.PageSize) {
+						<span> (capped at { fmt.Sprintf("%d", vm.PageSize) } per page)</span>
+					}
+				</p>
+				<ul class="results divide-y divide-neutral rounded-box bg-base-200 border border-neutral" role="list">
+					for _, item := range vm.Items {
+						<li class="title-row px-4 py-2.5 flex items-center gap-3 hover:bg-base-300/40 transition-colors" data-title-id={ item.ID }>
+							<span class="min-w-0 flex-1 flex flex-wrap items-baseline gap-x-2">
+								<a
+									class="link link-hover font-medium text-base-content"
+									href={ templ.SafeURL(item.Href) }
+									data-notthott={ "title:" + item.ID }
+								>
+									@TitleBracket(item.Name)
+								</a>
+								<span class="how-earn text-xs text-base-content/70">{ howToEarnNotHeld }</span>
+							</span>
+							<span class="id font-mono text-xs text-base-content/60 shrink-0 tabular-nums" aria-hidden="true">#{ item.ID }</span>
+						</li>
+					}
+				</ul>
+			} else if vm.HasFilters {
+				<p class="rmeta text-xs text-base-content/75"><strong>0</strong> results matching these filters</p>
+				<p class="empty-note text-sm text-base-content/70">
+					No titles match these filters.
+					<a class="link link-primary" href="/titles">Clear the filters</a>
+					to see every title.
+				</p>
+			} else {
+				<p class="rmeta text-xs text-base-content/75"><strong>0</strong> results</p>
+				<p class="empty-note text-sm text-base-content/70">No titles are recorded for this build.</p>
+			}
+			if vm.PrevHref != "" || vm.NextHref != "" {
+				<nav class="pager flex items-center gap-3 text-xs" aria-label="Index pages">
+					if vm.PrevHref != "" {
+						<a class="btn btn-xs btn-outline border-neutral text-xs" rel="prev" href={ templ.SafeURL(vm.PrevHref) }>‹ Previous</a>
+					}
+					if vm.NextHref != "" {
+						<a class="btn btn-xs btn-outline border-neutral text-xs" rel="next" href={ templ.SafeURL(vm.NextHref) }>Next ›</a>
+					}
+					<span class="pmeta text-base-content/70 font-mono">Page { fmt.Sprintf("%d", vm.Page) }</span>
+				</nav>
+			}
+			<script src="/embed/tooltips.js" defer></script>
+		</div>
+	}
+}
+
+templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
+	@render.Shell(meta) {
+		<div class="wrap-wide space-y-5">
+			<div class="breadcrumbs text-xs text-base-content/70">
+				<ul>
+					<li><a href="/">Home</a></li>
+					<li><a href="/titles">Titles</a></li>
+					<li>#{ vm.ID }</li>
+				</ul>
+			</div>
+			<div class="space-y-1">
+				<h1 class="text-2xl font-semibold tracking-tight">
+					@TitleText(vm.DisplayName)
+				</h1>
+				<p class="text-sm text-base-content/80">
+					Title #{ vm.ID }
+					if vm.MaskID != "" {
+						<span> · Title mask { vm.MaskID }</span>
+					}
+					if vm.FlagsText != "" {
+						<span> · Flags: { vm.FlagsText }</span>
+					}
+				</p>
+			</div>
+			<section class="card bg-base-200 border border-neutral">
+				<div class="card-body p-4 space-y-2">
+					<h2 class="text-lg font-semibold">How to earn</h2>
+					<p class="text-sm text-base-content/75">{ vm.HowToEarnGap }</p>
+				</div>
+			</section>
+			<section class="space-y-3" id="fields">
+				<h2 class="text-lg font-semibold">Fields &amp; provenance</h2>
+				if len(vm.Fields) == 0 {
+					<p class="empty-note text-sm text-base-content/70">No statement rows are recorded for this title in the pinned export.</p>
+				} else {
+					<div class="overflow-x-auto rounded-box bg-base-200 border border-neutral">
+						<table class="table table-zebra w-full text-sm">
+							<thead>
+								<tr>
+									<th scope="col">Property</th>
+									<th scope="col">Value</th>
+									<th scope="col">Status</th>
+									<th scope="col" class="w-64">Provenance</th>
+								</tr>
+							</thead>
+							<tbody>
+								for _, f := range vm.Fields {
+									<tr data-field={ f.Property }>
+										<td class="font-mono text-xs">{ f.Label }</td>
+										<td class="text-sm">
+											if f.MonoPercent {
+												@TitleText(f.ValueText)
+											} else {
+												{ f.ValueText }
+											}
+										</td>
+										<td><span class="badge badge-xs badge-ghost font-mono text-xs">{ f.Status }</span></td>
+										<td>@render.ProvenanceDrawer(f.ProvRow, f.Stmts)</td>
+									</tr>
+								}
+							</tbody>
+						</table>
+					</div>
+					<p class="text-xs text-base-content/65">
+						Every row above is read from the statement model; expand a row for its raw value and layer/source/build provenance.
+					</p>
+				}
+			</section>
+			<div class="flex flex-wrap items-center gap-3 text-sm">
+				<a class="btn btn-xs btn-outline border-neutral text-xs" href="/titles">All titles</a>
+			</div>
+			<script src="/embed/tooltips.js" defer></script>
+		</div>
+	}
+}
+
+templ NotFoundPage(meta render.PageMeta, id string) {
+	@render.Shell(meta) {
+		<div class="wrap-wide space-y-4">
+			<div class="breadcrumbs text-xs text-base-content/70">
+				<ul>
+					<li><a href="/">Home</a></li>
+					<li><a href="/titles">Titles</a></li>
+					<li>#{ id }</li>
+				</ul>
+			</div>
+			<h1 class="text-2xl font-semibold tracking-tight">Title not available</h1>
+			<p class="text-sm text-base-content/80">
+				No title with ID #{ id } is recorded in this build. A lookup miss is reported as not available — this page does not fabricate a record.
+			</p>
+			<div class="flex flex-wrap items-center gap-3 text-sm">
+				<a class="btn btn-xs btn-outline border-neutral text-xs" href="/titles">All titles</a>
+			</div>
+		</div>
+	}
+}
+
+templ OutOfRangePage(meta render.PageMeta, page int, lastPage int, validHref string, hasRecords bool, hasFilters bool) {
+	@render.Shell(meta) {
+		<div class="wrap-wide space-y-4">
+			<div class="breadcrumbs text-xs text-base-content/70">
+				<ul>
+					<li><a href="/">Home</a></li>
+					<li><a href="/titles">Titles</a></li>
+				</ul>
+			</div>
+			<h1 class="text-2xl font-semibold">Page not available</h1>
+			<p class="text-sm text-base-content/80">Out of range — requested page { fmt.Sprintf("%d", page) } is beyond the last page { fmt.Sprintf("%d", lastPage) }.</p>
+			if hasRecords {
+				<p class="text-sm text-base-content/75">This index holds titles; this page number is just past its end.</p>
+			} else if hasFilters {
+				<p class="text-sm text-base-content/75">No titles match these filters; page 1 is the only valid page.</p>
+			} else {
+				<p class="text-sm text-base-content/75">This index holds no titles in the pinned export; page 1 is the only valid page.</p>
+			}
+			<div class="flex flex-wrap items-center gap-3 text-sm">
+				<a class="link link-primary" href={ templ.SafeURL(validHref) }>Go to the last valid page</a>
+				<a class="btn btn-xs btn-outline border-neutral text-xs" href="/titles">All titles</a>
+			</div>
+		</div>
+	}
+}

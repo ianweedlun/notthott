@@ -1,0 +1,261 @@
+package mounts
+
+import (
+	"fmt"
+
+	"github.com/ianweedlun/notthott/head/internal/render"
+)
+
+templ BrowsePage(meta render.PageMeta, vm BrowseViewModel) {
+	@render.Shell(meta) {
+		<div class="wrap-wide space-y-5">
+			<div class="breadcrumbs text-xs text-base-content/70">
+				<ul>
+					<li><a href="/">Home</a></li>
+					<li>Mounts</li>
+				</ul>
+			</div>
+			<h1 class="text-2xl font-semibold tracking-tight">Mounts</h1>
+			<p class="text-sm text-base-content/80">
+				{ fmt.Sprintf("%d mounts · %d with icons · %d with derived speed · %d without a client name", vm.TotalAll, vm.IconCount, vm.SpeedCount, vm.NameEmptyCount) }
+			</p>
+			<p class="rmeta text-xs text-base-content/70">
+				Speed is derived from the mount type through the client capability chain (build 1.60.1.71619) and is not a stored statement; expand a mount for its statement rows and provenance drawers.
+			</p>
+			<p class="rmeta text-xs text-base-content/70">
+				Source text is empty in the client export for every mount ({ fmt.Sprintf("%d", vm.SourceEmptyCount) } of { fmt.Sprintf("%d", vm.TotalAll) }) — no acquisition text is stored in this build.
+			</p>
+			<form
+				class="bfilters flex flex-wrap items-end gap-3 p-4 rounded-box bg-base-200 border border-neutral"
+				method="get"
+				action="/mounts"
+			>
+				<label class="flex flex-col gap-1 text-xs text-base-content/70">
+					<span>Name</span>
+					<input
+						type="text"
+						name="q"
+						placeholder="Name…"
+						value={ vm.Query }
+						class="input input-xs input-bordered bg-base-100 border-neutral w-44 text-base-content"
+					/>
+				</label>
+				<label class="flex flex-col gap-1 text-xs text-base-content/70">
+					<span>Speed</span>
+					<select name="speed" class="select select-xs select-bordered bg-base-100 border-neutral text-base-content">
+						for _, opt := range vm.SpeedOptions {
+							<option value={ opt.Value } selected?={ vm.Speed == opt.Value }>{ opt.Label }</option>
+						}
+					</select>
+				</label>
+				<button type="submit" class="bf-btn btn btn-xs btn-primary text-xs">Filter</button>
+				if vm.HasFilters {
+					<a class="bf-clear link link-hover text-xs text-base-content/70 pb-1" href="/mounts">Clear filters</a>
+				}
+			</form>
+			if len(vm.Items) > 0 {
+				<p class="rmeta text-xs text-base-content/75">
+					Showing <strong>{ fmt.Sprintf("%d–%d", vm.Start, vm.End) }</strong> of <strong>{ render.FormatInt(vm.Total) }</strong> results
+					if vm.Total > int64(vm.PageSize) {
+						<span> (capped at { fmt.Sprintf("%d", vm.PageSize) } per page)</span>
+					}
+				</p>
+				<ul class="results divide-y divide-neutral rounded-box bg-base-200 border border-neutral" role="list">
+					for _, item := range vm.Items {
+						<li
+							class="mount-row px-4 py-2.5 flex items-center gap-3 hover:bg-base-300/40 transition-colors"
+							data-mount-id={ item.ID }
+							data-speed={ item.SpeedText }
+							data-source-text={ item.SourceText }
+							data-icon-fdid={ fmt.Sprintf("%d", item.IconID) }
+						>
+							@mountIcon(item)
+							<span class="min-w-0 flex-1 flex flex-wrap items-baseline gap-x-2">
+								<a
+									class="link link-hover font-medium text-base-content"
+									href={ templ.SafeURL(item.Href) }
+									data-notthott={ "mount:" + item.ID }
+								>{ render.BracketName(item.DisplayName) }</a>
+								if item.SpeedText != "" {
+									<span class="mount-speed text-xs text-base-content/75 tabular-nums">Speed { item.SpeedText }</span>
+								} else {
+									<span class="mount-speed text-xs text-base-content/60">Speed not derived</span>
+								}
+								if !item.SourceEmpty {
+									<span class="mount-source text-xs text-base-content/70">{ item.SourceText }</span>
+								}
+							</span>
+							<span class="id font-mono text-xs text-base-content/60 shrink-0 tabular-nums" aria-hidden="true">#{ item.ID }</span>
+						</li>
+					}
+				</ul>
+			} else if vm.HasFilters {
+				<p class="rmeta text-xs text-base-content/75"><strong>0</strong> results matching these filters</p>
+				<p class="empty-note text-sm text-base-content/70">
+					No mounts match these filters.
+					<a class="link link-primary" href="/mounts">Clear the filters</a>
+					to see every mount.
+				</p>
+			} else {
+				<p class="rmeta text-xs text-base-content/75"><strong>0</strong> results</p>
+				<p class="empty-note text-sm text-base-content/70">No mounts are recorded for this build.</p>
+			}
+			if vm.PrevHref != "" || vm.NextHref != "" {
+				<nav class="pager flex items-center gap-3 text-xs" aria-label="Index pages">
+					if vm.PrevHref != "" {
+						<a class="btn btn-xs btn-outline border-neutral text-xs" rel="prev" href={ templ.SafeURL(vm.PrevHref) }>‹ Previous</a>
+					}
+					if vm.NextHref != "" {
+						<a class="btn btn-xs btn-outline border-neutral text-xs" rel="next" href={ templ.SafeURL(vm.NextHref) }>Next ›</a>
+					}
+					<span class="pmeta text-base-content/70 font-mono">Page { fmt.Sprintf("%d", vm.Page) }</span>
+				</nav>
+			}
+			<script src="/embed/tooltips.js" defer></script>
+		</div>
+	}
+}
+
+templ mountIcon(item MountVM) {
+	if item.IconAvailable {
+		<span class="tt-icon inline-flex items-center justify-center w-6 h-6 rounded border border-neutral bg-base-300 shrink-0" data-icon-state="image">
+			<img src={ fmt.Sprintf("/icons/%d.png", item.IconID) } alt={ item.DisplayName } loading="lazy" class="w-full h-full object-cover rounded"/>
+		</span>
+	} else {
+		<span class="tt-icon inline-flex items-center justify-center w-6 h-6 rounded border border-neutral bg-base-300 shrink-0 text-xs text-base-content/60" data-icon-state="placeholder" aria-hidden="true">?</span>
+	}
+}
+
+templ heroIcon(vm DetailViewModel) {
+	if vm.IconAvailable {
+		<span class="tt-icon inline-flex items-center justify-center w-12 h-12 rounded border border-neutral bg-base-300 shrink-0" data-icon-state="image">
+			<img src={ fmt.Sprintf("/icons/%d.png", vm.IconID) } alt={ vm.DisplayName } loading="lazy" class="w-full h-full object-cover rounded"/>
+		</span>
+	} else {
+		<span class="tt-icon inline-flex items-center justify-center w-12 h-12 rounded border border-neutral bg-base-300 shrink-0 text-xs text-base-content/60" data-icon-state="placeholder" aria-hidden="true">?</span>
+	}
+}
+
+templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
+	@render.Shell(meta) {
+		<div class="wrap-wide space-y-5">
+			<div class="breadcrumbs text-xs text-base-content/70">
+				<ul>
+					<li><a href="/">Home</a></li>
+					<li><a href="/mounts">Mounts</a></li>
+					<li>#{ vm.ID }</li>
+				</ul>
+			</div>
+			<div class="flex items-start gap-3">
+				@heroIcon(vm)
+				<div class="space-y-1 min-w-0">
+					<h1 class="text-2xl font-semibold tracking-tight">{ vm.DisplayName }</h1>
+					<p class="text-sm text-base-content/80">
+						Mount #{ vm.ID }
+						if vm.SpeedText != "" {
+							<span> · Speed { vm.SpeedText }</span>
+						} else {
+							<span> · Speed not derived</span>
+						}
+					</p>
+					<p class="rmeta text-xs text-base-content/70">
+						Speed is derived from the mount type (client 1.60.1.71619): mount type { vm.MountTypeID } → capability → speed aura (60% or 100%). It is not a stored statement and the raw statements stay below.
+					</p>
+				</div>
+			</div>
+			<section class="space-y-3" id="fields">
+				<h2 class="text-lg font-semibold">Fields &amp; provenance</h2>
+				if len(vm.Fields) == 0 {
+					<p class="empty-note text-sm text-base-content/70">No statement rows are recorded for this mount in the pinned export.</p>
+				} else {
+					<div class="overflow-x-auto rounded-box bg-base-200 border border-neutral">
+						<table class="table table-zebra w-full text-sm">
+							<thead>
+								<tr>
+									<th scope="col">Property</th>
+									<th scope="col">Value</th>
+									<th scope="col">Status</th>
+									<th scope="col" class="w-64">Provenance</th>
+								</tr>
+							</thead>
+							<tbody>
+								for _, f := range vm.Fields {
+									<tr data-field={ f.Property }>
+										<td class="font-mono text-xs">{ f.Label }</td>
+										<td class="text-sm">
+											if f.Href != "" {
+												<a
+													class="link link-hover font-medium text-base-content"
+													href={ templ.SafeURL(f.Href) }
+													data-notthott={ f.DataNotthott }
+												>{ f.LinkText }</a>
+											} else {
+												{ f.ValueText }
+											}
+										</td>
+										<td><span class="badge badge-xs badge-ghost font-mono text-xs">{ f.Status }</span></td>
+										<td>@render.ProvenanceDrawer(f.ProvRow, f.Stmts)</td>
+									</tr>
+								}
+							</tbody>
+						</table>
+					</div>
+					<p class="text-xs text-base-content/65">
+						Every row above is read from the statement model; expand a row for its raw value and layer/source/build provenance.
+					</p>
+				}
+			</section>
+			<div class="flex flex-wrap items-center gap-3 text-sm">
+				<a class="btn btn-xs btn-outline border-neutral text-xs" href="/mounts">All mounts</a>
+			</div>
+			<script src="/embed/tooltips.js" defer></script>
+		</div>
+	}
+}
+
+templ NotFoundPage(meta render.PageMeta, id string) {
+	@render.Shell(meta) {
+		<div class="wrap-wide space-y-4">
+			<div class="breadcrumbs text-xs text-base-content/70">
+				<ul>
+					<li><a href="/">Home</a></li>
+					<li><a href="/mounts">Mounts</a></li>
+					<li>#{ id }</li>
+				</ul>
+			</div>
+			<h1 class="text-2xl font-semibold tracking-tight">Mount not available</h1>
+			<p class="text-sm text-base-content/80">
+				No mount with ID #{ id } is recorded in this build. A lookup miss is reported as not available — this page does not fabricate a record.
+			</p>
+			<div class="flex flex-wrap items-center gap-3 text-sm">
+				<a class="btn btn-xs btn-outline border-neutral text-xs" href="/mounts">All mounts</a>
+			</div>
+		</div>
+	}
+}
+
+templ OutOfRangePage(meta render.PageMeta, page int, lastPage int, validHref string, hasRecords bool, hasFilters bool) {
+	@render.Shell(meta) {
+		<div class="wrap-wide space-y-4">
+			<div class="breadcrumbs text-xs text-base-content/70">
+				<ul>
+					<li><a href="/">Home</a></li>
+					<li><a href="/mounts">Mounts</a></li>
+				</ul>
+			</div>
+			<h1 class="text-2xl font-semibold">Page not available</h1>
+			<p class="text-sm text-base-content/80">Out of range — requested page { fmt.Sprintf("%d", page) } is beyond the last page { fmt.Sprintf("%d", lastPage) }.</p>
+			if hasRecords {
+				<p class="text-sm text-base-content/75">This index holds mounts; this page number is just past its end.</p>
+			} else if hasFilters {
+				<p class="text-sm text-base-content/75">No mounts match these filters; page 1 is the only valid page.</p>
+			} else {
+				<p class="text-sm text-base-content/75">This index holds no mounts in the pinned export; page 1 is the only valid page.</p>
+			}
+			<div class="flex flex-wrap items-center gap-3 text-sm">
+				<a class="link link-primary" href={ templ.SafeURL(validHref) }>Go to the last valid page</a>
+				<a class="btn btn-xs btn-outline border-neutral text-xs" href="/mounts">All mounts</a>
+			</div>
+		</div>
+	}
+}

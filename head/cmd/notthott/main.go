@@ -35,15 +35,18 @@ import (
 	"github.com/ianweedlun/notthott/head/internal/surfaces/diff"
 	"github.com/ianweedlun/notthott/head/internal/surfaces/dungeons"
 	"github.com/ianweedlun/notthott/head/internal/surfaces/embed"
+	"github.com/ianweedlun/notthott/head/internal/surfaces/events"
 	"github.com/ianweedlun/notthott/head/internal/surfaces/home"
 	"github.com/ianweedlun/notthott/head/internal/surfaces/itemsets"
 	"github.com/ianweedlun/notthott/head/internal/surfaces/layerindex"
 	"github.com/ianweedlun/notthott/head/internal/surfaces/models"
+	"github.com/ianweedlun/notthott/head/internal/surfaces/mounts"
 	"github.com/ianweedlun/notthott/head/internal/surfaces/records"
 	"github.com/ianweedlun/notthott/head/internal/surfaces/releases"
 	"github.com/ianweedlun/notthott/head/internal/surfaces/reputation"
 	"github.com/ianweedlun/notthott/head/internal/surfaces/search"
 	"github.com/ianweedlun/notthott/head/internal/surfaces/talents"
+	"github.com/ianweedlun/notthott/head/internal/surfaces/titles"
 	"github.com/ianweedlun/notthott/head/internal/surfaces/zones"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/urfave/cli/v3"
@@ -118,6 +121,9 @@ func buildApp() *cli.Command {
 						search.Routes(),
 						ask.Routes(),
 						talents.Routes(),
+						events.Routes(),
+						mounts.Routes(),
+						titles.Routes(),
 						zones.Routes(),
 						coverage.Routes(),
 						reputation.Routes(),
