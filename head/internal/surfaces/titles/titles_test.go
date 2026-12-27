@@ -1,0 +1,381 @@
+package titles
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"github.com/PuerkitoBio/goquery"
+	"github.com/go-chi/chi/v5"
+	"github.com/ianweedlun/notthott/head/internal/oracle2"
+	"github.com/ianweedlun/notthott/head/internal/semtest"
+)
+
+type stubQuerier struct {
+	meta      oracle2.BuildMeta
+	titles    []TitleRecord
+	stmts     map[string][]oracle2.StatementRow
+	metaErr   error
+	titlesErr error
+	titleErr  error
+	stmtsErr  error
+}
+
+func (s *stubQuerier) BuildMeta(context.Context) (oracle2.BuildMeta, error) {
+	if s.metaErr != nil {
+		return oracle2.BuildMeta{}, s.metaErr
+	}
+	return s.meta, nil
+}
+
+func (s *stubQuerier) Titles(context.Context) ([]TitleRecord, error) {
+	if s.titlesErr != nil {
+		return nil, s.titlesErr
+	}
+	return s.titles, nil
+}
+
+func (s *stubQuerier) Title(_ context.Context, id string) (*TitleRecord, error) {
+	if s.titleErr != nil {
+		return nil, s.titleErr
+	}
+	for i := range s.titles {
+		if s.titles[i].ID == id {
+			rec := s.titles[i]
+			return &rec, nil
+		}
+	}
+	return nil, nil
+}
+
+func (s *stubQuerier) Statements(_ context.Context, id string) ([]oracle2.StatementRow, error) {
+	if s.stmtsErr != nil {
+		return nil, s.stmtsErr
+	}
+	return s.stmts[id], nil
+}
+
+func testMeta() oracle2.BuildMeta {
+	return oracle2.BuildMeta{TargetBuild: "1.60.1.71619", StatementCount: 868731}
+}
+
+func fieldRow(id, prop, valueJSON string) oracle2.FieldRow {
+	return oracle2.FieldRow{
+		Kind:           "title",
+		EntityID:       id,
+		Property:       prop,
+		ValueJSON:      valueJSON,
+		Rank:           "normal",
+		Layer:          "client",
+		Source:         "client:CharTitles." + prop,
+		TargetBuild:    "1.60.1.71619",
+		StatementCount: 1,
+	}
+}
+
+func sampleTitles() []TitleRecord {
+	out := []TitleRecord{
+		{
+			ID: "144", Name: "Bloodsail Admiral %s", MaskID: "111",
+			Fields: []oracle2.FieldRow{
+				fieldRow("144", "mask_id", `111`),
+				fieldRow("144", "name", `"Bloodsail Admiral %s"`),
+			},
+		},
+		{
+			ID: "1017", Name: "%s of the Magram", MaskID: "1", Flags: 4, FlagsSet: true,
+			Fields: []oracle2.FieldRow{
+				fieldRow("1017", "flags", `4`),
+				fieldRow("1017", "mask_id", `1`),
+				fieldRow("1017", "name", `"%s of the Magram"`),
+			},
+		},
+		{
+			ID: "1312", Name: "[DNT] Test %s", NameAlt: "DNT Test %s", MaskID: "36",
+			Fields: []oracle2.FieldRow{
+				fieldRow("1312", "mask_id", `36`),
+				fieldRow("1312", "name", `"[DNT] Test %s"`),
+				fieldRow("1312", "name_alt", `"DNT Test %s"`),
+			},
+		},
+	}
+	for i := 0; i < 38; i++ {
+		id := fmt.Sprintf("%d", 2000+i)
+		nm := fmt.Sprintf("Rank Title %d %%s", i+1)
+		out = append(out, TitleRecord{
+			ID: id, Name: nm, MaskID: "2",
+			Fields: []oracle2.FieldRow{
+				fieldRow(id, "mask_id", `2`),
+				fieldRow(id, "name", `"`+nm+`"`),
+			},
+		})
+	}
+	return out
+}
+
+func doBrowse(t *testing.T, target string, q Querier) *httptest.ResponseRecorder {
+	t.Helper()
+	req := httptest.NewRequest(http.MethodGet, target, nil)
+	req = req.WithContext(WithQuerier(req.Context(), q))
+	rec := httptest.NewRecorder()
+	handleBrowse(rec, req)
+	return rec
+}
+
+func doDetail(t *testing.T, target string, q Querier) *httptest.ResponseRecorder {
+	t.Helper()
+	router := chi.NewRouter()
+	router.Get("/titles/{id}", handleDetail)
+	req := httptest.NewRequest(http.MethodGet, target, nil)
+	req = req.WithContext(WithQuerier(req.Context(), q))
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+	return rec
+}
+
+func visibleMainText(t *testing.T, body string) string {
+	t.Helper()
+	doc := semtest.ParseHTML(t, body)
+	doc.Find("script, style, noscript, template, details, svg").Remove()
+	return doc.Find("main").Text()
+}
+
+func TestRoutesRegistersBrowseAndDetail(t *testing.T) {
+	routes := Routes()
+	if len(routes) != 2 || routes[0].Pattern != "/titles" || routes[1].Pattern != "/titles/{id}" {
+		t.Fatalf("unexpected routes: %+v", routes)
+	}
+	for _, rt := range routes {
+		if rt.Method != http.MethodGet {
+			t.Errorf("route %s method = %s", rt.Pattern, rt.Method)
+		}
+		if strings.HasPrefix(rt.Pattern, "/api/") {
+			t.Errorf("no API routes allowed, got %s", rt.Pattern)
+		}
+	}
+}
+
+func TestBrowseRenders41TitlesWithPercentPlaceholder(t *testing.T) {
+	q := &stubQuerier{meta: testMeta(), titles: sampleTitles()}
+	if len(q.titles) != 41 {
+		t.Fatalf("fixture has %d titles, want 41", len(q.titles))
+	}
+	rec := doBrowse(t, "/titles", q)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /titles status = %d, want 200 (body: %s)", rec.Code, rec.Body.String())
+	}
+	body := rec.Body.String()
+	if !strings.Contains(body, "<title>Titles — Notthott</title>") {
+		t.Error("browse page missing <title>Titles — Notthott</title>")
+	}
+	doc := semtest.ParseHTML(t, body)
+	if h1 := strings.TrimSpace(doc.Find("h1").Text()); h1 != "Titles" {
+		t.Errorf("h1 = %q, want Titles", h1)
+	}
+	if rows := doc.Find("li.title-row").Length(); rows != 41 {
+		t.Fatalf("title row count = %d, want 41", rows)
+	}
+	if !strings.Contains(body, "41 titles from the client CharTitles table") {
+		t.Error("missing honest total line")
+	}
+	if got := strings.Count(body, `<script src="/embed/tooltips.js" defer></script>`); got != 1 {
+		t.Errorf("tooltips script count = %d, want 1", got)
+	}
+	link := doc.Find("li.title-row[data-title-id='144'] a[href='/titles/144']")
+	if link.Length() != 1 {
+		t.Fatal("title 144 link not found")
+	}
+	if v, _ := link.Attr("data-notthott"); v != "title:144" {
+		t.Errorf("title 144 data-notthott = %q, want title:144", v)
+	}
+	if text := strings.TrimSpace(link.Text()); text != "[Bloodsail Admiral %s]" {
+		t.Errorf("title 144 link text = %q, want [Bloodsail Admiral %%s]", text)
+	}
+	if code := link.Find("code"); code.Length() != 1 || strings.TrimSpace(code.Text()) != "%s" {
+		t.Errorf("title 144 %%s code span count=%d text=%q", code.Length(), code.Text())
+	}
+	if got := doc.Find("li.title-row code").Length(); got != 41 {
+		t.Errorf("code %%s span count = %d, want 41 (one per title)", got)
+	}
+	// The second placeholder position renders too: "[%s of the Magram]".
+	link2 := doc.Find("li.title-row[data-title-id='1017'] a[href='/titles/1017']")
+	if text := strings.TrimSpace(link2.Text()); text != "[%s of the Magram]" {
+		t.Errorf("title 1017 link text = %q", text)
+	}
+	// 5-style honest gap: no quest links exist anywhere because no linkage is held.
+	if strings.Contains(body, "/quests/") || strings.Contains(body, `data-notthott="quest:`) {
+		t.Error("titles page must not fabricate quest links (no linkage is held)")
+	}
+	if got := doc.Find("li.title-row .how-earn").Length(); got != 41 {
+		t.Errorf("how-to-earn cells = %d, want 41", got)
+	}
+	if !strings.Contains(body, "How to earn: not recorded") {
+		t.Error("missing honest how-to-earn gap text")
+	}
+	// Filtering by name works over held name/name_alt.
+	rec = doBrowse(t, "/titles?q=magram", q)
+	doc = semtest.ParseHTML(t, rec.Body.String())
+	if rows := doc.Find("li.title-row").Length(); rows != 1 {
+		t.Errorf("q=magram rows = %d, want 1", rows)
+	}
+	if !strings.Contains(rec.Body.String(), "How-to-earn is not recorded") {
+		t.Error("missing page-level how-to-earn disclosure")
+	}
+	if visible := visibleMainText(t, body); strings.Contains(visible, "_") {
+		t.Errorf("visible main text contains underscore: %q", visible[:minInt(len(visible), 120)])
+	}
+}
+
+func TestBrowseParamsAndEmpty(t *testing.T) {
+	q := &stubQuerier{meta: testMeta(), titles: sampleTitles()}
+	rec := doBrowse(t, "/titles?q=zzzznomatch", q)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "No titles match these filters.") {
+		t.Errorf("filtered empty state wrong: code=%d", rec.Code)
+	}
+	for _, target := range []string{"/titles?page=abc", "/titles?page=0", "/titles?page=-1"} {
+		rec = doBrowse(t, target, q)
+		if rec.Code != http.StatusBadRequest {
+			t.Errorf("%s status = %d, want 400", target, rec.Code)
+		}
+	}
+	rec = doBrowse(t, "/titles?page=2", q)
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("/titles?page=2 status = %d, want 404 (only one page of 41)", rec.Code)
+	}
+	if !strings.Contains(rec.Body.String(), "Out of range") || strings.Contains(rec.Body.String(), "li.title-row") {
+		t.Error("out-of-range page is not honest")
+	}
+	rec = doBrowse(t, "/titles", &stubQuerier{meta: testMeta()})
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "No titles are recorded for this build.") {
+		t.Errorf("empty-store state wrong: code=%d", rec.Code)
+	}
+}
+
+func TestDetailRendersStatementsAndDrawers(t *testing.T) {
+	q := &stubQuerier{meta: testMeta(), titles: sampleTitles()}
+	q.stmts = map[string][]oracle2.StatementRow{
+		"1017": {{
+			GUID: "title:1017:flags:1", Kind: "title", EntityID: "1017", Property: "flags",
+			ValueJSON: `4`, Rank: "normal", Layer: "client",
+			Source: "client:CharTitles.Flags", TargetBuild: "1.60.1.71619",
+		}},
+	}
+	rec := doDetail(t, "/titles/1017", q)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /titles/1017 status = %d, want 200 (body: %s)", rec.Code, rec.Body.String())
+	}
+	body := rec.Body.String()
+	if !strings.Contains(body, "<title>%s of the Magram — Notthott</title>") {
+		t.Errorf("detail title missing; body head: %s", body[:minInt(len(body), 300)])
+	}
+	doc := semtest.ParseHTML(t, body)
+	if h1 := strings.TrimSpace(doc.Find("h1").Text()); h1 != "%s of the Magram" {
+		t.Errorf("h1 = %q, want %%s of the Magram", h1)
+	}
+	if h1code := doc.Find("h1 code"); h1code.Length() != 1 || strings.TrimSpace(h1code.Text()) != "%s" {
+		t.Errorf("h1 %%s code span count=%d", h1code.Length())
+	}
+	rows := doc.Find("tr[data-field]")
+	if rows.Length() != 3 {
+		t.Fatalf("detail statement rows = %d, want 3", rows.Length())
+	}
+	seen := map[string]bool{}
+	rows.Each(func(_ int, s *goquery.Selection) {
+		prop, _ := s.Attr("data-field")
+		seen[prop] = true
+		label := strings.TrimSpace(s.Find("td").Eq(0).Text())
+		if label == "" || strings.Contains(label, "_") {
+			t.Errorf("property %s label = %q", prop, label)
+		}
+		if s.Find("details.prov-drawer").Length() != 1 {
+			t.Errorf("property %s missing provenance drawer", prop)
+		}
+	})
+	for _, want := range []string{"name", "mask_id", "flags"} {
+		if !seen[want] {
+			t.Errorf("missing field row %q", want)
+		}
+	}
+	flagsRow := doc.Find("tr[data-field='flags']")
+	if val := strings.TrimSpace(flagsRow.Find("td").Eq(1).Text()); val != "Earned/lost chat message suppressed" {
+		t.Errorf("flags value = %q", val)
+	}
+	if raw := strings.TrimSpace(flagsRow.Find("details code").First().Text()); raw != "4" {
+		t.Errorf("flags drawer raw = %q, want 4", raw)
+	}
+	if !strings.Contains(body, "How to earn") || !strings.Contains(body, "no quest, achievement or unlock column") {
+		t.Error("detail missing honest how-to-earn gap section")
+	}
+	if strings.Contains(body, "/quests/") || strings.Contains(body, `data-notthott="quest:`) {
+		t.Error("detail must not fabricate a quest link")
+	}
+	if visible := visibleMainText(t, body); strings.Contains(visible, "_") {
+		t.Errorf("visible main text contains underscore: %q", visible[:minInt(len(visible), 120)])
+	}
+	if strings.Count(body, `<script src="/embed/tooltips.js" defer></script>`) != 1 {
+		t.Error("detail page must load tooltips script exactly once")
+	}
+}
+
+func TestDetailNameAltAndNotFound(t *testing.T) {
+	q := &stubQuerier{meta: testMeta(), titles: sampleTitles()}
+	rec := doDetail(t, "/titles/1312", q)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /titles/1312 status = %d", rec.Code)
+	}
+	doc := semtest.ParseHTML(t, rec.Body.String())
+	if rows := doc.Find("tr[data-field]").Length(); rows != 3 {
+		t.Errorf("title 1312 statement rows = %d, want 3", rows)
+	}
+	alt := doc.Find("tr[data-field='name_alt']")
+	if alt.Length() != 1 {
+		t.Fatal("title 1312 missing alternate-name row")
+	}
+	if val := strings.TrimSpace(alt.Find("td").Eq(1).Text()); val != "DNT Test %s" {
+		t.Errorf("name_alt value = %q, want DNT Test %%s", val)
+	}
+	if valCell := alt.Find("td").Eq(1); valCell.Find("code").Length() != 1 {
+		h, _ := valCell.Html()
+		t.Errorf("name_alt placeholder must render in a code/mono span; html=%s", h)
+	}
+
+	rec = doDetail(t, "/titles/99999", q)
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("GET /titles/99999 status = %d, want 404", rec.Code)
+	}
+	if !strings.Contains(rec.Body.String(), "Title not available") {
+		t.Error("404 page is not the honest not-found page")
+	}
+	rec = doDetail(t, "/titles/abc", q)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("GET /titles/abc status = %d, want 400", rec.Code)
+	}
+}
+
+func TestDatabaseErrorsAndNoPool(t *testing.T) {
+	rec := doBrowse(t, "/titles", &stubQuerier{metaErr: errors.New("boom")})
+	if rec.Code != http.StatusInternalServerError {
+		t.Errorf("meta error status = %d", rec.Code)
+	}
+	rec = doBrowse(t, "/titles", &stubQuerier{meta: testMeta(), titlesErr: errors.New("boom")})
+	if rec.Code != http.StatusInternalServerError {
+		t.Errorf("titles error status = %d", rec.Code)
+	}
+	req := httptest.NewRequest(http.MethodGet, "/titles", nil)
+	w := httptest.NewRecorder()
+	handleBrowse(w, req)
+	if w.Code != http.StatusServiceUnavailable {
+		t.Errorf("no-pool status = %d, want 503", w.Code)
+	}
+}
+
+func minInt(a, b int) int {
+	if a < b {
+		return a
+	}
+	return b
+}
