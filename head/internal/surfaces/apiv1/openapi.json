@@ -2976,6 +2976,15 @@
                 "$ref": "#/components/schemas/AskDungeonView"
               },
               {
+                "$ref": "#/components/schemas/AskDungeonBossesView"
+              },
+              {
+                "$ref": "#/components/schemas/AskDungeonEntranceView"
+              },
+              {
+                "$ref": "#/components/schemas/AskDungeonOverviewView"
+              },
+              {
                 "$ref": "#/components/schemas/AskItemSetView"
               },
               {
@@ -3555,6 +3564,374 @@
             "items": {
               "type": "string"
             }
+          }
+        }
+      },
+      "AskDungeonBossesView": {
+        "type": "object",
+        "description": "Typed `dungeon.bosses` answer: client DungeonEncounter rows in client order with the NPC match basis labelled per row (`derived_name_match` or no NPC match recorded); rows without a recorded NPC keep the name only and never invent a link.",
+        "required": [
+          "kind",
+          "alt",
+          "rows",
+          "total_matching",
+          "cap",
+          "truncated",
+          "gaps",
+          "provenance"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "dungeon_bosses"
+            ]
+          },
+          "alt": {
+            "type": "string",
+            "maxLength": 240
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AskDungeonBossRow"
+            }
+          },
+          "total_matching": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "cap": {
+            "type": "integer"
+          },
+          "truncated": {
+            "type": "boolean"
+          },
+          "gaps": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "code"
+              ],
+              "properties": {
+                "code": {
+                  "type": "string"
+                },
+                "count": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                }
+              }
+            }
+          },
+          "provenance": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "AskDungeonBossRow": {
+        "type": "object",
+        "description": "One client DungeonEncounter row. `derived` is true when the client encounter name exactly matched one world NPC name (`derived_name_match`); unmatched encounters carry null NPC fields and an empty `npc_href`.",
+        "required": [
+          "encounter_id",
+          "name",
+          "match",
+          "derived",
+          "boss_npc_id",
+          "boss_npc_name",
+          "npc_href",
+          "note"
+        ],
+        "properties": {
+          "encounter_id": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "match": {
+            "type": "string",
+            "enum": [
+              "",
+              "derived_name_match"
+            ]
+          },
+          "derived": {
+            "type": "boolean"
+          },
+          "boss_npc_id": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "boss_npc_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "npc_href": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          }
+        }
+      },
+      "AskDungeonEntranceView": {
+        "type": "object",
+        "description": "Typed `dungeon.entrance` answer: the recorded dungeon entrance coordinate row (ui_map plus raw and percent x/y), the dungeon level band and zone label when recorded. When the zone is not recorded `zone_name` is null and `zone_status` is `zone_not_recorded`; when the entrance is not recorded the row omits the coordinate keys.",
+        "required": [
+          "kind",
+          "alt",
+          "rows",
+          "total_matching",
+          "cap",
+          "truncated",
+          "gaps",
+          "provenance"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "dungeon_entrance"
+            ]
+          },
+          "alt": {
+            "type": "string",
+            "maxLength": 240
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AskDungeonEntranceRow"
+            }
+          },
+          "total_matching": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "cap": {
+            "type": "integer"
+          },
+          "truncated": {
+            "type": "boolean"
+          },
+          "gaps": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "code"
+              ],
+              "properties": {
+                "code": {
+                  "type": "string"
+                },
+                "count": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                }
+              }
+            }
+          },
+          "provenance": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "AskDungeonEntranceRow": {
+        "type": "object",
+        "description": "One dungeon entrance summary row; entrance coordinate keys appear only when an entrance is recorded and level keys only when the level band is recorded.",
+        "required": [
+          "name",
+          "zone_name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "zone_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "zone_status": {
+            "type": "string",
+            "enum": [
+              "zone_not_recorded"
+            ]
+          },
+          "min_level": {
+            "type": "integer"
+          },
+          "max_level_suggestion": {
+            "type": "integer"
+          },
+          "ui_map": {
+            "type": "integer"
+          },
+          "x": {
+            "type": "number"
+          },
+          "y": {
+            "type": "number"
+          },
+          "x_percent": {
+            "type": "number"
+          },
+          "y_percent": {
+            "type": "number"
+          },
+          "entrance_source": {
+            "type": "string"
+          }
+        }
+      },
+      "AskDungeonOverviewView": {
+        "type": "object",
+        "description": "Typed `dungeon.overview` answer: one summary row with client instance type, level band, max players, encounter counts (derived name match / no NPC match split) and zone label; entrance coordinates appear only when recorded and absent level/entrance values are omitted rather than guessed.",
+        "required": [
+          "kind",
+          "alt",
+          "rows",
+          "total_matching",
+          "cap",
+          "truncated",
+          "gaps",
+          "provenance"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "dungeon_overview"
+            ]
+          },
+          "alt": {
+            "type": "string",
+            "maxLength": 240
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AskDungeonOverviewRow"
+            }
+          },
+          "total_matching": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "cap": {
+            "type": "integer"
+          },
+          "truncated": {
+            "type": "boolean"
+          },
+          "gaps": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "code"
+              ],
+              "properties": {
+                "code": {
+                  "type": "string"
+                },
+                "count": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                }
+              }
+            }
+          },
+          "provenance": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "AskDungeonOverviewRow": {
+        "type": "object",
+        "description": "One dungeon overview summary row; level, max_players and entrance coordinate keys appear only when recorded. `zone_name` is null with `zone_status` `zone_not_recorded` when the zone is not recorded.",
+        "required": [
+          "name",
+          "instance_type",
+          "encounter_count",
+          "derived_match_count",
+          "no_npc_match_count",
+          "zone_name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "instance_type": {
+            "type": "string"
+          },
+          "encounter_count": {
+            "type": "integer"
+          },
+          "derived_match_count": {
+            "type": "integer"
+          },
+          "no_npc_match_count": {
+            "type": "integer"
+          },
+          "min_level": {
+            "type": "integer"
+          },
+          "max_level_suggestion": {
+            "type": "integer"
+          },
+          "max_players": {
+            "type": "integer"
+          },
+          "zone_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "zone_status": {
+            "type": "string",
+            "enum": [
+              "zone_not_recorded"
+            ]
+          },
+          "entrance_ui_map": {
+            "type": "integer"
+          },
+          "entrance_x": {
+            "type": "number"
+          },
+          "entrance_y": {
+            "type": "number"
           }
         }
       },
