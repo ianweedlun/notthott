@@ -1,0 +1,328 @@
+package travel
+
+import (
+	"fmt"
+
+	"github.com/ianweedlun/notthott/head/internal/render"
+)
+
+templ BrowsePage(meta render.PageMeta, vm BrowseViewModel) {
+	@render.Shell(meta) {
+		<div class="wrap-wide space-y-5">
+			<div class="breadcrumbs text-xs text-base-content/80">
+				<ul>
+					<li><a href="/">Home</a></li>
+					<li>Flight points</li>
+				</ul>
+			</div>
+			<h1 class="text-2xl font-semibold tracking-tight">Flight points</h1>
+			<p class="travel-summary text-sm text-base-content/90" data-flight-points={ fmt.Sprintf("%d", vm.TotalAll) } data-flight-paths={ fmt.Sprintf("%d", vm.TotalPaths) }>
+				<strong>{ fmt.Sprintf("%d", vm.TotalAll) }</strong> flight points · <strong>{ fmt.Sprintf("%d", vm.TotalPaths) }</strong> directed flight paths
+			</p>
+			<p class="text-xs text-base-content/80">
+				Outgoing and incoming count directed paths per endpoint; cost is the lowest–highest outgoing fare in copper.
+			</p>
+			<form
+				class="bfilters flex flex-wrap items-end gap-3 p-4 rounded-box bg-base-200 border border-neutral"
+				method="get"
+				action="/travel"
+			>
+				<label class="flex flex-col gap-1 text-xs text-base-content/80">
+					<span>Node name</span>
+					<input
+						type="text"
+						name="q"
+						placeholder="Search flight point names…"
+						value={ vm.Query }
+						class="input input-xs input-bordered bg-base-100 border-neutral w-52 text-xs text-base-content"
+					/>
+				</label>
+				<label class="flex flex-col gap-1 text-xs text-base-content/80">
+					<span>Continent</span>
+					<select name="continent" class="select select-xs select-bordered bg-base-100 border-neutral text-xs text-base-content">
+						for _, opt := range vm.ContinentOpts {
+							<option value={ opt.Value } selected?={ vm.Continent == opt.Value }>{ opt.Label }</option>
+						}
+					</select>
+				</label>
+				<button type="submit" class="bf-btn btn btn-xs btn-primary text-xs">Filter</button>
+				if vm.HasFilters {
+					<a class="bf-clear link link-hover text-xs text-base-content/80 pb-1" href="/travel">Clear filters</a>
+				}
+			</form>
+			if len(vm.Items) > 0 {
+				<p class="rmeta text-xs text-base-content/80">
+					Showing <strong>{ fmt.Sprintf("%d–%d", vm.Start, vm.End) }</strong> of <strong>{ render.FormatInt(vm.Total) }</strong> results
+				</p>
+				<div class="overflow-x-auto rounded-box bg-base-200 border border-neutral">
+					<table class="travel-table table table-zebra w-full text-sm">
+						<thead>
+							<tr>
+								<th scope="col">Flight point</th>
+								<th scope="col">Continent</th>
+								<th scope="col" class="text-right">Outgoing</th>
+								<th scope="col" class="text-right">Incoming</th>
+								<th scope="col" class="text-right">Min–max copper</th>
+							</tr>
+						</thead>
+						<tbody>
+							for _, item := range vm.Items {
+								<tr class="travel-row" data-node-id={ item.ID } data-continent-id={ fmt.Sprintf("%d", item.ContinentID) } data-outgoing={ fmt.Sprintf("%d", item.Outgoing) } data-incoming={ fmt.Sprintf("%d", item.Incoming) }>
+									<td>
+										<a class="node-link link link-hover font-medium text-base-content" href={ templ.SafeURL(item.Href) }>{ render.BracketName(item.DisplayName) }</a>
+									</td>
+									<td><span class="continent-cell" data-continent-id={ fmt.Sprintf("%d", item.ContinentID) }>{ item.ContinentText }</span></td>
+									<td class="text-right"><span class="outgoing-count tabular-nums">{ fmt.Sprintf("%d", item.Outgoing) }</span></td>
+									<td class="text-right"><span class="incoming-count tabular-nums">{ fmt.Sprintf("%d", item.Incoming) }</span></td>
+									<td class="text-right"><span class="cost-range tabular-nums">{ item.CostRangeText }</span></td>
+								</tr>
+							}
+						</tbody>
+					</table>
+				</div>
+			} else if vm.HasFilters {
+				<p class="rmeta text-xs text-base-content/80"><strong>0</strong> results matching these filters</p>
+				<p class="empty-note text-sm text-base-content/80">
+					No flight points match these filters.
+					<a class="link link-primary" href="/travel">Clear the filters</a>
+					to see every flight point.
+				</p>
+			} else {
+				<p class="rmeta text-xs text-base-content/80"><strong>0</strong> results</p>
+				<p class="empty-note text-sm text-base-content/80">No flight points are recorded for this build.</p>
+			}
+			if vm.PrevHref != "" || vm.NextHref != "" || len(vm.PageLinks) > 0 {
+				<nav class="pager flex flex-wrap items-center gap-2 text-xs" aria-label="Flight point pages">
+					if vm.PrevHref != "" {
+						<a class="btn btn-xs btn-outline border-neutral text-xs" rel="prev" href={ templ.SafeURL(vm.PrevHref) }>‹ Previous</a>
+					}
+					for _, pl := range vm.PageLinks {
+						if pl.Current {
+							<span class="px-2 font-mono text-xs text-base-content/80" aria-current="page">{ fmt.Sprintf("%d", pl.Page) }</span>
+						} else {
+							<a class="btn btn-xs btn-outline border-neutral text-xs" aria-label={ fmt.Sprintf("Page %d", pl.Page) } href={ templ.SafeURL(pl.Href) }>{ fmt.Sprintf("%d", pl.Page) }</a>
+						}
+					}
+					if vm.NextHref != "" {
+						<a class="btn btn-xs btn-outline border-neutral text-xs" rel="next" href={ templ.SafeURL(vm.NextHref) }>Next ›</a>
+					}
+					if vm.LastHref != "" {
+						<a class="pager-last link link-hover text-xs pb-1" href={ templ.SafeURL(vm.LastHref) }>Last page</a>
+					}
+				</nav>
+			}
+			<details class="prov-drawer text-xs">
+				<summary class="cursor-pointer select-none text-xs font-mono text-base-content/80">Data sources</summary>
+				<div class="mt-2 p-2.5 rounded bg-base-300/60 border border-neutral space-y-1 font-mono text-xs text-base-content/85">
+					<div>layer: client</div>
+					<div>build: { vm.TargetBuild }</div>
+					<div>source: client:TaxiNodes.Name_lang, client:TaxiNodes.ContinentID, client:TaxiNodes.Pos_0, client:TaxiNodes.Pos_1</div>
+					<div>source: client:TaxiPath.FromTaxiNode, client:TaxiPath.ToTaxiNode, client:TaxiPath.Cost, client:TaxiPathNode</div>
+					<div>TaxiPath endpoint 0 is an unassigned client sentinel with no flight point record; it is shown as plain text and never linked.</div>
+				</div>
+			</details>
+		</div>
+	}
+}
+
+templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
+	@render.Shell(meta) {
+		<div class="wrap-wide space-y-5">
+			<div class="breadcrumbs text-xs text-base-content/80">
+				<ul>
+					<li><a href="/">Home</a></li>
+					<li><a href="/travel">Flight points</a></li>
+					<li>#{ vm.ID }</li>
+				</ul>
+			</div>
+			<div class="space-y-1">
+				<h1 class="text-2xl font-semibold tracking-tight">{ vm.DisplayName }</h1>
+				<p class="text-sm text-base-content/85">{ vm.ContinentText } · Flight point #{ vm.ID }</p>
+				if vm.HasXY {
+					<p class="node-coords text-sm text-base-content/85 tabular-nums">Coordinates: x { vm.XText }, y { vm.YText }</p>
+				}
+			</div>
+			<p class="node-counts text-sm text-base-content/90" data-outgoing-count={ fmt.Sprintf("%d", vm.OutgoingCount) } data-incoming-count={ fmt.Sprintf("%d", vm.IncomingCount) }>
+				Outgoing routes <strong class="outgoing-count">{ fmt.Sprintf("%d", vm.OutgoingCount) }</strong> · Incoming routes <strong class="incoming-count">{ fmt.Sprintf("%d", vm.IncomingCount) }</strong>
+			</p>
+
+			<section id="path-plot" class="space-y-2">
+				<h2 class="text-lg font-semibold">Outgoing path geometry</h2>
+				if vm.HasSVG {
+					<p id="path-plot-note" class="text-xs text-base-content/80">
+						Schematic path geometry from client taxi waypoints (x, y), north up and uniformly scaled — no terrain or map art. Values are listed in the outgoing routes table below.
+					</p>
+					<div class="overflow-x-auto rounded-box border border-neutral bg-base-200 p-2">
+						<svg viewBox={ vm.SVGViewBox } role="img" aria-labelledby="path-plot-title path-plot-desc" class="block w-full h-auto max-w-3xl">
+							<title id="path-plot-title">Schematic outgoing flight paths from { vm.DisplayName }</title>
+							<desc id="path-plot-desc">Polylines projected linearly from client taxi_path waypoints for { fmt.Sprintf("%d", len(vm.SVGPolylines)) } outgoing paths; see the adjacent outgoing flight routes table for exact destinations and costs.</desc>
+							for _, pl := range vm.SVGPolylines {
+								<polyline fill="none" stroke="#5eb98a" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" points={ pl.PointsAttr } data-path-id={ pl.PathID } data-to-node={ pl.TargetID }></polyline>
+							}
+						</svg>
+					</div>
+				} else {
+					<p class="empty-plot text-sm text-base-content/80">No client waypoint geometry is held for outgoing paths from this flight point.</p>
+				}
+			</section>
+
+			<section id="outgoing" class="space-y-2">
+				<h2 class="text-lg font-semibold">Outgoing flight routes ({ fmt.Sprintf("%d", vm.OutgoingCount) })</h2>
+				if len(vm.Outgoing) > 0 {
+					<div class="overflow-x-auto rounded-box bg-base-200 border border-neutral">
+						<table class="route-table outgoing-table table table-zebra w-full text-sm">
+							<thead>
+								<tr>
+									<th scope="col">Destination</th>
+									<th scope="col">Cost</th>
+									<th scope="col">Waypoints</th>
+									<th scope="col">Provenance</th>
+								</tr>
+							</thead>
+							<tbody>
+								for _, r := range vm.Outgoing {
+									<tr class="route-row outgoing-row" data-path-id={ r.PathID } data-to-node={ r.TargetID } data-cost-copper={ r.CostCopper }>
+										<td>
+											if r.HasTarget {
+												<a class="route-link link link-hover font-medium text-base-content" href={ templ.SafeURL(r.Href) }>{ r.LinkText }</a>
+											} else {
+												<span class="unassigned-endpoint text-base-content/85">Node { r.TargetID } (no flight point record)</span>
+											}
+										</td>
+										<td class="route-cost tabular-nums" data-cost-copper={ r.CostCopper }>{ r.CostText }</td>
+										<td class="tabular-nums">{ r.WaypointsText }</td>
+										<td>
+											if r.HasProv {
+												@render.ProvenanceDrawer(r.ProvRow, nil)
+											} else {
+												<span class="text-xs text-base-content/80">not recorded</span>
+											}
+										</td>
+									</tr>
+								}
+							</tbody>
+						</table>
+					</div>
+				} else {
+					<p class="empty-outgoing text-sm text-base-content/80">No outgoing flight routes are recorded from this flight point.</p>
+				}
+			</section>
+
+			<section id="incoming" class="space-y-2">
+				<h2 class="text-lg font-semibold">Incoming flight routes ({ fmt.Sprintf("%d", vm.IncomingCount) })</h2>
+				if len(vm.Incoming) > 0 {
+					<div class="overflow-x-auto rounded-box bg-base-200 border border-neutral">
+						<table class="route-table incoming-table table table-zebra w-full text-sm">
+							<thead>
+								<tr>
+									<th scope="col">Origin</th>
+									<th scope="col">Cost</th>
+									<th scope="col">Waypoints</th>
+									<th scope="col">Provenance</th>
+								</tr>
+							</thead>
+							<tbody>
+								for _, r := range vm.Incoming {
+									<tr class="route-row incoming-row" data-path-id={ r.PathID } data-from-node={ r.TargetID } data-cost-copper={ r.CostCopper }>
+										<td>
+											if r.HasTarget {
+												<a class="route-link link link-hover font-medium text-base-content" href={ templ.SafeURL(r.Href) }>{ r.LinkText }</a>
+											} else {
+												<span class="unassigned-endpoint text-base-content/85">Node { r.TargetID } (no flight point record)</span>
+											}
+										</td>
+										<td class="route-cost tabular-nums" data-cost-copper={ r.CostCopper }>{ r.CostText }</td>
+										<td class="tabular-nums">{ r.WaypointsText }</td>
+										<td>
+											if r.HasProv {
+												@render.ProvenanceDrawer(r.ProvRow, nil)
+											} else {
+												<span class="text-xs text-base-content/80">not recorded</span>
+											}
+										</td>
+									</tr>
+								}
+							</tbody>
+						</table>
+					</div>
+				} else {
+					<p class="empty-incoming text-sm text-base-content/80">No incoming flight routes are recorded to this flight point.</p>
+				}
+			</section>
+
+			<section id="fields" class="space-y-2">
+				<h2 class="text-lg font-semibold">Flight point fields</h2>
+				<div class="overflow-x-auto rounded-box bg-base-200 border border-neutral">
+					<table class="fields-table table table-zebra w-full text-sm">
+						<thead>
+							<tr>
+								<th scope="col">Property</th>
+								<th scope="col">Value</th>
+								<th scope="col">Status</th>
+								<th scope="col">Provenance</th>
+							</tr>
+						</thead>
+						<tbody>
+							for _, f := range vm.Fields {
+								<tr data-field={ f.Property }>
+									<td class="text-xs">{ f.Label }</td>
+									<td class="text-sm tabular-nums">{ f.ValueText }</td>
+									<td class="text-xs">{ f.Status }</td>
+									<td>@render.ProvenanceDrawer(f.ProvRow, nil)</td>
+								</tr>
+							}
+						</tbody>
+					</table>
+				</div>
+			</section>
+			<div class="flex flex-wrap items-center gap-3 text-sm">
+				<a class="btn btn-xs btn-outline border-neutral text-xs" href="/travel">All flight points</a>
+			</div>
+		</div>
+	}
+}
+
+templ NotFoundPage(meta render.PageMeta, id string) {
+	@render.Shell(meta) {
+		<div class="wrap-wide space-y-4">
+			<div class="breadcrumbs text-xs text-base-content/80">
+				<ul>
+					<li><a href="/">Home</a></li>
+					<li><a href="/travel">Flight points</a></li>
+					<li>#{ id }</li>
+				</ul>
+			</div>
+			<h1 class="text-2xl font-semibold tracking-tight">Flight point not available</h1>
+			<p class="text-sm text-base-content/80">
+				No flight point with ID #{ id } is recorded in this build. Nothing is fabricated for an unknown ID.
+			</p>
+			<div class="flex flex-wrap items-center gap-3 text-sm">
+				<a class="btn btn-xs btn-outline border-neutral text-xs" href="/travel">All flight points</a>
+			</div>
+		</div>
+	}
+}
+
+templ OutOfRangePage(meta render.PageMeta, page int, lastPage int, validHref string, hasRecords bool, hasFilters bool) {
+	@render.Shell(meta) {
+		<div class="wrap-wide space-y-4">
+			<div class="breadcrumbs text-xs text-base-content/80">
+				<ul>
+					<li><a href="/">Home</a></li>
+					<li><a href="/travel">Flight points</a></li>
+				</ul>
+			</div>
+			<h1 class="text-2xl font-semibold">Page not available</h1>
+			<p class="text-sm text-base-content/80">Out of range — requested page { fmt.Sprintf("%d", page) } is beyond the last page { fmt.Sprintf("%d", lastPage) }.</p>
+			if hasRecords {
+				<p class="text-sm text-base-content/80">Flight points exist on the last valid page.</p>
+			} else if hasFilters {
+				<p class="text-sm text-base-content/80">No flight points match these filters; page 1 is the only valid page.</p>
+			}
+			<div class="flex flex-wrap items-center gap-3 text-sm">
+				<a class="link link-primary" href={ templ.SafeURL(validHref) }>Go to the last valid page</a>
+				<a class="btn btn-xs btn-outline border-neutral text-xs" href="/travel">All flight points</a>
+			</div>
+		</div>
+	}
+}
