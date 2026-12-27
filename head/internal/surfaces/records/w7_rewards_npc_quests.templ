@@ -16,7 +16,11 @@ templ W7QuestRewardsSection(s W7QuestRewardsVM) {
 							for _, it := range s.Received {
 								<li data-reward-item="received" data-label={ it.Label }>
 									if it.Href != "" {
-										<a class="link link-hover font-medium" href={ templ.SafeURL(it.Href) }>{ it.LinkText }</a>{ it.Label[len(it.LinkText):] }
+										if spec := dataNotthottForHref(it.Href); spec != "" {
+											<a class="link link-hover font-medium" href={ templ.SafeURL(it.Href) } data-notthott={ spec }>{ it.LinkText }</a>{ it.Label[len(it.LinkText):] }
+										} else {
+											<a class="link link-hover font-medium" href={ templ.SafeURL(it.Href) }>{ it.LinkText }</a>{ it.Label[len(it.LinkText):] }
+										}
 									} else {
 										{ it.Label }
 									}
@@ -32,7 +36,11 @@ templ W7QuestRewardsSection(s W7QuestRewardsVM) {
 							for _, it := range s.Choices {
 								<li data-reward-item="choice" data-label={ it.Label }>
 									if it.Href != "" {
-										<a class="link link-hover font-medium" href={ templ.SafeURL(it.Href) }>{ it.LinkText }</a>{ it.Label[len(it.LinkText):] }
+										if spec := dataNotthottForHref(it.Href); spec != "" {
+											<a class="link link-hover font-medium" href={ templ.SafeURL(it.Href) } data-notthott={ spec }>{ it.LinkText }</a>{ it.Label[len(it.LinkText):] }
+										} else {
+											<a class="link link-hover font-medium" href={ templ.SafeURL(it.Href) }>{ it.LinkText }</a>{ it.Label[len(it.LinkText):] }
+										}
 									} else {
 										{ it.Label }
 									}
@@ -80,7 +88,7 @@ templ W7NPCQuestsSection(s W7NPCQuestsVM) {
 				if len(s.Given) > 0 {
 					<ul data-npc-quests-list="given" class="list-disc pl-5 space-y-0.5">
 						for _, q := range s.Given {
-							<li><a class="link link-hover font-medium" href={ templ.SafeURL(fmt.Sprintf("/quests/%d", q.ID)) }>{"[" + q.Title + "]"}</a></li>
+							<li><a class="link link-hover font-medium" href={ templ.SafeURL(fmt.Sprintf("/quests/%d", q.ID)) } data-notthott={ fmt.Sprintf("quest:%d", q.ID) }>{"[" + q.Title + "]"}</a></li>
 						}
 					</ul>
 					<p class="text-xs text-base-content/65">{ s.GivenCountText }</p>
@@ -93,7 +101,7 @@ templ W7NPCQuestsSection(s W7NPCQuestsVM) {
 				if len(s.Finished) > 0 {
 					<ul data-npc-quests-list="finished" class="list-disc pl-5 space-y-0.5">
 						for _, q := range s.Finished {
-							<li><a class="link link-hover font-medium" href={ templ.SafeURL(fmt.Sprintf("/quests/%d", q.ID)) }>{"[" + q.Title + "]"}</a></li>
+							<li><a class="link link-hover font-medium" href={ templ.SafeURL(fmt.Sprintf("/quests/%d", q.ID)) } data-notthott={ fmt.Sprintf("quest:%d", q.ID) }>{"[" + q.Title + "]"}</a></li>
 						}
 					</ul>
 					<p class="text-xs text-base-content/65">{ s.FinishedCountText }</p>
