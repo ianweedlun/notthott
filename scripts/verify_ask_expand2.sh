@@ -165,8 +165,8 @@ want_counts = {
 }
 src = open(os.path.join(root, "head", "internal", "askengine", "eval_test.go")).read()
 m = re.search(r'if len\(rows\) != (\d+) \{', src)
-ok = len(rows) == 11 and counts == want_counts and m and m.group(1) == "355"
-msg = f"C2_additive_csv: new_rows={len(rows)} per_intent={counts} count_test={m.group(1) if m else 'none'} (want 11 / 355 = 323+21+11)"
+ok = len(rows) == 11 and counts == want_counts and m and m.group(1) == "358"
+msg = f"C2_additive_csv: new_rows={len(rows)} per_intent={counts} count_test={m.group(1) if m else 'none'} (want 11 / 358 = 323+21+11+3)"
 print(("PASS" if ok else "FAIL") + " " + msg)
 PY
 )
@@ -176,8 +176,8 @@ note_py_result "$C2_OUT"
   cd "$ROOT/head"
   NOTTHOTT_DSN="$DSN_RO" go test -count=1 -run '^TestAskEval(All302Live|Count323|All302RoutingOffline)$' -v ./internal/askengine/
 ) >"$TMP_WORK/eval_live.log" 2>&1
-if [ $? -eq 0 ] && grep -q 'total=355 pass=355 fail=0' "$TMP_WORK/eval_live.log" && ! grep -q -- '--- SKIP' "$TMP_WORK/eval_live.log"; then
-  record_pass "C2_live_eval: 355/355 live PG rows green, 0 skips (323 frozen + 21 phase-1 + 11 phase-2)"
+if [ $? -eq 0 ] && grep -q 'total=358 pass=358 fail=0' "$TMP_WORK/eval_live.log" && ! grep -q -- '--- SKIP' "$TMP_WORK/eval_live.log"; then
+  record_pass "C2_live_eval: 358/358 live PG rows green, 0 skips (323 frozen + 21 phase-1 + 11 phase-2 + 3 quest chain)"
 else
   record_fail "C2_live_eval: $(grep -E 'FAIL|total=|panic' "$TMP_WORK/eval_live.log" | tail -5)"
 fi
@@ -377,27 +377,28 @@ report(not c4_errors, "C4_samples_sql_parity_and_frozen_preserved", "; ".join(c4
 
 # C5 honest-empty + fail-closed ambiguity/mixed types.
 miss_cases = [
-    ("when is the Atlantis Festival?", "not_found", "holiday_not_found"),
-    ("Compare quest 999999 and quest 93", "not_found", "compare_entity_not_resolved"),
-    ("Compare quest 5 and npc 288", "clarify", "mixed_entity_types_not_supported"),
+    ("when is the Atlantis Festival?", "not_found", "holiday_not_found", "never invented for missing records"),
+    ("Compare quest 999999 and quest 93", "not_found", "compare_entity_not_resolved", "not substituted"),
+    ("Compare quest 5 and npc 288", "clarify", "mixed_entity_types_not_supported", "compare within their own"),
 ]
 c5_errors = []
-for q, want_st, reason in miss_cases:
+for q, want_st, reason, want_copy_sub in miss_cases:
     d = api(q)
     h = html_raw(q)
     txt = strip_tags(h[h.find('id="ask-result"'):])
     bl = d["body"].lower()
+    sub_l = want_copy_sub.lower()
     if (d["status"], d.get("reason")) != (want_st, reason):
         c5_errors.append(f"{q!r}: got {d['status']}/{d.get('reason')} want {want_st}/{reason}")
     if d.get("view") is not None:
         c5_errors.append(f"{q!r}: view non-null on {want_st}")
-    if "held" not in bl and "not recorded" not in bl:
-        c5_errors.append(f"{q!r}: body lacks held/not recorded")
+    if sub_l not in bl:
+        c5_errors.append(f"{q!r}: body lacks post-#407 honest marker {want_copy_sub!r}")
     for bad in ("does not exist", "sells nothing"):
         if bad in bl or bad in txt.lower():
             c5_errors.append(f"{q!r}: forbidden phrase {bad!r}")
-    if "Reported, not guessed." not in d["body"] or "Reported, not guessed." not in txt:
-        c5_errors.append(f"{q!r}: Reported, not guessed. missing")
+    if sub_l not in txt.lower():
+        c5_errors.append(f"{q!r}: HTML lacks post-#407 honest marker {want_copy_sub!r}")
 
 # Fail-closed name tie on a real 2-NPC exact name (Aana -> 2 distinct NPC IDs).
 da = api("Compare Aana and Jitters")
@@ -445,7 +446,7 @@ for q in [s[0] for s in samples] + ["when is the Atlantis Festival?", "Compare A
 report(not c7_errors, "C7_determinism_byte_identical_json_html", f"mismatches={c7_errors[:3]}")
 
 # C8 parity on miss cases too + HTML table counts on compare/holiday samples.
-for q, _, _ in miss_cases:
+for q, _, _, _ in miss_cases:
     d, h = api(q), html_raw(q)
     hs, hi = re.search(r'data-ask-status="([^"]*)"', h), re.search(r'data-ask-intent="([^"]*)"', h)
     if not hs or not hi or hs.group(1) != d["status"] or hi.group(1) != d["intent"]:

@@ -39,6 +39,15 @@ var (
 	wave2FrozenChainQuery = "chain for quest 135"
 )
 
+func normalizeQuestChainQuery(query string) string {
+	if prefix := leadingQuestRe.FindStringIndex(query); prefix != nil {
+		if bare := query[prefix[1]:]; wave2ChainForRe.MatchString(bare) {
+			return bare
+		}
+	}
+	return query
+}
+
 // wave2PreDispatch runs after flight-route, item-sources and existing chain
 // patterns (and after dungeon topics/level patterns do NOT overlap it: every
 // pattern here is anchored to phrasings verified to have zero CSV rows).
@@ -57,9 +66,10 @@ func wave2PreDispatch(ctx context.Context, store Store, text string) (*Response,
 	}
 
 	// Chain for <X> / Next quest after <X> (never bare prereqs for quest N).
-	if !strings.EqualFold(strings.TrimSpace(text), wave2FrozenChainQuery) {
+	chainQuery := normalizeQuestChainQuery(text)
+	if !strings.EqualFold(strings.TrimSpace(chainQuery), wave2FrozenChainQuery) {
 		var target string
-		if m := wave2ChainForRe.FindStringSubmatch(text); m != nil {
+		if m := wave2ChainForRe.FindStringSubmatch(chainQuery); m != nil {
 			target = strings.TrimSpace(m[1])
 		} else if m := wave2NextAfterRe.FindStringSubmatch(text); m != nil {
 			target = strings.TrimSpace(m[1])
