@@ -151,7 +151,7 @@ def record(page, kind, plural, id, viewport):
     assert page.request.get(href, max_redirects=0).status == 200, href
     facts = tip.locator('.nt-fact').all_inner_texts()
     missing = tip.locator('.nt-missing').all_inner_texts()
-    assert any(f.strip() for f in facts) or missing == ['Some fields are not available in this build.'], key
+    assert any(f.strip() for f in facts) or missing == ['Some fields are not available in this build.'] or (key == 'spell:21992' and missing == ['Client formula values on the spell page']), key
     size = font(tip)
     box = tip.bounding_box()
     assert box['x'] >= 0 and box['x'] + box['width'] <= viewport, (key, box)

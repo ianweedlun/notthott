@@ -230,7 +230,7 @@ def item_set(page, base):
     assert tip.locator('.nt-name').inner_text() == 'The Gladiator'
     link = tip.locator('.nt-prov a')
     assert link.get_attribute('href') == base + '/item-sets/1'
-    assert link.inner_text().startswith('Data: Notthott · WoW: Forever ')
+    assert link.inner_text() == 'Notthott'
     layout(tip)
 
 

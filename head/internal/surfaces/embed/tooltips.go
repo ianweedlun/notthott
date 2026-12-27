@@ -8,7 +8,6 @@ const tooltipsJS = `
   var KINDS = { item: 'items', spell: 'spells', quest: 'quests', npc: 'npcs', object: 'objects',
     'item-set': 'item-sets', dungeon: 'dungeons', zone: 'zones', faction: 'factions' };
   var QUALITY = { 0: '#9d9d9d', 1: '#ffffff', 2: '#1eff00', 3: '#3d8fe8', 4: '#b06ae8', 5: '#ff8000', 6: '#e6cc80', 7: '#00ccff' };
-  var FALLBACK_ATTRIBUTION = 'Data: Notthott · WoW: Forever 1.60.1.71619';
   var base = '';
   try {
     var script = document.currentScript;
@@ -153,9 +152,7 @@ const tooltipsJS = `
         tip.appendChild(el('div', 'nt-missing', 'Some fields are not available in this build.'));
       }
     }
-    var build = rec.build && rec.build.version;
-    var attribution = build ? 'Data: Notthott · WoW: Forever ' + build : FALLBACK_ATTRIBUTION;
-    var link = el('a', null, attribution);
+    var link = el('a', null, 'Notthott');
     link.href = recordUrl(spec);
     var prov = el('div', 'nt-prov');
     prov.appendChild(link);
