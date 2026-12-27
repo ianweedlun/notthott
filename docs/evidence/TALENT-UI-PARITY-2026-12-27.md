@@ -61,3 +61,44 @@ Directory: `/home/ian/notthott-artifacts/t4b-ui-parity-2026-12-27/`
 3. `/home/ian/notthott-artifacts/t4b-ui-parity-2026-12-27/ours_mage_full.png` — OUR `/talents/mage` full-page capture (all 3 complete trees, backgrounds, arrows, provenance summaries).
 4. `/home/ian/notthott-artifacts/t4b-ui-parity-2026-12-27/ours_mage_trees_crop.png` — crop of our `.tcalc-trees` 3-tree region.
 5. `/home/ian/notthott-artifacts/t4b-ui-parity-2026-12-27/wh_mage_reference_1440x900.png` — copy of the reference `/tmp/wh_mage_full.png`.
+
+---
+
+## Addendum (2026-12-27, T4b-fix cycle 1): tree background style-escape defect, remediation and hardened verification
+
+**Status of the earlier T4b section above:** its tree-background rendering claim and `pw_tree_bg_css_art_and_data_bg` PASS are **superseded by this addendum**. Binding review `t_36d2abed` (cycle 1) returned REFUSE on this single defect (`t_db713a33`); the text above is retained unaltered as the historical record.
+
+### Incident and root cause
+
+- `bgURLAndStyle` (`head/internal/surfaces/talents/talents.go:117`) built `style="background-image:...,url('/talent-art/<Bg>.png');..."` as a plain Go `string`.
+- In `templ v0.3.1118`, `style={ expr }` runs `templruntime.SanitizeStyleAttributeValues` (which itself calls `html.EscapeString`, turning `'` into `&#39;`) and then `templ.EscapeString` again in the generated template. Raw HTML therefore contained `url(&amp;#39;/talent-art/<Bg>.png&amp;#39;)`.
+- After one HTML-attribute decode, the DOM `style` value held literal `&#39;`, which CSS tokenizes as an **unquoted** `url(` token containing `#` (fragment start). Chromium computed `background-image: linear-gradient(...), url("http://host/talents/&#39;/talent-art/<Bg>.png&#39;")` and issued requests to `http://host/talents/&` (fragment stripped), receiving **HTTP 400 on every `/talents/{class}` load** and rendering **0/27 tree backgrounds**.
+- The shipped verify check false-passed because it asserted `getComputedStyle(g).backgroundImage.includes('/talent-art/')` — the broken absolute URL still contained the substring `/talent-art/`, so string membership passed while the resource failed with 400 and 0 pixels of art rendered.
+
+### Fix (route chosen: templ-compatible unquoted CSS `url()` in SSR inline style — no inline quotes, no JS required)
+
+- Measured house options: in templ `v0.3.1118` there is no `templ.CSS()` attribute helper that bypasses `style={...}` string escaping — even `templ.SafeCSS` passed to `style={...}` goes through `processSafeCSS` (`html.EscapeString`) plus `templ.EscapeString`, so quote-bearing CSS still becomes `&amp;#39;`. Zones/maps SSR inline styles avoid quotes for the same reason. A data-attr + `talents.js` rewrite would break JS-off rendering.
+- Chosen route: emit `url(/talent-art/<Bg>.png)` **without surrounding single quotes** in `bgURLAndStyle` (`talents.go` only). `bg` is already constrained by `validBgNameRe = ^[A-Za-z0-9_-]+$`, and `/talent-art/` + `.png` contain no characters that `html.EscapeString` escapes or CSS treats as special in an unquoted `url()`. Raw HTML therefore carries literal `url(/talent-art/<Bg>.png)` (0 `&` entities in the style attribute), browser computed `background-image` resolves to `http://host/talent-art/<Bg>.png` (200 `image/png`), and **JS-off SSR renders the art identically** (`talents.templ`, `talents_templ.go`, `talents.js` unchanged).
+
+### Hardened verify script (`scripts/verify_talent_ui_parity.sh`)
+
+- Replaced the substring check in `pw_tree_bg_css_art_and_data_bg` with real browser checks over **all 9 class pages (3 trees each = 27 grids)**: non-empty computed `background-image` whose parsed `url(...)` equals `BASE + /talent-art/<data-bg>.png` (plus an in-browser `fetch` of that exact computed URL asserting 200 `image/png`), no `&#`/`%26` mangling, and JS-off computed background art on `/talents/mage`. Honest art-miss branches assert the recorded CSS fallback gradient with no `/talent-art/` URL (all 27 manifest backgrounds exist here, so art branch = 27).
+- Added `pw_zero_bad_status_and_mangled_bg_requests`: network-log assertion on clean page loads of all 9 class pages requiring **0 responses with status >= 400** (and 0 `/talent-art/` non-200s, 0 `requestfailed`) and **0 requests** to `/talents/&`, `%26%23` or any `&#` URL.
+- Added `class_tree_bg_raw_html_safe_url`: raw SSR `style` attribute on all 27 grids must contain a literal unescaped `url(...)` and zero `&#` / `&amp;` entity debris.
+
+### External (outside-git) environment findings during verification
+
+- Priest Holy (`talent_tab` entity `202`) `spell_icon_id = 237542` was absent from `/home/ian/notthott-icons/` (sidecar was originally built from item/spell icon FDID union only), causing a pre-existing `/icons/237542.png` 404 on `/talents/priest` page load that the old script never checked. Extracted FDID `237542` with pinned `nicextract` from local install (client `1.60.1.71619`, BLP2 DXT5 64x64 -> 64x64 PNG, 6205 bytes) into `/home/ian/notthott-icons/237542.png` only — **no art added to git**.
+- `/tmp` tmpfs is mounted with `usrquota`; user `ian` was at its ~2.5 GB quota from Dec 24–26 leftover preview binaries, causing `go build` writes of `/tmp/verify-talent-ui-parity.*/notthott` and `git worktree add /tmp/...` to fail with `disk quota exceeded`. Moved 37 stale (>12 h, unopened by any process) large files (737.2 MB) non-destructively to `/home/ian/.hermes/profiles/bender/cache/scratch/tmp-offload/`; worktree lives on the nvme filesystem and `/tmp` binary writes now succeed.
+
+### Pre-fix vs post-fix real gate runs (2026-12-27)
+
+| Gate | Result |
+|---|---|
+| Hardened script **pre-fix** (`PORT=19061`, `EVIDENCE_DIR=/tmp/t4bfix-evidence-prefix`, `talents.go` still at base `237b37a`) | **exit 1**, `SUMMARY pass_count=43 fail_count=3`; `pw_tree_bg_css_art_and_data_bg` `rendered: "0/27"`, computed `url("http://127.0.0.1:19061/talents/&#39;/talent-art/DruidFeralCombat.png&#39;")`; `pw_zero_bad_status_and_mangled_bg_requests` `badStatusCount:10` (`400 http://127.0.0.1:19061/talents/&`), `mangledReqCount:9` |
+| `PORT=19061 scripts/verify_talent_ui_parity.sh` (post-fix) | **exit 0**, `SUMMARY pass_count=46 fail_count=0`; `pw_tree_bg_css_art_and_data_bg {"rendered":"27/27","artExpected":27,"jsOff":true,"bad":[]}`; `pw_zero_bad_status_and_mangled_bg_requests {"badStatusCount":0,...,"mangledReqCount":0}`; `class_tree_bg_raw_html_safe_url classes=9 manifest_bgs=27 art_avail=27/27 bad=[]` |
+| `PORT=19333 scripts/verify_talent_ui_parity.sh` (post-fix) | **exit 0**, `SUMMARY pass_count=46 fail_count=0` (same bg and zero-bad-request metrics; port released after run) |
+| `go build ./...` + `go vet ./internal/surfaces/talents/...` + `go test -count=1 ./...` (from `head/`) | **exit 0** all; 0 pre-existing test files edited |
+| Density (`toolkit/scripts/density_budget.py --base http://127.0.0.1:19061 --budget /home/ian/notthott-serve/deploy/toolkit/density-budget.json --json`) | **exit 0**, `breaches: []` |
+| Impeccable (`detect http://127.0.0.1:19061/talents/mage`, `TMPDIR=/tmp/imp-tmp`) | `1440x900` **0 findings**; `390x844` **0 non-advisory** (1 advisory on pre-existing shell footer, unchanged) |
+| Visual check | `ours_mage_trees_crop.png` regenerated and inspected: Arcane/Fire/Frost client background artwork visibly rendered behind talent icons |

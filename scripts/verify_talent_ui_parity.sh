@@ -418,6 +418,54 @@ try:
 except Exception as e:
     report(False, "python_http_checks_exception", repr(e))
 
+# ---- Tree background art manifest + raw HTML safety (all 9 classes) --------
+class_slugs = sorted({(t.get("class_name") or "").strip().lower() for t in tabs if t.get("class_name")})
+class_trees = {}
+art_available = {}
+all_bgs = sorted({t["bg"] for t in tabs if t.get("bg")})
+for bg in all_bgs:
+    ac, ah, _ab = fetch("/talent-art/" + bg + ".png")
+    ctype = str(ah.get("Content-Type", ah.get("content-type", "")))
+    art_available[bg] = (ac == 200 and "image/png" in ctype)
+for slug in class_slugs:
+    class_trees[slug] = [
+        {"tabId": t["id"], "bg": t["bg"]}
+        for t in tabs if (t.get("class_name") or "").strip().lower() == slug
+    ]
+manifest_bgs = []
+try:
+    with open(os.path.join(TALENT_BG_DIR, "manifest.json")) as mf:
+        mdoc = json.load(mf)
+    manifest_bgs = sorted({str(x.get("background_file") or "") for x in mdoc.get("tabs", []) if x.get("background_file")})
+except Exception:
+    manifest_bgs = []
+
+raw_bg_ok, raw_bg_detail = True, []
+for slug in class_slugs:
+    sc, _sh, shtml = fetch("/talents/" + slug)
+    stags = [a for tg, a in scan(shtml) if "data-tree-grid" in a]
+    exp_trees = class_trees.get(slug, [])
+    if sc != 200 or len(stags) != 3 or len(stags) != len(exp_trees):
+        raw_bg_ok = False
+        raw_bg_detail.append(f"{slug}:status={sc}:grids={len(stags)}")
+        continue
+    for et in exp_trees:
+        bg = et["bg"]
+        match = [a for a in stags if a.get("data-bg") == bg]
+        if len(match) != 1:
+            raw_bg_ok = False
+            raw_bg_detail.append(f"{slug}:{bg}:match={len(match)}")
+            continue
+        st = match[0].get("style") or ""
+        # Safe construction: literal (un-escaped) url(...) in the style attribute and
+        # zero HTML-entity debris that a browser would re-parse as a relative URL.
+        has_url = (f"url(/talent-art/{bg}.png)" in st or f'url("/talent-art/{bg}.png")' in st) if art_available.get(bg) else True
+        if ("&#" in st) or ("&amp;" in st) or not has_url:
+            raw_bg_ok = False
+            raw_bg_detail.append(f"{slug}:{bg}:style={st[:90]}")
+report(raw_bg_ok and len(class_slugs) == 9, "class_tree_bg_raw_html_safe_url",
+       f"classes={len(class_slugs)} manifest_bgs={len(manifest_bgs)} art_avail={sum(1 for v in art_available.values() if v)}/{len(all_bgs)} bad={raw_bg_detail[:3]}")
+
 # ---- Playwright checks -----------------------------------------------------
 expected = {
     "mageSlug": mage_slug,
@@ -433,6 +481,10 @@ expected = {
     "tipMax": tip_max,
     "prereqBySlug": prereq_by_slug,
     "prereqPairTotal": prereq_pair_total,
+    "classSlugs": class_slugs,
+    "classTrees": class_trees,
+    "artAvailable": art_available,
+    "manifestBgs": manifest_bgs,
 }
 exp_path = os.path.join(TMP_WORK, "expected.json")
 with open(exp_path, "w") as f:
@@ -739,12 +791,98 @@ const { chromium } = require('playwright');
   const kbRank = await page.locator(`article.talent-cell[data-talent-id="${exp.fireT0Id}"]`).getAttribute('data-rank');
   rec('a11y_tab_and_enter_adds_point', tabFocused && kbRank === '1', `tabPresses=${tabPresses} focused=${tabFocused} rankAfterEnter=${kbRank}`);
 
-  // 6. Background art applied on tree grids (computed background-image references /talent-art/).
-  await gotoClass('mage');
-  const bgCheck = await page.evaluate(() => Array.from(document.querySelectorAll('[data-tree-grid]')).map(g => ({
-    bg: g.getAttribute('data-bg'), style: getComputedStyle(g).backgroundImage.includes('/talent-art/')
-  })));
-  rec('tree_bg_css_art_and_data_bg', bgCheck.length === 3 && bgCheck.every(x => x.bg && x.style), JSON.stringify(bgCheck));
+  // 6. Background art on ALL 9 class pages (27 trees): assert the browser-COMPUTED
+  //    background-image resolves to the 200-served PNG (or the recorded CSS fallback
+  //    on an honest art miss), never a string-includes on escaped text, and assert
+  //    0 bad-status responses and 0 entity-mangled /talents/&... requests on load.
+  const allBadStatuses = [], allBadReqs = [], allBgBad = [];
+  let bgRendered = 0, bgExpectedArt = 0, bgTotal = 0, bgJsOffOk = false;
+  const extractUrls = (css) => Array.from(css.matchAll(/url\((['"]?)([^'")]*)\1\)/g)).map(m => m[2]);
+  try {
+    const bgCtx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    const bp = await bgCtx.newPage();
+    bp.setDefaultTimeout(15000);
+    bp.on('response', r => {
+      const u = r.url();
+      if (r.status() >= 400 || (u.includes('/talent-art/') && r.status() !== 200)) {
+        allBadStatuses.push(r.status() + ' ' + u);
+      }
+    });
+    bp.on('requestfailed', r => { allBadStatuses.push('FAILED ' + r.url()); });
+    bp.on('request', r => {
+      const rawU = r.url();
+      const decU = decodeURIComponent(rawU);
+      if (rawU.includes('&#') || rawU.includes('%26%23') || decU.includes('&#') || decU.includes('/talents/&')) {
+        allBadReqs.push(rawU);
+      }
+    });
+    for (const slug of exp.classSlugs) {
+      const stBefore = allBadStatuses.length, rqBefore = allBadReqs.length;
+      await bp.goto(base + '/talents/' + slug, { waitUntil: 'networkidle', timeout: 30000 });
+      const grids = await bp.evaluate(() => Array.from(document.querySelectorAll('[data-tree-grid]')).map(g => ({
+        bg: g.getAttribute('data-bg') || '',
+        styleAttr: g.getAttribute('style') || '',
+        computed: getComputedStyle(g).backgroundImage,
+      })));
+      const expTrees = (exp.classTrees && exp.classTrees[slug]) || [];
+      if (grids.length !== 3 || grids.length !== expTrees.length) {
+        allBgBad.push(slug + ':grid-count=' + grids.length + ' exp=' + expTrees.length);
+      }
+      for (const et of expTrees) {
+        const g = grids.find(x => x.bg === et.bg);
+        bgTotal++;
+        if (!g) { allBgBad.push(slug + ':' + et.bg + ':grid-missing'); continue; }
+        const comp = g.computed || '';
+        const urls = extractUrls(comp);
+        const mangled = comp.includes('&#') || comp.includes('%26') || g.styleAttr.includes('&#') || g.styleAttr.includes('&amp;');
+        const hasArt = !!(et.bg && exp.artAvailable[et.bg]);
+        if (hasArt) {
+          bgExpectedArt++;
+          const wantUrl = base + '/talent-art/' + et.bg + '.png';
+          let ok = comp !== 'none' && urls.includes(wantUrl) && !mangled;
+          if (ok) {
+            const st = await bp.evaluate(async (u) => {
+              const r = await fetch(u, { method: 'GET' });
+              return { status: r.status, ct: r.headers.get('content-type') || '' };
+            }, wantUrl);
+            if (st.status !== 200 || st.ct.indexOf('image/png') < 0) {
+              ok = false;
+              allBgBad.push(slug + '/' + et.bg + ':computed-fetch=' + st.status + ':' + st.ct);
+            }
+          } else {
+            allBgBad.push(slug + '/' + et.bg + ':computed=' + comp.slice(0, 150));
+          }
+          if (ok) bgRendered++;
+        } else {
+          // Honest art miss: recorded CSS fallback gradient and no broken art URL.
+          const fbOk = comp.indexOf('linear-gradient') === 0 && !urls.some(u => u.includes('/talent-art/'));
+          if (!fbOk) allBgBad.push(slug + '/' + et.bg + ':fallback-computed=' + comp.slice(0, 150));
+        }
+      }
+      if (allBadStatuses.length > stBefore || allBadReqs.length > rqBefore) {
+        allBgBad.push(slug + ':newBadStatus=' + allBadStatuses.slice(stBefore, stBefore + 2).join(',') + ':newBadReq=' + allBadReqs.slice(rqBefore, rqBefore + 2).join(','));
+      }
+    }
+    // JS-off SSR must still render the computed background art without any script.
+    const offBg = await browser.newContext({ javaScriptEnabled: false, viewport: { width: 1440, height: 900 } });
+    const opBg = await offBg.newPage();
+    await opBg.goto(base + '/talents/mage', { waitUntil: 'load', timeout: 30000 });
+    bgJsOffOk = await opBg.evaluate((base) => {
+      const gs = Array.from(document.querySelectorAll('[data-tree-grid]'));
+      return gs.length === 3 && gs.every(g => {
+        const urls = Array.from(getComputedStyle(g).backgroundImage.matchAll(/url\((['"]?)([^'")]*)\1\)/g)).map(m => m[2]);
+        return urls.some(u => u.startsWith(base + '/talent-art/') && u.endsWith('.png'));
+      });
+    }, base);
+    await offBg.close();
+    await bgCtx.close();
+  } catch (e) { allBgBad.push('exception:' + String(e).slice(0, 200)); }
+  rec('tree_bg_css_art_and_data_bg',
+      bgTotal === 27 && bgExpectedArt === 27 && bgRendered === 27 && bgJsOffOk && allBgBad.length === 0,
+      JSON.stringify({ rendered: bgRendered + '/' + bgTotal, artExpected: bgExpectedArt, jsOff: bgJsOffOk, bad: allBgBad.slice(0, 4) }));
+  rec('zero_bad_status_and_mangled_bg_requests',
+      allBadStatuses.length === 0 && allBadReqs.length === 0,
+      JSON.stringify({ badStatusCount: allBadStatuses.length, badStatuses: allBadStatuses.slice(0, 4), mangledReqCount: allBadReqs.length, mangledReqs: allBadReqs.slice(0, 4) }));
   } catch (e) { rec('layout_a11y_bg_block_exception', false, String(e).slice(0, 300)); }
 
   // 7. Side-by-side screenshots of OUR /talents/mage vs /tmp/wh_mage_full.png.

@@ -114,7 +114,11 @@ func bgURLAndStyle(bg string) (string, string) {
 		return "", "background-image:linear-gradient(180deg,#17191f,#101216);"
 	}
 	u := "/talent-art/" + bg + ".png"
-	return u, "background-image:linear-gradient(180deg,rgba(13,14,17,0.68),rgba(13,14,17,0.76)),url('" + u + "');background-size:100% 100%;background-color:#101216;"
+	// Keep url() unquoted: templ v0.3 style attributes pass through html.EscapeString
+	// inside SanitizeStyleAttributeValues AND templ.EscapeString, which turns quotes
+	// into &amp;#39; in raw HTML and breaks CSS url parsing. bg is already restricted to
+	// [A-Za-z0-9_-]+, so u is a valid unquoted CSS url with no HTML-special characters.
+	return u, "background-image:linear-gradient(180deg,rgba(13,14,17,0.68),rgba(13,14,17,0.76)),url(" + u + ");background-size:100% 100%;background-color:#101216;"
 }
 
 // TabRecord is one talent_tab entity with its statement values and talent count.
