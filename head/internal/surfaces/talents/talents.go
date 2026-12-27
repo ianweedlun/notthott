@@ -134,7 +134,9 @@ type TabRecord struct {
 	Fields         []oracle2.FieldRow
 }
 
-// PrereqRef is one entry of the prereq_talents JSON array.
+// PrereqRef is one entry of the prereq_talents JSON array. Rank is the raw DBC
+// Talent.PreqRank value: a 0-based rank index into the prerequisite talent's
+// ranks, so the required point count is always Rank + 1.
 type PrereqRef struct {
 	TalentID string
 	Rank     int
@@ -559,6 +561,8 @@ type TalentVM struct {
 }
 
 // ArrowVM is one prereq -> dependent arrow drawn in tree grid coordinates.
+// ReqRank is the required prerequisite POINT count (PrereqRef.Rank + 1), so
+// data-req-rank and data-met compare directly against spent talent ranks.
 type ArrowVM struct {
 	FromID    string
 	ToID      string
@@ -567,12 +571,22 @@ type ArrowVM struct {
 	FromCol   int
 	ToCol     int
 	ReqRank   int
+	Met       bool
 	WrapStyle string
 	S1Style   string
 	S2Style   string
 	S3Style   string
 	HeadStyle string
 	DirClass  string
+}
+
+// MetAttr renders SSR data-met with the same rule talents.js applies on load:
+// prerequisite spent points >= required points.
+func (a ArrowVM) MetAttr() string {
+	if a.Met {
+		return "1"
+	}
+	return "0"
 }
 
 // TierRowVM is one tier row on the tree grid (columns 0..3).
@@ -710,7 +724,12 @@ func prereqText(prereqs []PrereqRef, names map[string]string) string {
 		if nm == "" {
 			nm = notAvailableName
 		}
-		parts = append(parts, fmt.Sprintf("Requires %d points in %s", p.Rank, render.BracketName(nm)))
+		reqPoints := p.Rank + 1
+		noun := "points"
+		if reqPoints == 1 {
+			noun = "point"
+		}
+		parts = append(parts, fmt.Sprintf("Requires %d %s in %s", reqPoints, noun, render.BracketName(nm)))
 	}
 	return strings.Join(parts, " · ")
 }
@@ -895,6 +914,10 @@ func buildTreeVM(tab *TabRecord, talents []TalentRecord, icons map[string]int64,
 	}
 	vm.Tiers = rows
 	vm.Arrows = buildArrowVMs(talents)
+	for i := range vm.Arrows {
+		a := &vm.Arrows[i]
+		a.Met = plan.Ranks[a.FromID] >= a.ReqRank
+	}
 	return vm
 }
 
@@ -968,7 +991,7 @@ func buildArrowVMs(talents []TalentRecord) []ArrowVM {
 			a := ArrowVM{
 				FromID: p.TalentID, ToID: t.ID,
 				FromRow: pp.tier, ToRow: tp.tier, FromCol: pp.col, ToCol: tp.col,
-				ReqRank: p.Rank, DirClass: "tarrow-v",
+				ReqRank: p.Rank + 1, DirClass: "tarrow-v",
 			}
 			x1 := float64(pp.col*2+1) * 12.5
 			x2 := float64(tp.col*2+1) * 12.5
@@ -1409,10 +1432,11 @@ func (m *plannerModel) tierUnlocked(t plannerTalent) bool {
 }
 
 // prereqsMet enforces the talent's prereq_talents pairs: each prerequisite
-// talent must hold at least the required rank.
+// talent must hold at least p.Rank+1 points (p.Rank is DBC's 0-based PrereqRank
+// index). Used by canAdd, removePoint/stateValid, and SSR evaluate.
 func (m *plannerModel) prereqsMet(t plannerTalent) bool {
 	for _, p := range t.Prereqs {
-		if m.ranks[p.TalentID] < p.Rank {
+		if m.ranks[p.TalentID] < p.Rank+1 {
 			return false
 		}
 	}
@@ -1576,7 +1600,9 @@ func encodeBuild(ranks map[string]int) string {
 }
 
 // prereqAttrJSON renders the cell's data-prereq value: a compact JSON array of
-// {"id":N,"rank":R} objects sorted by prerequisite talent id.
+// {"id":N,"rank":R} objects sorted by prerequisite talent id. Here R stays the
+// raw DBC PrereqRank 0-based index (matching the prereq_talents statement JSON
+// contract); talents.js converts with p.rank + 1 for point comparisons.
 func prereqAttrJSON(prereqs []PrereqRef) string {
 	type item struct {
 		ID   int64 `json:"id"`

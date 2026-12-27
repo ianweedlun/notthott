@@ -476,7 +476,10 @@
       for (var i = 0; i < t.prereqs.length; i++) {
         var p = t.prereqs[i];
         if (!p || p.id === undefined) continue;
-        if (rankOf(String(p.id)) < num(p.rank, 0)) return false;
+        // data-prereq p.rank is the raw DBC PrereqRank (0-based rank index);
+        // required point count is p.rank + 1. Removal goes through canRemove
+        // -> stateValid -> prereqsMet, so stranded dependents are blocked too.
+        if (rankOf(String(p.id)) < num(p.rank, 0) + 1) return false;
       }
       return true;
     }
@@ -539,7 +542,9 @@
       });
       arrowEls.forEach(function (a) {
         var from = a.getAttribute("data-from");
-        var req = num(a.getAttribute("data-req-rank"), 0);
+        // data-req-rank is required POINTS (DBC PrereqRank + 1, always >= 1),
+        // matching Go SSR ArrowVM.ReqRank and MetAttr.
+        var req = num(a.getAttribute("data-req-rank"), 1);
         a.setAttribute("data-met", rankOf(from) >= req ? "1" : "0");
       });
       if (tipCell && tipEl && !tipEl.hidden && tipRankEl) {

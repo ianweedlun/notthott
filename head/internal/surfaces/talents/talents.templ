@@ -237,7 +237,7 @@ templ TreeHeader(vm TreeViewModel) {
 }
 
 templ ArrowEl(a ArrowVM) {
-	<div class={ "talent-arrow tarrow " + a.DirClass } data-from={ a.FromID } data-to={ a.ToID } data-talent={ a.ToID } data-prereq={ a.FromID } data-row={ fmt.Sprintf("%d", a.ToRow) } data-col={ fmt.Sprintf("%d", a.ToCol) } data-req-rank={ fmt.Sprintf("%d", a.ReqRank) } data-met="0" style={ a.WrapStyle } aria-hidden="true">
+	<div class={ "talent-arrow tarrow " + a.DirClass } data-from={ a.FromID } data-to={ a.ToID } data-talent={ a.ToID } data-prereq={ a.FromID } data-row={ fmt.Sprintf("%d", a.ToRow) } data-col={ fmt.Sprintf("%d", a.ToCol) } data-req-rank={ fmt.Sprintf("%d", a.ReqRank) } data-met={ a.MetAttr() } style={ a.WrapStyle } aria-hidden="true">
 		<span class="tarrow-s1" style={ a.S1Style }></span>
 		<span class="tarrow-s2" style={ a.S2Style }></span>
 		<span class="tarrow-s3" style={ a.S3Style }></span>
