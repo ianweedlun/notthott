@@ -36,7 +36,7 @@ templ TrainerDetailPage(vm TrainerDetailVM) {
 					}
 				</h1>
 				<p class="text-sm text-base-content/80">
-					<a href={ templ.SafeURL(fmt.Sprintf("/npcs/%d", vm.ID)) }>NPC #{ fmt.Sprintf("%d", vm.ID) } record</a>
+					<a href={ templ.SafeURL(fmt.Sprintf("/npcs/%d", vm.ID)) } data-notthott={ fmt.Sprintf("npc:%d", vm.ID) }>NPC #{ fmt.Sprintf("%d", vm.ID) } record</a>
 					for _, l := range vm.Layers {
 						<span> · <span class="font-mono text-xs">{ l.Layer }</span> { l.Status }</span>
 					}
@@ -74,9 +74,9 @@ templ TrainerDetailPage(vm TrainerDetailVM) {
 										<tr>
 											<td>
 												if s.Name != "" {
-													@render.RecordLink(fmt.Sprintf("/spells/%d", s.SpellID), s.Name, nil)
+													@trainerTooltipLink(fmt.Sprintf("/spells/%d", s.SpellID), s.Name, fmt.Sprintf("spell:%d", s.SpellID))
 												} else {
-													<a class="link link-hover font-mono" href={ templ.SafeURL(fmt.Sprintf("/spells/%d", s.SpellID)) }>spell #{ fmt.Sprintf("%d", s.SpellID) }</a>
+													<a class="link link-hover font-mono" href={ templ.SafeURL(fmt.Sprintf("/spells/%d", s.SpellID)) } data-notthott={ fmt.Sprintf("spell:%d", s.SpellID) }>spell #{ fmt.Sprintf("%d", s.SpellID) }</a>
 												}
 											</td>
 											<td>{ s.Rank }</td>
@@ -136,9 +136,9 @@ templ TrainerDetailPage(vm TrainerDetailVM) {
 										<tr>
 											<td>
 												if s.Name != "" {
-													@render.RecordLink(fmt.Sprintf("/spells/%d", s.SpellID), s.Name, nil)
+													@trainerTooltipLink(fmt.Sprintf("/spells/%d", s.SpellID), s.Name, fmt.Sprintf("spell:%d", s.SpellID))
 												} else {
-													<a class="link link-hover font-mono" href={ templ.SafeURL(fmt.Sprintf("/spells/%d", s.SpellID)) }>spell #{ fmt.Sprintf("%d", s.SpellID) }</a>
+													<a class="link link-hover font-mono" href={ templ.SafeURL(fmt.Sprintf("/spells/%d", s.SpellID)) } data-notthott={ fmt.Sprintf("spell:%d", s.SpellID) }>spell #{ fmt.Sprintf("%d", s.SpellID) }</a>
 												}
 											</td>
 											<td class="font-mono">{ s.Level }</td>
@@ -196,7 +196,7 @@ templ TrainerDetailPage(vm TrainerDetailVM) {
 										<tr>
 											<td>
 												if rc.Resolved && rc.Name != "" {
-													@render.RecordLink(fmt.Sprintf("/spells/%d", rc.SpellID), rc.Name, nil)
+													@trainerTooltipLink(fmt.Sprintf("/spells/%d", rc.SpellID), rc.Name, fmt.Sprintf("spell:%d", rc.SpellID))
 												} else {
 													<span class="font-mono">unresolved spell id { fmt.Sprintf("%d", rc.SpellID) }</span>
 												}
@@ -228,9 +228,9 @@ templ TrainerDetailPage(vm TrainerDetailVM) {
 							<li>
 								Requires spell
 								if ab.Name != "" {
-									@render.RecordLink(fmt.Sprintf("/spells/%d", ab.SpellID), ab.Name, nil)
+									@trainerTooltipLink(fmt.Sprintf("/spells/%d", ab.SpellID), ab.Name, fmt.Sprintf("spell:%d", ab.SpellID))
 								} else {
-									<a class="link link-hover font-mono" href={ templ.SafeURL(fmt.Sprintf("/spells/%d", ab.SpellID)) }>spell #{ fmt.Sprintf("%d", ab.SpellID) }</a>
+									<a class="link link-hover font-mono" href={ templ.SafeURL(fmt.Sprintf("/spells/%d", ab.SpellID)) } data-notthott={ fmt.Sprintf("spell:%d", ab.SpellID) }>spell #{ fmt.Sprintf("%d", ab.SpellID) }</a>
 								}
 								<span class="text-xs text-base-content/65">({ ab.Confidence })</span>
 							</li>
@@ -271,6 +271,7 @@ templ TrainerDetailPage(vm TrainerDetailVM) {
 				<a class="link link-primary font-mono" href={ templ.SafeURL(vm.JSONHref) }>JSON</a>
 				<a class="btn btn-xs btn-outline border-neutral" href="/trainers">All trainers</a>
 			</div>
+			<script src="/embed/tooltips.js" defer></script>
 		</div>
 	}
 }
@@ -288,11 +289,16 @@ templ TrainerNotFoundPage(meta render.PageMeta, id int64) {
 			<h1 class="text-2xl font-semibold tracking-tight">Trainer not available</h1>
 			<p class="text-sm text-base-content/80">
 				No trainer with ID #{ fmt.Sprintf("%d", id) } is recorded in the held trainer layer.
-				The <a class="link link-primary" href={ templ.SafeURL(fmt.Sprintf("/npcs/%d", id)) }>NPC #{ fmt.Sprintf("%d", id) } record</a> may still exist.
+				The <a class="link link-primary" href={ templ.SafeURL(fmt.Sprintf("/npcs/%d", id)) } data-notthott={ fmt.Sprintf("npc:%d", id) }>NPC #{ fmt.Sprintf("%d", id) } record</a> may still exist.
 			</p>
 			<div class="flex flex-wrap items-center gap-3 text-sm">
 				<a class="btn btn-xs btn-outline border-neutral" href="/trainers">All trainers</a>
 			</div>
+			<script src="/embed/tooltips.js" defer></script>
 		</div>
 	}
+}
+
+templ trainerTooltipLink(href string, name string, spec string) {
+	<a class="link link-hover font-medium text-base-content" href={ templ.SafeURL(href) } data-notthott={ spec }>{ render.BracketName(name) }</a>
 }
