@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
 
@@ -799,6 +800,20 @@ var propertyLabels = map[string]string{
 	"stock":              "Stock",
 	"positions":          "Positions",
 	"power_cost":         "Power cost",
+	"aura_description":   "Aura description",
+}
+
+var reAuraVarToken = regexp.MustCompile(`\$[A-Za-z]+\d*%?`)
+
+func formatAuraDisplay(s string) string {
+	clean := strings.Join(render.DecodeClientText(s), " ")
+	clean = strings.Join(strings.Fields(clean), " ")
+	if strings.Contains(clean, "$?") || strings.Contains(clean, "${") {
+		return "Client aura template with conditional expressions (variable values not computed; full template in provenance)"
+	}
+	out := reAuraVarToken.ReplaceAllString(clean, "[value]")
+	out = strings.TrimSpace(strings.ReplaceAll(out, "[value] .", "[value]."))
+	return strings.Join(strings.Fields(out), " ")
 }
 
 func labelForProperty(kind, prop string) string {
@@ -977,6 +992,8 @@ func buildDetailViewModel(kind, id string, fieldRows []oracle2.FieldRow, stmts [
 		}
 
 		switch prop {
+		case "aura_description":
+			return makeField(prop, lbl, formatAuraDisplay(s), "present", true, nil)
 		case "objective_text", "description":
 			return makeField(prop, lbl, s, "present", true, nil)
 		case "quality":
