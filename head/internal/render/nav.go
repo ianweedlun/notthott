@@ -165,6 +165,7 @@ func FooterLinks() []SurfaceLink {
 		{Label: "Releases", Href: "/data-releases"},
 		{Label: "API", Href: "/api/v1/openapi.json"},
 		{Label: "Self-host", Href: "https://github.com/ianweedlun/notthott/blob/main/docs/evidence/SELF-HOST.md", External: true},
+		{Label: "GitHub", Href: "https://github.com/ianweedlun/notthott", External: true},
 		{Label: "Search", Href: "/search"},
 		{Label: "Ask", Href: "/ask"},
 		{Label: "Coverage", Href: "/coverage"},
