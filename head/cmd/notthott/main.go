@@ -28,6 +28,7 @@ import (
 	"github.com/ianweedlun/notthott/head/internal/platform"
 	"github.com/ianweedlun/notthott/head/internal/surfaces/apiv1"
 	"github.com/ianweedlun/notthott/head/internal/surfaces/ask"
+	"github.com/ianweedlun/notthott/head/internal/surfaces/consumables"
 	"github.com/ianweedlun/notthott/head/internal/surfaces/corrections"
 	"github.com/ianweedlun/notthott/head/internal/surfaces/coverage"
 	"github.com/ianweedlun/notthott/head/internal/surfaces/debug"
@@ -112,6 +113,7 @@ func buildApp() *cli.Command {
 						debug.Routes(),
 						home.Routes(),
 						records.Routes(),
+						consumables.Routes(),
 						search.Routes(),
 						ask.Routes(),
 						zones.Routes(),

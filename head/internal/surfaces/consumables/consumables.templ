@@ -1,0 +1,184 @@
+package consumables
+
+import (
+	"fmt"
+
+	"github.com/ianweedlun/notthott/head/internal/render"
+)
+
+func displayName(name string) string {
+	if name == "" {
+		return "(name not available)"
+	}
+	return name
+}
+
+templ BrowsePage(meta render.PageMeta, vm BrowseViewModel) {
+	@render.Shell(meta) {
+		<div class="wrap-wide space-y-5">
+			<div class="breadcrumbs text-xs text-base-content/70">
+				<ul>
+					<li><a href="/">Home</a></li>
+					<li>Consumables</li>
+				</ul>
+			</div>
+			<h1 class="text-2xl font-semibold tracking-tight">Consumables</h1>
+			<p class="rmeta text-xs text-base-content/70">
+				Class 0 (Consumable) items from the served statement store; every row links to its item record.
+			</p>
+			<p class="rmeta text-xs text-base-content/70">
+				Item records are served by the existing items API at <a class="link link-primary" href="/api/v1/items">/api/v1/items</a>.
+			</p>
+			<form
+				class="bfilters flex flex-wrap items-end gap-3 p-4 rounded-box bg-base-200 border border-neutral"
+				method="get"
+				action="/consumables"
+				hx-get="/consumables"
+				hx-target="#browse-results"
+				hx-push-url="true"
+			>
+				for _, ctrl := range vm.Controls {
+					<label class="flex flex-col gap-1 text-xs text-base-content/70">
+						<span>{ ctrl.Label }</span>
+						if ctrl.Type == "select" {
+							<select name={ ctrl.Param } class="select select-xs select-bordered bg-base-100 border-neutral text-base-content">
+								<option value="">Any</option>
+								for _, opt := range ctrl.Options {
+									<option value={ opt.Value } selected?={ ctrl.Value == opt.Value }>{ opt.Label }</option>
+								}
+							</select>
+						} else if ctrl.Type == "number" {
+							<input
+								type="number"
+								name={ ctrl.Param }
+								inputmode="numeric"
+								value={ ctrl.Value }
+								class="input input-xs input-bordered bg-base-100 border-neutral w-28 text-base-content"
+							/>
+						} else {
+							<input
+								type="text"
+								name={ ctrl.Param }
+								placeholder="Name…"
+								value={ ctrl.Value }
+								class="input input-xs input-bordered bg-base-100 border-neutral w-44 text-base-content"
+							/>
+						}
+					</label>
+				}
+				<button type="submit" class="bf-btn btn btn-xs btn-primary">Filter</button>
+				if vm.HasFilters {
+					<a class="bf-clear link link-hover text-xs text-base-content/70 pb-1" href="/consumables">Clear filters</a>
+				}
+			</form>
+			@BrowseResults(vm)
+			<script src="/embed/tooltips.js" defer></script>
+		</div>
+	}
+}
+
+templ BrowseResults(vm BrowseViewModel) {
+	<div id="browse-results" class="space-y-4">
+		if len(vm.Items) > 0 {
+			<p class="rmeta text-xs text-base-content/75">
+				Showing <strong>{ fmt.Sprintf("%d–%d", vm.Start, vm.End) }</strong> of <strong>{ render.FormatInt(vm.Total) }</strong> results
+				if vm.Total > int64(vm.PageSize) {
+					<span> (capped at { fmt.Sprintf("%d", vm.PageSize) } per page)</span>
+				}
+			</p>
+			<ul class="results divide-y divide-neutral rounded-box bg-base-200 border border-neutral" role="list">
+				for _, item := range vm.Items {
+					<li class="px-4 py-2.5 flex items-center gap-3 hover:bg-base-300/40 transition-colors">
+						@render.IconTile(item.IconID, item.Name)
+						<span class="badge badge-xs badge-outline font-mono text-xs shrink-0">CONSUMABLE</span>
+						<span class="min-w-0 flex-1 flex flex-wrap items-baseline gap-x-2">
+							@consumableLink(item)
+							if item.Detail != "" {
+								<span class="bdet text-xs text-base-content/70">{ item.Detail }</span>
+							}
+						</span>
+						<span class="id font-mono text-xs text-base-content/60 shrink-0 tabular-nums" aria-hidden="true">#{ item.ID }</span>
+					</li>
+				}
+			</ul>
+		} else if vm.HasFilters {
+			<p class="rmeta text-xs text-base-content/75"><strong>0</strong> results matching these filters</p>
+			<p class="empty-note text-sm text-base-content/70">
+				No consumables match these filters.
+				<a class="link link-primary" href="/consumables">Clear the filters</a>
+				to see every consumable.
+			</p>
+		} else {
+			<p class="rmeta text-xs text-base-content/75"><strong>0</strong> results</p>
+			<p class="empty-note text-sm text-base-content/70">No consumables in this index — the export holds none of this kind.</p>
+		}
+		if vm.PrevHref != "" || vm.NextHref != "" {
+			<nav class="pager flex items-center gap-3 text-xs" aria-label="Index pages">
+				if vm.PrevHref != "" {
+					<a class="btn btn-xs btn-outline border-neutral" rel="prev" href={ templ.SafeURL(vm.PrevHref) }>‹ Previous</a>
+				}
+				if vm.NextHref != "" {
+					<a class="btn btn-xs btn-outline border-neutral" rel="next" href={ templ.SafeURL(vm.NextHref) }>Next ›</a>
+				}
+				<span class="pmeta text-base-content/70 font-mono">Page { fmt.Sprintf("%d", vm.Page) }</span>
+			</nav>
+		}
+	</div>
+}
+
+templ consumableLink(item BrowseItem) {
+	if item.Quality != nil {
+		<a
+			class="link link-hover font-medium"
+			style={ fmt.Sprintf("color: %s;", render.QualityColor(*item.Quality)) }
+			href={ templ.SafeURL(item.Href) }
+			data-notthott={ "item:" + item.ID }
+		>{ render.BracketName(displayName(item.Name)) }</a>
+	} else {
+		<a
+			class="link link-hover font-medium text-base-content"
+			href={ templ.SafeURL(item.Href) }
+			data-notthott={ "item:" + item.ID }
+		>{ render.BracketName(displayName(item.Name)) }</a>
+	}
+}
+
+templ OutOfRangePage(meta render.PageMeta, page int, lastPage int, validHref string, hasRecords bool, hasFilters bool) {
+	@render.Shell(meta) {
+		<div class="wrap-detail space-y-4">
+			<div class="breadcrumbs text-xs text-base-content/70">
+				<ul>
+					<li><a href="/">Home</a></li>
+					<li><a href="/consumables">Consumables</a></li>
+				</ul>
+			</div>
+			<h1 class="text-2xl font-semibold">Page not available</h1>
+			@OutOfRangeResults(page, lastPage, validHref, hasRecords, hasFilters)
+		</div>
+	}
+}
+
+templ OutOfRangeResults(page int, lastPage int, validHref string, hasRecords bool, hasFilters bool) {
+	<div id="browse-results" class="space-y-4">
+		<p class="text-sm text-base-content/80">Out of range — requested page { fmt.Sprintf("%d", page) } is beyond the last page { fmt.Sprintf("%d", lastPage) }.</p>
+		if hasRecords {
+			<p class="text-sm text-base-content/75">This index holds consumables; this page number is just past its end.</p>
+		} else if hasFilters {
+			<p class="text-sm text-base-content/75">No consumables match these filters; page 1 is the only valid page.</p>
+		} else {
+			<p class="text-sm text-base-content/75">This index holds no consumables in the pinned export; page 1 is the only valid page.</p>
+		}
+		<p class="flex flex-wrap items-center gap-4">
+			<a class="link link-primary" href={ templ.SafeURL(validHref) }>
+				if hasRecords {
+					Go to the last page ({ fmt.Sprintf("%d", lastPage) })
+				} else {
+					Go to page 1
+				}
+			</a>
+			if !hasRecords && hasFilters {
+				<a class="link link-hover text-sm text-base-content/75" href="/consumables">Clear filters</a>
+			}
+		</p>
+	</div>
+}
