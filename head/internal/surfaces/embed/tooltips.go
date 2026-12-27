@@ -60,16 +60,33 @@ const tooltipsJS = `
     return { kind: kind, id: id };
   }
 
+  var spellFormula = /\$[0-9]*[A-Za-z]+[0-9A-Za-z]*|\$[?{<>\[\]]|%\$|\\\$[0-9]/;
+
+  function cleanSpellText(value) {
+    var text = value == null ? '' : String(value);
+    if (!spellFormula.test(text)) return { text: text, hasFormula: false };
+    // Keep only intact, period-terminated sentences; a decimal point is not a boundary.
+    var chunks = text.match(/[\s\S]+?(?:\.(?=\s|$)|$)/g) || [];
+    return { text: chunks.map(function (chunk) { return chunk.trim(); })
+      .filter(function (chunk) { return chunk.endsWith('.') && !spellFormula.test(chunk); })
+      .join(' '), hasFormula: true };
+  }
+
   function factsFor(rec, kind) {
     var f = rec.fields || {};
     var out = [];
+    var hasFormula = false;
     function line(v) { if (v != null && v !== '') out.push(String(v)); }
     if (kind === 'item') {
       if (f.item_level != null) line('Item Level ' + f.item_level);
       if (f.required_level != null) line(f.required_level === 0 ? 'No minimum level' : 'Requires Level ' + f.required_level);
       line(f.description);
     } else if (kind === 'spell') {
-      line(f.subtext); line(f.description); line(f.aura_description);
+      [f.subtext, f.description, f.aura_description].forEach(function (value) {
+        var clean = cleanSpellText(value);
+        line(clean.text);
+        hasFormula = hasFormula || clean.hasFormula;
+      });
     } else if (kind === 'quest') {
       if (f.level != null) line('Level ' + f.level + ' quest');
       if (f.objective_text != null && f.objective_text !== '') line(String(f.objective_text).replace(/\$[bB]/g, '\n'));
@@ -100,9 +117,9 @@ const tooltipsJS = `
       if (f.internal_template === true) line('Internal faction template');
       if (f.rep_quest_count > 0) line('Reputation quests: ' + f.rep_quest_count);
     }
-    if (!out.length && typeof f.description === 'string') line(f.description.trim());
+    if (kind !== 'spell' && !out.length && typeof f.description === 'string') line(f.description.trim());
     // The title already displays the name; do not repeat it as a fact.
-    return out;
+    return { facts: out, hasFormula: hasFormula };
   }
 
   function recordUrl(spec) {
@@ -127,7 +144,11 @@ const tooltipsJS = `
     if (rec.availability === 'not_available') {
       tip.appendChild(el('div', 'nt-fact', 'No ' + kind + ' record with ID ' + spec.id + ' in this build.'));
     } else {
-      factsFor(rec, kind).forEach(function (fact) { tip.appendChild(el('div', 'nt-fact', fact)); });
+      var details = factsFor(rec, kind);
+      details.facts.forEach(function (fact) { tip.appendChild(el('div', 'nt-fact', fact)); });
+      if (details.hasFormula) {
+        tip.appendChild(el('div', 'nt-missing', 'Client formula values on the spell page'));
+      }
       if (rec.missing && rec.missing.length) {
         tip.appendChild(el('div', 'nt-missing', 'Some fields are not available in this build.'));
       }
