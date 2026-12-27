@@ -49,6 +49,7 @@ import (
 	"github.com/ianweedlun/notthott/head/internal/surfaces/search"
 	"github.com/ianweedlun/notthott/head/internal/surfaces/talents"
 	"github.com/ianweedlun/notthott/head/internal/surfaces/titles"
+	"github.com/ianweedlun/notthott/head/internal/surfaces/travel"
 	"github.com/ianweedlun/notthott/head/internal/surfaces/whatsnew"
 	"github.com/ianweedlun/notthott/head/internal/surfaces/zones"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -143,6 +144,7 @@ func buildApp() *cli.Command {
 						diff.Routes(),
 						whatsnew.Routes(),
 						releases.Routes(),
+						travel.Routes(),
 						apiv1.Routes(),
 					)
 					addr := cmd.String("addr")
