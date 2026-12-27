@@ -1,0 +1,160 @@
+package talents
+
+import (
+	"fmt"
+
+	"github.com/ianweedlun/notthott/head/internal/render"
+)
+
+templ BrowsePage(meta render.PageMeta, vm BrowseViewModel) {
+	@render.Shell(meta) {
+		<div class="wrap-wide space-y-5">
+			<div class="breadcrumbs text-xs text-base-content/70">
+				<ul>
+					<li><a href="/">Home</a></li>
+					<li>Talents</li>
+				</ul>
+			</div>
+			<h1 class="text-2xl font-semibold tracking-tight">Talents</h1>
+			<p class="text-sm text-base-content/80">
+				{ fmt.Sprintf("%d classes · %d talent trees · %s", vm.ClassCount, vm.TabCount, talentCountText(vm.TalentTotal)) }
+			</p>
+			if len(vm.Groups) == 0 {
+				<p class="empty-note text-sm text-base-content/70">No talent trees in this index — the export holds none of this kind.</p>
+			} else {
+				for _, g := range vm.Groups {
+					<section class="space-y-2" data-class={ g.ClassName }>
+						<h2 class="text-lg font-semibold">{ g.ClassName }</h2>
+						<ul class="results divide-y divide-neutral rounded-box bg-base-200 border border-neutral" role="list">
+							for _, t := range g.Tabs {
+								<li class="px-4 py-2.5 flex items-center gap-3" data-tab-id={ t.ID }>
+									<span class="min-w-0 flex-1">
+										@render.RecordLink(t.Href, t.Name, nil)
+									</span>
+									<span class="bdet text-xs text-base-content/70">{ talentCountText(t.TalentCount) }</span>
+								</li>
+							}
+						</ul>
+					</section>
+				}
+			}
+			<script src="/embed/tooltips.js" defer></script>
+		</div>
+	}
+}
+
+templ TreePage(meta render.PageMeta, vm TreeViewModel) {
+	@render.Shell(meta) {
+		<div class="wrap-wide space-y-5">
+			<div class="breadcrumbs text-xs text-base-content/70">
+				<ul>
+					<li><a href="/">Home</a></li>
+					<li><a href="/talents">Talents</a></li>
+					<li>{ vm.TabName }</li>
+				</ul>
+			</div>
+			<div class="space-y-2">
+				<h1 class="text-2xl font-semibold tracking-tight">
+					if vm.ClassName != "" {
+						{ vm.ClassName } — { vm.TabName }
+					} else {
+						{ vm.TabName }
+					}
+				</h1>
+				<p class="text-sm text-base-content/80">
+					{ fmt.Sprintf("%s · %d tier(s) · each cell's provenance drawer holds its statement rows", talentCountText(int64(vm.TalentCount)), len(vm.Tiers)) }
+				</p>
+			</div>
+			if vm.Empty {
+				<p class="empty-note text-sm text-base-content/70">No talents are recorded for this tree in the pinned export.</p>
+			} else {
+				<div class="overflow-x-auto rounded-box bg-base-200 border border-neutral">
+					<table class="table table-sm text-xs" style="min-width: 760px">
+						<thead>
+							<tr>
+								<th scope="col" class="w-28">Tier</th>
+								<th scope="col">Column 1</th>
+								<th scope="col">Column 2</th>
+								<th scope="col">Column 3</th>
+								<th scope="col">Column 4</th>
+							</tr>
+						</thead>
+						<tbody>
+							for _, row := range vm.Tiers {
+								<tr data-tier={ fmt.Sprintf("%d", row.Tier) }>
+									<th scope="row" class="text-base-content/70 font-mono">Tier { fmt.Sprintf("%d", row.Tier) }</th>
+									for _, cell := range row.Cells {
+										<td>
+											for _, t := range cell {
+												@TalentCell(t)
+											}
+										</td>
+									}
+								</tr>
+							}
+						</tbody>
+					</table>
+				</div>
+			}
+			<div class="flex flex-wrap items-center gap-3 text-sm">
+				<a class="btn btn-xs btn-outline border-neutral text-xs" href="/talents">All talent trees</a>
+			</div>
+			<script src="/embed/tooltips.js" defer></script>
+		</div>
+	}
+}
+
+templ TalentCell(t TalentVM) {
+	<article class="talent-cell space-y-1 p-1.5" data-talent-id={ t.ID }>
+		if t.IconID > 0 {
+			<img src={ fmt.Sprintf("/icons/%d.png", t.IconID) } width="24" height="24" loading="lazy" alt="" class="talent-icon rounded border border-neutral"/>
+		}
+		if t.Href != "" && t.SpellID != "" {
+			<a class="link link-hover font-medium text-base-content text-xs" href={ templ.SafeURL(t.Href) } data-notthott={ "spell:" + t.SpellID }>{ render.BracketName(t.DisplayName) }</a>
+		} else {
+			<span class="font-medium text-base-content text-xs">{ render.BracketName(t.DisplayName) }</span>
+		}
+		<div class="text-xs text-base-content/70">
+			<span class="talent-pips font-mono text-xs" aria-hidden="true">{ t.Pips }</span>
+			<span class="talent-maxrank"> { fmt.Sprintf("Max rank %d", t.MaxRank) }</span>
+		</div>
+		if t.PrereqText != "" {
+			<p class="talent-prereq text-xs text-base-content/70">{ t.PrereqText }</p>
+		}
+		<details class="prov-drawer text-xs">
+			<summary class="cursor-pointer select-none inline-flex items-center gap-1.5 text-base-content/70 hover:text-base-content font-mono text-xs">provenance</summary>
+			<div class="mt-2 p-2.5 rounded bg-base-300/60 border border-neutral space-y-1.5 font-mono text-xs text-base-content/85">
+				for _, f := range t.Fields {
+					<div class="pt-1 border-t border-neutral/60 space-y-0.5" data-field={ f.Property }>
+						<div class="text-base-content/85">{ f.Label }</div>
+						<div style="overflow-wrap:anywhere"><code>{ f.Raw }</code></div>
+						if f.Evidence != "" {
+							<div class="text-base-content/60">{ f.Evidence }</div>
+						}
+					</div>
+				}
+			</div>
+		</details>
+	</article>
+}
+
+templ NotFoundPage(meta render.PageMeta, id string) {
+	@render.Shell(meta) {
+		<div class="wrap-wide space-y-4">
+			<div class="breadcrumbs text-xs text-base-content/70">
+				<ul>
+					<li><a href="/">Home</a></li>
+					<li><a href="/talents">Talents</a></li>
+					<li>#{ id }</li>
+				</ul>
+			</div>
+			<h1 class="text-2xl font-semibold tracking-tight">Talent tree not available</h1>
+			<p class="text-sm text-base-content/80">
+				No talent tree with ID #{ id } is recorded in this build. A lookup miss is reported as not available — this page does not fabricate a record.
+			</p>
+			<div class="flex flex-wrap items-center gap-3 text-sm">
+				<a class="btn btn-xs btn-outline border-neutral text-xs" href="/talents">All talent trees</a>
+			</div>
+		</div>
+	}
+}
