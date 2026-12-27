@@ -196,6 +196,7 @@ type LocationRowVM struct {
 }
 
 type LocationsSectionVM struct {
+	Kind        string
 	Rows        []LocationRowVM
 	TotalPoints int
 	PrimaryMap  *RecordMapVM
@@ -482,7 +483,7 @@ func buildNPCOrObjectLocations(
 	build string,
 ) (*LocationsSectionVM, error) {
 	if stmtSrc == nil {
-		return &LocationsSectionVM{Build: build}, nil
+		return &LocationsSectionVM{Kind: kind, Build: build}, nil
 	}
 	stmts, err := stmtSrc.QueryStatementsByKinds(ctx, []string{kind + "_spawn"}, []string{id})
 	if err != nil {
@@ -509,6 +510,7 @@ func buildNPCOrObjectLocations(
 	zinfos := loadZoneInfos(ctx, stmtSrc, ensureNames, allNames, areaIDs)
 
 	sec := &LocationsSectionVM{
+		Kind:        kind,
 		TotalPoints: total,
 		HasPolestar: hasPolestar,
 		Build:       build,

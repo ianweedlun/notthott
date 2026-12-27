@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/ianweedlun/notthott/head/internal/oracle2"
+	"github.com/ianweedlun/notthott/head/internal/platform"
 )
 
 // Quest steps and Quest chain additive sections on /quests/{id}. Both mirror
@@ -22,9 +23,24 @@ const (
 )
 
 type QuestStepNPC struct {
-	ID   int64
-	Name string
-	Href string
+	ID      int64
+	Name    string
+	Href    string
+	MapHref string
+}
+
+// Match the NPC detail route's existence check; a quest reference alone
+// doesn't establish that the linked record is served.
+func questStepNPCExists(ctx context.Context, id string) bool {
+	if q, ok := getQuerier(ctx); ok {
+		exists, err := q.QueryEntityExists(ctx, "npc", id)
+		return err == nil && exists
+	}
+	if pool := platform.PoolFromContext(ctx); pool != nil {
+		exists, err := oracle2.QueryEntityExists(ctx, pool, "npc", id)
+		return err == nil && exists
+	}
+	return false
 }
 
 type QuestStepObjectiveVM struct {
@@ -319,6 +335,7 @@ func buildQuestStepsAndChain(ctx context.Context, id string, byProp map[string]o
 		Objectives:    make([]QuestStepObjectiveVM, 0, len(typedObjs)),
 	}
 	var stepLayers []string
+	npcExists := map[string]bool{}
 	buildNPCs := func(links []jsonEntityLink) []QuestStepNPC {
 		out := make([]QuestStepNPC, 0, len(links))
 		for _, l := range links {
@@ -334,7 +351,18 @@ func buildQuestStepsAndChain(ctx context.Context, id string, byProp map[string]o
 			if nm == "" {
 				nm = fmt.Sprintf("%s %s", strings.ToUpper(kind), ns)
 			}
-			out = append(out, QuestStepNPC{ID: l.ID, Name: nm, Href: entityHref(kind, ns)})
+			step := QuestStepNPC{ID: l.ID, Name: nm, Href: entityHref(kind, ns)}
+			if kind == "npc" {
+				exists, checked := npcExists[ns]
+				if !checked {
+					exists = questStepNPCExists(ctx, ns)
+					npcExists[ns] = exists
+				}
+				if exists {
+					step.MapHref = step.Href + "#npc-locations"
+				}
+			}
+			out = append(out, step)
 		}
 		return out
 	}
