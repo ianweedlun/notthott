@@ -45,10 +45,11 @@ type RareZoneOption struct {
 
 // RarePoint is one decoded spawn coordinate from npc_spawn.points.
 type RarePoint struct {
-	X   float64
-	Y   float64
-	Z   *float64
-	Map int64
+	X            float64
+	Y            float64
+	Z            *float64
+	Map          int64
+	AreaZoneName string
 }
 
 // RareDetailData is one listed rare detail read from PostgreSQL. A nil result
@@ -61,6 +62,7 @@ type RareDetailData struct {
 	LevelMin      int
 	LevelMax      int
 	HasLevel      bool
+	ZoneID        string
 	ZoneName      string
 	StatusProv    oracle2.FieldRow
 	HasStatusProv bool
@@ -132,11 +134,12 @@ type RareIndexVM struct {
 
 // RarePointVM is one rendered spawn coordinate row.
 type RarePointVM struct {
-	Row  int
-	X    string
-	Y    string
-	Z    string
-	Area string
+	Row          int
+	X            string
+	Y            string
+	Z            string
+	Area         string
+	AreaZoneName string
 }
 
 // RareDetailVM is the view model for /rares/{id}.
@@ -148,6 +151,7 @@ type RareDetailVM struct {
 	HasSubtitle   bool
 	LevelText     string
 	ZoneText      string
+	ZoneHref      string
 	NPCHref       string
 	JSONHref      string
 	Points        []RarePointVM
@@ -368,8 +372,11 @@ func handleRareDetail(w http.ResponseWriter, r *http.Request) {
 		levelText = rareFormatLevel(data.LevelMin, data.LevelMax)
 	}
 	zoneText := strings.TrimSpace(data.ZoneName)
+	zoneHref := ""
 	if zoneText == "" {
 		zoneText = "Not recorded"
+	} else if data.ZoneID != "" && data.ZoneID != "0" {
+		zoneHref = "/zones/" + data.ZoneID
 	}
 	vm := RareDetailVM{
 		Meta:          rareBuildMeta(r.Context(), qsrc, name),
@@ -379,6 +386,7 @@ func handleRareDetail(w http.ResponseWriter, r *http.Request) {
 		HasSubtitle:   data.HasSubname && strings.TrimSpace(data.Subname) != "",
 		LevelText:     levelText,
 		ZoneText:      zoneText,
+		ZoneHref:      zoneHref,
 		NPCHref:       fmt.Sprintf("/npcs/%d", data.ID),
 		JSONHref:      fmt.Sprintf("/api/v1/npcs/%d", data.ID),
 		HasPoints:     len(data.Points) > 0,
@@ -394,11 +402,12 @@ func handleRareDetail(w http.ResponseWriter, r *http.Request) {
 			zText = rareFormatCoord(*p.Z)
 		}
 		vm.Points = append(vm.Points, RarePointVM{
-			Row:  i + 1,
-			X:    rareFormatCoord(p.X),
-			Y:    rareFormatCoord(p.Y),
-			Z:    zText,
-			Area: strconv.FormatInt(p.Map, 10),
+			Row:          i + 1,
+			X:            rareFormatCoord(p.X),
+			Y:            rareFormatCoord(p.Y),
+			Z:            zText,
+			Area:         strconv.FormatInt(p.Map, 10),
+			AreaZoneName: strings.TrimSpace(p.AreaZoneName),
 		})
 	}
 

@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -198,19 +200,11 @@ func (s pgRareQuerier) RareDetail(ctx context.Context, id int64) (*RareDetailDat
 	if hasZone {
 		var zraw interface{}
 		_ = json.Unmarshal([]byte(zoneRow.ValueJSON), &zraw)
-		var zid string
 		switch v := zraw.(type) {
 		case string:
-			zid = v
+			d.ZoneID = v
 		case float64:
-			zid = strconv.FormatInt(int64(v), 10)
-		}
-		if zid != "" && zid != "0" {
-			if znameRow, okZN, err := s.rareFieldRow(ctx, "zone", zid, "name"); err == nil && okZN {
-				_ = json.Unmarshal([]byte(znameRow.ValueJSON), &d.ZoneName)
-			} else if err != nil {
-				return nil, err
-			}
+			d.ZoneID = strconv.FormatInt(int64(v), 10)
 		}
 	}
 
@@ -228,6 +222,41 @@ func (s pgRareQuerier) RareDetail(ctx context.Context, id int64) (*RareDetailDat
 			d.SpawnProv = ptRow
 			d.HasSpawnProv = true
 		}
+	}
+	// The Area column displays npc_spawn.points[].map. Resolve those IDs
+	// directly in the same zone namespace as the NPC's own zone field.
+	zoneIDs := map[string]struct{}{d.ZoneID: {}}
+	for _, point := range d.Points {
+		zoneIDs[strconv.FormatInt(point.Map, 10)] = struct{}{}
+	}
+	delete(zoneIDs, "")
+	delete(zoneIDs, "0")
+	if len(zoneIDs) == 0 {
+		return d, nil
+	}
+	rows, err := s.pool.Query(ctx, `
+SELECT entity_id, value_json #>> '{}'
+  FROM public.v_field_provenance
+ WHERE kind = 'zone' AND property = 'name'
+   AND entity_id = ANY($1::text[]) AND jsonb_typeof(value_json) = 'string'`, slices.Collect(maps.Keys(zoneIDs)))
+	if err != nil {
+		return nil, fmt.Errorf("query rare zone names: %w", err)
+	}
+	defer rows.Close()
+	zoneNames := make(map[string]string, len(zoneIDs))
+	for rows.Next() {
+		var id, name string
+		if err := rows.Scan(&id, &name); err != nil {
+			return nil, fmt.Errorf("scan rare zone name: %w", err)
+		}
+		zoneNames[id] = name
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("read rare zone names: %w", err)
+	}
+	d.ZoneName = zoneNames[d.ZoneID]
+	for i, point := range d.Points {
+		d.Points[i].AreaZoneName = zoneNames[strconv.FormatInt(point.Map, 10)]
 	}
 	return d, nil
 }
