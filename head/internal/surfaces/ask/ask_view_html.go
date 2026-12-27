@@ -7,6 +7,7 @@ import (
 	"html"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/a-h/templ"
@@ -231,6 +232,8 @@ func renderAskView(v *askengine.ViewPayload) string {
 		return renderDungeonEntranceView(v)
 	case "dungeon_overview":
 		return renderDungeonOverviewView(v)
+	case "trainer_profession_in_zone", "trainer_spells_taught_by", "vendor_stock_by_npc", "npc_drops", "item_price":
+		return renderExpandRowsHTML(v)
 	case "diff":
 		return `<p class="diff-note">Build diff: see <a href="/diff">/diff</a>.</p>`
 	}
@@ -1166,4 +1169,183 @@ func renderQuestPrereqViewHTML(v *askengine.ViewPayload) string {
 // data-notthott="npc:<id>" plus a zone page link that has NO data-notthott.
 func renderZoneNPCsViewHTML(v *askengine.ViewPayload) string {
 	return renderComponentHTML(context.Background(), ZoneNPCsView(v))
+}
+
+// ---------------------------------------------------------------------------
+// Deterministic expansion rows views (5 new view kinds; brief §3, D3).
+// Shared data projection feeds both the templ component ExpandRowsView (in
+// ask.templ) and renderAskView's legacy entry point.
+
+func expandViewKind(kind string) bool {
+	switch kind {
+	case "trainer_profession_in_zone", "trainer_spells_taught_by", "vendor_stock_by_npc", "npc_drops", "item_price":
+		return true
+	}
+	return false
+}
+
+func expandIntent(intent string) bool {
+	switch intent {
+	case "trainer.profession_in_zone", "trainer.spells_taught_by", "vendors.stock_by_npc", "npc.drops", "item.price", "unheld_domain":
+		return true
+	}
+	return false
+}
+
+type expandCell struct {
+	Text     string
+	Href     string
+	LinkName string
+}
+
+type expandTableVM struct {
+	Kind           string
+	Mode           string
+	Headers        []string
+	Rows           [][]expandCell
+	Total          int
+	Cap            int
+	Truncated      bool
+	ProvenanceText string
+}
+
+func renderExpandRowsHTML(v *askengine.ViewPayload) string {
+	if v == nil {
+		return ""
+	}
+	return renderComponentHTML(context.Background(), ExpandRowsView(v))
+}
+
+func expandI64Text(v any) string {
+	switch n := v.(type) {
+	case int64:
+		return strconv.FormatInt(n, 10)
+	case int:
+		return strconv.Itoa(n)
+	case float64:
+		return strconv.FormatInt(int64(n), 10)
+	case *int64:
+		if n != nil {
+			return strconv.FormatInt(*n, 10)
+		}
+	}
+	return ""
+}
+
+func expandNilOrText(v any, fallback string) string {
+	if s, ok := v.(string); ok {
+		if strings.TrimSpace(s) != "" {
+			return s
+		}
+		return fallback
+	}
+	if s := expandI64Text(v); s != "" {
+		return s
+	}
+	return fallback
+}
+
+func expandPriceCell(gscText string, copper any) string {
+	id := expandI64Text(copper)
+	if gscText != "" && id != "" {
+		return gscText + " (" + id + " copper)"
+	}
+	if gscText != "" {
+		return gscText
+	}
+	return "not held"
+}
+
+func expandTableData(v *askengine.ViewPayload) expandTableVM {
+	tv := expandTableVM{Kind: v.Kind, Mode: v.Mode, Truncated: v.Truncated, Cap: v.Cap, ProvenanceText: strings.Join(v.Provenance, ", ")}
+	if v.TotalMatch != nil {
+		tv.Total = *v.TotalMatch
+	} else {
+		tv.Total = len(v.Rows)
+	}
+	tv.Rows = [][]expandCell{}
+	switch v.Kind {
+	case "trainer_profession_in_zone":
+		tv.Headers = []string{"NPC", "Label (npc.subname)", "Zone", "Label source"}
+		for _, r := range v.Rows {
+			href := strOf(r["href"])
+			name := strOf(r["name"])
+			idTxt := expandI64Text(r["npc_id"])
+			tv.Rows = append(tv.Rows, []expandCell{
+				{Href: href, LinkName: name, Text: "#" + idTxt},
+				{Text: strOf(r["subname"])},
+				{Text: strOf(r["zone_name"])},
+				{Text: strOf(r["provenance"])},
+			})
+		}
+	case "trainer_spells_taught_by":
+		if v.Mode == "trainer_cost" {
+			tv.Headers = []string{"Spell", "Trainer NPC", "Rank", "Training cost"}
+			for _, r := range v.Rows {
+				tv.Rows = append(tv.Rows, []expandCell{
+					{Href: strOf(r["href"]), LinkName: strOf(r["spell_name"]), Text: "#" + expandI64Text(r["spell_id"])},
+					{Href: strOf(r["npc_href"]), LinkName: strOf(r["npc_name"]), Text: "#" + expandI64Text(r["npc_id"])},
+					{Text: expandNilOrText(r["rank_text"], "not recorded")},
+					{Text: expandNilOrText(r["cost_text"], "not recorded")},
+				})
+			}
+		} else {
+			tv.Headers = []string{"Spell", "Rank", "Level", "Training cost", "Source"}
+			for _, r := range v.Rows {
+				tv.Rows = append(tv.Rows, []expandCell{
+					{Href: strOf(r["href"]), LinkName: strOf(r["name"]), Text: "#" + expandI64Text(r["spell_id"])},
+					{Text: expandNilOrText(r["rank_text"], "not recorded")},
+					{Text: expandNilOrText(r["level"], "not recorded")},
+					{Text: expandPriceCell(strOf(r["cost_text"]), r["cost_copper"])},
+					{Text: strOf(r["provenance"])},
+				})
+			}
+		}
+	case "vendor_stock_by_npc":
+		tv.Headers = []string{"Item", "Stack", "Cost", "Entry sources", "Source"}
+		for _, r := range v.Rows {
+			tv.Rows = append(tv.Rows, []expandCell{
+				{Href: strOf(r["href"]), LinkName: strOf(r["name"]), Text: "#" + expandI64Text(r["item_id"])},
+				{Text: expandNilOrText(r["stack"], "not recorded")},
+				{Text: expandPriceCell(strOf(r["cost_text"]), r["cost_copper"])},
+				{Text: expandNilOrText(r["entry_sources"], "not recorded")},
+				{Text: strOf(r["provenance"])},
+			})
+		}
+	case "npc_drops":
+		tv.Headers = []string{"Item", "Source entry", "Chance (designed)", "Source"}
+		for _, r := range v.Rows {
+			chance := "not recorded on designed rows"
+			if r["source_origin"] == "designed" {
+				chance = "not recorded"
+				switch c := r["chance"].(type) {
+				case *float64:
+					if c != nil {
+						chance = strconv.FormatFloat(*c, 'f', -1, 64) + "%"
+					}
+				case float64:
+					chance = strconv.FormatFloat(c, 'f', -1, 64) + "%"
+				}
+			} else if r["source_origin"] == "recorded" {
+				chance = "recorded entry (no designed chance)"
+			}
+			tv.Rows = append(tv.Rows, []expandCell{
+				{Href: strOf(r["href"]), LinkName: strOf(r["name"]), Text: "#" + expandI64Text(r["item_id"])},
+				{Text: strOf(r["source_origin"])},
+				{Text: chance},
+				{Text: strOf(r["provenance"])},
+			})
+		}
+	case "item_price":
+		tv.Headers = []string{"Item", "Buy price", "Sell price", "Source"}
+		for _, r := range v.Rows {
+			tv.Rows = append(tv.Rows, []expandCell{
+				{Href: strOf(r["href"]), LinkName: strOf(r["name"]), Text: "#" + expandI64Text(r["item_id"])},
+				{Text: expandPriceCell(strOf(r["buy_gsc"]), r["buy_price"])},
+				{Text: expandPriceCell(strOf(r["sell_gsc"]), r["sell_price"])},
+				{Text: strOf(r["provenance"])},
+			})
+		}
+	}
+	return tv
 }

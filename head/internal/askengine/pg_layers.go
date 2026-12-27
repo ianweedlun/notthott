@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -958,4 +959,579 @@ type taxiPath struct {
 	Cost      int64
 	HasPoints bool
 	Points    []taxiPathPoint
+}
+
+// ----------------------------------------------------- ask expand (SQL only)
+
+// expandPool exposes the read-only PG pool to the deterministic expansion
+// handlers via an unexported interface assertion on Store.
+func (s *Oracle2Store) expandPool() *pgxpool.Pool { return s.pool }
+
+type expandZoneHit struct {
+	ID   int64
+	Name string
+}
+
+// pgExpandResolveZones resolves a zone by exact ID or exact (case-insensitive)
+// name/zone_name from v_field_provenance, never by substring or first-ID guess.
+func pgExpandResolveZones(ctx context.Context, pool *pgxpool.Pool, zoneID *int64, zoneName string) ([]expandZoneHit, *layerSet, error) {
+	ls := newLayerSet()
+	if pool == nil {
+		return nil, ls, nil
+	}
+	var rows pgx.Rows
+	var err error
+	if zoneID != nil {
+		rows, err = pool.Query(ctx, `
+SELECT property, value_json, layer, COALESCE(target_build, ''), COALESCE(source, '')
+  FROM public.v_field_provenance
+ WHERE kind = 'zone' AND entity_id = $1 AND property IN ('name', 'zone_name')
+ ORDER BY CASE WHEN property = 'name' THEN 0 ELSE 1 END, property`, strconv.FormatInt(*zoneID, 10))
+	} else {
+		if strings.TrimSpace(zoneName) == "" {
+			return nil, ls, nil
+		}
+		rows, err = pool.Query(ctx, `
+SELECT DISTINCT ON (entity_id) entity_id, value_json #>> '{}', layer, COALESCE(target_build, ''), COALESCE(source, '')
+  FROM public.v_field_provenance
+ WHERE kind = 'zone' AND property IN ('name', 'zone_name') AND lower(value_json #>> '{}') = lower($1)
+ ORDER BY entity_id, CASE WHEN property = 'name' THEN 0 ELSE 1 END`, strings.TrimSpace(zoneName))
+	}
+	if err != nil {
+		return nil, nil, err
+	}
+	defer rows.Close()
+	var out []expandZoneHit
+	if zoneID != nil {
+		name := ""
+		id := *zoneID
+		found := false
+		for rows.Next() {
+			var prop, val, layer, build, source string
+			if err := rows.Scan(&prop, &val, &layer, &build, &source); err != nil {
+				return nil, nil, err
+			}
+			if !found {
+				name = jsonScalarString(val)
+			}
+			found = true
+			ls.add(layer, build, source)
+		}
+		if err := rows.Err(); err != nil {
+			return nil, nil, err
+		}
+		if found {
+			out = append(out, expandZoneHit{ID: id, Name: name})
+		}
+		return out, ls, nil
+	}
+	for rows.Next() {
+		var eid, name, layer, build, source string
+		if err := rows.Scan(&eid, &name, &layer, &build, &source); err != nil {
+			return nil, nil, err
+		}
+		id, perr := strconv.ParseInt(eid, 10, 64)
+		if perr != nil {
+			continue
+		}
+		out = append(out, expandZoneHit{ID: id, Name: name})
+		ls.add(layer, build, source)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, nil, err
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
+	return out, ls, nil
+}
+
+type expandLabelRow struct {
+	NPCID       int64
+	Name        string
+	Subname     string
+	ZoneID      int64
+	Layer       string
+	Build       string
+	Source      string
+	NameLayer   string
+	NameBuild   string
+	ZoneLayer   string
+	ZoneBuild   string
+	ZoneNameStr string
+}
+
+// pgExpandProfessionLabels reads exact '<Skill> Trainer' npc.subname labels whose
+// npc.zone equals zoneID. This is label evidence only, never trainer_service.
+func pgExpandProfessionLabels(ctx context.Context, pool *pgxpool.Pool, skill string, zoneID int64) ([]expandLabelRow, *layerSet, error) {
+	ls := newLayerSet()
+	rows, err := pool.Query(ctx, `
+SELECT sub.entity_id, n.value_json #>> '{}', sub.value_json #>> '{}', z.value_json #>> '{}',
+       sub.layer, COALESCE(sub.target_build, ''), COALESCE(sub.source, ''),
+       COALESCE(n.layer, ''), COALESCE(n.target_build, ''),
+       COALESCE(z.layer, ''), COALESCE(z.target_build, '')
+  FROM public.v_field_provenance sub
+  JOIN public.v_field_provenance z
+    ON z.kind = 'npc' AND z.entity_id = sub.entity_id AND z.property = 'zone'
+  LEFT JOIN public.v_field_provenance n
+    ON n.kind = 'npc' AND n.entity_id = sub.entity_id AND n.property = 'name'
+ WHERE sub.kind = 'npc' AND sub.property = 'subname'
+   AND lower(sub.value_json #>> '{}') = lower($1 || ' Trainer')
+   AND z.value_json #>> '{}' = $2
+ ORDER BY sub.entity_id::bigint`, strings.TrimSpace(skill), strconv.FormatInt(zoneID, 10))
+	if err != nil {
+		return nil, nil, err
+	}
+	defer rows.Close()
+	var out []expandLabelRow
+	for rows.Next() {
+		var eid, zval string
+		var r expandLabelRow
+		if err := rows.Scan(&eid, &r.Name, &r.Subname, &zval,
+			&r.Layer, &r.Build, &r.Source, &r.NameLayer, &r.NameBuild, &r.ZoneLayer, &r.ZoneBuild); err != nil {
+			return nil, nil, err
+		}
+		id, perr := strconv.ParseInt(eid, 10, 64)
+		if perr != nil {
+			continue
+		}
+		zid, _ := strconv.ParseInt(zval, 10, 64)
+		r.NPCID, r.ZoneID = id, zid
+		if r.Name == "" {
+			r.Name = fmt.Sprintf("NPC %d", id)
+		}
+		out = append(out, r)
+		ls.add(r.Layer, r.Build, r.Source)
+		if r.NameLayer != "" {
+			ls.add(r.NameLayer, r.NameBuild, "")
+		}
+		if r.ZoneLayer != "" {
+			ls.add(r.ZoneLayer, r.ZoneBuild, "")
+		}
+	}
+	return out, ls, rows.Err()
+}
+
+// pgExpandProfessionLabelStats counts held trainer labels and distinct label text.
+func pgExpandProfessionLabelStats(ctx context.Context, pool *pgxpool.Pool) (int, int, error) {
+	var npcs, kinds int
+	err := pool.QueryRow(ctx, `
+SELECT count(DISTINCT entity_id), count(DISTINCT value_json #>> '{}')
+  FROM public.v_field_provenance
+ WHERE kind = 'npc' AND property = 'subname' AND value_json #>> '{}' LIKE '% Trainer'`).Scan(&npcs, &kinds)
+	return npcs, kinds, err
+}
+
+type expandTrainerRow struct {
+	SpellID      int64
+	NPCID        int64
+	RankText     string
+	HasRank      bool
+	Level        *int64
+	Costs        map[string]int64
+	CostCopper   *int64
+	CostKey      string
+	EntrySources *int64
+	Layer        string
+	Build        string
+	Source       string
+	SpellName    string
+	SpellSubtext string
+}
+
+func parseExpandTrainerElement(raw []byte, spellFallback, npcFallback int64) expandTrainerRow {
+	var e struct {
+		SpellID      *int64           `json:"spell_id"`
+		NPCID        *int64           `json:"npc_id"`
+		RankText     *string          `json:"rank_text"`
+		Level        *int64           `json:"level"`
+		Costs        map[string]int64 `json:"costs"`
+		EntrySources *int64           `json:"entry_sources"`
+	}
+	r := expandTrainerRow{SpellID: spellFallback, NPCID: npcFallback}
+	if json.Unmarshal(raw, &e) == nil {
+		if e.SpellID != nil {
+			r.SpellID = *e.SpellID
+		}
+		if e.NPCID != nil {
+			r.NPCID = *e.NPCID
+		}
+		if e.RankText != nil && strings.TrimSpace(*e.RankText) != "" {
+			r.RankText, r.HasRank = strings.TrimSpace(*e.RankText), true
+		}
+		r.Level = e.Level
+		r.EntrySources = e.EntrySources
+		if len(e.Costs) > 0 {
+			r.Costs = e.Costs
+			keys := make([]string, 0, len(e.Costs))
+			for k := range e.Costs {
+				keys = append(keys, k)
+			}
+			sort.Strings(keys)
+			chosen := keys[0]
+			if _, ok := e.Costs["5"]; ok {
+				chosen = "5"
+			}
+			v := e.Costs[chosen]
+			r.CostKey = chosen
+			r.CostCopper = &v
+		}
+	}
+	return r
+}
+
+// pgExpandTrainerByNPC inverts trainer_service (entity_id = spell_id, property
+// 'trainers') for one trainer NPC id.
+func pgExpandTrainerByNPC(ctx context.Context, pool *pgxpool.Pool, npcID int64) ([]expandTrainerRow, *layerSet, error) {
+	ls := newLayerSet()
+	rows, err := pool.Query(ctx, `
+SELECT ts.entity_id, j.el::text, ts.layer, COALESCE(ts.target_build, ''), COALESCE(ts.source, '')
+  FROM public.v_field_provenance ts, jsonb_array_elements(ts.value_json::jsonb) AS j(el)
+ WHERE ts.kind = 'trainer_service' AND ts.property = 'trainers'
+   AND j.el->>'npc_id' = $1
+ ORDER BY ts.entity_id::bigint`, strconv.FormatInt(npcID, 10))
+	if err != nil {
+		return nil, nil, err
+	}
+	defer rows.Close()
+	var out []expandTrainerRow
+	seen := map[int64]bool{}
+	for rows.Next() {
+		var eid, raw, layer, build, source string
+		if err := rows.Scan(&eid, &raw, &layer, &build, &source); err != nil {
+			return nil, nil, err
+		}
+		sid, perr := strconv.ParseInt(eid, 10, 64)
+		if perr != nil || seen[sid] {
+			continue
+		}
+		seen[sid] = true
+		r := parseExpandTrainerElement([]byte(raw), sid, npcID)
+		r.SpellID, r.NPCID = sid, npcID
+		r.Layer, r.Build, r.Source = layer, build, source
+		out = append(out, r)
+		ls.add(layer, build, source)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, nil, err
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].SpellID < out[j].SpellID })
+	ls.merge(pgFillExpandSpellNames(ctx, pool, out))
+	return out, ls, nil
+}
+
+// pgExpandTrainerBySpell reads trainer_service for one spell id and returns the
+// per-trainer cost/rank entries.
+func pgExpandTrainerBySpell(ctx context.Context, pool *pgxpool.Pool, spellID int64) ([]expandTrainerRow, *layerSet, error) {
+	frows, err := queryFieldRows(ctx, pool, "trainer_service", strconv.FormatInt(spellID, 10), "trainers")
+	if err != nil {
+		return nil, nil, err
+	}
+	ls := newLayerSet()
+	var out []expandTrainerRow
+	for _, fr := range frows {
+		ls.add(fr.Layer, fr.Build, fr.Source)
+		var arr []json.RawMessage
+		if json.Unmarshal([]byte(fr.ValueJSON), &arr) != nil {
+			continue
+		}
+		for _, el := range arr {
+			r := parseExpandTrainerElement(el, spellID, 0)
+			r.SpellID = spellID
+			r.Layer, r.Build, r.Source = fr.Layer, fr.Build, fr.Source
+			out = append(out, r)
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].NPCID < out[j].NPCID })
+	ls.merge(pgFillExpandSpellNames(ctx, pool, out))
+	return out, ls, nil
+}
+
+func pgFillExpandSpellNames(ctx context.Context, pool *pgxpool.Pool, rows []expandTrainerRow) *layerSet {
+	ls := newLayerSet()
+	if len(rows) == 0 || pool == nil {
+		return ls
+	}
+	idSet := map[string]bool{}
+	var strs []string
+	for _, r := range rows {
+		s := strconv.FormatInt(r.SpellID, 10)
+		if !idSet[s] {
+			idSet[s] = true
+			strs = append(strs, s)
+		}
+	}
+	sort.Strings(strs)
+	qrows, err := pool.Query(ctx, `
+SELECT entity_id, property, value_json #>> '{}', layer, COALESCE(target_build, '')
+  FROM public.v_field_provenance
+ WHERE kind = 'spell' AND property IN ('name', 'subtext') AND entity_id = ANY($1::text[])`, strs)
+	if err != nil {
+		return ls
+	}
+	defer qrows.Close()
+	names := map[string]map[string]string{}
+	for qrows.Next() {
+		var eid, prop, val, layer, build string
+		if qrows.Scan(&eid, &prop, &val, &layer, &build) == nil {
+			if names[eid] == nil {
+				names[eid] = map[string]string{}
+			}
+			if _, ok := names[eid][prop]; !ok {
+				names[eid][prop] = val
+			}
+			ls.add(layer, build, "")
+		}
+	}
+	for i := range rows {
+		key := strconv.FormatInt(rows[i].SpellID, 10)
+		rows[i].SpellName = names[key]["name"]
+		rows[i].SpellSubtext = names[key]["subtext"]
+		if rows[i].SpellName == "" {
+			rows[i].SpellName = fmt.Sprintf("Spell %d", rows[i].SpellID)
+		}
+	}
+	return ls
+}
+
+// pgExpandTrainerLayerStats returns held trainer_service spell count, trainer
+// count and the layer/build of the trainer_service rows.
+func pgExpandTrainerLayerStats(ctx context.Context, pool *pgxpool.Pool) (int, int, string, string, error) {
+	var spells, trainers int
+	var layer, build string
+	err := pool.QueryRow(ctx, `
+SELECT count(DISTINCT ts.entity_id), count(DISTINCT j.el->>'npc_id'),
+       (SELECT t2.layer FROM public.v_field_provenance t2 WHERE t2.kind='trainer_service' AND t2.property='trainers' ORDER BY t2.entity_id LIMIT 1),
+       (SELECT COALESCE(t3.target_build, '') FROM public.v_field_provenance t3 WHERE t3.kind='trainer_service' AND t3.property='trainers' ORDER BY t3.entity_id LIMIT 1)
+  FROM public.v_field_provenance ts, jsonb_array_elements(ts.value_json::jsonb) AS j(el)
+ WHERE ts.kind = 'trainer_service' AND ts.property = 'trainers'`).Scan(&spells, &trainers, &layer, &build)
+	return spells, trainers, layer, build, err
+}
+
+type expandVendorStockData struct {
+	HasVendor           bool
+	HasStockProp        bool
+	DistinctItems       *int64
+	EntriesCount        *int64
+	Rows                []map[string]any
+	Total               int
+	MissingEntrySources int
+	Layers              *layerSet
+}
+
+// pgExpandVendorStockByNPC reads vendor stock properties for entity_id = npcID.
+func pgExpandVendorStockByNPC(ctx context.Context, pool *pgxpool.Pool, npcID int64) (*expandVendorStockData, error) {
+	frows, err := queryFieldRows(ctx, pool, "vendor", strconv.FormatInt(npcID, 10),
+		"stock", "distinct_items", "entries_count", "name")
+	if err != nil {
+		return nil, err
+	}
+	out := &expandVendorStockData{HasVendor: len(frows) > 0, Rows: []map[string]any{}, Layers: newLayerSet()}
+	for _, fr := range frows {
+		switch fr.Property {
+		case "distinct_items":
+			if n, ok := jsonScalarInt(fr.ValueJSON); ok {
+				out.DistinctItems = &n
+			}
+		case "entries_count":
+			if n, ok := jsonScalarInt(fr.ValueJSON); ok {
+				out.EntriesCount = &n
+			}
+		case "stock":
+			out.HasStockProp = true
+			var arr []struct {
+				ItemID         *int64           `json:"item_id"`
+				Name           string           `json:"name"`
+				Stack          *int64           `json:"stack"`
+				Costs          map[string]int64 `json:"costs"`
+				EntrySources   *int64           `json:"entry_sources"`
+				ClientBuyPrice *int64           `json:"client_buy_price"`
+			}
+			if json.Unmarshal([]byte(fr.ValueJSON), &arr) != nil {
+				continue
+			}
+			for _, e := range arr {
+				if e.ItemID == nil {
+					continue
+				}
+				var costCopper *int64
+				if e.Costs != nil {
+					if v, ok := e.Costs["5"]; ok {
+						cv := v
+						costCopper = &cv
+					}
+				}
+				if costCopper == nil {
+					costCopper = e.ClientBuyPrice
+				}
+				if e.EntrySources == nil {
+					out.MissingEntrySources++
+				}
+				costText := ""
+				if costCopper != nil {
+					costText = formatCopperGSC(*costCopper)
+				}
+				out.Rows = append(out.Rows, map[string]any{
+					"id":               *e.ItemID,
+					"item_id":          *e.ItemID,
+					"name":             e.Name,
+					"href":             kindHref("item", *e.ItemID),
+					"stack":            e.Stack,
+					"cost_copper":      costCopper,
+					"cost_text":        costText,
+					"client_buy_price": e.ClientBuyPrice,
+					"entry_sources":    e.EntrySources,
+					"layer":            fr.Layer,
+					"build":            fr.Build,
+					"provenance":       layerLabel(fr.Layer, fr.Build),
+				})
+			}
+			out.Layers.add(fr.Layer, fr.Build, fr.Source)
+		}
+	}
+	sort.Slice(out.Rows, func(i, j int) bool {
+		a, _ := out.Rows[i]["item_id"].(int64)
+		b, _ := out.Rows[j]["item_id"].(int64)
+		return a < b
+	})
+	out.Total = len(out.Rows)
+	return out, nil
+}
+
+type expandDropRow struct {
+	ItemID int64
+	Name   string
+	Origin string
+	Chance *float64
+	Layer  string
+	Build  string
+	Source string
+}
+
+// pgExpandDropsByNPC inverts item_source designed/recorded arrays for entries
+// with source_kind='npc' and source_id=npcID. Returns deduped (item_id, origin)
+// pairs sorted by item id, plus total distinct NPC sources held in item_source.
+func pgExpandDropsByNPC(ctx context.Context, pool *pgxpool.Pool, npcID int64) ([]expandDropRow, int, *layerSet, error) {
+	ls := newLayerSet()
+	rows, err := pool.Query(ctx, `
+SELECT item.entity_id, item.property, e.el->>'chance', item.layer, COALESCE(item.target_build, ''), COALESCE(item.source, '')
+  FROM public.v_field_provenance item, jsonb_array_elements(item.value_json::jsonb) AS e(el)
+ WHERE item.kind = 'item_source' AND item.property IN ('designed', 'recorded')
+   AND e.el->>'source_kind' = 'npc' AND e.el->>'source_id' = $1
+ ORDER BY item.entity_id::bigint, item.property`, strconv.FormatInt(npcID, 10))
+	if err != nil {
+		return nil, 0, nil, err
+	}
+	defer rows.Close()
+	var out []expandDropRow
+	seen := map[string]bool{}
+	var itemIDs []string
+	idSet := map[string]bool{}
+	for rows.Next() {
+		var eid, prop, chanceStr, layer, build, source string
+		if err := rows.Scan(&eid, &prop, &chanceStr, &layer, &build, &source); err != nil {
+			return nil, 0, nil, err
+		}
+		key := eid + "\x00" + prop
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
+		id, perr := strconv.ParseInt(eid, 10, 64)
+		if perr != nil {
+			continue
+		}
+		var chance *float64
+		if prop == "designed" && chanceStr != "" {
+			if f, ferr := strconv.ParseFloat(chanceStr, 64); ferr == nil {
+				chance = &f
+			}
+		}
+		out = append(out, expandDropRow{ItemID: id, Origin: prop, Chance: chance, Layer: layer, Build: build, Source: source})
+		ls.add(layer, build, source)
+		if !idSet[eid] {
+			idSet[eid] = true
+			itemIDs = append(itemIDs, eid)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, 0, nil, err
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].ItemID != out[j].ItemID {
+			return out[i].ItemID < out[j].ItemID
+		}
+		return out[i].Origin < out[j].Origin
+	})
+
+	if len(itemIDs) > 0 {
+		nrows, nerr := pool.Query(ctx, `
+SELECT entity_id, value_json #>> '{}', layer, COALESCE(target_build, '')
+  FROM public.v_field_provenance
+ WHERE kind = 'item' AND property = 'name' AND entity_id = ANY($1::text[])`, itemIDs)
+		if nerr == nil {
+			names := map[string]string{}
+			for nrows.Next() {
+				var eid, val, layer, build string
+				if nrows.Scan(&eid, &val, &layer, &build) == nil {
+					if _, ok := names[eid]; !ok {
+						names[eid] = val
+					}
+					ls.add(layer, build, "")
+				}
+			}
+			nrows.Close()
+			for i := range out {
+				out[i].Name = names[strconv.FormatInt(out[i].ItemID, 10)]
+				if out[i].Name == "" {
+					out[i].Name = fmt.Sprintf("Item %d", out[i].ItemID)
+				}
+			}
+		}
+	}
+	for i := range out {
+		if out[i].Name == "" {
+			out[i].Name = fmt.Sprintf("Item %d", out[i].ItemID)
+		}
+	}
+
+	var npcSources int
+	err = pool.QueryRow(ctx, `
+SELECT count(DISTINCT e.el->>'source_id')
+  FROM public.v_field_provenance, jsonb_array_elements(value_json::jsonb) AS e(el)
+ WHERE kind = 'item_source' AND property IN ('designed', 'recorded')
+   AND e.el->>'source_kind' = 'npc'`).Scan(&npcSources)
+	if err != nil {
+		return nil, 0, nil, err
+	}
+	return out, npcSources, ls, nil
+}
+
+// pgExpandExactNameIDs returns sorted entity ids with an exact (case-insensitive)
+// name match for item/npc/spell kinds. Never returns substring-only matches.
+func pgExpandExactNameIDs(ctx context.Context, pool *pgxpool.Pool, kind, name string) ([]int64, error) {
+	rows, err := pool.Query(ctx, `
+SELECT DISTINCT entity_id FROM public.v_field_provenance
+ WHERE kind = $1 AND property = 'name' AND lower(value_json #>> '{}') = lower($2)`, kind, strings.TrimSpace(name))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var ids []int64
+	for rows.Next() {
+		var eid string
+		if err := rows.Scan(&eid); err != nil {
+			return nil, err
+		}
+		if id, perr := strconv.ParseInt(eid, 10, 64); perr == nil {
+			ids = append(ids, id)
+		}
+	}
+	sort.Slice(ids, func(i, j int) bool { return ids[i] < ids[j] })
+	return ids, rows.Err()
+}
+
+func layerLabel(layer, build string) string {
+	if build == "" {
+		return layer
+	}
+	return fmt.Sprintf("%s (%s)", layer, build)
 }

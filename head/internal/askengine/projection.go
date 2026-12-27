@@ -85,6 +85,8 @@ func Headline(resp Response) (string, string) {
 		if strings.HasPrefix(resp.Reason, "spell_") && strings.HasSuffix(resp.Reason, "_not_held") {
 			return wave2SpellAttrPartialHeadline(resp)
 		}
+	case intentProfTrainer, intentTrainerSpells, intentVendorStock, intentNPCDrops, intentItemPrice, intentUnheldDomain:
+		return expandHeadline(resp)
 	case "spell.fact":
 		if resp.Status == "answered" && exStr(resp.Fields["spell_attr"]) != "" {
 			return wave3SpellAttrHeadline(resp)

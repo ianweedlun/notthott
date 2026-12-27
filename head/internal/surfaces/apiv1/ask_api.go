@@ -399,10 +399,20 @@ func buildAskEnvelope(ctx context.Context, query string, resp askengine.Response
 	switch resp.Intent {
 	case "area", "map_locate", "chain", "route_flight", "npc.rare",
 		"dungeon.level", "item_set", "diff", "item.sources",
-		"vendors.sold_by", "trainers.taught_by", "reputation":
+		"vendors.sold_by", "trainers.taught_by", "reputation",
+		"trainer.profession_in_zone", "trainer.spells_taught_by", "vendors.stock_by_npc",
+		"npc.drops", "item.price", "unheld_domain":
 		env.Main, env.Body = askengine.Headline(resp)
 		env.Trace = intentTrace(resp, info)
 		handled = true
+		if resp.Status == "not_found" && resp.Intent == "unheld_domain" {
+			for _, e := range resp.Entities {
+				if len(env.Suggestions) >= 3 {
+					break
+				}
+				env.Suggestions = append(env.Suggestions, askSuggestion{Kind: e.Kind, ID: e.ID, Name: e.Name})
+			}
+		}
 	}
 	if !handled {
 		switch resp.Status {

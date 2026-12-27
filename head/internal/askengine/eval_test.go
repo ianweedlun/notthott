@@ -178,8 +178,8 @@ func loadAllEvalRows(t *testing.T) []evalRow {
 
 func TestAskEvalCount323(t *testing.T) {
 	rows := loadAllEvalRows(t)
-	if len(rows) != 323 {
-		t.Fatalf("expected 323 eval expectation rows across ask-eval-*.csv, got %d", len(rows))
+	if len(rows) != 344 {
+		t.Fatalf("expected 344 eval expectation rows across ask-eval-*.csv, got %d", len(rows))
 	}
 }
 
