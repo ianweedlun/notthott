@@ -20,7 +20,7 @@ templ QuestStepsSection(s QuestStepsVM) {
 				if len(s.Givers) > 0 {
 					<div class="mt-0.5 flex flex-wrap items-baseline gap-x-3 gap-y-1 text-base-content/90">
 						for _, g := range s.Givers {
-							<span>@render.RecordLink(g.Href, g.Name, nil)</span>
+							<span>@detailRecordLink(g.Href, g.Name, nil)</span>
 						}
 					</div>
 				} else {
@@ -38,7 +38,7 @@ templ QuestStepsSection(s QuestStepsVM) {
 							<li data-objective-item="1" data-label={ o.Label }>
 								<span data-label={ o.Label }>
 									if o.LinkHref != "" {
-										{ o.Prefix }@render.RecordLink(o.LinkHref, o.LinkName, nil)
+										{ o.Prefix }@detailRecordLink(o.LinkHref, o.LinkName, nil)
 									} else {
 										{ o.Label }
 									}
@@ -58,7 +58,7 @@ templ QuestStepsSection(s QuestStepsVM) {
 				if len(s.Finishers) > 0 {
 					<div class="mt-0.5 flex flex-wrap items-baseline gap-x-3 gap-y-1 text-base-content/90">
 						for _, f := range s.Finishers {
-							<span>@render.RecordLink(f.Href, f.Name, nil)</span>
+							<span>@detailRecordLink(f.Href, f.Name, nil)</span>
 						}
 					</div>
 				} else {
@@ -90,7 +90,7 @@ templ QuestChainSection(c QuestChainVM) {
 						<p class="text-xs font-medium text-base-content/80">{ g.Label }</p>
 						<div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
 							for _, q := range g.Items {
-								<span>@render.RecordLink(q.Href, q.Title, nil)</span>
+								<span>@detailRecordLink(q.Href, q.Title, nil)</span>
 							}
 							for _, mid := range g.MissingIDs {
 								<span class="text-xs text-base-content/60">{ fmt.Sprintf("Quest #%d", mid) }</span>

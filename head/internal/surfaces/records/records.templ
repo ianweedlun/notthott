@@ -258,7 +258,7 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 												<ul class="space-y-1">
 													for _, lnk := range f.Links {
 														<li>
-															@render.RecordLink(lnk.Href, lnk.Name, lnk.Quality)
+															@detailRecordLink(lnk.Href, lnk.Name, lnk.Quality)
 															if lnk.Suffix != "" {
 																<span class="text-xs text-base-content/70 ml-1">{ lnk.Suffix }</span>
 															}
@@ -325,7 +325,20 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 			<div class="flex justify-end">
 				<a class="link link-primary font-mono" href={ templ.SafeURL("/api/v1/" + vm.Meta.Plural + "/" + fmt.Sprintf("%s", vm.ID)) }>JSON</a>
 			</div>
+			<script src="/embed/tooltips.js" defer></script>
 		</div>
+	}
+}
+
+templ detailRecordLink(href string, name string, qualityID *int) {
+	if spec := dataNotthottForHref(href); spec != "" {
+		if qualityID != nil {
+			<a class="link link-hover font-medium" style={ fmt.Sprintf("color: %s;", render.QualityColor(*qualityID)) } href={ templ.SafeURL(href) } data-notthott={ spec }>{ render.BracketName(recordDisplayName(name)) }</a>
+		} else {
+			<a class="link link-hover font-medium text-base-content" href={ templ.SafeURL(href) } data-notthott={ spec }>{ render.BracketName(recordDisplayName(name)) }</a>
+		}
+	} else {
+		@render.RecordLink(href, name, qualityID)
 	}
 }
 
@@ -453,7 +466,13 @@ templ ChainQuestChecklistSection(vm ChainQCheckVM) {
 					for _, item := range vm.Items {
 						<tr data-chain-check-row={ item.ID }>
 							<td class="w-10"><input type="checkbox" data-chain-quest-check={ item.ID } id={ "cqc-" + item.ID } disabled/></td>
-							<td><a href={ item.Href } class="link link-hover">[{ item.Title }]</a></td>
+							<td>
+								if spec := dataNotthottForHref(item.Href); spec != "" {
+									<a href={ item.Href } data-notthott={ spec } class="link link-hover">[{ item.Title }]</a>
+								} else {
+									<a href={ item.Href } class="link link-hover">[{ item.Title }]</a>
+								}
+							</td>
 						</tr>
 					}
 				</tbody>

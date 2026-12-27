@@ -1487,3 +1487,34 @@ func handleDetail(kind string) http.HandlerFunc {
 		}
 	}
 }
+
+func recordDisplayName(name string) string {
+	if name == "" {
+		return "(name not available)"
+	}
+	return name
+}
+
+func dataNotthottForHref(href string) string {
+	prefixes := []struct {
+		prefix string
+		kind   string
+	}{
+		{"/items/", "item:"},
+		{"/spells/", "spell:"},
+		{"/quests/", "quest:"},
+		{"/npcs/", "npc:"},
+		{"/objects/", "object:"},
+	}
+	for _, p := range prefixes {
+		if id, ok := strings.CutPrefix(href, p.prefix); ok && len(id) > 0 {
+			for i := 0; i < len(id); i++ {
+				if id[i] < '0' || id[i] > '9' {
+					return ""
+				}
+			}
+			return p.kind + id
+		}
+	}
+	return ""
+}
