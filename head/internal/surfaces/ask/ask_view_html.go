@@ -232,7 +232,7 @@ func renderAskView(v *askengine.ViewPayload) string {
 		return renderDungeonEntranceView(v)
 	case "dungeon_overview":
 		return renderDungeonOverviewView(v)
-	case "trainer_profession_in_zone", "trainer_spells_taught_by", "vendor_stock_by_npc", "npc_drops", "item_price":
+	case "trainer_profession_in_zone", "trainer_spells_taught_by", "vendor_stock_by_npc", "npc_drops", "item_price", "compare_records", "holiday_schedule":
 		return renderExpandRowsHTML(v)
 	case "diff":
 		return `<p class="diff-note">Build diff: see <a href="/diff">/diff</a>.</p>`
@@ -1178,7 +1178,7 @@ func renderZoneNPCsViewHTML(v *askengine.ViewPayload) string {
 
 func expandViewKind(kind string) bool {
 	switch kind {
-	case "trainer_profession_in_zone", "trainer_spells_taught_by", "vendor_stock_by_npc", "npc_drops", "item_price":
+	case "trainer_profession_in_zone", "trainer_spells_taught_by", "vendor_stock_by_npc", "npc_drops", "item_price", "compare_records", "holiday_schedule":
 		return true
 	}
 	return false
@@ -1344,6 +1344,45 @@ func expandTableData(v *askengine.ViewPayload) expandTableVM {
 				{Text: expandPriceCell(strOf(r["buy_gsc"]), r["buy_price"])},
 				{Text: expandPriceCell(strOf(r["sell_gsc"]), r["sell_price"])},
 				{Text: strOf(r["provenance"])},
+			})
+		}
+	case "holiday_schedule":
+		tv.Headers = []string{"Holiday", "Duration (Duration_0)", "Flags (Flags)", "Recorded calendar values"}
+		for _, r := range v.Rows {
+			nameTxt := strOf(r["name"]) + " (#" + expandI64Text(r["id"]) + ")"
+			tv.Rows = append(tv.Rows, []expandCell{
+				{Text: nameTxt},
+				{Text: expandNilOrText(r["duration_text"], "Duration not recorded")},
+				{Text: expandNilOrText(r["flags_text"], "Flags not recorded")},
+				{Text: expandNilOrText(r["dates_text"], "Calendar dates — raw in provenance")},
+			})
+		}
+	case "compare_records":
+		leftHdr, rightHdr := "Left", "Right"
+		for _, r := range v.Rows {
+			if ln := strOf(r["left_name"]); ln != "" {
+				leftHdr = ln
+			}
+			if rn := strOf(r["right_name"]); rn != "" {
+				rightHdr = rn
+			}
+			break
+		}
+		tv.Headers = []string{"Field", leftHdr, rightHdr}
+		for _, r := range v.Rows {
+			if b, ok := r["is_entity_row"].(bool); ok && b {
+				lid, rid := expandI64Text(r["left_id"]), expandI64Text(r["right_id"])
+				tv.Rows = append(tv.Rows, []expandCell{
+					{Text: "Record"},
+					{Href: strOf(r["left_href"]), LinkName: strOf(r["left_name"]), Text: "#" + lid},
+					{Href: strOf(r["right_href"]), LinkName: strOf(r["right_name"]), Text: "#" + rid},
+				})
+				continue
+			}
+			tv.Rows = append(tv.Rows, []expandCell{
+				{Text: strOf(r["label"])},
+				{Text: expandNilOrText(r["left_text"], "not recorded")},
+				{Text: expandNilOrText(r["right_text"], "not recorded")},
 			})
 		}
 	}

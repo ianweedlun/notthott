@@ -383,7 +383,9 @@ func buildAskEnvelope(ctx context.Context, query string, resp askengine.Response
 	}
 
 	if resp.Status == "ambiguous" {
-		env.Candidates = nil
+		// Keep env.Candidates non-nil ([]askCandidate{} from initialization):
+		// AskResult types candidates as array, never null, even on ties whose
+		// options are only in copy (e.g. item_set compare name ties).
 		if len(resp.Candidates) > 0 {
 			for _, c := range resp.Candidates {
 				fields, err := store.AskCandidateFields(ctx, c.Kind, c.ID)
@@ -401,7 +403,8 @@ func buildAskEnvelope(ctx context.Context, query string, resp askengine.Response
 		"dungeon.level", "item_set", "diff", "item.sources",
 		"vendors.sold_by", "trainers.taught_by", "reputation",
 		"trainer.profession_in_zone", "trainer.spells_taught_by", "vendors.stock_by_npc",
-		"npc.drops", "item.price", "unheld_domain":
+		"npc.drops", "item.price", "unheld_domain",
+		"compare.quests", "compare.npcs", "compare.sets", "holiday.schedule":
 		env.Main, env.Body = askengine.Headline(resp)
 		env.Trace = intentTrace(resp, info)
 		handled = true

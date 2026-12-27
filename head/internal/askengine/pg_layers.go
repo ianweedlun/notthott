@@ -1535,3 +1535,77 @@ func layerLabel(layer, build string) string {
 	}
 	return fmt.Sprintf("%s (%s)", layer, build)
 }
+
+// ------------------------------------------------------------------ expand2
+// Additive read-only helpers for ask expansion phase 2 (compare.quests/npcs/sets,
+// holiday.schedule). Exact name/ID matching only; never a first-row pick.
+
+// expand2ExactNameIDs resolves exact names on the record's name property
+// (quest uses `title`; npc/item_set use `name`) returning sorted distinct IDs.
+func expand2ExactNameIDs(ctx context.Context, pool *pgxpool.Pool, kind, name string) ([]int64, error) {
+	prop := "name"
+	if kind == "quest" {
+		prop = "title"
+	}
+	rows, err := pool.Query(ctx, `
+SELECT DISTINCT entity_id FROM public.v_field_provenance
+ WHERE kind = $1 AND property = $2 AND lower(value_json #>> '{}') = lower($3)`, kind, prop, strings.TrimSpace(name))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var ids []int64
+	for rows.Next() {
+		var eid string
+		if err := rows.Scan(&eid); err != nil {
+			return nil, err
+		}
+		if id, perr := strconv.ParseInt(eid, 10, 64); perr == nil {
+			ids = append(ids, id)
+		}
+	}
+	sort.Slice(ids, func(i, j int) bool { return ids[i] < ids[j] })
+	return ids, rows.Err()
+}
+
+// pgExpand2HolidayIDs returns sorted holiday entity IDs matching an exact ID or
+// exact case-insensitive name on kind='holiday'. Holiday names are not unique
+// (two Darkmoon Faire records are held); all exact matches are returned.
+func pgExpand2HolidayIDs(ctx context.Context, pool *pgxpool.Pool, target string) ([]int64, error) {
+	t := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(target), "#"))
+	if t == "" {
+		return nil, nil
+	}
+	isNum := true
+	for _, r := range t {
+		if r < '0' || r > '9' {
+			isNum = false
+			break
+		}
+	}
+	var query, arg string
+	if isNum {
+		query = `SELECT DISTINCT entity_id FROM public.v_field_provenance WHERE kind = 'holiday' AND entity_id = $1`
+		arg = t
+	} else {
+		query = `SELECT DISTINCT entity_id FROM public.v_field_provenance WHERE kind = 'holiday' AND property = 'name' AND lower(value_json #>> '{}') = lower($1)`
+		arg = strings.TrimSpace(target)
+	}
+	rows, err := pool.Query(ctx, query, arg)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var ids []int64
+	for rows.Next() {
+		var eid string
+		if err := rows.Scan(&eid); err != nil {
+			return nil, err
+		}
+		if id, perr := strconv.ParseInt(eid, 10, 64); perr == nil {
+			ids = append(ids, id)
+		}
+	}
+	sort.Slice(ids, func(i, j int) bool { return ids[i] < ids[j] })
+	return ids, rows.Err()
+}
