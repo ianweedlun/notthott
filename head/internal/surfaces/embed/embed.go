@@ -2,8 +2,11 @@ package embed
 
 import (
 	"context"
+	"fmt"
+	"html"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"github.com/ianweedlun/notthott/head/internal/oracle2"
 	"github.com/ianweedlun/notthott/head/internal/platform"
@@ -13,6 +16,8 @@ import (
 // DefaultBuild is the pinned-build fallback used when no statement store is
 // connected (same fallback as the Python head's embed docs page).
 const DefaultBuild = "1.60.1.71619"
+
+const PublicOrigin = "https://notthott.bot"
 
 // Querier abstracts build metadata lookup for unit tests.
 type Querier interface {
@@ -65,27 +70,46 @@ func handleTooltipsOptions(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// KindRow is one row of the five-kinds table on the embed docs page.
+// KindRow describes an example used by the table, snippet and live demos.
 type KindRow struct {
 	Kind      string
 	Plural    string
 	ExampleID string
+	Name      string
 }
+
+func (row KindRow) attribute() string { return row.Kind + ":" + row.ExampleID }
+func (row KindRow) path() string      { return "/" + row.Plural + "/" + row.ExampleID }
 
 // EmbedViewModel carries the embed docs page data.
 type EmbedViewModel struct {
-	Meta         render.PageMeta
-	BuildVersion string
-	Attribution  string
-	Kinds        []KindRow
+	Meta           render.PageMeta
+	BuildVersion   string
+	Attribution    string
+	Kinds          []KindRow
+	ExampleSnippet string
 }
 
 var embedKinds = []KindRow{
-	{Kind: "item", Plural: "items", ExampleID: "19019"},
-	{Kind: "spell", Plural: "spells", ExampleID: "21992"},
-	{Kind: "quest", Plural: "quests", ExampleID: "5"},
-	{Kind: "npc", Plural: "npcs", ExampleID: "3"},
-	{Kind: "object", Plural: "objects", ExampleID: "31"},
+	{Kind: "item", Plural: "items", ExampleID: "19019", Name: "Thunderfury, Blessed Blade of the Windseeker"},
+	{Kind: "spell", Plural: "spells", ExampleID: "21992", Name: "Thunderfury"},
+	{Kind: "quest", Plural: "quests", ExampleID: "5", Name: "Jitters' Growling Gut"},
+	{Kind: "npc", Plural: "npcs", ExampleID: "3", Name: "Flesh Eater"},
+	{Kind: "object", Plural: "objects", ExampleID: "31", Name: "Old Lion Statue"},
+	{Kind: "item-set", Plural: "item-sets", ExampleID: "1", Name: "The Gladiator"},
+	{Kind: "dungeon", Plural: "dungeons", ExampleID: "36", Name: "Deadmines"},
+	{Kind: "zone", Plural: "zones", ExampleID: "145", Name: "Algaz Gate"},
+	{Kind: "faction", Plural: "factions", ExampleID: "1", Name: "PLAYER, Human"},
+}
+
+func exampleSnippet(kinds []KindRow) string {
+	var snippet strings.Builder
+	fmt.Fprintf(&snippet, `<script src="%s/embed/tooltips.js" defer></script>`, PublicOrigin)
+	for _, row := range kinds {
+		fmt.Fprintf(&snippet, "\n"+`<a href="%s%s" data-notthott="%s">%s</a>`,
+			PublicOrigin, row.path(), row.attribute(), html.EscapeString(row.Name))
+	}
+	return snippet.String()
 }
 
 func handleEmbedDocs(w http.ResponseWriter, r *http.Request) {
@@ -110,9 +134,10 @@ func handleEmbedDocs(w http.ResponseWriter, r *http.Request) {
 			Build:          meta.TargetBuild,
 			StatementCount: meta.StatementCount,
 		},
-		BuildVersion: buildVersion,
-		Attribution:  "Data: Notthott · WoW: Forever " + buildVersion,
-		Kinds:        embedKinds,
+		BuildVersion:   buildVersion,
+		Attribution:    "Data: Notthott · WoW: Forever " + buildVersion,
+		Kinds:          embedKinds,
+		ExampleSnippet: exampleSnippet(embedKinds),
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	if err := EmbedPage(vm).Render(ctx, w); err != nil {

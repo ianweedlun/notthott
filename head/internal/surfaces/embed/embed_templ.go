@@ -45,20 +45,15 @@ func EmbedPage(vm EmbedViewModel) templ.Component {
 				return templ_7745c5c3_Err
 			}
 			var templ_7745c5c3_Var3 string
-			templ_7745c5c3_Var3, templ_7745c5c3_Err = templ.JoinStringErrs(`<script src="https://notthott.example/embed/tooltips.js" defer></script>
-<a href="https://notthott.example/items/19019" data-notthott="item:19019">Thunderfury</a>
-<a href="https://notthott.example/spells/1" data-notthott="spell:1">A spell</a>
-<a href="https://notthott.example/quests/9001" data-notthott="quest:9001">A quest</a>
-<a href="https://notthott.example/npcs/111" data-notthott="npc:111">An NPC</a>
-<a href="https://notthott.example/objects/555" data-notthott="object:555">An object</a>`)
+			templ_7745c5c3_Var3, templ_7745c5c3_Err = templ.JoinStringErrs(vm.ExampleSnippet)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/embed/embed.templ`, Line: 27, Col: 88}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/embed/embed.templ`, Line: 22, Col: 125}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var3))
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 2, "</code></pre><section class=\"space-y-2\"><h2 class=\"text-lg font-semibold\">The five kinds</h2><div class=\"overflow-x-auto bg-base-200 border border-neutral rounded-box\"><table class=\"table table-sm\"><thead><tr><th>Kind</th><th>Attribute value</th><th>JSON → record page</th></tr></thead> <tbody>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 2, "</code></pre><section class=\"space-y-2\"><h2 class=\"text-lg font-semibold\">Supported kinds</h2><div class=\"overflow-x-auto bg-base-200 border border-neutral rounded-box\"><table class=\"table table-sm\"><thead><tr><th>Kind</th><th>Attribute value</th><th>JSON → record page</th></tr></thead> <tbody>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -70,7 +65,7 @@ func EmbedPage(vm EmbedViewModel) templ.Component {
 				var templ_7745c5c3_Var4 string
 				templ_7745c5c3_Var4, templ_7745c5c3_Err = templ.JoinStringErrs(row.Kind)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/embed/embed.templ`, Line: 43, Col: 49}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/embed/embed.templ`, Line: 38, Col: 49}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var4))
 				if templ_7745c5c3_Err != nil {
@@ -81,9 +76,9 @@ func EmbedPage(vm EmbedViewModel) templ.Component {
 					return templ_7745c5c3_Err
 				}
 				var templ_7745c5c3_Var5 string
-				templ_7745c5c3_Var5, templ_7745c5c3_Err = templ.JoinStringErrs(row.Kind + ":" + row.ExampleID)
+				templ_7745c5c3_Var5, templ_7745c5c3_Err = templ.JoinStringErrs(row.attribute())
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/embed/embed.templ`, Line: 44, Col: 66}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/embed/embed.templ`, Line: 39, Col: 51}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var5))
 				if templ_7745c5c3_Err != nil {
@@ -96,7 +91,7 @@ func EmbedPage(vm EmbedViewModel) templ.Component {
 				var templ_7745c5c3_Var6 string
 				templ_7745c5c3_Var6, templ_7745c5c3_Err = templ.JoinStringErrs(row.Plural)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/embed/embed.templ`, Line: 46, Col: 36}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/embed/embed.templ`, Line: 41, Col: 36}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var6))
 				if templ_7745c5c3_Err != nil {
@@ -109,7 +104,7 @@ func EmbedPage(vm EmbedViewModel) templ.Component {
 				var templ_7745c5c3_Var7 string
 				templ_7745c5c3_Var7, templ_7745c5c3_Err = templ.JoinStringErrs(row.Plural)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/embed/embed.templ`, Line: 47, Col: 29}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/embed/embed.templ`, Line: 42, Col: 29}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var7))
 				if templ_7745c5c3_Err != nil {
@@ -120,20 +115,78 @@ func EmbedPage(vm EmbedViewModel) templ.Component {
 					return templ_7745c5c3_Err
 				}
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 8, "</tbody></table></div></section><section class=\"space-y-2\"><h2 class=\"text-lg font-semibold\">How it behaves</h2><ul class=\"text-sm text-base-content/80 list-disc pl-5 space-y-1\"><li>Shows on <b>hover</b> and on <b>keyboard focus</b>; <b>Escape</b> hides it. On touch screens the first tap shows the tooltip and the next tap follows the link.</li><li>Works at 390px wide: the tooltip is capped at the viewport width and kept on screen.</li><li>Fetches <code>GET /api/v1/&lt;kind&gt;s/&lt;id&gt;</code> from the same origin that served <code>tooltips.js</code>, with credentials omitted. CORS is <code>GET</code>/<code>HEAD</code> only.</li><li>An unknown ID renders an explicit “Not available in this build” tooltip — never invented data.</li></ul></section><section class=\"space-y-2\"><h2 class=\"text-lg font-semibold\">Attribution</h2><p class=\"text-sm text-base-content/80\">Every tooltip carries this line, linked to the record page:</p><p class=\"text-sm\"><b>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 8, "</tbody></table></div></section><section class=\"space-y-2\"><h2 class=\"text-lg font-semibold\">How it behaves</h2><ul class=\"text-sm text-base-content/80 list-disc pl-5 space-y-1\"><li>Shows on <b>hover</b> and on <b>keyboard focus</b>; <b>Escape</b> hides it. On touch screens the first tap shows the tooltip and the next tap follows the link.</li><li>Works at 390px wide: the tooltip is capped at the viewport width and kept on screen.</li><li>Fetches <code>GET /api/v1/&lt;plural&gt;/&lt;id&gt;</code> from the origin that served <code>tooltips.js</code>, without credentials. CORS is <code>GET</code>/<code>HEAD</code> only.</li><li>An unknown ID renders an explicit “Not available in this build” tooltip — never invented data.</li></ul></section><section class=\"space-y-2\"><h2 class=\"text-lg font-semibold\">Attribution</h2><p class=\"text-sm text-base-content/80\">Every tooltip carries this line, linked to the record page:</p><p class=\"text-sm\"><b>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			var templ_7745c5c3_Var8 string
 			templ_7745c5c3_Var8, templ_7745c5c3_Err = templ.JoinStringErrs(vm.Attribution)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/embed/embed.templ`, Line: 69, Col: 42}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/embed/embed.templ`, Line: 64, Col: 42}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var8))
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 9, "</b></p><p class=\"text-sm text-base-content/80\">Keep it. The full machine-readable contract is at <a class=\"link link-primary\" href=\"/api/v1/openapi.json\">/api/v1/openapi.json</a>.</p></section><section class=\"space-y-2\"><h2 class=\"text-lg font-semibold\">Try it here</h2><p class=\"text-sm text-base-content/80\">This live example uses the same script and the same <code>item:19019</code> pattern: <a class=\"link link-hover\" href=\"/items/19019\" data-notthott=\"item:19019\">[Thunderfury, Blessed Blade of the Windseeker]</a> (hover, focus, or tap). Unknown IDs say so: <a class=\"link link-hover\" href=\"/items/999999999\" data-notthott=\"item:999999999\">an unknown item ID</a>.</p></section><script src=\"/embed/tooltips.js\" defer></script></div>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 9, "</b></p><p class=\"text-sm text-base-content/80\">Keep it. The full machine-readable contract is at <a class=\"link link-primary\" href=\"/api/v1/openapi.json\">/api/v1/openapi.json</a>.</p></section><section class=\"space-y-2\"><h2 class=\"text-lg font-semibold\">Try it here</h2><p class=\"text-sm text-base-content/80\">Hover, focus, or tap a record: ")
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			for _, row := range vm.Kinds {
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 10, "<a class=\"link link-hover\" href=\"")
+				if templ_7745c5c3_Err != nil {
+					return templ_7745c5c3_Err
+				}
+				var templ_7745c5c3_Var9 string
+				templ_7745c5c3_Var9, templ_7745c5c3_Err = templruntime.NewAttributeExpression(templ.URL(row.path())).ResolveURL(ctx)
+				if templ_7745c5c3_Err != nil {
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/embed/embed.templ`, Line: 76, Col: 61}
+				}
+				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var9)
+				if templ_7745c5c3_Err != nil {
+					return templ_7745c5c3_Err
+				}
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 11, "\" data-notthott=\"")
+				if templ_7745c5c3_Err != nil {
+					return templ_7745c5c3_Err
+				}
+				var templ_7745c5c3_Var10 string
+				templ_7745c5c3_Var10, templ_7745c5c3_Err = templruntime.NewAttributeExpression(row.attribute()).Resolve(ctx)
+				if templ_7745c5c3_Err != nil {
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/embed/embed.templ`, Line: 76, Col: 95}
+				}
+				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var10)
+				if templ_7745c5c3_Err != nil {
+					return templ_7745c5c3_Err
+				}
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 12, "\">[")
+				if templ_7745c5c3_Err != nil {
+					return templ_7745c5c3_Err
+				}
+				var templ_7745c5c3_Var11 string
+				templ_7745c5c3_Var11, templ_7745c5c3_Err = templ.JoinStringErrs(row.Name)
+				if templ_7745c5c3_Err != nil {
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/embed/embed.templ`, Line: 76, Col: 109}
+				}
+				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var11))
+				if templ_7745c5c3_Err != nil {
+					return templ_7745c5c3_Err
+				}
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 13, "]</a>")
+				if templ_7745c5c3_Err != nil {
+					return templ_7745c5c3_Err
+				}
+				var templ_7745c5c3_Var12 string
+				templ_7745c5c3_Var12, templ_7745c5c3_Err = templ.JoinStringErrs(" ")
+				if templ_7745c5c3_Err != nil {
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/embed/embed.templ`, Line: 76, Col: 121}
+				}
+				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var12))
+				if templ_7745c5c3_Err != nil {
+					return templ_7745c5c3_Err
+				}
+			}
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 14, "</p></section><script src=\"/embed/tooltips.js\" defer></script></div>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
