@@ -5,6 +5,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"os"
+	"path/filepath"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -58,7 +61,60 @@ func Routes() []platform.Route {
 	return []platform.Route{
 		{Method: http.MethodGet, Pattern: "/talents", Handler: handleBrowse},
 		{Method: http.MethodGet, Pattern: "/talents/{id}", Handler: handleTree},
+		{Method: http.MethodGet, Pattern: "/talent-art/{file}", Handler: handleTalentArt},
 	}
+}
+
+// defaultTalentBgDir is the outside-git display-only tree-art sidecar directory
+// (27 composites stitched from the 4 TalentTab.BackgroundFile quadrants).
+const defaultTalentBgDir = "/home/ian/notthott-artifacts/talent-tree-bg-71542"
+
+var talentBgDirOverride string
+
+// SetTalentBgDir overrides the tree-background sidecar directory (tests / ops).
+func SetTalentBgDir(dir string) { talentBgDirOverride = strings.TrimSpace(dir) }
+
+func talentBgDir() string {
+	if talentBgDirOverride != "" {
+		return talentBgDirOverride
+	}
+	if d := strings.TrimSpace(os.Getenv("NOTTHOTT_TALENT_BG_DIR")); d != "" {
+		return d
+	}
+	return defaultTalentBgDir
+}
+
+var (
+	validTalentArtFileRe = regexp.MustCompile(`^[A-Za-z0-9]+\.png$`)
+	validBgNameRe        = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
+)
+
+// handleTalentArt serves display-only composite tree backgrounds outside git,
+// mirroring platform.IconsHandler (basename-only allowlist, png content type).
+func handleTalentArt(w http.ResponseWriter, r *http.Request) {
+	dir := talentBgDir()
+	file := platform.URLParam(r, "file")
+	if dir == "" || !validTalentArtFileRe.MatchString(file) || strings.Contains(file, "..") {
+		http.NotFound(w, r)
+		return
+	}
+	full := filepath.Join(dir, "composites", file)
+	info, err := os.Stat(full)
+	if err != nil || info.IsDir() {
+		http.NotFound(w, r)
+		return
+	}
+	w.Header().Set("Content-Type", "image/png")
+	w.Header().Set("Cache-Control", "public, max-age=604800, immutable")
+	http.ServeFile(w, r, full)
+}
+
+func bgURLAndStyle(bg string) (string, string) {
+	if !validBgNameRe.MatchString(bg) || bg == "" {
+		return "", "background-image:linear-gradient(180deg,#17191f,#101216);"
+	}
+	u := "/talent-art/" + bg + ".png"
+	return u, "background-image:linear-gradient(180deg,rgba(13,14,17,0.68),rgba(13,14,17,0.76)),url('" + u + "');background-size:100% 100%;background-color:#101216;"
 }
 
 // TabRecord is one talent_tab entity with its statement values and talent count.
@@ -93,6 +149,8 @@ type TalentRecord struct {
 	SpellID         string
 	SpellRanks      []string
 	RequiredSpellID string
+	Description     string
+	IconFDID        int64
 	Prereqs         []PrereqRef
 	// PrereqNames maps a prerequisite talent id to its own `name` statement
 	// value; a missing key or empty string is an honest not-available name.
@@ -403,6 +461,12 @@ func buildTalentRecord(id string, rows []oracle2.FieldRow) TalentRecord {
 			if v, ok := jsonInt(r.ValueJSON); ok && v > 0 {
 				rec.RequiredSpellID = strconv.FormatInt(v, 10)
 			}
+		case "description":
+			rec.Description = jsonString(r.ValueJSON)
+		case "icon_fdid":
+			if v, ok := jsonInt(r.ValueJSON); ok && v > 0 {
+				rec.IconFDID = v
+			}
 		case "spell_ranks":
 			var ranks []int64
 			if json.Unmarshal([]byte(r.ValueJSON), &ranks) == nil {
@@ -444,6 +508,8 @@ type TabVM struct {
 type ClassGroupVM struct {
 	ClassName string
 	ClassMask int64
+	Slug      string
+	Href      string
 	Tabs      []TabVM
 }
 
@@ -466,6 +532,7 @@ type FieldVM struct {
 // TalentVM is one talent cell on a tree page.
 type TalentVM struct {
 	ID          string
+	TabID       string
 	DisplayName string
 	SpellID     string
 	Href        string
@@ -476,11 +543,32 @@ type TalentVM struct {
 	Fields      []FieldVM
 	// Planner data attributes and SSR rank state (the tree page IS the planner
 	// data: the browser script reads these attributes and never re-fetches).
-	Tier       int
-	Rank       int
-	PrereqJSON string
-	RankPips   string
-	RankText   string
+	Tier        int
+	Col         int
+	Rank        int
+	PrereqJSON  string
+	RankPips    string
+	RankText    string
+	Description string
+	ProvSource  string
+	ProvBuild   string
+}
+
+// ArrowVM is one prereq -> dependent arrow drawn in tree grid coordinates.
+type ArrowVM struct {
+	FromID    string
+	ToID      string
+	FromRow   int
+	ToRow     int
+	FromCol   int
+	ToCol     int
+	ReqRank   int
+	WrapStyle string
+	S1Style   string
+	S2Style   string
+	S3Style   string
+	HeadStyle string
+	DirClass  string
 }
 
 // TierRowVM is one tier row on the tree grid (columns 0..3).
@@ -506,12 +594,29 @@ type TreeViewModel struct {
 	TalentCount int
 	Tiers       []TierRowVM
 	Empty       bool
+	SpellIconID int64
+	BgFile      string
+	BgURL       string
+	BgStyle     string
+	ClassSlug   string
+	Arrows      []ArrowVM
 	// Planner state (validated server-side from ?b=, mirrored in the browser).
 	TreeSpent   int
 	TotalSpent  int
 	OtherBuild  string
 	Siblings    []SiblingBuildVM
 	BuildNotice string
+}
+
+// ClassViewModel is the /talents/{classSlug} three-tree class page view model.
+type ClassViewModel struct {
+	ClassName   string
+	Slug        string
+	ClassMask   int64
+	Trees       []TreeViewModel
+	TotalSpent  int
+	BuildNotice string
+	Level       int
 }
 
 const notAvailableName = "(name not available)"
@@ -542,6 +647,10 @@ func talentFieldLabel(prop string, maxRank int) string {
 		return "Required spell"
 	case "prereq_talents":
 		return "Requires talents"
+	case "description":
+		return "Description"
+	case "icon_fdid":
+		return "Icon FDID"
 	case "category_mask_0":
 		return "Category mask 0"
 	case "category_mask_1":
@@ -629,7 +738,8 @@ func buildBrowseVM(tabs []TabRecord) BrowseViewModel {
 		}
 		g, ok := byClass[className]
 		if !ok {
-			g = &ClassGroupVM{ClassName: className, ClassMask: t.ClassMask}
+			slug := classSlugOf(className)
+			g = &ClassGroupVM{ClassName: className, ClassMask: t.ClassMask, Slug: slug, Href: "/talents/" + slug}
 			byClass[className] = g
 			order = append(order, className)
 		}
@@ -677,6 +787,7 @@ func buildTreeVM(tab *TabRecord, talents []TalentRecord, icons map[string]int64,
 	if tabName == "" {
 		tabName = notAvailableName
 	}
+	bgURL, bgStyle := bgURLAndStyle(tab.BackgroundFile)
 	vm := TreeViewModel{
 		TabID:       tab.ID,
 		TabName:     tabName,
@@ -687,6 +798,11 @@ func buildTreeVM(tab *TabRecord, talents []TalentRecord, icons map[string]int64,
 		OtherBuild:  plan.OtherBuild,
 		Siblings:    plan.Siblings,
 		BuildNotice: plan.Notice,
+		SpellIconID: tab.SpellIconID,
+		BgFile:      tab.BackgroundFile,
+		BgURL:       bgURL,
+		BgStyle:     bgStyle,
+		ClassSlug:   classSlugOf(tab.ClassName),
 	}
 	if len(talents) == 0 {
 		vm.Empty = true
@@ -721,19 +837,33 @@ func buildTreeVM(tab *TabRecord, talents []TalentRecord, icons map[string]int64,
 		if rank > maxRank {
 			rank = maxRank
 		}
+		iconID := t.IconFDID
+		if iconID <= 0 {
+			iconID = icons[t.SpellID]
+		}
+		provSource, provBuild := provOfFields(t.Fields)
+		tabID := t.TabID
+		if tabID == "" {
+			tabID = tab.ID
+		}
 		tvm := TalentVM{
 			ID:          t.ID,
+			TabID:       tabID,
 			DisplayName: displayName(t.Name),
 			SpellID:     t.SpellID,
-			IconID:      icons[t.SpellID],
+			IconID:      iconID,
 			MaxRank:     maxRank,
 			Pips:        strings.Repeat("●", maxRank),
 			PrereqText:  prereqText(t.Prereqs, t.PrereqNames),
 			Tier:        t.Tier,
+			Col:         colIndexOf(t.ColumnIndex),
 			Rank:        rank,
 			PrereqJSON:  prereqAttrJSON(t.Prereqs),
 			RankPips:    rankPips(rank, maxRank),
 			RankText:    fmt.Sprintf("%d/%d", rank, maxRank),
+			Description: t.Description,
+			ProvSource:  provSource,
+			ProvBuild:   provBuild,
 		}
 		if t.SpellID != "" {
 			tvm.Href = "/spells/" + t.SpellID
@@ -760,7 +890,148 @@ func buildTreeVM(tab *TabRecord, talents []TalentRecord, icons map[string]int64,
 		rows[tier].Cells[col] = append(rows[tier].Cells[col], tvm)
 	}
 	vm.Tiers = rows
+	vm.Arrows = buildArrowVMs(talents)
 	return vm
+}
+
+func classSlugOf(className string) string {
+	s := strings.ToLower(strings.TrimSpace(className))
+	if s == "" {
+		return ""
+	}
+	for _, r := range s {
+		if r < 'a' || r > 'z' {
+			return ""
+		}
+	}
+	return s
+}
+
+func colIndexOf(col int) int {
+	if col < 0 || col > 3 {
+		return 0
+	}
+	return col
+}
+
+func provOfFields(rows []oracle2.FieldRow) (string, string) {
+	var src, build string
+	for _, r := range rows {
+		if r.Property == "name" {
+			if r.Source != "" {
+				src = r.Source
+			}
+			if r.TargetBuild != "" {
+				build = r.TargetBuild
+			}
+		}
+	}
+	for _, r := range rows {
+		if src == "" && r.Source != "" {
+			src = r.Source
+		}
+		if build == "" && r.TargetBuild != "" {
+			build = r.TargetBuild
+		}
+	}
+	return src, build
+}
+
+// buildArrowVMs emits one arrow per prereq_talents pair whose prerequisite talent
+// is present in this tree. SSR positions use percentage column centers and fixed
+// reference row geometry; talents.js snaps them to exact icon boxes on load.
+func buildArrowVMs(talents []TalentRecord) []ArrowVM {
+	type pos struct{ tier, col int }
+	byID := make(map[string]pos, len(talents))
+	for _, t := range talents {
+		byID[t.ID] = pos{tier: t.Tier, col: colIndexOf(t.ColumnIndex)}
+	}
+	const rowH = 138.0
+	var out []ArrowVM
+	seen := make(map[string]bool)
+	for _, t := range talents {
+		tp := pos{tier: t.Tier, col: colIndexOf(t.ColumnIndex)}
+		for _, p := range t.Prereqs {
+			pp, ok := byID[p.TalentID]
+			if !ok || p.TalentID == t.ID {
+				continue
+			}
+			key := p.TalentID + ">" + t.ID
+			if seen[key] {
+				continue
+			}
+			seen[key] = true
+			a := ArrowVM{
+				FromID: p.TalentID, ToID: t.ID,
+				FromRow: pp.tier, ToRow: tp.tier, FromCol: pp.col, ToCol: tp.col,
+				ReqRank: p.Rank, DirClass: "tarrow-v",
+			}
+			x1 := float64(pp.col*2+1) * 12.5
+			x2 := float64(tp.col*2+1) * 12.5
+			y1 := float64(pp.tier)*rowH + 52
+			y2 := float64(tp.tier)*rowH + 8
+			if tp.tier == pp.tier {
+				// Same-row horizontal prereq: draw between icon sides.
+				a.DirClass = "tarrow-hr"
+				sx, ex := x1, x2
+				if x2 < x1 {
+					a.DirClass = "tarrow-hl"
+					sx, ex = x2, x1
+				}
+				w := ex - sx
+				midY := float64(pp.tier)*rowH + 28.0
+				a.WrapStyle = fmt.Sprintf("left:calc(%.4f%% + 24px);width:calc(%.4f%% - 48px);top:%.1fpx;height:12px;margin-top:-6px;", sx, w, midY)
+				if a.DirClass == "tarrow-hr" {
+					a.S1Style = "left:0;right:8px;top:5px;height:2px;"
+					a.HeadStyle = "right:0;top:0;"
+				} else {
+					a.S1Style = "left:8px;right:0;top:5px;height:2px;"
+					a.HeadStyle = "left:0;top:0;"
+				}
+				a.S3Style = "display:none;"
+			} else {
+				// Vertical or diagonal elbow from bottom of prereq to top of dependent.
+				top := y1
+				h := y2 - y1
+				if h < 24 {
+					h = 24
+				}
+				if x1 == x2 {
+					a.WrapStyle = fmt.Sprintf("left:calc(%.4f%% - 6px);width:12px;top:%.1fpx;height:%.1fpx;", x1, top, h)
+					mid := 12.0
+					a.S1Style = fmt.Sprintf("left:5px;top:0;width:2px;height:%.1fpx;", mid+1)
+					a.S2Style = "display:none;"
+					a.S3Style = fmt.Sprintf("left:5px;top:%.1fpx;width:2px;height:%.1fpx;", mid, h-mid-8)
+					a.HeadStyle = "left:0;bottom:0;"
+				} else {
+					l := x1
+					span := x2 - x1
+					startPct := 0.0
+					endPct := 100.0
+					if x2 < x1 {
+						l = x2
+						span = x1 - x2
+						startPct = 100.0
+						endPct = 0.0
+					}
+					midH := h * 0.32
+					a.WrapStyle = fmt.Sprintf("left:%.4f%%;width:%.4f%%;top:%.1fpx;height:%.1fpx;", l, span, top, h)
+					a.S1Style = fmt.Sprintf("left:calc(%.2f%% - 1px);top:0;width:2px;height:%.1fpx;", startPct, midH+1)
+					a.S2Style = "left:0;right:0;top:" + fmt.Sprintf("%.1fpx", midH-1) + ";height:2px;"
+					a.S3Style = fmt.Sprintf("left:calc(%.2f%% - 1px);top:%.1fpx;width:2px;height:%.1fpx;", endPct, midH, h-midH-8)
+					a.HeadStyle = fmt.Sprintf("left:calc(%.2f%% - 6px);bottom:0;", endPct)
+				}
+			}
+			out = append(out, a)
+		}
+	}
+	sort.SliceStable(out, func(i, j int) bool {
+		if numericIDLess(out[i].ToID, out[j].ToID) {
+			return true
+		}
+		return numericIDLess(out[i].FromID, out[j].FromID)
+	})
+	return out
 }
 
 func handleBrowse(w http.ResponseWriter, r *http.Request) {
@@ -791,7 +1062,7 @@ func handleTree(w http.ResponseWriter, r *http.Request) {
 	rawID := strings.TrimSpace(platform.URLParam(r, "id"))
 	idVal, err := strconv.ParseInt(rawID, 10, 64)
 	if rawID == "" || err != nil {
-		http.Error(w, "Invalid talent tree ID.", http.StatusBadRequest)
+		handleClassSlug(w, r, strings.ToLower(rawID))
 		return
 	}
 	tabID := strconv.FormatInt(idVal, 10)
@@ -890,6 +1161,116 @@ func handleTree(w http.ResponseWriter, r *http.Request) {
 	pageMeta := render.PageMeta{Title: title, Build: meta.TargetBuild, StatementCount: meta.StatementCount}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	if err := TreePage(pageMeta, vm).Render(r.Context(), w); err != nil {
+		http.Error(w, "render error: "+err.Error(), http.StatusInternalServerError)
+	}
+}
+
+// handleClassSlug renders the three-tree class calculator page for slugs like
+// /talents/mage, or 400 Invalid talent tree ID for unknown non-numeric ids
+// (preserving the single-tree /talents/abc house 400 contract).
+func handleClassSlug(w http.ResponseWriter, r *http.Request, slug string) {
+	if slug == "" || classSlugOf(slug) != slug {
+		http.Error(w, "Invalid talent tree ID.", http.StatusBadRequest)
+		return
+	}
+	q, err := resolve(r.Context())
+	if err != nil {
+		http.Error(w, "database pool not configured", http.StatusServiceUnavailable)
+		return
+	}
+	meta, err := q.BuildMeta(r.Context())
+	if err != nil {
+		http.Error(w, "database error: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+	allTabs, err := q.Tabs(r.Context())
+	if err != nil {
+		http.Error(w, "database error: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+	var classTabs []TabRecord
+	for _, t := range allTabs {
+		if classSlugOf(t.ClassName) == slug {
+			classTabs = append(classTabs, t)
+		}
+	}
+	if len(classTabs) == 0 {
+		http.Error(w, "Invalid talent tree ID.", http.StatusBadRequest)
+		return
+	}
+	sort.SliceStable(classTabs, func(i, j int) bool {
+		if classTabs[i].OrderIndex != classTabs[j].OrderIndex {
+			return classTabs[i].OrderIndex < classTabs[j].OrderIndex
+		}
+		return numericIDLess(classTabs[i].ID, classTabs[j].ID)
+	})
+
+	tabTalents := make([][]TalentRecord, len(classTabs))
+	var allTalents []TalentRecord
+	var spellIDs []string
+	seenSpell := make(map[string]struct{})
+	for i, t := range classTabs {
+		tal, terr := q.Talents(r.Context(), t.ID)
+		if terr != nil {
+			http.Error(w, "database error: "+terr.Error(), http.StatusInternalServerError)
+			return
+		}
+		tabTalents[i] = tal
+		allTalents = append(allTalents, tal...)
+		for _, x := range tal {
+			if x.SpellID == "" {
+				continue
+			}
+			if _, ok := seenSpell[x.SpellID]; !ok {
+				seenSpell[x.SpellID] = struct{}{}
+				spellIDs = append(spellIDs, x.SpellID)
+			}
+		}
+	}
+	icons, ierr := q.SpellIcons(r.Context(), spellIDs)
+	if ierr != nil {
+		icons = nil
+	}
+
+	var pairs []BuildPair
+	if rawBuild := strings.TrimSpace(r.URL.Query().Get("b")); rawBuild != "" {
+		parsed, perr := ParseBuild(rawBuild)
+		if perr != nil {
+			http.Error(w, "Invalid build link.", http.StatusBadRequest)
+			return
+		}
+		pairs = parsed
+	}
+	model := newPlannerModel(allTalents)
+	dropped := model.evaluate(pairs)
+	notice := ""
+	if dropped > 0 {
+		notice = buildNoticeText
+	}
+	cvm := ClassViewModel{
+		ClassName:   classTabs[0].ClassName,
+		Slug:        slug,
+		ClassMask:   classTabs[0].ClassMask,
+		TotalSpent:  model.total,
+		BuildNotice: notice,
+		Level:       60,
+	}
+	for i, t := range classTabs {
+		tv := buildTreeVM(&classTabs[i], tabTalents[i], icons, treePlan{
+			Ranks:      model.ranks,
+			TreeSpent:  model.tabSpent[t.ID],
+			TotalSpent: model.total,
+		})
+		tv.BuildNotice = ""
+		cvm.Trees = append(cvm.Trees, tv)
+	}
+	if cvm.ClassName == "" {
+		cvm.ClassName = "Class"
+	}
+	title := cvm.ClassName + " — Talent Calculator"
+	pageMeta := render.PageMeta{Title: title, Build: meta.TargetBuild, StatementCount: meta.StatementCount}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	if err := ClassPage(pageMeta, cvm).Render(r.Context(), w); err != nil {
 		http.Error(w, "render error: "+err.Error(), http.StatusInternalServerError)
 	}
 }
