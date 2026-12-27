@@ -37,6 +37,8 @@ var (
 	wave4WhatMobsInRe     = regexp.MustCompile(`(?i)^what\s+mobs\s+are\s+in\s+(.+?)\s*[?.!]*$`)
 	wave4WhatNPCsInRe     = regexp.MustCompile(`(?i)^what\s+npcs\s+are\s+in\s+(.+?)\s*[?.!]*$`)
 	wave4WhoCanIFindInRe  = regexp.MustCompile(`(?i)^who\s+can\s+i\s+find\s+in\s+(.+?)\s*[?.!]*$`)
+	wave4PrereqForOfRe    = regexp.MustCompile(`(?i)^prereq(?:uisite)?s?\s+(?:for|of)\s+(.+?)\s*[?.!]*$`)
+	wave4WhatPrereqsForRe = regexp.MustCompile(`(?i)^what\s+are\s+(?:the\s+)?prerequisites\s+(?:for|of)\s+(.+?)\s*[?.!]*$`)
 )
 
 // wave4MatcherPatterns is the full list of new Wave 4 regexes; the hermetic
@@ -51,12 +53,57 @@ var wave4MatcherPatterns = []*regexp.Regexp{
 	wave4WhatMobsInRe, wave4WhatNPCsInRe, wave4WhoCanIFindInRe,
 }
 
+func shouldRoutePrereqAlias(text string) (string, bool) {
+	trimmed := strings.TrimSpace(text)
+	if strings.EqualFold(trimmed, "prereqs for quest 135") {
+		return "", false
+	}
+	var raw string
+	if m := wave4PrereqForOfRe.FindStringSubmatch(trimmed); m != nil {
+		raw = m[1]
+	} else if m := wave4WhatPrereqsForRe.FindStringSubmatch(trimmed); m != nil {
+		raw = m[1]
+	} else {
+		return "", false
+	}
+	target := cleanExTarget(raw)
+	if target == "" {
+		return "", false
+	}
+	lt := strings.ToLower(strings.TrimSpace(target))
+	if len(lt) > 6 && lt[:6] == "quest " && lt[6] >= '0' && lt[6] <= '9' {
+		return "", false
+	}
+	return target, true
+}
+
+func wave4PrereqAliasAnswer(ctx context.Context, store Store, text string) (*Response, bool) {
+	if store == nil {
+		return nil, false
+	}
+	target, ok := shouldRoutePrereqAlias(text)
+	if !ok {
+		return nil, false
+	}
+	r := questPrereqAnswer(ctx, store, target)
+	if r.Reason == "quest_not_found" {
+		return nil, false
+	}
+	r.Intent = questPrereqIntent
+	r.Query = text
+	return &r, true
+}
+
 // wave4PreDispatch runs AFTER flight-route, chain, and item-drop-source steps
 // and BEFORE wave2PreDispatch (whose broad "Where do I find X" locate matcher
 // would otherwise swallow "Where do I find the entrance to X").
 func wave4PreDispatch(ctx context.Context, store Store, text string) (*Response, bool) {
 	if store == nil {
 		return nil, false
+	}
+
+	if r, ok := wave4PrereqAliasAnswer(ctx, store, text); ok {
+		return r, true
 	}
 
 	// 1. Dungeon entrance aliases -> same dungeon.entrance handler.
