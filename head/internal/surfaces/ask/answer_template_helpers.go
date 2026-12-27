@@ -332,9 +332,12 @@ func convertedPresentation(vm AskViewModel) bool {
 		if vm.Resp.View.Kind == "dungeon_level" && vm.Resp.View.Mode == "" {
 			return true
 		}
+		if vm.Resp.View.Kind == "reputation" {
+			return true
+		}
 	}
 	switch vm.Resp.Intent {
-	case "spell.attr", "item.class_mask", "quest.prereq", "zone.npcs", "dungeon.level":
+	case "spell.attr", "item.class_mask", "quest.prereq", "zone.npcs", "dungeon.level", "reputation":
 		return true
 	}
 	return false
