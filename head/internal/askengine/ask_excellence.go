@@ -74,6 +74,9 @@ var (
 		regexp.MustCompile(`(?i)^what\s+quests?\s+(?:does|do)\s+(.+?)\s+give\s*[?.!]*$`),
 		regexp.MustCompile(`(?i)^quests?\s+given\s+by\s+(.+?)\s*[?.!]*$`),
 		regexp.MustCompile(`(?i)^quests?\s+from\s+(.+?)\s*[?.!]*$`),
+		regexp.MustCompile(`(?i)^what\s+quests?\s+(?:does|do)\s+(.+?)\s+(?:starts?|offers?)\s*[?.!]*$`),
+		regexp.MustCompile(`(?i)^quests?\s+by\s+(.+?)\s*[?.!]*$`),
+		regexp.MustCompile(`(?i)^quests?\s+(.+?)\s+(?:gives?|offers?)\s*[?.!]*$`),
 	}
 	itemGetPatterns = []*regexp.Regexp{
 		regexp.MustCompile(`(?i)^where\s+can\s+i\s+get\s+(.+?)\s*[?.!]*$`),
@@ -1355,8 +1358,22 @@ func npcQuestsGivenHeadline(resp Response) (string, string) {
 	given := int(exInt64OrZero(resp.Fields["given_total"]))
 	fin := int(exInt64OrZero(resp.Fields["finished_total"]))
 	matched := int(exInt64OrZero(resp.Fields["matched_npc_records"]))
+	turnIn := ""
+	if exStr(resp.Fields["mode"]) == "turn_in" {
+		switch {
+		case resp.Reason == "npc_quests_layer_unavailable":
+			turnIn = "Quest turn-in data unavailable for " + npcName
+		case fin == 1:
+			turnIn = npcName + ": 1 quest turn-in"
+		default:
+			turnIn = fmt.Sprintf("%s: %d quest turn-ins", npcName, fin)
+		}
+	}
 	if given == 0 {
 		main := "No quests given recorded for " + npcName
+		if turnIn != "" {
+			main = turnIn
+		}
 		body := fmt.Sprintf("No quests record %s as a giver; %d turn-in quest(s) recorded.", npcName, fin)
 		if note := exStr(resp.Fields["layer_note"]); note != "" {
 			body = note + "."
@@ -1364,6 +1381,11 @@ func npcQuestsGivenHeadline(resp Response) (string, string) {
 		return main, body
 	}
 	main := fmt.Sprintf("%s gives %d quests", npcName, given)
+	if turnIn != "" {
+		main = turnIn
+	} else if given == 1 {
+		main = npcName + " gives 1 quest"
+	}
 	npcRelationLayerText := func(v any) string {
 		var names []string
 		switch lv := v.(type) {

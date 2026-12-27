@@ -254,6 +254,14 @@ func dispatch(ctx context.Context, store Store, text string, sess *SessionState)
 			}
 		}
 	}
+	for _, pat := range npcQuestsTurnInPatterns {
+		if m := pat.FindStringSubmatch(text); m != nil {
+			target := cleanExTarget(leadingNPCWordRe.ReplaceAllString(cleanExTarget(m[1]), ""))
+			if target != "" && !strings.EqualFold(target, "npc") {
+				return npcQuestsTurnInNaturalAnswer(ctx, store, target)
+			}
+		}
+	}
 	for _, pat := range itemGetPatterns {
 		if m := pat.FindStringSubmatch(text); m != nil {
 			if target := strings.TrimSpace(m[1]); target != "" {
