@@ -384,7 +384,7 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 									<tr data-field={ f.Property }>
 										<td class="font-mono">{ f.Label }</td>
 										<td>{ f.Text }</td>
-										<td><span class="badge badge-xs badge-ghost font-mono">{ f.Status }</span></td>
+										<td><span class="badge badge-xs badge-ghost font-mono text-xs">{ f.Status }</span></td>
 										<td>
 											if f.HasProv {
 												@render.ProvenanceDrawer(f.ProvRow, f.Stmts)
