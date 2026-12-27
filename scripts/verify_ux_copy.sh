@@ -475,9 +475,9 @@ if [[ "$SKIP_LIVE_EVAL" != "1" ]]; then
       go test -count=1 -run '^TestAskEval(All302Live|Count323|All302RoutingOffline)$' -v ./internal/askengine/
   ) >"$TMP_WORK/eval.log" 2>&1
   EVAL_RC=$?
-  if [[ $EVAL_RC -eq 0 ]] && grep -q 'total=361 pass=361 fail=0' "$TMP_WORK/eval.log" \
+  if [[ $EVAL_RC -eq 0 ]] && grep -q 'total=365 pass=365 fail=0' "$TMP_WORK/eval.log" \
      && ! grep -q -- '--- SKIP' "$TMP_WORK/eval.log"; then
-    LINE="$(grep 'total=361 pass=361 fail=0' "$TMP_WORK/eval.log" | head -1)"
+    LINE="$(grep 'total=365 pass=365 fail=0' "$TMP_WORK/eval.log" | head -1)"
     echo "PASS live_eval_355 $LINE"
     P_COUNT=$((P_COUNT + 1))
   else

@@ -89,7 +89,7 @@ func Headline(resp Response) (string, string) {
 		}
 	case intentProfTrainer, intentTrainerSpells, intentVendorStock, intentNPCDrops, intentItemPrice, intentUnheldDomain:
 		return expandHeadline(resp)
-	case intentCompareQuests, intentCompareNPCs, intentCompareSets, intentHolidaySchedule:
+	case intentCompareQuests, intentCompareNPCs, intentCompareSets, intentCompareZones, intentHolidaySchedule:
 		return expand2Headline(resp)
 	case "spell.fact":
 		if resp.Status == "answered" && exStr(resp.Fields["spell_attr"]) != "" {

@@ -30,6 +30,7 @@ const (
 	intentCompareQuests   = "compare.quests"
 	intentCompareNPCs     = "compare.npcs"
 	intentCompareSets     = "compare.sets"
+	intentCompareZones    = "compare.zones"
 	intentHolidaySchedule = "holiday.schedule"
 
 	viewKindCompareRecords  = "compare_records"
@@ -362,6 +363,10 @@ func expand2CompareSpec(kind string) ([]expand2CompareField, string, string) {
 		return []expand2CompareField{
 			{"name", "Name"}, {"subname", "Subname"}, {"level", "Level"}, {"zone_name", "Zone"},
 		}, intentCompareNPCs, "npcs"
+	case "zone":
+		return []expand2CompareField{
+			{"name", "Name"}, {"continent_uimap_name", "Continent"},
+		}, intentCompareZones, "zones"
 	default: // item_set
 		return []expand2CompareField{
 			{"piece_count", "Pieces in set"}, {"required_skill", "Required skill"}, {"required_skill_rank", "Required skill rank"},
@@ -373,7 +378,9 @@ func cleanExpand2CompareSide(raw, kind string) string {
 	s := cleanExTarget(raw)
 	switch kind {
 	case "item_set":
-		s = strings.TrimSpace(expand2SetPrefixRe.ReplaceAllString(s, ""))
+		s = strings.TrimSpace(regexp.MustCompile(`(?i)^(?:item\s+)?sets?\s+`).ReplaceAllString(s, ""))
+	case "zone":
+		s = strings.TrimSpace(regexp.MustCompile(`(?i)^zones?\s+`).ReplaceAllString(s, ""))
 	case "npc":
 		s = strings.TrimSpace(expand2NPCPrefixRe.ReplaceAllString(s, ""))
 	case "quest":
@@ -491,9 +498,9 @@ func compareGenericBranch(ctx context.Context, store Store, query string) (*Resp
 	if !hasPair {
 		return nil, false
 	}
-	// Remove "set" / "item set" occurrences so "item set" is not read as an
-	// item cue and bare set comparisons still carry the set domain.
-	noSet := expand2NoSetWordRe.ReplaceAllString(query, " ")
+	// Remove singular and plural set cues before looking for separate item cues.
+	setCue := regexp.MustCompile(`(?i)\b(?:item\s+)?sets?\b`)
+	noSet := setCue.ReplaceAllString(query, " ")
 	domains := map[string]bool{}
 	if expand2QuestCueRe.MatchString(noSet) {
 		domains["quest"] = true
@@ -501,10 +508,13 @@ func compareGenericBranch(ctx context.Context, store Store, query string) (*Resp
 	if expand2NPCCueRe.MatchString(noSet) {
 		domains["npc"] = true
 	}
-	if expand2SetCueRe.MatchString(query) {
+	if setCue.MatchString(query) {
 		domains["set"] = true
 	}
-	itemCue := expand2ItemCueRe.MatchString(noSet) || len(extractIDs(query, "item")) > 0
+	if regexp.MustCompile(`(?i)\bzones?\b`).MatchString(noSet) {
+		domains["zone"] = true
+	}
+	itemCue := expand2ItemCueRe.MatchString(noSet) || len(extractIDs(noSet, "item")) > 0
 	spellCue := expand2SpellCueRe.MatchString(query) || len(extractIDs(query, "spell")) > 0
 	if itemCue {
 		domains["item"] = true
@@ -526,9 +536,9 @@ func compareGenericBranch(ctx context.Context, store Store, query string) (*Resp
 		return nil, false
 	}
 
-	// Pick our non-item/spell domain if exactly one of quest/npc/set is named.
+	// Pick our non-item/spell domain if exactly one is named.
 	var named []string
-	for _, d := range []string{"quest", "npc", "set"} {
+	for _, d := range []string{"quest", "npc", "set", "zone"} {
 		if domains[d] {
 			named = append(named, d)
 		}
@@ -540,7 +550,7 @@ func compareGenericBranch(ctx context.Context, store Store, query string) (*Resp
 	if named[0] == "set" {
 		recKind = "item_set"
 	}
-	if len(named) > 1 || (itemCue && recKind != "item_set") || spellCue {
+	if len(named) > 1 || itemCue || spellCue {
 		_, intent, _ := expand2CompareSpec(recKind)
 		resp := Response{
 			Status: "clarify", Intent: intent, Reason: "mixed_entity_types_not_supported",

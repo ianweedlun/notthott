@@ -42,7 +42,7 @@ func isLivePGKind(kind string) bool {
 }
 
 func (s *Oracle2Store) GetRecord(ctx context.Context, kind string, id int64) (*RecordData, error) {
-	if !isLivePGKind(kind) {
+	if kind != "zone" && !isLivePGKind(kind) {
 		return nil, ErrLayerUnavailable
 	}
 	idStr := strconv.FormatInt(id, 10)
