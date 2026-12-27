@@ -128,10 +128,11 @@ type FieldVM struct {
 }
 
 type EncounterVM struct {
-	ID   string
-	Name string
-	Boss string
-	Href string
+	ID        string
+	Name      string
+	Boss      string
+	BossNPCID string
+	Href      string
 }
 
 // EntranceVM models the "Getting there" block without inventing coordinates or
@@ -480,7 +481,9 @@ func buildDetailVM(rec *oracle2.DungeonRecord, meta oracle2.BuildMeta, stmts []o
 		if e.BossNPC != nil {
 			ev.Boss = e.BossNPC.Name
 			if e.BossNPC.ID > 0 {
-				ev.Href = "/npcs/" + strconv.FormatInt(e.BossNPC.ID, 10)
+				idStr := strconv.FormatInt(e.BossNPC.ID, 10)
+				ev.BossNPCID = idStr
+				ev.Href = "/npcs/" + idStr
 			}
 		}
 		vm.Encounters = append(vm.Encounters, ev)
