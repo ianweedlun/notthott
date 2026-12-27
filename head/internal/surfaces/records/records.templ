@@ -64,7 +64,7 @@ templ BrowsePage(meta render.PageMeta, vm BrowseViewModel) {
 						}
 					</label>
 				}
-				<button type="submit" class="bf-btn btn btn-xs btn-primary">Filter</button>
+				<button type="submit" class="bf-btn btn btn-xs btn-primary text-xs">Filter</button>
 				if vm.HasFilters {
 					<a class="bf-clear link link-hover text-xs text-base-content/70 pb-1" href={ templ.SafeURL("/" + vm.Meta.Plural) }>Clear filters</a>
 				}
@@ -90,7 +90,7 @@ templ BrowseResults(vm BrowseViewModel) {
 				for _, item := range vm.Items {
 					<li class="px-4 py-2.5 flex items-center gap-3 hover:bg-base-300/40 transition-colors">
 						@render.IconTile(item.IconID, item.Name)
-						<span class="badge badge-xs badge-outline font-mono text-[11px] shrink-0">{ vm.Meta.Upper }</span>
+						<span class="badge badge-xs badge-outline font-mono text-xs shrink-0">{ vm.Meta.Upper }</span>
 						<span class="min-w-0 flex-1 flex flex-wrap items-baseline gap-x-2">
 							@render.RecordLink(item.Href, item.Name, item.Quality)
 							if item.Detail != "" {
@@ -115,10 +115,10 @@ templ BrowseResults(vm BrowseViewModel) {
 		if vm.PrevHref != "" || vm.NextHref != "" {
 			<nav class="pager flex items-center gap-3 text-xs" aria-label="Index pages">
 				if vm.PrevHref != "" {
-					<a class="btn btn-xs btn-outline border-neutral" rel="prev" href={ templ.SafeURL(vm.PrevHref) }>‹ Previous</a>
+					<a class="btn btn-xs btn-outline border-neutral text-xs" rel="prev" href={ templ.SafeURL(vm.PrevHref) }>‹ Previous</a>
 				}
 				if vm.NextHref != "" {
-					<a class="btn btn-xs btn-outline border-neutral" rel="next" href={ templ.SafeURL(vm.NextHref) }>Next ›</a>
+					<a class="btn btn-xs btn-outline border-neutral text-xs" rel="next" href={ templ.SafeURL(vm.NextHref) }>Next ›</a>
 				}
 				<span class="pmeta text-base-content/70 font-mono">Page { fmt.Sprintf("%d", vm.Page) }</span>
 			</nav>
@@ -199,7 +199,7 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 						if vm.ReqLevel != "" {
 							<div class="text-xs text-warning">Requires Level { vm.ReqLevel }</div>
 						}
-						<div class="pt-2 border-t border-neutral/60 font-mono text-[11px] text-base-content/60">
+						<div class="pt-2 border-t border-neutral/60 font-mono text-xs text-base-content/60">
 							if vm.TargetBuild != "" {
 								<span>Build { vm.TargetBuild } · </span>
 							}
@@ -222,7 +222,7 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 						<div class="flex flex-wrap items-center gap-2 text-xs">
 							<span class="badge badge-sm badge-outline font-mono">{ vm.Meta.Upper } #{ vm.ID }</span>
 							if vm.TargetBuild != "" {
-								<span class="font-mono text-[11px] text-base-content/65">Build { vm.TargetBuild }</span>
+								<span class="font-mono text-xs text-base-content/65">Build { vm.TargetBuild }</span>
 							}
 						</div>
 						<h1 class="text-2xl font-semibold tracking-tight">{ heroName(vm) }</h1>
@@ -276,7 +276,7 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 										if f.HasProv {
 											@render.ProvenanceDrawer(f.ProvRow, f.Statements)
 										} else {
-											<span class="font-mono text-[11px] text-base-content/55">no statement</span>
+											<span class="font-mono text-xs text-base-content/55">no statement</span>
 										}
 									</td>
 								</tr>
@@ -352,7 +352,7 @@ templ ModelViewerSection(m *models.RecordModelView) {
 		>
 			<div class="flex flex-wrap items-baseline justify-between gap-2">
 				<h2 class="text-xs font-mono uppercase tracking-wider text-base-content/70">3D model</h2>
-				<p class="font-mono text-[11px] text-base-content/65">
+				<p class="font-mono text-xs text-base-content/65">
 					FileDataID { fmt.Sprintf("%d", m.FDID) } · asset { m.AssetBuildPin } · { m.BytesUnchangedNote } · display only, no download
 				</p>
 			</div>
@@ -367,16 +367,16 @@ templ ModelViewerSection(m *models.RecordModelView) {
 				</div>
 				<p class="model-status text-xs text-base-content/75 flex flex-wrap items-center gap-2">
 					<span class="model-status-text">Enable JavaScript to view the 3D model. The table below works without JavaScript.</span>
-					<button type="button" class="model-retry btn btn-xs btn-outline border-neutral" hidden>Retry</button>
+					<button type="button" class="model-retry btn btn-xs btn-outline border-neutral text-xs" hidden>Retry</button>
 				</p>
 				<div class="model-controls flex flex-wrap gap-1.5" role="group" aria-label="3D model camera controls">
-					<button type="button" class="btn btn-xs btn-outline border-neutral" data-model-action="left">Rotate left</button>
-					<button type="button" class="btn btn-xs btn-outline border-neutral" data-model-action="right">Rotate right</button>
-					<button type="button" class="btn btn-xs btn-outline border-neutral" data-model-action="up">Tilt up</button>
-					<button type="button" class="btn btn-xs btn-outline border-neutral" data-model-action="down">Tilt down</button>
-					<button type="button" class="btn btn-xs btn-outline border-neutral" data-model-action="in">Zoom in</button>
-					<button type="button" class="btn btn-xs btn-outline border-neutral" data-model-action="out">Zoom out</button>
-					<button type="button" class="btn btn-xs btn-outline border-neutral" data-model-action="reset">Reset view</button>
+					<button type="button" class="btn btn-xs btn-outline border-neutral text-xs" data-model-action="left">Rotate left</button>
+					<button type="button" class="btn btn-xs btn-outline border-neutral text-xs" data-model-action="right">Rotate right</button>
+					<button type="button" class="btn btn-xs btn-outline border-neutral text-xs" data-model-action="up">Tilt up</button>
+					<button type="button" class="btn btn-xs btn-outline border-neutral text-xs" data-model-action="down">Tilt down</button>
+					<button type="button" class="btn btn-xs btn-outline border-neutral text-xs" data-model-action="in">Zoom in</button>
+					<button type="button" class="btn btn-xs btn-outline border-neutral text-xs" data-model-action="out">Zoom out</button>
+					<button type="button" class="btn btn-xs btn-outline border-neutral text-xs" data-model-action="reset">Reset view</button>
 				</div>
 			</div>
 			<div class="overflow-x-auto rounded-box bg-base-100 border border-neutral">
@@ -456,7 +456,7 @@ templ ChainQuestChecklistSection(vm ChainQCheckVM) {
 			<p class="text-xs text-base-content/70">Showing { fmt.Sprintf("%d", len(vm.Items)) } of { fmt.Sprintf("%d", vm.Total) } chain quests in checklist</p>
 		}
 		<div class="flex flex-wrap items-center gap-3">
-			<button type="button" id="guide-clear" class="btn btn-xs">Clear all checklist ticks</button>
+			<button type="button" id="guide-clear" class="btn btn-xs text-xs">Clear all checklist ticks</button>
 			<span data-chain-check-count aria-live="polite">0 of { fmt.Sprintf("%d", len(vm.Items)) } ticked</span>
 		</div>
 		<noscript><p>Checklist ticking needs JavaScript. The quest links below and chain section above work without JavaScript.</p></noscript>

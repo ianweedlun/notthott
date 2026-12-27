@@ -48,7 +48,7 @@ templ OverviewPage(meta render.PageMeta, vm OverviewViewModel) {
 						}
 					</label>
 				}
-				<button type="submit" class="bf-btn btn btn-xs btn-primary">Filter</button>
+				<button type="submit" class="bf-btn btn btn-xs btn-primary text-xs">Filter</button>
 				if vm.HasFilters {
 					<a class="bf-clear link link-hover text-xs text-base-content/70 pb-1" href="/reputation">Clear filters</a>
 				}
@@ -67,7 +67,7 @@ templ OverviewResults(vm OverviewViewModel) {
 			<ul class="results divide-y divide-neutral rounded-box bg-base-200 border border-neutral" role="list">
 				for _, item := range vm.Items {
 					<li class="px-4 py-2.5 flex items-center gap-3 hover:bg-base-300/40 transition-colors">
-						<span class="badge badge-xs badge-outline font-mono text-[11px] shrink-0">FACTION</span>
+						<span class="badge badge-xs badge-outline font-mono text-xs shrink-0">FACTION</span>
 						<span class="min-w-0 flex-1 flex flex-wrap items-baseline gap-x-2">
 							@render.RecordLink(item.Href, item.Name, nil)
 							if item.Detail != "" {
@@ -92,10 +92,10 @@ templ OverviewResults(vm OverviewViewModel) {
 		if vm.PrevHref != "" || vm.NextHref != "" {
 			<nav class="pager flex items-center gap-3 text-xs" aria-label="Index pages">
 				if vm.PrevHref != "" {
-					<a class="btn btn-xs btn-outline border-neutral" rel="prev" href={ templ.SafeURL(vm.PrevHref) }>‹ Previous</a>
+					<a class="btn btn-xs btn-outline border-neutral text-xs" rel="prev" href={ templ.SafeURL(vm.PrevHref) }>‹ Previous</a>
 				}
 				if vm.NextHref != "" {
-					<a class="btn btn-xs btn-outline border-neutral" rel="next" href={ templ.SafeURL(vm.NextHref) }>Next ›</a>
+					<a class="btn btn-xs btn-outline border-neutral text-xs" rel="next" href={ templ.SafeURL(vm.NextHref) }>Next ›</a>
 				}
 				<span class="pmeta text-base-content/70 font-mono">Page { fmt.Sprintf("%d", vm.Page) }</span>
 			</nav>
@@ -161,7 +161,7 @@ templ FactionPage(meta render.PageMeta, vm FactionViewModel) {
 						<span class="badge badge-sm badge-ghost font-mono">internal/template</span>
 					}
 					if vm.TargetBuild != "" {
-						<span class="font-mono text-[11px] text-base-content/65">Build { vm.TargetBuild }</span>
+						<span class="font-mono text-xs text-base-content/65">Build { vm.TargetBuild }</span>
 					}
 				</div>
 				<h1 class="text-2xl font-semibold tracking-tight">{ vm.Title }</h1>
@@ -208,7 +208,7 @@ templ FactionPage(meta render.PageMeta, vm FactionViewModel) {
 										if f.HasProv {
 											@render.ProvenanceDrawer(f.ProvRow, f.Statements)
 										} else {
-											<span class="font-mono text-[11px] text-base-content/55">no statement</span>
+											<span class="font-mono text-xs text-base-content/55">no statement</span>
 										}
 									</td>
 								</tr>
@@ -250,12 +250,12 @@ templ FactionPage(meta render.PageMeta, vm FactionViewModel) {
 											if q.InClient {
 												<span>In client export</span>
 											} else {
-												<span class="badge badge-xs badge-warning font-mono">Not in this client export</span>
+												<span class="badge badge-xs badge-warning font-mono text-xs">Not in this client export</span>
 											}
 										</td>
 										<td class="text-xs">
 											if q.Conflict {
-												<span class="badge badge-xs badge-outline font-mono">ledger conflict</span>
+												<span class="badge badge-xs badge-outline font-mono text-xs">ledger conflict</span>
 											} else {
 												<span>—</span>
 											}

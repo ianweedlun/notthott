@@ -45,7 +45,7 @@ templ BrowsePage(meta render.PageMeta, vm BrowseViewModel) {
 						}
 					</label>
 				}
-				<button type="submit" class="bf-btn btn btn-xs btn-primary">Filter</button>
+				<button type="submit" class="bf-btn btn btn-xs btn-primary text-xs">Filter</button>
 				if vm.HasFilters {
 					<a class="bf-clear link link-hover text-xs text-base-content/70 pb-1" href="/item-sets">Clear filters</a>
 				}
@@ -65,7 +65,7 @@ templ BrowseResults(vm BrowseViewModel) {
 				for _, item := range vm.Items {
 					<li class="px-4 py-2.5 flex items-center gap-3 hover:bg-base-300/40 transition-colors">
 						@render.IconTile(iconIDValue(item.IconID), item.Name)
-						<span class="badge badge-xs badge-outline font-mono text-[11px] shrink-0">ITEM SET</span>
+						<span class="badge badge-xs badge-outline font-mono text-xs shrink-0">ITEM SET</span>
 						<span class="min-w-0 flex-1 flex flex-wrap items-baseline gap-x-2">
 							@render.RecordLink(item.Href, item.Name, nil)
 							if item.Detail != "" {
@@ -90,10 +90,10 @@ templ BrowseResults(vm BrowseViewModel) {
 		if vm.PrevHref != "" || vm.NextHref != "" {
 			<nav class="pager flex items-center gap-3 text-xs" aria-label="Index pages">
 				if vm.PrevHref != "" {
-					<a class="btn btn-xs btn-outline border-neutral" rel="prev" href={ templ.SafeURL(vm.PrevHref) }>‹ Previous</a>
+					<a class="btn btn-xs btn-outline border-neutral text-xs" rel="prev" href={ templ.SafeURL(vm.PrevHref) }>‹ Previous</a>
 				}
 				if vm.NextHref != "" {
-					<a class="btn btn-xs btn-outline border-neutral" rel="next" href={ templ.SafeURL(vm.NextHref) }>Next ›</a>
+					<a class="btn btn-xs btn-outline border-neutral text-xs" rel="next" href={ templ.SafeURL(vm.NextHref) }>Next ›</a>
 				}
 				<span class="pmeta text-base-content/70 font-mono">Page { fmt.Sprintf("%d", vm.Page) }</span>
 			</nav>
@@ -160,7 +160,7 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 						<span class="badge badge-sm badge-ghost font-mono">skill { vm.RequiredSkill }</span>
 					}
 					if vm.TargetBuild != "" {
-						<span class="font-mono text-[11px] text-base-content/65">Build { vm.TargetBuild }</span>
+						<span class="font-mono text-xs text-base-content/65">Build { vm.TargetBuild }</span>
 					}
 				</div>
 				<h1 class="text-2xl font-semibold tracking-tight">
@@ -187,7 +187,7 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 								if m.IconID > 0 {
 									<img src={ fmt.Sprintf("/icons/%d.png", m.IconID) } width="28" height="28" loading="lazy" alt="" class="member-item-icon rounded shrink-0 border border-neutral"/>
 								}
-								<span class="badge badge-xs badge-outline font-mono text-[11px] shrink-0">ITEM</span>
+								<span class="badge badge-xs badge-outline font-mono text-xs shrink-0">ITEM</span>
 								<span class="min-w-0 flex-1">
 									if m.Name != "" {
 										<a class="link link-hover font-medium text-base-content" href={ templ.SafeURL(m.Href) } data-notthott={ "item:" + m.ID }>{ render.BracketName(m.Name) }</a>
@@ -264,12 +264,12 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 									<tr data-field={ f.Property }>
 										<td class="font-mono">{ f.Label }</td>
 										<td>{ f.Text }</td>
-										<td><span class="badge badge-xs badge-ghost font-mono">{ f.Status }</span></td>
+										<td><span class="badge badge-xs badge-ghost font-mono text-xs">{ f.Status }</span></td>
 										<td>
 											if f.HasProv {
 												@render.ProvenanceDrawer(f.ProvRow, f.Stmts)
 											} else {
-												<span class="font-mono text-[11px] text-base-content/55">no statement</span>
+												<span class="font-mono text-xs text-base-content/55">no statement</span>
 											}
 										</td>
 									</tr>
@@ -284,8 +284,8 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 			</section>
 
 			<div class="flex flex-wrap items-center gap-3 text-sm">
-				<a class="btn btn-xs btn-outline border-neutral" href={ templ.SafeURL(vm.JSONHref) }>JSON</a>
-				<a class="btn btn-xs btn-outline border-neutral" href="/item-sets">All item sets</a>
+				<a class="btn btn-xs btn-outline border-neutral text-xs" href={ templ.SafeURL(vm.JSONHref) }>JSON</a>
+				<a class="btn btn-xs btn-outline border-neutral text-xs" href="/item-sets">All item sets</a>
 			</div>
 			<script src="/embed/tooltips.js" defer></script>
 		</div>
@@ -307,7 +307,7 @@ templ NotFoundPage(meta render.PageMeta, id string) {
 				No item set with ID #{ id } is recorded in this build. A lookup miss is reported as not available — this page does not fabricate a record.
 			</p>
 			<div class="flex flex-wrap items-center gap-3 text-sm">
-				<a class="btn btn-xs btn-outline border-neutral" href="/item-sets">All item sets</a>
+				<a class="btn btn-xs btn-outline border-neutral text-xs" href="/item-sets">All item sets</a>
 			</div>
 		</div>
 	}
