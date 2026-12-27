@@ -396,7 +396,22 @@ report(len(zone_ids) == 15 and valid_15 == 15 and isinstance(z40_pins, list), "o
        f"valid={valid_15}/{len(zone_ids)} z40_pins={len(z40_pins) if isinstance(z40_pins, list) else None}")
 
 stmt_cnt = sql_rows("SELECT count(*)::bigint FROM public.statements")[0]
-report(stmt_cnt == 863001, "db_statements_count_863001", f"count={stmt_cnt}")
+manifest_cnt = None
+manifest_error = ""
+try:
+    response = subprocess.run(
+        ["curl", "--silent", "--show-error", "--max-time", "5",
+         "--write-out", "\n%{http_code}", BASE + "/api/v1/manifest"],
+        check=True, capture_output=True, timeout=6,
+    )
+    body, status = response.stdout.rsplit(b"\n", 1)
+    if status != b"200":
+        raise ValueError(f"HTTP {status.decode('ascii')}")
+    manifest_cnt = json.loads(body)["export"]["statement_count"]
+except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError) as exc:
+    manifest_error = f" error={exc}"
+report(type(stmt_cnt) is int and stmt_cnt > 0 and type(manifest_cnt) is int and manifest_cnt == stmt_cnt,
+       "db_statements_count_matches_manifest", f"sql={stmt_cnt!r} manifest={manifest_cnt!r}{manifest_error}")
 
 with open(RESULT_FILE, "w") as f:
     json.dump({"pass_count": pass_count, "fail_count": fail_count}, f)
