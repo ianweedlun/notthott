@@ -223,6 +223,8 @@ exp_props = {
     ("talent", "spell_ranks"): len(talents),
     ("talent", "spell_id"): len(talents),
     ("talent", "name"): len(talents),
+    ("talent", "description"): len(talents),
+    ("talent", "icon_fdid"): 416,
     ("talent", "prereq_talents"): prereq_rows,
     ("talent", "required_spell_id"): required_rows,
     ("talent", "category_mask_0"): sum(1 for r in talents if r["CategoryMask_0"]),
