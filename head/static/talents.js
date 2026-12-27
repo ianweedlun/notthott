@@ -149,7 +149,6 @@
   var tipEl = null;
   var tipNameEl = null;
   var tipRankEl = null;
-  var tipLabelEl = null;
   var tipDescEl = null;
   var tipPrereqEl = null;
   var tipLinkEl = null;
@@ -191,7 +190,6 @@
     tipNameEl.setAttribute("data-tip-name", "1");
     tipRankEl = mkEl("div", "tt-rank");
     tipRankEl.setAttribute("data-tip-rank", "1");
-    tipLabelEl = mkEl("div", "tt-dlbl");
     tipDescEl = mkEl("div", "tt-desc");
     tipDescEl.setAttribute("data-tip-desc", "1");
     tipPrereqEl = mkEl("div", "tt-prereq");
@@ -201,7 +199,6 @@
     tipEl.appendChild(mkEl("div", "tt-kind", "Talent"));
     tipEl.appendChild(tipNameEl);
     tipEl.appendChild(tipRankEl);
-    tipEl.appendChild(tipLabelEl);
     tipEl.appendChild(tipDescEl);
     tipEl.appendChild(tipPrereqEl);
     tipEl.appendChild(tipLinkEl);
@@ -270,15 +267,12 @@
     tipNameEl.textContent = name;
     tipRankEl.textContent = "Rank " + rank + "/" + max;
     if (tDesc) {
-      tipLabelEl.textContent = "Description";
       tipDescEl.textContent = cleanTalentDesc(decodeLines(tDesc));
       tipDescEl.setAttribute("data-ready", "1");
     } else if (spellID) {
-      tipLabelEl.textContent = "Description (spell; client talent description empty)";
       tipDescEl.textContent = "Loading spell description…";
       tipDescEl.setAttribute("data-ready", "0");
     } else {
-      tipLabelEl.textContent = "Description";
       tipDescEl.textContent = "Description not available in this build.";
       tipDescEl.setAttribute("data-ready", "1");
     }
@@ -286,7 +280,7 @@
     if (spellID) {
       tipLinkEl.hidden = false;
       tipLinkEl.href = "/spells/" + encodeURIComponent(spellID);
-      tipLinkEl.textContent = "[" + name + "] spell #" + spellID;
+      tipLinkEl.textContent = "[" + name + "]";
     } else {
       tipLinkEl.hidden = true;
       tipLinkEl.textContent = "";
