@@ -1,0 +1,200 @@
+package ask
+
+import (
+	"fmt"
+	"strings"
+
+	"github.com/ianweedlun/notthott/head/internal/askengine"
+)
+
+type rowsViewRow struct {
+	NPCIDText string
+	NameText  string
+	NameLink  viewLinkItem
+	HasLink   bool
+	StackText string
+	HrefText  string
+}
+
+// rowsViewNameLink mirrors renderRowsTable's name cell: use the row's href
+// when present, otherwise build /npcs/<id> only from a positive integer id.
+// When neither exists the name renders as plain text (never an empty href).
+func rowsViewNameLink(r map[string]any) (viewLinkItem, bool, string) {
+	name := strOf(r["name"])
+	npcID, _ := intOf(r["npc_id"])
+	href := strings.TrimSpace(strOf(r["href"]))
+	if href == "" && npcID > 0 {
+		href = fmt.Sprintf("/npcs/%d", npcID)
+	}
+	if href == "" {
+		return viewLinkItem{}, false, name
+	}
+	return viewLinkItem{
+		Href: href,
+		Spec: tooltipSpecFromHref(href),
+		Name: name,
+	}, true, name
+}
+
+func vendorsSoldByRows(v *askengine.ViewPayload) []rowsViewRow {
+	if v == nil || len(v.Rows) == 0 {
+		return nil
+	}
+	out := make([]rowsViewRow, 0, len(v.Rows))
+	for _, r := range v.Rows {
+		link, hasLink, name := rowsViewNameLink(r)
+		out = append(out, rowsViewRow{
+			NPCIDText: formatFieldVal(r["npc_id"]),
+			NameText:  name,
+			NameLink:  link,
+			HasLink:   hasLink,
+			StackText: formatFieldVal(r["stack"]),
+			HrefText:  formatFieldVal(r["href"]),
+		})
+	}
+	return out
+}
+
+func trainersTaughtByRows(v *askengine.ViewPayload) []rowsViewRow {
+	if v == nil || len(v.Rows) == 0 {
+		return nil
+	}
+	out := make([]rowsViewRow, 0, len(v.Rows))
+	for _, r := range v.Rows {
+		link, hasLink, name := rowsViewNameLink(r)
+		out = append(out, rowsViewRow{
+			NPCIDText: formatFieldVal(r["npc_id"]),
+			NameText:  name,
+			NameLink:  link,
+			HasLink:   hasLink,
+		})
+	}
+	return out
+}
+
+type itemSourceRowItem struct {
+	Link        viewLinkItem
+	HasLink     bool
+	Label       string
+	KindText    string
+	ChanceText  string
+	WindowsText string
+}
+
+type itemSourcesDataModel struct {
+	ItemName          string
+	ItemID            int64
+	ItemAPIHref       string
+	AvailabilityEmpty bool
+	Designed          []itemSourceRowItem
+	Recorded          []itemSourceRowItem
+	Truncated         bool
+	Cap               int
+	Total             int
+	GapsText          string
+}
+
+// itemSourceHref builds /npcs/<id> or /objects/<id> only from a positive
+// integer id; unknown kinds or non-positive ids return "" (never a link).
+func itemSourceHref(kind string, sid int64) string {
+	if sid <= 0 {
+		return ""
+	}
+	switch kind {
+	case "npc":
+		return fmt.Sprintf("/npcs/%d", sid)
+	case "object":
+		return fmt.Sprintf("/objects/%d", sid)
+	}
+	return ""
+}
+
+func itemSourceItems(rows []map[string]any, recorded bool) []itemSourceRowItem {
+	if len(rows) == 0 {
+		return nil
+	}
+	out := make([]itemSourceRowItem, 0, len(rows))
+	for _, r := range rows {
+		sk := strOf(r["source_kind"])
+		sid, _ := intOf(r["source_id"])
+		href := itemSourceHref(sk, sid)
+		label := fmt.Sprintf("%s %d", sk, sid)
+		chanceText := "chance not recorded"
+		if recorded {
+			chanceText = "—"
+		}
+		if c, ok := floatOf(r["chance"]); ok {
+			chanceText = fmt.Sprintf("%g%%", c)
+		}
+		out = append(out, itemSourceRowItem{
+			Link: viewLinkItem{
+				Href: href,
+				Spec: tooltipSpecFromHref(href),
+				Name: label,
+			},
+			HasLink:     href != "",
+			Label:       label,
+			KindText:    sk,
+			ChanceText:  chanceText,
+			WindowsText: strOf(r["windows"]),
+		})
+	}
+	return out
+}
+
+func itemSourcesViewData(v *askengine.ViewPayload) itemSourcesDataModel {
+	if v == nil {
+		return itemSourcesDataModel{ItemName: "item"}
+	}
+	itemName := "item"
+	var itemID int64
+	if v.Item != nil {
+		itemName = v.Item.Name
+		itemID = v.Item.ID
+	}
+	total := 0
+	if v.TotalMatch != nil {
+		total = *v.TotalMatch
+	}
+	apiHref := ""
+	if itemID > 0 {
+		apiHref = fmt.Sprintf("/api/v1/items/%d", itemID)
+	}
+	return itemSourcesDataModel{
+		ItemName:          itemName,
+		ItemID:            itemID,
+		ItemAPIHref:       apiHref,
+		AvailabilityEmpty: v.Availability == "empty",
+		Designed:          itemSourceItems(v.Designed, false),
+		Recorded:          itemSourceItems(v.Recorded, true),
+		Truncated:         v.Truncated,
+		Cap:               v.Cap,
+		Total:             total,
+		GapsText:          areaGapsText(v.Gaps),
+	}
+}
+
+type rowsTableDataModel struct {
+	Rows     []rowsViewRow
+	GapsText string
+}
+
+func vendorsSoldByData(v *askengine.ViewPayload) rowsTableDataModel {
+	if v == nil {
+		return rowsTableDataModel{}
+	}
+	return rowsTableDataModel{
+		Rows:     vendorsSoldByRows(v),
+		GapsText: areaGapsText(v.Gaps),
+	}
+}
+
+func trainersTaughtByData(v *askengine.ViewPayload) rowsTableDataModel {
+	if v == nil {
+		return rowsTableDataModel{}
+	}
+	return rowsTableDataModel{
+		Rows:     trainersTaughtByRows(v),
+		GapsText: areaGapsText(v.Gaps),
+	}
+}

@@ -332,12 +332,15 @@ func convertedPresentation(vm AskViewModel) bool {
 		if vm.Resp.View.Kind == "dungeon_level" && vm.Resp.View.Mode == "" {
 			return true
 		}
-		if vm.Resp.View.Kind == "reputation" || vm.Resp.View.Kind == "area" {
+		if vm.Resp.View.Kind == "reputation" || vm.Resp.View.Kind == "area" ||
+			vm.Resp.View.Kind == "item_sources" || vm.Resp.View.Kind == "vendors_sold_by" ||
+			vm.Resp.View.Kind == "trainers_taught_by" {
 			return true
 		}
 	}
 	switch vm.Resp.Intent {
-	case "spell.attr", "item.class_mask", "quest.prereq", "zone.npcs", "dungeon.level", "reputation", "area":
+	case "spell.attr", "item.class_mask", "quest.prereq", "zone.npcs", "dungeon.level", "reputation", "area",
+		"item_sources", "vendors_sold_by", "trainers_taught_by":
 		return true
 	}
 	return false
