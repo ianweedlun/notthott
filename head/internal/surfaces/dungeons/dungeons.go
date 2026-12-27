@@ -2,6 +2,7 @@ package dungeons
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"math"
 	"net/http"
@@ -546,6 +547,9 @@ func formatFieldValue(r oracle2.FieldRow) (string, string) {
 	if r.ValueJSON == "" || r.ValueJSON == "null" {
 		return "", "missing"
 	}
+	if s, ok := formatStructuredField(r); ok {
+		return s, "present"
+	}
 	s, ok := oracle2.DecodeJSONString(r.ValueJSON)
 	if !ok {
 		return "", "missing"
@@ -554,4 +558,42 @@ func formatFieldValue(r oracle2.FieldRow) (string, string) {
 		return "", "empty"
 	}
 	return s, "present"
+}
+
+// formatStructuredField summarizes array/object statement values as human text;
+// the raw payload stays in the row's provenance drawer (row.ValueJSON).
+func formatStructuredField(r oracle2.FieldRow) (string, bool) {
+	switch r.Property {
+	case "encounters":
+		var encs []oracle2.DungeonEncounter
+		if err := json.Unmarshal([]byte(r.ValueJSON), &encs); err != nil {
+			return "", false
+		}
+		withBoss := 0
+		for _, e := range encs {
+			if e.BossNPC != nil {
+				withBoss++
+			}
+		}
+		return fmt.Sprintf("%d encounters · %d with boss NPC links", len(encs), withBoss), true
+	case "group_finder_activities":
+		var acts []oracle2.DungeonActivity
+		if err := json.Unmarshal([]byte(r.ValueJSON), &acts); err != nil {
+			return "", false
+		}
+		return fmt.Sprintf("%d group-finder activities", len(acts)), true
+	case "dungeon_zones":
+		var zones []int64
+		if err := json.Unmarshal([]byte(r.ValueJSON), &zones); err != nil {
+			return "", false
+		}
+		return fmt.Sprintf("%d dungeon zone(s)", len(zones)), true
+	case "entrance":
+		var e oracle2.DungeonEntrance
+		if err := json.Unmarshal([]byte(r.ValueJSON), &e); err != nil {
+			return "", false
+		}
+		return fmt.Sprintf("(%s, %s) on UiMap %s", formatMapPercent(e.X), formatMapPercent(e.Y), strconv.FormatInt(e.UIMap, 10)), true
+	}
+	return "", false
 }
