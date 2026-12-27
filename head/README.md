@@ -81,7 +81,7 @@ go run ./cmd/oracle2load \
   --dsn "dbname=oracle_v2_dev user=notthott host=/var/run/postgresql"
 ```
 
-Expected counts (canonical Go cookbook, 20 kinds incl. the D2 ask-support kinds):
+Expected counts (canonical Go cookbook, 21 kinds incl. the D2 ask-support kinds):
 - `entities`: `171192` (`spell`: 33200, `item`: 32104, `item_detail`: 25305, `npc_rare`: 15829, `npc`: 15817, `object`: 14716, `npc_spawn`: 10631, `object_spawn`: 7677, `quest`: 6362, `quest_relation`: 3320, `item_source`: 2379, `zone`: 1460, `trainer_service`: 703, `item_set`: 545, `taxi_path`: 328, `reputation`: 253, `faction`: 253, `taxi_node`: 101, `zone_level`: 93, `vendor`: 68, `dungeon`: 48)
 - `statements`: `713466`
 - `qualifiers`: `5560`
