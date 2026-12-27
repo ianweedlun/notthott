@@ -92,30 +92,30 @@ func TestHomeSemanticAndDensity(t *testing.T) {
 	}
 
 	// 4. Kind cards with DB-driven counts
-	wantCards := map[string]string{
-		"Quests":   "6,362 records in this build",
-		"Spells":   "not available in this build",
-		"Items":    "27,165 records in this build",
-		"NPCs":     "15,816 records in this build",
-		"Objects":  "14,716 records in this build",
-		"Zones":    "not available in this build",
-		"Dungeons": "not available in this build",
-		"Sets":     "not available in this build",
-	}
-	gotCards := make(map[string]string)
-	doc.Find(".kindgrid .kindcard").Each(func(_ int, s *goquery.Selection) {
-		k := strings.TrimSpace(s.Find(".kname").Text())
-		v := strings.TrimSpace(s.Find(".kcount").Text())
-		gotCards[k] = v
-	})
-	if len(gotCards) != len(wantCards) {
-		t.Fatalf("kindcard count = %d, want %d (%v)", len(gotCards), len(wantCards), gotCards)
-	}
-	for k, want := range wantCards {
-		if got := gotCards[k]; got != want {
-			t.Errorf("kindcard %q = %q, want %q", k, got, want)
+	wantHrefs := []string{"/quests", "/spells", "/items", "/npcs", "/objects", "/zones", "/item-sets", "/dungeons"}
+	for _, selector := range []string{"details.legacy-kinds", ".kindcard"} {
+		if got := doc.Find(selector).Length(); got != 0 {
+			t.Errorf("%s count = %d, want 0", selector, got)
 		}
 	}
+	doc.Find("main summary").Each(func(_ int, s *goquery.Selection) {
+		if strings.TrimSpace(s.Text()) == "Index shortcuts" {
+			t.Error("legacy Index shortcuts summary is still rendered")
+		}
+	})
+	for _, h := range wantHrefs {
+		if got := doc.Find("main a[href='" + h + "']").Length(); got != 1 {
+			t.Errorf("main links to %q = %d, want 1", h, got)
+		}
+	}
+	seenHrefs := make(map[string]bool)
+	doc.Find(".intent-card").Each(func(_ int, s *goquery.Selection) {
+		href, _ := s.Attr("href")
+		if seenHrefs[href] {
+			t.Errorf("duplicate intent card href %q", href)
+		}
+		seenHrefs[href] = true
+	})
 
 	// 5. JS-off raw HTML content completeness
 	semtest.AssertRawContainsAll(t, body,
@@ -124,7 +124,6 @@ func TestHomeSemanticAndDensity(t *testing.T) {
 		"Search covers items, spells, quests, NPCs, vendors, trainers, and objects by name or ID, or ask a question.",
 		"who sells coarse thread?",
 		"who teaches Frostbolt rank 1?",
-		"27,165 records in this build",
 		"Deterministic answers only",
 		render.FooterDisclaimer,
 	)
