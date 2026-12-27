@@ -22,6 +22,52 @@ var searchKindLabels = map[string]string{
 	"spell_power":  "Spell power",
 }
 
+// searchKindBadgeLabels maps machine kind keys to singular human badge labels.
+var searchKindBadgeLabels = map[string]string{
+	"item":            "Item",
+	"item_detail":     "Item detail",
+	"item_set":        "Item set",
+	"item_source":     "Item source",
+	"spell":           "Spell",
+	"spell_effect":    "Spell effect",
+	"spell_power":     "Spell power",
+	"quest":           "Quest",
+	"quest_relation":  "Quest relation",
+	"npc":             "NPC",
+	"npc_rare":        "Rare NPC",
+	"npc_spawn":       "NPC spawn",
+	"object":          "Object",
+	"object_spawn":    "Object spawn",
+	"zone":            "Zone",
+	"zone_level":      "Zone level",
+	"dungeon":         "Dungeon",
+	"vendor":          "Vendor",
+	"trainer":         "Trainer",
+	"trainer_service": "Trainer service",
+	"faction":         "Faction",
+	"reputation":      "Reputation",
+	"taxi_path":       "Flight path",
+	"taxi_node":       "Flight point",
+	"talent":          "Talent",
+	"talent_tab":      "Talent tab",
+	"mount":           "Mount",
+	"race":            "Race",
+	"creature_family": "Creature family",
+	"title":           "Title",
+	"holiday":         "Holiday",
+}
+
+func searchKindBadgeLabel(k string) string {
+	if label, ok := searchKindBadgeLabels[k]; ok {
+		return label
+	}
+	label := titleWords(strings.ReplaceAll(k, "_", " "))
+	if label == "" {
+		return "Record"
+	}
+	return label
+}
+
 func searchKindLabel(k string) string {
 	if label, ok := searchKindLabels[k]; ok {
 		return label
