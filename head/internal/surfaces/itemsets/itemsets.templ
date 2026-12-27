@@ -184,8 +184,17 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 					<ul class="results divide-y divide-neutral rounded-box bg-base-200 border border-neutral" role="list">
 						for _, m := range vm.Members {
 							<li class="px-4 py-2 flex items-center gap-3">
+								if m.IconID > 0 {
+									<img src={ fmt.Sprintf("/icons/%d.png", m.IconID) } width="28" height="28" loading="lazy" alt="" class="member-item-icon rounded shrink-0 border border-neutral"/>
+								}
 								<span class="badge badge-xs badge-outline font-mono text-[11px] shrink-0">ITEM</span>
-								<span class="min-w-0 flex-1">@render.RecordLink(m.Href, m.Name, nil)</span>
+								<span class="min-w-0 flex-1">
+									if m.Name != "" {
+										<a class="link link-hover font-medium text-base-content" href={ templ.SafeURL(m.Href) } data-notthott={ "item:" + m.ID }>{ render.BracketName(m.Name) }</a>
+									} else {
+										<a class="link link-hover font-medium text-base-content" href={ templ.SafeURL(m.Href) } data-notthott={ "item:" + m.ID }>{ render.BracketName("(name not available)") }</a>
+									}
+								</span>
 								<span class="id font-mono text-xs text-base-content/60 shrink-0 tabular-nums" aria-hidden="true">#{ m.ID }</span>
 							</li>
 						}
@@ -268,6 +277,7 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 				<a class="btn btn-xs btn-outline border-neutral" href={ templ.SafeURL(vm.JSONHref) }>JSON</a>
 				<a class="btn btn-xs btn-outline border-neutral" href="/item-sets">All item sets</a>
 			</div>
+			<script src="/embed/tooltips.js" defer></script>
 		</div>
 	}
 }

@@ -2,6 +2,7 @@ package itemsets
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -24,6 +25,10 @@ type Querier interface {
 	Statements(ctx context.Context, id string) ([]oracle2.StatementRow, error)
 }
 
+type itemIconQuerier interface {
+	MemberIcons(ctx context.Context, itemIDs []int64) (map[int64]int64, error)
+}
+
 type poolQuerier struct{ pool *pgxpool.Pool }
 
 func (q poolQuerier) BuildMeta(ctx context.Context) (oracle2.BuildMeta, error) {
@@ -40,6 +45,52 @@ func (q poolQuerier) Detail(ctx context.Context, id string) (*oracle2.ItemSetRec
 
 func (q poolQuerier) Statements(ctx context.Context, id string) ([]oracle2.StatementRow, error) {
 	return oracle2.QueryEntityStatements(ctx, q.pool, "item_set", id)
+}
+
+func (q poolQuerier) MemberIcons(ctx context.Context, itemIDs []int64) (map[int64]int64, error) {
+	if len(itemIDs) == 0 {
+		return nil, nil
+	}
+	ids := make([]string, 0, len(itemIDs))
+	seen := make(map[int64]struct{}, len(itemIDs))
+	for _, id := range itemIDs {
+		if id <= 0 {
+			continue
+		}
+		if _, ok := seen[id]; ok {
+			continue
+		}
+		seen[id] = struct{}{}
+		ids = append(ids, strconv.FormatInt(id, 10))
+	}
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	rows, err := q.pool.Query(ctx, `
+		SELECT entity_id, value_json::text
+		FROM public.v_field_provenance
+		WHERE kind = 'item' AND property = 'icon_id' AND entity_id = ANY($1)
+	`, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := make(map[int64]int64, len(ids))
+	for rows.Next() {
+		var eid, valJSON string
+		if err := rows.Scan(&eid, &valJSON); err != nil {
+			return nil, err
+		}
+		id, err := strconv.ParseInt(eid, 10, 64)
+		if err != nil {
+			continue
+		}
+		var iconID int64
+		if json.Unmarshal([]byte(valJSON), &iconID) == nil && iconID > 0 {
+			out[id] = iconID
+		}
+	}
+	return out, rows.Err()
 }
 
 type storeKey struct{}
@@ -108,9 +159,10 @@ type BrowseViewModel struct {
 }
 
 type MemberVM struct {
-	ID   string
-	Name string
-	Href string
+	ID     string
+	Name   string
+	Href   string
+	IconID int64
 }
 
 type BonusSpellVM struct {
@@ -353,7 +405,17 @@ func handleDetail(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "database error: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
-	vm := buildDetailVM(rec, meta, stmts)
+	var memberIcons map[int64]int64
+	if iq, ok := q.(itemIconQuerier); ok && len(rec.Members) > 0 {
+		ids := make([]int64, 0, len(rec.Members))
+		for _, m := range rec.Members {
+			ids = append(ids, m.ID)
+		}
+		if icons, err := iq.MemberIcons(r.Context(), ids); err == nil {
+			memberIcons = icons
+		}
+	}
+	vm := buildDetailVM(rec, meta, stmts, memberIcons)
 	title := vm.Name
 	if title == "" {
 		title = "Item set #" + id
@@ -365,7 +427,7 @@ func handleDetail(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func buildDetailVM(rec *oracle2.ItemSetRecord, meta oracle2.BuildMeta, stmts []oracle2.StatementRow) DetailViewModel {
+func buildDetailVM(rec *oracle2.ItemSetRecord, meta oracle2.BuildMeta, stmts []oracle2.StatementRow, memberIcons map[int64]int64) DetailViewModel {
 	vm := DetailViewModel{
 		ID:             rec.ID,
 		Name:           rec.Name,
@@ -388,7 +450,12 @@ func buildDetailVM(rec *oracle2.ItemSetRecord, meta oracle2.BuildMeta, stmts []o
 		if m.Name != nil {
 			name = *m.Name
 		}
-		vm.Members = append(vm.Members, MemberVM{ID: strconv.FormatInt(m.ID, 10), Name: name, Href: "/items/" + strconv.FormatInt(m.ID, 10)})
+		vm.Members = append(vm.Members, MemberVM{
+			ID:     strconv.FormatInt(m.ID, 10),
+			Name:   name,
+			Href:   "/items/" + strconv.FormatInt(m.ID, 10),
+			IconID: memberIcons[m.ID],
+		})
 	}
 	vm.MembersEmpty = len(vm.Members) == 0
 	for _, b := range rec.Bonuses {
