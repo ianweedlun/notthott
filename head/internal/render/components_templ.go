@@ -244,7 +244,7 @@ func ProvenanceDrawer(row oracle2.FieldRow, stmts []oracle2.StatementRow) templ.
 		}
 		ctx = templ.InitializeContext(ctx)
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 13, "<details class=\"prov-drawer text-xs\"><summary class=\"cursor-pointer select-none inline-flex items-center gap-1.5 text-base-content/70 hover:text-base-content font-mono text-[11px]\"><span>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 13, "<details class=\"prov-drawer text-xs\"><summary class=\"cursor-pointer select-none inline-flex items-center gap-1.5 text-base-content/70 hover:text-base-content font-mono text-xs\"><span>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -262,14 +262,14 @@ func ProvenanceDrawer(row oracle2.FieldRow, stmts []oracle2.StatementRow) templ.
 			return templ_7745c5c3_Err
 		}
 		if row.StatementCount > 1 {
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 15, "<span class=\"badge badge-sm badge-warning font-mono text-[11px]\">conflict (")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 15, "<span class=\"badge badge-sm badge-warning font-mono text-xs\">conflict (")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			var templ_7745c5c3_Var14 string
 			templ_7745c5c3_Var14, templ_7745c5c3_Err = templ.JoinStringErrs(fmt.Sprintf("%d", row.StatementCount))
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/render/components.templ`, Line: 59, Col: 118}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/render/components.templ`, Line: 59, Col: 114}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var14))
 			if templ_7745c5c3_Err != nil {
@@ -280,7 +280,7 @@ func ProvenanceDrawer(row oracle2.FieldRow, stmts []oracle2.StatementRow) templ.
 				return templ_7745c5c3_Err
 			}
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 17, "</summary><div class=\"mt-2 p-2.5 rounded bg-base-300/60 border border-neutral space-y-1.5 font-mono text-[11px] text-base-content/85\"><div class=\"flex flex-wrap gap-x-4 gap-y-1\"><span><span class=\"text-base-content/60\">rank:</span> ")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 17, "</summary><div class=\"mt-2 p-2.5 rounded bg-base-300/60 border border-neutral space-y-1.5 font-mono text-xs text-base-content/85\"><div class=\"flex flex-wrap gap-x-4 gap-y-1\"><span><span class=\"text-base-content/60\">rank:</span> ")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
