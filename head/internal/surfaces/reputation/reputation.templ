@@ -16,7 +16,7 @@ templ OverviewPage(meta render.PageMeta, vm OverviewViewModel) {
 				</ul>
 			</div>
 			<h1 class="text-2xl font-semibold tracking-tight">Reputation</h1>
-			<p class="rmeta text-xs text-base-content/75">
+			<p class="rmeta text-xs text-base-content/75" style="text-wrap: pretty;" data-rep-overview-pretty="1">
 				<strong>{ render.FormatInt(vm.Total) }</strong> factions · <strong>{ render.FormatInt(vm.TotalRepQuests) }</strong> quests carry a reputation-reward list.
 			</p>
 			<form

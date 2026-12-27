@@ -44,7 +44,7 @@ func OverviewPage(meta render.PageMeta, vm OverviewViewModel) templ.Component {
 				}()
 			}
 			ctx = templ.InitializeContext(ctx)
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 1, "<div class=\"wrap-wide space-y-5\"><div class=\"breadcrumbs text-xs text-base-content/70\"><ul><li><a href=\"/\">Home</a></li><li>Reputation</li></ul></div><h1 class=\"text-2xl font-semibold tracking-tight\">Reputation</h1><p class=\"rmeta text-xs text-base-content/75\"><strong>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 1, "<div class=\"wrap-wide space-y-5\"><div class=\"breadcrumbs text-xs text-base-content/70\"><ul><li><a href=\"/\">Home</a></li><li>Reputation</li></ul></div><h1 class=\"text-2xl font-semibold tracking-tight\">Reputation</h1><p class=\"rmeta text-xs text-base-content/75\" style=\"text-wrap: pretty;\" data-rep-overview-pretty=\"1\"><strong>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
