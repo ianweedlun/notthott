@@ -183,8 +183,8 @@ func TestPlannerTierGating(t *testing.T) {
 }
 
 // fireBuild33One is 30 legal points in Fire with Critical Mass (33) at rank 1:
-// tier 6 is unlocked (30 points below it) but 36's prerequisite needs 33 at
-// rank 2, so 36 is prerequisite-locked.
+// tier 6 is unlocked (30 points below it) but 36's prerequisite has DBC
+// PrereqRank index 2 (needs 3 points in 33), so 36 is prerequisite-locked.
 const fireBuild33One = "26:5,30:5,34:5,27:3,28:2,31:3,1141:2,23:2,29:1,25:1,33:1"
 
 func firePairs33One(t *testing.T) []BuildPair {
@@ -204,7 +204,7 @@ func TestPlannerPrereqGatingAndDependents(t *testing.T) {
 	if m.total != 30 || m.ranks["33"] != 1 {
 		t.Fatalf("fixture total=%d rank33=%d, want 30/1", m.total, m.ranks["33"])
 	}
-	// Tier 6 is unlocked, but the prerequisite pair {33:2} is unmet.
+	// Tier 6 is unlocked, but the prerequisite pair {33 rank index 2 -> 3 points} is unmet.
 	if !m.tierUnlocked(m.byID["36"]) {
 		t.Fatal("36 tier 6 should be unlocked at 30 points below it")
 	}
@@ -212,22 +212,33 @@ func TestPlannerPrereqGatingAndDependents(t *testing.T) {
 		t.Fatal("36 prereq should be unmet at 33 rank 1")
 	}
 	if m.canAdd(m.byID["36"]) {
-		t.Fatal("canAdd allowed 36 with prereq 33 at rank 1 (< 2)")
+		t.Fatal("canAdd allowed 36 with prereq 33 at rank 1 (< 3 required points)")
 	}
-	// Removing a point from 25 (no dependents) is legal, freeing one slot.
+	// Removing a point from 25 (no dependents) and 31 is legal, freeing slots.
 	if !m.removePoint("25") {
 		t.Fatal("removePoint(25) blocked unexpectedly")
 	}
-	if m.total != 29 {
-		t.Fatalf("total after remove = %d, want 29", m.total)
+	if !m.removePoint("31") {
+		t.Fatal("removePoint(31) blocked unexpectedly")
 	}
-	// Raise 33 to rank 2 -> prereq satisfied, total 30.
+	if m.total != 28 {
+		t.Fatalf("total after removals = %d, want 28", m.total)
+	}
+	// At 33 rank 2, DBC index 2 still requires 3 points -> prereq unmet.
 	if !m.canAdd(m.byID["33"]) {
 		t.Fatal("canAdd(33) blocked unexpectedly")
 	}
 	m.add(m.byID["33"])
+	if m.prereqsMet(m.byID["36"]) {
+		t.Fatal("36 prereq should still be unmet at 33 rank 2 (needs 3 points)")
+	}
+	// Raise 33 to rank 3 -> prereq satisfied, total 30.
+	if !m.canAdd(m.byID["33"]) {
+		t.Fatal("canAdd(33) blocked unexpectedly at rank 2")
+	}
+	m.add(m.byID["33"])
 	if !m.prereqsMet(m.byID["36"]) {
-		t.Fatal("36 prereq should be met at 33 rank 2")
+		t.Fatal("36 prereq should be met at 33 rank 3")
 	}
 	if !m.canAdd(m.byID["36"]) {
 		t.Fatal("canAdd(36) should be legal at 30 spent / prereq met")
@@ -237,11 +248,11 @@ func TestPlannerPrereqGatingAndDependents(t *testing.T) {
 		t.Fatalf("after 36 total=%d rank36=%d, want 31/1", m.total, m.ranks["36"])
 	}
 	// Stranded-dependent check: removing from 33 would drop it below 36's
-	// required rank 2.
+	// required 3 points.
 	if m.removePoint("33") {
-		t.Fatal("removePoint(33) allowed while dependent 36 needs rank 2")
+		t.Fatal("removePoint(33) allowed while dependent 36 needs 3 points")
 	}
-	if m.ranks["33"] != 2 {
+	if m.ranks["33"] != 3 {
 		t.Fatalf("rank33 changed to %d after blocked remove", m.ranks["33"])
 	}
 	// Removing the dependent first, then the prerequisite, works.
@@ -251,8 +262,8 @@ func TestPlannerPrereqGatingAndDependents(t *testing.T) {
 	if !m.removePoint("33") {
 		t.Fatal("removePoint(33) blocked after dependent removed")
 	}
-	if m.ranks["36"] != 0 || m.ranks["33"] != 1 {
-		t.Errorf("after removals rank36=%d rank33=%d, want 0/1", m.ranks["36"], m.ranks["33"])
+	if m.ranks["36"] != 0 || m.ranks["33"] != 2 {
+		t.Errorf("after removals rank36=%d rank33=%d, want 0/2", m.ranks["36"], m.ranks["33"])
 	}
 }
 
@@ -544,8 +555,18 @@ func TestServerBuildValidation(t *testing.T) {
 		if !strings.Contains(body, buildNoticeText) {
 			t.Error("prereq-locked (tier open) build missing notice")
 		}
-		// 33 at rank 2: legal 31-point build includes 36.
-		legal := "26:5,30:5,34:5,27:3,28:2,31:3,1141:2,23:2,29:1,33:2,36:1"
+		// 33 at rank 2 is still one point short of the 3 required by DBC index 2.
+		rec = doTree(t, "/talents/41?b=26:5,30:5,34:5,27:3,28:2,31:2,1141:2,23:2,29:1,33:2,36:1", q)
+		body = rec.Body.String()
+		doc = semtest.ParseHTML(t, body)
+		if v, _ := doc.Find("article.talent-cell[data-talent-id='36']").Attr("data-rank"); v != "0" {
+			t.Errorf("36 at 33 rank 2 data-rank = %q, want 0", v)
+		}
+		if !strings.Contains(body, buildNoticeText) {
+			t.Error("prereq rank 2 of 3 build missing notice")
+		}
+		// 33 at rank 3: legal 31-point build includes 36.
+		legal := "26:5,30:5,34:5,27:3,28:2,31:2,1141:2,23:2,29:1,33:3,36:1"
 		rec = doTree(t, "/talents/41?b="+legal, q)
 		body = rec.Body.String()
 		doc = semtest.ParseHTML(t, body)

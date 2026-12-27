@@ -270,7 +270,7 @@ func TestTreePageRendersTalentsGrid(t *testing.T) {
 	if pips := strings.TrimSpace(c32.Find(".talent-pips").Text()); pips != "●" {
 		t.Errorf("cell 32 pips = %q, want one filled pip", pips)
 	}
-	if pre := strings.TrimSpace(c32.Find(".talent-prereq").Text()); pre != "Requires 0 points in [Improved Fireball]" {
+	if pre := strings.TrimSpace(c32.Find(".talent-prereq").Text()); pre != "Requires 1 point in [Improved Fireball]" {
 		t.Errorf("cell 32 prereq text = %q", pre)
 	}
 	if c32.Find("img[src='/icons/135903.png']").Length() != 1 {
@@ -304,7 +304,7 @@ func TestTreePageRendersTalentsGrid(t *testing.T) {
 	if strings.Count(c36.Find(".talent-pips").Text(), "●") != 3 {
 		t.Errorf("cell 36 pips = %q, want 3 filled pips", c36.Find(".talent-pips").Text())
 	}
-	if pre := strings.TrimSpace(c36.Find(".talent-prereq").Text()); pre != "Requires 2 points in [(name not available)]" {
+	if pre := strings.TrimSpace(c36.Find(".talent-prereq").Text()); pre != "Requires 3 points in [(name not available)]" {
 		t.Errorf("cell 36 prereq text = %q", pre)
 	}
 	if c36.Find("img").Length() != 0 {
