@@ -4,14 +4,15 @@ import (
 	"database/sql"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	_ "modernc.org/sqlite"
 )
 
-// buildFixtureSQLite stages a tiny client export with the three tables the
-// importer reads (TalentTab, Talent, SpellName) mirroring the pinned export's
-// column layout.
+// buildFixtureSQLite stages a tiny client export with the tables the importer
+// reads (TalentTab, Talent, SpellName, ChrClasses) mirroring the pinned
+// export's column layout.
 func buildFixtureSQLite(t *testing.T) string {
 	t.Helper()
 	p := filepath.Join(t.TempDir(), "client.sqlite")
@@ -34,6 +35,8 @@ func buildFixtureSQLite(t *testing.T) string {
 			PrereqTalent_0 INTEGER, PrereqTalent_1 INTEGER, PrereqTalent_2 INTEGER,
 			PrereqRank_0 INTEGER, PrereqRank_1 INTEGER, PrereqRank_2 INTEGER);`,
 		`CREATE TABLE SpellName (ID INTEGER PRIMARY KEY, Name_lang TEXT);`,
+		`CREATE TABLE ChrClasses (ID INTEGER PRIMARY KEY, Name_lang TEXT, Filename TEXT);`,
+		`INSERT INTO ChrClasses VALUES (1, 'Warrior', 'WARRIOR'), (8, 'Mage', 'MAGE');`,
 		`INSERT INTO TalentTab VALUES
 			(41, 'Fire', 'MageFire', '', 1, 128, 135810),
 			(61, 'Frost', 'MageFrost', '', 2, 128, 135846),
@@ -65,8 +68,8 @@ func TestBuildStatementsFixture(t *testing.T) {
 	if err != nil {
 		t.Fatalf("BuildTabStatements: %v", err)
 	}
-	if len(tabStmts) != 16 {
-		t.Fatalf("talent_tab statements = %d, want 16 (15 unconditional + 1 description)", len(tabStmts))
+	if len(tabStmts) != 19 {
+		t.Fatalf("talent_tab statements = %d, want 19 (15 unconditional + 1 description + 3 class_name)", len(tabStmts))
 	}
 	tabGUIDs := map[string]string{}
 	for _, s := range tabStmts {
@@ -87,6 +90,9 @@ func TestBuildStatementsFixture(t *testing.T) {
 		"talent_tab:41:order_index:1":     `1`,
 		"talent_tab:41:spell_icon_id:1":   `135810`,
 		"talent_tab:41:background_file:1": `"MageFire"`,
+		"talent_tab:41:class_name:1":      `"Mage"`,
+		"talent_tab:61:class_name:1":      `"Mage"`,
+		"talent_tab:81:class_name:1":      `"Mage"`,
 		"talent_tab:81:description:1":     `"Harness raw magic."`,
 	}
 	for guid, want := range wantTabs {
@@ -169,10 +175,10 @@ func TestBuildStatementsPinnedExport(t *testing.T) {
 	if len(tabIDs) != 27 {
 		t.Fatalf("talent_tab entities = %d, want 27", len(tabIDs))
 	}
-	if len(tabStmts) != 135 {
-		t.Fatalf("talent_tab statements = %d, want 135 (27 tabs x 5 properties)", len(tabStmts))
+	if len(tabStmts) != 162 {
+		t.Fatalf("talent_tab statements = %d, want 162 (27 tabs x 6 properties)", len(tabStmts))
 	}
-	for _, prop := range []string{"name", "class_mask", "order_index", "spell_icon_id", "background_file"} {
+	for _, prop := range []string{"name", "class_mask", "order_index", "spell_icon_id", "background_file", "class_name"} {
 		if tabProps[prop] != 27 {
 			t.Fatalf("talent_tab.%s statements = %d, want 27", prop, tabProps[prop])
 		}
@@ -186,9 +192,43 @@ func TestBuildStatementsPinnedExport(t *testing.T) {
 		"talent_tab:41:order_index:1":     `1`,
 		"talent_tab:41:spell_icon_id:1":   `135810`,
 		"talent_tab:41:background_file:1": `"MageFire"`,
+		"talent_tab:41:class_name:1":      `"Mage"`,
+		"talent_tab:161:class_name:1":     `"Warrior"`,
+		"talent_tab:381:class_name:1":     `"Paladin"`,
+		"talent_tab:361:class_name:1":     `"Hunter"`,
+		"talent_tab:181:class_name:1":     `"Rogue"`,
+		"talent_tab:201:class_name:1":     `"Priest"`,
+		"talent_tab:261:class_name:1":     `"Shaman"`,
+		"talent_tab:301:class_name:1":     `"Warlock"`,
+		"talent_tab:281:class_name:1":     `"Druid"`,
 	} {
 		if tabVals[guid] != want {
 			t.Fatalf("%s = %q, want %q", guid, tabVals[guid], want)
+		}
+	}
+	// Every tab mask resolves to exactly one class name in this build: 27/27
+	// non-empty class_name statements, 3 trees per class.
+	classNameEmpty := 0
+	classNameByClass := map[string]int{}
+	for guid, val := range tabVals {
+		if !strings.HasSuffix(guid, ":class_name:1") {
+			continue
+		}
+		if val == `""` {
+			classNameEmpty++
+			continue
+		}
+		classNameByClass[val]++
+	}
+	if classNameEmpty != 0 {
+		t.Fatalf("empty talent_tab.class_name statements = %d, want 0", classNameEmpty)
+	}
+	if len(classNameByClass) != 9 {
+		t.Fatalf("distinct classes = %d, want 9 (%v)", len(classNameByClass), classNameByClass)
+	}
+	for cls, n := range classNameByClass {
+		if n != 3 {
+			t.Fatalf("talent_tab.class_name %s count = %d, want 3", cls, n)
 		}
 	}
 
@@ -252,6 +292,68 @@ func TestBuildStatementsPinnedExport(t *testing.T) {
 	} {
 		if g, ok := vals[guid]; !ok || g != want {
 			t.Fatalf("%s = %q (present=%v), want %q", guid, g, ok, want)
+		}
+	}
+}
+
+func TestBuildTabStatementsClassNameResolution(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "classes.sqlite")
+	db, err := sql.Open("sqlite", p)
+	if err != nil {
+		t.Fatalf("open fixture sqlite: %v", err)
+	}
+	defer db.Close()
+	for _, s := range []string{
+		`CREATE TABLE TalentTab (ID INTEGER PRIMARY KEY, Name_lang TEXT, BackgroundFile TEXT, Description_lang TEXT,
+			OrderIndex INTEGER, ClassMask INTEGER, SpellIconID INTEGER);`,
+		`CREATE TABLE ChrClasses (ID INTEGER PRIMARY KEY, Name_lang TEXT, Filename TEXT);`,
+		`INSERT INTO ChrClasses VALUES (1, 'Warrior', 'WARRIOR');`,
+		`INSERT INTO TalentTab VALUES
+			(1, 'OneBit', 'BG1', '', 0, 1, 10),
+			(2, 'MultiBit', 'BG2', '', 1, 3, 11),
+			(3, 'ZeroBit', 'BG3', '', 2, 0, 12),
+			(4, 'UnresolvedBit', 'BG4', '', 0, 512, 13),
+			(5, 'NullMask', 'BG5', '', 1, NULL, 14);`,
+	} {
+		if _, err := db.Exec(s); err != nil {
+			t.Fatalf("exec %q: %v", s, err)
+		}
+	}
+
+	stmts, err := BuildTabStatements(Options{ClientDB: p})
+	if err != nil {
+		t.Fatalf("BuildTabStatements: %v", err)
+	}
+	got := map[string]string{}
+	srcs := map[string]any{}
+	for _, s := range stmts {
+		if s.Layer != LayerClient || s.Rank != "normal" || s.TargetBuild != DefaultBuild {
+			t.Fatalf("provenance mismatch on %s: layer=%q rank=%q build=%q", s.GUID, s.Layer, s.Rank, s.TargetBuild)
+		}
+		got[s.GUID] = s.ValueJSON
+		srcs[s.GUID] = s.Source
+	}
+	want := map[string]string{
+		// exactly one set bit resolving via 1 << (ID-1) -> ChrClasses.Name_lang
+		"talent_tab:1:class_name:1": `"Warrior"`,
+		// multi-bit, zero-bit, single-bit-without-ChrClasses-row, NULL mask:
+		// honest empty string, never invented
+		"talent_tab:2:class_name:1": `""`,
+		"talent_tab:3:class_name:1": `""`,
+		"talent_tab:4:class_name:1": `""`,
+		"talent_tab:5:class_name:1": `""`,
+	}
+	for guid, w := range want {
+		if g, ok := got[guid]; !ok || g != w {
+			t.Fatalf("%s = %q (present=%v), want %q", guid, g, ok, w)
+		}
+	}
+	if srcs["talent_tab:1:class_name:1"] != "client:ChrClasses.Name_lang" {
+		t.Fatalf("resolved class_name source = %q, want client:ChrClasses.Name_lang", srcs["talent_tab:1:class_name:1"])
+	}
+	for _, guid := range []string{"talent_tab:2:class_name:1", "talent_tab:3:class_name:1", "talent_tab:4:class_name:1", "talent_tab:5:class_name:1"} {
+		if srcs[guid] != "client:TalentTab.ClassMask" {
+			t.Fatalf("unresolved class_name source on %s = %q, want client:TalentTab.ClassMask", guid, srcs[guid])
 		}
 	}
 }

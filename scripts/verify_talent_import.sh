@@ -212,6 +212,7 @@ exp_props = {
     ("talent_tab", "order_index"): len(tabs),
     ("talent_tab", "spell_icon_id"): len(tabs),
     ("talent_tab", "background_file"): len(tabs),
+    ("talent_tab", "class_name"): len(tabs),
     ("talent_tab", "description"): sum(1 for t in tabs if (t["Description_lang"] or "") != ""),
     ("talent", "tab_id"): len(talents),
     ("talent", "class_mask_resolved"): len(talents),
