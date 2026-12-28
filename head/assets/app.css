@@ -101,3 +101,6 @@
   font-family: Georgia, "Times New Roman", serif;
   letter-spacing: -0.02em;
 }
+
+/* Keep short browse/hero meta paragraphs from wrapping a lone last word at narrow viewports. */
+.sub, .rmeta { text-wrap: pretty; }

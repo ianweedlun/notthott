@@ -1,0 +1,5 @@
+query,intent,entity_kind,entity_id,field,expected_status,expected_value,expected_missing,expected_empty_text,expected_event,expected_candidate_ids,expected_session_entity,setup,reset,chain,expected_reason,search_term,notes
+chain for The Forgotten Heirloom,chain,quest,64,,answered,,,,,,,,,,,Issue #258 Q1R5 regression: chain for <title> resolves chain view for quest #64 (never item.fact/item_not_found).
+chain of The Forgotten Heirloom,chain,quest,64,,answered,,,,,,,,,,,Issue #258 Q1R5: chain of <title> alias parity with chain for.
+chain for Jitters' Growling Gut,chain,quest,5,,answered,,,,,,,,,,,Issue #258 Q1R5: chain for an existing quest with chain relations (#5).
+chain for A Threat Within,chain,quest,783,,answered,,,,,,,,,,,Issue #258 Q1R5: chain for a long-chain quest (#783).
