@@ -6,8 +6,16 @@ import (
 	"github.com/ianweedlun/notthott/head/internal/render"
 )
 
+templ scheduleProvenanceExtra() {
+	<div class="space-y-1 text-xs font-mono" style="overflow-wrap:anywhere">
+		<div>source: client:Holidays.Date_* · layer: client · build: 1.60.1.71619</div>
+		<div class="font-sans">{ holidayDateDisclosure }</div>
+	</div>
+}
+
 templ BrowsePage(meta render.PageMeta, vm BrowseViewModel) {
 	@render.Shell(meta) {
+		{{ render.CollectPageProvExtra(ctx, "holiday-schedule-dates", scheduleProvenanceExtra()) }}
 		<div class="wrap-wide space-y-5">
 			<div class="breadcrumbs text-xs text-base-content/70">
 				<ul>
@@ -19,8 +27,8 @@ templ BrowsePage(meta render.PageMeta, vm BrowseViewModel) {
 			<p class="text-sm text-base-content/80">
 				{ fmt.Sprintf("%d world events from the client Holidays table (build 1.60.1.71619) · %d without a client name", vm.TotalAll, vm.NameEmpty) }
 			</p>
-			<p class="rmeta text-xs text-base-content/70">
-				Flags and calendar flags are decoded with the pinned export's WoWDBDefs definition (regionwide, hidden from calendar, Alliance/Horde). Calendar date values are packed client fields with no export decode, so they stay raw in provenance.
+			<p class="rmeta text-xs text-base-content/70" style="max-width:65ch">
+				Flags and calendar flags are decoded with the pinned export's WoWDBDefs definition (regionwide, hidden from calendar, Alliance/Horde). Client schedule dates decode client Holidays date fields (source layer client, build 1.60.1.71619; static DBC start dates; year bits = 31 mean every year). Live/current-year server-computed dates and realm calendar offsets are not held; raw date arrays stay in provenance.
 			</p>
 			<form
 				class="bfilters flex flex-wrap items-end gap-3 p-4 rounded-box bg-base-200 border border-neutral"
@@ -64,6 +72,12 @@ templ BrowsePage(meta render.PageMeta, vm BrowseViewModel) {
 								>{ render.BracketName(item.DisplayName) }</a>
 								<span class="event-duration text-xs text-base-content/75 tabular-nums">{ item.DurationTxt }</span>
 								<span class="event-flags text-xs text-base-content/70">Flags: { item.FlagsTxt }</span>
+								<span class="event-dates basis-full text-xs text-base-content/80 break-words">
+									Client schedule dates: { item.ScheduleSummary }
+									if item.ScheduleMore > 0 {
+										<span class="text-base-content/65"> (+{ fmt.Sprintf("%d", item.ScheduleMore) } more on detail)</span>
+									}
+								</span>
 							</span>
 							<span class="id font-mono text-xs text-base-content/60 shrink-0 tabular-nums" aria-hidden="true">#{ item.ID }</span>
 						</li>
@@ -98,6 +112,7 @@ templ BrowsePage(meta render.PageMeta, vm BrowseViewModel) {
 
 templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 	@render.Shell(meta) {
+		{{ render.CollectPageProvExtra(ctx, "holiday-schedule-dates", scheduleProvenanceExtra()) }}
 		<div class="wrap-wide space-y-5">
 			<div class="breadcrumbs text-xs text-base-content/70">
 				<ul>
@@ -118,6 +133,21 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 					}
 				</p>
 			</div>
+			<section class="space-y-3" id="client-schedule-dates">
+				<h2 class="text-lg font-semibold">Client schedule dates</h2>
+				<p class="text-xs text-base-content/75" style="max-width:65ch">
+					{ holidayDateVisibleDisclosure } Source layer client · build { holidayClientBuild }. Decoded values are paired with their raw integers below; packed arrays stay in provenance.
+				</p>
+				if len(vm.ScheduleLines) > 0 {
+					<ul class="divide-y divide-neutral rounded-box bg-base-200 border border-neutral px-4 py-1" role="list">
+						for _, line := range vm.ScheduleLines {
+							<li class="schedule-date-line py-1.5 text-sm tabular-nums break-words">{ line }</li>
+						}
+					</ul>
+				} else {
+					<p class="empty-note text-sm text-base-content/70">No client schedule dates are recorded for this world event.</p>
+				}
+			</section>
 			<section class="space-y-3" id="fields">
 				<h2 class="text-lg font-semibold">Fields &amp; provenance</h2>
 				if len(vm.Fields) == 0 {

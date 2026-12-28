@@ -15,8 +15,8 @@
 // CalendarFlags 1 = Alliance, 2 = Horde; Region 0x001 = us, 0x002 = kr,
 // 0x004 = eu, 0x008 = tw, 0x010 = cn, 0x020 = pv, 0x040 = at, 0x080 = xx,
 // 0x100 = qa, 0x200 = other qa, 0x400 = bl. Calendar date values are packed
-// client fields with no decode available in the export, so they render a
-// neutral count and the raw array stays in the provenance drawer.
+// client Holidays.Date_* start dates (year bits 31 = every year); the HTML pages
+// show decoded schedule dates alongside raw values, which stay in provenance.
 package events
 
 import (
@@ -345,13 +345,15 @@ type BrowseViewModel struct {
 
 // EventVM is one world-event row on the browse index.
 type EventVM struct {
-	ID          string
-	Href        string
-	Name        string
-	DisplayName string
-	Duration    string
-	DurationTxt string
-	FlagsTxt    string
+	ID              string
+	Href            string
+	Name            string
+	DisplayName     string
+	Duration        string
+	DurationTxt     string
+	FlagsTxt        string
+	ScheduleSummary string
+	ScheduleMore    int
 }
 
 // FieldVM is one human-labelled statement row with its provenance drawer.
@@ -371,6 +373,7 @@ type DetailViewModel struct {
 	DisplayName    string
 	DurationTxt    string
 	FlagsTxt       string
+	ScheduleLines  []string
 	Fields         []FieldVM
 	TargetBuild    string
 	StatementCount int64
@@ -442,14 +445,17 @@ func buildBrowseVM(recs []EventRecord, f BrowseFilter) BrowseViewModel {
 		if dur != "" {
 			durTxt = "Duration " + dur
 		}
+		schedSummary, schedMore := holidayScheduleSummary(eventDates(rec))
 		filtered = append(filtered, EventVM{
-			ID:          rec.ID,
-			Href:        "/events/" + rec.ID,
-			Name:        rec.Name,
-			DisplayName: displayName(rec.Name),
-			Duration:    dur,
-			DurationTxt: durTxt,
-			FlagsTxt:    flagsTxt,
+			ID:              rec.ID,
+			Href:            "/events/" + rec.ID,
+			Name:            rec.Name,
+			DisplayName:     displayName(rec.Name),
+			Duration:        dur,
+			DurationTxt:     durTxt,
+			FlagsTxt:        flagsTxt,
+			ScheduleSummary: schedSummary,
+			ScheduleMore:    schedMore,
 		})
 	}
 	vm := BrowseViewModel{
@@ -576,6 +582,7 @@ func buildDetailVM(rec *EventRecord, meta oracle2.BuildMeta, stmts []oracle2.Sta
 		ID:             rec.ID,
 		Name:           rec.Name,
 		DisplayName:    displayName(rec.Name),
+		ScheduleLines:  holidayScheduleDetailLines(eventDates(*rec)),
 		TargetBuild:    meta.TargetBuild,
 		StatementCount: meta.StatementCount,
 	}
