@@ -116,6 +116,10 @@ type FactionViewModel struct {
 	GroupNote        string
 	Items            []RelationVM
 	ItemEmpty        bool
+	StandingGroups   []StandingRequirementGroup
+	StandingSummary  string
+	StandingUnavail  bool
+	StandingBuild    string
 	JSONHref         string
 	QuestJSONHref    string
 }
@@ -340,6 +344,16 @@ func handleFaction(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	vm := buildFactionVM(det, meta)
+	vm.StandingBuild = StandingItemsClientBuild
+	pool := platform.PoolFromContext(r.Context())
+	if pool == nil {
+		vm.StandingUnavail = true
+	} else if items, serr := LoadStandingRequirementItems(r.Context(), pool, idVal, ""); serr != nil {
+		vm.StandingUnavail = true
+	} else {
+		vm.StandingGroups = GroupStandingItems(items)
+		vm.StandingSummary = standingItemsSummary(items)
+	}
 	title := vm.Name
 	if title == "" {
 		title = "Faction " + rawID

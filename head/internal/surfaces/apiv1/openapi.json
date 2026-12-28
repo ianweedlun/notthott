@@ -3913,6 +3913,42 @@
                 "type": "object",
                 "additionalProperties": true,
                 "description": "Client Faction identity (`name`, `description` + `description_state` [present/empty/missing], `reputation_index` signed with an explicit `0`, `parent_id`/`parent_name`, `internal_template`, and the Expansion/FriendshipRepID/RenownFactionID/ ParagonFactionID columns, null when the export column or value is absent), counts (`template_rows`, `item_link_rows`, `rep_quest_count`, `rep_pair_count`, `conflict_quest_count`), and the R2 relations (`template_groups`, `item_links`). No quest list is embedded; per-faction pairs equal quests because no quest lists a faction twice."
+              },
+              "standing_requirement_items": {
+                "type": "array",
+                "description": "Client ItemSparse rows with MinFactionID equal to this faction, ordered by MinReputation tier descending then item name (case-insensitive) and item ID, matching the /factions/{id} HTML 'Items requiring faction reputation' section 1:1. These are client item standing requirement rules (build 1.60.1.71619, layer client), not a claim that every item is sold by this faction's vendor. Omitted when the client ItemSparse SQLite layer is unavailable.",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "item_id",
+                    "name",
+                    "min_reputation",
+                    "min_faction_id",
+                    "min_reputation_label"
+                  ],
+                  "properties": {
+                    "item_id": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "name": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "min_reputation": {
+                      "type": "integer"
+                    },
+                    "min_faction_id": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "min_reputation_label": {
+                      "type": "string"
+                    }
+                  }
+                }
               }
             }
           }

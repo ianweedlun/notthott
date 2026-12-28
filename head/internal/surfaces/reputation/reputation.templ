@@ -2,6 +2,7 @@ package reputation
 
 import (
 	"fmt"
+	"strconv"
 
 	"github.com/ianweedlun/notthott/head/internal/render"
 )
@@ -307,6 +308,37 @@ templ FactionPage(meta render.PageMeta, vm FactionViewModel) {
 				}
 			</section>
 
+			<section aria-label="Items requiring faction reputation" class="space-y-3" data-standing-items-section>
+				<h2 class="text-xs font-mono uppercase tracking-wider text-base-content/70">Items requiring faction reputation</h2>
+				<p class="rmeta text-xs text-base-content/70">
+					From client ItemSparse MinFactionID and MinReputation (build { StandingItemsClientBuild }, layer client); these are item requirement rules, not a claim that every item is sold by this faction's vendor.
+				</p>
+				if vm.StandingUnavail {
+					<p class="empty-note text-sm text-base-content/70">Client item reputation requirement data is unavailable.</p>
+				} else if len(vm.StandingGroups) == 0 {
+					<p class="empty-note text-sm text-base-content/70">No client item reputation requirements recorded for this faction</p>
+				} else {
+					<p class="standing-summary text-xs text-base-content/80">{ vm.StandingSummary }</p>
+					for _, grp := range vm.StandingGroups {
+						<div class="standing-group space-y-1.5 min-w-0" data-standing-group={ strconv.Itoa(grp.MinReputation) }>
+							<h3 class="text-sm font-semibold" data-standing-heading>{ grp.Heading }</h3>
+							<ul class="space-y-1 text-sm min-w-0">
+								for _, it := range grp.Items {
+									<li class="min-w-0" data-item-id={ strconv.FormatInt(it.ItemID, 10) } data-min-reputation={ strconv.Itoa(it.MinReputation) }>
+										if it.Name != nil && *it.Name != "" {
+											@tooltipRecordLink("/items/"+strconv.FormatInt(it.ItemID, 10), *it.Name)
+										} else {
+											<span class="text-base-content/80">#{ strconv.FormatInt(it.ItemID, 10) } (name not recorded)</span>
+										}
+									</li>
+								}
+							</ul>
+						</div>
+					}
+				}
+			</section>
+			{{ render.CollectPageProvExtra(ctx, "standing-requirement-items", standingItemsProv(vm.StandingBuild)) }}
+
 			<p class="text-xs">
 				<a class="link link-primary font-mono" href={ templ.SafeURL(vm.JSONHref) }>JSON</a>
 				if vm.QuestJSONHref != "" {
@@ -317,6 +349,17 @@ templ FactionPage(meta render.PageMeta, vm FactionViewModel) {
 		</div>
 		<script src="/embed/tooltips.js" defer></script>
 	}
+}
+
+templ standingItemsProv(build string) {
+	<div class="text-xs space-y-1">
+		<div>
+			Items requiring faction reputation: sources <code>client:ItemSparse.MinFactionID</code> and <code>client:ItemSparse.MinReputation</code>, layer <code>client</code>, build { build }.
+		</div>
+		<div>
+			Standing labels from client <code>GlobalStrings.FACTION_STANDING_LABEL1..8</code> (MinReputation tier N maps to label N+1: tier 3 = LABEL4 Neutral, tier 4 = LABEL5 Friendly, tier 5 = LABEL6 Honored, tier 6 = LABEL7 Revered, tier 7 = LABEL8 Exalted). Item requirement rules, not vendor stock claims.
+		</div>
+	</div>
 }
 
 templ tooltipRecordLink(href string, name string) {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"github.com/ianweedlun/notthott/head/internal/oracle2"
 	"github.com/ianweedlun/notthott/head/internal/platform"
+	"github.com/ianweedlun/notthott/head/internal/surfaces/reputation"
 	"net/http"
 	"sort"
 	"strconv"
@@ -71,6 +72,14 @@ func handleFaction(w http.ResponseWriter, r *http.Request) {
 	}
 	if len(missing) > 0 || len(gaps) > 0 {
 		rec["availability"] = "partial"
+	}
+	if pool := platform.PoolFromContext(ctx); pool != nil {
+		if items, serr := reputation.LoadStandingRequirementItems(ctx, pool, id, ""); serr == nil {
+			if items == nil {
+				items = []reputation.StandingRequirementItem{}
+			}
+			rec["standing_requirement_items"] = items
+		}
 	}
 	writeJSON(w, http.StatusOK, rec)
 }
