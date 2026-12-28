@@ -59,6 +59,7 @@ func TestContractSurfaceIsExactlyTheImplementedPaths(t *testing.T) {
 		"/api/v1/diff/{kind}",
 		"/api/v1/data-releases",
 		"/api/v1/data-releases/{releaseId}",
+		"/api/v1/travel/flights",
 	}
 	if len(paths) != len(want) {
 		t.Fatalf("path count %d, want %d", len(paths), len(want))
