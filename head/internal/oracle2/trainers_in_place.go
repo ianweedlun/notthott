@@ -7,6 +7,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -276,7 +277,6 @@ type TrainerInPlacePG struct {
 	Labels         map[int64]string `json:"-"`
 	Layers         map[int64]string `json:"-"`
 	Zones          map[int64]*int64 `json:"-"`
-	ZoneNames      map[int64]string `json:"-"`
 }
 
 const trainersInPlacePGQuery = `
@@ -290,23 +290,74 @@ WITH sub AS (
   FROM v_field_provenance
   WHERE kind = 'npc' AND property = 'zone'
 )
-SELECT sub.entity_id, sub.subname, sub.layer, z.zone_id, z.layer AS zone_layer,
-       zn.value_json #>> '{}' AS zone_name
+SELECT sub.entity_id, sub.subname, sub.layer, z.zone_id, z.layer AS zone_layer
 FROM sub
 LEFT JOIN z ON z.entity_id = sub.entity_id
-LEFT JOIN v_field_provenance zn
-  ON zn.kind = 'zone' AND zn.entity_id::bigint = z.zone_id AND zn.property = 'name'
 ORDER BY sub.entity_id`
 
-// QueryTrainersInPlacePG reads the PG winning view (read-only) for the trainer
-// subname label set. One joined statement (~40 ms) replaces the naive per-zone
-// join that measured 4.3-4.7 s.
+// trainersInPlacePGCache memoizes the pinned PG winning view. The surface is
+// build-pinned (PG build 1.60.1.71619 + export oracle-v1.4-2026-12-23); the
+// cache key carries that pin and the entry compares the pool, and a new build
+// is deployed with a process restart, which rebuilds the cache. The maps are
+// read-only after construction; callers must not mutate the returned value.
+type trainersInPlacePGCacheEntry struct {
+	mu   sync.Mutex
+	pool *pgxpool.Pool
+	key  string
+	res  TrainerInPlacePG
+}
+
+var trainersInPlacePGCache trainersInPlacePGCacheEntry
+
+func trainersInPlacePGKey() string {
+	// One app pool per process (platform.OpenPool); the key is the pin, and
+	// the entry compares the pool so a replaced pool cannot inherit a stale
+	// entry.
+	return trainersInPlacePGBuild + "|" + trainersInPlaceExportSHA
+}
+
+// QueryTrainersInPlacePG returns the PG winning view, memoized per build pin.
 func QueryTrainersInPlacePG(ctx context.Context, pool *pgxpool.Pool) (TrainerInPlacePG, error) {
+	key := trainersInPlacePGKey()
+	return trainersInPlacePGCache.get(pool, key, func() (TrainerInPlacePG, error) {
+		return queryTrainersInPlacePG(ctx, pool)
+	})
+}
+
+// get returns the cached view for (pool, key) or computes fetch once while
+// holding the mutex, so concurrent cold requests single-flight. A fetch error
+// invalidates the memoized entry so the next request retries instead of
+// serving stale data.
+func (c *trainersInPlacePGCacheEntry) get(pool *pgxpool.Pool, key string, fetch func() (TrainerInPlacePG, error)) (TrainerInPlacePG, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.pool == pool && c.key == key && c.res.Labels != nil {
+		return c.res, nil
+	}
+	res, err := fetch()
+	if err != nil {
+		c.pool = nil
+		c.key = ""
+		c.res = TrainerInPlacePG{}
+		return TrainerInPlacePG{}, err
+	}
+	c.pool = pool
+	c.key = key
+	c.res = res
+	return res, nil
+}
+
+// queryTrainersInPlacePG runs the read-only winning-view query. It reads the
+// winning labels and zones only — zone names are resolved separately by
+// QueryZoneNamesFor for the facet ids (30 ids, ~4 ms). Joining the zone-name
+// table into this statement measured ~300 ms (the view has no index on
+// entity_id/property, so the join re-scanned v_field_provenance); the
+// two-statement split is ~23 ms + ~4 ms.
+func queryTrainersInPlacePG(ctx context.Context, pool *pgxpool.Pool) (TrainerInPlacePG, error) {
 	out := TrainerInPlacePG{
-		Labels:    map[int64]string{},
-		Layers:    map[int64]string{},
-		Zones:     map[int64]*int64{},
-		ZoneNames: map[int64]string{},
+		Labels: map[int64]string{},
+		Layers: map[int64]string{},
+		Zones:  map[int64]*int64{},
 	}
 	rows, err := pool.Query(ctx, trainersInPlacePGQuery)
 	if err != nil {
@@ -321,9 +372,8 @@ func QueryTrainersInPlacePG(ctx context.Context, pool *pgxpool.Pool) (TrainerInP
 			layer     string
 			zoneID    sql.NullString
 			zoneLayer sql.NullString
-			zoneName  sql.NullString
 		)
-		if err := rows.Scan(&id, &subname, &layer, &zoneID, &zoneLayer, &zoneName); err != nil {
+		if err := rows.Scan(&id, &subname, &layer, &zoneID, &zoneLayer); err != nil {
 			return out, fmt.Errorf("scan trainers.in_place pg row: %w", err)
 		}
 		eid, err := parsePGEntityID(id)
@@ -347,9 +397,6 @@ func QueryTrainersInPlacePG(ctx context.Context, pool *pgxpool.Pool) (TrainerInP
 				if zid == 40 {
 					out.WestfallZone40++
 				}
-			}
-			if zoneName.Valid && zoneName.String != "" {
-				out.ZoneNames[zid] = zoneName.String
 			}
 		} else {
 			out.NoZoneRow++
@@ -387,11 +434,39 @@ func parsePGZoneID(raw string) (int64, error) {
 	return v, nil
 }
 
-// QueryZoneNamesFor returns zone id -> name for the given ids from the PG
-// statement model (kind='zone', property='name'). Missing ids stay absent so
-// the caller renders "Zone #<id>" instead of inventing a name.
-func QueryZoneNamesFor(ctx context.Context, pool *pgxpool.Pool, ids []int64) (map[int64]string, error) {
-	out := map[int64]string{}
+// zoneNamesCacheEntry memoizes the pinned PG zone-name lookup for a build
+// pin and id set. The ids are the export's facet zones plus 0/40 (constant
+// for this pinned surface); a new build is deployed with a process restart.
+type zoneNamesCacheEntry struct {
+	mu   sync.Mutex
+	pool *pgxpool.Pool
+	key  string
+	res  map[int64]string
+}
+
+var zoneNamesCache zoneNamesCacheEntry
+
+func (c *zoneNamesCacheEntry) get(pool *pgxpool.Pool, key string, fetch func() (map[int64]string, error)) (map[int64]string, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.pool == pool && c.key == key && c.res != nil {
+		return c.res, nil
+	}
+	res, err := fetch()
+	if err != nil {
+		c.pool = nil
+		c.key = ""
+		c.res = nil
+		return nil, err
+	}
+	c.pool = pool
+	c.key = key
+	c.res = res
+	return res, nil
+}
+
+// normalizeZoneIDs dedupes and sorts ids so the cache key is stable.
+func normalizeZoneIDs(ids []int64) []int64 {
 	uniq := make([]int64, 0, len(ids))
 	seen := map[int64]struct{}{}
 	for _, id := range ids {
@@ -401,13 +476,38 @@ func QueryZoneNamesFor(ctx context.Context, pool *pgxpool.Pool, ids []int64) (ma
 		seen[id] = struct{}{}
 		uniq = append(uniq, id)
 	}
-	if len(uniq) == 0 {
-		return out, nil
-	}
 	sort.Slice(uniq, func(i, j int) bool { return uniq[i] < uniq[j] })
-	placeholders := make([]string, 0, len(uniq))
-	args := make([]any, 0, len(uniq))
-	for i, id := range uniq {
+	return uniq
+}
+
+func zoneIDsKey(ids []int64) string {
+	parts := make([]string, len(ids))
+	for i, id := range ids {
+		parts[i] = strconv.FormatInt(id, 10)
+	}
+	return strings.Join(parts, ",")
+}
+
+// QueryZoneNamesFor returns zone id -> name for the given ids from the PG
+// statement model (kind='zone', property='name'), memoized per build pin and
+// id set. Missing ids stay absent so the caller renders "Zone #<id>" instead
+// of inventing a name.
+func QueryZoneNamesFor(ctx context.Context, pool *pgxpool.Pool, ids []int64) (map[int64]string, error) {
+	uniq := normalizeZoneIDs(ids)
+	if len(uniq) == 0 {
+		return map[int64]string{}, nil
+	}
+	key := trainersInPlacePGKey() + "|" + zoneIDsKey(uniq)
+	return zoneNamesCache.get(pool, key, func() (map[int64]string, error) {
+		return queryZoneNamesFor(ctx, pool, uniq)
+	})
+}
+
+func queryZoneNamesFor(ctx context.Context, pool *pgxpool.Pool, ids []int64) (map[int64]string, error) {
+	out := map[int64]string{}
+	placeholders := make([]string, 0, len(ids))
+	args := make([]any, 0, len(ids))
+	for i, id := range ids {
 		placeholders = append(placeholders, "$"+strconv.Itoa(i+1))
 		args = append(args, id)
 	}
