@@ -503,7 +503,7 @@
       "get": {
         "operationId": "listQuests",
         "summary": "List quests with the same browse filters as the HTML index",
-        "description": "JSON parity for `GET /quests`: zone, quest level band (0-60; stored\nlevels above 60 count as 60) and side, using the same predicates,\nvalidation and 400s as the HTML index. `zone=unknown`,\n`side=unknown` and `level_unknown=unknown` match rows with no value\nrecorded for that column (offered only when the wired layer carries\nthe column; the world layer has no side). Negative zone IDs are\nvalid filter values. Unknown query parameters are ignored, as on\nthe HTML index. `total` is the full filtered count and `pages` the\nlast page at this `page_size`; a page beyond the last is a 404\n(`page_not_found`), matching the HTML index. Without a readable\nquest layer (`--oracle`, else `--world-db`) the route returns 503\n(`oracle_unavailable`/`world_unavailable`).\n\n\nAdditive `diff_status`, `diff_build_pair` and per-row `diff_verdict` (`new_in_forever` / `changed` / `unchanged` / `no_verdict`, plus `changed_fields` when `changed`) from pinned `diff_entity` match HTML `/quests` badges 1:1 under the same pin and policy gates as `/api/v1/items`.",
+        "description": "JSON parity for `GET /quests`: zone, quest level band (0-60; stored\nlevels above 60 count as 60) and side, using the same predicates,\nvalidation and 400s as the HTML index. `zone=unknown`,\n`side=unknown` and `level_unknown=unknown` match rows with no value\nrecorded for that column (offered only when the wired layer carries\nthe column; the world layer has no side). Negative zone IDs are\nvalid filter values. Unknown query parameters are ignored, as on\nthe HTML index. `total` is the full filtered count and `pages` the\nlast page at this `page_size`; a page beyond the last is a 404\n(`page_not_found`), matching the HTML index. Without a readable\nquest layer (`--oracle`, else `--world-db`) the route returns 503\n(`oracle_unavailable`/`world_unavailable`).\n\n\nAdditive `diff_status`, `diff_build_pair` and per-row `diff_verdict` (`new_in_forever` / `changed` / `unchanged` / `no_verdict`, plus `changed_fields` when `changed`) from pinned `diff_entity` match HTML `/quests` badges 1:1 under the same pin and policy gates as `/api/v1/items`.\n\nAdditive class filter: `class` (case-insensitive class name, e.g. `Mage`) or `class_bit` (verified bit integer) selects class-specific quests for that class (`classes` bitmask `(classes & bit) <> 0` and `classes <> 0`, OR overlap for multi-class masks, excluding `classes=0` unrestricted quests). Echoed in `filters` (`class` canonical name and/or `class_bit` integer as supplied). Invalid names, unsupported bits, or conflicting pairs return 400 `invalid_filters`.",
         "parameters": [
           {
             "name": "zone",
@@ -602,6 +602,46 @@
               "minimum": 1,
               "maximum": 100,
               "default": 50
+            }
+          },
+          {
+            "name": "class",
+            "in": "query",
+            "required": false,
+            "description": "Class-specific quests for this player class (`class` parameter is a case-insensitive class name). Matches held quest `classes` RequiredClasses masks where `(classes & class_bit) <> 0` and `classes <> 0` (OR bit overlap for multi-class masks such as 3 = Warrior+Paladin); unrestricted `classes = 0` quests are NOT included. Equivalent numeric parameter: `class_bit`. Unknown class names return 400 `invalid_filters`. Legacy compatibility: purely numeric `class` values (e.g. `class=9`, the item ClassID parameter) are ignored with HTTP 200 on `/api/v1/quests` and HTML `/quests` — use `class_bit` for numeric mask bits.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "Warrior",
+                "Paladin",
+                "Hunter",
+                "Rogue",
+                "Priest",
+                "Shaman",
+                "Mage",
+                "Warlock",
+                "Druid"
+              ]
+            }
+          },
+          {
+            "name": "class_bit",
+            "in": "query",
+            "required": false,
+            "description": "Numeric bit form of the class-specific quest filter (`(classes & class_bit) <> 0` and `classes <> 0`; OR overlap on multi-class masks). Only bits with held class-restricted quests are accepted (bit 32 Death Knight and bit 512 Monk have 0 restricted quests and return 400). When both `class` and `class_bit` are supplied they must resolve to the same bit, otherwise 400 `invalid_filters`. Echoed in `filters`.",
+            "schema": {
+              "type": "integer",
+              "enum": [
+                1,
+                2,
+                4,
+                8,
+                16,
+                64,
+                128,
+                256,
+                1024
+              ]
             }
           }
         ],
@@ -10066,6 +10106,10 @@
                   "no_verdict"
                 ],
                 "description": "Additive pinned diff_entity verdict on detail responses, present only when the diff pin/policy gates pass (otherwise omitted); string values match browse and /items badges."
+              },
+              "class_restriction": {
+                "type": "string",
+                "description": "Human-readable class restriction from the held quest `classes` property: `\"All classes\"` when `classes = 0`, or comma-separated verified class names (e.g. `\"Warlock\"` or `\"Warrior, Paladin\"` for multi-bit mask 3; multi-bit masks grant OR overlap to each listed class) when `classes <> 0`. Omitted when the quest has no `classes` property row (absent != unrestricted). Uses the same held statement provenance as `provenance.classes` (also mirrored at `provenance.class_restriction`); class bits follow `1 << (ChrClasses.ID - 1)` verified on `wowf-1.60.1.71619.sqlite` and cross-checked against quest titles."
               }
             }
           }

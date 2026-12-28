@@ -189,6 +189,18 @@ func handleBrowseList(kind string) http.HandlerFunc {
 			}
 			f.LevelMin = parseLevel("level_min")
 			f.LevelMax = parseLevel("level_max")
+			bit, hasClass, hasClassBit, cErr := records.ParseQuestClassFilter(q)
+			if cErr != nil {
+				errs = append(errs, cErr.Error())
+			} else if bit != 0 {
+				f.ClassBit = bit
+				if hasClass {
+					filters["class"] = records.QuestClassName(bit)
+				}
+				if hasClassBit {
+					filters["class_bit"] = bit
+				}
+			}
 		case "spell":
 			if raw := one("power"); raw != "" {
 				valid := false
