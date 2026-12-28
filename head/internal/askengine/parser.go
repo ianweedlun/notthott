@@ -72,9 +72,11 @@ var (
 	itemSourcesPatterns = []*regexp.Regexp{
 		regexp.MustCompile(`(?i)^where\s+(?:does|do)\s+(.+?)\s+drop\s*[?.!]*$`),
 		regexp.MustCompile(`(?i)^who\s+drops?\s+(.+?)\s*[?.!]*$`),
+		regexp.MustCompile(`(?i)^what\s+drops\s+(.+?)\s*[?.!]*$`),
 		regexp.MustCompile(`(?i)^what\s+drops?\s+(.+?)\s*[?.!]*$`),
 		regexp.MustCompile(`(?i)^drop\s+sources?\s+(?:for|of)\s+(.+?)\s*[?.!]*$`),
 		regexp.MustCompile(`(?i)^where\s+to\s+get\s+(.+?)\s*[?.!]*$`),
+		regexp.MustCompile(`(?i)^where\s+can\s+i\s+get\s+(.+?)\s*[?.!]*$`),
 		regexp.MustCompile(`(?i)^sources?\s+for\s+(.+?)\s*[?.!]*$`),
 	}
 	locatePatterns = []*regexp.Regexp{
