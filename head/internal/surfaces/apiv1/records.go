@@ -3,6 +3,7 @@ package apiv1
 import (
 	"fmt"
 	"github.com/ianweedlun/notthott/head/internal/oracle2"
+	"github.com/ianweedlun/notthott/head/internal/surfaces/records"
 	"net/http"
 	"strconv"
 	"strings"
@@ -59,6 +60,9 @@ func handleRecord(kind, paramName string, minID int) http.HandlerFunc {
 			rec["conflicts"] = conflicts
 		}
 		applyNameConflict(kind, rec, info, conflictedFields)
+		if kind == "spell" {
+			applySpellRecordBaseDescription(store, id, rows, rec)
+		}
 		if fields, ok := rec["fields"].(map[string]any); ok {
 			attachSectionFields(ctx, store, kind, strconv.FormatInt(id, 10), stmts, rows, fields)
 			if kind == "quest" {
@@ -97,6 +101,43 @@ func recordPayload(kind string, id int64, rows []oracle2.FieldRow, info BuildInf
 		rec["availability"] = "partial"
 	}
 	return rec
+}
+
+// applySpellRecordBaseDescription populates computed unscaled base-effect values
+// in fields.description for live spell records (owner ruling 1A) while keeping
+// the verbatim raw formula template and label/note in provenance.description.
+// Fixture/custom stores keep their raw record fields unchanged. Effect values
+// come from the once-per-process in-memory SpellEffect cache (no per-request SQL).
+func applySpellRecordBaseDescription(store Store, id int64, rows []oracle2.FieldRow, rec map[string]any) {
+	if _, isLive := store.(livePGStore); !isLive {
+		return
+	}
+	var raw string
+	for _, r := range rows {
+		if r.Property == "description" {
+			raw, _ = decodeFieldValue(r.ValueJSON).(string)
+			break
+		}
+	}
+	if raw == "" {
+		return
+	}
+	res := records.ComputeSpellBaseTokens(raw, records.SpellBaseEffectsForID(strconv.FormatInt(id, 10)))
+	if fields, ok := rec["fields"].(map[string]any); ok {
+		if _, present := fields["description"]; present && res.Text != "" {
+			fields["description"] = res.Text
+		}
+	}
+	if prov, ok := rec["provenance"].(map[string]any); ok {
+		if entry, ok := prov["description"].(map[string]any); ok {
+			entry["raw_template"] = raw
+			if res.Label != "" {
+				entry["label"] = res.Label
+				entry["note"] = res.Note
+				entry["caveat"] = res.Note
+			}
+		}
+	}
 }
 
 func parsePageParams(q map[string][]string, defaultSize int) (page, pageSize int, errCode, errDetail string) {
