@@ -3,6 +3,7 @@ package oracle2
 import (
 	"database/sql"
 	"encoding/json"
+	"fmt"
 	"os"
 	"strconv"
 	"strings"
@@ -152,6 +153,140 @@ func countJSONArray(raw string) int64 {
 		return 0
 	}
 	return int64(len(arr))
+}
+
+// TrainerZone is one resolved /trainers?zone= filter value. The zero value means
+// "no filter". ZoneUnknown matches trainers with no recorded position mapped to
+// any area; ZoneArea matches trainers with at least one position whose ui_map
+// resolves to AreaID through the held oracle_zone_levels mapping. A trainer with
+// positions in several areas matches any of them.
+type TrainerZone struct {
+	Kind   int
+	AreaID int64
+}
+
+const (
+	trainerZoneNone = iota
+	trainerZoneUnknown
+	trainerZoneArea
+)
+
+// ParseTrainerZone parses a raw zone query value. An empty string is not a
+// filter and reports ok=false with the zero value; "unknown" is the
+// unmapped-position sentinel; anything else must be a base-10 integer, with
+// negative area ids valid (the /api/v1/quests house pattern). A non-integer,
+// non-"unknown" value reports ok=false so the caller can answer 400
+// invalid_filter instead of silently ignoring the parameter.
+func ParseTrainerZone(raw string) (TrainerZone, bool) {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return TrainerZone{}, false
+	}
+	if trimmed == "unknown" {
+		return TrainerZone{Kind: trainerZoneUnknown}, true
+	}
+	areaID, err := strconv.ParseInt(trimmed, 10, 64)
+	if err != nil {
+		return TrainerZone{}, false
+	}
+	return TrainerZone{Kind: trainerZoneArea, AreaID: areaID}, true
+}
+
+// String renders the filter back into a query value: the decimal area id, the
+// "unknown" sentinel, or "" for the zero value.
+func (z TrainerZone) String() string {
+	switch z.Kind {
+	case trainerZoneUnknown:
+		return "unknown"
+	case trainerZoneArea:
+		return strconv.FormatInt(z.AreaID, 10)
+	}
+	return ""
+}
+
+// IsArea reports whether the zone is an area filter (as opposed to the
+// "unknown" sentinel or the zero value).
+func (z TrainerZone) IsArea() bool { return z.Kind == trainerZoneArea }
+
+// TrainerInZone reports whether a trainer matches a resolved zone filter against
+// a membership map from QueryTrainerZoneMembership. A npc missing from the map
+// matches neither sentinel (the map covers every oracle_trainers row, so a miss
+// means the row is not in the held layer and must not be guessed).
+func TrainerInZone(npcID int64, zone TrainerZone, membership map[int64]map[int64]struct{}) bool {
+	areas, ok := membership[npcID]
+	if !ok {
+		return false
+	}
+	if zone.Kind == trainerZoneUnknown {
+		return len(areas) == 0
+	}
+	_, ok = areas[zone.AreaID]
+	return ok
+}
+
+// QueryTrainerZoneMembership maps every npc_id in the held trainer layer to the
+// set of area ids its recorded positions resolve to through the held
+// oracle_zone_levels.ui_map_id -> area_id mapping. Trainers with no position
+// mapped to any area — no positions at all, or positions only on unmapped
+// ui_maps — get an empty set; nothing is guessed as 0 and a mapped trainer is
+// never reported as unmapped. The map covers every oracle_trainers row so the
+// "unknown" sentinel is computable without a second scan.
+func QueryTrainerZoneMembership() (map[int64]map[int64]struct{}, error) {
+	db, err := OpenHeldOracle()
+	if err != nil {
+		return nil, err
+	}
+	defer db.Close()
+
+	uiMapAreas := map[int64][]int64{}
+	rows, err := db.Query(`SELECT ui_map_id, area_id FROM oracle_zone_levels
+WHERE ui_map_id > 0 AND area_id > 0`)
+	if err != nil {
+		return nil, fmt.Errorf("query trainer zone ui_map mapping: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var uiMap, areaID int64
+		if err := rows.Scan(&uiMap, &areaID); err != nil {
+			return nil, fmt.Errorf("scan trainer zone ui_map mapping: %w", err)
+		}
+		uiMapAreas[uiMap] = append(uiMapAreas[uiMap], areaID)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate trainer zone ui_map mapping: %w", err)
+	}
+
+	membership := map[int64]map[int64]struct{}{}
+	posRows, err := db.Query(`SELECT npc_id, positions_json FROM oracle_trainers`)
+	if err != nil {
+		return nil, fmt.Errorf("query trainer positions: %w", err)
+	}
+	defer posRows.Close()
+	for posRows.Next() {
+		var npcID int64
+		var raw sql.NullString
+		if err := posRows.Scan(&npcID, &raw); err != nil {
+			return nil, fmt.Errorf("scan trainer position: %w", err)
+		}
+		areas := membership[npcID]
+		if areas == nil {
+			areas = map[int64]struct{}{}
+			membership[npcID] = areas
+		}
+		for _, pos := range formatPositions(raw.String) {
+			uiMap, ok := positionUIMap(pos)
+			if !ok || uiMap <= 0 {
+				continue
+			}
+			for _, areaID := range uiMapAreas[uiMap] {
+				areas[areaID] = struct{}{}
+			}
+		}
+	}
+	if err := posRows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate trainer positions: %w", err)
+	}
+	return membership, nil
 }
 
 // QueryTrainerRecord returns one held-oracle trainer row by npc_id (or nil

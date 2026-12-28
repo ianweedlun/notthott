@@ -79,19 +79,29 @@ templ LayerPage(vm IndexVM) {
 						/>
 					</label>
 					if vm.Kind == "trainers" {
-						<label class="flex flex-col gap-1 text-xs text-base-content/70">
-							<span>Tier</span>
-							<select name="tier" class="select select-xs select-bordered bg-base-100 border-neutral text-base-content text-xs">
-								<option value="">Any</option>
-								for _, opt := range vm.TierOptions {
-									<option value={ opt.Value } selected?={ vm.Tier == opt.Value }>{ opt.Label }</option>
+									<label class="flex flex-col gap-1 text-xs text-base-content/70">
+										<span>Tier</span>
+										<select name="tier" class="select select-xs select-bordered bg-base-100 border-neutral text-base-content text-xs">
+											<option value="">Any</option>
+											for _, opt := range vm.TierOptions {
+												<option value={ opt.Value } selected?={ vm.Tier == opt.Value }>{ opt.Label }</option>
+											}
+										</select>
+									</label>
+									<label class="flex flex-col gap-1 text-xs text-base-content/70">
+										<span>Zone</span>
+										<select name="zone" class="select select-xs select-bordered bg-base-100 border-neutral text-base-content text-xs">
+											<option value="">Any zone</option>
+											<option value="unknown" selected?={ vm.Zone == "unknown" }>Unmapped positions</option>
+											for _, opt := range vm.ZoneOptions {
+												<option value={ opt.Value } selected?={ vm.Zone == opt.Value }>{ opt.Label }</option>
+											}
+										</select>
+									</label>
 								}
-							</select>
-						</label>
-					}
-					if vm.PageSize != 60 {
-						<input type="hidden" name="page_size" value={ fmt.Sprintf("%d", vm.PageSize) }/>
-					}
+								if vm.PageSize != 60 {
+									<input type="hidden" name="page_size" value={ fmt.Sprintf("%d", vm.PageSize) }/>
+								}
 					<button type="submit" class="bf-btn btn btn-xs btn-primary text-xs">Filter</button>
 					if vm.HasFilters {
 						<a class="bf-clear link link-hover text-xs text-base-content/70 pb-1" href={ templ.SafeURL("/" + vm.Kind) }>Clear filters</a>

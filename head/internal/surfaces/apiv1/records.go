@@ -767,11 +767,31 @@ func handleTrainersIndex(w http.ResponseWriter, r *http.Request) {
 		}
 		pageSize = v
 	}
+	zoneRaw := strings.TrimSpace(firstQuery(q, "zone"))
+	var zone oracle2.TrainerZone
+	hasZone := false
+	if zoneRaw != "" {
+		parsed, ok := oracle2.ParseTrainerZone(zoneRaw)
+		if !ok {
+			writeJSON(w, http.StatusBadRequest, map[string]any{
+				"error":  "invalid_filter",
+				"detail": "zone must be a whole number or 'unknown'",
+			})
+			return
+		}
+		zone, hasZone = parsed, true
+	}
 	queryPage := page
 	if platform.PageOffsetOverflows(page, pageSize) {
 		queryPage = 1
 	}
-	api, err := oracle2.QueryTrainersIndexAPI(queryPage, pageSize)
+	var api *oracle2.TrainerIndexAPI
+	var err error
+	if hasZone {
+		api, err = oracle2.QueryTrainersIndexAPIZone(queryPage, pageSize, zone)
+	} else {
+		api, err = oracle2.QueryTrainersIndexAPI(queryPage, pageSize)
+	}
 	if err != nil {
 		writeError(w, http.StatusServiceUnavailable, "trainer_layer_unavailable",
 			"the pinned held oracle export carries no trainer layer in this build")
