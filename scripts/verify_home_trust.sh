@@ -9,7 +9,7 @@
 #                 loopback PORT outside 18413-18414; this script always cleans up
 #                 only the preview process it started and verifies $PORT is free.
 #   DSN           PostgreSQL DSN (default served DB read-only target:
-#                 dbname=oracle_v2_b1_prod_02a730c3 user=notthott host=/var/run/postgresql;
+#                 dbname=oracle_v3_f1_b777b9da user=notthott host=/var/run/postgresql;
 #                 also honors NOTTHOTT_DSN when DSN is unset). Both DSN options and
 #                 PGOPTIONS force default_transaction_read_only=on.
 #   EXTERNAL_BASE Optional base URL (e.g. http://127.0.0.1:8123) for read-only
@@ -24,10 +24,11 @@
 #   2. Claim-truth on /, /items/19019, /spells/116, /ask?q=Frostbolt: every external
 #      <script src> starts with '/' (0 non-first-party script loads; first-party
 #      inline shell <script> blocks are counted and reported separately), and 0
-#      src=/href= attributes start with http://, https://, or //.
+#      src=/href= attributes start with http://, https://, or // outside the
+#      explicit allowlist of intentional GitHub documentation/repository links.
 #   3. Official toolkit/scripts/density_budget.py CLI on all 13 budget rows:
 #      breaches == [], '/' reading <= 235, and before/after reading vs BASELINE_BASE.
-#   4. Served DB statements count == 863,001 via read-only SELECT.
+#   4. Served DB statements count matches manifest export.statement_count via read-only SELECT.
 # Trap-kills its own preview, removes temp binaries, verifies port free, prints
 # one SUMMARY line, and exits 0 iff fail_count == 0.
 
@@ -36,7 +37,8 @@ set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 PORT="${PORT:-18413}"
-DSN="${DSN:-${NOTTHOTT_DSN:-dbname=oracle_v2_b1_prod_02a730c3 user=notthott host=/var/run/postgresql}}"
+# Default DSN updated 2026-12-28 to current served DB oracle_v3_f1_b777b9da (issue #430).
+DSN="${DSN:-${NOTTHOTT_DSN:-dbname=oracle_v3_f1_b777b9da user=notthott host=/var/run/postgresql}}"
 EXTERNAL_BASE="${EXTERNAL_BASE:-}"
 BASELINE_BASE="${BASELINE_BASE:-http://127.0.0.1:8123}"
 
@@ -233,16 +235,26 @@ ok_trust = (
 report(ok_trust, "home_trust_copy", f"status={code} count={p.trust_count} text={txt!r} class={cls!r}")
 
 # 2. Claim-truth probe on 4 routes
+# Exact intentional GitHub documentation/repository hrefs (issue #430); allowed by URL, never by count or origin wildcard.
+ALLOWED_EXTERNAL_HREFS = frozenset({
+    "https://github.com/ianweedlun/notthott/blob/main/docs/evidence/SELF-HOST.md",
+    "https://github.com/ianweedlun/notthott",
+})
+
+def unexpected_external_attrs(external_attrs):
+    return [a for a in external_attrs if a[2] not in ALLOWED_EXTERNAL_HREFS]
+
 for route in ["/", "/items/19019", "/spells/116", "/ask?q=Frostbolt"]:
     code, html = fetch(BASE, route)
     sp = Probe()
     sp.feed(html)
     sp.close()
+    unexpected = unexpected_external_attrs(sp.external_attrs)
     print(f"INFO claim_truth route={route} scripts_total={sp.script_total} script_src_local={sp.script_src_local} script_inline_first_party={sp.script_inline} non_first_party_script_src={len(sp.script_src_non_first_party)} external_src_href={len(sp.external_attrs)}", flush=True)
     report(code == 200 and len(sp.script_src_non_first_party) == 0 and sp.script_src_local > 0,
            f"non_first_party_scripts_{route}", f"bad={sp.script_src_non_first_party[:3]} local={sp.script_src_local}")
-    report(code == 200 and len(sp.external_attrs) == 0,
-           f"external_src_href_{route}", f"external={sp.external_attrs[:3]}")
+    report(code == 200 and len(unexpected) == 0,
+           f"external_src_href_{route}", f"unexpected={unexpected[:3]} external={sp.external_attrs[:3]}")
 
 # 3. Served DB statements count (read-only SELECT)
 env_ro = dict(os.environ, PGOPTIONS="-c default_transaction_read_only=on")
