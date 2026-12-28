@@ -1,12 +1,14 @@
 package apiv1
 
 import (
+	"context"
 	"github.com/ianweedlun/notthott/head/internal/oracle2"
 	"github.com/ianweedlun/notthott/head/internal/platform"
 	"net/http"
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 )
 
 func handleFaction(w http.ResponseWriter, r *http.Request) {
@@ -177,6 +179,7 @@ func handleReputation(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var rows []any
+	var prePagedTotal *int
 	filtered := false
 	if view == "factions" {
 		all, err := store.ReputationFactions(ctx)
@@ -245,67 +248,110 @@ func handleReputation(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	} else {
-		all, err := store.QuestReputationRows(ctx)
-		if err != nil {
-			writeError(w, http.StatusServiceUnavailable, "unavailable", "database unavailable")
-			return
-		}
 		factionID, ok := ones("faction")
 		if !ok {
 			return
 		}
-		if one("faction") != "" {
+		conflictFilter, ok := parseReputationBoolParam(one("conflict"), "conflict", w)
+		if !ok {
+			return
+		}
+		inClientFilter, ok := parseReputationBoolParam(one("in_client"), "in_client", w)
+		if !ok {
+			return
+		}
+		if one("faction") != "" || conflictFilter != nil || inClientFilter != nil {
 			filtered = true
 		}
 		searchQ := strings.ToLower(one("q"))
 		if searchQ != "" {
 			filtered = true
 		}
-		for _, row := range all {
-			if one("faction") != "" {
-				matched := false
-				for _, rw := range row.ReputationRewards {
-					if rw.FactionID == factionID {
-						matched = true
-						break
-					}
-				}
-				if !matched {
-					continue
-				}
-			}
-			if searchQ != "" && !strings.Contains(strings.ToLower(derefString(row.Title)), searchQ) {
-				continue
-			}
-			rows = append(rows, row)
-		}
 		sortKey := one("sort")
 		if sortKey == "" {
 			sortKey = "id"
 		}
-		switch sortKey {
-		case "id":
-			sort.SliceStable(rows, func(i, j int) bool {
-				return rows[i].(oracle2.QuestReputationRow).ID < rows[j].(oracle2.QuestReputationRow).ID
-			})
-		case "level":
-			sort.SliceStable(rows, func(i, j int) bool {
-				li, lj := rows[i].(oracle2.QuestReputationRow).Level, rows[j].(oracle2.QuestReputationRow).Level
-				if li == nil || lj == nil {
-					return li != nil
-				}
-				return *li < *lj
-			})
-		case "title":
-			sort.SliceStable(rows, func(i, j int) bool {
-				return strings.ToLower(derefString(rows[i].(oracle2.QuestReputationRow).Title)) <
-					strings.ToLower(derefString(rows[j].(oracle2.QuestReputationRow).Title))
-			})
-		default:
+		if sortKey != "id" && sortKey != "level" && sortKey != "title" {
 			writeJSON(w, http.StatusBadRequest, map[string]any{
 				"error": "invalid_sort", "detail": "Unknown sort “" + sortKey + "” for the quests view. Use one of: id, level, title.",
 			})
 			return
+		}
+
+		if lpg, isLive := store.(livePGStore); isLive && lpg.pool != nil {
+			var factionPtr *int64
+			if one("faction") != "" {
+				f := factionID
+				factionPtr = &f
+			}
+			qctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+			defer cancel()
+			pageQuests, totalCount, err := oracle2.QueryQuestReputationPage(qctx, lpg.pool, oracle2.QuestReputationFilter{
+				FactionID: factionPtr,
+				Conflict:  conflictFilter,
+				InClient:  inClientFilter,
+				Query:     searchQ,
+				Sort:      sortKey,
+				Page:      page,
+				PageSize:  pageSize,
+			})
+			if err != nil {
+				writeError(w, http.StatusServiceUnavailable, "unavailable", "database unavailable")
+				return
+			}
+			for _, row := range pageQuests {
+				rows = append(rows, row)
+			}
+			prePagedTotal = &totalCount
+		} else {
+			all, err := store.QuestReputationRows(ctx)
+			if err != nil {
+				writeError(w, http.StatusServiceUnavailable, "unavailable", "database unavailable")
+				return
+			}
+			for _, row := range all {
+				if one("faction") != "" {
+					matched := false
+					for _, rw := range row.ReputationRewards {
+						if rw.FactionID == factionID {
+							matched = true
+							break
+						}
+					}
+					if !matched {
+						continue
+					}
+				}
+				if searchQ != "" && !strings.Contains(strings.ToLower(derefString(row.Title)), searchQ) {
+					continue
+				}
+				if conflictFilter != nil && row.Conflict != *conflictFilter {
+					continue
+				}
+				if inClientFilter != nil && row.InClient != *inClientFilter {
+					continue
+				}
+				rows = append(rows, row)
+			}
+			switch sortKey {
+			case "id":
+				sort.SliceStable(rows, func(i, j int) bool {
+					return rows[i].(oracle2.QuestReputationRow).ID < rows[j].(oracle2.QuestReputationRow).ID
+				})
+			case "level":
+				sort.SliceStable(rows, func(i, j int) bool {
+					li, lj := rows[i].(oracle2.QuestReputationRow).Level, rows[j].(oracle2.QuestReputationRow).Level
+					if li == nil || lj == nil {
+						return li != nil
+					}
+					return *li < *lj
+				})
+			case "title":
+				sort.SliceStable(rows, func(i, j int) bool {
+					return strings.ToLower(derefString(rows[i].(oracle2.QuestReputationRow).Title)) <
+						strings.ToLower(derefString(rows[j].(oracle2.QuestReputationRow).Title))
+				})
+			}
 		}
 	}
 
@@ -315,7 +361,16 @@ func handleReputation(w http.ResponseWriter, r *http.Request) {
 		pages = (total + pageSize - 1) / pageSize
 	}
 	pageRows := []any{}
-	if !platform.PageOffsetOverflows(page, pageSize) {
+	if prePagedTotal != nil {
+		total = *prePagedTotal
+		if total > 0 {
+			pages = (total + pageSize - 1) / pageSize
+		}
+		pageRows = rows
+		if pageRows == nil {
+			pageRows = []any{}
+		}
+	} else if !platform.PageOffsetOverflows(page, pageSize) {
 		start := (page - 1) * pageSize
 		if start < total {
 			end := start + pageSize
@@ -337,4 +392,24 @@ func handleReputation(w http.ResponseWriter, r *http.Request) {
 		payload["counts"] = map[string]int{"rows": total}
 	}
 	writeJSON(w, http.StatusOK, payload)
+}
+
+// parseReputationBoolParam parses OpenAPI 0/1 reputation flags (also accepting
+// true/false) and writes 400 invalid_<key> on any other non-empty value.
+func parseReputationBoolParam(raw, key string, w http.ResponseWriter) (*bool, bool) {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case "":
+		return nil, true
+	case "1", "true":
+		v := true
+		return &v, true
+	case "0", "false":
+		v := false
+		return &v, true
+	default:
+		writeJSON(w, http.StatusBadRequest, map[string]any{
+			"error": "invalid_" + key, "detail": key + " must be 0 or 1 (got “" + raw + "”).",
+		})
+		return nil, false
+	}
 }
