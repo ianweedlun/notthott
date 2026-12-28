@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"database/sql"
+	_ "embed"
 	"encoding/json"
 	"fmt"
 	"strings"
@@ -12,6 +13,35 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	_ "modernc.org/sqlite"
 )
+
+//go:embed migrations/001_field_provenance_mat.sql
+var fieldProvenanceMigrationSQL string
+
+// materializeFieldProvenanceBody strips the migration's outer transaction wrapper
+// so callers run the exact same DDL/DML inside their statement-load transaction.
+func materializeFieldProvenanceBody() (string, error) {
+	s := strings.TrimSpace(fieldProvenanceMigrationSQL)
+	start := strings.Index(s, "BEGIN;")
+	end := strings.LastIndex(s, "COMMIT;")
+	if start < 0 || end <= start || strings.TrimSpace(s[end+len("COMMIT;"):]) != "" {
+		return "", fmt.Errorf("migration SQL must wrap body in BEGIN;/COMMIT;")
+	}
+	return strings.TrimSpace(s[start+len("BEGIN;") : end]), nil
+}
+
+// materializeFieldProvenance rebuilds field_provenance_mat, entity_positions, and
+// v_field_provenance from current statements inside tx. Every loader path that
+// writes statements must call this before committing so provenance never goes stale.
+func materializeFieldProvenance(ctx context.Context, tx pgx.Tx) error {
+	body, err := materializeFieldProvenanceBody()
+	if err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, body); err != nil {
+		return fmt.Errorf("materialize field provenance: %w", err)
+	}
+	return nil
+}
 
 type entityTable struct {
 	table string
@@ -131,6 +161,10 @@ ON CONFLICT DO NOTHING`); err != nil {
 		return stats, fmt.Errorf("populate entities: %w", err)
 	}
 
+	if err := materializeFieldProvenance(ctx, tx); err != nil {
+		return stats, err
+	}
+
 	if err := tx.Commit(ctx); err != nil {
 		return stats, fmt.Errorf("commit: %w", err)
 	}
@@ -204,6 +238,10 @@ SELECT DISTINCT kind, entity_id FROM public.statements WHERE layer = $1
 ON CONFLICT DO NOTHING`, layer); err != nil {
 			return 0, fmt.Errorf("populate entities for %s: %w", layer, err)
 		}
+	}
+
+	if err := materializeFieldProvenance(ctx, tx); err != nil {
+		return 0, err
 	}
 
 	if err := tx.Commit(ctx); err != nil {
@@ -461,6 +499,10 @@ INSERT INTO public.entities (kind, id)
 SELECT DISTINCT kind, entity_id FROM public.statements
 ON CONFLICT DO NOTHING`); err != nil {
 		return stats, fmt.Errorf("populate entities: %w", err)
+	}
+
+	if err := materializeFieldProvenance(ctx, tx); err != nil {
+		return stats, err
 	}
 
 	if err := tx.Commit(ctx); err != nil {

@@ -524,6 +524,7 @@ func QueryBrowseRecords(ctx context.Context, pool *pgxpool.Pool, kind string, f 
 	}
 
 	var joins []string
+	var postJoins []string
 	var where []string
 	var args []any
 	argIdx := 1
@@ -536,7 +537,7 @@ func QueryBrowseRecords(ctx context.Context, pool *pgxpool.Pool, kind string, f 
 
 	where = append(where, fmt.Sprintf("e.kind = %s", addArg(kind)))
 
-	// Name / title join
+	// Name / title join (always pre-limit: ORDER BY references it).
 	joins = append(joins, fmt.Sprintf(
 		"LEFT JOIN public.v_field_provenance n ON n.kind = e.kind AND n.entity_id = e.id AND n.property = %s",
 		addArg(nameProp),
@@ -546,25 +547,52 @@ func QueryBrowseRecords(ctx context.Context, pool *pgxpool.Pool, kind string, f 
 		where = append(where, fmt.Sprintf("COALESCE(n.value_json #>> '{}', '') ILIKE %s", addArg("%"+f.Query+"%")))
 	}
 
+	// D1: display-only joins (aliases never referenced by WHERE) run AFTER the
+	// inner LIMIT/OFFSET over the page so they execute as PK index scans for page
+	// rows rather than hashing 25k+ rows per extra property before sorting.
+	// field_provenance_mat is unique on (kind, entity_id, property) and e.id is
+	// unique per kind, so deferring functional LEFT JOINs past this deterministic
+	// LIMIT (unique e.id final tiebreak) is row-for-row identical. Filter joins
+	// stay pre-limit and their value_json is projected through subquery s.
+	preProps := map[string]bool{"n": true}
+	colJSON := func(a string) string {
+		if preProps[a] {
+			return "s." + a + "_json"
+		}
+		return a + ".value_json"
+	}
 	var selectCols []string
-	selectCols = append(selectCols, "e.id", "COALESCE(n.value_json #>> '{}', '') AS name")
+	selectCols = append(selectCols, "s.id AS id", "COALESCE(s.name_json #>> '{}', '') AS name")
 
 	switch kind {
 	case "item":
-		joins = append(joins,
-			"LEFT JOIN public.v_field_provenance q ON q.kind = e.kind AND q.entity_id = e.id AND q.property = 'quality'",
-			"LEFT JOIN public.v_field_provenance il ON il.kind = e.kind AND il.entity_id = e.id AND il.property = 'item_level'",
-			"LEFT JOIN public.v_field_provenance sl ON sl.kind = e.kind AND sl.entity_id = e.id AND sl.property = 'inventory_type'",
-			"LEFT JOIN public.v_field_provenance ic ON ic.kind = e.kind AND ic.entity_id = e.id AND ic.property = 'icon_id'",
-		)
+		if f.Quality != "" {
+			joins = append(joins, "LEFT JOIN public.v_field_provenance q ON q.kind = e.kind AND q.entity_id = e.id AND q.property = 'quality'")
+			preProps["q"] = true
+		} else {
+			postJoins = append(postJoins, "LEFT JOIN public.v_field_provenance q ON q.kind = s.kind AND q.entity_id = s.id AND q.property = 'quality'")
+		}
+		if f.LevelMin != nil || f.LevelMax != nil {
+			joins = append(joins, "LEFT JOIN public.v_field_provenance il ON il.kind = e.kind AND il.entity_id = e.id AND il.property = 'item_level'")
+			preProps["il"] = true
+		} else {
+			postJoins = append(postJoins, "LEFT JOIN public.v_field_provenance il ON il.kind = s.kind AND il.entity_id = s.id AND il.property = 'item_level'")
+		}
+		if f.Slot != "" {
+			joins = append(joins, "LEFT JOIN public.v_field_provenance sl ON sl.kind = e.kind AND sl.entity_id = e.id AND sl.property = 'inventory_type'")
+			preProps["sl"] = true
+		} else {
+			postJoins = append(postJoins, "LEFT JOIN public.v_field_provenance sl ON sl.kind = s.kind AND sl.entity_id = s.id AND sl.property = 'inventory_type'")
+		}
+		postJoins = append(postJoins, "LEFT JOIN public.v_field_provenance ic ON ic.kind = s.kind AND ic.entity_id = s.id AND ic.property = 'icon_id'")
 		selectCols = append(selectCols,
-			"q.value_json #>> '{}' AS quality",
-			"il.value_json #>> '{}' AS level",
+			colJSON("q")+" #>> '{}' AS quality",
+			colJSON("il")+" #>> '{}' AS level",
 			"NULL::text AS zone_id",
-			"sl.value_json #>> '{}' AS slot",
+			colJSON("sl")+" #>> '{}' AS slot",
 			"NULL::text AS side",
 			"'' AS subname",
-			"ic.value_json #>> '{}' AS icon_id",
+			colJSON("ic")+" #>> '{}' AS icon_id",
 		)
 		if f.Quality == "unknown" {
 			where = append(where, "q.value_json IS NULL")
@@ -582,17 +610,30 @@ func QueryBrowseRecords(ctx context.Context, pool *pgxpool.Pool, kind string, f 
 		}
 
 	case "quest":
-		joins = append(joins,
-			"LEFT JOIN public.v_field_provenance lv ON lv.kind = e.kind AND lv.entity_id = e.id AND lv.property = 'level'",
-			"LEFT JOIN public.v_field_provenance zn ON zn.kind = e.kind AND zn.entity_id = e.id AND zn.property = 'zone'",
-			"LEFT JOIN public.v_field_provenance sd ON sd.kind = e.kind AND sd.entity_id = e.id AND sd.property = 'side'",
-		)
+		if f.LevelUnknown || f.LevelMin != nil || f.LevelMax != nil {
+			joins = append(joins, "LEFT JOIN public.v_field_provenance lv ON lv.kind = e.kind AND lv.entity_id = e.id AND lv.property = 'level'")
+			preProps["lv"] = true
+		} else {
+			postJoins = append(postJoins, "LEFT JOIN public.v_field_provenance lv ON lv.kind = s.kind AND lv.entity_id = s.id AND lv.property = 'level'")
+		}
+		if f.Zone != "" {
+			joins = append(joins, "LEFT JOIN public.v_field_provenance zn ON zn.kind = e.kind AND zn.entity_id = e.id AND zn.property = 'zone'")
+			preProps["zn"] = true
+		} else {
+			postJoins = append(postJoins, "LEFT JOIN public.v_field_provenance zn ON zn.kind = s.kind AND zn.entity_id = s.id AND zn.property = 'zone'")
+		}
+		if f.Side != "" {
+			joins = append(joins, "LEFT JOIN public.v_field_provenance sd ON sd.kind = e.kind AND sd.entity_id = e.id AND sd.property = 'side'")
+			preProps["sd"] = true
+		} else {
+			postJoins = append(postJoins, "LEFT JOIN public.v_field_provenance sd ON sd.kind = s.kind AND sd.entity_id = s.id AND sd.property = 'side'")
+		}
 		selectCols = append(selectCols,
 			"NULL::text AS quality",
-			"lv.value_json #>> '{}' AS level",
-			"zn.value_json #>> '{}' AS zone_id",
+			colJSON("lv")+" #>> '{}' AS level",
+			colJSON("zn")+" #>> '{}' AS zone_id",
 			"NULL::text AS slot",
-			"sd.value_json #>> '{}' AS side",
+			colJSON("sd")+" #>> '{}' AS side",
 			"'' AS subname",
 			"NULL::text AS icon_id",
 		)
@@ -618,18 +659,26 @@ func QueryBrowseRecords(ctx context.Context, pool *pgxpool.Pool, kind string, f 
 		}
 
 	case "npc":
-		joins = append(joins,
-			"LEFT JOIN public.v_field_provenance lv ON lv.kind = e.kind AND lv.entity_id = e.id AND lv.property = 'level'",
-			"LEFT JOIN public.v_field_provenance zn ON zn.kind = e.kind AND zn.entity_id = e.id AND zn.property = 'zone'",
-			"LEFT JOIN public.v_field_provenance sn ON sn.kind = e.kind AND sn.entity_id = e.id AND sn.property = 'subname'",
-		)
+		if f.LevelMin != nil || f.LevelMax != nil {
+			joins = append(joins, "LEFT JOIN public.v_field_provenance lv ON lv.kind = e.kind AND lv.entity_id = e.id AND lv.property = 'level'")
+			preProps["lv"] = true
+		} else {
+			postJoins = append(postJoins, "LEFT JOIN public.v_field_provenance lv ON lv.kind = s.kind AND lv.entity_id = s.id AND lv.property = 'level'")
+		}
+		if f.Zone != "" {
+			joins = append(joins, "LEFT JOIN public.v_field_provenance zn ON zn.kind = e.kind AND zn.entity_id = e.id AND zn.property = 'zone'")
+			preProps["zn"] = true
+		} else {
+			postJoins = append(postJoins, "LEFT JOIN public.v_field_provenance zn ON zn.kind = s.kind AND zn.entity_id = s.id AND zn.property = 'zone'")
+		}
+		postJoins = append(postJoins, "LEFT JOIN public.v_field_provenance sn ON sn.kind = s.kind AND sn.entity_id = s.id AND sn.property = 'subname'")
 		selectCols = append(selectCols,
 			"NULL::text AS quality",
-			"lv.value_json #>> '{}' AS level",
-			"zn.value_json #>> '{}' AS zone_id",
+			colJSON("lv")+" #>> '{}' AS level",
+			colJSON("zn")+" #>> '{}' AS zone_id",
 			"NULL::text AS slot",
 			"NULL::text AS side",
-			"COALESCE(sn.value_json #>> '{}', '') AS subname",
+			"COALESCE("+colJSON("sn")+" #>> '{}', '') AS subname",
 			"NULL::text AS icon_id",
 		)
 		if f.Zone == "unknown" {
@@ -645,13 +694,16 @@ func QueryBrowseRecords(ctx context.Context, pool *pgxpool.Pool, kind string, f 
 		}
 
 	case "object":
-		joins = append(joins,
-			"LEFT JOIN public.v_field_provenance zn ON zn.kind = e.kind AND zn.entity_id = e.id AND zn.property = 'zone'",
-		)
+		if f.Zone != "" {
+			joins = append(joins, "LEFT JOIN public.v_field_provenance zn ON zn.kind = e.kind AND zn.entity_id = e.id AND zn.property = 'zone'")
+			preProps["zn"] = true
+		} else {
+			postJoins = append(postJoins, "LEFT JOIN public.v_field_provenance zn ON zn.kind = s.kind AND zn.entity_id = s.id AND zn.property = 'zone'")
+		}
 		selectCols = append(selectCols,
 			"NULL::text AS quality",
 			"NULL::text AS level",
-			"zn.value_json #>> '{}' AS zone_id",
+			colJSON("zn")+" #>> '{}' AS zone_id",
 			"NULL::text AS slot",
 			"NULL::text AS side",
 			"'' AS subname",
@@ -664,9 +716,7 @@ func QueryBrowseRecords(ctx context.Context, pool *pgxpool.Pool, kind string, f 
 		}
 
 	case "spell":
-		joins = append(joins,
-			"LEFT JOIN public.v_field_provenance ic ON ic.kind = e.kind AND ic.entity_id = e.id AND ic.property = 'icon_id'",
-		)
+		postJoins = append(postJoins, "LEFT JOIN public.v_field_provenance ic ON ic.kind = s.kind AND ic.entity_id = s.id AND ic.property = 'icon_id'")
 		selectCols = append(selectCols,
 			"NULL::text AS quality",
 			"NULL::text AS level",
@@ -674,7 +724,7 @@ func QueryBrowseRecords(ctx context.Context, pool *pgxpool.Pool, kind string, f 
 			"NULL::text AS slot",
 			"NULL::text AS side",
 			"'' AS subname",
-			"ic.value_json #>> '{}' AS icon_id",
+			colJSON("ic")+" #>> '{}' AS icon_id",
 		)
 
 	default:
@@ -691,8 +741,9 @@ func QueryBrowseRecords(ctx context.Context, pool *pgxpool.Pool, kind string, f 
 		)
 	}
 
-	fromWhere := "FROM public.entities e " + strings.Join(joins, " ") + " WHERE " + strings.Join(where, " AND ")
-	countSQL := "SELECT COUNT(DISTINCT e.id)::bigint " + fromWhere
+	// countSQL joins only properties referenced in WHERE (pre-limit joins).
+	preFromWhere := "FROM public.entities e " + strings.Join(joins, " ") + " WHERE " + strings.Join(where, " AND ")
+	countSQL := "SELECT COUNT(DISTINCT e.id)::bigint " + preFromWhere
 
 	var total int64
 	if err := pool.QueryRow(ctx, countSQL, args...).Scan(&total); err != nil {
@@ -701,12 +752,21 @@ func QueryBrowseRecords(ctx context.Context, pool *pgxpool.Pool, kind string, f 
 
 	limitPH := addArg(f.PageSize)
 	offsetPH := addArg((f.Page - 1) * f.PageSize)
+	innerCols := []string{"e.id", "e.kind", "n.value_json AS name_json"}
+	for _, a := range []string{"q", "il", "sl", "lv", "zn", "sd", "sn"} {
+		if preProps[a] {
+			innerCols = append(innerCols, a+".value_json AS "+a+"_json")
+		}
+	}
+	innerOrder := "ORDER BY (COALESCE(n.value_json #>> '{}', '') = '') ASC, lower(COALESCE(n.value_json #>> '{}', '')) ASC, (CASE WHEN e.id ~ '^[0-9]+$' THEN e.id::bigint ELSE 0 END) ASC, e.id ASC"
+	outerFrom := "FROM (SELECT " + strings.Join(innerCols, ", ") + " " + preFromWhere + " " + innerOrder + " LIMIT " + limitPH + " OFFSET " + offsetPH + ") s"
+	if len(postJoins) > 0 {
+		outerFrom += " " + strings.Join(postJoins, " ")
+	}
 	listSQL := fmt.Sprintf(
-		"SELECT %s %s ORDER BY (COALESCE(n.value_json #>> '{}', '') = '') ASC, lower(COALESCE(n.value_json #>> '{}', '')) ASC, (CASE WHEN e.id ~ '^[0-9]+$' THEN e.id::bigint ELSE 0 END) ASC, e.id ASC LIMIT %s OFFSET %s",
+		"SELECT %s %s ORDER BY (COALESCE(s.name_json #>> '{}', '') = '') ASC, lower(COALESCE(s.name_json #>> '{}', '')) ASC, (CASE WHEN s.id ~ '^[0-9]+$' THEN s.id::bigint ELSE 0 END) ASC, s.id ASC",
 		strings.Join(selectCols, ", "),
-		fromWhere,
-		limitPH,
-		offsetPH,
+		outerFrom,
 	)
 
 	rows, err := pool.Query(ctx, listSQL, args...)
