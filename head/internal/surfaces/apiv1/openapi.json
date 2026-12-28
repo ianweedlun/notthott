@@ -784,6 +784,26 @@
             }
           },
           {
+            "name": "stat",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "example": "stamina"
+            },
+            "description": "Filter items carrying an item stat decoded from pinned client ItemSparse.StatPercentEditor x RandPropPoints (TrinityCore ItemModType; build-time item_stats sidecar table outside statements). Case-insensitive canonical token: stamina, strength, agility, intellect, spirit, crit, hit, haste, expertise, attack_power, spell_power, armor_pen, mp5, resilience, mastery, versatility, defense, dodge, parry, block, spell_damage, spell_healing, fire_resist, nature_resist, arcane_resist, frost_resist, shadow_resist, plus crit_melee (ItemModType 19) and crit_spell (ItemModType 21). Canonical crit maps to ItemModType 32 (ITEM_MOD_CRIT_RATING, generic modern crit rating). Aliases crit_rating->crit, hit_rating->hit, ap->attack_power, sp->spell_power, mana_regen->mp5 are accepted and echoed as their canonical token. Unknown tokens return HTTP 400; if the item_stats sidecar table is not loaded, returns HTTP 503 with error 'item_stats sidecar not loaded'."
+          },
+          {
+            "name": "stat_min",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "description": "Minimum rounded stat value (value_int >= stat_min) for the selected stat. Positive integer; defaults to 1 (stat presence) when stat is given without stat_min. Given without stat or with a non-positive/non-integer value returns HTTP 400. Echoed in filters."
+          },
+          {
             "name": "page",
             "in": "query",
             "required": false,
