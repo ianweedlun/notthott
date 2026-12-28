@@ -426,24 +426,25 @@ type NodeRowVM struct {
 }
 
 type BrowseViewModel struct {
-	Query         string
-	Continent     string
-	HasFilters    bool
-	Items         []NodeRowVM
-	Total         int64
-	TotalAll      int
-	TotalPaths    int
-	Page          int
-	PageSize      int
-	LastPage      int
-	Start         int
-	End           int
-	PrevHref      string
-	NextHref      string
-	LastHref      string
-	PageLinks     []PageLinkVM
-	ContinentOpts []SelectOption
-	TargetBuild   string
+	Query           string
+	Continent       string
+	HasFilters      bool
+	Items           []NodeRowVM
+	Total           int64
+	TotalAll        int
+	TotalPaths      int
+	Page            int
+	PageSize        int
+	LastPage        int
+	Start           int
+	End             int
+	PrevHref        string
+	NextHref        string
+	LastHref        string
+	PageLinks       []PageLinkVM
+	ContinentOpts   []SelectOption
+	TargetBuild     string
+	MeasuredSummary IndexFlightSummaryVM
 }
 
 type FieldVM struct {
@@ -705,6 +706,9 @@ func handleBrowse(w http.ResponseWriter, r *http.Request) {
 	}
 	pageMeta := render.PageMeta{Title: "Flight points", Build: meta.TargetBuild, StatementCount: meta.StatementCount}
 	vm.TargetBuild = meta.TargetBuild
+	if !vm.HasFilters {
+		vm.MeasuredSummary = loadIndexFlightSummaryVM(r.Context())
+	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	if err := BrowsePage(pageMeta, vm).Render(r.Context(), w); err != nil {
 		http.Error(w, "render error: "+err.Error(), http.StatusInternalServerError)
