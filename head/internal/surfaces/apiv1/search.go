@@ -156,6 +156,15 @@ func handleBrowseList(kind string) http.HandlerFunc {
 		case "item":
 			f.Quality = parseSelect("quality")
 			f.Slot = parseSelect("slot")
+			if raw := one("class"); raw != "" {
+				v, err := strconv.Atoi(raw)
+				if err != nil || v < 0 {
+					errs = append(errs, "class must be a non-negative whole number")
+				} else {
+					f.Class = strconv.Itoa(v)
+					filters["class"] = f.Class
+				}
+			}
 		case "quest":
 			f.Zone = parseSelect("zone")
 			f.Side = parseSelect("side")

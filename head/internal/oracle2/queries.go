@@ -371,6 +371,7 @@ type BrowseFilter struct {
 	Query        string
 	Quality      string // "", "unknown", or int string
 	Slot         string // "", or int string
+	Class        string // "", or int string (Item ClassID from item_detail.class_id)
 	Zone         string // "", "unknown", or int string
 	Side         string // "", "unknown", or int string
 	LevelMin     *int
@@ -599,8 +600,16 @@ func QueryBrowseRecords(ctx context.Context, pool *pgxpool.Pool, kind string, f 
 		} else if f.Quality != "" {
 			where = append(where, fmt.Sprintf("(q.value_json #>> '{}') = %s", addArg(f.Quality)))
 		}
+		if f.Class != "" {
+			// HTML item class filter matches item_detail.class_id (item_detail entity_id == item id),
+			// not the 'item' kind. Predicate-only pre-limit join; D1 display joins stay post-limit.
+			joins = append(joins, "LEFT JOIN public.v_field_provenance icls ON icls.kind = 'item_detail' AND icls.entity_id = e.id AND icls.property = 'class_id'")
+		}
 		if f.Slot != "" {
 			where = append(where, fmt.Sprintf("(sl.value_json #>> '{}') = %s", addArg(f.Slot)))
+		}
+		if f.Class != "" {
+			where = append(where, fmt.Sprintf("(icls.value_json #>> '{}') = %s", addArg(f.Class)))
 		}
 		if f.LevelMin != nil {
 			where = append(where, fmt.Sprintf("(il.value_json #>> '{}') ~ '^-?[0-9]+$' AND (il.value_json #>> '{}')::int >= %s", addArg(*f.LevelMin)))
