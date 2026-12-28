@@ -1686,14 +1686,31 @@
       "get": {
         "operationId": "getDiff",
         "summary": "Pinned diff summary (policy-gated)",
-        "description": "The publication-policy-gated summary of the private diff artifact\nattached with `--diff-db`: both side pins (rendered from the\nartifact's `diff_meta`, never typed), per-kind verdict counts,\nfield-status rows, skipped tables, and the honesty caveats that\nride along with every value. The artifact stores hashes only — no\nraw client values are served. 503 when no diff is attached\n(`diff_not_configured` / `diff_unavailable`) or the publication\npolicy does not publish it (`policy_unconfigured` /\n`policy_live_only` / `ptr_internal_only`) — never an empty 200.\nPTR-namespace artifacts are rejected under every policy.\n",
+        "description": "The publication-policy-gated summary of the private diff artifact\nattached with `--diff-db`: both side pins (rendered from the\nartifact's `diff_meta`, never typed), per-kind verdict counts,\nfield-status rows, skipped tables, and the honesty caveats that\nride along with every value. The artifact stores hashes only — no\nraw client values are served. 503 when no diff is attached\n(`diff_not_configured` / `diff_unavailable`) or the publication\npolicy does not publish it (`policy_unconfigured` /\n`policy_live_only` / `ptr_internal_only`) — never an empty 200.\nPTR-namespace artifacts are rejected under every policy.\n\nOptional `mode` query parameter selects the diff projection: `live_vs_era` (default when omitted) serves the pinned artifact summary below; `build` serves the cached build-pair snapshot comparison (`DiffBuildSummary`, `policy: \"build\"`, `mode: \"build\"`) used by HTML `/diff?mode=build` and does not require `--diff-db`. Any other `mode` value returns 400 `unknown_mode`.\n",
         "responses": {
           "200": {
-            "description": "Diff summary (every value from the pinned artifact)",
+            "description": "Diff summary: DiffSummary for default/live_vs_era mode; DiffBuildSummary for mode=build",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DiffSummary"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DiffSummary"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DiffBuildSummary"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Unknown `mode` query value (`error: \"unknown_mode\"`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
                 }
               }
             }
@@ -1708,7 +1725,23 @@
               }
             }
           }
-        }
+        },
+        "parameters": [
+          {
+            "name": "mode",
+            "in": "query",
+            "required": false,
+            "description": "Diff projection mode: `live_vs_era` (default when omitted) or `build` (pinned build-pair snapshot diff). Unknown values return 400 with error `unknown_mode`; omitted or empty mode defaults to live_vs_era.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "live_vs_era",
+                "build"
+              ],
+              "default": "live_vs_era"
+            }
+          }
+        ]
       }
     },
     "/api/v1/diff/{kind}": {
@@ -10570,6 +10603,201 @@
           },
           "disclosure": {
             "type": "string"
+          }
+        }
+      },
+      "DiffBuildSummary": {
+        "type": "object",
+        "description": "Build-pair snapshot diff summary for GET /api/v1/diff?mode=build. Uses the same cached comparison and field names as HTML /diff?mode=build&format=json, plus `policy: \"build\"`. Totals (`tables_changed`, `tables_unchanged`, `tables_skipped`) and `skipped_tables` name/reason entries equal the HTML page.",
+        "required": [
+          "mode",
+          "policy",
+          "available",
+          "from",
+          "to",
+          "snapshot_a_sha256",
+          "snapshot_b_sha256",
+          "build_keys",
+          "tables_compared",
+          "total_client_tables",
+          "tables_changed",
+          "tables_unchanged",
+          "tables_skipped",
+          "skipped_tables",
+          "tables"
+        ],
+        "properties": {
+          "mode": {
+            "type": "string",
+            "enum": [
+              "build"
+            ]
+          },
+          "policy": {
+            "type": "string",
+            "enum": [
+              "build"
+            ],
+            "description": "Build-mode policy marker (distinct from live_only / live_vs_era)."
+          },
+          "available": {
+            "type": "boolean",
+            "enum": [
+              true
+            ],
+            "description": "True on 200; missing/unreadable snapshots return 503 diff_unavailable."
+          },
+          "from": {
+            "type": "object",
+            "required": [
+              "build",
+              "path",
+              "sha256"
+            ],
+            "properties": {
+              "build": {
+                "type": "string",
+                "description": "Client build version (e.g. 1.60.1.71542)."
+              },
+              "path": {
+                "type": "string",
+                "description": "Snapshot SQLite file basename."
+              },
+              "sha256": {
+                "type": "string",
+                "description": "Full SHA-256 hex of the snapshot SQLite file."
+              },
+              "build_key": {
+                "type": "string",
+                "description": "Build key from the snapshot `_meta` table."
+              }
+            }
+          },
+          "to": {
+            "type": "object",
+            "required": [
+              "build",
+              "path",
+              "sha256"
+            ],
+            "properties": {
+              "build": {
+                "type": "string",
+                "description": "Client build version (e.g. 1.60.1.71542)."
+              },
+              "path": {
+                "type": "string",
+                "description": "Snapshot SQLite file basename."
+              },
+              "sha256": {
+                "type": "string",
+                "description": "Full SHA-256 hex of the snapshot SQLite file."
+              },
+              "build_key": {
+                "type": "string",
+                "description": "Build key from the snapshot `_meta` table."
+              }
+            }
+          },
+          "snapshot_a_sha256": {
+            "type": "string",
+            "description": "Full SHA-256 of the older-side snapshot file."
+          },
+          "snapshot_b_sha256": {
+            "type": "string",
+            "description": "Full SHA-256 of the newer-side snapshot file."
+          },
+          "build_keys": {
+            "type": "object",
+            "properties": {
+              "from": {
+                "type": "string"
+              },
+              "to": {
+                "type": "string"
+              }
+            }
+          },
+          "tables_compared": {
+            "type": "integer",
+            "description": "Comparable tables (tables_changed + tables_unchanged)."
+          },
+          "total_client_tables": {
+            "type": "integer",
+            "description": "Total non-internal client DB2 tables in the older snapshot."
+          },
+          "tables_changed": {
+            "type": "integer",
+            "description": "Tables with added + removed + modified > 0 (matches HTML changed count)."
+          },
+          "tables_unchanged": {
+            "type": "integer",
+            "description": "Compared tables with zero changes (matches HTML unchanged count)."
+          },
+          "tables_skipped": {
+            "type": "integer",
+            "description": "Skipped tables count (len(skipped_tables))."
+          },
+          "skipped_tables": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "name",
+                "reason"
+              ],
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "description": "Skipped client table name (matches HTML skipped list)."
+                },
+                "reason": {
+                  "type": "string",
+                  "description": "Exact skip reason rendered on HTML /diff?mode=build."
+                }
+              }
+            },
+            "description": "Skipped tables with their exact names and reasons."
+          },
+          "tables": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "name",
+                "rows_a",
+                "rows_b",
+                "net_delta",
+                "added",
+                "removed",
+                "modified"
+              ],
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "rows_a": {
+                  "type": "integer"
+                },
+                "rows_b": {
+                  "type": "integer"
+                },
+                "net_delta": {
+                  "type": "integer",
+                  "description": "rows_b - rows_a (equals added - removed)."
+                },
+                "added": {
+                  "type": "integer"
+                },
+                "removed": {
+                  "type": "integer"
+                },
+                "modified": {
+                  "type": "integer"
+                }
+              }
+            },
+            "description": "All compared tables sorted by name ascending (changed and unchanged)."
           }
         }
       }
