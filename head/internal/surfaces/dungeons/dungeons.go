@@ -352,11 +352,15 @@ func handleBrowse(w http.ResponseWriter, r *http.Request) {
 }
 
 func handleDetail(w http.ResponseWriter, r *http.Request) {
-	id := strings.TrimSpace(platform.URLParam(r, "id"))
-	if id == "" {
-		http.Error(w, "Invalid dungeon ID.", http.StatusBadRequest)
+	rawID := strings.TrimSpace(platform.URLParam(r, "id"))
+	n, err := strconv.Atoi(rawID)
+	if err != nil || n <= 0 {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.WriteHeader(http.StatusNotFound)
+		_ = NotFoundPage(render.PageMeta{Title: "Dungeon not available"}, rawID).Render(r.Context(), w)
 		return
 	}
+	id := strconv.Itoa(n)
 	q, err := resolve(r.Context())
 	if err != nil {
 		http.Error(w, "database pool not configured", http.StatusServiceUnavailable)
