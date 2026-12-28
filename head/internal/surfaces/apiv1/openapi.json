@@ -2078,6 +2078,189 @@
           }
         }
       }
+    },
+    "/api/v1/compare": {
+      "get": {
+        "operationId": "compareRecords",
+        "summary": "Compare two records of one kind with symmetric fields and per-side missing/provenance",
+        "description": "Compares records `a` and `b` of kind `kind` (`item`, `spell`, `quest`, `npc`, `object`, `zone`, or `item-set`/`set`/`item_set`). Returns the same ordered field set on every row pair, explicit per-side `missing` lists and `missing_left`/`missing_right` flags, and per-field winning-layer provenance. Values match `fields` on the corresponding single-record `/api/v1` API. Unknown `kind` returns 400 `invalid_kind`; non-integer or <1 `a`/`b` returns 400 `invalid_id`; a nonexistent record ID returns 404 `CompareResult` with per-side `found` and `missing` (never a fabricated record). Existing Ask `compare.items`/`compare.spells` projections are unchanged.",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "query",
+            "required": true,
+            "description": "Record kind to compare. `item-set` (canonical kebab alias), `set` and `item_set` all select item sets; response `kind` is `item_set`.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "item",
+                "spell",
+                "quest",
+                "npc",
+                "object",
+                "zone",
+                "item-set",
+                "set",
+                "item_set"
+              ]
+            }
+          },
+          {
+            "name": "a",
+            "in": "query",
+            "required": true,
+            "description": "Left (first) record ID.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "b",
+            "in": "query",
+            "required": true,
+            "description": "Right (second) record ID.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Symmetric comparison (`status` `ok` or `partial` when a field is missing on one or both sides)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompareResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Unknown/missing `kind` (`invalid_kind`) or non-integer/<1 `a` or `b` (`invalid_id`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nonexistent `a` or `b` record (`status: not_found`, per-side `found` and `missing` still explicit)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompareResult"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Database unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/items/compare": {
+      "get": {
+        "operationId": "compareItemRecords",
+        "summary": "Compare two item records by `a` and `b` (alias for `/api/v1/compare?kind=item` with optional `kind`)",
+        "description": "Compatibility item-compare query route (`kind` defaults to `item`); otherwise identical contract to `/api/v1/compare`. Note `/api/v1/items/{itemId}` still serves numeric item IDs.",
+        "parameters": [
+          {
+            "name": "a",
+            "in": "query",
+            "required": true,
+            "description": "Left (first) record ID.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "b",
+            "in": "query",
+            "required": true,
+            "description": "Right (second) record ID.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "required": false,
+            "description": "Optional kind override; defaults to `item` on this compatibility path.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "item",
+                "spell",
+                "quest",
+                "npc",
+                "object",
+                "zone",
+                "item-set",
+                "set",
+                "item_set"
+              ],
+              "default": "item"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Symmetric comparison (`status` `ok` or `partial`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompareResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid `kind` or `a`/`b`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nonexistent record ID (`status: not_found` with per-side `found`/`missing`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompareResult"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Database unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -10860,6 +11043,239 @@
             "items": {
               "type": "string"
             }
+          }
+        }
+      },
+      "CompareSide": {
+        "type": "object",
+        "description": "One side of a generalized record comparison. `missing` lists every compared field key absent (not recorded / null) on this side; empty list when all compared fields are present (or record found).",
+        "required": [
+          "id",
+          "kind",
+          "found",
+          "name",
+          "href",
+          "missing",
+          "layers"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "item",
+              "spell",
+              "quest",
+              "npc",
+              "object",
+              "zone",
+              "item_set"
+            ]
+          },
+          "found": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "href": {
+            "type": "string"
+          },
+          "missing": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "layers": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "CompareRow": {
+        "type": "object",
+        "description": "Symmetric per-field comparison row. Row set and order are identical for every pair of the same kind. A missing value is JSON `null` with `missing_left`/`missing_right` true and `*_text` `not recorded`; a recorded numeric 0 is never marked missing.",
+        "required": [
+          "field",
+          "label",
+          "left",
+          "right",
+          "left_text",
+          "right_text",
+          "missing_left",
+          "missing_right",
+          "same",
+          "left_provenance",
+          "right_provenance"
+        ],
+        "properties": {
+          "field": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "left": {
+            "description": "Left record value (any JSON type), or null when missing on the left side."
+          },
+          "right": {
+            "description": "Right record value (any JSON type), or null when missing on the right side."
+          },
+          "left_text": {
+            "type": "string"
+          },
+          "right_text": {
+            "type": "string"
+          },
+          "missing_left": {
+            "type": "boolean"
+          },
+          "missing_right": {
+            "type": "boolean"
+          },
+          "same": {
+            "type": "boolean",
+            "description": "True only when present on both sides with equal values."
+          },
+          "left_provenance": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "Winning-statement provenance for the value on that side (layer, source, build, locale, status), or null when the side lacks the field. Never fabricated.",
+            "properties": {
+              "layer": {
+                "type": "string"
+              },
+              "source": {
+                "type": "string"
+              },
+              "build": {
+                "type": "string"
+              },
+              "locale": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string"
+              }
+            }
+          },
+          "right_provenance": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "Winning-statement provenance for the value on that side (layer, source, build, locale, status), or null when the side lacks the field. Never fabricated.",
+            "properties": {
+              "layer": {
+                "type": "string"
+              },
+              "source": {
+                "type": "string"
+              },
+              "build": {
+                "type": "string"
+              },
+              "locale": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      "CompareResult": {
+        "type": "object",
+        "description": "Generalized two-record comparison for item, spell, quest, npc, object, zone and item-set (`item-set` / `set` / `item_set` all normalize to `kind: \"item_set\"`). `status` is `ok` when both records exist and all compared fields are present on both sides, `partial` when either side lacks a compared field, and `not_found` (HTTP 404, `error: record_not_found`) when `a` or `b` does not exist — the missing side then has `found: false` and every compared field in its `missing` list rather than fabricated values.",
+        "required": [
+          "kind",
+          "requested_kind",
+          "status",
+          "a",
+          "b",
+          "left",
+          "right",
+          "missing",
+          "rows",
+          "build"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "item",
+              "spell",
+              "quest",
+              "npc",
+              "object",
+              "zone",
+              "item_set"
+            ]
+          },
+          "requested_kind": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "ok",
+              "partial",
+              "not_found"
+            ]
+          },
+          "error": {
+            "type": "string",
+            "description": "Only set on 404 (`record_not_found`)."
+          },
+          "a": {
+            "type": "integer"
+          },
+          "b": {
+            "type": "integer"
+          },
+          "left": {
+            "$ref": "#/components/schemas/CompareSide"
+          },
+          "right": {
+            "$ref": "#/components/schemas/CompareSide"
+          },
+          "missing": {
+            "type": "object",
+            "required": [
+              "left",
+              "right"
+            ],
+            "properties": {
+              "left": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "right": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CompareRow"
+            }
+          },
+          "build": {
+            "type": "object"
           }
         }
       }

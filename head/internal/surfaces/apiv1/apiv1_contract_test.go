@@ -26,6 +26,8 @@ func TestContractSurfaceIsExactlyTheImplementedPaths(t *testing.T) {
 		paths[p] = true
 	}
 	want := []string{
+		"/api/v1/compare",
+		"/api/v1/items/compare",
 		"/api/v1/items/{itemId}",
 		"/api/v1/spells/{spellId}",
 		"/api/v1/quests/{questId}",
