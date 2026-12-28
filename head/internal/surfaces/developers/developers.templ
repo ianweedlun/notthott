@@ -1,0 +1,136 @@
+package developers
+
+import (
+	"github.com/ianweedlun/notthott/head/internal/render"
+)
+
+templ DevelopersPage(meta render.PageMeta) {
+	@render.Shell(meta) {
+		<div class="wrap-wide space-y-6">
+			<div class="breadcrumbs text-xs text-base-content/70">
+				<ul>
+					<li><a href="/">Home</a></li>
+					<li>Developer &amp; API guide</li>
+				</ul>
+			</div>
+
+			<section aria-label="Overview" class="space-y-3">
+				<div class="flex flex-wrap items-center gap-3">
+					<h1 class="text-2xl font-semibold tracking-tight">Developer &amp; API guide</h1>
+					<span class="badge badge-success badge-outline text-xs font-semibold">Free and keyless</span>
+				</div>
+				<p class="text-sm text-base-content/80 max-w-prose">
+					Notthott exposes a public JSON API under <code>/api/v1</code> with no API keys, no accounts and no paid tiers.
+					JSON responses send <code>Access-Control-Allow-Origin: *</code> and allow <code>GET, HEAD</code>, so browser and command-line clients can read them cross-origin.
+					In-process request caps guard <code>/api/v1/search</code> (120 requests) and <code>/api/v1/ask</code> (60 requests); once a bucket is exhausted the server answers <code>429</code> with <code>Retry-After: 1</code>.
+				</p>
+				<p class="text-xs text-base-content/70 font-mono" style="max-width:68ch; text-wrap:pretty; overflow-wrap:anywhere">
+					Client build { buildVersion } · statement layers <code>client</code>, <code>world</code> and <code>derived</code> reported available in <code>/api/v1/manifest</code> · live pins come from <a class="link link-primary" href="/api/v1/manifest">/api/v1/manifest</a>
+				</p>
+				<div class="flex flex-wrap items-center gap-2 pt-1">
+					<a class="btn btn-sm btn-primary text-xs" href="/api/v1/openapi.json">OpenAPI 3 JSON spec (/api/v1/openapi.json)</a>
+					<a class="btn btn-sm btn-outline border-neutral text-xs" href="/coverage">Coverage &amp; provenance dashboard (/coverage)</a>
+					<a class="btn btn-sm btn-outline border-neutral text-xs" href="/ask">Ask Notthott</a>
+				</div>
+			</section>
+
+			<section aria-label="Endpoint directory" class="space-y-2 min-w-0">
+				<h2 class="text-xs font-mono uppercase tracking-wider text-base-content/70">Endpoint directory</h2>
+				<div class="overflow-x-auto max-w-full min-w-0 rounded-box bg-base-200 border border-neutral">
+					<table class="table table-xs">
+						<thead>
+							<tr class="text-base-content/70 border-neutral">
+								<th scope="col">Endpoint</th>
+								<th scope="col">What it returns</th>
+								<th scope="col">Example URL</th>
+							</tr>
+						</thead>
+						<tbody>
+							for _, ep := range endpointDirectory {
+								<tr class="border-neutral">
+									<td class="font-mono text-xs align-top" style="overflow-wrap:anywhere">{ ep.Path }</td>
+									<td class="text-xs align-top">{ ep.Returns }</td>
+									<td class="align-top">
+										<a class="link link-primary font-mono text-xs" style="overflow-wrap:anywhere; word-break:break-word" href={ ep.Example }>{ ep.Example }</a>
+									</td>
+								</tr>
+							}
+						</tbody>
+					</table>
+				</div>
+				<p class="text-xs text-base-content/70 max-w-prose">
+					List endpoints <code>/api/v1/spells</code>, <code>/api/v1/item-sets</code> and <code>/api/v1/events</code> are being added in a parallel slice and are not listed as live URLs above.
+					The <a class="link link-primary" href="/api/v1/openapi.json">OpenAPI 3 JSON spec</a> served by this server is the authoritative list of live API routes.
+				</p>
+			</section>
+
+			<section aria-label="Conventions and provenance" class="space-y-3 min-w-0">
+				<h2 class="text-xs font-mono uppercase tracking-wider text-base-content/70">Conventions &amp; data provenance</h2>
+				<div class="grid gap-4 sm:grid-cols-2">
+					<div class="card bg-base-200 border border-neutral">
+						<div class="card-body p-4 sm:p-5 space-y-2 text-xs text-base-content/80" style="max-width:64ch">
+							<h3 class="card-title text-sm">Query parameters &amp; pagination</h3>
+							<ul class="list-disc pl-4 space-y-1">
+								<li>Paged endpoints take <code>page</code> (minimum 1, default 1) and <code>page_size</code> (minimum 1, default 50).</li>
+								<li><code>page_size</code> maximum is <strong>100</strong> on items, quests, reputation and data-releases; it is <strong>200</strong> on trainers, trainers/in_place and vendors.</li>
+								<li><code>limit</code> caps: <code>search</code> default 20, maximum <strong>20</strong>; mounts, titles and pet-families maximum <strong>500</strong>; <code>travel/flights</code> default 50, maximum <strong>200</strong> (with <code>offset</code> default 0).</li>
+							</ul>
+						</div>
+					</div>
+					<div class="card bg-base-200 border border-neutral">
+						<div class="card-body p-4 sm:p-5 space-y-2 text-xs text-base-content/80" style="max-width:64ch">
+							<h3 class="card-title text-sm">Errors &amp; status codes</h3>
+							<ul class="list-disc pl-4 space-y-1">
+								<li>Invalid parameter values return <code>400</code> — verified: <code>/api/v1/items?quality=abc</code> (<code>invalid_filters</code>) and <code>/api/v1/search?q=Frostbolt&amp;limit=100</code> (<code>limit_exceeds_max</code>). Blank <code>q</code> on <code>ask</code> also returns <code>400</code>.</li>
+								<li>Missing record IDs return <code>404</code> — verified: <code>/api/v1/items/999999999</code> responds with a JSON body carrying <code>"availability": "not_available"</code>.</li>
+								<li><code>429</code> when search or ask request caps are exceeded (with <code>Retry-After</code>); <code>503</code> when the database is unavailable.</li>
+							</ul>
+						</div>
+					</div>
+					<div class="card bg-base-200 border border-neutral">
+						<div class="card-body p-4 sm:p-5 space-y-2 text-xs text-base-content/80" style="max-width:64ch">
+							<h3 class="card-title text-sm">Provenance &amp; pins</h3>
+							<p>
+								Record payloads label statements by <code>layer</code>, including <code>client</code> (extracted client tables), <code>world:questie</code> (community quest/world layer) and <code>world:inflight</code> (MIT flight durations).
+							</p>
+							<p>
+								<a class="link link-primary" href="/api/v1/manifest">/api/v1/manifest</a> pins <code>build.version</code>, <code>build.build_key</code>, <code>export.statement_count</code> and <code>release.id</code>.
+								Canonical <code>reprohash</code> pins and live comparison status are shown on <a class="link link-primary" href="/data-releases">data releases</a>.
+							</p>
+						</div>
+					</div>
+					<div class="card bg-base-200 border border-neutral">
+						<div class="card-body p-4 sm:p-5 space-y-2 text-xs text-base-content/80" style="max-width:64ch">
+							<h3 class="card-title text-sm">Filter parity &amp; contract</h3>
+							<p>
+								Each endpoint's supported query parameters and types are documented in <a class="link link-primary" href="/api/v1/openapi.json">openapi.json</a> under its parameter schema.
+								Unlisted query parameters may be ignored rather than rejected — check OpenAPI before relying on a filter, and prefer parameter names defined there.
+							</p>
+							<p>
+								Machine-readable coverage for the same deployment is at <a class="link link-primary" href="/api/v1/coverage">/api/v1/coverage</a> and on the <a class="link link-primary" href="/coverage">coverage dashboard</a>.
+							</p>
+						</div>
+					</div>
+				</div>
+			</section>
+
+			<section aria-label="Reproducibility and license" class="space-y-3 min-w-0">
+				<h2 class="text-xs font-mono uppercase tracking-wider text-base-content/70">Reproducibility &amp; license</h2>
+				<div class="card bg-base-200 border border-neutral">
+					<div class="card-body p-4 sm:p-5 space-y-3 text-xs text-base-content/80" style="max-width:64ch">
+						<p>
+							The server is public and self-hostable (Go + PostgreSQL) under the GNU Affero General Public License v3 (AGPL-3.0):
+							<a class="link link-primary" href="https://github.com/ianweedlun/notthott">https://github.com/ianweedlun/notthott</a>.
+							Build and database load steps are in <a class="link link-primary" href="https://github.com/ianweedlun/notthott/blob/main/README.md">README.md</a> and the <a class="link link-primary" href="https://github.com/ianweedlun/notthott/blob/main/docs/evidence/SELF-HOST.md">self-host guide</a>; the license text is in <a class="link link-primary" href="https://github.com/ianweedlun/notthott/blob/main/LICENSE">LICENSE</a> and third-party terms are recorded in <a class="link link-primary" href="https://github.com/ianweedlun/notthott/blob/main/THIRD_PARTY-NOTICES.md">THIRD_PARTY-NOTICES.md</a>.
+						</p>
+						<ul class="list-disc pl-4 space-y-2">
+							<li><code>client</code> layer: in-house extracted DB2 rows, pinned to client build { buildVersion } and imported by a reproducible pipeline. Game names and text remain Blizzard Entertainment's and are not covered by upstream data licenses.</li>
+							<li><code>world:questie</code> layer: community quest and world data from <a class="link link-primary" href="https://github.com/Questie/QuestieDB">Questie/QuestieDB</a> (Forever flavor, pinned commit <code>5a68449a377a079b5266ded5ce8bcc132586de17</code>) by the Questie team. Per <code>THIRD_PARTY-NOTICES.md</code>, listed contributors consented to GPLv3 while historic contributions remain unlicensed ("all rights reserved"); the QuestieDB dataset is not redistributed in this git repository.</li>
+							<li><code>world:inflight</code> layer: measured flight durations from <a class="link link-primary" href="https://github.com/LudiusMaximus/InFlight">LudiusMaximus/InFlight</a> (<code>Defaults.lua</code>, pinned commit <code>38c6a71a612f9dc0b0fa756f985bc518f21d36e4</code>), licensed MIT — Copyright (c) 2009-2024 TotalPackage, 2022 Deranjata, 2025-2026 LudiusMaximus.</li>
+						</ul>
+					</div>
+				</div>
+			</section>
+		</div>
+	}
+}
