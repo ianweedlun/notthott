@@ -220,20 +220,29 @@ func BuildItemBadge(v ItemDiffVerdict, pair *ItemDiffBuildPair, cross bool) Item
 	}
 }
 
-// ItemDiffRowAttrs returns templ attributes for a browse row. Non-item rows or
-// pin-gate-closed requests get nil so non-item HTML is untouched.
+// ItemDiffRowAttrs returns templ attributes for a browse row. Non-item/spell/quest
+// rows or pin-gate-closed requests get nil so other kind HTML is untouched.
 func ItemDiffRowAttrs(kind, verdict string) templ.Attributes {
-	if kind != "item" || verdict == "" {
+	if (kind != "item" && kind != "spell" && kind != "quest") || verdict == "" {
 		return nil
 	}
 	return templ.Attributes{"data-diff-verdict": verdict}
 }
 
-// LookupItemDiffs opens the /diff SQLite artifact read-only once, checks the
-// publication policy and live build pin gate, and batch-reads diff_entity for
-// ids in a single query. Never reads diff_table and never caches across calls.
+// LookupItemDiffs opens the /diff SQLite artifact read-only once for item rows.
 func LookupItemDiffs(ctx context.Context, servedBuild, servedBuildKey string, ids []string) *ItemDiffResult {
+	return LookupKindDiffs(ctx, "item", servedBuild, servedBuildKey, ids)
+}
+
+// LookupKindDiffs opens the /diff SQLite artifact read-only once, checks the
+// publication policy and live build pin gate, and batch-reads diff_entity for
+// the given kind ('item', 'spell' or 'quest') in ids in a single query. Never
+// reads diff_table and never caches across calls.
+func LookupKindDiffs(ctx context.Context, kind, servedBuild, servedBuildKey string, ids []string) *ItemDiffResult {
 	res := &ItemDiffResult{Status: ItemDiffStatusUnavailable}
+	if kind != "item" && kind != "spell" && kind != "quest" {
+		return res
+	}
 	path := ItemDiffDBPath()
 	if strings.TrimSpace(path) == "" {
 		return res
@@ -353,7 +362,7 @@ func LookupItemDiffs(ctx context.Context, servedBuild, servedBuildKey string, id
 		part := uniq[start:end]
 		ph := make([]string, len(part))
 		args := make([]any, 0, len(part)+1)
-		args = append(args, "item")
+		args = append(args, kind)
 		for i, id := range part {
 			ph[i] = "?"
 			args = append(args, id)

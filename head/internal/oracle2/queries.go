@@ -3,13 +3,19 @@ package oracle2
 import (
 	"context"
 	"crypto/sha256"
+	"database/sql"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"net/url"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+	_ "modernc.org/sqlite"
 )
 
 // FieldRow represents one row from public.v_field_provenance.
@@ -377,6 +383,7 @@ type BrowseFilter struct {
 	RequiredLevelMax *int
 	Power            string // spell primary resource token (spell.power_cost), e.g. "Mana"
 	Rank             string // spell rank string (matches spell.subtext "Rank N")
+	ClassSet         string // "", or player class SpellClassSet string ("3".."11") from client SpellClassOptions
 	Zone             string // "", "unknown", or int string
 	Side             string // "", "unknown", or int string
 	LevelMin         *int
@@ -750,6 +757,16 @@ func QueryBrowseRecords(ctx context.Context, pool *pgxpool.Pool, kind string, f 
 		if f.Rank != "" {
 			where = append(where, "EXISTS (SELECT 1 FROM public.field_provenance_mat fpc WHERE fpc.kind = 'spell' AND fpc.entity_id = e.id AND fpc.property = 'subtext' AND (fpc.value_json #>> '{}') = "+addArg("Rank "+f.Rank)+")")
 		}
+		if f.ClassSet != "" {
+			// Localized client SpellClassOptions semi-join: resolve only the
+			// distinct SpellIDs for this player class_set (a few hundred IDs),
+			// then match held spell winners via PK ANY($ids::text[]).
+			csIDs, csErr := querySpellIDsForClassSet(ctx, f.ClassSet)
+			if csErr != nil {
+				return BrowseResult{}, csErr
+			}
+			where = append(where, "e.id = ANY("+addArg(csIDs)+"::text[])")
+		}
 
 	default:
 		// Any other kind has no kind-specific index columns; emit
@@ -1018,6 +1035,60 @@ ORDER BY (COALESCE(s.name_txt, '') = '') ASC, lower(COALESCE(s.name_txt, '')) AS
 		Page:     f.Page,
 		PageSize: f.PageSize,
 	}, nil
+}
+
+// DefaultSpellClientDB mirrors the pipeline/reputation pinned client export
+// default; NOTTHOTT_CLIENT_DB overrides it (same convention as StandingItemDBPath).
+const DefaultSpellClientDB = "/home/ian/notthott-data/wowf-1.60.1.71619.sqlite"
+
+// ClientSpellDBPath resolves the read-only client SQLite export path using the
+// NOTTHOTT_CLIENT_DB override convention from standing_items.go.
+func ClientSpellDBPath() string {
+	if p := strings.TrimSpace(os.Getenv("NOTTHOTT_CLIENT_DB")); p != "" {
+		return p
+	}
+	return DefaultSpellClientDB
+}
+
+// querySpellIDsForClassSet reads distinct SpellIDs for one SpellClassSet from the
+// client export read-only. No cross-request cache; bounded 1.4ms table scan of
+// 6,132 rows on SpellClassOptions. Returns an empty non-nil slice when none match.
+func querySpellIDsForClassSet(ctx context.Context, classSetStr string) ([]string, error) {
+	cs, err := strconv.Atoi(classSetStr)
+	if err != nil || cs <= 0 {
+		return nil, fmt.Errorf("invalid spell class_set %q", classSetStr)
+	}
+	abs, err := filepath.Abs(ClientSpellDBPath())
+	if err != nil {
+		return nil, fmt.Errorf("resolve client sqlite path: %w", err)
+	}
+	u := url.URL{Scheme: "file", Path: abs}
+	db, err := sql.Open("sqlite", u.String()+"?mode=ro")
+	if err != nil {
+		return nil, fmt.Errorf("open client sqlite: %w", err)
+	}
+	defer db.Close()
+	db.SetMaxOpenConns(1)
+
+	qctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	rows, err := db.QueryContext(qctx, `SELECT DISTINCT SpellID FROM SpellClassOptions WHERE SpellClassSet = ? ORDER BY SpellID`, cs)
+	if err != nil {
+		return nil, fmt.Errorf("query SpellClassOptions class_set: %w", err)
+	}
+	defer rows.Close()
+	out := []string{}
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, fmt.Errorf("scan SpellClassOptions SpellID: %w", err)
+		}
+		out = append(out, strconv.FormatInt(id, 10))
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate SpellClassOptions SpellIDs: %w", err)
+	}
+	return out, nil
 }
 
 // DecodeJSONString unmarshals a JSONB text value into a Go string when it is a JSON string,

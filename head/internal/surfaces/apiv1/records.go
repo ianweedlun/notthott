@@ -62,6 +62,14 @@ func handleRecord(kind, paramName string, minID int) http.HandlerFunc {
 		applyNameConflict(kind, rec, info, conflictedFields)
 		if kind == "spell" {
 			applySpellRecordBaseDescription(store, id, rows, rec)
+			attachSpellDetailExtra(ctx, id, rec)
+		}
+		if kind == "spell" || kind == "quest" {
+			// Diff verdicts compare pinned client builds; attach only to live PG
+			// records, never synthetic fixture stores (item behavior untouched).
+			if _, isLive := store.(livePGStore); isLive {
+				attachKindDiffDetailExtra(ctx, kind, id, info, rec)
+			}
 		}
 		if fields, ok := rec["fields"].(map[string]any); ok {
 			attachSectionFields(ctx, store, kind, strconv.FormatInt(id, 10), stmts, rows, fields)

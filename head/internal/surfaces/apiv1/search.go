@@ -214,6 +214,13 @@ func handleBrowseList(kind string) http.HandlerFunc {
 					filters["rank"] = f.Rank
 				}
 			}
+			csVal, csErr := records.ParseSpellClassFilterValues(q)
+			if csErr != nil {
+				errs = append(errs, csErr.Error())
+			} else if csVal != "" {
+				f.ClassSet = csVal
+				filters["class_set"] = csVal
+			}
 		}
 		if len(errs) > 0 {
 			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid_filters", "errors": errs})
@@ -228,9 +235,15 @@ func handleBrowseList(kind string) http.HandlerFunc {
 			err  error
 		}
 		var biCh chan buildInfoResult
-		if kind == "item" {
-			// Fetch build pin concurrently with the browse query (item kind only)
-			// so the pin gate adds no serial MAX(target_build) latency.
+		attachDiff := kind == "item"
+		if kind == "spell" || kind == "quest" {
+			// Spell/quest diff verdicts apply to live PG rows only; synthetic
+			// fixture stores keep their historical diff-free list shape.
+			_, attachDiff = store.(livePGStore)
+		}
+		if attachDiff {
+			// Fetch build pin concurrently with the browse query so the diff
+			// pin gate adds no serial MAX(target_build) latency.
 			biCh = make(chan buildInfoResult, 1)
 			go func() {
 				if pool := platform.PoolFromContext(r.Context()); pool != nil {
@@ -359,7 +372,7 @@ func handleBrowseList(kind string) http.HandlerFunc {
 			"count":     len(results),
 			"results":   results,
 		}
-		if kind == "item" {
+		if attachDiff {
 			servedV, servedKey := "", ""
 			bi := <-biCh
 			if bi.err == nil {
@@ -369,7 +382,7 @@ func handleBrowseList(kind string) http.HandlerFunc {
 			for _, row := range res.Rows {
 				ids = append(ids, row.ID)
 			}
-			dr := records.LookupItemDiffs(r.Context(), servedV, servedKey, ids)
+			dr := records.LookupKindDiffs(r.Context(), kind, servedV, servedKey, ids)
 			payload["diff_status"] = dr.Status
 			if dr.Pair != nil {
 				payload["diff_build_pair"] = dr.Pair
