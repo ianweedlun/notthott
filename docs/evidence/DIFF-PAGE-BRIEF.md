@@ -54,7 +54,6 @@ endpoint) with the source named; **I** = inference from V facts; **D** = decisio
 > (re-run at 71619) with cross-namespace labels; PTR internal-only. Recorded in `PLAN.md` §17; the
 > `diff_publish_policy` switch takes the Option-B value. Implementation criteria read with Option B active.
 
-
 | | **Option A — strict §17** | **Option B — §18 D reading** |
 | --- | --- | --- |
 | Publishable diffs | live-to-live only (`wowf` build ↔ later `wowf` build) | live-to-live **and** pinned Forever-vs-Era, each with explicit cross-namespace labels |
@@ -220,8 +219,20 @@ never in-place. Docs/response include `diff_id`/`release_id` so consumers can pi
 ## 5. Per-record New/Changed badges
 
 **Kinds covered:** the five kinds present in `diff_entity` — `item`, `spell`, `quest`, `npc`,
-`object`. Record pages only in Slice 2: `/items/{id}`, `/spells/{id}`, `/quests/{id}`,
-`/npcs/{id}`, `/objects/{id}`. Browse-row badges are out of scope for Slice 2 (Slice 4+ optional).
+`object`. Record pages in Slice 2: `/items/{id}`, `/spells/{id}`, `/quests/{id}`,
+`/npcs/{id}`, `/objects/{id}`.
+
+> **Amended 2026-12-28 (Go head items parity Slice 2, `t_ef6415ad`):** `/items` browse rows are
+> **in scope** alongside `/items/{id}` record detail for `kind = 'item'` (other kinds' record and
+> browse pages unchanged here). On `/items` browse rows `only_live` renders **New in Forever**
+> (`badge badge-sm badge-success text-xs`), `changed` renders **Changed** plus a capped inline
+> changed-field summary (full list in tooltip, API and provenance drawer), `unchanged` and
+> live-listed `only_era` rows render **no badge**, and a row absent from `diff_entity` renders
+> no badge plus an explicit muted **no verdict in pinned diff** note (so absence is never read
+> as unchanged). The pin gate and single drawer note `"diff pinned to <pin>; served build <build>"`
+> below apply to both browse and detail; all verdicts come from `diff_entity` only (never
+> `diff_table`). Full reconciliation and verification are in
+> `docs/evidence/ITEM-DIFF-BADGES-2026-12-28.md`.
 
 **Derivation (single source, no inference):**
 - `diff_entity(kind, entity_id, verdict = only_live)` → badge **"New in Forever"** *only when the

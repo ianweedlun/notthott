@@ -9,6 +9,7 @@ import (
 	"github.com/ianweedlun/notthott/head/internal/oracle2"
 	"github.com/ianweedlun/notthott/head/internal/platform"
 	"github.com/ianweedlun/notthott/head/internal/render"
+	"github.com/ianweedlun/notthott/head/internal/surfaces/records"
 )
 
 func handleSearch(w http.ResponseWriter, r *http.Request) {
@@ -183,6 +184,25 @@ func handleBrowseList(kind string) http.HandlerFunc {
 		if platform.PageOffsetOverflows(page, pageSize) {
 			queryFilter.Page = 1
 		}
+		type buildInfoResult struct {
+			info BuildInfo
+			err  error
+		}
+		var biCh chan buildInfoResult
+		if kind == "item" {
+			// Fetch build pin concurrently with the browse query (item kind only)
+			// so the pin gate adds no serial MAX(target_build) latency.
+			biCh = make(chan buildInfoResult, 1)
+			go func() {
+				if pool := platform.PoolFromContext(r.Context()); pool != nil {
+					m, berr := oracle2.QueryBuildMeta(r.Context(), pool)
+					biCh <- buildInfoResult{info: BuildInfo{Version: m.TargetBuild}, err: berr}
+					return
+				}
+				info, berr := store.BuildInfo(r.Context())
+				biCh <- buildInfoResult{info: info, err: berr}
+			}()
+		}
 		res, err := store.Browse(r.Context(), kind, queryFilter)
 		if err != nil {
 			writeError(w, http.StatusServiceUnavailable, "unavailable", "database unavailable")
@@ -272,7 +292,7 @@ func handleBrowseList(kind string) http.HandlerFunc {
 			hit["detail"] = strings.Join(parts, " · ")
 			results = append(results, hit)
 		}
-		writeJSON(w, http.StatusOK, map[string]any{
+		payload := map[string]any{
 			"kind":      kind,
 			"filters":   filters,
 			"page":      page,
@@ -281,6 +301,36 @@ func handleBrowseList(kind string) http.HandlerFunc {
 			"pages":     lastPage,
 			"count":     len(results),
 			"results":   results,
-		})
+		}
+		if kind == "item" {
+			servedV, servedKey := "", ""
+			bi := <-biCh
+			if bi.err == nil {
+				servedV, servedKey = bi.info.Version, bi.info.BuildKey
+			}
+			ids := make([]string, 0, len(res.Rows))
+			for _, row := range res.Rows {
+				ids = append(ids, row.ID)
+			}
+			dr := records.LookupItemDiffs(r.Context(), servedV, servedKey, ids)
+			payload["diff_status"] = dr.Status
+			if dr.Pair != nil {
+				payload["diff_build_pair"] = dr.Pair
+			}
+			if dr.Status == records.ItemDiffStatusOK {
+				for i, row := range res.Rows {
+					v := dr.VerdictFor(row.ID)
+					results[i]["diff_verdict"] = v.Verdict
+					if v.Verdict == records.ItemVerdictChanged {
+						cf := v.ChangedFields
+						if cf == nil {
+							cf = []string{}
+						}
+						results[i]["changed_fields"] = cf
+					}
+				}
+			}
+		}
+		writeJSON(w, http.StatusOK, payload)
 	}
 }

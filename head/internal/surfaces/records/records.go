@@ -8,12 +8,14 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/ianweedlun/notthott/head/internal/oracle2"
 	"github.com/ianweedlun/notthott/head/internal/platform"
 	"github.com/ianweedlun/notthott/head/internal/render"
 	"github.com/ianweedlun/notthott/head/internal/surfaces/models"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 // Querier abstracts record browse and detail DB lookups for unit tests.
@@ -86,28 +88,31 @@ type FilterControl struct {
 
 // BrowseItem is a single row in a browse list.
 type BrowseItem struct {
-	ID      string
-	Name    string
-	Href    string
-	Quality *int
-	Detail  string
-	IconID  int64
+	ID          string
+	Name        string
+	Href        string
+	Quality     *int
+	Detail      string
+	IconID      int64
+	DiffVerdict string
+	DiffBadge   *ItemDiffBadgeVM
 }
 
 // BrowseViewModel holds all data needed to render a browse page or htmx results fragment.
 type BrowseViewModel struct {
-	Meta       kindMeta
-	Controls   []FilterControl
-	HasFilters bool
-	Notes      []string
-	Items      []BrowseItem
-	Total      int64
-	Page       int
-	PageSize   int
-	Start      int
-	End        int
-	PrevHref   string
-	NextHref   string
+	Meta        kindMeta
+	Controls    []FilterControl
+	HasFilters  bool
+	Notes       []string
+	Items       []BrowseItem
+	Total       int64
+	Page        int
+	PageSize    int
+	Start       int
+	End         int
+	PrevHref    string
+	NextHref    string
+	DiffPinNote string
 }
 
 func parseBrowseFilter(kind string, r *http.Request) (oracle2.BrowseFilter, error) {
@@ -354,6 +359,30 @@ func buildControls(kind string, opts oracle2.BrowseOptions, f oracle2.BrowseFilt
 	return controls, hasFilters, notes
 }
 
+// queryItemFacetInts runs the same DISTINCT facet query as
+// oracle2.QueryBrowseOptions for one item property (quality / inventory_type).
+func queryItemFacetInts(ctx context.Context, pool *pgxpool.Pool, prop string) ([]int, error) {
+	rows, err := pool.Query(ctx, `
+SELECT DISTINCT (value_json #>> '{}')::int
+  FROM public.v_field_provenance
+ WHERE kind = $1 AND property = $2
+   AND (value_json #>> '{}') ~ '^-?[0-9]+$'
+ ORDER BY 1`, "item", prop)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []int
+	for rows.Next() {
+		var v int
+		if err := rows.Scan(&v); err != nil {
+			return nil, err
+		}
+		out = append(out, v)
+	}
+	return out, rows.Err()
+}
+
 // browseLastPage is the number of the last page for a total/page-size pair.
 // An empty index still has a valid page 1, matching the API page_not_found
 // contract (last_page is never below 1).
@@ -460,23 +489,58 @@ func handleBrowse(kind string) http.HandlerFunc {
 			} else if err == nil {
 				res, err = q.QueryBrowseRecords(r.Context(), kind, queryFilter)
 			}
+			if err == nil && pool != nil && (kind == "item" || kind == "spell") {
+				extraOpt, err = queryExtraBrowseOptions(r.Context(), pool, kind)
+			}
 		} else {
 			if pool == nil {
 				http.Error(w, "database pool not configured", http.StatusServiceUnavailable)
 				return
 			}
-			meta, err = oracle2.QueryBuildMeta(r.Context(), pool)
-			if err == nil {
-				opts, err = oracle2.QueryBrowseOptions(r.Context(), pool, kind)
+			if kind == "item" {
+				// Item browse issues independent read-only queries; run them
+				// concurrently on separate pool connections so page p95 reflects
+				// the slowest single query rather than their sum. Item browse never
+				// reads opts.ZoneNames (quest-only), so skip that heavy zone join and
+				// run the two item facet DISTINCT queries in parallel. SQL for rows
+				// and facet values is identical to QueryBrowseOptions / Browse.
+				ctx := r.Context()
+				var metaErr, qualErr, slotErr, resErr, extraOptErr error
+				var wg sync.WaitGroup
+				wg.Add(5)
+				go func() { defer wg.Done(); meta, metaErr = oracle2.QueryBuildMeta(ctx, pool) }()
+				go func() { defer wg.Done(); opts.Qualities, qualErr = queryItemFacetInts(ctx, pool, "quality") }()
+				go func() { defer wg.Done(); opts.Slots, slotErr = queryItemFacetInts(ctx, pool, "inventory_type") }()
+				go func() {
+					defer wg.Done()
+					if ex.active() {
+						res, resErr = queryExtraBrowseRecords(ctx, pool, kind, queryFilter, ex)
+					} else {
+						res, resErr = oracle2.QueryBrowseRecords(ctx, pool, kind, queryFilter)
+					}
+				}()
+				go func() { defer wg.Done(); extraOpt, extraOptErr = queryExtraBrowseOptions(ctx, pool, kind) }()
+				wg.Wait()
+				for _, e := range []error{metaErr, qualErr, slotErr, resErr, extraOptErr} {
+					if e != nil {
+						err = e
+						break
+					}
+				}
+			} else {
+				meta, err = oracle2.QueryBuildMeta(r.Context(), pool)
+				if err == nil {
+					opts, err = oracle2.QueryBrowseOptions(r.Context(), pool, kind)
+				}
+				if err == nil && kind == "spell" && ex.active() {
+					res, err = queryExtraBrowseRecords(r.Context(), pool, kind, queryFilter, ex)
+				} else if err == nil {
+					res, err = oracle2.QueryBrowseRecords(r.Context(), pool, kind, queryFilter)
+				}
+				if err == nil && kind == "spell" {
+					extraOpt, err = queryExtraBrowseOptions(r.Context(), pool, kind)
+				}
 			}
-			if err == nil && (kind == "item" || kind == "spell") && ex.active() {
-				res, err = queryExtraBrowseRecords(r.Context(), pool, kind, queryFilter, ex)
-			} else if err == nil {
-				res, err = oracle2.QueryBrowseRecords(r.Context(), pool, kind, queryFilter)
-			}
-		}
-		if err == nil && pool != nil && (kind == "item" || kind == "spell") {
-			extraOpt, err = queryExtraBrowseOptions(r.Context(), pool, kind)
 		}
 		if err != nil {
 			http.Error(w, "database error", http.StatusInternalServerError)
@@ -535,19 +599,39 @@ func handleBrowse(kind string) http.HandlerFunc {
 			nextHref = browsePageHrefExtra(km.Plural, filter, ex, res.Page+1)
 		}
 
+		var diffPinNote string
+		if kind == "item" {
+			ids := make([]string, 0, len(items))
+			for _, it := range items {
+				ids = append(ids, it.ID)
+			}
+			dr := LookupItemDiffs(r.Context(), meta.TargetBuild, "", ids)
+			if dr.Status == ItemDiffStatusOK {
+				for i := range items {
+					v := dr.VerdictFor(items[i].ID)
+					items[i].DiffVerdict = v.Verdict
+					b := BuildItemBadge(v, dr.Pair, dr.Cross)
+					items[i].DiffBadge = &b
+				}
+			} else if dr.Status == ItemDiffStatusPinMismatch {
+				diffPinNote = dr.PinNote
+			}
+		}
+
 		vm := BrowseViewModel{
-			Meta:       km,
-			Controls:   controls,
-			HasFilters: hasFilters,
-			Notes:      notes,
-			Items:      items,
-			Total:      res.Total,
-			Page:       res.Page,
-			PageSize:   res.PageSize,
-			Start:      start,
-			End:        end,
-			PrevHref:   prevHref,
-			NextHref:   nextHref,
+			Meta:        km,
+			Controls:    controls,
+			HasFilters:  hasFilters,
+			Notes:       notes,
+			Items:       items,
+			Total:       res.Total,
+			Page:        res.Page,
+			PageSize:    res.PageSize,
+			Start:       start,
+			End:         end,
+			PrevHref:    prevHref,
+			NextHref:    nextHref,
+			DiffPinNote: diffPinNote,
 		}
 
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -616,6 +700,11 @@ type DetailViewModel struct {
 	QuestChain     *QuestChainVM
 	QuestRewards   *W7QuestRewardsVM
 	NPCQuests      *W7NPCQuestsVM
+
+	DiffVerdict   string
+	ItemDiffBadge *ItemDiffBadgeVM
+	DiffProvText  string
+	DiffPinNote   string
 }
 
 type jsonEntityLink struct {
@@ -1442,6 +1531,18 @@ func handleDetail(kind string) http.HandlerFunc {
 			}
 		}
 		vm.Model = models.LookupRecord(kind, rawID)
+		if kind == "item" {
+			dr := LookupItemDiffs(r.Context(), meta.TargetBuild, "", []string{rawID})
+			if dr.Status == ItemDiffStatusOK {
+				v := dr.VerdictFor(rawID)
+				vm.DiffVerdict = v.Verdict
+				b := BuildItemBadge(v, dr.Pair, dr.Cross)
+				vm.ItemDiffBadge = &b
+				vm.DiffProvText = b.ProvText
+			} else if dr.Status == ItemDiffStatusPinMismatch {
+				vm.DiffPinNote = dr.PinNote
+			}
+		}
 		title := vm.Name
 		if title == "" {
 			title = fmt.Sprintf("%s #%s", km.Upper, rawID)

@@ -79,6 +79,9 @@ templ BrowsePage(meta render.PageMeta, vm BrowseViewModel) {
 
 templ BrowseResults(vm BrowseViewModel) {
 	<div id="browse-results" class="space-y-4">
+		if vm.DiffPinNote != "" {
+			{{ render.CollectPageProvExtra(ctx, "item-diff-pin-gate", itemDiffNote(vm.DiffPinNote)) }}
+		}
 		if len(vm.Items) > 0 {
 			<p class="rmeta text-xs text-base-content/75">
 				Showing <strong>{ fmt.Sprintf("%d–%d", vm.Start, vm.End) }</strong> of <strong>{ render.FormatInt(vm.Total) }</strong> results
@@ -88,13 +91,23 @@ templ BrowseResults(vm BrowseViewModel) {
 			</p>
 			<ul class="results divide-y divide-neutral rounded-box bg-base-200 border border-neutral" role="list">
 				for _, item := range vm.Items {
-					<li class="px-4 py-2.5 flex items-center gap-3 hover:bg-base-300/40 transition-colors">
+					<li class="px-4 py-2.5 flex items-center gap-3 hover:bg-base-300/40 transition-colors" { ItemDiffRowAttrs(vm.Meta.Kind, item.DiffVerdict)... }>
 						@render.IconTile(item.IconID, item.Name)
 						<span class="badge badge-xs badge-outline font-mono text-xs shrink-0">{ vm.Meta.Upper }</span>
 						<span class="min-w-0 flex-1 flex flex-wrap items-baseline gap-x-2">
 							@render.RecordLink(item.Href, item.Name, item.Quality)
 							if item.Detail != "" {
 								<span class="bdet text-xs text-base-content/70">{ item.Detail }</span>
+							}
+							if item.DiffBadge != nil {
+								if item.DiffBadge.ShowBadge {
+									<span class={ item.DiffBadge.BadgeClass } title={ item.DiffBadge.Title }>{ item.DiffBadge.Label }</span>
+									if item.DiffBadge.FieldsSummary != "" {
+										<span class="diff-changed-fields text-xs text-base-content/75" title={ item.DiffBadge.FullFields }>{ item.DiffBadge.FieldsSummary }</span>
+									}
+								} else if item.DiffBadge.ShowNoVerdict {
+									<span class="diff-no-verdict text-xs text-base-content/60" title={ item.DiffBadge.Title }>{ item.DiffBadge.NoVerdictText }</span>
+								}
 							}
 						</span>
 						<span class="id font-mono text-xs text-base-content/60 shrink-0 tabular-nums" aria-hidden="true">#{ item.ID }</span>
@@ -169,6 +182,14 @@ templ OutOfRangeResults(km kindMeta, page int, lastPage int, validHref string, h
 templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 	@render.Shell(meta) {
 		<div class="wrap-detail space-y-6">
+			if vm.Meta.Kind == "item" {
+				if vm.DiffPinNote != "" {
+					{{ render.CollectPageProvExtra(ctx, "item-diff-pin-gate", itemDiffNote(vm.DiffPinNote)) }}
+				}
+				if vm.DiffProvText != "" {
+					{{ render.CollectPageProvExtra(ctx, "item-diff-status", itemDiffNote(vm.DiffProvText)) }}
+				}
+			}
 			<div class="breadcrumbs text-xs text-base-content/70">
 				<ul>
 					<li><a href="/">Home</a></li>
@@ -210,6 +231,18 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 						<div class="flex items-center gap-2">
 							<span class="badge badge-sm badge-outline font-mono">{ vm.Meta.Upper } #{ vm.ID }</span>
 						</div>
+						if vm.ItemDiffBadge != nil {
+							if vm.ItemDiffBadge.ShowBadge {
+								<div class="item-diff-badge-row flex flex-wrap items-center gap-2">
+									<span class={ vm.ItemDiffBadge.BadgeClass } title={ vm.ItemDiffBadge.Title }>{ vm.ItemDiffBadge.Label }</span>
+									if vm.ItemDiffBadge.FieldsSummary != "" {
+										<span class="diff-changed-fields text-xs text-base-content/80" title={ vm.ItemDiffBadge.FullFields }>{ vm.ItemDiffBadge.FieldsSummary }</span>
+									}
+								</div>
+							} else if vm.ItemDiffBadge.ShowNoVerdict {
+								<p class="diff-no-verdict text-xs text-base-content/70" title={ vm.ItemDiffBadge.Title }>{ vm.ItemDiffBadge.NoVerdictText }</p>
+							}
+						}
 						<p>Expand a row for details and conflicts.</p>
 					</div>
 				</div>
@@ -323,6 +356,10 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 			<script src="/embed/tooltips.js" defer></script>
 		</div>
 	}
+}
+
+templ itemDiffNote(text string) {
+	<p class="item-diff-prov text-xs text-base-content/80" data-item-diff-prov>{ text }</p>
 }
 
 templ detailRecordLink(href string, name string, qualityID *int) {

@@ -653,7 +653,7 @@
       "get": {
         "operationId": "listItems",
         "summary": "List items with the same browse filters as the HTML index",
-        "description": "JSON parity for `GET /items`: quality, slot, item level band and\nclass, using the same predicates, validation and 400s as the HTML\nindex. `slot=0` is the Non-equippable bucket (InventoryType 0).\nQuality and level filters read ItemSparse, so rows with no sparse\nrow cannot match them; slot and class read Item. Unknown query\nparameters are ignored, as on the HTML index. `total` is the full\nfiltered count and `pages` the last page at this `page_size`; a\npage beyond the last is a 404 (`page_not_found`), matching the\nHTML index.\n",
+        "description": "JSON parity for `GET /items`: quality, slot, item level band and\nclass, using the same predicates, validation and 400s as the HTML\nindex. `slot=0` is the Non-equippable bucket (InventoryType 0).\nQuality and level filters read ItemSparse, so rows with no sparse\nrow cannot match them; slot and class read Item. Unknown query\nparameters are ignored, as on the HTML index. `total` is the full\nfiltered count and `pages` the last page at this `page_size`; a\npage beyond the last is a 404 (`page_not_found`), matching the\nHTML index.\n\nAdditive item-only verdict fields: when `diff_status` is `ok` (published diff live pin equals the served build pin and policy publishes it), each row in `results` carries `diff_verdict` (`new_in_forever` / `changed` / `unchanged` / `no_verdict`) and `changed_fields` when `changed`, matching the HTML `/items` badges and no-verdict notes 1:1. Otherwise `diff_verdict` is omitted and `diff_status` reports `unavailable_pin_mismatch` or `diff_unavailable`. Only `diff_entity` is read (never `diff_table`); other list kinds omit all `diff_*` fields.\n",
         "parameters": [
           {
             "name": "quality",
@@ -2710,6 +2710,23 @@
               "null",
               "integer"
             ]
+          },
+          "diff_verdict": {
+            "type": "string",
+            "enum": [
+              "new_in_forever",
+              "changed",
+              "unchanged",
+              "no_verdict"
+            ],
+            "description": "Pinned diff_entity verdict for item list rows when diff_status is ok: only_live -> new_in_forever, changed -> changed, unchanged (and live-listed only_era rows which carry no badge) -> unchanged, absent from diff_entity -> no_verdict."
+          },
+          "changed_fields": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Sorted changed logical field names from diff_entity.changed_fields_json; present on /api/v1/items rows with diff_verdict == changed."
           }
         }
       },
@@ -2820,6 +2837,41 @@
             "items": {
               "$ref": "#/components/schemas/ItemListHit"
             }
+          },
+          "diff_status": {
+            "type": "string",
+            "enum": [
+              "ok",
+              "unavailable_pin_mismatch",
+              "diff_unavailable"
+            ],
+            "description": "Pin-gate status for diff_entity item verdicts on /api/v1/items. When ok, each row carries diff_verdict. On unavailable_pin_mismatch or diff_unavailable, diff_verdict is omitted and HTML badges are suppressed."
+          },
+          "diff_build_pair": {
+            "type": "object",
+            "description": "Build pins and artifact id read from the same pinned diff SQLite file that /diff serves. Present whenever the diff metadata was readable.",
+            "properties": {
+              "live_version": {
+                "type": "string"
+              },
+              "era_version": {
+                "type": "string"
+              },
+              "live_build_key": {
+                "type": "string"
+              },
+              "era_build_key": {
+                "type": "string"
+              },
+              "diff_id": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "live_version",
+              "era_version",
+              "diff_id"
+            ]
           }
         }
       },
