@@ -396,6 +396,7 @@ func Routes() []platform.Route {
 		{Method: http.MethodGet, Pattern: "/api/v1/reputation", Handler: handleReputation},
 		{Method: http.MethodGet, Pattern: "/api/v1/vendors", Handler: handleVendorsIndex},
 		{Method: http.MethodGet, Pattern: "/api/v1/vendors/{npcId}", Handler: handleVendorRecord},
+		{Method: http.MethodGet, Pattern: "/api/v1/trainers/in_place", Handler: handleTrainersInPlaceIndex},
 		{Method: http.MethodGet, Pattern: "/api/v1/trainers", Handler: handleTrainersIndex},
 		{Method: http.MethodGet, Pattern: "/api/v1/trainers/{npcId}", Handler: handleTrainerRecord},
 		{Method: http.MethodGet, Pattern: "/api/v1/quests", Handler: handleBrowseList("quest")},

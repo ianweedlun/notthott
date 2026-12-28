@@ -1946,6 +1946,105 @@
           }
         }
       }
+    },
+    "/api/v1/trainers/in_place": {
+      "get": {
+        "operationId": "listTrainersInPlace",
+        "summary": "List held trainer-subname labels in place (mirrors /trainers/in_place)",
+        "description": "Held display listing of every npcs row whose subname contains \"Trainer\" from the pinned export oracle-v1.4-2026-12-23 (npcs.subname, layer world:polestar), joined to PG zone names/aliases from public.v_field_provenance (build 1.60.1.71619).\n\nThe export is polestar-only: 14 NPCs carry a conflicting eglink subname in the PG winning view (7 export-only, 6 PG-only with no zone row, and 3702 PG-only at zone 148 where the export has 0 and PG has 1). The response publishes both count splits and the id sets instead of a single canonical total; the divergence is not resolved.\n\nNULL zone (unmapped position) and zone 0 (unpositioned) are distinct and neither is \"missing\". A zone with no held labels (e.g. Westfall #40) returns HTTP 200 with an empty rows array and total 0 — never 404.",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            }
+          },
+          {
+            "name": "page_size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200,
+              "default": 50
+            }
+          },
+          {
+            "name": "name",
+            "in": "query",
+            "required": false,
+            "description": "Case-insensitive substring of the NPC name.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "zone",
+            "in": "query",
+            "required": false,
+            "description": "\"\" or omitted = all labels; \"unknown\" = NULL zone (unmapped position); \"0\" = unpositioned; a non-negative integer = that zone id; a negative integer matches nothing. Any other value returns 400 invalid_filter.",
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "unknown"
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "name": "label",
+            "in": "query",
+            "required": false,
+            "description": "Exact (case-insensitive) NPC subname label, e.g. \"Mining Trainer\".",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "In-place trainer index page (export rows + PG zone names)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrainerInPlaceIndexResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid pagination (invalid_param) or zone (invalid_filter)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Trainer or PG layer unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -10233,6 +10332,244 @@
             "items": {
               "type": "string"
             }
+          }
+        }
+      },
+      "TrainerInPlaceIndexResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "kind",
+          "total",
+          "page",
+          "page_size",
+          "counts",
+          "pg_winning_view",
+          "divergence",
+          "rows",
+          "provenance"
+        ],
+        "properties": {
+          "kind": {
+            "const": "trainers_in_place_index"
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "page_size": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 200
+          },
+          "counts": {
+            "$ref": "#/components/schemas/TrainerInPlaceCounts"
+          },
+          "pg_winning_view": {
+            "$ref": "#/components/schemas/TrainerInPlacePGSummary"
+          },
+          "divergence": {
+            "$ref": "#/components/schemas/TrainerInPlaceDivergence"
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TrainerInPlaceAPIRow"
+            }
+          },
+          "provenance": {
+            "$ref": "#/components/schemas/TrainerInPlaceProvenance"
+          }
+        }
+      },
+      "TrainerInPlaceCounts": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "total",
+          "zoned_gt0",
+          "zone_zero",
+          "zone_null",
+          "distinct_nonzero_zones",
+          "westfall_zone_40"
+        ],
+        "properties": {
+          "total": {
+            "type": "integer"
+          },
+          "zoned_gt0": {
+            "type": "integer"
+          },
+          "zone_zero": {
+            "type": "integer"
+          },
+          "zone_null": {
+            "type": "integer"
+          },
+          "distinct_nonzero_zones": {
+            "type": "integer"
+          },
+          "westfall_zone_40": {
+            "type": "integer"
+          }
+        }
+      },
+      "TrainerInPlacePGSummary": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "total",
+          "zoned_gt0",
+          "zone_zero",
+          "no_zone_row",
+          "distinct_nonzero_zones",
+          "westfall_zone_40"
+        ],
+        "properties": {
+          "total": {
+            "type": "integer"
+          },
+          "zoned_gt0": {
+            "type": "integer"
+          },
+          "zone_zero": {
+            "type": "integer"
+          },
+          "no_zone_row": {
+            "type": "integer"
+          },
+          "distinct_nonzero_zones": {
+            "type": "integer"
+          },
+          "westfall_zone_40": {
+            "type": "integer"
+          }
+        }
+      },
+      "TrainerInPlaceDivergence": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "count",
+          "export_only_ids",
+          "pg_only_ids",
+          "zone_148_pg_only_id",
+          "note"
+        ],
+        "properties": {
+          "count": {
+            "type": "integer"
+          },
+          "export_only_ids": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            }
+          },
+          "pg_only_ids": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            }
+          },
+          "zone_148_pg_only_id": {
+            "type": "integer"
+          },
+          "note": {
+            "type": "string"
+          }
+        }
+      },
+      "TrainerInPlaceAPIRow": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "npc_id",
+          "name",
+          "label",
+          "zone_id",
+          "zone_state",
+          "zone_name",
+          "source"
+        ],
+        "properties": {
+          "npc_id": {
+            "type": "integer"
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "label": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "zone_id": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "zone_state": {
+            "type": "string",
+            "enum": [
+              "mapped",
+              "zero",
+              "unmapped"
+            ]
+          },
+          "zone_name": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "pg_note": {
+            "type": "string"
+          }
+        }
+      },
+      "TrainerInPlaceProvenance": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "export",
+          "export_layer",
+          "export_sha256",
+          "pg_view",
+          "pg_build",
+          "zone_names_source",
+          "disclosure"
+        ],
+        "properties": {
+          "export": {
+            "type": "string"
+          },
+          "export_layer": {
+            "type": "string"
+          },
+          "export_sha256": {
+            "type": "string"
+          },
+          "pg_view": {
+            "type": "string"
+          },
+          "pg_build": {
+            "type": "string"
+          },
+          "zone_names_source": {
+            "type": "string"
+          },
+          "disclosure": {
+            "type": "string"
           }
         }
       }
