@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/ianweedlun/notthott/head/internal/oracle2"
+	"github.com/ianweedlun/notthott/head/internal/surfaces/records"
 )
 
 // Generalized read-only /api/v1/compare (and /api/v1/items/compare alias).
@@ -298,6 +299,43 @@ func buildCompareResponse(kind, requestedKind string, aID, bID int64, leftRows, 
 	return out
 }
 
+func cleanSpellCompareDescriptionRows(out *CompareResult, aID, bID int64) {
+	for i := range out.Rows {
+		row := &out.Rows[i]
+		if row.Field != "description" {
+			continue
+		}
+		cleanSide := func(id int64, v any, text *string, prov *map[string]any) any {
+			raw, ok := v.(string)
+			if !ok || raw == "" {
+				return v
+			}
+			res := records.ComputeSpellBaseTokens(raw, records.SpellBaseEffectsForID(strconv.FormatInt(id, 10)))
+			if res.Text == "" {
+				return v
+			}
+			*text = res.Text
+			if *prov != nil {
+				cp := make(map[string]any, len(*prov)+1)
+				for k, pv := range *prov {
+					cp[k] = pv
+				}
+				cp["raw_template"] = raw
+				if res.Label != "" {
+					cp["label"] = res.Label
+					cp["note"] = res.Note
+					cp["caveat"] = res.Note
+				}
+				*prov = cp
+			}
+			return res.Text
+		}
+		row.Left = cleanSide(aID, row.Left, &row.LeftText, &row.LeftProvenance)
+		row.Right = cleanSide(bID, row.Right, &row.RightText, &row.RightProvenance)
+		row.Same = !row.MissingLeft && !row.MissingRight && compareValuesEqual(row.Left, row.Right)
+	}
+}
+
 func handleCompare(defaultKind string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		store, ok := resolveStore(r.Context())
@@ -353,6 +391,12 @@ func handleCompare(defaultKind string) http.HandlerFunc {
 			return
 		}
 		out := buildCompareResponse(kind, rawKind, aID, bID, leftRows, rightRows, leftFound, rightFound, info)
+		// Match applySpellRecordBaseDescription on live spell records so the
+		// description row equals /api/v1/spells/{id} fields.description (ruling 1A).
+		// Fixture stores and every non-description row stay untouched.
+		if _, isLive := store.(livePGStore); isLive && kind == "spell" {
+			cleanSpellCompareDescriptionRows(&out, aID, bID)
+		}
 		status := http.StatusOK
 		if out.Status == "not_found" {
 			status = http.StatusNotFound

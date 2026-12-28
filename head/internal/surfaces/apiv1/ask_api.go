@@ -1027,6 +1027,20 @@ func compareAskView(resp askengine.Response) (string, string) {
 	}
 	sort.Strings(fields)
 	pairs := make([]string, 0, len(fields))
+	cleanSpellText := func(v any, side int) any {
+		if resp.Intent != "compare.spells" || side < 0 || side >= len(resp.Entities) {
+			return v
+		}
+		raw, ok := v.(string)
+		if !ok || raw == "" {
+			return v
+		}
+		res := records.ComputeSpellBaseTokens(raw, records.SpellBaseEffectsForID(strconv.FormatInt(resp.Entities[side].ID, 10)))
+		if res.Text != "" {
+			return res.Text
+		}
+		return v
+	}
 	for _, f := range fields {
 		var left, right any
 		if len(resp.Comparison) > 0 {
@@ -1034,6 +1048,10 @@ func compareAskView(resp askengine.Response) (string, string) {
 		}
 		if len(resp.Comparison) > 1 {
 			right = resp.Comparison[1][f]
+		}
+		if f == "description" || f == "aura_description" {
+			left = cleanSpellText(left, 0)
+			right = cleanSpellText(right, 1)
 		}
 		pairs = append(pairs, strings.ToLower(fieldLabel(f))+": "+claimValue(f, left)+" vs "+claimValue(f, right))
 	}
