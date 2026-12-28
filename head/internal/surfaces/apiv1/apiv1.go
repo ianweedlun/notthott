@@ -411,6 +411,7 @@ func Routes() []platform.Route {
 		{Method: http.MethodGet, Pattern: "/api/v1/ask", Handler: handleAsk},
 		{Method: http.MethodGet, Pattern: "/api/v1/manifest", Handler: handleManifest},
 		{Method: http.MethodGet, Pattern: "/api/v1/coverage", Handler: handleCoverage},
+		{Method: http.MethodGet, Pattern: "/api/v1/corrections", Handler: handleCorrectionsPublicAPI},
 		{Method: http.MethodGet, Pattern: "/api/v1/diff", Handler: handleDiff},
 		{Method: http.MethodGet, Pattern: "/api/v1/diff/{kind}", Handler: handleDiffKind},
 		{Method: http.MethodGet, Pattern: "/api/v1/data-releases", Handler: handleDataReleases},
