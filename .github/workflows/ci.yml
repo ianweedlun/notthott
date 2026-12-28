@@ -45,6 +45,11 @@ jobs:
             git fetch origin "$BASE_REF"
             BASE="$(git merge-base HEAD FETCH_HEAD)"
             # Keep rename sources in the list so a moved toolkit file still counts.
+            NEW_VERIFY="$(git diff --name-only --no-renames --diff-filter=A "$BASE" HEAD -- 'scripts/verify_*.sh')"
+            if [ -n "$NEW_VERIFY" ]; then
+              echo 'new scripts/verify_*.sh forbidden on PRs — write a Go gate test with head/internal/gatekit (or use a non-verify_ script name for shell packaging checks)' >&2
+              exit 1
+            fi
             git diff --name-only --no-renames "$BASE" HEAD | bash scripts/ci_change_gate.sh
           fi
 
@@ -85,7 +90,7 @@ jobs:
 
       - name: Unit tests
         if: steps.code.outputs.changed == 'true'
-        run: cd toolkit && python -m unittest discover -s tests -v
+        run: python3 scripts/run_unittest_parallel.py --root toolkit --jobs 4
 
       - name: Model asset gate (manifest integrity + GLB sample + corrupt control)
         if: steps.code.outputs.changed == 'true'
@@ -144,4 +149,6 @@ jobs:
           go mod verify
           go build ./...
           go vet ./...
+          go tool templ generate
+          git diff --exit-code
           go test -v ./...

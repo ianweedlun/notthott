@@ -17,7 +17,7 @@ for path in "${paths[@]}"; do
                 changed=true  # Deletion: do not take the fast path.
             fi
             ;;
-        toolkit/*|'"toolkit/'*|scripts/smoke_install.sh|scripts/ci_change_gate.sh|.github/workflows/ci.yml)
+        toolkit/*|'"toolkit/'*|scripts/smoke_install.sh|scripts/ci_change_gate.sh|scripts/run_unittest_parallel.py|.github/workflows/ci.yml)
             # Git C-quotes unusual names. Do not fast-path a quoted toolkit path.
             changed=true
             ;;
