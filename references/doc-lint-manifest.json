@@ -22,6 +22,7 @@
     "CLIENT-COVERAGE.md": "living",
     "CLIENT-DISCOVERY-2.md": "historical",
     "DECISIONS-LOG.md": "living",
+    "DESIGN-tokens.md": "living",
     "DESIGN.md": "living",
     "FEATURES.md": "living",
     "GOAL.md": "living",
@@ -37,6 +38,7 @@
     "design/README.md": "living",
     "head/README.md": "living",
     "head/THIRD-PARTY-PINS.md": "living",
+    "head/internal/surfaces/layerindex/README.md": "living",
     "references/doc-lint.md": "living",
     "references/format-facts-sheet.md": "living",
     "toolkit/README.md": "living",
@@ -66,7 +68,6 @@
     "toolkit/validation/scorecard-run02.md": "historical",
     "toolkit/validation/scorecard-run03.md": "historical",
     "toolkit/validation/scorecard-run04.md": "historical",
-    "toolkit/validation/scorecard-template.md": "living",
-    "DESIGN-tokens.md": "living"
+    "toolkit/validation/scorecard-template.md": "living"
   }
 }
