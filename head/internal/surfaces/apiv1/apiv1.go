@@ -411,6 +411,7 @@ func Routes() []platform.Route {
 		{Method: http.MethodGet, Pattern: "/api/v1/diff/{kind}", Handler: handleDiffKind},
 		{Method: http.MethodGet, Pattern: "/api/v1/data-releases", Handler: handleDataReleases},
 		{Method: http.MethodGet, Pattern: "/api/v1/data-releases/{releaseId}", Handler: handleDataReleaseDetail},
+		{Method: http.MethodGet, Pattern: "/api/v1/travel/flights", Handler: handleFlightTravel},
 	}
 }
 

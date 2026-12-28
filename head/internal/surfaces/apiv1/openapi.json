@@ -2261,6 +2261,80 @@
           }
         }
       }
+    },
+    "/api/v1/travel/flights": {
+      "get": {
+        "operationId": "listFlightDurations",
+        "summary": "Measured InFlight flight durations between TaxiNodes (MIT layer world:inflight)",
+        "description": "Reads the MIT-licensed InFlight sidecar table `flight_durations` (layer `world:inflight`, pinned commit 38c6a71a612f9dc0b0fa756f985bc518f21d36e4). Only real measured InFlight durations are returned (`estimated: false`); geometric speed estimates and SPF's geometric estimates are never loaded. With both `from` and `to`, returns the exact direct leg if held, otherwise HTTP 200 `count: 0`, `status: 'not_found'`, `reason: 'no_measured_flight_time'`. With only `from` or `to`, lists outgoing or incoming measured legs (bounded by `limit`, default 50, max 200) with full `total`. Non-numeric, zero, negative, or out-of-range `from`/`to` IDs and invalid `limit`/`offset` return 400 `invalid_param`. If the sidecar table or source metadata is not yet loaded, returns HTTP 200 `available: false` rather than an error. Keyless and read-only.",
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "description": "Origin TaxiNode ID (>= 1).",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "description": "Destination TaxiNode ID (>= 1).",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Page size (1..200, default 50).",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200,
+              "default": 50
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "description": "Row offset (>= 0, default 0).",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Flight durations page, exact-leg result, honest direct-leg not_found (count=0), or available=false when sidecar not loaded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FlightDurationsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid `from`, `to`, `limit`, or `offset` parameter (`invalid_param`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -11276,6 +11350,158 @@
           },
           "build": {
             "type": "object"
+          }
+        }
+      },
+      "FlightDurationLeg": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "from_node",
+          "from_name",
+          "to_node",
+          "to_name",
+          "seconds",
+          "duration_label",
+          "estimated",
+          "layer",
+          "source",
+          "source_commit",
+          "license",
+          "from_url",
+          "to_url"
+        ],
+        "properties": {
+          "from_node": {
+            "type": "integer",
+            "description": "Origin TaxiNode ID."
+          },
+          "from_name": {
+            "type": "string",
+            "description": "Origin TaxiNode name (client TaxiNodes.Name_lang cross-checked with held taxi_node node_name)."
+          },
+          "to_node": {
+            "type": "integer",
+            "description": "Destination TaxiNode ID."
+          },
+          "to_name": {
+            "type": "string",
+            "description": "Destination TaxiNode name."
+          },
+          "seconds": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Measured non-stop flight duration in seconds from InFlight."
+          },
+          "duration_label": {
+            "type": "string",
+            "description": "Human-readable duration label, e.g. '1m 18s'."
+          },
+          "estimated": {
+            "type": "boolean",
+            "description": "Always false: only measured InFlight durations are loaded (no geometric estimates)."
+          },
+          "layer": {
+            "type": "string",
+            "description": "Provenance layer label, always 'world:inflight'."
+          },
+          "source": {
+            "type": "string",
+            "description": "Upstream dataset name, always 'InFlight'."
+          },
+          "source_commit": {
+            "type": "string",
+            "description": "Pinned InFlight commit SHA."
+          },
+          "license": {
+            "type": "string",
+            "description": "Upstream license, always 'MIT'."
+          },
+          "from_url": {
+            "type": "string",
+            "description": "HTML flight-point detail path on this site (/travel/nodes/{from_node})."
+          },
+          "to_url": {
+            "type": "string",
+            "description": "HTML flight-point detail path on this site (/travel/nodes/{to_node})."
+          }
+        }
+      },
+      "FlightDurationsResponse": {
+        "type": "object",
+        "additionalProperties": true,
+        "required": [
+          "available",
+          "layer",
+          "source",
+          "license",
+          "count",
+          "total",
+          "limit",
+          "offset",
+          "legs"
+        ],
+        "properties": {
+          "available": {
+            "type": "boolean",
+            "description": "False when the flight_durations sidecar table or its loaded source metadata has not been migrated/loaded yet; in that case count=0 and legs=[]."
+          },
+          "status": {
+            "type": "string",
+            "description": "'ok' on success, 'not_found' when both from and to are given but no measured direct leg exists, or 'unavailable' when the sidecar is not loaded."
+          },
+          "reason": {
+            "type": "string",
+            "description": "Present on not_found ('no_measured_flight_time') and unavailable envelopes; absent measured values are never invented."
+          },
+          "layer": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "license": {
+            "type": "string"
+          },
+          "source_commit": {
+            "type": "string"
+          },
+          "source_url": {
+            "type": "string"
+          },
+          "input_sha256": {
+            "type": "string"
+          },
+          "provenance": {
+            "type": "object"
+          },
+          "query": {
+            "type": "object"
+          },
+          "count": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Number of legs in this page (len(legs))."
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Total matching legs across all pages for the given from/to filters."
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 200
+          },
+          "offset": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "legs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FlightDurationLeg"
+            }
           }
         }
       }

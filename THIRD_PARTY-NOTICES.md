@@ -407,3 +407,54 @@ never copied into git.
   export SQLite read-only via `modernc.org/sqlite`). If adopted for
   client-file/DB2 reads, this notice governs and the module must never be
   imported into serving surfaces.
+
+## InFlight flight durations — `world:inflight` sidecar layer
+
+Measured flight-duration defaults (`Defaults.lua`) from the InFlight addon,
+loaded into the `flight_durations` PostgreSQL sidecar table and served read-only
+at `GET /api/v1/travel/flights` under layer label `world:inflight`.
+
+- Project: `LudiusMaximus/InFlight`
+- Source: <https://github.com/LudiusMaximus/InFlight>
+- Pinned commit: `38c6a71a612f9dc0b0fa756f985bc518f21d36e4` (pinned input held
+  locally outside git; recorded 2026-12-28).
+- Input pins: `Defaults.lua` sha256
+  `5ca83a5650f13aca1643ece94e955e641c485833ca3d6d01056b1015320ce8dd`
+  (480,453 bytes); `LICENSE` sha256
+  `e5f058cf153f069d5b93e3742b8b9ea1013e0ba4a5248bc60414b954699ed4e3`.
+- License: **MIT**. Copyright notice and permission notice reproduced verbatim
+  from the pinned `LICENSE`:
+
+```text
+MIT License
+
+Copyright (c) 2009-2024 TotalPackage, 2022 Deranjata, 2025-2026 LudiusMaximus
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+- Scope and semantics: numeric `(TaxiNode, TaxiNode)` durations only. For
+  Forever (`WOW_PROJECT_CAMELOT`) InFlight applies `global_classic` first and
+  then overwrites per faction from `global_forever` (`ApplyEraTable`). Shared
+  cross-faction `(from_node, to_node)` pairs are collapsed by `min` seconds.
+  Named gossip string-keyed entries (e.g. `["Nighthaven"]`) are skipped. Only
+  real InFlight durations are imported (`estimated = false` on every row); no
+  geometric flight-time estimates are imported. The Lua source file and addon
+  code are not committed to git; `head/cmd/inflightload` reads the pinned local
+  file, verifies its sha256, and writes only the sidecar tables.
