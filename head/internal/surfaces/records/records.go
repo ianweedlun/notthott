@@ -80,11 +80,12 @@ var kindMetas = map[string]kindMeta{
 
 // FilterControl represents one control in the house bfilters form.
 type FilterControl struct {
-	Param   string
-	Label   string
-	Type    string // "text" | "select" | "number"
-	Value   string
-	Options []oracle2.SelectOption
+	Param      string
+	Label      string
+	Type       string // "text" | "select" | "number"
+	Value      string
+	EmptyLabel string
+	Options    []oracle2.SelectOption
 }
 
 // BrowseItem is a single row in a browse list.
@@ -194,6 +195,13 @@ func parseBrowseFilter(kind string, r *http.Request) (oracle2.BrowseFilter, erro
 	if f.LevelMax, err = parseLevel("level_max"); err != nil {
 		return f, err
 	}
+	if kind == "quest" {
+		bit, _, _, err := ParseQuestClassFilter(q)
+		if err != nil {
+			return f, err
+		}
+		f.ClassBit = bit
+	}
 	return f, nil
 }
 
@@ -291,6 +299,7 @@ func buildControls(kind string, opts oracle2.BrowseOptions, f oracle2.BrowseFilt
 		controls = append(controls,
 			FilterControl{Param: "level_min", Label: "Quest level at least", Type: "number", Value: minVal},
 			FilterControl{Param: "level_max", Label: "Quest level at most", Type: "number", Value: maxVal},
+			FilterControl{Param: "class", Label: "Class quest", Type: "select", Value: QuestClassName(f.ClassBit), EmptyLabel: "All classes (any)", Options: QuestClassSelectOptions()},
 		)
 		notes = append(notes, "Quest levels above 60 count as 60 in a level band.")
 
@@ -404,7 +413,7 @@ func browsePageHref(plural string, f oracle2.BrowseFilter, page int) string {
 
 func browsePageHrefWithClass(plural string, f oracle2.BrowseFilter, ex extraBrowseParams, page int) string {
 	href := browsePageHrefExtra(plural, f, ex, page)
-	if f.ClassSet == "" {
+	if f.ClassSet == "" && f.ClassBit == 0 {
 		return href
 	}
 	u, err := url.Parse(href)
@@ -412,7 +421,13 @@ func browsePageHrefWithClass(plural string, f oracle2.BrowseFilter, ex extraBrow
 		return href
 	}
 	q := u.Query()
-	q.Set("class_set", f.ClassSet)
+	if f.ClassSet != "" {
+		q.Set("class_set", f.ClassSet)
+	}
+	if f.ClassBit != 0 {
+		q.Set("class", QuestClassName(f.ClassBit))
+		q.Del("class_bit")
+	}
 	u.RawQuery = q.Encode()
 	return u.String()
 }
@@ -611,7 +626,7 @@ func handleBrowse(kind string) http.HandlerFunc {
 		if requestedPage > lastPage {
 			hasFilters := filter.Query != "" || filter.Quality != "" || filter.Slot != "" ||
 				filter.Zone != "" || filter.Side != "" ||
-				filter.LevelMin != nil || filter.LevelMax != nil || filter.LevelUnknown || ex.active() || filter.ClassSet != ""
+				filter.LevelMin != nil || filter.LevelMax != nil || filter.LevelUnknown || ex.active() || filter.ClassSet != "" || filter.ClassBit != 0
 			validHref := browsePageHrefWithClass(km.Plural, filter, ex, lastPage)
 			pageMeta := render.PageMeta{
 				Title:          km.Label,
@@ -1603,6 +1618,17 @@ func handleDetail(kind string) http.HandlerFunc {
 			byProp := make(map[string]oracle2.FieldRow, len(fieldRows))
 			for _, fr := range fieldRows {
 				byProp[fr.Property] = fr
+			}
+			if cf, ok := QuestClassDetailField(fieldRows); ok {
+				insertAt := len(vm.Fields)
+				for i, f := range vm.Fields {
+					if f.Property == "side" || f.Property == "level" {
+						insertAt = i + 1
+					}
+				}
+				vm.Fields = append(vm.Fields, DetailField{})
+				copy(vm.Fields[insertAt+1:], vm.Fields[insertAt:])
+				vm.Fields[insertAt] = cf
 			}
 			vm.QuestSteps, vm.QuestChain = buildQuestStepsAndChain(r.Context(), rawID, byProp, names, stmtSrc)
 		}

@@ -386,6 +386,7 @@ type BrowseFilter struct {
 	ClassSet         string // "", or player class SpellClassSet string ("3".."11") from client SpellClassOptions
 	Zone             string // "", "unknown", or int string
 	Side             string // "", "unknown", or int string
+	ClassBit         int    // 0 = unset; verified quest RequiredClasses bit (1,2,4,8,16,64,128,256,1024)
 	LevelMin         *int
 	LevelMax         *int
 	LevelUnknown     bool
@@ -665,6 +666,13 @@ func QueryBrowseRecords(ctx context.Context, pool *pgxpool.Pool, kind string, f 
 			where = append(where, "sd.value_json IS NULL")
 		} else if f.Side != "" {
 			where = append(where, fmt.Sprintf("(sd.value_json #>> '{}') = %s", addArg(f.Side)))
+		}
+		if f.ClassBit > 0 {
+			// Class-specific quests only: non-zero RequiredClasses mask with
+			// bit overlap (OR semantics for multi-class masks). Parameterized
+			// PK semi-join on field_provenance_mat (never v_field_provenance).
+			bitPH := addArg(f.ClassBit)
+			where = append(where, "EXISTS (SELECT 1 FROM public.field_provenance_mat qc WHERE qc.kind = 'quest' AND qc.entity_id = e.id AND qc.property = 'classes' AND (qc.value_json #>> '{}') ~ '^-?[0-9]+$' AND (qc.value_json #>> '{}')::int <> 0 AND ((qc.value_json #>> '{}')::int & "+bitPH+") <> 0)")
 		}
 		if f.LevelUnknown {
 			where = append(where, "lv.value_json IS NULL")

@@ -54,6 +54,9 @@ func handleRecord(kind, paramName string, minID int) http.HandlerFunc {
 			return
 		}
 		rec := recordPayload(kind, id, rows, info)
+		if kind == "quest" {
+			records.AttachQuestClassRestriction(rec, rows)
+		}
 		if kind == "item_set" {
 			attachItemSetClassicDiff(rec, id)
 		}

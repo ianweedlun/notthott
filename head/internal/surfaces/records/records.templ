@@ -41,7 +41,7 @@ templ BrowsePage(meta render.PageMeta, vm BrowseViewModel) {
 						<span>{ ctrl.Label }</span>
 						if ctrl.Type == "select" {
 							<select name={ ctrl.Param } class="select select-xs select-bordered bg-base-100 border-neutral text-base-content text-xs">
-								<option value="">Any</option>
+								<option value="">{ filterEmptyLabel(ctrl) }</option>
 								for _, opt := range ctrl.Options {
 									<option value={ opt.Value } selected?={ ctrl.Value == opt.Value }>{ opt.Label }</option>
 								}
