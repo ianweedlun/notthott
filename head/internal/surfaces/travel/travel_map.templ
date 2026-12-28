@@ -63,7 +63,7 @@ templ TravelMapPage(meta render.PageMeta, vm travelMapPageVM) {
 							}
 							for _, n := range p.Nodes {
 								<a href={ templ.SafeURL(n.Href) } class="taxi-map-node" data-node-id={ n.ID }>
-									<circle cx={ n.CX } cy={ n.CY } r={ n.R } fill="#f5b942" stroke="#14171a" stroke-width="1.4" data-node-id={ n.ID } data-off-bounds={ n.OffBoundsAttr }>
+									<circle class="taxi-node-circle" cx={ n.CX } cy={ n.CY } r={ n.R } fill="#f5b942" stroke="#14171a" stroke-width="1.4" data-node-id={ n.ID } data-off-bounds={ n.OffBoundsAttr }>
 										<title>{ n.Title }</title>
 									</circle>
 									if n.Label != "" {
@@ -150,6 +150,7 @@ templ TravelMapPage(meta render.PageMeta, vm travelMapPageVM) {
 			{{ render.CollectPageProvExtra(ctx, "travel-map-sources", travelMapFooterProv(vm)) }}
 		</div>
 		<style>
+			@media (max-width: 500px) { .taxi-map-svg circle.taxi-node-circle { r: 10; } }
 			.taxi-map-svg polyline.map-dim { stroke-opacity: 0.14; }
 			.taxi-map-svg polyline.map-hl { stroke: #fbbf24; stroke-width: 2.8; stroke-opacity: 1; }
 			.taxi-map-svg a.taxi-map-node:hover circle, .taxi-map-svg a.taxi-map-node:focus circle, .taxi-map-svg circle.map-node-hl { stroke: #ffffff; stroke-width: 3; r: 9; }

@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"regexp"
 	"strconv"
 	"strings"
 	"testing"
@@ -432,4 +433,57 @@ func TestTravelMapLiveDB(t *testing.T) {
 	if brec.Code != http.StatusOK || !strings.Contains(brec.Body.String(), `href="/travel/map"`) {
 		t.Errorf("/travel index status=%d or missing /travel/map link", brec.Code)
 	}
+}
+
+// Mobile un-highlighted dots must render at least 6.0 CSS px (target >=6.5) in
+// diameter at a 340 CSS px panel width on a 1000-unit viewBox; the fix uses a
+// scoped mobile CSS geometry rule on circle.taxi-node-circle so desktop keeps
+// the compact attribute radius. Assert the shipped CSS + attribute math.
+func TestTravelMapMobileDotDiameterMath(t *testing.T) {
+	nodes := []NodeRecord{
+		{ID: "2", Name: "Stormwind, Elwynn", ContinentID: 0, HasContinent: true, X: -8832.77, Y: 478.62, HasXY: true},
+		{ID: "4", Name: "Sentinel Hill, Westfall", ContinentID: 0, HasContinent: true, X: -10628.89, Y: 1036.68, HasXY: true},
+	}
+	paths := []mapPathRow{
+		{ID: "10", FromNode: 2, ToNode: 4, Points: []mapWaypoint{{X: -8832.77, Y: 478.62, Map: int64Ptr(0)}, {X: -10628.89, Y: 1036.68, Map: int64Ptr(0)}}},
+	}
+	vm := buildTravelMapVM(nodes, paths, "1.60.1.71619")
+	doc := semHTML(t, renderMapHTML(t, vm))
+
+	var styleText strings.Builder
+	doc.Find("style").Each(func(_ int, s *goquery.Selection) { styleText.WriteString(s.Text()) })
+	mediaRe := regexp.MustCompile(`@media\s*\(max-width:\s*500px\)\s*\{\s*[^{}]*circle\.taxi-node-circle\s*\{\s*r:\s*([0-9.]+)\s*;?\s*\}`)
+	m := mediaRe.FindStringSubmatch(styleText.String())
+	if m == nil {
+		t.Fatalf("missing mobile @media (max-width:500px) rule setting circle.taxi-node-circle r (style=%q)", styleText.String())
+	}
+	rEff, err := strconv.ParseFloat(m[1], 64)
+	if err != nil {
+		t.Fatalf("parse mobile r %q: %v", m[1], err)
+	}
+	svg := doc.Find(`section[data-map-id="0"] svg.taxi-map-svg`).First()
+	fields := strings.Fields(svg.AttrOr("viewBox", ""))
+	if len(fields) != 4 {
+		t.Fatalf("bad viewBox %q", svg.AttrOr("viewBox", ""))
+	}
+	viewW, _ := strconv.ParseFloat(fields[2], 64)
+	diamMobile := 2 * rEff * (340.0 / viewW)
+	if diamMobile < 6.0 || diamMobile < 6.5 {
+		t.Errorf("mobile un-highlighted dot diameter at 340px width = %.3f CSS px (r=%v viewBox=%v), want >= 6.5", diamMobile, rEff, viewW)
+	}
+
+	svg.Find("circle[data-node-id]").Each(func(_ int, c *goquery.Selection) {
+		if !strings.Contains(c.AttrOr("class", ""), "taxi-node-circle") {
+			t.Errorf("node circle missing taxi-node-circle class: class=%q", c.AttrOr("class", ""))
+		}
+		rAttr, err := strconv.ParseFloat(c.AttrOr("r", ""), 64)
+		if err != nil || rAttr <= 0 {
+			t.Fatalf("bad base circle r %q", c.AttrOr("r", ""))
+		}
+		// Desktop (1440px viewport, wide map SVG ~1000px) keeps attribute radius.
+		diamDesktop := 2 * rAttr * (1000.0 / viewW)
+		if diamDesktop < 8 || diamDesktop > 16 {
+			t.Errorf("desktop dot diameter at 1000px SVG width = %.3f CSS px, want 8..16 (not oversized)", diamDesktop)
+		}
+	})
 }

@@ -453,14 +453,14 @@ func TravelMapPage(meta render.PageMeta, vm travelMapPageVM) templ.Component {
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
-					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 36, "\"><circle cx=\"")
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 36, "\"><circle class=\"taxi-node-circle\" cx=\"")
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
 					var templ_7745c5c3_Var32 string
 					templ_7745c5c3_Var32, templ_7745c5c3_Err = templruntime.NewAttributeExpression(n.CX).Resolve(ctx)
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/travel/travel_map.templ`, Line: 66, Col: 26}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/travel/travel_map.templ`, Line: 66, Col: 51}
 					}
 					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var32)
 					if templ_7745c5c3_Err != nil {
@@ -473,7 +473,7 @@ func TravelMapPage(meta render.PageMeta, vm travelMapPageVM) templ.Component {
 					var templ_7745c5c3_Var33 string
 					templ_7745c5c3_Var33, templ_7745c5c3_Err = templruntime.NewAttributeExpression(n.CY).Resolve(ctx)
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/travel/travel_map.templ`, Line: 66, Col: 38}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/travel/travel_map.templ`, Line: 66, Col: 63}
 					}
 					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var33)
 					if templ_7745c5c3_Err != nil {
@@ -486,7 +486,7 @@ func TravelMapPage(meta render.PageMeta, vm travelMapPageVM) templ.Component {
 					var templ_7745c5c3_Var34 string
 					templ_7745c5c3_Var34, templ_7745c5c3_Err = templruntime.NewAttributeExpression(n.R).Resolve(ctx)
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/travel/travel_map.templ`, Line: 66, Col: 48}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/travel/travel_map.templ`, Line: 66, Col: 73}
 					}
 					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var34)
 					if templ_7745c5c3_Err != nil {
@@ -499,7 +499,7 @@ func TravelMapPage(meta render.PageMeta, vm travelMapPageVM) templ.Component {
 					var templ_7745c5c3_Var35 string
 					templ_7745c5c3_Var35, templ_7745c5c3_Err = templruntime.NewAttributeExpression(n.ID).Resolve(ctx)
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/travel/travel_map.templ`, Line: 66, Col: 121}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/travel/travel_map.templ`, Line: 66, Col: 146}
 					}
 					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var35)
 					if templ_7745c5c3_Err != nil {
@@ -512,7 +512,7 @@ func TravelMapPage(meta render.PageMeta, vm travelMapPageVM) templ.Component {
 					var templ_7745c5c3_Var36 string
 					templ_7745c5c3_Var36, templ_7745c5c3_Err = templruntime.NewAttributeExpression(n.OffBoundsAttr).Resolve(ctx)
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/travel/travel_map.templ`, Line: 66, Col: 157}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/travel/travel_map.templ`, Line: 66, Col: 182}
 					}
 					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var36)
 					if templ_7745c5c3_Err != nil {
@@ -897,7 +897,7 @@ func TravelMapPage(meta render.PageMeta, vm travelMapPageVM) templ.Component {
 				return templ_7745c5c3_Err
 			}
 			render.CollectPageProvExtra(ctx, "travel-map-sources", travelMapFooterProv(vm))
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 83, "</div><style>\n\t\t\t.taxi-map-svg polyline.map-dim { stroke-opacity: 0.14; }\n\t\t\t.taxi-map-svg polyline.map-hl { stroke: #fbbf24; stroke-width: 2.8; stroke-opacity: 1; }\n\t\t\t.taxi-map-svg a.taxi-map-node:hover circle, .taxi-map-svg a.taxi-map-node:focus circle, .taxi-map-svg circle.map-node-hl { stroke: #ffffff; stroke-width: 3; r: 9; }\n\t\t\t.taxi-node-index tr.map-row-hl > td { background-color: rgba(94, 185, 138, 0.16); }\n\t\t</style> <script>\n\t\t(function () {\n\t\t  function clearAll() {\n\t\t    var all = document.querySelectorAll('.taxi-map-svg polyline.map-hl, .taxi-map-svg polyline.map-dim');\n\t\t    for (var i = 0; i < all.length; i++) { all[i].classList.remove('map-hl'); all[i].classList.remove('map-dim'); }\n\t\t    var dots = document.querySelectorAll('.taxi-map-svg circle.map-node-hl');\n\t\t    for (var j = 0; j < dots.length; j++) { dots[j].classList.remove('map-node-hl'); }\n\t\t    var rows = document.querySelectorAll('.taxi-node-index tr.map-row-hl');\n\t\t    for (var k = 0; k < rows.length; k++) { rows[k].classList.remove('map-row-hl'); }\n\t\t  }\n\t\t  function highlight(scope, fromID, toID) {\n\t\t    clearAll();\n\t\t    var lines = scope.querySelectorAll('polyline');\n\t\t    for (var i = 0; i < lines.length; i++) {\n\t\t      var f = lines[i].getAttribute('data-from');\n\t\t      var t = lines[i].getAttribute('data-to');\n\t\t      if (f === fromID && (toID === '' || t === toID)) { lines[i].classList.add('map-hl'); }\n\t\t      else { lines[i].classList.add('map-dim'); }\n\t\t    }\n\t\t    var circles = scope.querySelectorAll('svg circle[data-node-id]');\n\t\t    for (var c = 0; c < circles.length; c++) {\n\t\t      var cid = circles[c].getAttribute('data-node-id');\n\t\t      if (cid === fromID || (toID !== '' && cid === toID)) { circles[c].classList.add('map-node-hl'); }\n\t\t    }\n\t\t    var row = scope.querySelector('tr[data-node-row=\"' + fromID + '\"]');\n\t\t    if (row) { row.classList.add('map-row-hl'); }\n\t\t  }\n\t\t  document.querySelectorAll('.taxi-map-panel').forEach(function (panel) {\n\t\t    panel.querySelectorAll('.taxi-route-row').forEach(function (row) {\n\t\t      var f = row.getAttribute('data-from') || '';\n\t\t      var t = row.getAttribute('data-to') || '';\n\t\t      row.addEventListener('mouseenter', function () { highlight(panel, f, t); });\n\t\t      row.addEventListener('focusin', function () { highlight(panel, f, t); });\n\t\t      row.addEventListener('mouseleave', clearAll);\n\t\t      row.addEventListener('focusout', clearAll);\n\t\t    });\n\t\t    panel.querySelectorAll('tr[data-node-row]').forEach(function (row) {\n\t\t      var id = row.getAttribute('data-node-row') || '';\n\t\t      row.addEventListener('mouseenter', function () { highlight(panel, id, ''); });\n\t\t      row.addEventListener('focusin', function () { highlight(panel, id, ''); });\n\t\t      row.addEventListener('mouseleave', clearAll);\n\t\t      row.addEventListener('focusout', clearAll);\n\t\t    });\n\t\t    panel.querySelectorAll('a.taxi-map-node').forEach(function (a) {\n\t\t      var id = a.getAttribute('data-node-id') || '';\n\t\t      a.addEventListener('mouseenter', function () { highlight(panel, id, ''); });\n\t\t      a.addEventListener('focus', function () { highlight(panel, id, ''); });\n\t\t      a.addEventListener('mouseleave', clearAll);\n\t\t      a.addEventListener('blur', clearAll);\n\t\t    });\n\t\t  });\n\t\t})();\n\t\t</script>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 83, "</div><style>\n\t\t\t@media (max-width: 500px) { .taxi-map-svg circle.taxi-node-circle { r: 10; } }\n\t\t\t.taxi-map-svg polyline.map-dim { stroke-opacity: 0.14; }\n\t\t\t.taxi-map-svg polyline.map-hl { stroke: #fbbf24; stroke-width: 2.8; stroke-opacity: 1; }\n\t\t\t.taxi-map-svg a.taxi-map-node:hover circle, .taxi-map-svg a.taxi-map-node:focus circle, .taxi-map-svg circle.map-node-hl { stroke: #ffffff; stroke-width: 3; r: 9; }\n\t\t\t.taxi-node-index tr.map-row-hl > td { background-color: rgba(94, 185, 138, 0.16); }\n\t\t</style> <script>\n\t\t(function () {\n\t\t  function clearAll() {\n\t\t    var all = document.querySelectorAll('.taxi-map-svg polyline.map-hl, .taxi-map-svg polyline.map-dim');\n\t\t    for (var i = 0; i < all.length; i++) { all[i].classList.remove('map-hl'); all[i].classList.remove('map-dim'); }\n\t\t    var dots = document.querySelectorAll('.taxi-map-svg circle.map-node-hl');\n\t\t    for (var j = 0; j < dots.length; j++) { dots[j].classList.remove('map-node-hl'); }\n\t\t    var rows = document.querySelectorAll('.taxi-node-index tr.map-row-hl');\n\t\t    for (var k = 0; k < rows.length; k++) { rows[k].classList.remove('map-row-hl'); }\n\t\t  }\n\t\t  function highlight(scope, fromID, toID) {\n\t\t    clearAll();\n\t\t    var lines = scope.querySelectorAll('polyline');\n\t\t    for (var i = 0; i < lines.length; i++) {\n\t\t      var f = lines[i].getAttribute('data-from');\n\t\t      var t = lines[i].getAttribute('data-to');\n\t\t      if (f === fromID && (toID === '' || t === toID)) { lines[i].classList.add('map-hl'); }\n\t\t      else { lines[i].classList.add('map-dim'); }\n\t\t    }\n\t\t    var circles = scope.querySelectorAll('svg circle[data-node-id]');\n\t\t    for (var c = 0; c < circles.length; c++) {\n\t\t      var cid = circles[c].getAttribute('data-node-id');\n\t\t      if (cid === fromID || (toID !== '' && cid === toID)) { circles[c].classList.add('map-node-hl'); }\n\t\t    }\n\t\t    var row = scope.querySelector('tr[data-node-row=\"' + fromID + '\"]');\n\t\t    if (row) { row.classList.add('map-row-hl'); }\n\t\t  }\n\t\t  document.querySelectorAll('.taxi-map-panel').forEach(function (panel) {\n\t\t    panel.querySelectorAll('.taxi-route-row').forEach(function (row) {\n\t\t      var f = row.getAttribute('data-from') || '';\n\t\t      var t = row.getAttribute('data-to') || '';\n\t\t      row.addEventListener('mouseenter', function () { highlight(panel, f, t); });\n\t\t      row.addEventListener('focusin', function () { highlight(panel, f, t); });\n\t\t      row.addEventListener('mouseleave', clearAll);\n\t\t      row.addEventListener('focusout', clearAll);\n\t\t    });\n\t\t    panel.querySelectorAll('tr[data-node-row]').forEach(function (row) {\n\t\t      var id = row.getAttribute('data-node-row') || '';\n\t\t      row.addEventListener('mouseenter', function () { highlight(panel, id, ''); });\n\t\t      row.addEventListener('focusin', function () { highlight(panel, id, ''); });\n\t\t      row.addEventListener('mouseleave', clearAll);\n\t\t      row.addEventListener('focusout', clearAll);\n\t\t    });\n\t\t    panel.querySelectorAll('a.taxi-map-node').forEach(function (a) {\n\t\t      var id = a.getAttribute('data-node-id') || '';\n\t\t      a.addEventListener('mouseenter', function () { highlight(panel, id, ''); });\n\t\t      a.addEventListener('focus', function () { highlight(panel, id, ''); });\n\t\t      a.addEventListener('mouseleave', clearAll);\n\t\t      a.addEventListener('blur', clearAll);\n\t\t    });\n\t\t  });\n\t\t})();\n\t\t</script>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -935,7 +935,7 @@ func travelMapFooterProv(vm travelMapPageVM) templ.Component {
 		var templ_7745c5c3_Var59 string
 		templ_7745c5c3_Var59, templ_7745c5c3_Err = templ.JoinStringErrs(vm.TargetBuild)
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/travel/travel_map.templ`, Line: 217, Col: 30}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/travel/travel_map.templ`, Line: 218, Col: 30}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var59))
 		if templ_7745c5c3_Err != nil {
