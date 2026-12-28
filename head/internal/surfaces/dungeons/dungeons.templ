@@ -179,10 +179,12 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 						<span class="level-range">Level { vm.MinLevel }–{ vm.MaxLevel }</span>
 					} else if vm.MinLevel != "" {
 						<span class="level-range">Level { vm.MinLevel }+</span>
+					} else if vm.MaxLevel != "" {
+						<span class="level-range">Suggested level up to { vm.MaxLevel } (minimum level not recorded)</span>
 					} else {
-						<span class="level-range">Level up to { vm.MaxLevel }</span>
+						<span class="level-range">Level range not recorded</span>
 					}
-					if vm.MaxPlayers != "" {
+					if vm.MaxPlayers != "" && vm.MaxPlayers != "0" {
 						<span>· max { vm.MaxPlayers } player(s)</span>
 					}
 				</p>
