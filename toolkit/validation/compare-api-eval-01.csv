@@ -1,0 +1,12 @@
+case_id,path,kind,a,b,expected_http,expected_status,expected_kind,check,notes
+quest_5_6,/api/v1/compare,quest,5,6,200,ok,quest,all_present,Card AC1 pair quest 5 vs 6 (both exist on prod)
+npc_66_288,/api/v1/compare,npc,66,288,200,partial,npc,right_missing_subname,NPC 66 has subname Trade Supplies; NPC 288 Jitters lacks subname
+object_1731_1732,/api/v1/compare,object,1731,1732,200,ok,object,all_present,Objects Copper Vein 1731 vs Tin Vein 1732
+zone_12_15,/api/v1/compare,zone,12,15,200,ok,zone,all_present,Zones Elwynn 12 vs Dustwallow 15
+item_set_kebab_1_121,/api/v1/compare,item-set,1,121,200,ok,item_set,all_present,item-set kind on sets 1 (The Gladiator) and 121
+set_alias_1_121,/api/v1/compare,set,1,121,200,ok,item_set,all_present,set alias normalizes to item_set
+item_25_44,/api/v1/compare,item,25,44,200,ok,item,all_present,Item compare on existing IDs 25 and 44 (IDs 1 and 2 are not held)
+items_compat_route,/api/v1/items/compare,,25,44,200,ok,item,all_present,/api/v1/items/compare defaults kind=item
+spell_116_143,/api/v1/compare,spell,116,143,200,ok,spell,all_present,Frostbolt 116 vs Fireball 143
+quest_right_not_found,/api/v1/compare,quest,5,99999999,404,not_found,quest,right_not_found,Missing right entity ID returns explicit 404 per-side state
+compare_unknown_kind,/api/v1/compare,bogus,5,6,400,,,invalid_kind,Unknown kind returns 400 invalid_kind

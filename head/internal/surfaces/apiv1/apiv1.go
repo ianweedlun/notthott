@@ -383,6 +383,8 @@ func Routes() []platform.Route {
 	return []platform.Route{
 		{Method: http.MethodGet, Pattern: "/api/v1/openapi.json", Handler: handleOpenAPI},
 		{Method: http.MethodHead, Pattern: "/api/v1/openapi.json", Handler: handleOpenAPI},
+		{Method: http.MethodGet, Pattern: "/api/v1/compare", Handler: handleCompare("")},
+		{Method: http.MethodGet, Pattern: "/api/v1/items/compare", Handler: handleCompare("item")},
 		{Method: http.MethodGet, Pattern: "/api/v1/items/{itemId}", Handler: handleRecord("item", "itemId", 1)},
 		{Method: http.MethodGet, Pattern: "/api/v1/spells/{spellId}", Handler: handleRecord("spell", "spellId", 1)},
 		{Method: http.MethodGet, Pattern: "/api/v1/quests/{questId}", Handler: handleRecord("quest", "questId", 1)},
