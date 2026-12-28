@@ -1,12 +1,16 @@
 package corrections
 
 import (
+	"encoding/json"
 	"fmt"
+	"net/http"
 	"net/url"
 	"regexp"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/ianweedlun/notthott/head/internal/oracle2"
 )
 
 var publicLogAuditTSRe = regexp.MustCompile(`^([0-9]{8}T[0-9]{6}Z)-`)
@@ -258,4 +262,29 @@ func loadPublicLog(path string, filterKind string, page int) publicLogVM {
 		vm.NextURL = publicLogPageHref(filterKind, page+1)
 	}
 	return vm
+}
+
+// WritePublicLogJSON writes the public read-only proposal log JSON using the
+// exact builder, query handling and encoding of GET /corrections?format=json.
+// Submitter names, reviewer names and review notes are never serialized.
+func WritePublicLogJSON(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	page := 1
+	if p, err := strconv.Atoi(q.Get("page")); err == nil && p >= 1 {
+		page = p
+	}
+	logVM := loadPublicLog(oracle2.ResolveAuditLogPath(), q.Get("log_kind"), page)
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	if logVM.Unavailable {
+		w.WriteHeader(http.StatusServiceUnavailable)
+		_ = json.NewEncoder(w).Encode(map[string]string{"error": "log_unavailable"})
+		return
+	}
+	_ = json.NewEncoder(w).Encode(publicLogJSONResponse{
+		Count:     logVM.Count,
+		Page:      logVM.Page,
+		PageSize:  logVM.PageSize,
+		Returned:  logVM.Returned,
+		Proposals: logVM.Proposals,
+	})
 }

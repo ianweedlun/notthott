@@ -1626,6 +1626,165 @@
         }
       }
     },
+    "/api/v1/corrections": {
+      "get": {
+        "operationId": "listPublicCorrections",
+        "summary": "List public correction proposals (read-only, privacy-safe)",
+        "tags": [
+          "corrections"
+        ],
+        "description": "Canonical keyless JSON endpoint returning the exact same public proposal log payload as GET /corrections?format=json (same builder and serializer). Read-only: corrections never modify source data. Submitter names, reviewer names and admin review notes are NEVER included at any nesting level (privacy policy: no public accounts). Note: page_size is fixed at 25; a page_size query parameter is ignored. Invalid or <1 page values default to page 1 (never 400).",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "description": "1-based page number. Values <1 or non-integer default to 1.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            }
+          },
+          {
+            "name": "log_kind",
+            "in": "query",
+            "required": false,
+            "description": "Optional kind filter. Values other than item or spell (or omitted) mean all kinds.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "all",
+                "item",
+                "spell"
+              ],
+              "default": "all"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Public read-only correction proposal log page",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "count",
+                    "page",
+                    "page_size",
+                    "returned",
+                    "proposals"
+                  ],
+                  "properties": {
+                    "count": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "description": "Total matching proposals across all pages."
+                    },
+                    "page": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "description": "Effective 1-based page number."
+                    },
+                    "page_size": {
+                      "type": "integer",
+                      "description": "Fixed page size (25)."
+                    },
+                    "returned": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "description": "Number of proposals in this page's proposals array."
+                    },
+                    "proposals": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "audit_id",
+                          "kind",
+                          "id",
+                          "url",
+                          "field",
+                          "current",
+                          "proposed",
+                          "status",
+                          "status_label",
+                          "evidence",
+                          "submitted_at"
+                        ],
+                        "properties": {
+                          "audit_id": {
+                            "type": "string",
+                            "description": "Audit log record identifier (YYYYMMDDTHHMMSSZ-prefixed)."
+                          },
+                          "kind": {
+                            "type": "string",
+                            "description": "Target entity kind of the proposal.",
+                            "enum": [
+                              "item",
+                              "spell"
+                            ]
+                          },
+                          "id": {
+                            "type": "string",
+                            "description": "Target entity ID as a string."
+                          },
+                          "url": {
+                            "type": "string",
+                            "description": "Site-relative HTML record URL for the target entity."
+                          },
+                          "field": {
+                            "type": "string",
+                            "description": "Proposed field name."
+                          },
+                          "current": {
+                            "type": "string",
+                            "description": "Current value snapshot, truncated to 80 runes."
+                          },
+                          "proposed": {
+                            "type": "string",
+                            "description": "Proposed value, truncated to 80 runes."
+                          },
+                          "status": {
+                            "type": "string",
+                            "description": "Folded review status (open if unreviewed, otherwise latest review status)."
+                          },
+                          "status_label": {
+                            "type": "string",
+                            "description": "Human-readable status label."
+                          },
+                          "evidence": {
+                            "type": "string",
+                            "description": "Submitter evidence text, truncated to 100 runes."
+                          },
+                          "submitted_at": {
+                            "type": "string",
+                            "description": "UTC RFC3339 submission timestamp derived from audit_id, or empty string when unparseable.",
+                            "format": "date-time"
+                          }
+                        }
+                      },
+                      "description": "Folded public proposals for the requested page. Privacy policy (no public accounts): submitter names, reviewer names and review notes are structurally omitted and never published."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Public proposal log temporarily unavailable (error=log_unavailable)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/manifest": {
       "get": {
         "operationId": "getManifest",
