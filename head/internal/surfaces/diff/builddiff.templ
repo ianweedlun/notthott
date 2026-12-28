@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strconv"
 
+	"github.com/ianweedlun/notthott/head/internal/oracle2"
 	"github.com/ianweedlun/notthott/head/internal/render"
 )
 
@@ -152,6 +153,7 @@ templ BuildDiffPage(vm buildDiffVM) {
 								<div class="flex flex-wrap gap-3">
 									<a class="link link-primary" href="/diff?mode=build&unchanged=1">Show all comparable tables (including unchanged)</a>
 									<a class="link link-primary" href="/diff?mode=build&format=json">Download build diff JSON</a>
+									<a class="link link-primary" href="/diff?mode=build&view=directional">Directional change (rule) view</a>
 								</div>
 							</div>
 							@buildDiffSummaryTable(vm)
@@ -266,6 +268,104 @@ templ BuildDiffPage(vm buildDiffVM) {
 					</section>
 					<p class="text-xs text-base-content/70">Provenance: { vm.ProvLine }</p>
 				}
+			}
+		</div>
+	}
+}
+
+templ buildDirectionalRowsTable(rows []oracle2.BuildDirectionalRow) {
+	<div class="sources-tablewrap rounded-box bg-base-200 border border-neutral" style="overflow-x: auto; max-width:100%;">
+		<table class="table table-sm">
+			<thead>
+				<tr>
+					<th>Spell</th>
+					<th>Table &amp; row ID</th>
+					<th>Field(s)</th>
+					<th>Raw before</th>
+					<th>Raw after</th>
+					<th>Direction label</th>
+					<th>Rule / reason</th>
+				</tr>
+			</thead>
+			<tbody>
+				for _, r := range rows {
+					<tr>
+						<td class="text-xs whitespace-nowrap">
+							if r.SpellName != "" {
+								<a class="link link-hover" href={ templ.SafeURL(fmt.Sprintf("/spells/%d", r.SpellID)) }>[{ r.SpellName }]</a>
+							} else {
+								<a class="link link-hover" href={ templ.SafeURL(fmt.Sprintf("/spells/%d", r.SpellID)) }>[Spell { strconv.FormatInt(r.SpellID, 10) }]</a>
+							}
+							<span class="font-mono text-base-content/70"> ({ strconv.FormatInt(r.SpellID, 10) })</span>
+						</td>
+						<td class="font-mono text-xs whitespace-nowrap">{ r.Table } #{ strconv.FormatInt(r.RowID, 10) }</td>
+						<td class="font-mono text-xs">
+							for _, ch := range r.Changes {
+								<div>{ ch.Field }</div>
+							}
+						</td>
+						<td class="font-mono text-xs break-all">
+							for _, ch := range r.Changes {
+								<div>{ ch.Before }</div>
+							}
+						</td>
+						<td class="font-mono text-xs break-all">
+							for _, ch := range r.Changes {
+								<div>{ ch.After }</div>
+							}
+						</td>
+						<td class="text-xs">{ r.DirectionLabel }</td>
+						<td class="text-xs">
+							<div>{ r.Rule }</div>
+							if r.Reason != "" && r.Direction == oracle2.DirectionalContextDep {
+								<div class="text-base-content/70">{ r.Reason }</div>
+							}
+						</td>
+					</tr>
+				}
+			</tbody>
+		</table>
+	</div>
+}
+
+templ BuildDiffDirectionalPage(vm buildDirectionalVM) {
+	@render.Shell(vm.Meta) {
+		<div class="wrap-wide space-y-5">
+			<div class="breadcrumbs text-xs text-base-content/70">
+				<ul>
+					<li><a href="/">Home</a></li>
+					<li><a href="/diff">Diff</a></li>
+					<li><a href="/diff?mode=build">Build changelog</a></li>
+					<li>Directional change (rule)</li>
+				</ul>
+			</div>
+			<h1 class="text-2xl font-semibold tracking-tight">Directional change (rule)</h1>
+			if !vm.Available {
+				<p class="annot-line text-sm text-base-content/85 max-w-prose">Directional rule view is unavailable on this server: { vm.Reason }. No values are shown because the client SQLite snapshots could not be compared.</p>
+				<p class="text-xs"><a class="link link-primary" href="/diff?mode=build">Back to build changelog</a></p>
+			} else {
+				<p class="annot-line text-sm text-base-content/85 max-w-prose">
+					Client build pair { vm.FromBuild } → { vm.ToBuild } — { vm.Payload.Scope }
+				</p>
+				<p class="text-sm text-base-content/90 max-w-prose">{ vm.Payload.Note }</p>
+				<p class="text-xs text-base-content/80 max-w-prose">
+					Rule version <code>{ vm.Payload.RuleVersion }</code>: <strong>{ strconv.Itoa(vm.Payload.NumericIncrease) }</strong> numeric increase · <strong>{ strconv.Itoa(vm.Payload.NumericDecrease) }</strong> numeric decrease · <strong>{ strconv.Itoa(vm.Payload.ContextDependent) }</strong> context-dependent (no direction assigned) · <strong>{ strconv.Itoa(vm.Payload.TotalModifiedRowsConsidered) }</strong> modified rows considered. Direction means exact numeric change of rule-selected fields (after vs before), not an editorial judgement of strength.
+				</p>
+				<p class="text-xs flex flex-wrap gap-4">
+					<a class="link link-primary" href={ templ.SafeURL(vm.JSONHref) }>Download directional rule JSON (/api/v1)</a>
+					<a class="link link-primary" href={ templ.SafeURL(vm.BackHref) }>Back to raw build changelog</a>
+				</p>
+				for _, g := range vm.Groups {
+					<section class="space-y-2">
+						<h2 class="text-lg font-semibold">{ g.Title } ({ strconv.Itoa(len(g.Rows)) })</h2>
+						if len(g.Rows) > 0 {
+							@buildDirectionalRowsTable(g.Rows)
+						} else {
+							<p class="empty-note text-xs text-base-content/70">No modified rows fall in this group on the pinned pair.</p>
+						}
+					</section>
+				}
+				<p class="text-xs text-base-content/70">Provenance: { vm.ProvLine } Rule version: { vm.Payload.RuleVersion }.</p>
 			}
 		</div>
 	}

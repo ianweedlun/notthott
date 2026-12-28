@@ -1689,7 +1689,7 @@
         "description": "The publication-policy-gated summary of the private diff artifact\nattached with `--diff-db`: both side pins (rendered from the\nartifact's `diff_meta`, never typed), per-kind verdict counts,\nfield-status rows, skipped tables, and the honesty caveats that\nride along with every value. The artifact stores hashes only — no\nraw client values are served. 503 when no diff is attached\n(`diff_not_configured` / `diff_unavailable`) or the publication\npolicy does not publish it (`policy_unconfigured` /\n`policy_live_only` / `ptr_internal_only`) — never an empty 200.\nPTR-namespace artifacts are rejected under every policy.\n\nOptional `mode` query parameter selects the diff projection: `live_vs_era` (default when omitted) serves the pinned artifact summary below; `build` serves the cached build-pair snapshot comparison (`DiffBuildSummary`, `policy: \"build\"`, `mode: \"build\"`) used by HTML `/diff?mode=build` and does not require `--diff-db`. Any other `mode` value returns 400 `unknown_mode`.\n",
         "responses": {
           "200": {
-            "description": "Diff summary: DiffSummary for default/live_vs_era mode; DiffBuildSummary for mode=build",
+            "description": "Diff summary: DiffSummary for default/live_vs_era mode; DiffBuildSummary for mode=build (default view); DiffDirectionalSummary for mode=build&view=directional",
             "content": {
               "application/json": {
                 "schema": {
@@ -1699,6 +1699,9 @@
                     },
                     {
                       "$ref": "#/components/schemas/DiffBuildSummary"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DiffDirectionalSummary"
                     }
                   ]
                 }
@@ -1706,7 +1709,7 @@
             }
           },
           "400": {
-            "description": "Unknown `mode` query value (`error: \"unknown_mode\"`)",
+            "description": "Unknown `mode` (`unknown_mode`), unknown `view` (`unknown_view`), or `view=directional` with a non-build `mode` (`invalid_view`)",
             "content": {
               "application/json": {
                 "schema": {
@@ -1739,6 +1742,18 @@
                 "build"
               ],
               "default": "live_vs_era"
+            }
+          },
+          {
+            "name": "view",
+            "in": "query",
+            "required": false,
+            "description": "Opt-in directional rule view (owner ruling 2B). `view=directional` requires `mode=build` or omitted/empty `mode` (which implies build) and returns `DiffDirectionalSummary`. Passing `view=directional` with an explicit non-build `mode` returns 400 `invalid_view`; any other non-empty `view` value returns 400 `unknown_view`. Omitted or empty `view` leaves default responses byte-identical.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "directional"
+              ]
             }
           }
         ]
@@ -12294,6 +12309,234 @@
           "families",
           "provenance"
         ]
+      },
+      "DiffDirectionalFieldChange": {
+        "type": "object",
+        "required": [
+          "field",
+          "before",
+          "after"
+        ],
+        "properties": {
+          "field": {
+            "type": "string",
+            "description": "Changed DB2 column name."
+          },
+          "before": {
+            "type": "string",
+            "description": "Raw formatted value in the older snapshot (71542)."
+          },
+          "after": {
+            "type": "string",
+            "description": "Raw formatted value in the newer snapshot (71619)."
+          }
+        }
+      },
+      "DiffDirectionalRow": {
+        "type": "object",
+        "required": [
+          "table",
+          "row_id",
+          "spell_id",
+          "spell_name",
+          "field",
+          "before",
+          "after",
+          "changes",
+          "label",
+          "direction",
+          "direction_label",
+          "reason_code",
+          "rule",
+          "reason"
+        ],
+        "properties": {
+          "table": {
+            "type": "string",
+            "enum": [
+              "SpellEffect",
+              "SpellMisc"
+            ]
+          },
+          "row_id": {
+            "type": "integer",
+            "description": "DB2 row ID in the table."
+          },
+          "spell_id": {
+            "type": "integer",
+            "description": "Owning spell ID (SpellEffect.SpellID or SpellMisc.SpellID)."
+          },
+          "spell_name": {
+            "type": "string",
+            "description": "SpellName.Name_lang in the newer snapshot (empty string if absent)."
+          },
+          "field": {
+            "type": "string",
+            "description": "First changed field (column order); Changes lists all changed fields."
+          },
+          "before": {
+            "type": "string",
+            "description": "Raw before value for `field`."
+          },
+          "after": {
+            "type": "string",
+            "description": "Raw after value for `field`."
+          },
+          "changes": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "$ref": "#/components/schemas/DiffDirectionalFieldChange"
+            }
+          },
+          "label": {
+            "type": "string",
+            "enum": [
+              "Directional change (rule)"
+            ]
+          },
+          "direction": {
+            "type": "string",
+            "enum": [
+              "numeric increase",
+              "numeric decrease",
+              "context-dependent (no direction assigned)"
+            ]
+          },
+          "direction_label": {
+            "type": "string"
+          },
+          "reason_code": {
+            "type": "string"
+          },
+          "rule": {
+            "type": "string",
+            "description": "Verbatim deterministic rule text applied (or reference note for context-dependent rows)."
+          },
+          "reason": {
+            "type": "string",
+            "description": "Why the row received its direction or context-dependent classification."
+          }
+        }
+      },
+      "DiffDirectionalSummary": {
+        "type": "object",
+        "required": [
+          "policy",
+          "mode",
+          "rule_version",
+          "pair",
+          "numeric_increase",
+          "numeric_decrease",
+          "context_dependent",
+          "total_modified_rows_considered",
+          "note",
+          "scope",
+          "rows"
+        ],
+        "properties": {
+          "policy": {
+            "type": "string",
+            "enum": [
+              "build"
+            ]
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "build"
+            ]
+          },
+          "rule_version": {
+            "type": "string",
+            "description": "Pinned rule-map version string."
+          },
+          "pair": {
+            "type": "object",
+            "required": [
+              "from",
+              "to"
+            ],
+            "properties": {
+              "from": {
+                "type": "object",
+                "required": [
+                  "build",
+                  "path",
+                  "sha256"
+                ],
+                "properties": {
+                  "build": {
+                    "type": "string"
+                  },
+                  "path": {
+                    "type": "string"
+                  },
+                  "sha256": {
+                    "type": "string"
+                  },
+                  "build_key": {
+                    "type": "string"
+                  }
+                }
+              },
+              "to": {
+                "type": "object",
+                "required": [
+                  "build",
+                  "path",
+                  "sha256"
+                ],
+                "properties": {
+                  "build": {
+                    "type": "string"
+                  },
+                  "path": {
+                    "type": "string"
+                  },
+                  "sha256": {
+                    "type": "string"
+                  },
+                  "build_key": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          },
+          "numeric_increase": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "numeric_decrease": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "context_dependent": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "total_modified_rows_considered": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Equals numeric_increase + numeric_decrease + context_dependent and the total modified shared-ID row count of SpellEffect + SpellMisc."
+          },
+          "note": {
+            "type": "string",
+            "enum": [
+              "Deterministic numeric direction rules — not human-written buff/nerf opinions"
+            ]
+          },
+          "scope": {
+            "type": "string"
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DiffDirectionalRow"
+            }
+          }
+        }
       }
     }
   }

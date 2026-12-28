@@ -142,6 +142,32 @@ func writeDiffError(w http.ResponseWriter, status int, code, detail string, extr
 // an attached artifact the policy gate rejects returns its gate code.
 func handleDiff(w http.ResponseWriter, r *http.Request) {
 	mode := strings.TrimSpace(r.URL.Query().Get("mode"))
+	// Opt-in view=directional (ruling 2B): only runs when view is non-empty so
+	// default and view= (empty) requests keep their exact legacy byte output.
+	if view := strings.TrimSpace(r.URL.Query().Get("view")); view != "" {
+		if view != "directional" {
+			writeDiffError(w, http.StatusBadRequest, "unknown_view",
+				"Unknown view "+strconv.Quote(view)+". Expected view=directional or omitted view.", nil)
+			return
+		}
+		// view=directional with omitted/empty mode implies build mode; an explicit
+		// non-build mode (e.g. live_vs_era) is rejected with 400 invalid_view.
+		if mode != "" && mode != "build" {
+			writeDiffError(w, http.StatusBadRequest, "invalid_view",
+				"view=directional is only supported with mode=build (or omitted mode); got mode="+strconv.Quote(mode)+".", nil)
+			return
+		}
+		payload, ok, reason := diff.LoadBuildDirectionalView()
+		if !ok {
+			if reason == "" {
+				reason = "build snapshot files are unavailable on this server"
+			}
+			writeDiffError(w, http.StatusServiceUnavailable, "diff_unavailable", reason, nil)
+			return
+		}
+		writeJSON(w, http.StatusOK, payload)
+		return
+	}
 	switch mode {
 	case "build":
 		handleDiffBuild(w, r)
