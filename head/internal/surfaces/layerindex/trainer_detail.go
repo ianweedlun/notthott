@@ -240,21 +240,7 @@ func buildTrainerDetailVM(id int64, core *oracle2.TrainerRecordCore, meta oracle
 		vm.ServicesShown = len(vm.Services)
 		vm.RecordedEmpty = len(services) == 0
 		for _, p := range anyMapSlice(rec["positions"]) {
-			coords := "—"
-			mx, okx := anyFloat(p["map_x"])
-			my, oky := anyFloat(p["map_y"])
-			if okx && oky {
-				coords = fmt.Sprintf("(%.4f, %.4f)", mx, my)
-			}
-			zone := "—"
-			if zid := anyInt64(p["zone_id"]); zid > 0 {
-				zone = fmt.Sprintf("Zone #%d", zid)
-			}
-			vm.Positions = append(vm.Positions, TrainerPositionVM{
-				UIMap:  anyStringOr(p["ui_map"], "—"),
-				Zone:   zone,
-				Coords: coords,
-			})
+			vm.Positions = append(vm.Positions, trainerPositionRow(p))
 		}
 	}
 
@@ -326,6 +312,32 @@ func buildTrainerDetailVM(id int64, core *oracle2.TrainerRecordCore, meta oracle
 		}
 	}
 	return vm
+}
+
+// trainerPositionRow renders one recorded trainer position from the API map
+// that QueryTrainerRecordCore builds under "positions". A missing or
+// non-positive zone is missing data, never a fabricated zone, so it renders
+// "—"; a non-empty zone_name is shown alongside the id only when the id is
+// present, because a name alone must never invent a zone.
+func trainerPositionRow(p map[string]any) TrainerPositionVM {
+	zone := "—"
+	if zid := anyInt64(p["zone_id"]); zid > 0 {
+		zone = fmt.Sprintf("Zone #%d", zid)
+		if name := strings.TrimSpace(anyString(p["zone_name"])); name != "" {
+			zone += " (" + name + ")"
+		}
+	}
+	coords := "—"
+	if mx, okx := anyFloat(p["map_x"]); okx {
+		if my, oky := anyFloat(p["map_y"]); oky {
+			coords = fmt.Sprintf("(%.4f, %.4f)", mx, my)
+		}
+	}
+	return TrainerPositionVM{
+		UIMap:  anyStringOr(p["ui_map"], "—"),
+		Zone:   zone,
+		Coords: coords,
+	}
 }
 
 func formatTrainerSkill(skill, rank any) string {
