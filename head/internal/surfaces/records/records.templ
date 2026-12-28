@@ -1,6 +1,7 @@
 package records
 
 import (
+	"context"
 	"fmt"
 
 	"github.com/ianweedlun/notthott/head/internal/render"
@@ -182,13 +183,16 @@ templ OutOfRangeResults(km kindMeta, page int, lastPage int, validHref string, h
 templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 	@render.Shell(meta) {
 		<div class="wrap-detail space-y-6">
-			if vm.Meta.Kind == "item" {
+			if vm.Meta.Kind == "item" || vm.Meta.Kind == "spell" || vm.Meta.Kind == "quest" {
 				if vm.DiffPinNote != "" {
-					{{ render.CollectPageProvExtra(ctx, "item-diff-pin-gate", itemDiffNote(vm.DiffPinNote)) }}
+					{{ render.CollectPageProvExtra(ctx, fmt.Sprintf("%s-diff-pin-gate", vm.Meta.Kind), kindDiffProvNote(vm.DiffPinNote)) }}
 				}
 				if vm.DiffProvText != "" {
-					{{ render.CollectPageProvExtra(ctx, "item-diff-status", itemDiffNote(vm.DiffProvText)) }}
+					{{ render.CollectPageProvExtra(ctx, fmt.Sprintf("%s-diff-status", vm.Meta.Kind), kindDiffProvNote(vm.DiffProvText)) }}
 				}
+			}
+			if vm.Meta.Kind == "spell" && vm.SpellExtra != nil {
+				{{ collectSpellClientProv(ctx, vm.SpellExtra) }}
 			}
 			<div class="breadcrumbs text-xs text-base-content/70">
 				<ul>
@@ -259,6 +263,20 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 							}
 						</div>
 						<h1 class="text-2xl font-semibold tracking-tight">{ heroName(vm) }</h1>
+						if (vm.Meta.Kind == "spell" || vm.Meta.Kind == "quest") && (vm.ItemDiffBadge != nil || vm.DiffVerdict != "") {
+							<div class="kind-diff-badges flex flex-wrap items-center gap-2 text-xs" data-diff-verdict={ vm.DiffVerdict }>
+								if vm.ItemDiffBadge != nil {
+									if vm.ItemDiffBadge.ShowBadge {
+										<span class={ vm.ItemDiffBadge.BadgeClass } title={ vm.ItemDiffBadge.Title }>{ vm.ItemDiffBadge.Label }</span>
+										if vm.ItemDiffBadge.FieldsSummary != "" {
+											<span class="diff-changed-fields text-xs text-base-content/80" title={ vm.ItemDiffBadge.FullFields }>{ vm.ItemDiffBadge.FieldsSummary }</span>
+										}
+									} else if vm.ItemDiffBadge.ShowNoVerdict {
+										<span class="diff-no-verdict text-xs text-base-content/70" title={ vm.ItemDiffBadge.Title }>{ vm.ItemDiffBadge.NoVerdictText }</span>
+									}
+								}
+							</div>
+						}
 						if vm.SummaryLine != "" {
 							<p class="text-sm text-base-content/80">{ vm.SummaryLine }</p>
 						}
@@ -360,6 +378,31 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 
 templ itemDiffNote(text string) {
 	<p class="item-diff-prov text-xs text-base-content/80" data-item-diff-prov>{ text }</p>
+}
+
+templ kindDiffProvNote(text string) {
+	<p class="kind-diff-prov text-xs text-base-content/80" data-kind-diff-prov>{ text }</p>
+}
+
+templ spellClientProvText(text string) {
+	<p class="font-mono text-xs text-base-content/80">{ text }</p>
+}
+
+func collectSpellClientProv(ctx context.Context, ex *SpellClientExtra) {
+	suffix := fmt.Sprintf(" · layer client · build %s · source wowf-%s.sqlite", SpellExtraClientBuild, SpellExtraClientBuild)
+	if lv := ex.Levels; lv != nil {
+		diffNote := fmt.Sprintf(" · DifficultyID=%d", lv.DifficultyID)
+		render.CollectPageProvLabel(ctx, "client:SpellLevels.SpellLevel", "client:SpellLevels.SpellLevel", spellClientProvText(fmt.Sprintf("SpellLevel=%d%s%s", lv.SpellLevel, diffNote, suffix)))
+		render.CollectPageProvLabel(ctx, "client:SpellLevels.BaseLevel", "client:SpellLevels.BaseLevel", spellClientProvText(fmt.Sprintf("BaseLevel=%d%s%s", lv.BaseLevel, diffNote, suffix)))
+		render.CollectPageProvLabel(ctx, "client:SpellLevels.MaxLevel", "client:SpellLevels.MaxLevel", spellClientProvText(fmt.Sprintf("MaxLevel=%d%s%s", lv.MaxLevel, diffNote, suffix)))
+	}
+	if cl := ex.Class; cl != nil {
+		render.CollectPageProvLabel(ctx, "client:SpellClassOptions.SpellClassSet", "client:SpellClassOptions.SpellClassSet", spellClientProvText(fmt.Sprintf("SpellClassSet=%d%s", cl.ClassSet, suffix)))
+		for i := 0; i < 4; i++ {
+			prop := fmt.Sprintf("client:SpellClassOptions.SpellClassMask_%d", i)
+			render.CollectPageProvLabel(ctx, prop, prop, spellClientProvText(fmt.Sprintf("SpellClassMask_%d=%d%s", i, cl.Masks[i], suffix)))
+		}
+	}
 }
 
 templ detailRecordLink(href string, name string, qualityID *int) {

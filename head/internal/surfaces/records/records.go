@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/url"
 	"regexp"
 	"strconv"
 	"strings"
@@ -396,8 +397,24 @@ func browseLastPage(total int64, pageSize int) int {
 	return int((total + int64(pageSize) - 1) / int64(pageSize))
 }
 
+// browsePageHref wraps browsePageHref keeping the optional spell class_set filter.
 func browsePageHref(plural string, f oracle2.BrowseFilter, page int) string {
-	return browsePageHrefExtra(plural, f, extraBrowseParams{}, page)
+	return browsePageHrefWithClass(plural, f, extraBrowseParams{}, page)
+}
+
+func browsePageHrefWithClass(plural string, f oracle2.BrowseFilter, ex extraBrowseParams, page int) string {
+	href := browsePageHrefExtra(plural, f, ex, page)
+	if f.ClassSet == "" {
+		return href
+	}
+	u, err := url.Parse(href)
+	if err != nil {
+		return href
+	}
+	q := u.Query()
+	q.Set("class_set", f.ClassSet)
+	u.RawQuery = q.Encode()
+	return u.String()
 }
 
 func formatBrowseDetail(kind string, row oracle2.BrowseRow, zoneNames map[int]string) string {
@@ -465,8 +482,20 @@ func handleBrowse(kind string) http.HandlerFunc {
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
 		}
+		if kind == "spell" {
+			filter.ClassSet, err = ParseSpellClassFilterValues(r.URL.Query())
+			if err != nil {
+				http.Error(w, err.Error(), http.StatusBadRequest)
+				return
+			}
+		}
 		requestedPage := filter.Page
 		queryFilter := filter
+		if kind == "spell" && filter.ClassSet != "" {
+			// QueryBrowseRecords handles power/rank EXISTS alongside ClassSet.
+			queryFilter.Power = ex.Power
+			queryFilter.Rank = ex.Rank
+		}
 		if platform.PageOffsetOverflows(requestedPage, filter.PageSize) {
 			queryFilter.Page = 1
 		}
@@ -527,18 +556,46 @@ func handleBrowse(kind string) http.HandlerFunc {
 						break
 					}
 				}
+			} else if kind == "spell" || kind == "quest" {
+				// Run independent read-only queries concurrently so page p95 is the
+				// slowest single query rather than meta + facets + rows summed (D1).
+				// Spell controls/formatters never read BrowseOptions, so skip its
+				// heavy zone-name self-join for spell browse entirely.
+				ctx := r.Context()
+				var metaErr, optsErr, resErr, extraOptErr error
+				var wg sync.WaitGroup
+				wg.Add(3)
+				go func() { defer wg.Done(); meta, metaErr = oracle2.QueryBuildMeta(ctx, pool) }()
+				go func() {
+					defer wg.Done()
+					if kind == "quest" {
+						opts, optsErr = oracle2.QueryBrowseOptions(ctx, pool, kind)
+						return
+					}
+					extraOpt, extraOptErr = queryExtraBrowseOptions(ctx, pool, kind)
+				}()
+				go func() {
+					defer wg.Done()
+					if kind == "spell" && ex.active() && filter.ClassSet == "" {
+						res, resErr = queryExtraBrowseRecords(ctx, pool, kind, queryFilter, ex)
+						return
+					}
+					res, resErr = oracle2.QueryBrowseRecords(ctx, pool, kind, queryFilter)
+				}()
+				wg.Wait()
+				for _, e := range []error{metaErr, optsErr, extraOptErr, resErr} {
+					if e != nil {
+						err = e
+						break
+					}
+				}
 			} else {
 				meta, err = oracle2.QueryBuildMeta(r.Context(), pool)
 				if err == nil {
 					opts, err = oracle2.QueryBrowseOptions(r.Context(), pool, kind)
 				}
-				if err == nil && kind == "spell" && ex.active() {
-					res, err = queryExtraBrowseRecords(r.Context(), pool, kind, queryFilter, ex)
-				} else if err == nil {
+				if err == nil {
 					res, err = oracle2.QueryBrowseRecords(r.Context(), pool, kind, queryFilter)
-				}
-				if err == nil && kind == "spell" {
-					extraOpt, err = queryExtraBrowseOptions(r.Context(), pool, kind)
 				}
 			}
 		}
@@ -554,8 +611,8 @@ func handleBrowse(kind string) http.HandlerFunc {
 		if requestedPage > lastPage {
 			hasFilters := filter.Query != "" || filter.Quality != "" || filter.Slot != "" ||
 				filter.Zone != "" || filter.Side != "" ||
-				filter.LevelMin != nil || filter.LevelMax != nil || filter.LevelUnknown || ex.active()
-			validHref := browsePageHrefExtra(km.Plural, filter, ex, lastPage)
+				filter.LevelMin != nil || filter.LevelMax != nil || filter.LevelUnknown || ex.active() || filter.ClassSet != ""
+			validHref := browsePageHrefWithClass(km.Plural, filter, ex, lastPage)
 			pageMeta := render.PageMeta{
 				Title:          km.Label,
 				Build:          meta.TargetBuild,
@@ -573,7 +630,16 @@ func handleBrowse(kind string) http.HandlerFunc {
 
 		controls, hasFilters, notes := buildControls(kind, opts, filter)
 		controls, notes = appendExtraControls(kind, controls, extraOpt, ex, notes)
-		hasFilters = hasFilters || ex.active()
+		if kind == "spell" {
+			controls = append(controls, FilterControl{
+				Param:   "class_set",
+				Label:   "Class",
+				Type:    "select",
+				Value:   filter.ClassSet,
+				Options: SpellClassSelectOptions(),
+			})
+		}
+		hasFilters = hasFilters || ex.active() || filter.ClassSet != ""
 		items := make([]BrowseItem, 0, len(res.Rows))
 		for _, row := range res.Rows {
 			items = append(items, BrowseItem{
@@ -593,24 +659,28 @@ func handleBrowse(kind string) http.HandlerFunc {
 		}
 		var prevHref, nextHref string
 		if res.Page > 1 {
-			prevHref = browsePageHrefExtra(km.Plural, filter, ex, res.Page-1)
+			prevHref = browsePageHrefWithClass(km.Plural, filter, ex, res.Page-1)
 		}
 		if int64(res.Page*res.PageSize) < res.Total {
-			nextHref = browsePageHrefExtra(km.Plural, filter, ex, res.Page+1)
+			nextHref = browsePageHrefWithClass(km.Plural, filter, ex, res.Page+1)
 		}
 
 		var diffPinNote string
-		if kind == "item" {
+		if kind == "item" || kind == "spell" || kind == "quest" {
 			ids := make([]string, 0, len(items))
 			for _, it := range items {
 				ids = append(ids, it.ID)
 			}
-			dr := LookupItemDiffs(r.Context(), meta.TargetBuild, "", ids)
+			dr := LookupKindDiffs(r.Context(), kind, meta.TargetBuild, "", ids)
 			if dr.Status == ItemDiffStatusOK {
 				for i := range items {
 					v := dr.VerdictFor(items[i].ID)
 					items[i].DiffVerdict = v.Verdict
 					b := BuildItemBadge(v, dr.Pair, dr.Cross)
+					if kind != "item" && v.Verdict == ItemVerdictNoVerdict {
+						// Spell/quest rows without a diff_entity verdict show no note/badge.
+						b.ShowNoVerdict = false
+					}
 					items[i].DiffBadge = &b
 				}
 			} else if dr.Status == ItemDiffStatusPinMismatch {
@@ -705,6 +775,7 @@ type DetailViewModel struct {
 	ItemDiffBadge *ItemDiffBadgeVM
 	DiffProvText  string
 	DiffPinNote   string
+	SpellExtra    *SpellClientExtra
 }
 
 type jsonEntityLink struct {
@@ -1500,6 +1571,26 @@ func handleDetail(kind string) http.HandlerFunc {
 		vm := buildDetailViewModel(kind, rawID, fieldRows, stmts, names)
 		if kind == "spell" {
 			applySpellBaseDescriptionToView(r.Context(), &vm, rawID)
+			spEx := LookupSpellClientExtra(r.Context(), rawID)
+			if spEx.Available {
+				vm.SpellExtra = &spEx
+				if lv := spEx.Levels; lv != nil {
+					vm.Fields = append(vm.Fields, DetailField{
+						Property: "client_learn_level",
+						Label:    "Learn level",
+						Status:   "present",
+						Text:     strconv.Itoa(lv.SpellLevel),
+					})
+				}
+				if cl := spEx.Class; cl != nil {
+					vm.Fields = append(vm.Fields, DetailField{
+						Property: "client_class",
+						Label:    "Class",
+						Status:   "present",
+						Text:     SpellClassSetDisplay(cl.ClassSet),
+					})
+				}
+			}
 		}
 		if err := attachDetailExtras(r.Context(), &vm, fieldRows, names, meta.TargetBuild, stmtSrc, resolveNamesFn); err != nil {
 			http.Error(w, "database error: "+err.Error(), http.StatusInternalServerError)
@@ -1531,8 +1622,8 @@ func handleDetail(kind string) http.HandlerFunc {
 			}
 		}
 		vm.Model = models.LookupRecord(kind, rawID)
-		if kind == "item" {
-			dr := LookupItemDiffs(r.Context(), meta.TargetBuild, "", []string{rawID})
+		if kind == "item" || kind == "spell" || kind == "quest" {
+			dr := LookupKindDiffs(r.Context(), kind, meta.TargetBuild, "", []string{rawID})
 			if dr.Status == ItemDiffStatusOK {
 				v := dr.VerdictFor(rawID)
 				vm.DiffVerdict = v.Verdict

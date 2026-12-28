@@ -503,7 +503,7 @@
       "get": {
         "operationId": "listQuests",
         "summary": "List quests with the same browse filters as the HTML index",
-        "description": "JSON parity for `GET /quests`: zone, quest level band (0-60; stored\nlevels above 60 count as 60) and side, using the same predicates,\nvalidation and 400s as the HTML index. `zone=unknown`,\n`side=unknown` and `level_unknown=unknown` match rows with no value\nrecorded for that column (offered only when the wired layer carries\nthe column; the world layer has no side). Negative zone IDs are\nvalid filter values. Unknown query parameters are ignored, as on\nthe HTML index. `total` is the full filtered count and `pages` the\nlast page at this `page_size`; a page beyond the last is a 404\n(`page_not_found`), matching the HTML index. Without a readable\nquest layer (`--oracle`, else `--world-db`) the route returns 503\n(`oracle_unavailable`/`world_unavailable`).\n",
+        "description": "JSON parity for `GET /quests`: zone, quest level band (0-60; stored\nlevels above 60 count as 60) and side, using the same predicates,\nvalidation and 400s as the HTML index. `zone=unknown`,\n`side=unknown` and `level_unknown=unknown` match rows with no value\nrecorded for that column (offered only when the wired layer carries\nthe column; the world layer has no side). Negative zone IDs are\nvalid filter values. Unknown query parameters are ignored, as on\nthe HTML index. `total` is the full filtered count and `pages` the\nlast page at this `page_size`; a page beyond the last is a 404\n(`page_not_found`), matching the HTML index. Without a readable\nquest layer (`--oracle`, else `--world-db`) the route returns 503\n(`oracle_unavailable`/`world_unavailable`).\n\n\nAdditive `diff_status`, `diff_build_pair` and per-row `diff_verdict` (`new_in_forever` / `changed` / `unchanged` / `no_verdict`, plus `changed_fields` when `changed`) from pinned `diff_entity` match HTML `/quests` badges 1:1 under the same pin and policy gates as `/api/v1/items`.",
         "parameters": [
           {
             "name": "zone",
@@ -2611,7 +2611,7 @@
       "get": {
         "operationId": "listSpells",
         "summary": "List spells with the same browse filters as the HTML index",
-        "description": "Keyless JSON parity for `GET /spells`. Supports `q` (case-insensitive name substring), `power` (primary resource token of `spell.power_cost`: Mana, Energy, Rage, Focus or Health), and `rank` (`spell.subtext` `Rank N`). `total` equals the HTML `/spells` filtered count for the same `q`/`power`/`rank` query. Rows carry `id`, `name`, `path` (HTML detail URL), `level` (always null: no spell level statement is held), `power_cost` (cost string or null) and `detail`.",
+        "description": "Keyless JSON parity for `GET /spells`. Supports `q` (case-insensitive name substring), `power` (primary resource token of `spell.power_cost`: Mana, Energy, Rage, Focus or Health), and `rank` (`spell.subtext` `Rank N`). `total` equals the HTML `/spells` filtered count for the same `q`/`power`/`rank` query. Rows carry `id`, `name`, `path` (HTML detail URL), `level` (always null: no spell level statement is held), `power_cost` (cost string or null) and `detail`.\n\nAdditive `class_set`/`class` player-class filter backed by client `SpellClassOptions` (`class_set` echoed in `filters`). Additive `diff_status`, `diff_build_pair` and per-row `diff_verdict` (`new_in_forever` / `changed` / `unchanged` / `no_verdict`, plus `changed_fields` when `changed`) from pinned `diff_entity` match HTML `/spells` badges 1:1 under the same pin and policy gates as `/api/v1/items`.",
         "parameters": [
           {
             "name": "q",
@@ -2668,6 +2668,35 @@
               "minimum": 1,
               "maximum": 100,
               "default": 50
+            }
+          },
+          {
+            "name": "class_set",
+            "in": "query",
+            "required": false,
+            "description": "Player class `SpellClassOptions.SpellClassSet` (3=Mage, 4=Warrior, 5=Warlock, 6=Priest, 7=Druid, 8=Rogue, 9=Hunter, 10=Paladin, 11=Shaman). Filters held spell winners by client SpellClassOptions spell IDs intersected with PG spell entities. Non-class sets (0, 1, 13), out-of-range values, and non-integers return 400 (`invalid_filters`). Echoed as `filters.class_set` (canonical set string).",
+            "schema": {
+              "type": "integer",
+              "enum": [
+                3,
+                4,
+                5,
+                6,
+                7,
+                8,
+                9,
+                10,
+                11
+              ]
+            }
+          },
+          {
+            "name": "class",
+            "in": "query",
+            "required": false,
+            "description": "Alias for `class_set` on spells: class name case-insensitive (`Mage`, `mage`, `Shaman`, ...) or numeric `class_set` string (`\"3\"`). `class=Mage` and `class_set=3` apply the identical filter and both echo canonical `filters.class_set`. Unknown names, non-class sets, or conflicting `class_set` + `class` return 400 (`invalid_filters`).",
+            "schema": {
+              "type": "string"
             }
           }
         ],
@@ -3019,6 +3048,23 @@
               "null",
               "integer"
             ]
+          },
+          "diff_verdict": {
+            "type": "string",
+            "enum": [
+              "new_in_forever",
+              "changed",
+              "unchanged",
+              "no_verdict"
+            ],
+            "description": "Pinned diff_entity verdict for quest list rows when diff_status is ok: only_live -> new_in_forever, changed -> changed, unchanged (and live-listed only_era rows which carry no badge) -> unchanged, absent from diff_entity -> no_verdict."
+          },
+          "changed_fields": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Sorted changed logical field names from diff_entity.changed_fields_json; present on /api/v1/quests rows with diff_verdict == changed."
           }
         }
       },
@@ -3144,6 +3190,41 @@
             "items": {
               "$ref": "#/components/schemas/QuestListHit"
             }
+          },
+          "diff_status": {
+            "type": "string",
+            "enum": [
+              "ok",
+              "unavailable_pin_mismatch",
+              "diff_unavailable"
+            ],
+            "description": "Pin-gate status for diff_entity quest verdicts on /api/v1/quests. When ok, each row carries diff_verdict. On unavailable_pin_mismatch or diff_unavailable, diff_verdict is omitted and HTML badges are suppressed."
+          },
+          "diff_build_pair": {
+            "type": "object",
+            "description": "Build pins and artifact id read from the same pinned diff SQLite file that /diff serves. Present whenever the diff metadata was readable.",
+            "properties": {
+              "live_version": {
+                "type": "string"
+              },
+              "era_version": {
+                "type": "string"
+              },
+              "live_build_key": {
+                "type": "string"
+              },
+              "era_build_key": {
+                "type": "string"
+              },
+              "diff_id": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "live_version",
+              "era_version",
+              "diff_id"
+            ]
           }
         }
       },
@@ -9119,6 +9200,59 @@
               },
               "taught_by": {
                 "$ref": "#/components/schemas/SpellTaughtBy"
+              },
+              "learn_level": {
+                "type": "integer",
+                "description": "Client `SpellLevels.SpellLevel` for DifficultyID=0 (or lowest deterministic fallback). Emitted only when a SpellLevels row exists; omitted (never 0-fabricated) otherwise."
+              },
+              "base_level": {
+                "type": "integer",
+                "description": "Client `SpellLevels.BaseLevel` for the same chosen SpellLevels row. Emitted only when a SpellLevels row exists."
+              },
+              "max_level": {
+                "type": "integer",
+                "description": "Client `SpellLevels.MaxLevel` for the same chosen SpellLevels row (actual column value, including 0). Emitted only when a SpellLevels row exists."
+              },
+              "class_set": {
+                "type": "integer",
+                "description": "Client `SpellClassOptions.SpellClassSet`. Emitted only when a SpellClassOptions row exists. Player classes are 3..11; 0, 1, 13 are non-class/generic sets."
+              },
+              "class_name": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Player class label for class_set 3..11 (Mage, Warrior, Warlock, Priest, Druid, Rogue, Hunter, Paladin, Shaman). Null convention: JSON `null` when class_set is present but not in 3..11; omitted together with `class_set` when no SpellClassOptions row exists."
+              },
+              "class_mask_0": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Client `SpellClassOptions.SpellClassMask_0` (unsigned 32-bit mask as integer). Emitted only when a SpellClassOptions row exists."
+              },
+              "class_mask_1": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Client `SpellClassOptions.SpellClassMask_1` (unsigned 32-bit mask as integer). Emitted only when a SpellClassOptions row exists."
+              },
+              "class_mask_2": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Client `SpellClassOptions.SpellClassMask_2` (unsigned 32-bit mask as integer). Emitted only when a SpellClassOptions row exists."
+              },
+              "class_mask_3": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Client `SpellClassOptions.SpellClassMask_3` (unsigned 32-bit mask as integer). Emitted only when a SpellClassOptions row exists."
+              },
+              "diff_verdict": {
+                "type": "string",
+                "enum": [
+                  "new_in_forever",
+                  "changed",
+                  "unchanged",
+                  "no_verdict"
+                ],
+                "description": "Additive pinned diff_entity verdict on detail responses, present only when the diff pin/policy gates pass (otherwise omitted); string values match browse and /items badges."
               }
             }
           }
@@ -9908,6 +10042,16 @@
                     ]
                   }
                 }
+              },
+              "diff_verdict": {
+                "type": "string",
+                "enum": [
+                  "new_in_forever",
+                  "changed",
+                  "unchanged",
+                  "no_verdict"
+                ],
+                "description": "Additive pinned diff_entity verdict on detail responses, present only when the diff pin/policy gates pass (otherwise omitted); string values match browse and /items badges."
               }
             }
           }
@@ -13137,6 +13281,23 @@
           },
           "detail": {
             "type": "string"
+          },
+          "diff_verdict": {
+            "type": "string",
+            "enum": [
+              "new_in_forever",
+              "changed",
+              "unchanged",
+              "no_verdict"
+            ],
+            "description": "Pinned diff_entity verdict for spell list rows when diff_status is ok: only_live -> new_in_forever, changed -> changed, unchanged (and live-listed only_era rows which carry no badge) -> unchanged, absent from diff_entity -> no_verdict."
+          },
+          "changed_fields": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Sorted changed logical field names from diff_entity.changed_fields_json; present on /api/v1/spells rows with diff_verdict == changed."
           }
         }
       },
@@ -13189,6 +13350,41 @@
             "items": {
               "$ref": "#/components/schemas/SpellListHit"
             }
+          },
+          "diff_status": {
+            "type": "string",
+            "enum": [
+              "ok",
+              "unavailable_pin_mismatch",
+              "diff_unavailable"
+            ],
+            "description": "Pin-gate status for diff_entity spell verdicts on /api/v1/spells. When ok, each row carries diff_verdict. On unavailable_pin_mismatch or diff_unavailable, diff_verdict is omitted and HTML badges are suppressed."
+          },
+          "diff_build_pair": {
+            "type": "object",
+            "description": "Build pins and artifact id read from the same pinned diff SQLite file that /diff serves. Present whenever the diff metadata was readable.",
+            "properties": {
+              "live_version": {
+                "type": "string"
+              },
+              "era_version": {
+                "type": "string"
+              },
+              "live_build_key": {
+                "type": "string"
+              },
+              "era_build_key": {
+                "type": "string"
+              },
+              "diff_id": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "live_version",
+              "era_version",
+              "diff_id"
+            ]
           }
         }
       },
