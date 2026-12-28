@@ -74,6 +74,8 @@ var (
 		regexp.MustCompile(`(?i)^who\s+drops?\s+(.+?)\s*[?.!]*$`),
 		regexp.MustCompile(`(?i)^what\s+drops?\s+(.+?)\s*[?.!]*$`),
 		regexp.MustCompile(`(?i)^drop\s+sources?\s+(?:for|of)\s+(.+?)\s*[?.!]*$`),
+		regexp.MustCompile(`(?i)^where\s+to\s+get\s+(.+?)\s*[?.!]*$`),
+		regexp.MustCompile(`(?i)^sources?\s+for\s+(.+?)\s*[?.!]*$`),
 	}
 	locatePatterns = []*regexp.Regexp{
 		regexp.MustCompile(`(?i)^what\s+do\s+i\s+(?:kill|need|collect|do)\s+for\s+(.+?)\s*[?.!]*$`),

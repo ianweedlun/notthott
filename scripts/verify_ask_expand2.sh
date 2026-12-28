@@ -89,7 +89,7 @@ C1_OUT=$(python3 - "$ROOT" <<'PY'
 import hashlib, csv, sys, os
 root = sys.argv[1]
 manifest = {
-    "ask-eval-02.csv": "cb835f3c11c071a90bfad51a5250914947fe8c178d76613075026965d06885d0",
+    "ask-eval-02.csv": "4130a79bbf93cec643dae6bfac357575a3ff5a8d475cbc928d167d0acf3b082d",
     "ask-eval-03.csv": "d08ea517ebd8a13b50757dda7dd3a8442da3358cd6e960690d3c95840896772d",
     "ask-eval-04.csv": "52ba6b5495c293504ea1c88c5e168021b31e2dd399f52d1330e957b85db881e5",
     "ask-eval-05.csv": "9ceb3f1b08c3872f0fa88b8081dcbac13f44cea09c076fdfdc1d49ea2954050c",

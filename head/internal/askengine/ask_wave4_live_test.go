@@ -104,8 +104,8 @@ func TestAskWave4LivePGAccuracy(t *testing.T) {
 		if r := Ask(ctx, store, "Find ZzythNonexistent999", nil); r.Intent != "map_locate" || r.Status != "not_found" {
 			t.Fatalf("Find unknown mismatch: %s/%s", r.Intent, r.Status)
 		}
-		if r := Ask(ctx, store, "Where does Linen Cloth drop?", nil); r.Intent != "item.sources" || r.Status != "ambiguous" {
-			t.Fatalf("Linen Cloth drop control changed: %s/%s", r.Intent, r.Status)
+		if r := Ask(ctx, store, "Where does Linen Cloth drop?", nil); r.Intent != "item.sources" || r.Status != "partial" { // SUPERSEDED 2026-12-28: exact name Linen Cloth is 1 item ID 2589 (2996 = Bolt of Linen Cloth)
+			t.Fatalf("Linen Cloth drop control changed (want item.sources/partial for unique exact ID 2589): %s/%s", r.Intent, r.Status)
 		}
 		if r := Ask(ctx, store, "where does item 14047 drop?", nil); r.Intent != "item.sources" || r.Status != "partial" {
 			t.Fatalf("item 14047 drop control changed: %s/%s", r.Intent, r.Status)

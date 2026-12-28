@@ -116,7 +116,7 @@ where does item 14047 drop?,item.sources,item,14047,designed_count,partial,750,,
 what drops item 14047?,item.sources,item,14047,recorded_rows,partial,69,,,,,,,,,,,Wave 2 Card 2 (source.item.drop): Runecloth recorded_rows=69
 where does item 19019 drop?,item.sources,item,19019,availability,partial,empty,drop_sources,,,,,,,,drop_sources_not_recorded,,Wave 2 Card 2 (source.item.drop): Thunderfury honest combined-zero not-a-claim
 what drops Large Fang?,item.sources,item,5637,recorded_rows,answered,4,,,,,,,,,,,Wave 2 Card 2 (source.item.drop): unique item name resolves to 5637
-Where does Linen Cloth drop?,item.sources,item,,,ambiguous,,,,,2589;2996,,,,,,,Wave 2 Card 2 (source.item.drop): Linen Cloth matches 2589 and 2996; fail-closed ambiguity
+Where does Linen Cloth drop?,item.sources,item,2589,,partial,,,,,,,,,,,,Wave 2 Card 2 (source.item.drop): Linen Cloth matches 2589 and 2996; fail-closed ambiguity — SUPERSEDED 2026-12-28 (orchestrator cited SQL): exact name Linen Cloth has 1 item ID 2589 (2996 is Bolt of Linen Cloth); prior ambiguous expectation conflated exact with substring
 where does Zzyths Renderpod drop?,item.sources,item,,,not_found,,,,,,,,,,item_not_found,,Wave 2 Card 2 (source.item.drop): unknown item -> not_found
 what does Jitters drop?,item.fact,item,,,not_found,,,,,,,,,,item_not_found,,Wave 2 Card 2 control: NPC drop phrasing does not misroute to item.sources
 who sells coarse thread?,vendors.sold_by,item,2320,sold_by_count,answered,6,,,,,,,,,,,QA-39 YELLOW-1: Coarse Thread sold by 6 vendors in world:eglink
