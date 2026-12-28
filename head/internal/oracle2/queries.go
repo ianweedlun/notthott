@@ -371,6 +371,7 @@ type BrowseFilter struct {
 	Query        string
 	Quality      string // "", "unknown", or int string
 	Slot         string // "", or int string
+	Class        string // "", or int string (Item ClassID from item_detail.class_id)
 	Zone         string // "", "unknown", or int string
 	Side         string // "", "unknown", or int string
 	LevelMin     *int
@@ -516,6 +517,9 @@ func QueryBrowseRecords(ctx context.Context, pool *pgxpool.Pool, kind string, f 
 	}
 	if f.PageSize > 100 {
 		f.PageSize = 100
+	}
+	if kind == "item" {
+		return queryItemBrowseRecords(ctx, pool, f)
 	}
 
 	nameProp := "name"
@@ -811,6 +815,149 @@ func QueryBrowseRecords(ctx context.Context, pool *pgxpool.Pool, kind string, f 
 	}
 	if err := rows.Err(); err != nil {
 		return BrowseResult{}, fmt.Errorf("iterate browse rows: %w", err)
+	}
+
+	return BrowseResult{
+		Rows:     out,
+		Total:    total,
+		Page:     f.Page,
+		PageSize: f.PageSize,
+	}, nil
+}
+
+// queryItemBrowseRecords runs item browse as one statement on field_provenance_mat:
+// drive from the most selective equality predicate, probe additional properties via
+// PK semi-joins (EXISTS on unique (kind, entity_id, property)), and LEFT JOIN name on
+// the candidate set (LEFT JOIN also pins name probes after the driving set rather than
+// letting multi-alias view joins fan out or pick a 32k-row driving scan). Computing
+// COUNT(*) OVER() before LIMIT avoids a second count query over the same join tree.
+// Display-only columns join after the inner LIMIT (D1 deferred display joins).
+func queryItemBrowseRecords(ctx context.Context, pool *pgxpool.Pool, f BrowseFilter) (BrowseResult, error) {
+	var where []string
+	var args []any
+	addArg := func(v any) string {
+		args = append(args, v)
+		return fmt.Sprintf("$%d", len(args))
+	}
+
+	idExpr := "m.id"
+	fromSQL := "public.entities m"
+	usedQuality, usedSlot := false, false
+
+	switch {
+	case f.Class != "":
+		// Item class filter matches item_detail.class_id (item_detail entity_id == item id).
+		idExpr = "m.entity_id"
+		fromSQL = "public.field_provenance_mat m"
+		where = append(where, "m.kind = 'item_detail' AND m.property = 'class_id' AND (m.value_json #>> '{}') = "+addArg(f.Class))
+	case f.Quality != "" && f.Quality != "unknown":
+		idExpr = "m.entity_id"
+		fromSQL = "public.field_provenance_mat m"
+		usedQuality = true
+		where = append(where, "m.kind = 'item' AND m.property = 'quality' AND (m.value_json #>> '{}') = "+addArg(f.Quality))
+	case f.Slot != "":
+		idExpr = "m.entity_id"
+		fromSQL = "public.field_provenance_mat m"
+		usedSlot = true
+		where = append(where, "m.kind = 'item' AND m.property = 'inventory_type' AND (m.value_json #>> '{}') = "+addArg(f.Slot))
+	default:
+		where = append(where, "m.kind = 'item'")
+	}
+
+	if !usedQuality {
+		if f.Quality == "unknown" {
+			where = append(where, "NOT EXISTS (SELECT 1 FROM public.field_provenance_mat q WHERE q.kind = 'item' AND q.entity_id = "+idExpr+" AND q.property = 'quality')")
+		} else if f.Quality != "" {
+			where = append(where, "EXISTS (SELECT 1 FROM public.field_provenance_mat q WHERE q.kind = 'item' AND q.entity_id = "+idExpr+" AND q.property = 'quality' AND (q.value_json #>> '{}') = "+addArg(f.Quality)+")")
+		}
+	}
+	if f.Slot != "" && !usedSlot {
+		where = append(where, "EXISTS (SELECT 1 FROM public.field_provenance_mat sl WHERE sl.kind = 'item' AND sl.entity_id = "+idExpr+" AND sl.property = 'inventory_type' AND (sl.value_json #>> '{}') = "+addArg(f.Slot)+")")
+	}
+	var lvConds []string
+	if f.LevelMin != nil {
+		lvConds = append(lvConds, "(il.value_json #>> '{}')::int >= "+addArg(*f.LevelMin))
+	}
+	if f.LevelMax != nil {
+		lvConds = append(lvConds, "(il.value_json #>> '{}')::int <= "+addArg(*f.LevelMax))
+	}
+	if len(lvConds) > 0 {
+		where = append(where, "EXISTS (SELECT 1 FROM public.field_provenance_mat il WHERE il.kind = 'item' AND il.entity_id = "+idExpr+" AND il.property = 'item_level' AND (il.value_json #>> '{}') ~ '^-?[0-9]+$' AND "+strings.Join(lvConds, " AND ")+")")
+	}
+	if f.Query != "" {
+		where = append(where, "COALESCE(n.value_json #>> '{}', '') ILIKE "+addArg("%"+f.Query+"%"))
+	}
+
+	limitPH := addArg(f.PageSize)
+	offsetPH := addArg((f.Page - 1) * f.PageSize)
+
+	innerOrder := "ORDER BY (COALESCE(n.value_json #>> '{}', '') = '') ASC, lower(COALESCE(n.value_json #>> '{}', '')) ASC, (CASE WHEN " + idExpr + " ~ '^[0-9]+$' THEN " + idExpr + "::bigint ELSE 0 END) ASC, " + idExpr + " ASC"
+	listSQL := fmt.Sprintf(`SELECT s.id AS id, COALESCE(s.name_txt, '') AS name,
+       q.value_json #>> '{}' AS quality,
+       il.value_json #>> '{}' AS level,
+       NULL::text AS zone_id,
+       sl.value_json #>> '{}' AS slot,
+       NULL::text AS side,
+       '' AS subname,
+       ic.value_json #>> '{}' AS icon_id,
+       s.total AS total
+FROM (
+  SELECT %[1]s AS id, n.value_json #>> '{}' AS name_txt, COUNT(*) OVER() AS total
+  FROM %[2]s
+  LEFT JOIN public.field_provenance_mat n ON n.kind = 'item' AND n.entity_id = %[1]s AND n.property = 'name'
+  WHERE %[3]s
+  %[4]s LIMIT %[5]s OFFSET %[6]s
+) s
+LEFT JOIN public.field_provenance_mat q ON q.kind = 'item' AND q.entity_id = s.id AND q.property = 'quality'
+LEFT JOIN public.field_provenance_mat il ON il.kind = 'item' AND il.entity_id = s.id AND il.property = 'item_level'
+LEFT JOIN public.field_provenance_mat sl ON sl.kind = 'item' AND sl.entity_id = s.id AND sl.property = 'inventory_type'
+LEFT JOIN public.field_provenance_mat ic ON ic.kind = 'item' AND ic.entity_id = s.id AND ic.property = 'icon_id'
+ORDER BY (COALESCE(s.name_txt, '') = '') ASC, lower(COALESCE(s.name_txt, '')) ASC, (CASE WHEN s.id ~ '^[0-9]+$' THEN s.id::bigint ELSE 0 END) ASC, s.id ASC`,
+		idExpr, fromSQL, strings.Join(where, " AND "), innerOrder, limitPH, offsetPH)
+
+	rows, err := pool.Query(ctx, listSQL, args...)
+	if err != nil {
+		return BrowseResult{}, fmt.Errorf("query item browse records: %w", err)
+	}
+	defer rows.Close()
+
+	parseOptInt := func(s *string) *int {
+		if s == nil || *s == "" {
+			return nil
+		}
+		v, err := strconv.Atoi(*s)
+		if err != nil {
+			return nil
+		}
+		return &v
+	}
+
+	out := []BrowseRow{}
+	var total int64
+	for rows.Next() {
+		var id, name, subname string
+		var qStr, lvStr, zStr, slStr, sdStr, icStr *string
+		if err := rows.Scan(&id, &name, &qStr, &lvStr, &zStr, &slStr, &sdStr, &subname, &icStr, &total); err != nil {
+			return BrowseResult{}, fmt.Errorf("scan item browse row: %w", err)
+		}
+		var iconID int64
+		if icPtr := parseOptInt(icStr); icPtr != nil && *icPtr > 0 {
+			iconID = int64(*icPtr)
+		}
+		out = append(out, BrowseRow{
+			ID:      id,
+			Name:    name,
+			Quality: parseOptInt(qStr),
+			Level:   parseOptInt(lvStr),
+			ZoneID:  parseOptInt(zStr),
+			Slot:    parseOptInt(slStr),
+			Side:    parseOptInt(sdStr),
+			Subname: subname,
+			IconID:  iconID,
+		})
+	}
+	if err := rows.Err(); err != nil {
+		return BrowseResult{}, fmt.Errorf("iterate item browse rows: %w", err)
 	}
 
 	return BrowseResult{
