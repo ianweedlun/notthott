@@ -512,7 +512,6 @@ I re-measured the brief's load-bearing counts read-only (`mode=ro`) against the 
 - **Owner rulings (verbatim):** "Let's move any mention of provenance to the footer of the corresponding mage. I don't want it mucking up every page and answer." (transcription: page) and "Every surface. Zones, items, npcs, spells, everything."
 - **Scope (approved):** consolidate provenance into one collapsed `<details class="prov-drawer">` in the page `<footer>` wherever the page has provenance. Remove provenance drawers and columns from `<main>`; this supersedes the old per-field drawer convention. API and SQL provenance remain unchanged. Ask and What's New disclosures are addressed on the companion card.
 
-
 ## 2026-12-26 — dwight (§17) — ADOPT option A: qualify exporter-resolved 0/0 model material counts in the Go site layer; fix builder per-display creature_model_data_id in the same issue (t_bb84c6f9, QA-59/#267, fry audit t_e86e5d9c)
 
 - **Decision:** approve the bounded model-sidecar disclosure (one small issues-to-PR implementation issue, reviewer amy). The pinned 1.60.1.71542 sidecar manifest is NOT mutated: its sha256 `793d371a1a2e04830dc15142415d2354816e3ff67233da888b243a84fcb91691` and the 71542 asset pin remain the recorded provenance. The disclosure lives in the Go site layer (versioned code, not the pinned artifact). A `known_gaps` block baked into a regenerated manifest would be a separately versioned artifact with a new recorded hash/pin — deferred to the next data-owner-approved manifest rebuild/re-pin, not this issue.
@@ -522,7 +521,6 @@ I re-measured the brief's load-bearing counts read-only (`mode=ro`) against the 
 - **Builder metadata correction:** in the SAME issue — fix `toolkit/scripts/model_slice1b_batch.py:621–625` so each display entity carries its own `CreatureDisplayInfo.ModelID` (display 117367 demonstrates the bug: ModelID 14568, row says 134). The issue must NOT regenerate or edit the pinned 71542 manifest; the corrected metadata lands at the next owner-approved manifest rebuild. No GLB re-export, no texture extraction, no asset pack; item 19019/148234 stays served unchanged; record build 1.60.1.71619 and asset build 1.60.1.71542 remain separate pins. No verifier/gate criterion is changed, so no amy co-sign gate applies (PR review by amy per the issues-to-PR lane).
 - **Evidence:** fry findings-only audit t_e86e5d9c (completion 2026-12-25 23:07 EST; comment thread on the card); my independent re-measurement 2026-12-26 from `/home/ian/notthott-artifacts/models-71542/manifest.json` (sha256 match to pin verified) + `/home/ian/notthott-data/wowf-1.60.1.71542.sqlite` read-only; QA-UX-ROUND-59 (GREEN, deployed f12ac14 gate MATCH) and GitHub issue #267.
 - **Overturn status:** owner may overturn; amy's PR review governs implementation.
-
 
 ## 2026-12-28 — owner — Performance & pipeline-efficiency rulings D1–D5 (PostgreSQL materialization, land gate alignment, funnel cleanup)
 
