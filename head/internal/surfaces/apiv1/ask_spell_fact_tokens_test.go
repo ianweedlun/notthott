@@ -159,13 +159,19 @@ func TestSpellFactTokenFreeLivePG(t *testing.T) {
 		if code != http.StatusOK {
 			t.Fatalf("spell %d: HTTP %d", s.id, code)
 		}
-		// Read the verbatim raw template from /api/v1/spells/<id> for exact parity.
+		// Read the verbatim raw template from spell provenance (fields.description now
+		// carries the formatted display value on live records).
 		spCode, spBody, _ := doRouter(t, store, Config{}, fmt.Sprintf("/api/v1/spells/%d", s.id))
 		if spCode != http.StatusOK {
 			t.Fatalf("spell %d record: HTTP %d", s.id, spCode)
 		}
-		fields, _ := spBody["fields"].(map[string]any)
-		rawDesc, _ := fields["description"].(string)
+		provMap, _ := spBody["provenance"].(map[string]any)
+		descProv, _ := provMap["description"].(map[string]any)
+		rawDesc, _ := descProv["raw_template"].(string)
+		if rawDesc == "" {
+			fields, _ := spBody["fields"].(map[string]any)
+			rawDesc, _ = fields["description"].(string)
+		}
 		if !strings.Contains(rawDesc, "$") {
 			t.Errorf("spell %d: expected fixture assumption of $ in raw template, got %q", s.id, rawDesc)
 		}

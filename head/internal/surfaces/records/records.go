@@ -813,24 +813,7 @@ func formatAuraDisplay(s string) string {
 }
 
 func formatSpellDescriptionDisplay(s string) string {
-	clean := strings.Join(render.DecodeClientText(s), " ")
-	clean = strings.Join(strings.Fields(clean), " ")
-	if strings.Contains(s, "$?") || strings.Contains(s, "$[") || strings.Contains(s, "$]") ||
-		strings.Contains(clean, "$?") || strings.Contains(clean, "$[") || strings.Contains(clean, "$]") {
-		return "Client tooltip template with conditional expressions (variable values not computed; full template in provenance)"
-	}
-	clean = reSpellBraceExpr.ReplaceAllString(clean, "[value]")
-	clean = reSpellDurPct.ReplaceAllString(clean, "[duration]")
-	clean = reSpellDuration.ReplaceAllString(clean, "[duration]")
-	clean = reSpellVarPct.ReplaceAllString(clean, "[value]")
-	clean = reSpellVar.ReplaceAllString(clean, "[value]")
-	clean = reSpellAngleRef.ReplaceAllString(clean, "[value]")
-	if strings.Contains(clean, "$") {
-		return "Client tooltip template (raw formula tokens in provenance)"
-	}
-	clean = strings.TrimSpace(strings.ReplaceAll(clean, "[value] .", "[value]."))
-	clean = strings.TrimSpace(strings.ReplaceAll(clean, "[duration] .", "[duration]."))
-	return strings.Join(strings.Fields(clean), " ")
+	return ComputeSpellBaseTokens(s, nil).Text
 }
 
 func labelForProperty(kind, prop string) string {
@@ -1426,6 +1409,9 @@ func handleDetail(kind string) http.HandlerFunc {
 		}
 
 		vm := buildDetailViewModel(kind, rawID, fieldRows, stmts, names)
+		if kind == "spell" {
+			applySpellBaseDescriptionToView(r.Context(), &vm, rawID)
+		}
 		if err := attachDetailExtras(r.Context(), &vm, fieldRows, names, meta.TargetBuild, stmtSrc, resolveNamesFn); err != nil {
 			http.Error(w, "database error: "+err.Error(), http.StatusInternalServerError)
 			return
