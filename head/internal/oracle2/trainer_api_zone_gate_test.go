@@ -161,8 +161,11 @@ ORDER BY npc_id LIMIT ?`, 10)
 	}
 
 	totalPositions, nonNullPositions := 0, 0
-	htmlTrainers := 0
+	htmlRenderers := 0
+	htmlRendererIDs := make([]int64, 0, len(sample))
+	sampledIDs := make([]int64, 0, len(sample))
 	for _, tr := range sample {
+		sampledIDs = append(sampledIDs, tr.ID)
 		var body zoneGateRecord
 		gatekit.GetJSON(t, base, fmt.Sprintf("/api/v1/trainers/%d", tr.ID), &body)
 		if body.Recorded == nil {
@@ -181,6 +184,11 @@ ORDER BY npc_id LIMIT ?`, 10)
 
 		allMapped := true
 		allNonNull := true
+		// allZonesNonNull is the gate condition itself: every API position
+		// carries a non-null, positive integer zone_id. It is independent of
+		// the ui_map mapping checks below so a mapped-but-wrong zone_id still
+		// counts as a rendered zone.
+		allZonesNonNull := len(positions) > 0
 		pairs := make([]string, 0, len(positions))
 		trainerNonNull := 0
 		for i, pos := range positions {
@@ -188,6 +196,7 @@ ORDER BY npc_id LIMIT ?`, 10)
 				t.Errorf("trainer %d position %d: no zone_id key: %#v", tr.ID, i, pos)
 				allMapped = false
 				allNonNull = false
+				allZonesNonNull = false
 				pairs = append(pairs, fmt.Sprintf("position%d:no-key", i))
 				continue
 			}
@@ -196,12 +205,14 @@ ORDER BY npc_id LIMIT ?`, 10)
 				t.Errorf("trainer %d position %d: ui_map not numeric: %#v", tr.ID, i, pos["ui_map"])
 				allMapped = false
 				allNonNull = false
+				allZonesNonNull = false
 				pairs = append(pairs, fmt.Sprintf("position%d:bad-ui_map", i))
 				continue
 			}
 			totalPositions++
 			if pos["zone_id"] == nil {
 				allNonNull = false
+				allZonesNonNull = false
 				pairs = append(pairs, fmt.Sprintf("%d->null", uiMap))
 				if _, mapped := expectedZone(uiMap); mapped {
 					allMapped = false
@@ -214,6 +225,7 @@ ORDER BY npc_id LIMIT ?`, 10)
 				t.Errorf("trainer %d position %d: zone_id not numeric: %#v", tr.ID, i, pos["zone_id"])
 				allMapped = false
 				allNonNull = false
+				allZonesNonNull = false
 				pairs = append(pairs, fmt.Sprintf("%d->bad", uiMap))
 				continue
 			}
@@ -221,6 +233,7 @@ ORDER BY npc_id LIMIT ?`, 10)
 				t.Errorf("trainer %d position %d: zone_id %d is not > 0", tr.ID, i, zoneID)
 				allMapped = false
 				allNonNull = false
+				allZonesNonNull = false
 				pairs = append(pairs, fmt.Sprintf("%d->%d(invalid)", uiMap, zoneID))
 				continue
 			}
@@ -248,21 +261,30 @@ ORDER BY npc_id LIMIT ?`, 10)
 			t.Logf("trainer %d: %d positions, %d non-null zone_id so far", tr.ID, len(positions), nonNullPositions)
 		}
 
-		if htmlTrainers < 3 {
-			doc := gatekit.GetHTML(t, base, fmt.Sprintf("/trainers/%d", tr.ID))
-			text := doc.Text()
-			mentions := strings.Count(text, "Zone #")
-			if mentions > 0 {
-				htmlTrainers++
-				t.Logf("html /trainers/%d: Position rows render with zones (%d \"Zone #\" mentions)", tr.ID, mentions)
-			} else {
-				t.Logf("html /trainers/%d: no \"Zone #\" text (observation only)", tr.ID)
-			}
-			if allNonNull && mentions == 0 {
-				t.Errorf("trainer %d: API positions all carry zone_id but /trainers/%d renders no \"Zone #\"",
-					tr.ID, tr.ID)
-			}
+		// HTML: check every sampled trainer so the >=3 gate is not capped at the
+		// first few rows. A trainer counts as a renderer only when every API
+		// position carries a non-null positive zone_id and the page text says
+		// "Zone #".
+		doc := gatekit.GetHTML(t, base, fmt.Sprintf("/trainers/%d", tr.ID))
+		text := doc.Text()
+		mentions := strings.Count(text, "Zone #")
+		if allZonesNonNull && mentions > 0 {
+			htmlRenderers++
+			htmlRendererIDs = append(htmlRendererIDs, tr.ID)
+			t.Logf("html /trainers/%d: Position rows render with zones (%d \"Zone #\" mentions)", tr.ID, mentions)
+		} else {
+			t.Logf("html /trainers/%d: no \"Zone #\" text with all-non-null positions (mentions=%d allZonesNonNull=%v)",
+				tr.ID, mentions, allZonesNonNull)
 		}
+		if allNonNull && mentions == 0 {
+			t.Errorf("trainer %d: API positions all carry zone_id but /trainers/%d renders no \"Zone #\"",
+				tr.ID, tr.ID)
+		}
+	}
+
+	if htmlRenderers < 3 {
+		t.Errorf("trainer positions HTML gate: only %d of %d sampled trainers rendered positions with zones (API positions all non-null zone_id >0 AND /trainers/<id> HTML contains \"Zone #\"); sampled ids=%v rendered ids=%v",
+			htmlRenderers, len(sample), sampledIDs, htmlRendererIDs)
 	}
 
 	if nonNullPositions < 5 {
@@ -271,6 +293,6 @@ ORDER BY npc_id LIMIT ?`, 10)
 	if totalPositions == 0 {
 		t.Errorf("no positions returned by the candidate preview")
 	}
-	t.Logf("SUMMARY trainers=%d positions=%d non_null_zone_id=%d vendors_mapped_ui_maps=%d held_mapped_ui_maps=%d",
-		len(sample), totalPositions, nonNullPositions, len(vendorZones), len(heldZones))
+	t.Logf("SUMMARY trainers=%d positions=%d non_null_zone_id=%d html_renderers=%d vendors_mapped_ui_maps=%d held_mapped_ui_maps=%d",
+		len(sample), totalPositions, nonNullPositions, htmlRenderers, len(vendorZones), len(heldZones))
 }
