@@ -24,6 +24,8 @@ func Headline(resp Response) (string, string) {
 		return routeHeadline(resp)
 	case "flight.departures":
 		return flightDeparturesHeadline(resp)
+	case travelFlightIntent:
+		return travelFlightHeadline(resp)
 	case "npc.rare":
 		return rareHeadline(resp)
 	case "dungeon.level":

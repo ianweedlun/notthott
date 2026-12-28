@@ -3654,6 +3654,9 @@
                 "$ref": "#/components/schemas/AskItemPriceView"
               },
               {
+                "$ref": "#/components/schemas/AskTravelFlightView"
+              },
+              {
                 "type": "null"
               },
               {
@@ -12535,6 +12538,112 @@
             "items": {
               "$ref": "#/components/schemas/DiffDirectionalRow"
             }
+          }
+        }
+      },
+      "AskTravelFlightView": {
+        "type": "object",
+        "description": "Typed `travel.flight` answer: a single direct measured flight duration from the MIT InFlight sidecar (`flight_durations`, layer `world:inflight`, commit 38c6a71a612f9dc0b0fa756f985bc518f21d36e4). Present only when a measured `estimated=false` row exists for the resolved (from_node, to_node) pair; unrecorded legs and unknown nodes return `status: not_found` with `view: null`.",
+        "required": [
+          "kind",
+          "alt",
+          "rows",
+          "total_matching",
+          "cap",
+          "truncated",
+          "gaps",
+          "provenance",
+          "seconds",
+          "duration_label",
+          "from_node",
+          "to_node",
+          "from_name",
+          "to_name",
+          "estimated",
+          "layer"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "travel_flight"
+            ]
+          },
+          "alt": {
+            "type": "string",
+            "maxLength": 240
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "total_matching": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "cap": {
+            "type": "integer"
+          },
+          "truncated": {
+            "type": "boolean"
+          },
+          "gaps": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "code"
+              ]
+            }
+          },
+          "provenance": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "seconds": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "duration_label": {
+            "type": "string"
+          },
+          "from_node": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "to_node": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "from_name": {
+            "type": "string"
+          },
+          "to_name": {
+            "type": "string"
+          },
+          "estimated": {
+            "type": "boolean",
+            "enum": [
+              false
+            ]
+          },
+          "layer": {
+            "type": "string",
+            "enum": [
+              "world:inflight"
+            ]
+          },
+          "source_commit": {
+            "type": "string"
+          },
+          "license": {
+            "type": "string"
           }
         }
       }

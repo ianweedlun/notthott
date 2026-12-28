@@ -144,7 +144,10 @@ func dispatch(ctx context.Context, store Store, text string, sess *SessionState)
 		return compareAnswer(ctx, store, text, sess)
 	}
 
-	// 4. Flight route
+	// 4. Flight route / measured flight duration
+	if fromQ, toQ, ok := parseTravelFlight(text); ok {
+		return travelFlightAnswer(ctx, store, fromQ, toQ)
+	}
 	if place := flightDeparturePlace(text); place != "" {
 		return flightDeparturesAnswer(ctx, store, place)
 	}
