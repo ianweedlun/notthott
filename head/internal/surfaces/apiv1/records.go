@@ -54,6 +54,9 @@ func handleRecord(kind, paramName string, minID int) http.HandlerFunc {
 			return
 		}
 		rec := recordPayload(kind, id, rows, info)
+		if kind == "item_set" {
+			attachItemSetClassicDiff(rec, id)
+		}
 		rec["layers"] = observedLayersFromStatements(stmts)
 		conflicts, conflictedFields := recordConflicts(rows, stmts)
 		if len(conflicts) > 0 {

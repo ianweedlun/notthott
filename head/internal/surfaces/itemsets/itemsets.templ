@@ -29,7 +29,11 @@ templ BrowsePage(meta render.PageMeta, vm BrowseViewModel) {
 						<span>{ ctrl.Label }</span>
 						if ctrl.Type == "select" {
 							<select name={ ctrl.Param } class="select select-xs select-bordered bg-base-100 border-neutral text-base-content text-xs">
-								<option value="">Any</option>
+								if ctrl.EmptyLabel != "" {
+									<option value="">{ ctrl.EmptyLabel }</option>
+								} else {
+									<option value="">Any</option>
+								}
 								for _, opt := range ctrl.Options {
 									<option value={ opt.Value } selected?={ ctrl.Value == opt.Value }>{ opt.Label }</option>
 								}
@@ -67,6 +71,9 @@ templ BrowseResults(vm BrowseViewModel) {
 					<li class="px-4 py-2.5 flex items-center gap-3 hover:bg-base-300/40 transition-colors">
 						@render.IconTile(iconIDValue(item.IconID), item.Name)
 						<span class="badge badge-xs badge-outline font-mono text-xs shrink-0">ITEM SET</span>
+						if item.SetDiffBadge != "" {
+							<span class={ item.SetDiffBadgeCSS } data-set-diff={ item.SetDiffStatus }>{ item.SetDiffBadge }</span>
+						}
 						<span class="min-w-0 flex-1 flex flex-wrap items-baseline gap-x-2">
 							@render.RecordLink(item.Href, item.Name, nil)
 							if item.Detail != "" {
@@ -176,6 +183,22 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 					· <span class="level-range">{ fmt.Sprintf("%d bonus threshold(s)", len(vm.Bonuses)) }</span>
 				</p>
 			</div>
+
+			if vm.SetDiff != nil {
+				<section class="classic-diff-card space-y-2 rounded-box bg-base-200 border border-neutral p-4 text-sm" data-set-diff-status={ vm.SetDiff.Status } aria-labelledby="classic-diff-heading">
+					<div class="flex flex-wrap items-center gap-2">
+						<h2 id="classic-diff-heading" class="text-base font-semibold">Classic Era comparison</h2>
+						<span class={ vm.SetDiff.BadgeClass }>{ vm.SetDiff.BadgeLabel }</span>
+					</div>
+					<p class="set-diff-summary font-medium text-base-content">{ vm.SetDiff.SummaryText }</p>
+					<p class="text-xs text-base-content/80">{ vm.SetDiff.CompareNote }</p>
+					<details class="set-diff-sha-pins text-xs text-base-content/75">
+						<summary class="cursor-pointer">SQLite sha256 pins</summary>
+						<p class="font-mono text-xs break-all mt-1">Live SQLite sha256 ({ vm.SetDiff.LiveBuild }): { vm.SetDiff.LiveSHA256 }</p>
+						<p class="font-mono text-xs break-all">Classic Era SQLite sha256 ({ vm.SetDiff.EraBuild }): { vm.SetDiff.EraSHA256 }</p>
+					</details>
+				</section>
+			}
 
 			<section class="space-y-3" aria-labelledby="members-heading">
 				<h2 id="members-heading" class="text-lg font-semibold">Members</h2>
