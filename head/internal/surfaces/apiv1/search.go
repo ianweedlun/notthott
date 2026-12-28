@@ -9,6 +9,7 @@ import (
 	"github.com/ianweedlun/notthott/head/internal/oracle2"
 	"github.com/ianweedlun/notthott/head/internal/platform"
 	"github.com/ianweedlun/notthott/head/internal/render"
+	"github.com/ianweedlun/notthott/head/internal/surfaces/events"
 	"github.com/ianweedlun/notthott/head/internal/surfaces/records"
 )
 
@@ -166,6 +167,19 @@ func handleBrowseList(kind string) http.HandlerFunc {
 					filters["class"] = f.Class
 				}
 			}
+			if raw := one("subclass"); raw != "" {
+				v, err := strconv.Atoi(raw)
+				if err != nil || v < 0 {
+					errs = append(errs, "subclass must be a non-negative whole number")
+				} else {
+					f.Subclass = strconv.Itoa(v)
+					filters["subclass"] = f.Subclass
+				}
+			}
+			f.LevelMin = parseLevel("level_min")
+			f.LevelMax = parseLevel("level_max")
+			f.RequiredLevelMin = parseLevel("required_level_min")
+			f.RequiredLevelMax = parseLevel("required_level_max")
 		case "quest":
 			f.Zone = parseSelect("zone")
 			f.Side = parseSelect("side")
@@ -173,9 +187,34 @@ func handleBrowseList(kind string) http.HandlerFunc {
 				f.LevelUnknown = true
 				filters["level_unknown"] = "unknown"
 			}
+			f.LevelMin = parseLevel("level_min")
+			f.LevelMax = parseLevel("level_max")
+		case "spell":
+			if raw := one("power"); raw != "" {
+				valid := false
+				for _, p := range []string{"Mana", "Energy", "Rage", "Focus", "Health"} {
+					if raw == p {
+						valid = true
+						break
+					}
+				}
+				if !valid {
+					errs = append(errs, "power must be one of Mana, Energy, Rage, Focus, Health")
+				} else {
+					f.Power = raw
+					filters["power"] = raw
+				}
+			}
+			if raw := one("rank"); raw != "" {
+				v, err := strconv.Atoi(raw)
+				if err != nil || v < 0 {
+					errs = append(errs, "rank must be a non-negative whole number")
+				} else {
+					f.Rank = strconv.Itoa(v)
+					filters["rank"] = f.Rank
+				}
+			}
 		}
-		f.LevelMin = parseLevel("level_min")
-		f.LevelMax = parseLevel("level_max")
 		if len(errs) > 0 {
 			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid_filters", "errors": errs})
 			return
@@ -218,9 +257,14 @@ func handleBrowseList(kind string) http.HandlerFunc {
 			})
 			return
 		}
-		plural := "items"
-		if kind == "quest" {
-			plural = "quests"
+		plural := map[string]string{
+			"item":     "items",
+			"quest":    "quests",
+			"spell":    "spells",
+			"item_set": "item-sets",
+		}[kind]
+		if plural == "" {
+			plural = kind + "s"
 		}
 		results := make([]map[string]any, 0, len(res.Rows))
 		for _, row := range res.Rows {
@@ -261,7 +305,20 @@ func handleBrowseList(kind string) http.HandlerFunc {
 					hit["slot_id"] = nil
 				}
 				hit["class_id"] = nil
-			} else {
+			} else if kind == "spell" {
+				if row.Level != nil {
+					parts = append(parts, fmt.Sprintf("Lvl %d", *row.Level))
+					hit["level"] = *row.Level
+				} else {
+					hit["level"] = nil
+				}
+				if row.PowerCost != nil {
+					parts = append(parts, *row.PowerCost)
+					hit["power_cost"] = *row.PowerCost
+				} else {
+					hit["power_cost"] = nil
+				}
+			} else if kind != "item_set" {
 				if row.Level != nil {
 					parts = append(parts, fmt.Sprintf("Lvl %d", *row.Level))
 				}
@@ -333,4 +390,128 @@ func handleBrowseList(kind string) http.HandlerFunc {
 		}
 		writeJSON(w, http.StatusOK, payload)
 	}
+}
+
+func eventRowToMap(row events.APIEventRow) map[string]any {
+	var nameVal any
+	if row.NameRecorded {
+		nameVal = row.Name
+	}
+	var durVal, flagsVal any
+	if row.DurationSet {
+		durVal = row.Duration
+	}
+	if row.FlagsSet {
+		flagsVal = row.Flags
+	}
+	return map[string]any{
+		"id":            intIDOrString(row.ID),
+		"name":          nameVal,
+		"name_recorded": row.NameRecorded,
+		"name_missing":  !row.NameRecorded,
+		"display_name":  row.DisplayName,
+		"duration":      durVal,
+		"duration_text": row.DurationText,
+		"flags":         flagsVal,
+		"flags_text":    row.FlagsText,
+		"path":          "/events/" + row.ID,
+		"api_path":      "/api/v1/events/" + row.ID,
+		"layer":         row.Layer,
+		"source":        row.Source,
+		"build":         row.Build,
+	}
+}
+
+func handleEventsList(w http.ResponseWriter, r *http.Request) {
+	q, limit, offset, errMsg := collectionWindow(r)
+	if errMsg != "" {
+		writeError(w, http.StatusBadRequest, "invalid_param", errMsg)
+		return
+	}
+	rows, meta, err := events.LoadEventsForAPI(r.Context())
+	if err != nil {
+		writeError(w, http.StatusServiceUnavailable, "unavailable", "event records unavailable")
+		return
+	}
+	qLower := strings.ToLower(q)
+	filtered := make([]events.APIEventRow, 0, len(rows))
+	nameMissingAll := 0
+	for _, row := range rows {
+		if !row.NameRecorded {
+			nameMissingAll++
+		}
+		if qLower != "" && !strings.Contains(strings.ToLower(row.DisplayName), qLower) {
+			continue
+		}
+		filtered = append(filtered, row)
+	}
+	windowed := windowSlice(filtered, limit, offset)
+	results := make([]map[string]any, 0, len(windowed))
+	for _, row := range windowed {
+		results = append(results, eventRowToMap(row))
+	}
+	filters := map[string]any{}
+	if q != "" {
+		filters["q"] = q
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"kind":    "holiday",
+		"total":   len(filtered),
+		"count":   len(results),
+		"filters": filters,
+		"results": results,
+		"events":  results,
+		"provenance": map[string]any{
+			"layer":                   "client",
+			"statement_kind":          "holiday",
+			"build":                   meta.TargetBuild,
+			"statement_count":         meta.StatementCount,
+			"name_missing_all":        nameMissingAll,
+			"name_fallback":           "(name not available)",
+			"duration_and_flags_note": "Duration is Holidays.Duration_0 in client duration units; flags decode pinned WoWDBDefs Holidays.Flags bits.",
+		},
+	})
+}
+
+func handleEventDetailAPI(w http.ResponseWriter, r *http.Request) {
+	rawID := strings.TrimSpace(urlParam(r, "eventId"))
+	idVal, err := strconv.ParseInt(rawID, 10, 64)
+	if rawID == "" || err != nil {
+		writeError(w, http.StatusBadRequest, "invalid_id", "ID must be an integer")
+		return
+	}
+	id := strconv.FormatInt(idVal, 10)
+	row, meta, err := events.LoadEventForAPI(r.Context(), id)
+	if err != nil {
+		writeError(w, http.StatusServiceUnavailable, "unavailable", "event records unavailable")
+		return
+	}
+	if row == nil {
+		writeJSON(w, http.StatusNotFound, map[string]any{
+			"error": "not_available", "kind": "holiday", "id": idVal,
+		})
+		return
+	}
+	body := eventRowToMap(*row)
+	fields := row.Fields
+	if fields == nil {
+		fields = map[string]any{}
+	}
+	prov := map[string]any{}
+	for prop, p := range row.Provenance {
+		prov[prop] = map[string]any{
+			"layer": p.Layer, "source": p.Source, "target_build": p.TargetBuild,
+			"rank": p.Rank, "statement_count": p.StatementCount,
+		}
+	}
+	body["kind"] = "holiday"
+	body["fields"] = fields
+	body["field_provenance"] = prov
+	body["provenance"] = map[string]any{
+		"layer":           row.Layer,
+		"source":          row.Source,
+		"build":           meta.TargetBuild,
+		"statement_count": meta.StatementCount,
+	}
+	writeJSON(w, http.StatusOK, body)
 }

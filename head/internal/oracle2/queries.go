@@ -368,30 +368,36 @@ SELECT DISTINCT (z.value_json #>> '{}')::int AS zone_id,
 
 // BrowseFilter holds parsed URL filter parameters for record browse pages.
 type BrowseFilter struct {
-	Query        string
-	Quality      string // "", "unknown", or int string
-	Slot         string // "", or int string
-	Class        string // "", or int string (Item ClassID from item_detail.class_id)
-	Zone         string // "", "unknown", or int string
-	Side         string // "", "unknown", or int string
-	LevelMin     *int
-	LevelMax     *int
-	LevelUnknown bool
-	Page         int
-	PageSize     int
+	Query            string
+	Quality          string // "", "unknown", or int string
+	Slot             string // "", or int string
+	Class            string // "", or int string (Item ClassID from item_detail.class_id)
+	Subclass         string // "", or non-negative int string (item_detail.subclass_id)
+	RequiredLevelMin *int
+	RequiredLevelMax *int
+	Power            string // spell primary resource token (spell.power_cost), e.g. "Mana"
+	Rank             string // spell rank string (matches spell.subtext "Rank N")
+	Zone             string // "", "unknown", or int string
+	Side             string // "", "unknown", or int string
+	LevelMin         *int
+	LevelMax         *int
+	LevelUnknown     bool
+	Page             int
+	PageSize         int
 }
 
 // BrowseRow represents one record in a browse list.
 type BrowseRow struct {
-	ID      string
-	Name    string
-	Quality *int
-	Level   *int
-	ZoneID  *int
-	Slot    *int
-	Side    *int
-	Subname string
-	IconID  int64
+	ID        string
+	Name      string
+	Quality   *int
+	Level     *int
+	ZoneID    *int
+	Slot      *int
+	Side      *int
+	Subname   string
+	IconID    int64
+	PowerCost *string
 }
 
 // BrowseResult holds a page of browse results and total count.
@@ -597,6 +603,7 @@ func QueryBrowseRecords(ctx context.Context, pool *pgxpool.Pool, kind string, f 
 			"NULL::text AS side",
 			"'' AS subname",
 			colJSON("ic")+" #>> '{}' AS icon_id",
+			"NULL::text AS power_cost",
 		)
 		if f.Quality == "unknown" {
 			where = append(where, "q.value_json IS NULL")
@@ -640,6 +647,7 @@ func QueryBrowseRecords(ctx context.Context, pool *pgxpool.Pool, kind string, f 
 			colJSON("sd")+" #>> '{}' AS side",
 			"'' AS subname",
 			"NULL::text AS icon_id",
+			"NULL::text AS power_cost",
 		)
 		if f.Zone == "unknown" {
 			where = append(where, "zn.value_json IS NULL")
@@ -684,6 +692,7 @@ func QueryBrowseRecords(ctx context.Context, pool *pgxpool.Pool, kind string, f 
 			"NULL::text AS side",
 			"COALESCE("+colJSON("sn")+" #>> '{}', '') AS subname",
 			"NULL::text AS icon_id",
+			"NULL::text AS power_cost",
 		)
 		if f.Zone == "unknown" {
 			where = append(where, "zn.value_json IS NULL")
@@ -712,6 +721,7 @@ func QueryBrowseRecords(ctx context.Context, pool *pgxpool.Pool, kind string, f 
 			"NULL::text AS side",
 			"'' AS subname",
 			"NULL::text AS icon_id",
+			"NULL::text AS power_cost",
 		)
 		if f.Zone == "unknown" {
 			where = append(where, "zn.value_json IS NULL")
@@ -720,7 +730,10 @@ func QueryBrowseRecords(ctx context.Context, pool *pgxpool.Pool, kind string, f 
 		}
 
 	case "spell":
-		postJoins = append(postJoins, "LEFT JOIN public.v_field_provenance ic ON ic.kind = s.kind AND ic.entity_id = s.id AND ic.property = 'icon_id'")
+		postJoins = append(postJoins,
+			"LEFT JOIN public.v_field_provenance ic ON ic.kind = s.kind AND ic.entity_id = s.id AND ic.property = 'icon_id'",
+			"LEFT JOIN public.v_field_provenance pc ON pc.kind = s.kind AND pc.entity_id = s.id AND pc.property = 'power_cost'",
+		)
 		selectCols = append(selectCols,
 			"NULL::text AS quality",
 			"NULL::text AS level",
@@ -729,7 +742,14 @@ func QueryBrowseRecords(ctx context.Context, pool *pgxpool.Pool, kind string, f 
 			"NULL::text AS side",
 			"'' AS subname",
 			colJSON("ic")+" #>> '{}' AS icon_id",
+			colJSON("pc")+" #>> '{}' AS power_cost",
 		)
+		if f.Power != "" {
+			where = append(where, "EXISTS (SELECT 1 FROM public.field_provenance_mat fpc WHERE fpc.kind = 'spell' AND fpc.entity_id = e.id AND fpc.property = 'power_cost' AND substring(fpc.value_json #>> '{}' from '^[0-9]+%? ([A-Za-z]+)') = "+addArg(f.Power)+")")
+		}
+		if f.Rank != "" {
+			where = append(where, "EXISTS (SELECT 1 FROM public.field_provenance_mat fpc WHERE fpc.kind = 'spell' AND fpc.entity_id = e.id AND fpc.property = 'subtext' AND (fpc.value_json #>> '{}') = "+addArg("Rank "+f.Rank)+")")
+		}
 
 	default:
 		// Any other kind has no kind-specific index columns; emit
@@ -742,6 +762,7 @@ func QueryBrowseRecords(ctx context.Context, pool *pgxpool.Pool, kind string, f 
 			"NULL::text AS side",
 			"'' AS subname",
 			"NULL::text AS icon_id",
+			"NULL::text AS power_cost",
 		)
 	}
 
@@ -793,8 +814,8 @@ func QueryBrowseRecords(ctx context.Context, pool *pgxpool.Pool, kind string, f 
 	var out []BrowseRow
 	for rows.Next() {
 		var id, name, subname string
-		var qStr, lvStr, zStr, slStr, sdStr, icStr *string
-		if err := rows.Scan(&id, &name, &qStr, &lvStr, &zStr, &slStr, &sdStr, &subname, &icStr); err != nil {
+		var qStr, lvStr, zStr, slStr, sdStr, icStr, pcStr *string
+		if err := rows.Scan(&id, &name, &qStr, &lvStr, &zStr, &slStr, &sdStr, &subname, &icStr, &pcStr); err != nil {
 			return BrowseResult{}, fmt.Errorf("scan browse row: %w", err)
 		}
 		var iconID int64
@@ -802,15 +823,16 @@ func QueryBrowseRecords(ctx context.Context, pool *pgxpool.Pool, kind string, f 
 			iconID = int64(*icPtr)
 		}
 		out = append(out, BrowseRow{
-			ID:      id,
-			Name:    name,
-			Quality: parseOptInt(qStr),
-			Level:   parseOptInt(lvStr),
-			ZoneID:  parseOptInt(zStr),
-			Slot:    parseOptInt(slStr),
-			Side:    parseOptInt(sdStr),
-			Subname: subname,
-			IconID:  iconID,
+			ID:        id,
+			Name:      name,
+			Quality:   parseOptInt(qStr),
+			Level:     parseOptInt(lvStr),
+			ZoneID:    parseOptInt(zStr),
+			Slot:      parseOptInt(slStr),
+			Side:      parseOptInt(sdStr),
+			Subname:   subname,
+			IconID:    iconID,
+			PowerCost: pcStr,
 		})
 	}
 	if err := rows.Err(); err != nil {
@@ -843,6 +865,7 @@ func queryItemBrowseRecords(ctx context.Context, pool *pgxpool.Pool, f BrowseFil
 	idExpr := "m.id"
 	fromSQL := "public.entities m"
 	usedQuality, usedSlot := false, false
+	usedSubclass, usedReqLevel := false, false
 
 	switch {
 	case f.Class != "":
@@ -860,6 +883,22 @@ func queryItemBrowseRecords(ctx context.Context, pool *pgxpool.Pool, f BrowseFil
 		fromSQL = "public.field_provenance_mat m"
 		usedSlot = true
 		where = append(where, "m.kind = 'item' AND m.property = 'inventory_type' AND (m.value_json #>> '{}') = "+addArg(f.Slot))
+	case f.Subclass != "":
+		idExpr = "m.entity_id"
+		fromSQL = "public.field_provenance_mat m"
+		usedSubclass = true
+		where = append(where, "m.kind = 'item_detail' AND m.property = 'subclass_id' AND (m.value_json #>> '{}') = "+addArg(f.Subclass))
+	case f.RequiredLevelMin != nil || f.RequiredLevelMax != nil:
+		idExpr = "m.entity_id"
+		fromSQL = "public.field_provenance_mat m"
+		usedReqLevel = true
+		where = append(where, "m.kind = 'item' AND m.property = 'required_level' AND (m.value_json #>> '{}') ~ '^-?[0-9]+$'")
+		if f.RequiredLevelMin != nil {
+			where = append(where, "(m.value_json #>> '{}')::int >= "+addArg(*f.RequiredLevelMin))
+		}
+		if f.RequiredLevelMax != nil {
+			where = append(where, "(m.value_json #>> '{}')::int <= "+addArg(*f.RequiredLevelMax))
+		}
 	default:
 		where = append(where, "m.kind = 'item'")
 	}
@@ -883,6 +922,19 @@ func queryItemBrowseRecords(ctx context.Context, pool *pgxpool.Pool, f BrowseFil
 	}
 	if len(lvConds) > 0 {
 		where = append(where, "EXISTS (SELECT 1 FROM public.field_provenance_mat il WHERE il.kind = 'item' AND il.entity_id = "+idExpr+" AND il.property = 'item_level' AND (il.value_json #>> '{}') ~ '^-?[0-9]+$' AND "+strings.Join(lvConds, " AND ")+")")
+	}
+	if f.Subclass != "" && !usedSubclass {
+		where = append(where, "EXISTS (SELECT 1 FROM public.field_provenance_mat sub WHERE sub.kind = 'item_detail' AND sub.entity_id = "+idExpr+" AND sub.property = 'subclass_id' AND (sub.value_json #>> '{}') = "+addArg(f.Subclass)+")")
+	}
+	if !usedReqLevel && (f.RequiredLevelMin != nil || f.RequiredLevelMax != nil) {
+		var rlConds []string
+		if f.RequiredLevelMin != nil {
+			rlConds = append(rlConds, "(rl.value_json #>> '{}')::int >= "+addArg(*f.RequiredLevelMin))
+		}
+		if f.RequiredLevelMax != nil {
+			rlConds = append(rlConds, "(rl.value_json #>> '{}')::int <= "+addArg(*f.RequiredLevelMax))
+		}
+		where = append(where, "EXISTS (SELECT 1 FROM public.field_provenance_mat rl WHERE rl.kind = 'item' AND rl.entity_id = "+idExpr+" AND rl.property = 'required_level' AND (rl.value_json #>> '{}') ~ '^-?[0-9]+$' AND "+strings.Join(rlConds, " AND ")+")")
 	}
 	if f.Query != "" {
 		where = append(where, "COALESCE(n.value_json #>> '{}', '') ILIKE "+addArg("%"+f.Query+"%"))
