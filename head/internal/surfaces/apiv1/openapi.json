@@ -653,13 +653,22 @@
       "get": {
         "operationId": "listItems",
         "summary": "List items with the same browse filters as the HTML index",
-        "description": "JSON parity for `GET /items`: quality, slot, item level band and\nclass, using the same predicates, validation and 400s as the HTML\nindex. `slot=0` is the Non-equippable bucket (InventoryType 0).\nQuality and level filters read ItemSparse, so rows with no sparse\nrow cannot match them; slot and class read Item. Unknown query\nparameters are ignored, as on the HTML index. `total` is the full\nfiltered count and `pages` the last page at this `page_size`; a\npage beyond the last is a 404 (`page_not_found`), matching the\nHTML index.\n\nAdditive item-only verdict fields: when `diff_status` is `ok` (published diff live pin equals the served build pin and policy publishes it), each row in `results` carries `diff_verdict` (`new_in_forever` / `changed` / `unchanged` / `no_verdict`) and `changed_fields` when `changed`, matching the HTML `/items` badges and no-verdict notes 1:1. Otherwise `diff_verdict` is omitted and `diff_status` reports `unavailable_pin_mismatch` or `diff_unavailable`. Only `diff_entity` is read (never `diff_table`); other list kinds omit all `diff_*` fields.\n",
+        "description": "JSON parity for `GET /items`: name substring (`q`), `quality` (including `unknown`), `slot`, item level band (`level_min`/`level_max` on `item.item_level`), `class` (`item_detail.class_id`), `subclass` (`item_detail.subclass_id`), and required level band (`required_level_min`/`required_level_max` on `item.required_level`). `class` and `subclass` values are non-negative whole numbers (leading zeros normalized); `level_*` and `required_level_*` must be non-negative whole numbers; invalid values return 400 (`invalid_filters`), matching the HTML index. Items without the relevant held statement do not match `class`/`subclass`/`required_level_*` filters. `total` is the full filtered count (identical to HTML `/items` for the same query) and `pages` the last page at this `page_size`; a page beyond the last is a 404 (`page_not_found`). Unknown query parameters are ignored.\n\nAdditive item-only verdict fields: when `diff_status` is `ok` (published diff live pin equals the served build pin and policy publishes it), each row in `results` carries `diff_verdict` (`new_in_forever` / `changed` / `unchanged` / `no_verdict`) and `changed_fields` when `changed`, matching the HTML `/items` badges and no-verdict notes 1:1. Otherwise `diff_verdict` is omitted and `diff_status` reports `unavailable_pin_mismatch` or `diff_unavailable`. Only `diff_entity` is read (never `diff_table`); other list kinds omit all `diff_*` fields.\n",
         "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "description": "Case-insensitive substring match on item name.",
+            "schema": {
+              "type": "string"
+            }
+          },
           {
             "name": "quality",
             "in": "query",
             "required": false,
-            "description": "ItemSparse OverallQualityID.",
+            "description": "Item quality ID, or `unknown` for items with no quality recorded.",
             "schema": {
               "type": "integer"
             }
@@ -668,26 +677,17 @@
             "name": "slot",
             "in": "query",
             "required": false,
-            "description": "Item InventoryType; 0 is the Non-equippable bucket.",
+            "description": "Item InventoryType (`inventory_type`); 0 is the Non-equippable bucket.",
             "schema": {
               "type": "integer",
               "minimum": 0
             }
           },
           {
-            "name": "class",
-            "in": "query",
-            "required": false,
-            "description": "Item ClassID.",
-            "schema": {
-              "type": "integer"
-            }
-          },
-          {
             "name": "level_min",
             "in": "query",
             "required": false,
-            "description": "Item level at least (ItemSparse).",
+            "description": "Item level at least (`item.item_level`), non-negative integer.",
             "schema": {
               "type": "integer",
               "minimum": 0
@@ -697,7 +697,47 @@
             "name": "level_max",
             "in": "query",
             "required": false,
-            "description": "Item level at most (ItemSparse).",
+            "description": "Item level at most (`item.item_level`), non-negative integer.",
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "class",
+            "in": "query",
+            "required": false,
+            "description": "Item ClassID (`item_detail.class_id`), non-negative integer.",
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "subclass",
+            "in": "query",
+            "required": false,
+            "description": "Item subclass (`item_detail.subclass_id`), non-negative integer.",
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "required_level_min",
+            "in": "query",
+            "required": false,
+            "description": "Required level at least (`item.required_level`), non-negative integer. Same predicate as HTML `?required_level_min=` (NOT `level_min`, which is item level).",
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "required_level_max",
+            "in": "query",
+            "required": false,
+            "description": "Required level at most (`item.required_level`), non-negative integer. Same predicate as HTML `?required_level_max=`.",
             "schema": {
               "type": "integer",
               "minimum": 0
@@ -2556,6 +2596,328 @@
           },
           "503": {
             "description": "Database or statement layer unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/spells": {
+      "get": {
+        "operationId": "listSpells",
+        "summary": "List spells with the same browse filters as the HTML index",
+        "description": "Keyless JSON parity for `GET /spells`. Supports `q` (case-insensitive name substring), `power` (primary resource token of `spell.power_cost`: Mana, Energy, Rage, Focus or Health), and `rank` (`spell.subtext` `Rank N`). `total` equals the HTML `/spells` filtered count for the same `q`/`power`/`rank` query. Rows carry `id`, `name`, `path` (HTML detail URL), `level` (always null: no spell level statement is held), `power_cost` (cost string or null) and `detail`.",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "description": "Case-insensitive substring match on spell name.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "power",
+            "in": "query",
+            "required": false,
+            "description": "Primary cost resource token (`spell.power_cost`), same values as HTML `/spells`.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "Mana",
+                "Energy",
+                "Rage",
+                "Focus",
+                "Health"
+              ]
+            }
+          },
+          {
+            "name": "rank",
+            "in": "query",
+            "required": false,
+            "description": "Spell rank N (`subtext` = `Rank N`), non-negative integer.",
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            }
+          },
+          {
+            "name": "page_size",
+            "in": "query",
+            "required": false,
+            "description": "Page size (API default 50, maximum 100). HTML /spells uses a smaller default page size for its reading budget; totals are identical.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 50
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Filtered page of results",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpellList"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid filter values (`invalid_filters` with `errors` list)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Page beyond the last page (`page_not_found`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Source export unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/item-sets": {
+      "get": {
+        "operationId": "listItemSets",
+        "summary": "List item sets with the same browse filters as the HTML index",
+        "description": "Keyless JSON list for `GET /item-sets` (statement kind `item_set`). Supports `q` (case-insensitive name substring); `total` equals the unfiltered/filtered HTML `/item-sets` count. Rows carry `id`, `name` (null when missing), `path` (HTML `/item-sets/{id}`) and `detail`.",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "description": "Case-insensitive substring match on item-set name.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            }
+          },
+          {
+            "name": "page_size",
+            "in": "query",
+            "required": false,
+            "description": "Page size (API default 50, maximum 100). HTML /spells uses a smaller default page size for its reading budget; totals are identical.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 50
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Filtered page of results",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ItemSetList"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid filter values (`invalid_filters` with `errors` list)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Page beyond the last page (`page_not_found`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Source export unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/events": {
+      "get": {
+        "operationId": "listEvents",
+        "summary": "List world events (holiday statement kind) as JSON",
+        "description": "Keyless JSON for `/events`. By default returns all 23 world events (`count` = `total` = 23). Five events have an explicit empty HolidayNames entry: they carry `name: null`, `name_missing: true` and `display_name: \"(name not available)\"` (matching HTML). Supports `q` (case-insensitive substring on `display_name`, matching HTML `/events?q=`) and `limit`/`offset` windowing (when `limit` is omitted the full filtered list is returned).",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "description": "Case-insensitive substring on display name.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Maximum rows to return (1-500); omitted returns all filtered rows.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 500
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "description": "Rows to skip (non-negative integer).",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "World events with build/layer provenance",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventList"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid limit/offset parameter",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Source export unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/events/{eventId}": {
+      "get": {
+        "operationId": "getEvent",
+        "summary": "Read one world event by holiday ID",
+        "description": "Keyless JSON detail for one world event (canonical statement kind `holiday`), including `fields` (all decoded statement properties including packed `dates` and `calendar_flags` arrays), per-field provenance, and build/layer blocks. Unknown IDs return 404; non-integer IDs return 400.",
+        "parameters": [
+          {
+            "name": "eventId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "World event detail",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid event ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown event ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Source export unavailable",
             "content": {
               "application/json": {
                 "schema": {
@@ -12696,6 +13058,403 @@
           },
           "license": {
             "type": "string"
+          }
+        }
+      },
+      "SpellListHit": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "path",
+          "level",
+          "power_cost",
+          "detail"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "path": {
+            "type": "string",
+            "description": "Same-origin HTML record URL (`/spells/{id}`)."
+          },
+          "level": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "description": "Always null: spell statements hold no spell level property; never guessed."
+          },
+          "power_cost": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Held spell.power_cost text (e.g. `10 Mana`), or null when not recorded."
+          },
+          "detail": {
+            "type": "string"
+          }
+        }
+      },
+      "SpellList": {
+        "type": "object",
+        "required": [
+          "kind",
+          "filters",
+          "page",
+          "page_size",
+          "total",
+          "pages",
+          "count",
+          "results"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "spell"
+            ]
+          },
+          "filters": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "page_size": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "pages": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "count": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "results": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SpellListHit"
+            }
+          }
+        }
+      },
+      "ItemSetListHit": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "path",
+          "detail"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "path": {
+            "type": "string",
+            "description": "Same-origin HTML record URL (`/item-sets/{id}`)."
+          },
+          "detail": {
+            "type": "string"
+          }
+        }
+      },
+      "ItemSetList": {
+        "type": "object",
+        "required": [
+          "kind",
+          "filters",
+          "page",
+          "page_size",
+          "total",
+          "pages",
+          "count",
+          "results"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "item_set"
+            ]
+          },
+          "filters": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "page_size": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "pages": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "count": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "results": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ItemSetListHit"
+            }
+          }
+        }
+      },
+      "EventRow": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "name_recorded",
+          "name_missing",
+          "display_name",
+          "duration",
+          "duration_text",
+          "flags",
+          "flags_text",
+          "path",
+          "api_path",
+          "layer",
+          "source",
+          "build"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Holiday name, or null when the holiday name ID has no HolidayNames row."
+          },
+          "name_recorded": {
+            "type": "boolean"
+          },
+          "name_missing": {
+            "type": "boolean",
+            "description": "Explicit missing-name flag: true for the 5 events with an empty name."
+          },
+          "display_name": {
+            "type": "string",
+            "description": "Name, or `(name not available)` when missing (matches HTML handling)."
+          },
+          "duration": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "duration_text": {
+            "type": "string"
+          },
+          "flags": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "flags_text": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string",
+            "description": "HTML detail URL (`/events/{id}`)."
+          },
+          "api_path": {
+            "type": "string",
+            "description": "JSON detail URL (`/api/v1/events/{id}`)."
+          },
+          "layer": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "build": {
+            "type": "string"
+          }
+        }
+      },
+      "EventList": {
+        "type": "object",
+        "required": [
+          "kind",
+          "total",
+          "count",
+          "filters",
+          "results",
+          "events",
+          "provenance"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "holiday"
+            ]
+          },
+          "total": {
+            "type": "integer"
+          },
+          "count": {
+            "type": "integer"
+          },
+          "filters": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "results": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EventRow"
+            }
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EventRow"
+            }
+          },
+          "provenance": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        }
+      },
+      "EventDetail": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "name_recorded",
+          "name_missing",
+          "display_name",
+          "duration",
+          "duration_text",
+          "flags",
+          "flags_text",
+          "path",
+          "api_path",
+          "layer",
+          "source",
+          "build",
+          "kind",
+          "fields",
+          "field_provenance",
+          "provenance"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Holiday name, or null when the holiday name ID has no HolidayNames row."
+          },
+          "name_recorded": {
+            "type": "boolean"
+          },
+          "name_missing": {
+            "type": "boolean",
+            "description": "Explicit missing-name flag: true for the 5 events with an empty name."
+          },
+          "display_name": {
+            "type": "string",
+            "description": "Name, or `(name not available)` when missing (matches HTML handling)."
+          },
+          "duration": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "duration_text": {
+            "type": "string"
+          },
+          "flags": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "flags_text": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string",
+            "description": "HTML detail URL (`/events/{id}`)."
+          },
+          "api_path": {
+            "type": "string",
+            "description": "JSON detail URL (`/api/v1/events/{id}`)."
+          },
+          "layer": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "build": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "holiday"
+            ]
+          },
+          "fields": {
+            "type": "object",
+            "additionalProperties": true,
+            "description": "Decoded statement values by property (including packed `dates` and `calendar_flags` arrays)."
+          },
+          "field_provenance": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "provenance": {
+            "type": "object",
+            "additionalProperties": true
           }
         }
       }
