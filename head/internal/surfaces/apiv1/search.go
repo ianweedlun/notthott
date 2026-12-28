@@ -286,6 +286,9 @@ func handleBrowseList(kind string) http.HandlerFunc {
 				"id":   idVal,
 				"path": fmt.Sprintf("/%s/%s", plural, row.ID),
 			}
+			if kind == "item_set" {
+				hit["set_diff"] = itemSetSetDiffObject(idVal)
+			}
 			if row.Name == "" {
 				hit["name"] = nil
 			} else {

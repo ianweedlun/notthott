@@ -2748,7 +2748,7 @@
       "get": {
         "operationId": "listItemSets",
         "summary": "List item sets with the same browse filters as the HTML index",
-        "description": "Keyless JSON list for `GET /item-sets` (statement kind `item_set`). Supports `q` (case-insensitive name substring); `total` equals the unfiltered/filtered HTML `/item-sets` count. Rows carry `id`, `name` (null when missing), `path` (HTML `/item-sets/{id}`) and `detail`.",
+        "description": "Keyless JSON list for `GET /item-sets` (statement kind `item_set`). Supports `q` (case-insensitive name substring); `total` equals the unfiltered/filtered HTML `/item-sets` count. Rows carry `id`, `name` (null when missing), `path` (HTML `/item-sets/{id}`) and `detail`. Rows also carry an optional `set_diff` object from the embedded Classic Era comparison; `?set_diff=` filters by `new_in_forever`, `changed_vs_classic` or `unchanged`.",
         "parameters": [
           {
             "name": "q",
@@ -2779,6 +2779,20 @@
               "minimum": 1,
               "maximum": 100,
               "default": 50
+            }
+          },
+          {
+            "name": "set_diff",
+            "in": "query",
+            "required": false,
+            "description": "Filter item sets by their Classic Era comparison status from held ItemSet/ItemSetSpell rows (build 1.60.1.71619 vs 1.15.9.71313). Echoed in `filters.set_diff`; `total` counts all matching sets before pagination.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "new_in_forever",
+                "changed_vs_classic",
+                "unchanged"
+              ]
             }
           }
         ],
@@ -10574,6 +10588,16 @@
                     "description": "Every client GroupFinderActivity row recording this MapID, as recorded; empty when none does."
                   }
                 }
+              },
+              "set_diff": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/ItemSetSetDiff"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               }
             }
           }
@@ -13388,6 +13412,43 @@
           }
         }
       },
+      "ItemSetSetDiff": {
+        "type": "object",
+        "description": "Classic Era comparison of member item ID multiset and bonus (Threshold, SpellID) pairs from held ItemSet/ItemSetSpell SQLite rows; text-only bonus wording changes are not computed.",
+        "required": [
+          "status",
+          "name_changed",
+          "members_changed",
+          "bonus_ids_changed",
+          "live_build",
+          "era_build"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "new_in_forever",
+              "changed_vs_classic",
+              "unchanged"
+            ]
+          },
+          "name_changed": {
+            "type": "boolean"
+          },
+          "members_changed": {
+            "type": "boolean"
+          },
+          "bonus_ids_changed": {
+            "type": "boolean"
+          },
+          "live_build": {
+            "type": "string"
+          },
+          "era_build": {
+            "type": "string"
+          }
+        }
+      },
       "ItemSetListHit": {
         "type": "object",
         "required": [
@@ -13412,6 +13473,16 @@
           },
           "detail": {
             "type": "string"
+          },
+          "set_diff": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ItemSetSetDiff"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },

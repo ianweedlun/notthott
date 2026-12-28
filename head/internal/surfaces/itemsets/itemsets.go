@@ -129,20 +129,24 @@ func Routes() []platform.Route {
 }
 
 type FilterControl struct {
-	Param   string
-	Label   string
-	Type    string // "text" | "select"
-	Value   string
-	Options []oracle2.SelectOption
+	Param      string
+	Label      string
+	Type       string // "text" | "select"
+	Value      string
+	EmptyLabel string
+	Options    []oracle2.SelectOption
 }
 
 type BrowseItem struct {
-	ID      string
-	Name    string
-	Href    string
-	Detail  string
-	Members int64
-	IconID  *int64
+	ID              string
+	Name            string
+	Href            string
+	Detail          string
+	Members         int64
+	IconID          *int64
+	SetDiffStatus   string
+	SetDiffBadge    string
+	SetDiffBadgeCSS string
 }
 
 type BrowseViewModel struct {
@@ -201,6 +205,7 @@ type DetailViewModel struct {
 	JSONHref       string
 	TargetBuild    string
 	StatementCount int64
+	SetDiff        *SetDiffDetailVM
 }
 
 func parseFilter(r *http.Request) (oracle2.ItemSetBrowseFilter, error) {
@@ -292,14 +297,21 @@ func buildBrowseVM(res oracle2.ItemSetBrowseResult, f oracle2.ItemSetBrowseFilte
 			}
 			detail += "skill " + strconv.FormatInt(*row.RequiredSkill, 10)
 		}
-		items = append(items, BrowseItem{
+		bi := BrowseItem{
 			ID:      row.ID,
 			Name:    row.Name,
 			Href:    "/item-sets/" + url.PathEscape(row.ID),
 			Detail:  detail,
 			Members: row.MemberCount,
 			IconID:  row.IconID,
-		})
+		}
+		if sid, err := strconv.ParseInt(row.ID, 10, 64); err == nil {
+			if info, ok := LookupSetClassicDiff(sid); ok {
+				bi.SetDiffStatus = info.Status
+				bi.SetDiffBadge, bi.SetDiffBadgeCSS = setDiffBadge(info.Status)
+			}
+		}
+		items = append(items, bi)
 	}
 	start, end := int64(0), int64(0)
 	if len(items) > 0 {
@@ -331,6 +343,11 @@ func handleBrowse(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
+	setDiff, err := ValidateSetDiffStatus(r.URL.Query().Get("set_diff"))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
 	requestedPage := f.Page
 	queryFilter := f
 	if platform.PageOffsetOverflows(requestedPage, f.PageSize) {
@@ -348,6 +365,17 @@ func handleBrowse(w http.ResponseWriter, r *http.Request) {
 	}
 	res, err := func() (oracle2.ItemSetBrowseResult, error) {
 		pool := platform.PoolFromContext(r.Context())
+		_, hasCustomQuerier := querier(r.Context())
+		if setDiff != "" {
+			if pool != nil && !hasCustomQuerier {
+				return browseItemSetsWithSetDiff(r.Context(), pool, queryFilter, setDiff, classSlug)
+			}
+			r0, berr := q.Browse(r.Context(), queryFilter)
+			if berr != nil {
+				return r0, berr
+			}
+			return filterStubRowsBySetDiff(r0, setDiff), nil
+		}
 		if classSlug != "" && pool != nil {
 			return browseItemSetsWithClass(r.Context(), pool, queryFilter, classBitForSlug(classSlug))
 		}
@@ -362,8 +390,8 @@ func handleBrowse(w http.ResponseWriter, r *http.Request) {
 	// holds no item sets).
 	lastPage := itemSetLastPage(res.Total, res.PageSize)
 	if requestedPage > lastPage {
-		hasFilters := f.Query != "" || f.Skill != "" || classSlug != ""
-		validHref := browseHrefClass(f, classSlug, lastPage)
+		hasFilters := f.Query != "" || f.Skill != "" || classSlug != "" || setDiff != ""
+		validHref := withSetDiffQuery(browseHrefClass(f, classSlug, lastPage), setDiff)
 		pageMeta := render.PageMeta{Title: "Item sets", Build: meta.TargetBuild, StatementCount: meta.StatementCount}
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.WriteHeader(http.StatusNotFound)
@@ -375,6 +403,7 @@ func handleBrowse(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	vm := buildBrowseVM(res, f, classSlug)
+	applySetDiffBrowseVM(&vm, f, classSlug, setDiff)
 	pageMeta := render.PageMeta{Title: "Item sets", Build: meta.TargetBuild, StatementCount: meta.StatementCount}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	if r.Header.Get("HX-Request") == "true" {
@@ -450,6 +479,7 @@ func buildDetailVM(rec *oracle2.ItemSetRecord, meta oracle2.BuildMeta, stmts []o
 		StatementCount: meta.StatementCount,
 		JSONHref:       "/api/v1/item-sets/" + rec.ID,
 		FieldsHeading:  "Fields & provenance",
+		SetDiff:        buildSetDiffDetailVM(rec.ID),
 	}
 	stmtsByProp := make(map[string][]oracle2.StatementRow)
 	for _, st := range stmts {
