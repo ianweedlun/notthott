@@ -2335,6 +2335,222 @@
           }
         }
       }
+    },
+    "/api/v1/mounts": {
+      "get": {
+        "operationId": "listMounts",
+        "summary": "List client mounts (client statements + derived speed)",
+        "description": "Lists the 144 client Mount rows from the statement model on build 1.60.1.71619 using the same data path as HTML /mounts. 5 mounts have an explicit empty client name (`name: ''`, `name_recorded: false`). `source_text` is the verbatim client Mount.SourceText_lang (empty on 144/144; never fabricated). `speed` is derived from the MountType.Capability chain (`speed_derived: true`) and is explicitly NOT a stored statement; `has_icon` reflects self-hosted icon sidecar presence (123 icons). No per-mount URLs are emitted. Keyless and read-only.",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "description": "Optional case-insensitive name substring filter.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Optional max rows (1..500). Omitted returns the full filtered list.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 500
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "description": "Row offset (>= 0, default 0).",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Full or filtered list.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MountListResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid limit or offset parameter.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Database or statement layer unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/titles": {
+      "get": {
+        "operationId": "listTitles",
+        "summary": "List client CharTitles titles",
+        "description": "Lists the 41 client CharTitles entries from the statement model using the same data path as HTML /titles. `name` is verbatim CharTitles.Name_lang with the `%s` character-name placeholder preserved (never substituted). How to earn is disclosed as not recorded (`how_to_earn_recorded: false`); no unlock URLs or quest links are fabricated. Keyless and read-only.",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "description": "Optional case-insensitive name substring filter.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Optional max rows (1..500). Omitted returns the full filtered list.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 500
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "description": "Row offset (>= 0, default 0).",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Full or filtered list.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TitleListResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid limit or offset parameter.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Database or statement layer unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/pet-families": {
+      "get": {
+        "operationId": "listPetFamilies",
+        "summary": "List client pet creature families",
+        "description": "Lists the 27 client creature_family rows using the same data path as HTML /pets. `diet_mask` is the raw CreatureFamily.PetFoodMask integer; food-bit label names are not held in the client export (`food_labels_recorded: false`) and are never invented. `has_icon` matches /pets icon sidecar availability (25 with icons). Keyless and read-only.",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "description": "Optional case-insensitive name substring filter.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Optional max rows (1..500). Omitted returns the full filtered list.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 500
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "description": "Row offset (>= 0, default 0).",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Full or filtered list.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PetFamilyListResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid limit or offset parameter.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Database or statement layer unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -11504,6 +11720,580 @@
             }
           }
         }
+      },
+      "MountListResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "total": {
+            "type": "integer",
+            "description": "Count matching filters before limit/offset."
+          },
+          "count": {
+            "type": "integer",
+            "description": "Number of rows in results (equals total on an unwindowed default request)."
+          },
+          "filters": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "results": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": true,
+              "properties": {
+                "id": {
+                  "type": "integer",
+                  "description": "Mount ID (client Mount.ID)."
+                },
+                "name": {
+                  "type": "string",
+                  "description": "Client name verbatim; empty string when not recorded (never a placeholder)."
+                },
+                "name_recorded": {
+                  "type": "boolean",
+                  "description": "False for the 5 mounts with an explicit empty client name."
+                },
+                "icon_id": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "description": "Source spell icon_id when held, else null."
+                },
+                "has_icon": {
+                  "type": "boolean",
+                  "description": "Whether the self-hosted icon sidecar PNG is present (matches /mounts HTML)."
+                },
+                "speed": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Display speed text matching /mounts HTML (e.g. '+100%' or '+100% (or +60%)'); derived, never a stored statement."
+                },
+                "speed_percent": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "description": "Primary derived mounted speed percent (60 or 100)."
+                },
+                "speed_alt_percent": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "description": "Secondary capability percent where present (mount type 485), else null."
+                },
+                "speed_derived": {
+                  "type": "boolean",
+                  "const": true
+                },
+                "speed_note": {
+                  "type": "string",
+                  "description": "Explains MountType.Capability chain derivation on the pinned build; not a stored statement."
+                },
+                "mount_type_id": {
+                  "type": "string"
+                },
+                "source_text": {
+                  "type": "string",
+                  "description": "Client Mount.SourceText_lang verbatim (empty string on all 144 mounts in build 1.60.1.71619)."
+                },
+                "layer": {
+                  "type": "string"
+                },
+                "source": {
+                  "type": "string"
+                },
+                "build": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "name",
+                "name_recorded",
+                "icon_id",
+                "has_icon",
+                "speed",
+                "speed_percent",
+                "speed_alt_percent",
+                "speed_derived",
+                "speed_note",
+                "mount_type_id",
+                "source_text",
+                "layer",
+                "source",
+                "build"
+              ]
+            }
+          },
+          "mounts": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": true,
+              "properties": {
+                "id": {
+                  "type": "integer",
+                  "description": "Mount ID (client Mount.ID)."
+                },
+                "name": {
+                  "type": "string",
+                  "description": "Client name verbatim; empty string when not recorded (never a placeholder)."
+                },
+                "name_recorded": {
+                  "type": "boolean",
+                  "description": "False for the 5 mounts with an explicit empty client name."
+                },
+                "icon_id": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "description": "Source spell icon_id when held, else null."
+                },
+                "has_icon": {
+                  "type": "boolean",
+                  "description": "Whether the self-hosted icon sidecar PNG is present (matches /mounts HTML)."
+                },
+                "speed": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Display speed text matching /mounts HTML (e.g. '+100%' or '+100% (or +60%)'); derived, never a stored statement."
+                },
+                "speed_percent": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "description": "Primary derived mounted speed percent (60 or 100)."
+                },
+                "speed_alt_percent": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "description": "Secondary capability percent where present (mount type 485), else null."
+                },
+                "speed_derived": {
+                  "type": "boolean",
+                  "const": true
+                },
+                "speed_note": {
+                  "type": "string",
+                  "description": "Explains MountType.Capability chain derivation on the pinned build; not a stored statement."
+                },
+                "mount_type_id": {
+                  "type": "string"
+                },
+                "source_text": {
+                  "type": "string",
+                  "description": "Client Mount.SourceText_lang verbatim (empty string on all 144 mounts in build 1.60.1.71619)."
+                },
+                "layer": {
+                  "type": "string"
+                },
+                "source": {
+                  "type": "string"
+                },
+                "build": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "name",
+                "name_recorded",
+                "icon_id",
+                "has_icon",
+                "speed",
+                "speed_percent",
+                "speed_alt_percent",
+                "speed_derived",
+                "speed_note",
+                "mount_type_id",
+                "source_text",
+                "layer",
+                "source",
+                "build"
+              ]
+            },
+            "description": "Domain alias of results."
+          },
+          "provenance": {
+            "type": "object",
+            "additionalProperties": true,
+            "properties": {
+              "layer": {
+                "type": "string"
+              },
+              "build": {
+                "type": "string"
+              },
+              "speed_derived": {
+                "type": "boolean"
+              },
+              "speed_note": {
+                "type": "string"
+              },
+              "source_text_note": {
+                "type": "string"
+              },
+              "name_empty_count_all": {
+                "type": "integer"
+              },
+              "source_text_empty_note": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "layer",
+              "build"
+            ]
+          }
+        },
+        "required": [
+          "kind",
+          "total",
+          "count",
+          "filters",
+          "results",
+          "mounts",
+          "provenance"
+        ]
+      },
+      "TitleListResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "total": {
+            "type": "integer",
+            "description": "Count matching filters before limit/offset."
+          },
+          "count": {
+            "type": "integer",
+            "description": "Number of rows in results (equals total on an unwindowed default request)."
+          },
+          "filters": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "results": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": true,
+              "properties": {
+                "id": {
+                  "type": "integer"
+                },
+                "name": {
+                  "type": "string",
+                  "description": "Verbatim CharTitles.Name_lang including the literal %s placeholder."
+                },
+                "name_template_note": {
+                  "type": "string"
+                },
+                "how_to_earn_recorded": {
+                  "type": "boolean",
+                  "const": false
+                },
+                "how_to_earn_note": {
+                  "type": "string"
+                },
+                "layer": {
+                  "type": "string"
+                },
+                "source": {
+                  "type": "string"
+                },
+                "build": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "name",
+                "name_template_note",
+                "how_to_earn_recorded",
+                "how_to_earn_note",
+                "layer",
+                "source",
+                "build"
+              ]
+            }
+          },
+          "titles": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": true,
+              "properties": {
+                "id": {
+                  "type": "integer"
+                },
+                "name": {
+                  "type": "string",
+                  "description": "Verbatim CharTitles.Name_lang including the literal %s placeholder."
+                },
+                "name_template_note": {
+                  "type": "string"
+                },
+                "how_to_earn_recorded": {
+                  "type": "boolean",
+                  "const": false
+                },
+                "how_to_earn_note": {
+                  "type": "string"
+                },
+                "layer": {
+                  "type": "string"
+                },
+                "source": {
+                  "type": "string"
+                },
+                "build": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "name",
+                "name_template_note",
+                "how_to_earn_recorded",
+                "how_to_earn_note",
+                "layer",
+                "source",
+                "build"
+              ]
+            },
+            "description": "Domain alias of results."
+          },
+          "provenance": {
+            "type": "object",
+            "additionalProperties": true,
+            "properties": {
+              "layer": {
+                "type": "string"
+              },
+              "build": {
+                "type": "string"
+              },
+              "placeholder": {
+                "type": "string"
+              },
+              "name_template_note": {
+                "type": "string"
+              },
+              "how_to_earn_recorded": {
+                "type": "boolean"
+              },
+              "how_to_earn_note": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "layer",
+              "build"
+            ]
+          }
+        },
+        "required": [
+          "kind",
+          "total",
+          "count",
+          "filters",
+          "results",
+          "titles",
+          "provenance"
+        ]
+      },
+      "PetFamilyListResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "total": {
+            "type": "integer",
+            "description": "Count matching filters before limit/offset."
+          },
+          "count": {
+            "type": "integer",
+            "description": "Number of rows in results (equals total on an unwindowed default request)."
+          },
+          "filters": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "results": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": true,
+              "properties": {
+                "id": {
+                  "type": "integer",
+                  "description": "CreatureFamily ID."
+                },
+                "name": {
+                  "type": "string"
+                },
+                "diet_mask": {
+                  "type": "integer",
+                  "description": "Raw CreatureFamily.PetFoodMask integer bitmask from client export."
+                },
+                "food_labels_recorded": {
+                  "type": "boolean",
+                  "const": false
+                },
+                "food_note": {
+                  "type": "string"
+                },
+                "icon_id": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "has_icon": {
+                  "type": "boolean",
+                  "description": "Whether the icon sidecar PNG is present (matches /pets HTML IconOK)."
+                },
+                "layer": {
+                  "type": "string"
+                },
+                "source": {
+                  "type": "string"
+                },
+                "build": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "name",
+                "diet_mask",
+                "food_labels_recorded",
+                "food_note",
+                "icon_id",
+                "has_icon",
+                "layer",
+                "source",
+                "build"
+              ]
+            }
+          },
+          "families": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": true,
+              "properties": {
+                "id": {
+                  "type": "integer",
+                  "description": "CreatureFamily ID."
+                },
+                "name": {
+                  "type": "string"
+                },
+                "diet_mask": {
+                  "type": "integer",
+                  "description": "Raw CreatureFamily.PetFoodMask integer bitmask from client export."
+                },
+                "food_labels_recorded": {
+                  "type": "boolean",
+                  "const": false
+                },
+                "food_note": {
+                  "type": "string"
+                },
+                "icon_id": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "has_icon": {
+                  "type": "boolean",
+                  "description": "Whether the icon sidecar PNG is present (matches /pets HTML IconOK)."
+                },
+                "layer": {
+                  "type": "string"
+                },
+                "source": {
+                  "type": "string"
+                },
+                "build": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "name",
+                "diet_mask",
+                "food_labels_recorded",
+                "food_note",
+                "icon_id",
+                "has_icon",
+                "layer",
+                "source",
+                "build"
+              ]
+            },
+            "description": "Domain alias of results."
+          },
+          "provenance": {
+            "type": "object",
+            "additionalProperties": true,
+            "properties": {
+              "layer": {
+                "type": "string"
+              },
+              "build": {
+                "type": "string"
+              },
+              "food_labels_recorded": {
+                "type": "boolean"
+              },
+              "food_note": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "layer",
+              "build"
+            ]
+          }
+        },
+        "required": [
+          "kind",
+          "total",
+          "count",
+          "filters",
+          "results",
+          "families",
+          "provenance"
+        ]
       }
     }
   }
