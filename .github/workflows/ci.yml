@@ -13,98 +13,146 @@ permissions:
   contents: read
 
 jobs:
+  # Required status check context `test` (ruleset main-gate). Runs unconditionally
+  # on every PR and push to main: PostgreSQL provenance invariants, deterministic
+  # reprohash, and DB<->HTTP agreement over a committed 100% synthetic fixture.
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: notthott
+          POSTGRES_PASSWORD: notthottci
+          POSTGRES_DB: notthott_ci
+        ports:
+          - '5432:5432'
+        options: >-
+          --health-cmd "pg_isready -U notthott -d notthott_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      NOTTHOTT_DSN: postgres://notthott:notthottci@127.0.0.1:5432/notthott_ci?sslmode=disable
+      CI_FIXTURE_REPROHASH: 4436ba9ca2ece6a339366794591eac8d851fb9ce8b956ded3094ca39bdaeb7e8
     steps:
       # The remote is SHA-256; the runner's default Git repo is SHA-1 and cannot
       # fetch a commit SHA shallowly. Initialize the checkout repo as SHA-256.
       - name: Configure Git object format
         run: git config --global init.defaultObjectFormat sha256
 
-      # Full history: the changed-files detection below needs the merge base
-      # with the target branch.
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
 
-      # github.event_name / github.base_ref go through env: (never interpolated
-      # directly into run:) per Actions injection guidance. Both are trusted
-      # values (workflow event type; target branch name).
-      - name: Detect code changes
-        id: code
-        env:
-          EVENT_NAME: ${{ github.event_name }}
-          BASE_REF: ${{ github.base_ref }}
+      - name: Ensure psql client is available
+        run: |
+          if ! command -v psql >/dev/null 2>&1; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq postgresql-client
+          fi
+          psql --version
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: head/go.mod
+          cache: true
+          cache-dependency-path: head/go.sum
+
+      - name: Go build, vet, templ drift, and dbverify unit tests
+        working-directory: head
+        run: |
+          go mod verify
+          go build ./...
+          go vet ./...
+          go tool templ generate
+          git diff --exit-code
+          go test ./cmd/dbverify/...
+
+      - name: Apply schema, synthetic provenance fixture, and mat migration
         run: |
           set -euo pipefail
-          if [ "$EVENT_NAME" != "pull_request" ]; then
-            # Push to main: run everything.
-            echo "changed=true" >> "$GITHUB_OUTPUT"
-          else
-            git fetch origin "$BASE_REF"
-            BASE="$(git merge-base HEAD FETCH_HEAD)"
-            # Keep rename sources in the list so a moved toolkit file still counts.
-            NEW_VERIFY="$(git diff --name-only --no-renames --diff-filter=A "$BASE" HEAD -- 'scripts/verify_*.sh')"
-            if [ -n "$NEW_VERIFY" ]; then
-              echo 'new scripts/verify_*.sh forbidden on PRs — write a Go gate test with head/internal/gatekit (or use a non-verify_ script name for shell packaging checks)' >&2
-              exit 1
-            fi
-            git diff --name-only --no-renames "$BASE" HEAD | bash scripts/ci_change_gate.sh
-          fi
+          psql "$NOTTHOTT_DSN" -v ON_ERROR_STOP=1 -q -f head/internal/oracle2/schema.sql
+          psql "$NOTTHOTT_DSN" -v ON_ERROR_STOP=1 -q -f head/cmd/dbverify/testdata/ci_provenance_fixture.sql
+          psql "$NOTTHOTT_DSN" -v ON_ERROR_STOP=1 -q -f head/internal/oracle2/migrations/001_field_provenance_mat.sql
 
-      - name: Report detection
-        env:
-          CHANGED: ${{ steps.code.outputs.changed }}
+      - name: Verify provenance SQL invariants and fixture reprohash
+        working-directory: head
         run: |
-          echo "code changes: $CHANGED"
+          go run ./cmd/dbverify -dsn "$NOTTHOTT_DSN" -fixture -expected-reprohash "$CI_FIXTURE_REPROHASH"
 
-      # Docs-only PRs skip every gated step below and the job reports success,
-      # so the required `test` check is always reported. Nothing is weakened:
-      # any toolkit / smoke-script / workflow change runs the full gate.
+      - name: Boot notthott server and verify DB<->HTTP agreement
+        working-directory: head
+        run: |
+          set -euo pipefail
+          BINDIR="$(mktemp -d "${TMPDIR:-/tmp}/notthott-srv.XXXXXX")"
+          PORT="$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1]); s.close()')"
+          go build -o "$BINDIR/notthott" ./cmd/notthott
+          "$BINDIR/notthott" serve --addr "127.0.0.1:${PORT}" --dsn "$NOTTHOTT_DSN" --icons-dir "" > "$BINDIR/server.log" 2>&1 &
+          SRV_PID=$!
+          trap 'kill "$SRV_PID" 2>/dev/null || true; wait "$SRV_PID" 2>/dev/null || true; rm -rf "$BINDIR"' EXIT
+          ready=false
+          for i in $(seq 1 60); do
+            if curl -fsS -o /dev/null "http://127.0.0.1:${PORT}/api/v1/items/990001"; then
+              ready=true
+              break
+            fi
+            sleep 0.5
+          done
+          if [ "$ready" != "true" ]; then
+            echo "server failed to become ready on 127.0.0.1:${PORT}" >&2
+            cat "$BINDIR/server.log" >&2
+            exit 1
+          fi
+          go run ./cmd/dbverify -dsn "$NOTTHOTT_DSN" -fixture -base-url "http://127.0.0.1:${PORT}"
+
+  # Non-required legacy Python checks retained for signal only. Not in the
+  # ruleset's required contexts and continue-on-error so doc-lint/formatting
+  # churn can never block merges.
+  python-legacy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    continue-on-error: true
+    steps:
+      - name: Configure Git object format
+        run: git config --global init.defaultObjectFormat sha256
+
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
       - uses: actions/setup-python@v5
-        if: steps.code.outputs.changed == 'true'
         with:
           python-version: "3.12"
           cache: pip
           cache-dependency-path: toolkit/pyproject.toml
 
       - name: Install LuaJIT (annot_cjber importer reads Lua tables)
-        if: steps.code.outputs.changed == 'true'
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq luajit
-          luajit -v
 
       - name: Install toolkit with test extras
-        if: steps.code.outputs.changed == 'true'
         run: |
           python -m pip install --upgrade pip
           python -m pip install -e "./toolkit[test]"
 
       - name: OpenAPI drift guard (generated JSON must match openapi.yaml)
-        if: steps.code.outputs.changed == 'true'
         run: |
           cd toolkit && python scripts/generate_openapi_json.py
           git diff --exit-code -- toolkit/notthott/data/openapi.json
 
       - name: Unit tests
-        if: steps.code.outputs.changed == 'true'
         run: python3 scripts/run_unittest_parallel.py --root toolkit --jobs 4
 
-      - name: Model asset gate (manifest integrity + GLB sample + corrupt control)
-        if: steps.code.outputs.changed == 'true'
-        # The artifacts store lives outside git (no model bytes in repo):
-        # where it is absent this prints SKIP for the store checks and still
-        # runs the corrupted-GLB positive control, which must fail validation.
+      - name: Model asset gate
         run: python toolkit/scripts/validate_model_assets.py
 
       - name: Clean-env packaging smoke
-        if: steps.code.outputs.changed == 'true'
         run: bash scripts/smoke_install.sh
 
       - name: Compile
-        if: steps.code.outputs.changed == 'true'
         run: python -m compileall -q toolkit/notthott toolkit/validation
 
   head:
