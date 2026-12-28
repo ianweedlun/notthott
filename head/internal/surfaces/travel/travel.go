@@ -476,25 +476,26 @@ type SVGPolylineVM struct {
 }
 
 type DetailViewModel struct {
-	ID             string
-	Name           string
-	DisplayName    string
-	ContinentID    int64
-	HasContinent   bool
-	ContinentText  string
-	XText          string
-	YText          string
-	HasXY          bool
-	OutgoingCount  int
-	IncomingCount  int
-	Fields         []FieldVM
-	Outgoing       []RouteVM
-	Incoming       []RouteVM
-	SVGPolylines   []SVGPolylineVM
-	SVGViewBox     string
-	HasSVG         bool
-	TargetBuild    string
-	StatementCount int64
+	ID              string
+	Name            string
+	DisplayName     string
+	ContinentID     int64
+	HasContinent    bool
+	ContinentText   string
+	XText           string
+	YText           string
+	HasXY           bool
+	OutgoingCount   int
+	IncomingCount   int
+	Fields          []FieldVM
+	Outgoing        []RouteVM
+	Incoming        []RouteVM
+	SVGPolylines    []SVGPolylineVM
+	SVGViewBox      string
+	HasSVG          bool
+	TargetBuild     string
+	StatementCount  int64
+	MeasuredFlights MeasuredFlightsVM
 }
 
 func parseBrowseFilter(r *http.Request) (BrowseFilter, error) {
@@ -750,6 +751,7 @@ func handleDetail(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	vm := buildDetailVM(*rec, nodes, paths, meta)
+	vm.MeasuredFlights = loadMeasuredFlightsVM(r.Context(), idVal, nodes)
 	title := vm.DisplayName
 	if vm.Name == "" {
 		title = "Flight point #" + vm.ID

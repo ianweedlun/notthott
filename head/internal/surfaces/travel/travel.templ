@@ -194,6 +194,42 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 				}
 			</section>
 
+			<section id="measured-flights" class="space-y-2">
+				<h2 class="text-lg font-semibold">Measured flight times</h2>
+				if !vm.MeasuredFlights.Available {
+					<p class="measured-flights-unavailable text-sm text-base-content/80">{ measuredFlightsUnavailableNote }</p>
+				} else if len(vm.MeasuredFlights.Legs) == 0 {
+					<p class="measured-flights-empty text-sm text-base-content/80">{ measuredFlightsEmptyNote }</p>
+					@measuredFlightsProvenance(vm.MeasuredFlights)
+				} else {
+					<div class="overflow-x-auto rounded-box bg-base-200 border border-neutral">
+						<table class="measured-flights-table table table-zebra w-full text-sm">
+							<thead>
+								<tr>
+									<th scope="col">Destination</th>
+									<th scope="col" class="text-right">Duration</th>
+									<th scope="col" class="text-right">Seconds</th>
+									<th scope="col">Layer</th>
+								</tr>
+							</thead>
+							<tbody>
+								for _, f := range vm.MeasuredFlights.Legs {
+									<tr class="measured-flight-row" data-to-node={ f.ToNode } data-seconds={ f.Seconds }>
+										<td>
+											<a class="measured-flight-link link link-hover font-medium text-base-content" href={ templ.SafeURL(f.Href) }>{ f.LinkText }</a>
+										</td>
+										<td class="measured-duration text-right tabular-nums">{ f.Duration }</td>
+										<td class="text-right tabular-nums">{ f.Seconds }</td>
+										<td class="text-xs font-mono">{ f.Layer }</td>
+									</tr>
+								}
+							</tbody>
+						</table>
+					</div>
+					@measuredFlightsProvenance(vm.MeasuredFlights)
+				}
+			</section>
+
 			<section id="incoming" class="space-y-2">
 				<h2 class="text-lg font-semibold">Incoming flight routes ({ fmt.Sprintf("%d", vm.IncomingCount) })</h2>
 				if len(vm.Incoming) > 0 {
@@ -306,6 +342,12 @@ templ OutOfRangePage(meta render.PageMeta, page int, lastPage int, validHref str
 		</div>
 	}
 }
+templ measuredFlightsProvenance(vm MeasuredFlightsVM) {
+	<p class="measured-flights-prov text-xs text-base-content/80">
+		Measured by community <a class="link link-hover text-base-content" href={ templ.SafeURL(vm.SourceURL) } rel="noopener noreferrer">InFlight</a> users ({ vm.License }, pinned { vm.SourceCommitShort }) · layer <span class="font-mono">{ vm.Layer }</span> · sorted by destination name. Times are community-measured flight durations, not client DB2 timers; unrecorded legs show no time rather than an estimate.
+	</p>
+}
+
 templ travelProvenance(vm BrowseViewModel) {
 	<div class="mt-2 p-2.5 rounded bg-base-300/60 border border-neutral space-y-1 font-mono text-xs text-base-content/85">
 		<div>layer: client</div>
