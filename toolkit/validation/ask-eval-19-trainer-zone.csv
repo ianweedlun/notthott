@@ -1,0 +1,6 @@
+query,intent,entity_kind,entity_id,field,expected_status,expected_value,expected_reason,expected_view_kind,expected_view_mode,expected_view_zone_id
+where is the mining trainer in Stormwind,trainer.profession_in_zone,npc,5513,total_matching,answered,1,,trainer_profession_in_zone,profession_trainers,1519
+who trains Fishing in Stormwind City?,trainer.profession_in_zone,npc,5493,total_matching,answered,1,,trainer_profession_in_zone,profession_trainers,1519
+who trains Herbalism in Elwynn Forest?,trainer.profession_in_zone,npc,1218,total_matching,answered,1,,trainer_profession_in_zone,profession_trainers,12
+fishing trainer in stormwind,trainer.profession_in_zone,npc,5493,total_matching,answered,1,,trainer_profession_in_zone,profession_trainers,1519
+fishing trainer in elwynn forest,trainer.profession_in_zone,,,,not_found,,profession_trainer_not_recorded,,,

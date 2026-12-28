@@ -44,6 +44,7 @@ const (
 var (
 	expandProfWhoRe   = regexp.MustCompile(`(?i)^who\s+(?:trains?|teaches?)\s+(.+?)\s+in\s+(.+?)\s*[?.!]*$`)
 	expandProfWhereRe = regexp.MustCompile(`(?i)^(?:where|who)\s+is\s+the\s+(.+?)\s+trainer\s+in\s+(.+?)\s*[?.!]*$`)
+	expandBareProfTrainerRe = regexp.MustCompile(`(?i)^([a-z][a-z-]*)\s+trainer\s+in\s+(.+?)\s*[?.!]*$`)
 
 	expandTrainerSpellsRe = regexp.MustCompile(`(?i)^(?:what|which)\s+spells?\s+(?:does|do)\s+(.+?)\s+teach\s*[?.!]*$`)
 	expandWhatTeachRe     = regexp.MustCompile(`(?i)^what\s+does\s+(.+?)\s+teach\s*[?.!]*$`)
@@ -78,7 +79,7 @@ var (
 // expandAllPatterns lists every new regex for the hermetic C3 collision gate.
 func expandAllPatterns() []*regexp.Regexp {
 	return []*regexp.Regexp{
-		expandProfWhoRe, expandProfWhereRe,
+		expandProfWhoRe, expandProfWhereRe, expandBareProfTrainerRe,
 		expandTrainerSpellsRe, expandWhatTeachRe, expandTrainingCostRe,
 		expandVendorSellRe, expandVendorCountRe, expandVendorIDRe,
 		expandNPCDropsCanRe,
@@ -100,6 +101,7 @@ type expandRule struct {
 var expandRules = []expandRule{
 	{kind: "profession", intent: intentProfTrainer, re: expandProfWhoRe},
 	{kind: "profession", intent: intentProfTrainer, re: expandProfWhereRe},
+	{kind: "profession", intent: intentProfTrainer, re: expandBareProfTrainerRe},
 	{kind: "trainer_cost", intent: intentTrainerSpells, re: expandTrainingCostRe},
 	{kind: "trainer_spells", intent: intentTrainerSpells, re: expandTrainerSpellsRe},
 	{kind: "trainer_spells", intent: intentTrainerSpells, re: expandWhatTeachRe},
@@ -317,7 +319,7 @@ func handleExpandProfessionTrainer(ctx context.Context, store Store, skillRaw, z
 			zoneIDPtr = &id
 		}
 	}
-	zhits, zls, err := pgExpandResolveZones(ctx, pool, zoneIDPtr, zoneQ)
+	zhits, zls, err := resolveTrainerZoneHits(ctx, pool, zoneIDPtr, zoneQ)
 	if err != nil {
 		return Response{Status: "error", Intent: intent, Reason: "zone_query_failed"}
 	}
