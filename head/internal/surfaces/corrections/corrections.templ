@@ -132,12 +132,13 @@ templ publicLogSection(vm publicLogVM) {
 				<table class="table table-sm">
 					<thead>
 						<tr>
-							<th>Record</th>
-							<th>Field</th>
-							<th>Current</th>
-							<th>Proposed</th>
-							<th>Evidence</th>
-							<th>Status</th>
+							<th scope="col">Record</th>
+							<th scope="col">Field</th>
+							<th scope="col">Current</th>
+							<th scope="col">Proposed</th>
+							<th scope="col">Evidence</th>
+							<th scope="col">Status</th>
+							<th scope="col">Submitted (UTC)</th>
 						</tr>
 					</thead>
 					<tbody>
@@ -160,6 +161,7 @@ templ publicLogSection(vm publicLogVM) {
 										<span class="block text-base-content/70">(unreviewed — not applied)</span>
 									}
 								</td>
+								<td class="text-xs whitespace-nowrap" data-submitted-at={ p.SubmittedAt }>{ publicLogSubmittedDisplay(p.SubmittedAt) }</td>
 							</tr>
 						}
 					</tbody>

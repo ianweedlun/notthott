@@ -3,9 +3,13 @@ package corrections
 import (
 	"fmt"
 	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
+	"time"
 )
+
+var publicLogAuditTSRe = regexp.MustCompile(`^([0-9]{8}T[0-9]{6}Z)-`)
 
 // publicLogPageSize is the fixed page size of the public read-only proposal log.
 const publicLogPageSize = 25
@@ -29,8 +33,36 @@ type publicLogEntry struct {
 	Status      string `json:"status"`
 	StatusLabel string `json:"status_label"`
 	Evidence    string `json:"evidence"`
+	SubmittedAt string `json:"submitted_at"`
 	// RecordLabel is the HTML link/plain-text label; never serialized to JSON.
 	RecordLabel string `json:"-"`
+}
+
+// publicLogSubmittedAt extracts the UTC RFC3339 submission timestamp encoded in
+// the audit_id prefix (YYYYMMDDTHHMMSSZ-...), or "" when absent/unparseable.
+func publicLogSubmittedAt(auditID string) string {
+	m := publicLogAuditTSRe.FindStringSubmatch(auditID)
+	if m == nil {
+		return ""
+	}
+	ts, err := time.Parse("20060102T150405Z", m[1])
+	if err != nil {
+		return ""
+	}
+	return ts.UTC().Format(time.RFC3339)
+}
+
+// publicLogSubmittedDisplay formats a submitted_at value for the HTML table,
+// or renders an em-dash when no timestamp could be derived.
+func publicLogSubmittedDisplay(submittedAt string) string {
+	if submittedAt == "" {
+		return "—"
+	}
+	ts, err := time.Parse(time.RFC3339, submittedAt)
+	if err != nil {
+		return "—"
+	}
+	return ts.UTC().Format("2006-01-02 15:04") + " UTC"
 }
 
 // publicLogVM is the view model for the public log section.
@@ -189,6 +221,7 @@ func loadPublicLog(path string, filterKind string, page int) publicLogVM {
 			Status:      status,
 			StatusLabel: publicLogStatusLabel(status),
 			Evidence:    publicLogTruncate(e.Evidence, 100),
+			SubmittedAt: publicLogSubmittedAt(e.AuditID),
 			RecordLabel: recordLabel,
 		})
 	}
