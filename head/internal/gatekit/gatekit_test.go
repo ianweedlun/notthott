@@ -282,3 +282,27 @@ func TestGatekitLiveSmoke(t *testing.T) {
 		t.Fatal("mobile preview probe failed")
 	}
 }
+
+func TestBrowserProbeLongTmpDir(t *testing.T) {
+	if err := exec.Command("/usr/bin/python3", "-B", "-c", "import playwright").Run(); err != nil {
+		t.Skip("Playwright unavailable in /usr/bin/python3")
+	}
+	deep := filepath.Join(t.TempDir(), strings.Repeat("deep-segment-", 8))
+	if err := os.MkdirAll(deep, 0755); err != nil {
+		t.Fatal(err)
+	}
+	if len(deep) <= 95 {
+		t.Fatalf("expected deep TMPDIR path longer than 95 chars, got %d: %s", len(deep), deep)
+	}
+	t.Logf("deep TMPDIR path length %d: %s", len(deep), deep)
+	t.Setenv("TMPDIR", deep)
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, `<html><body><main><div class="t" style="font-size:16px">Hello</div></main></body></html>`)
+	}))
+	defer s.Close()
+	probe := BrowserProbe(t, s.URL, "--check-overflow", "--expect-count", "main=1")
+	overflow, _ := probe["overflow"].(map[string]any)
+	if probe["ok"] != true || overflow["ok"] != true {
+		t.Fatal("expected successful probe with deep TMPDIR")
+	}
+}

@@ -6,8 +6,15 @@ import json
 import math
 import os
 import re
+import shutil
 import sys
+import tempfile
 from urllib.parse import urlsplit
+
+# Chromium's SingletonSocket lives under TMPDIR; sun_path caps at 108 bytes, so keep it short.
+_SHORT_TMP = tempfile.mkdtemp(prefix="pw-", dir="/tmp")
+os.environ["TMPDIR"] = _SHORT_TMP
+tempfile.tempdir = None
 
 
 class ProbeParser(argparse.ArgumentParser):
@@ -160,4 +167,7 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    finally:
+        shutil.rmtree(_SHORT_TMP, ignore_errors=True)
