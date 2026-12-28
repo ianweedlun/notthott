@@ -12,6 +12,7 @@ import (
 	"github.com/ianweedlun/notthott/head/internal/oracle2"
 	"github.com/ianweedlun/notthott/head/internal/platform"
 	"github.com/ianweedlun/notthott/head/internal/render"
+	"github.com/ianweedlun/notthott/head/internal/surfaces/records"
 )
 
 type storeContextKey struct{}
@@ -203,7 +204,35 @@ func handleAsk(w http.ResponseWriter, r *http.Request) {
 					}
 				}
 			}
-			vm.FieldPairs, vm.DetailFieldPairs = partitionFieldPairs(resp.Fields, linkKeys)
+			fieldsForDisplay := resp.Fields
+			if resp.Intent == "spell.fact" && resp.Entity != nil && resp.Entity.Kind == "spell" {
+				fieldsForDisplay = make(map[string]any, len(resp.Fields))
+				for k, v := range resp.Fields {
+					fieldsForDisplay[k] = v
+				}
+			}
+			vm.FieldPairs, vm.DetailFieldPairs = partitionFieldPairs(fieldsForDisplay, linkKeys)
+			if resp.Intent == "spell.fact" && resp.Entity != nil && resp.Entity.Kind == "spell" {
+				for _, f := range []string{"description", "aura_description"} {
+					raw, ok := resp.Fields[f].(string)
+					if !ok || strings.TrimSpace(raw) == "" {
+						continue
+					}
+					disp := records.FormatSpellDescriptionDisplay(raw)
+					for i := range vm.FieldPairs {
+						if vm.FieldPairs[i].Key == f {
+							vm.FieldPairs[i].Value = disp
+						}
+					}
+					if strings.Contains(raw, "$") {
+						label := strings.ReplaceAll(f, "_", " ")
+						vm.DetailFieldPairs = append(vm.DetailFieldPairs, FieldPair{
+							Key:   "raw " + label + " template (provenance)",
+							Value: raw,
+						})
+					}
+				}
+			}
 			vm.FieldPairs, vm.DetailFieldPairs = filterRedundantPrimaryPairs(resp.Intent, vm.FieldPairs, vm.DetailFieldPairs)
 		}
 		if buildMeta.TargetBuild == "" {

@@ -11,6 +11,7 @@ import (
 	"unicode"
 
 	"github.com/ianweedlun/notthott/head/internal/askengine"
+	"github.com/ianweedlun/notthott/head/internal/surfaces/records"
 )
 
 const (
@@ -629,6 +630,7 @@ func factAskView(ctx context.Context, resp askengine.Response, info BuildInfo, s
 		if vals, err := store.SpellEffectValues(ctx, resp.Entity.ID); err == nil {
 			effects = vals
 		}
+		fields = spellFactDisplayFields(fields, effects)
 	}
 	name := resp.Entity.Name
 	if name == "" {
@@ -650,6 +652,30 @@ func factAskView(ctx context.Context, resp askengine.Response, info BuildInfo, s
 	}
 	main := buildClaim(name, fields, effects, missing, empty)
 	return main, body
+}
+
+// spellFactDisplayFields formats spell description/aura_description text through
+// the shared /spells/<id> token-free formatter whenever formula tokens remain
+// after held effect-value substitution, so no raw $ formula tokens leak into
+// user-facing claim text. Raw templates stay available via factTrace provenance.
+func spellFactDisplayFields(fields map[string]any, effects map[string]string) map[string]any {
+	out := make(map[string]any, len(fields))
+	for k, v := range fields {
+		out[k] = v
+	}
+	for _, f := range []string{"description", "aura_description"} {
+		raw, ok := fields[f].(string)
+		if !ok || strings.TrimSpace(raw) == "" {
+			continue
+		}
+		rendered, _ := renderPlaceholders(raw, effects)
+		if strings.Contains(rendered, "$") {
+			out[f] = records.FormatSpellDescriptionDisplay(raw)
+		} else {
+			out[f] = rendered
+		}
+	}
+	return out
 }
 
 func buildClaim(name string, fields map[string]any, effects map[string]string, missing, empty []string) string {
@@ -1212,6 +1238,13 @@ func factTrace(resp askengine.Response, info BuildInfo) []string {
 			}
 			sort.Strings(names)
 			trace = append(trace, "fields · "+strings.Join(names, ", "))
+		}
+		if resp.Entity.Kind == "spell" {
+			for _, f := range []string{"description", "aura_description"} {
+				if raw, ok := fields[f].(string); ok && strings.Contains(raw, "$") {
+					trace = append(trace, fmt.Sprintf("raw template provenance · %s (verbatim, uncomputed formula tokens) · %s", f, raw))
+				}
+			}
 		}
 	}
 	trace = append(trace, "build · "+buildVersion(info, resp.Build), "hotfix · "+hotfixFromInfo(info).Status)

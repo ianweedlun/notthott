@@ -750,11 +750,34 @@ func TestAskClaimNamesUnresolvedPlaceholder(t *testing.T) {
 	requireStatus(t, code, 200, "/ask")
 	validateSchema(t, body, "AskResult")
 	main := body["main"].(string)
-	if !strings.Contains(main, "Stuns for $d.") {
-		t.Errorf("main = %q, want unresolved placeholder text", main)
+	// Superseded 2026-12-28 (orchestrator ruling on t_bf2e7438, AC1): raw $ formula
+	// tokens no longer leak into main; display is token-free and the verbatim raw
+	// template is preserved only in labelled trace provenance.
+	if want := "Spark — Stuns for [duration]."; main != want {
+		t.Errorf("main = %q, want exact token-free display %q", main, want)
 	}
-	if !strings.Contains(main, "(unresolved: $d)") {
-		t.Errorf("main = %q, want (unresolved: $d)", main)
+	if strings.Contains(main, "$") {
+		t.Errorf("main = %q, must not contain raw $ formula tokens", main)
+	}
+	foundRawProvenance := false
+	for _, raw := range body["trace"].([]any) {
+		s := ""
+		switch v := raw.(type) {
+		case string:
+			s = v
+		case map[string]any:
+			for _, k := range []string{"detail", "label", "text"} {
+				if str, ok := v[k].(string); ok {
+					s += " " + str
+				}
+			}
+		}
+		if strings.Contains(s, "raw template provenance") && strings.Contains(s, "Stuns for $d.") {
+			foundRawProvenance = true
+		}
+	}
+	if !foundRawProvenance {
+		t.Errorf("trace missing labelled raw template provenance with verbatim \"Stuns for $d.\": %v", body["trace"])
 	}
 }
 
