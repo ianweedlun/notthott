@@ -62,6 +62,8 @@ type IndexVM struct {
 	Tier            string
 	HasFilters      bool
 	TierOptions     []FilterOption
+	Zone            string
+	ZoneOptions     []FilterOption
 	Unavailable     bool
 	UnavailableCode string
 	UnavailableMsg  string
@@ -191,6 +193,19 @@ func (s poolIndexStore) TrainersIndex(page, pageSize int) ([]oracle2.TrainerInde
 	return oracle2.QueryTrainersIndex(page, pageSize)
 }
 
+// TrainerZoneMembership is the optional zone-filter capability of an IndexStore:
+// the held trainer layer's npc_id -> area membership (positions resolved through
+// oracle_zone_levels). Production poolIndexStore implements it; a stub without
+// it answers an explicit zone filter with an honest 503 rather than ignoring the
+// parameter.
+type trainerZoneMembershipStore interface {
+	TrainerZoneMembership() (map[int64]map[int64]struct{}, error)
+}
+
+func (s poolIndexStore) TrainerZoneMembership() (map[int64]map[int64]struct{}, error) {
+	return oracle2.QueryTrainerZoneMembership()
+}
+
 // TrainersUnion serves the union trainer index from the same query as
 // /api/v1/trainers so page rows, order, and group counts match the API.
 func (s poolIndexStore) TrainersUnion(page, pageSize int) (*oracle2.TrainerIndexAPI, error) {
@@ -264,10 +279,10 @@ func parseIndexPage(r *http.Request) (page, pageSize int) {
 }
 
 func indexHref(kind string, page, pageSize int) string {
-	return indexFilterHref(kind, page, pageSize, "", "")
+	return indexFilterHref(kind, page, pageSize, "", "", "")
 }
 
-func indexFilterHref(kind string, page, pageSize int, q, tier string) string {
+func indexFilterHref(kind string, page, pageSize int, q, tier, zone string) string {
 	v := url.Values{}
 	v.Set("page", strconv.Itoa(page))
 	v.Set("page_size", strconv.Itoa(pageSize))
@@ -276,6 +291,9 @@ func indexFilterHref(kind string, page, pageSize int, q, tier string) string {
 	}
 	if tier != "" {
 		v.Set("tier", tier)
+	}
+	if zone != "" {
+		v.Set("zone", zone)
 	}
 	return "/" + kind + "?" + v.Encode()
 }
@@ -322,7 +340,7 @@ func newVM(kind, title, nameHeader string, headers []string, notes [][]string, l
 		PageSize:    pageSize,
 		Rows:        make([]IndexRow, 0, pageSize),
 	}
-	setIndexNav(&vm, "", "")
+	setIndexNav(&vm, "", "", "")
 	return vm
 }
 
@@ -342,14 +360,74 @@ func setIndexWindow(vm *IndexVM) {
 	vm.Start, vm.End = start, end
 }
 
-func setIndexNav(vm *IndexVM, q, tier string) {
+func setIndexNav(vm *IndexVM, q, tier, zone string) {
 	vm.PrevHref, vm.NextHref = "", ""
 	if vm.Page > 1 {
-		vm.PrevHref = indexFilterHref(vm.Kind, vm.Page-1, vm.PageSize, q, tier)
+		vm.PrevHref = indexFilterHref(vm.Kind, vm.Page-1, vm.PageSize, q, tier, zone)
 	}
 	if int64(vm.Page*vm.PageSize) < vm.Total {
-		vm.NextHref = indexFilterHref(vm.Kind, vm.Page+1, vm.PageSize, q, tier)
+		vm.NextHref = indexFilterHref(vm.Kind, vm.Page+1, vm.PageSize, q, tier, zone)
 	}
+}
+
+// trainerZoneOptions lists every area with at least one mapped trainer position
+// (from the membership map), plus the current zone when it has no rows so the
+// select always reflects the active filter. Options are sorted by area id and
+// labeled like the record page's "Zone #<id>" rendering.
+func trainerZoneOptions(membership map[int64]map[int64]struct{}, current oracle2.TrainerZone) []FilterOption {
+	areas := map[int64]struct{}{}
+	for _, set := range membership {
+		for areaID := range set {
+			areas[areaID] = struct{}{}
+		}
+	}
+	keys := make([]int64, 0, len(areas))
+	for areaID := range areas {
+		keys = append(keys, areaID)
+	}
+	sort.Slice(keys, func(i, j int) bool { return keys[i] < keys[j] })
+	opts := make([]FilterOption, 0, len(keys)+1)
+	for _, areaID := range keys {
+		opts = append(opts, FilterOption{
+			Value: strconv.FormatInt(areaID, 10),
+			Label: fmt.Sprintf("Zone #%d", areaID),
+		})
+	}
+	if current.IsArea() {
+		value := strconv.FormatInt(current.AreaID, 10)
+		found := false
+		for _, opt := range opts {
+			if opt.Value == value {
+				found = true
+				break
+			}
+		}
+		if !found {
+			opts = append(opts, FilterOption{Value: value, Label: fmt.Sprintf("Zone #%d", current.AreaID)})
+		}
+	}
+	return opts
+}
+
+// zoneString renders the active zone filter for hrefs; the zero value renders
+// as "" so unfiltered pagination links keep their exact existing query shape.
+func zoneString(zone oracle2.TrainerZone, hasZone bool) string {
+	if !hasZone {
+		return ""
+	}
+	return zone.String()
+}
+
+// writeInvalidZone answers 400 invalid_filter for a non-integer, non-"unknown"
+// zone value on the HTML browse, so the filter fails loudly instead of silently
+// ignoring the parameter. The message is static and never echoes the raw input.
+func writeInvalidZone(w http.ResponseWriter) {
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.WriteHeader(http.StatusBadRequest)
+	fmt.Fprint(w, `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Invalid filter</title></head>
+<body><main><h1>Invalid filter</h1><p><b>invalid_filter</b> — zone must be a whole number or "unknown".</p>
+<p><a href="/trainers">Back to trainers</a></p></main></body></html>`)
 }
 
 func appendVendorRows(vm *IndexVM, rows []oracle2.VendorIndexRow) {
@@ -495,7 +573,7 @@ func handleVendors(w http.ResponseWriter, r *http.Request) {
 				"Vendor stock unavailable — the build metadata could not be read.")
 			return
 		}
-		writeOutOfRange(w, r, meta, "vendors", "Vendors", page, lastPage, indexFilterHref("vendors", lastPage, pageSize, q, ""), total > 0)
+		writeOutOfRange(w, r, meta, "vendors", "Vendors", page, lastPage, indexFilterHref("vendors", lastPage, pageSize, q, "", ""), total > 0)
 		return
 	}
 	if total == 0 && q == "" {
@@ -522,7 +600,7 @@ func handleVendors(w http.ResponseWriter, r *http.Request) {
 	vm.Meta = meta
 	vm.Query = q
 	vm.HasFilters = q != ""
-	setIndexNav(&vm, q, "")
+	setIndexNav(&vm, q, "", "")
 	appendVendorRows(&vm, rows)
 	setIndexWindow(&vm)
 	renderIndex(w, r, vm)
@@ -598,7 +676,18 @@ func handleTrainers(w http.ResponseWriter, r *http.Request) {
 	page, pageSize := parseIndexPage(r)
 	q := strings.TrimSpace(r.URL.Query().Get("q"))
 	tier := strings.TrimSpace(r.URL.Query().Get("tier"))
-	hasFilters := q != "" || tier != ""
+	zoneRaw := strings.TrimSpace(r.URL.Query().Get("zone"))
+	var zone oracle2.TrainerZone
+	hasZone := false
+	if zoneRaw != "" {
+		parsed, ok := oracle2.ParseTrainerZone(zoneRaw)
+		if !ok {
+			writeInvalidZone(w)
+			return
+		}
+		zone, hasZone = parsed, true
+	}
+	hasFilters := q != "" || tier != "" || hasZone
 	queryPage := page
 	if platform.PageOffsetOverflows(page, pageSize) {
 		queryPage = 1
@@ -623,8 +712,24 @@ func handleTrainers(w http.ResponseWriter, r *http.Request) {
 	}
 	tierOpts := trainerTierOptions(allRows)
 
+	var membership map[int64]map[int64]struct{}
+	ms, hasMembership := store.(trainerZoneMembershipStore)
+	if hasMembership {
+		membership, err = ms.TrainerZoneMembership()
+		if err != nil {
+			writeUnavailable(w, r, "trainers", "Trainers unavailable", "trainer_zone_unavailable",
+				"Trainer zone mapping unavailable (trainer_zone_unavailable) — the pinned held oracle export could not be read.")
+			return
+		}
+	} else if hasZone {
+		writeUnavailable(w, r, "trainers", "Trainers unavailable", "trainer_zone_filter_unavailable",
+			"Trainer zone filtering is unavailable in this build's store.")
+		return
+	}
+
 	total := api.Total
 	pageRows := api.Rows
+	filteredRows := allRows
 	if hasFilters {
 		needle := strings.ToLower(q)
 		filtered := make([]oracle2.TrainerIndexAPIRow, 0, len(allRows))
@@ -635,8 +740,12 @@ func handleTrainers(w http.ResponseWriter, r *http.Request) {
 			if tier != "" && trainerTierLabel(row) != tier {
 				continue
 			}
+			if hasZone && !oracle2.TrainerInZone(row.NPCID, zone, membership) {
+				continue
+			}
 			filtered = append(filtered, row)
 		}
+		filteredRows = filtered
 		total = int64(len(filtered))
 		start := (queryPage - 1) * pageSize
 		if start > len(filtered) {
@@ -657,7 +766,7 @@ func handleTrainers(w http.ResponseWriter, r *http.Request) {
 				"Trainer layer unavailable — the build metadata could not be read.")
 			return
 		}
-		writeOutOfRange(w, r, meta, "trainers", "Trainers", page, lastPage, indexFilterHref("trainers", lastPage, pageSize, q, tier), total > 0)
+		writeOutOfRange(w, r, meta, "trainers", "Trainers", page, lastPage, indexFilterHref("trainers", lastPage, pageSize, q, tier, zoneString(zone, hasZone)), total > 0)
 		return
 	}
 	if total == 0 && !hasFilters {
@@ -673,7 +782,10 @@ func handleTrainers(w http.ResponseWriter, r *http.Request) {
 	}
 	g := api.Groups
 	leadTotal := api.Total
-	if hasFilters {
+	if hasZone {
+		g = oracle2.ComputeTrainerGroups(filteredRows, api.Groups.TrainerSets.Sets)
+		leadTotal = int64(len(filteredRows))
+	} else if hasFilters {
 		leadTotal = int64(len(allRows))
 		if g.Union > 0 {
 			leadTotal = g.Union
@@ -701,7 +813,11 @@ func handleTrainers(w http.ResponseWriter, r *http.Request) {
 	vm.Tier = tier
 	vm.HasFilters = hasFilters
 	vm.TierOptions = tierOpts
-	setIndexNav(&vm, q, tier)
+	vm.Zone = zoneString(zone, hasZone)
+	if hasMembership {
+		vm.ZoneOptions = trainerZoneOptions(membership, zone)
+	}
+	setIndexNav(&vm, q, tier, vm.Zone)
 	appendTrainerRows(&vm, pageRows)
 	setIndexWindow(&vm)
 	renderIndex(w, r, vm)

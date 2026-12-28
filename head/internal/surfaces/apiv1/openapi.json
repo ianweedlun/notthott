@@ -1028,7 +1028,7 @@
       "get": {
         "operationId": "listTrainers",
         "summary": "List trainers across separated EG Link and cjber layers (mirrors /trainers)",
-        "description": "Paginated union list of trainers from EG Link (primary observed tier)\nand annot:cjber (server-derived, low confidence annotation tier). The\ntwo tiers are never merged in any row.\n",
+        "description": "Paginated union list of trainers from EG Link (primary observed tier)\nand annot:cjber (server-derived, low confidence annotation tier). The\ntwo tiers are never merged in any row.\n\nThe optional `zone` query parameter filters the row set by trainer position area (see the `zone` parameter); it does not change the union semantics of the two tiers, and the unfiltered response is unchanged.",
         "parameters": [
           {
             "name": "page",
@@ -1050,6 +1050,25 @@
               "maximum": 200,
               "default": 50
             }
+          },
+          {
+            "name": "zone",
+            "in": "query",
+            "required": false,
+            "description": "Trainer area filter. An integer area id keeps trainers with at least one recorded position whose ui_map resolves to that area through oracle_zone_levels.ui_map_id -> area_id; a trainer with positions in several areas matches any of them. The string \"unknown\" keeps trainers with no position mapped to any area (including trainers with no positions at all). Negative ids are valid and match nothing. A non-integer value other than \"unknown\" returns 400 invalid_filter.",
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "unknown"
+                  ]
+                }
+              ]
+            }
           }
         ],
         "responses": {
@@ -1064,7 +1083,7 @@
             }
           },
           "400": {
-            "description": "Invalid pagination parameter",
+            "description": "Invalid pagination or zone parameter (invalid_param / invalid_filter)",
             "content": {
               "application/json": {
                 "schema": {

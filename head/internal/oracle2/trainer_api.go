@@ -119,10 +119,58 @@ func layerAvailability(states map[string]string, key string, counted int64) stri
 	return "empty"
 }
 
+// ComputeTrainerGroups recomputes the trainer index group counters over a row
+// set. Filtered views call it with the filtered rows so the payload's groups
+// describe exactly the rows it returns; the unfiltered path calls it with the
+// full layer and produces the same counters as the previous incremental scan.
+func ComputeTrainerGroups(rows []TrainerIndexAPIRow, trainerSets int64) TrainerIndexGroups {
+	var groups TrainerIndexGroups
+	for _, row := range rows {
+		hasCJBER := row.CjberClass != nil || len(row.CjberSetIDs) > 0
+		if row.EGRecorded {
+			groups.Recorded++
+		}
+		if row.CjberClass != nil {
+			groups.ClassTrainers++
+		}
+		if len(row.CjberSetIDs) > 0 {
+			groups.TrainerSets.NPCs++
+		}
+		if hasCJBER {
+			groups.CjberUnion++
+		}
+		if row.CjberClass != nil && len(row.CjberSetIDs) > 0 {
+			groups.Overlap++
+		}
+		if row.EGRecorded && hasCJBER {
+			groups.EgCjberOverlap++
+		}
+	}
+	groups.Union = int64(len(rows))
+	groups.TrainerSets.Sets = trainerSets
+	return groups
+}
+
 // QueryTrainersIndexAPI returns the /api/v1/trainers 200 payload: the union of
 // the EG Link and cjber annotation layers, with the same counts and availability
 // semantics as the Python query_trainers_index, page-aligned.
 func QueryTrainersIndexAPI(page, pageSize int) (*TrainerIndexAPI, error) {
+	return queryTrainersIndexAPI(page, pageSize, TrainerZone{Kind: trainerZoneNone})
+}
+
+// QueryTrainersIndexAPIZone returns the /api/v1/trainers 200 payload under a
+// zone filter: the row set, total and groups describe only trainers matching the
+// zone (or with no position mapped to any area for "unknown"), page-aligned with
+// the /trainers HTML view for the same page/page_size. A zero-value zone is the
+// unfiltered query.
+func QueryTrainersIndexAPIZone(page, pageSize int, zone TrainerZone) (*TrainerIndexAPI, error) {
+	return queryTrainersIndexAPI(page, pageSize, zone)
+}
+
+// queryTrainersIndexAPI is the zone-aware implementation behind
+// QueryTrainersIndexAPI and QueryTrainersIndexAPIZone; a zero-value zone is the
+// unfiltered query.
+func queryTrainersIndexAPI(page, pageSize int, zone TrainerZone) (*TrainerIndexAPI, error) {
 	if page < 1 {
 		page = 1
 	}
@@ -148,7 +196,6 @@ ORDER BY npc_id ASC`)
 	defer rows.Close()
 
 	all := make([]TrainerIndexAPIRow, 0, 256)
-	groups := TrainerIndexGroups{}
 	for rows.Next() {
 		var (
 			npcID        int64
@@ -219,24 +266,6 @@ ORDER BY npc_id ASC`)
 			row.CjberConfidence = &v
 		}
 
-		if row.EGRecorded {
-			groups.Recorded++
-		}
-		if row.CjberClass != nil {
-			groups.ClassTrainers++
-		}
-		if len(row.CjberSetIDs) > 0 {
-			groups.TrainerSets.NPCs++
-		}
-		if hasCJBER {
-			groups.CjberUnion++
-		}
-		if row.CjberClass != nil && len(row.CjberSetIDs) > 0 {
-			groups.Overlap++
-		}
-		if row.EGRecorded && hasCJBER {
-			groups.EgCjberOverlap++
-		}
 		all = append(all, row)
 	}
 	if err := rows.Err(); err != nil {
@@ -247,32 +276,46 @@ ORDER BY npc_id ASC`)
 	if err := db.QueryRow(`SELECT COUNT(*) FROM oracle_trainer_annotations WHERE kind = 'trainer_set'`).Scan(&setCount); err != nil {
 		return nil, err
 	}
-	groups.Union = int64(len(all))
-	groups.TrainerSets.Sets = setCount
+	fullGroups := ComputeTrainerGroups(all, setCount)
+	groups := fullGroups
+	scope := all
+	if zone.Kind != trainerZoneNone {
+		membership, err := QueryTrainerZoneMembership()
+		if err != nil {
+			return nil, err
+		}
+		scope = make([]TrainerIndexAPIRow, 0, len(all))
+		for _, row := range all {
+			if TrainerInZone(row.NPCID, zone, membership) {
+				scope = append(scope, row)
+			}
+		}
+		groups = ComputeTrainerGroups(scope, setCount)
+	}
 
 	start := (page - 1) * pageSize
-	if start > len(all) {
-		start = len(all)
+	if start > len(scope) {
+		start = len(scope)
 	}
 	end := start + pageSize
-	if end > len(all) {
-		end = len(all)
+	if end > len(scope) {
+		end = len(scope)
 	}
 	pageRows := make([]TrainerIndexAPIRow, 0, end-start)
-	if start < len(all) {
-		pageRows = append(pageRows, all[start:end]...)
+	if start < len(scope) {
+		pageRows = append(pageRows, scope[start:end]...)
 	}
 
 	return &TrainerIndexAPI{
 		Kind:     "trainer_index",
-		Total:    int64(len(all)),
+		Total:    int64(len(scope)),
 		Page:     page,
 		PageSize: pageSize,
 		Rows:     pageRows,
 		Groups:   groups,
 		Layers: map[string]string{
-			"world:eglink": layerAvailability(pins.surfaceStates, "trainers_eg", groups.Recorded),
-			"annot:cjber":  layerAvailability(pins.surfaceStates, "trainers_annot", groups.CjberUnion),
+			"world:eglink": layerAvailability(pins.surfaceStates, "trainers_eg", fullGroups.Recorded),
+			"annot:cjber":  layerAvailability(pins.surfaceStates, "trainers_annot", fullGroups.CjberUnion),
 		},
 		Attribution: map[string]string{
 			"world:eglink": trainerEGAttribution,
