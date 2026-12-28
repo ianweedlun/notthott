@@ -32,6 +32,7 @@ import (
 	"github.com/ianweedlun/notthott/head/internal/surfaces/corrections"
 	"github.com/ianweedlun/notthott/head/internal/surfaces/coverage"
 	"github.com/ianweedlun/notthott/head/internal/surfaces/debug"
+	"github.com/ianweedlun/notthott/head/internal/surfaces/developers"
 	"github.com/ianweedlun/notthott/head/internal/surfaces/diff"
 	"github.com/ianweedlun/notthott/head/internal/surfaces/dungeons"
 	"github.com/ianweedlun/notthott/head/internal/surfaces/embed"
@@ -135,6 +136,7 @@ func buildApp() *cli.Command {
 						pets.Routes(),
 						zones.Routes(),
 						coverage.Routes(),
+						developers.Routes(),
 						reputation.Routes(),
 						itemsets.Routes(),
 						dungeons.Routes(),
