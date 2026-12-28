@@ -16,13 +16,18 @@ type areaQuestItem struct {
 }
 
 type areaViewDataModel struct {
-	HasZone         bool
-	ZoneLink        viewLinkItem
-	ZoneCandidates  []viewLinkItem
-	SuggestionsText string
-	Rows            []areaQuestItem
-	SummaryText     string
-	GapsText        string
+	HasZone          bool
+	ZoneLink         viewLinkItem
+	ZoneCandidates   []viewLinkItem
+	SuggestionsText  string
+	HasZoneFacts     bool
+	ZoneFactLines    []string
+	HasDungeonStats  bool
+	DungeonLink      viewLinkItem
+	DungeonStatLines []string
+	Rows             []areaQuestItem
+	SummaryText      string
+	GapsText         string
 }
 
 func areaQuestItems(rows []map[string]any) []areaQuestItem {
@@ -144,7 +149,7 @@ func areaViewData(v *askengine.ViewPayload) areaViewDataModel {
 	if len(rows) > 0 {
 		summaryText = fmt.Sprintf("Quests in this area (showing %d of %d).", len(rows), total)
 	}
-	return areaViewDataModel{
+	model := areaViewDataModel{
 		HasZone:         hasZone,
 		ZoneLink:        zoneLink,
 		ZoneCandidates:  cands,
@@ -153,4 +158,53 @@ func areaViewData(v *askengine.ViewPayload) areaViewDataModel {
 		SummaryText:     summaryText,
 		GapsText:        areaGapsText(v.Gaps),
 	}
+	if zf := v.ZoneFacts; zf != nil {
+		model.HasZoneFacts = true
+		lvlLine := "Level range: not recorded"
+		if zf.LevelMin != nil && zf.LevelMax != nil {
+			lbl := zf.LevelLabel
+			if lbl == "" {
+				lbl = "not recorded"
+			}
+			layer := zf.LevelLayer
+			if layer == "" {
+				layer = "not recorded"
+			}
+			lvlLine = fmt.Sprintf("Level range: %d–%d · label %s · layer %s", *zf.LevelMin, *zf.LevelMax, lbl, layer)
+		}
+		countLayer := zf.QuestCountLayer
+		if countLayer == "" {
+			countLayer = "not recorded"
+		}
+		model.ZoneFactLines = []string{
+			lvlLine,
+			fmt.Sprintf("Counts (%s): %d quests · %d NPCs · %d objects", countLayer, zf.QuestCount, zf.NPCCount, zf.ObjectCount),
+		}
+	}
+	if ds := v.DungeonStats; ds != nil {
+		model.HasDungeonStats = true
+		href := fmt.Sprintf("/dungeons/%d", ds.DungeonID)
+		model.DungeonLink = viewLinkItem{Href: href, Spec: tooltipSpecFromHref(href), Name: ds.Name}
+		maxP := "not recorded"
+		if ds.MaxPlayers != nil {
+			maxP = fmt.Sprintf("%d", *ds.MaxPlayers)
+		}
+		lvlSpan := "not recorded"
+		if ds.MinLevel != nil && ds.MaxLevelSuggestion != nil {
+			lvlSpan = fmt.Sprintf("%d–%d", *ds.MinLevel, *ds.MaxLevelSuggestion)
+		}
+		entTxt := "entrance not recorded"
+		if ds.Entrance != nil {
+			entTxt = fmt.Sprintf("ui_map %d, x %g, y %g", ds.Entrance.UIMap, ds.Entrance.X, ds.Entrance.Y)
+		}
+		model.DungeonStatLines = []string{
+			fmt.Sprintf("Encounters: %d · Level range: %s · Max players: %s", ds.EncounterCount, lvlSpan, maxP),
+			"Entrance: " + entTxt,
+			fmt.Sprintf("Loot sources total: %d (%d distinct items)", ds.LootSourcesTotal, ds.LootItemCount),
+		}
+		if len(ds.Gaps) > 0 {
+			model.DungeonStatLines = append(model.DungeonStatLines, "Dungeon gaps: "+strings.Join(ds.Gaps, ", "))
+		}
+	}
+	return model
 }

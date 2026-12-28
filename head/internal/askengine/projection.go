@@ -137,6 +137,9 @@ func areaHeadline(resp Response) (string, string) {
 	case "clarify":
 		return "Level out of range", "The area level band must be within 1–60. Reason: " + resp.Reason + "."
 	case "not_found":
+		if resp.Reason == "dungeon_not_found" {
+			return "No such dungeon", fmt.Sprintf("No dungeon matches %q in this build.", resp.Query)
+		}
 		zoneName := "this area"
 		if v != nil && v.Zone != nil && v.Zone.Name != "" {
 			zoneName = v.Zone.Name
@@ -160,6 +163,9 @@ func areaHeadline(resp Response) (string, string) {
 	}
 	if v == nil {
 		return "Area answer", resp.Reason
+	}
+	if v.ZoneFacts != nil || v.DungeonStats != nil {
+		return areaFactsHeadline(resp)
 	}
 	zoneName := "this area"
 	if v.Zone != nil && v.Zone.Name != "" {
