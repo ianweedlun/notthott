@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"testing"
 
@@ -21,11 +22,16 @@ import (
 
 func TestContractSurfaceIsExactlyTheImplementedPaths(t *testing.T) {
 	spec := loadSpecDoc()
-	paths := map[string]bool{}
+	openAPIPaths := make([]string, 0, len(spec["paths"].(map[string]any)))
 	for p := range spec["paths"].(map[string]any) {
-		paths[p] = true
+		openAPIPaths = append(openAPIPaths, p)
 	}
-	want := []string{
+	// baselinePaths is an immutable non-removal subset: never add new routes to
+	// it. New /api/v1 endpoints are enforced by the exact OpenAPI<->server
+	// route bijection instead. Four documented non-/api/v1 companion paths
+	// (/zones/{zoneId}, /embed, /embed/tooltips.js, /model-files/{name}) are
+	// served by other surface packages and stay pinned by baselinePaths.
+	baselinePaths := []string{
 		"/api/v1/compare",
 		"/api/v1/items/compare",
 		"/api/v1/items/{itemId}",
@@ -64,14 +70,18 @@ func TestContractSurfaceIsExactlyTheImplementedPaths(t *testing.T) {
 		"/api/v1/titles",
 		"/api/v1/pet-families",
 	}
-	if len(paths) != len(want) {
-		t.Fatalf("path count %d, want %d", len(paths), len(want))
+	// Routes() is the real server route table registered under /api/v1 by
+	// platform.NewRouter (cmd/notthott/main.go); no /api/v1 routes are excluded.
+	serverPaths := serverAPIRoutePatterns(Routes())
+	missingBaseline, openAPIOnly, serverOnly := diffPathSurface(baselinePaths, openAPIPaths, serverPaths)
+	if len(missingBaseline) > 0 {
+		t.Errorf("baseline OpenAPI paths missing (missingBaseline): %v", missingBaseline)
 	}
-	for _, p := range want {
-		if !paths[p] {
-			t.Errorf("missing path %q", p)
-		}
+	if len(openAPIOnly) > 0 || len(serverOnly) > 0 {
+		t.Errorf("/api/v1 OpenAPI<->server route bijection failed: openAPIOnly: %v, serverOnly: %v", openAPIOnly, serverOnly)
 	}
+	t.Logf("path surface: baselinePaths=%d openAPIPaths=%d implementedAPIRoutes=%d openAPIOnly=%v serverOnly=%v",
+		len(baselinePaths), len(openAPIPaths), len(serverPaths), openAPIOnly, serverOnly)
 }
 
 func TestContractErrorCodesAreDocumented(t *testing.T) {
@@ -1072,4 +1082,162 @@ func keysOfAny(m map[string]any) []string {
 		out = append(out, k)
 	}
 	return out
+}
+
+// normalizeAPIPathPattern canonicalizes a route pattern identically whether it
+// comes from chi (Routes()) or OpenAPI paths: trailing slashes are trimmed and
+// every {param} placeholder becomes {param}.
+func normalizeAPIPathPattern(pattern string) string {
+	pattern = strings.TrimSpace(pattern)
+	for len(pattern) > 1 && strings.HasSuffix(pattern, "/") {
+		pattern = strings.TrimSuffix(pattern, "/")
+	}
+	var b strings.Builder
+	b.Grow(len(pattern))
+	for i := 0; i < len(pattern); {
+		if pattern[i] == '{' {
+			if end := strings.IndexByte(pattern[i:], '}'); end >= 0 {
+				b.WriteString("{param}")
+				i += end + 1
+				continue
+			}
+		}
+		b.WriteByte(pattern[i])
+		i++
+	}
+	return b.String()
+}
+
+func isAPIv1Path(p string) bool {
+	return p == "/api/v1" || strings.HasPrefix(p, "/api/v1/")
+}
+
+// serverAPIRoutePatterns returns the sorted, deduplicated set of /api/v1 path
+// patterns from the server's route table (GET and HEAD share one path entry).
+func serverAPIRoutePatterns(routes []platform.Route) []string {
+	seen := map[string]bool{}
+	for _, rt := range routes {
+		if isAPIv1Path(rt.Pattern) {
+			seen[normalizeAPIPathPattern(rt.Pattern)] = true
+		}
+	}
+	out := make([]string, 0, len(seen))
+	for p := range seen {
+		out = append(out, p)
+	}
+	sort.Strings(out)
+	return out
+}
+
+// diffPathSurface checks two invariants and returns sorted difference lists:
+//  1. Non-removal guard: every baselinePaths entry still exists in OpenAPI.
+//  2. Exact bijection between /api/v1 OpenAPI paths and /api/v1 server routes:
+//     openAPIOnly lists OpenAPI /api/v1 paths with no server route, and
+//     serverOnly lists /api/v1 server routes missing from OpenAPI.
+func diffPathSurface(baselinePaths, openAPIPaths, serverPaths []string) (missingBaseline, openAPIOnly, serverOnly []string) {
+	openAll := map[string]bool{}
+	openAPIv1 := map[string]bool{}
+	for _, p := range openAPIPaths {
+		n := normalizeAPIPathPattern(p)
+		openAll[n] = true
+		if isAPIv1Path(n) {
+			openAPIv1[n] = true
+		}
+	}
+	srvAPIv1 := map[string]bool{}
+	for _, p := range serverPaths {
+		n := normalizeAPIPathPattern(p)
+		if isAPIv1Path(n) {
+			srvAPIv1[n] = true
+		}
+	}
+	for _, b := range baselinePaths {
+		if !openAll[normalizeAPIPathPattern(b)] {
+			missingBaseline = append(missingBaseline, b)
+		}
+	}
+	for p := range openAPIv1 {
+		if !srvAPIv1[p] {
+			openAPIOnly = append(openAPIOnly, p)
+		}
+	}
+	for p := range srvAPIv1 {
+		if !openAPIv1[p] {
+			serverOnly = append(serverOnly, p)
+		}
+	}
+	sort.Strings(missingBaseline)
+	sort.Strings(openAPIOnly)
+	sort.Strings(serverOnly)
+	return missingBaseline, openAPIOnly, serverOnly
+}
+
+func TestDiffPathSurfaceBijectionInvariant(t *testing.T) {
+	baseline := []string{"/api/v1/items", "/zones/{zoneId}"}
+
+	t.Run("baseline plus new documented route passes without baseline edits", func(t *testing.T) {
+		openAPI := []string{"/api/v1/items", "/zones/{zoneId}", "/api/v1/items/{itemId}", "/api/v1/mounts"}
+		server := []string{"/api/v1/items", "/api/v1/items/{itemId}", "/api/v1/mounts", "/api/v1/mounts"}
+		missing, openAPIOnly, serverOnly := diffPathSurface(baseline, openAPI, server)
+		if len(missing) != 0 || len(openAPIOnly) != 0 || len(serverOnly) != 0 {
+			t.Fatalf("want clean surface, got missingBaseline=%v openAPIOnly=%v serverOnly=%v", missing, openAPIOnly, serverOnly)
+		}
+	})
+
+	t.Run("placeholder and trailing-slash normalization and method dedup", func(t *testing.T) {
+		openAPI := []string{"/api/v1/items", "/zones/{zoneId}", "/api/v1/items/{itemId}"}
+		server := []string{"/api/v1/items", "/api/v1/items/{itemID}/", "/api/v1/items/{other}"}
+		missing, openAPIOnly, serverOnly := diffPathSurface(baseline, openAPI, server)
+		if len(missing) != 0 || len(openAPIOnly) != 0 || len(serverOnly) != 0 {
+			t.Fatalf("want normalized match, got missingBaseline=%v openAPIOnly=%v serverOnly=%v", missing, openAPIOnly, serverOnly)
+		}
+	})
+
+	t.Run("server route missing from OpenAPI fails", func(t *testing.T) {
+		openAPI := []string{"/api/v1/items", "/zones/{zoneId}"}
+		server := []string{"/api/v1/items", "/api/v1/undocumented"}
+		missing, openAPIOnly, serverOnly := diffPathSurface(baseline, openAPI, server)
+		if len(missing) != 0 || len(openAPIOnly) != 0 {
+			t.Fatalf("unexpected extra diffs: missingBaseline=%v openAPIOnly=%v", missing, openAPIOnly)
+		}
+		if len(serverOnly) != 1 || serverOnly[0] != "/api/v1/undocumented" {
+			t.Fatalf("serverOnly = %v, want [/api/v1/undocumented]", serverOnly)
+		}
+	})
+
+	t.Run("OpenAPI path missing from server routes fails", func(t *testing.T) {
+		openAPI := []string{"/api/v1/items", "/zones/{zoneId}", "/api/v1/undocumented_spec"}
+		server := []string{"/api/v1/items"}
+		missing, openAPIOnly, serverOnly := diffPathSurface(baseline, openAPI, server)
+		if len(missing) != 0 || len(serverOnly) != 0 {
+			t.Fatalf("unexpected extra diffs: missingBaseline=%v serverOnly=%v", missing, serverOnly)
+		}
+		if len(openAPIOnly) != 1 || openAPIOnly[0] != "/api/v1/undocumented_spec" {
+			t.Fatalf("openAPIOnly = %v, want [/api/v1/undocumented_spec]", openAPIOnly)
+		}
+	})
+
+	t.Run("removing non-API baseline path fails", func(t *testing.T) {
+		openAPI := []string{"/api/v1/items"}
+		server := []string{"/api/v1/items"}
+		missing, openAPIOnly, serverOnly := diffPathSurface(baseline, openAPI, server)
+		if len(missing) != 1 || missing[0] != "/zones/{zoneId}" {
+			t.Fatalf("missingBaseline = %v, want [/zones/{zoneId}]", missing)
+		}
+		if len(openAPIOnly) != 0 || len(serverOnly) != 0 {
+			t.Fatalf("unexpected bijection diffs: openAPIOnly=%v serverOnly=%v", openAPIOnly, serverOnly)
+		}
+	})
+
+	t.Run("removing API baseline path fails even when bijection holds", func(t *testing.T) {
+		openAPI := []string{"/zones/{zoneId}", "/api/v1/mounts"}
+		server := []string{"/api/v1/mounts"}
+		missing, openAPIOnly, serverOnly := diffPathSurface(baseline, openAPI, server)
+		if len(missing) != 1 || missing[0] != "/api/v1/items" {
+			t.Fatalf("missingBaseline = %v, want [/api/v1/items]", missing)
+		}
+		if len(openAPIOnly) != 0 || len(serverOnly) != 0 {
+			t.Fatalf("unexpected bijection diffs: openAPIOnly=%v serverOnly=%v", openAPIOnly, serverOnly)
+		}
+	})
 }
