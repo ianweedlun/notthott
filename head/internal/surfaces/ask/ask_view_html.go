@@ -236,8 +236,30 @@ func renderAskView(v *askengine.ViewPayload) string {
 		return renderExpandRowsHTML(v)
 	case "diff":
 		return `<p class="diff-note">Build diff: see <a href="/diff">/diff</a>.</p>`
+	case "travel_flight":
+		return renderTravelFlightView(v)
 	}
 	return ""
+}
+
+func renderTravelFlightView(v *askengine.ViewPayload) string {
+	if v == nil || v.Seconds == nil {
+		return ""
+	}
+	fromHref := ""
+	if v.FromNodeID != nil {
+		fromHref = fmt.Sprintf("/travel/nodes/%d", *v.FromNodeID)
+	}
+	toHref := ""
+	if v.ToNodeID != nil {
+		toHref = fmt.Sprintf("/travel/nodes/%d", *v.ToNodeID)
+	}
+	return `<div class="travel-flight-view space-y-2" style="min-width:0;">` +
+		`<div class="text-sm"><span class="badge badge-sm badge-outline font-mono text-xs">` + esc(v.Layer) + `</span> ` +
+		`<span class="text-base-content/80">Measured flight time (direct, not estimated)</span></div>` +
+		`<div class="text-sm">` + recLink(fromHref, v.FromName) + ` → ` + recLink(toHref, v.ToName) + `</div>` +
+		`<div class="text-xs text-base-content/70">Source: InFlight pin ` + esc(v.SourceCommit) + ` · license ` + esc(v.License) + ` · layer ` + esc(v.Layer) + `</div>` +
+		`</div>`
 }
 
 func renderAreaView(v *askengine.ViewPayload) string {

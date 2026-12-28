@@ -1,0 +1,21 @@
+query,intent,entity_kind,entity_id,field,expected_status,expected_value,expected_missing,expected_empty_text,expected_event,expected_candidate_ids,expected_session_entity,setup,reset,chain,expected_reason,search_term,notes
+how long is the flight from Stormwind to Sentinel Hill,travel.flight,,,seconds,answered,78,,,,,,,,,,,Acceptance #1: flight duration question never routes to item.fact/item_not_found; direct leg 2->4 = 78s in flight_durations.
+flight from Stormwind to Sentinel Hill,travel.flight,,,seconds,answered,78,,,,,,,,,,,Direct 'flight from A to B' duration phrasing; measured 2->4 = 78s.
+flight time from Ironforge to Stormwind,travel.flight,,,seconds,answered,210,,,,,,,,,,,Measured 6->2 = 210s in flight_durations (layer world:inflight).
+how long does it take to fly from Stormwind to Darkshire,travel.flight,,,seconds,answered,116,,,,,,,,,,,Measured 2->12 = 116s in flight_durations.
+how long is a flight from Sentinel Hill to Stormwind,travel.flight,,,seconds,answered,82,,,,,,,,,,,Reverse leg is asymmetric: 4->2 = 82s (not 2->4's 78s).
+flight time from Stormwind to Sentinel Hill?,travel.flight,,,duration_label,answered,1m 18s,,,,,,,,,,,Duration label matches /api/v1/travel/flights formatting (1m 18s for 78s).
+flight duration from Ironforge to Stormwind,travel.flight,,,duration_label,answered,3m 30s,,,,,,,,,,,Duration label for 210s is 3m 30s; 'flight duration from' phrasing.
+flight time from 2 to 4,travel.flight,,,seconds,answered,78,,,,,,,,,,,Numeric TaxiNode ID form 2->4 = 78s.
+flight time from node 2 to node 4,travel.flight,,,to_node,answered,4,,,,,,,,,,,Explicit 'node N' form resolves to TaxiNode 4.
+flight from #2 to #4,travel.flight,,,seconds,answered,78,,,,,,,,,,,Hash-prefixed node ID form #2 -> #4 = 78s.
+flight time from Stormwind to Sentinel,travel.flight,,,seconds,answered,78,,,,,,,,,,,"Unambiguous partial prefix 'Stormwind' -> Stormwind, Elwynn and 'Sentinel' -> Sentinel Hill."
+"flight from Stormwind, Elwynn to Sentinel Hill, Westfall",travel.flight,,,seconds,answered,78,,,,,,,,,,,Exact full comma-containing node names resolve without ambiguity.
+flight time from Ironforge to Orgrimmar,travel.flight,,,,not_found,,,,,,,,,,flight_time_not_recorded,,"Both nodes known (6, 23) but no direct row in flight_durations; honest miss, never 32 yd/s estimate or multi-hop sum."
+how long is the flight from Ironforge to Orgrimmar,travel.flight,,,,not_found,,,,,,,,,,flight_time_not_recorded,,Unrecorded cross-faction leg returns flight_time_not_recorded and never item_not_found.
+flight time from Stormwind to Stormwind,travel.flight,,,,not_found,,,,,,,,,,flight_time_not_recorded,,Same-node self leg (2->2) has no measured row; honest flight_time_not_recorded.
+flight time from Nowhereville to Stormwind,travel.flight,,,,not_found,,,,,,,,,,unknown_flight_node,,Unknown origin town returns unknown_flight_node.
+flight time from Stormwind to Nowhereville,travel.flight,,,,not_found,,,,,,,,,,unknown_flight_node,,Unknown destination town returns unknown_flight_node.
+how long does it take to fly from Unknownburg to Nowhereville,travel.flight,,,,not_found,,,,,,,,,,unknown_flight_node,,Both endpoints unknown; explicit unknown_flight_node miss.
+flight time from Booty Bay to Stormwind,travel.flight,,,,ambiguous,,,,,18;19,,,,,flight_node_ambiguous,,Booty Bay matches TaxiNode IDs 18 and 19 in flight_durations; never silently picks one.
+flight from Gadgetzan to Stormwind,travel.flight,,,,ambiguous,,,,,39;40,,,,,flight_node_ambiguous,,Gadgetzan matches TaxiNode IDs 39 and 40 in flight_durations; disambiguation candidates returned.

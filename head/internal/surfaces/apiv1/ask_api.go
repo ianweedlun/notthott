@@ -406,6 +406,16 @@ func buildAskEnvelope(ctx context.Context, query string, resp askengine.Response
 		// Departures are projected as text; AskResult only accepts registered view kinds.
 		resp.View = nil
 		handled = true
+	case "travel.flight":
+		env.Main, env.Body = askengine.Headline(resp)
+		env.Trace = intentTrace(resp, info)
+		if v := resp.View; v != nil && v.Seconds != nil {
+			env.Trace = append(env.Trace, "Measured flight time", fmt.Sprintf("duration · %s (%d s)", v.DurationLabel, *v.Seconds))
+			if v.SourceCommit != "" || v.License != "" {
+				env.Trace = append(env.Trace, fmt.Sprintf("source · InFlight pin %s (%s)", v.SourceCommit, v.License))
+			}
+		}
+		handled = true
 	case "area", "map_locate", "chain", "route_flight", "npc.rare",
 		"dungeon.level", "item_set", "diff", "item.sources",
 		"vendors.sold_by", "trainers.taught_by", "reputation",

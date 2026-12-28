@@ -327,6 +327,18 @@ type ViewPayload struct {
 	// area zone/dungeon facts (additive; omitted on plain quest-list area views)
 	ZoneFacts    *ViewAreaZoneFacts    `json:"zone_facts,omitempty"`
 	DungeonStats *ViewAreaDungeonStats `json:"dungeon_stats,omitempty"`
+
+	// travel.flight measured flight duration (additive; omitted on other views)
+	Seconds       *int   `json:"seconds,omitempty"`
+	DurationLabel string `json:"duration_label,omitempty"`
+	FromNodeID    *int   `json:"from_node,omitempty"`
+	ToNodeID      *int   `json:"to_node,omitempty"`
+	FromName      string `json:"from_name,omitempty"`
+	ToName        string `json:"to_name,omitempty"`
+	Estimated     *bool  `json:"estimated,omitempty"`
+	Layer         string `json:"layer,omitempty"`
+	SourceCommit  string `json:"source_commit,omitempty"`
+	License       string `json:"license,omitempty"`
 }
 
 // LayerRef names one source layer and its pinned build that contributed to an
