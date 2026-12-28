@@ -135,10 +135,23 @@ func writeDiffError(w http.ResponseWriter, status int, code, detail string, extr
 	writeJSON(w, status, body)
 }
 
-// handleDiff serves GET /api/v1/diff: the policy-gated summary of the pinned
-// diff artifact. 503 diff_not_configured only when no artifact is attached;
+// handleDiff serves GET /api/v1/diff: with mode=build (or omitted / live_vs_era)
+// returns the build-pair snapshot summary or the policy-gated summary of the
+// pinned diff artifact. Unknown mode → 400 unknown_mode. For the default
+// live_vs_era mode: 503 diff_not_configured only when no artifact is attached;
 // an attached artifact the policy gate rejects returns its gate code.
 func handleDiff(w http.ResponseWriter, r *http.Request) {
+	mode := strings.TrimSpace(r.URL.Query().Get("mode"))
+	switch mode {
+	case "build":
+		handleDiffBuild(w, r)
+		return
+	case "", "live_vs_era":
+	default:
+		writeDiffError(w, http.StatusBadRequest, "unknown_mode",
+			"Unknown mode "+strconv.Quote(mode)+". Expected one of: build, live_vs_era (default when omitted: live_vs_era).", nil)
+		return
+	}
 	cfg := getConfig(r.Context())
 	if strings.TrimSpace(cfg.DiffPath) == "" {
 		writeDiffError(w, http.StatusServiceUnavailable, "diff_not_configured",
@@ -173,6 +186,96 @@ func handleDiff(w http.ResponseWriter, r *http.Request) {
 		Fields:        rows,
 		SkippedTables: skipped,
 		Caveats:       data.Caveats,
+	})
+}
+
+// Build-pair response types for GET /api/v1/diff?mode=build. Projected from the
+// exact cached loader result used by HTML /diff?mode=build (and the same field
+// names as its `format=json` summary plus policy: "build").
+type diffBuildSideMeta struct {
+	Build    string `json:"build"`
+	Path     string `json:"path"`
+	SHA256   string `json:"sha256"`
+	BuildKey string `json:"build_key,omitempty"`
+}
+
+type diffBuildTableSummary struct {
+	Name     string `json:"name"`
+	RowsA    int64  `json:"rows_a"`
+	RowsB    int64  `json:"rows_b"`
+	NetDelta int64  `json:"net_delta"`
+	Added    int    `json:"added"`
+	Removed  int    `json:"removed"`
+	Modified int    `json:"modified"`
+}
+
+type diffBuildSkippedTable struct {
+	Name   string `json:"name"`
+	Reason string `json:"reason"`
+}
+
+type diffBuildSummaryResponse struct {
+	Mode              string                  `json:"mode"`
+	Policy            string                  `json:"policy"`
+	Available         bool                    `json:"available"`
+	From              diffBuildSideMeta       `json:"from"`
+	To                diffBuildSideMeta       `json:"to"`
+	SnapshotASHA256   string                  `json:"snapshot_a_sha256"`
+	SnapshotBSHA256   string                  `json:"snapshot_b_sha256"`
+	BuildKeys         map[string]string       `json:"build_keys"`
+	TablesCompared    int                     `json:"tables_compared"`
+	TotalClientTables int                     `json:"total_client_tables"`
+	TablesChanged     int                     `json:"tables_changed"`
+	TablesUnchanged   int                     `json:"tables_unchanged"`
+	TablesSkipped     int                     `json:"tables_skipped"`
+	SkippedTables     []diffBuildSkippedTable `json:"skipped_tables"`
+	Tables            []diffBuildTableSummary `json:"tables"`
+}
+
+// handleDiffBuild serves GET /api/v1/diff?mode=build from the cached build-pair
+// snapshot loader (no live_vs_era artifact or DiffPath required). Unavailable
+// snapshots return 503 diff_unavailable with the loader's reason as detail.
+func handleDiffBuild(w http.ResponseWriter, r *http.Request) {
+	res := diff.LoadBuildDiffSummary()
+	if !res.Available {
+		detail := res.Reason
+		if detail == "" {
+			detail = "build snapshot files are unavailable on this server"
+		}
+		writeDiffError(w, http.StatusServiceUnavailable, "diff_unavailable", detail, nil)
+		return
+	}
+	skipped := make([]diffBuildSkippedTable, 0, len(res.SkippedTables))
+	for _, sk := range res.SkippedTables {
+		skipped = append(skipped, diffBuildSkippedTable{Name: sk.Name, Reason: sk.Reason})
+	}
+	tables := make([]diffBuildTableSummary, 0, len(res.Tables))
+	for _, t := range res.Tables {
+		tables = append(tables, diffBuildTableSummary{
+			Name: t.Name, RowsA: t.RowsA, RowsB: t.RowsB, NetDelta: t.NetDelta,
+			Added: t.Added, Removed: t.Removed, Modified: t.Modified,
+		})
+	}
+	bk := res.BuildKeys
+	if bk == nil {
+		bk = map[string]string{}
+	}
+	writeJSON(w, http.StatusOK, diffBuildSummaryResponse{
+		Mode:              "build",
+		Policy:            "build",
+		Available:         true,
+		From:              diffBuildSideMeta{Build: res.From.Build, Path: res.From.Path, SHA256: res.From.SHA256, BuildKey: res.From.BuildKey},
+		To:                diffBuildSideMeta{Build: res.To.Build, Path: res.To.Path, SHA256: res.To.SHA256, BuildKey: res.To.BuildKey},
+		SnapshotASHA256:   res.SnapshotASHA256,
+		SnapshotBSHA256:   res.SnapshotBSHA256,
+		BuildKeys:         bk,
+		TablesCompared:    len(res.Tables),
+		TotalClientTables: res.TotalClientTables,
+		TablesChanged:     res.TablesChanged,
+		TablesUnchanged:   res.TablesUnchanged,
+		TablesSkipped:     len(res.SkippedTables),
+		SkippedTables:     skipped,
+		Tables:            tables,
 	})
 }
 
