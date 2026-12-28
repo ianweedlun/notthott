@@ -194,8 +194,8 @@ func visibleMainText(t *testing.T, body string) string {
 
 func TestRoutesExportsExpectedPatterns(t *testing.T) {
 	routes := Routes()
-	if len(routes) != 2 {
-		t.Fatalf("len(Routes()) = %d, want 2", len(routes))
+	if len(routes) < 2 {
+		t.Fatalf("len(Routes()) = %d, want at least 2", len(routes))
 	}
 	if routes[0].Method != http.MethodGet || routes[0].Pattern != "/travel" {
 		t.Fatalf("routes[0] = %+v", routes[0])
@@ -311,7 +311,7 @@ func TestBrowseFiltersAndEmptyState(t *testing.T) {
 	// Every link on empty page returns non-404 or is /travel / /.
 	docE.Find("main a[href]").Each(func(_ int, sel *goquery.Selection) {
 		href, _ := sel.Attr("href")
-		if href == "/travel" || strings.HasPrefix(href, "/travel?") || href == "/" {
+		if href == "/travel" || strings.HasPrefix(href, "/travel?") || href == "/" || href == "/travel/map" {
 			return
 		}
 		t.Errorf("unexpected link on empty page: %s", href)

@@ -16,6 +16,7 @@ templ BrowsePage(meta render.PageMeta, vm BrowseViewModel) {
 				</ul>
 			</div>
 			<h1 class="text-2xl font-semibold tracking-tight">Flight points</h1>
+			<p class="text-xs"><a class="link link-primary" href="/travel/map">View flight network map</a></p>
 			<p class="travel-summary text-sm text-base-content/90" data-flight-points={ fmt.Sprintf("%d", vm.TotalAll) } data-flight-paths={ fmt.Sprintf("%d", vm.TotalPaths) }>
 				<strong>{ fmt.Sprintf("%d", vm.TotalAll) }</strong> flight points · <strong>{ fmt.Sprintf("%d", vm.TotalPaths) }</strong> directed flight paths
 			</p>
