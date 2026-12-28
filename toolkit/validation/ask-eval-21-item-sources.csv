@@ -1,0 +1,7 @@
+query,intent,entity_kind,entity_id,field,expected_status,expected_value,expected_reason,expected_view_kind,expected_view_mode,expected_view_zone_id,expected_view_gap_codes
+what drops silk cloth,item.sources,item,4306,,partial,,,item_sources,,,chance_not_recorded
+where can I get silk cloth,item.sources,item,4306,,partial,,,item_sources,,,chance_not_recorded
+what drops linen cloth,item.sources,item,2589,,partial,,,item_sources,,,chance_not_recorded
+where can I get linen cloth,item.sources,item,2589,,partial,,,item_sources,,,chance_not_recorded
+what drops copper ore,item.sources,item,2770,,partial,,drop_sources_not_recorded,item_sources,,,
+where can I get copper ore,item.sources,item,2770,,partial,,drop_sources_not_recorded,item_sources,,,
