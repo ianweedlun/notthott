@@ -230,25 +230,32 @@ SELECT entity_id, (value_json #>> '{}')
 	}
 
 	// HTML <-> API parity: HTML /items?class=9 uses Item class select (name="class").
-	doc := gatekit.GetHTML(t, base, "/items?class=9")
-	rmeta := ""
-	doc.Find("p.rmeta").EachWithBreak(func(_ int, s *goquery.Selection) bool {
-		txt := strings.Join(strings.Fields(s.Text()), " ")
-		if strings.Contains(txt, "Showing") {
-			rmeta = txt
-			return false
+	htmlTotalFor := func(path string) int64 {
+		doc := gatekit.GetHTML(t, base, path)
+		rmeta := ""
+		doc.Find("p.rmeta").EachWithBreak(func(_ int, s *goquery.Selection) bool {
+			txt := strings.Join(strings.Fields(s.Text()), " ")
+			if strings.Contains(txt, "Showing") || strings.Contains(txt, "results matching") {
+				rmeta = txt
+				return false
+			}
+			return true
+		})
+		reTotal := regexp.MustCompile(`of ([0-9,]+) results`)
+		m := reTotal.FindStringSubmatch(rmeta)
+		if m == nil {
+			if strings.Contains(rmeta, "0 results matching these filters") {
+				return 0
+			}
+			t.Fatalf("could not parse HTML total from %q", rmeta)
 		}
-		return true
-	})
-	reTotal := regexp.MustCompile(`of ([0-9,]+) results`)
-	m := reTotal.FindStringSubmatch(rmeta)
-	if m == nil {
-		t.Fatalf("could not parse HTML total from %q", rmeta)
+		n, err := strconv.ParseInt(strings.ReplaceAll(m[1], ",", ""), 10, 64)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return n
 	}
-	htmlTotal, err := strconv.ParseInt(strings.ReplaceAll(m[1], ",", ""), 10, 64)
-	if err != nil {
-		t.Fatal(err)
-	}
+	htmlTotal := htmlTotalFor("/items?class=9")
 	if htmlTotal != body.Total {
 		t.Fatalf("HTML class=9 total %d != API total %d", htmlTotal, body.Total)
 	}
@@ -289,6 +296,21 @@ SELECT COUNT(*)::bigint
 	}
 	if combo.Total != sqlCombo {
 		t.Fatalf("combined total %d != SQL predicate count %d", combo.Total, sqlCombo)
+	}
+
+	// Additional combined-filter shapes from BLESS timeout evidence: all must return
+	// HTTP 200 well inside budget and match HTML totals (including honest zero).
+	for _, q := range []string{"class=9&level_min=20&level_max=60", "quality=3&slot=13&class=9"} {
+		t0 := time.Now()
+		var got itemsClassAPIBody
+		gatekit.GetJSON(t, base, "/api/v1/items?"+q, &got)
+		dur := time.Since(t0)
+		if want := htmlTotalFor("/items?" + q); got.Total != want {
+			t.Fatalf("combo %s API total %d != HTML total %d", q, got.Total, want)
+		}
+		if dur >= 500*time.Millisecond {
+			t.Fatalf("combo %s took %v, want <500ms", q, dur)
+		}
 	}
 
 	// Invalid class on live server matches 400 validation convention.
