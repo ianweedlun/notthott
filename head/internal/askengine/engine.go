@@ -336,6 +336,17 @@ func dispatch(ctx context.Context, store Store, text string, sess *SessionState)
 			return *areaResp
 		}
 	}
+	// Explicit zone-fact / zone level-range questions stay on area before
+	// map_locate (step 7) and dungeonLevelPatterns (step 9) claim them.
+	if matchesAreaFactsPreDispatch(text) {
+		areaResp, err := store.QueryAreaText(ctx, text)
+		if err == nil && areaResp != nil {
+			return *areaResp
+		}
+		if err == nil && areaFactsAnchoredIDRe.MatchString(strings.TrimSpace(text)) {
+			return Response{Status: "clarify", Intent: "area", Reason: "area_layer_unavailable"}
+		}
+	}
 
 	// 7. Map locate
 	for _, pat := range locatePatterns {

@@ -106,6 +106,9 @@ SELECT entity_id, property, value_json::text, COALESCE(layer, ''), COALESCE(targ
 
 // queryAreaText answers an area quest/level query from the PG statement model.
 func queryAreaText(ctx context.Context, pool *pgxpool.Pool, text string) (*Response, error) {
+	if resp, handled, err := queryAreaFacts(ctx, pool, text); handled {
+		return resp, err
+	}
 	spec, ok := parseAreaSpec(text)
 	if !ok {
 		if req, rok := parseAreaRequest(text); rok {

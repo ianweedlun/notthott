@@ -108,6 +108,51 @@ type ViewAreaSuggestion struct {
 	CountInBand int    `json:"count_in_band"`
 }
 
+// ViewAreaZoneFacts carries held zone record facts for the area intent so a
+// zone question answers name, level range and world counts with layer labels.
+// LevelRange is the exact object served as /api/v1/zones/{id}.level_range.
+type ViewAreaZoneFacts struct {
+	ZoneID           int64          `json:"zone_id"`
+	Name             string         `json:"name"`
+	LevelMin         *int64         `json:"level_min"`
+	LevelMax         *int64         `json:"level_max"`
+	LevelLabel       string         `json:"level_label,omitempty"`
+	LevelLayer       string         `json:"level_layer,omitempty"`
+	LevelRange       map[string]any `json:"level_range"`
+	QuestCount       int            `json:"quest_count"`
+	QuestCountLayer  string         `json:"quest_count_layer"`
+	NPCCount         int            `json:"npc_count"`
+	NPCCountLayer    string         `json:"npc_count_layer"`
+	ObjectCount      int            `json:"object_count"`
+	ObjectCountLayer string         `json:"object_count_layer"`
+	Provenance       []string       `json:"provenance"`
+}
+
+// ViewAreaDungeonEntrance mirrors /api/v1/dungeons/{id} fields.entrance.
+type ViewAreaDungeonEntrance struct {
+	UIMap int64   `json:"ui_map"`
+	X     float64 `json:"x"`
+	Y     float64 `json:"y"`
+}
+
+// ViewAreaDungeonStats carries held /api/v1/dungeons/{id} fields on an area
+// answer. LootSourcesTotal equals loot_sources_total (loot source entries, not
+// distinct item count); LootItemCount reports distinct item IDs separately.
+type ViewAreaDungeonStats struct {
+	DungeonID          int64                    `json:"dungeon_id"`
+	Name               string                   `json:"name"`
+	InstanceType       string                   `json:"instance_type,omitempty"`
+	EncounterCount     int64                    `json:"encounter_count"`
+	MinLevel           *int64                   `json:"min_level"`
+	MaxLevelSuggestion *int64                   `json:"max_level_suggestion"`
+	MaxPlayers         *int64                   `json:"max_players"`
+	Entrance           *ViewAreaDungeonEntrance `json:"entrance"`
+	LootSourcesTotal   int                      `json:"loot_sources_total"`
+	LootItemCount      int                      `json:"loot_item_count"`
+	Gaps               []string                 `json:"gaps"`
+	Provenance         []string                 `json:"provenance"`
+}
+
 // ViewEntityRef addresses one record inside a typed view.
 type ViewEntityRef struct {
 	Kind string `json:"kind"`
@@ -278,6 +323,10 @@ type ViewPayload struct {
 	Item               *ViewItemRef     `json:"item,omitempty"`
 	Designed           []map[string]any `json:"designed,omitempty"`
 	Recorded           []map[string]any `json:"recorded,omitempty"`
+
+	// area zone/dungeon facts (additive; omitted on plain quest-list area views)
+	ZoneFacts    *ViewAreaZoneFacts    `json:"zone_facts,omitempty"`
+	DungeonStats *ViewAreaDungeonStats `json:"dungeon_stats,omitempty"`
 }
 
 // LayerRef names one source layer and its pinned build that contributed to an

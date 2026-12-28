@@ -1317,6 +1317,11 @@ func intentTrace(resp askengine.Response, info BuildInfo) []string {
 				trace = append(trace, "gap · "+g.Code)
 			}
 		}
+		if resp.View.DungeonStats != nil {
+			for _, g := range resp.View.DungeonStats.Gaps {
+				trace = append(trace, "gap · "+g)
+			}
+		}
 	}
 	if resp.Reason != "" {
 		trace = append(trace, "reason · "+resp.Reason)

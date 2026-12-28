@@ -33,6 +33,27 @@ templ AreaAnswerView(v *askengine.ViewPayload) {
 					Neighbouring zones with quests at this level: { d.SuggestionsText }
 				</p>
 			}
+			if d.HasZoneFacts {
+				<div class="area-zone-facts text-sm" data-area-zone-facts="1" style="min-width:0;max-width:65ch;">
+					<p class="text-sm font-medium" style="margin:0 0 4px;">Zone facts</p>
+					<ul class="list-none space-y-1 text-xs text-base-content/85" style="list-style:none;margin:0;padding:0;">
+						for _, line := range d.ZoneFactLines {
+							<li style="overflow-wrap:break-word;">{ line }</li>
+						}
+					</ul>
+				</div>
+			}
+			if d.HasDungeonStats {
+				<div class="area-dungeon-stats text-sm" data-area-dungeon-stats="1" style="min-width:0;max-width:65ch;">
+					<p class="text-sm font-medium" style="margin:0 0 4px;">Dungeon stats</p>
+					<div class="text-xs text-base-content/85" style="margin:0 0 4px;">Dungeon: @answerBracketLink(d.DungeonLink)</div>
+					<ul class="list-none space-y-1 text-xs text-base-content/85" style="list-style:none;margin:0;padding:0;">
+						for _, line := range d.DungeonStatLines {
+							<li style="overflow-wrap:break-word;">{ line }</li>
+						}
+					</ul>
+				</div>
+			}
 			if len(d.Rows) > 0 {
 				<section class="space-y-1.5">
 					<h3 class="text-sm font-semibold" style="margin:0;text-wrap:balance;">Quests in this area</h3>
