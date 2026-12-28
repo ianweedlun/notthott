@@ -76,6 +76,20 @@ type buildDiffTableDetail struct {
 	RemovedLabels map[int64]string
 	ModifiedRows  []buildDiffModifiedRow
 	LabelCol      string
+	// AllModifiedRows holds every modified row with ALL changed fields (uncapped),
+	// for the opt-in directional rule view. Existing HTML/JSON projections read
+	// ModifiedRows (capped at buildDiffModCap rows and 4 changes per row).
+	AllModifiedRows []buildDiffModifiedRow
+	rowDiscs        map[int64]buildRowDisc
+}
+
+// buildRowDisc carries row discriminator columns for SpellEffect / SpellMisc
+// rows, captured during the one cold comparison so opt-in directional requests
+// need no per-request SQLite open or SQL queries.
+type buildRowDisc struct {
+	SpellID    int64
+	Effect     int64
+	EffectAura int64
 }
 
 type buildDiffSideMeta struct {
@@ -101,6 +115,7 @@ type buildDiffResult struct {
 	Details           map[string]*buildDiffTableDetail
 	SkippedNotes      []string
 	SkippedTables     []buildDiffSkippedTable
+	spellNames        map[int64]string
 }
 
 type buildDiffCacheEntry struct {
@@ -484,6 +499,25 @@ func buildDiffCompareTable(dbA, dbB *sql.DB, table string, cols []string) (*buil
 			}
 		}
 		if len(changes) > 0 {
+			d.AllModifiedRows = append(d.AllModifiedRows, buildDiffModifiedRow{
+				ID:      id,
+				Label:   buildDiffCellLabel(vals, labelIdx),
+				Changes: append([]buildDiffFieldChange(nil), changes...),
+			})
+			if d.rowDiscs == nil {
+				d.rowDiscs = map[int64]buildRowDisc{}
+			}
+			var rd buildRowDisc
+			if ix, ok := colIdx["SpellID"]; ok && ix < len(vals) {
+				rd.SpellID, _ = buildDiffID(vals[ix])
+			}
+			if ix, ok := colIdx["Effect"]; ok && ix < len(vals) {
+				rd.Effect, _ = buildDiffID(vals[ix])
+			}
+			if ix, ok := colIdx["EffectAura"]; ok && ix < len(vals) {
+				rd.EffectAura, _ = buildDiffID(vals[ix])
+			}
+			d.rowDiscs[id] = rd
 			if len(changes) > 4 {
 				changes = changes[:4]
 			}
@@ -634,6 +668,19 @@ func buildDiffComputeFresh(absA, absB, shaA, shaB string, start time.Time) *buil
 		}
 	}
 	sort.Slice(res.Tables, func(i, j int) bool { return res.Tables[i].Name < res.Tables[j].Name })
+	// SpellName labels for the opt-in directional rule view, loaded once per cold
+	// compute and stored on the existing loader result (no separate cache).
+	res.spellNames = map[int64]string{}
+	if nameRows, err := dbB.Query(`SELECT ID, Name_lang FROM SpellName`); err == nil {
+		for nameRows.Next() {
+			var id int64
+			var name string
+			if nameRows.Scan(&id, &name) == nil {
+				res.spellNames[id] = name
+			}
+		}
+		nameRows.Close()
+	}
 	res.ComputeMS = time.Since(start).Milliseconds()
 	res.Available = true
 	return res
@@ -677,26 +724,26 @@ type buildDiffVM struct {
 	ModViews          []buildDiffModRowView
 	AddedPrevHref     string
 	AddedNextHref     string
-	OutOfRangePage     bool
-	Page1Href          string
-	Page               int
-	TotalClientTables  int
-	JSONHref           string
-	ClearHref          string
-	ShowUnchanged      bool
-	ShowAllHref        string
-	ComparedCount      int
-	ChangedCount       int
-	UnchangedCount     int
-	SkippedCount       int
-	SkippedTables      []buildDiffSkippedTable
-	UnchangedTables    []buildDiffTableSummary
-	SummaryCaption     string
-	SummaryRangeLine   string
-	SummaryOutOfRange  bool
-	SummaryPage1Href   string
-	SummaryPrevHref    string
-	SummaryNextHref    string
+	OutOfRangePage    bool
+	Page1Href         string
+	Page              int
+	TotalClientTables int
+	JSONHref          string
+	ClearHref         string
+	ShowUnchanged     bool
+	ShowAllHref       string
+	ComparedCount     int
+	ChangedCount      int
+	UnchangedCount    int
+	SkippedCount      int
+	SkippedTables     []buildDiffSkippedTable
+	UnchangedTables   []buildDiffTableSummary
+	SummaryCaption    string
+	SummaryRangeLine  string
+	SummaryOutOfRange bool
+	SummaryPage1Href  string
+	SummaryPrevHref   string
+	SummaryNextHref   string
 }
 
 func buildDiffRangeCaption(start, end, total int, noun string) string {
@@ -753,6 +800,14 @@ func handleBuildDiff(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	q := r.URL.Query()
+	if view := q.Get("view"); view != "" {
+		if view != "directional" {
+			http.Error(w, "view must be directional or omitted", http.StatusBadRequest)
+			return
+		}
+		handleBuildDirectional(w, r)
+		return
+	}
 	wantJSON := q.Get("format") == "json"
 	tableParam := q.Get("table")
 	showUnchanged := q.Get("unchanged") == "1"
