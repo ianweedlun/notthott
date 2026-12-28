@@ -1,0 +1,7 @@
+query,intent,entity_kind,entity_id,field,expected_status,expected_value,expected_reason,expected_view_kind,expected_view_mode,expected_view_zone_id,expected_view_gap_codes
+who drops silk cloth,item.sources,item,4306,,partial,,,item_sources,,,chance_not_recorded
+where to get silk cloth,item.sources,item,4306,,partial,,,item_sources,,,chance_not_recorded
+sources for silk cloth,item.sources,item,4306,,partial,,,item_sources,,,chance_not_recorded
+who drops linen cloth,item.sources,item,2589,,partial,,,item_sources,,,chance_not_recorded
+where to get linen cloth,item.sources,item,2589,,partial,,,item_sources,,,chance_not_recorded
+sources for linen cloth,item.sources,item,2589,,partial,,,item_sources,,,chance_not_recorded

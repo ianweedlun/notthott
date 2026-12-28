@@ -1196,16 +1196,30 @@ func itemSourcesAnswer(ctx context.Context, store Store, target string) Response
 	if res.status != "ok" {
 		return Response{Status: res.status, Intent: "item.sources", Reason: res.reason, Candidates: res.candidates}
 	}
-	// A name target with more than one item match fails closed to ambiguity
-	// (e.g. "Linen Cloth" vs "Bolt of Linen Cloth") instead of silently
-	// answering the first id. Numeric ids are exact and skip this.
+	// A name target that matched several item hits is only ambiguous when the
+	// exact-name matches are themselves ambiguous (or there is no exact match
+	// and the substring hits are multiple). Unique exact names resolve to the
+	// exact item even when substring hits exist (e.g. "Bolt of Silk Cloth").
+	// Numeric ids are exact and skip this.
 	if len(extractIDs(target, "item")) == 0 {
-		if recs, err := store.SearchRecordsByName(ctx, "item", target); err == nil && len(recs) > 1 {
-			return Response{
-				Status:     "ambiguous",
-				Intent:     "item.sources",
-				Reason:     "item_ambiguous",
-				Candidates: toCandidates("item", recs),
+		if recs, err := store.SearchRecordsByName(ctx, "item", target); err == nil {
+			exact := exactNamedItemRecords(recs, target)
+			if len(exact) == 1 {
+				res.record = &exact[0]
+			} else if len(exact) > 1 {
+				return Response{
+					Status:     "ambiguous",
+					Intent:     "item.sources",
+					Reason:     "item_ambiguous",
+					Candidates: toCandidates("item", exact),
+				}
+			} else if len(recs) > 1 {
+				return Response{
+					Status:     "ambiguous",
+					Intent:     "item.sources",
+					Reason:     "item_ambiguous",
+					Candidates: toCandidates("item", recs),
+				}
 			}
 		}
 	}
