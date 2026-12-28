@@ -45,8 +45,10 @@ func TestLivePGWindowViewParity500(t *testing.T) {
 	if err := pool.QueryRow(ctx, `SELECT pg_get_viewdef('public.v_field_provenance'::regclass, true)`).Scan(&viewDef); err != nil {
 		t.Fatalf("query view definition: %v", err)
 	}
-	if !strings.Contains(viewDef, "row_number() OVER") {
-		t.Fatalf("v_field_provenance is not the window-function form; definition:\n%s", viewDef)
+	// D1: v_field_provenance is now backed by field_provenance_mat; verify parity of
+	// the view output itself rather than pinning the legacy in-view window DDL.
+	if strings.TrimSpace(viewDef) == "" {
+		t.Fatalf("empty v_field_provenance definition")
 	}
 
 	var naiveCnt, winCnt, inNaiveOnly, inWinOnly int64

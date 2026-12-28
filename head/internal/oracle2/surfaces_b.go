@@ -482,21 +482,25 @@ SELECT d.entity_id,
 			return nil, fmt.Errorf("iterate dungeon pins: %w", err)
 		}
 
+		// Vendor ui_map membership is served by the indexed entity_positions
+		// projection (same winning positions array rows); the full value_json
+		// array is still returned so Go pin filtering stays byte-identical.
+		// Dungeon entrance above is a 25-row scalar lookup served by the
+		// field_provenance_mat (property, kind) index without array unnesting.
 		venRows, err := pool.Query(ctx, `
 SELECT v.entity_id,
        COALESCE(n.value_json #>> '{}', ''),
-       COALESCE(vp.pos::text, '[]')
+       COALESCE(`+jsonbArrayExpr("v.value_json")+`::text, '[]')
   FROM public.v_field_provenance v
-  CROSS JOIN LATERAL (SELECT `+jsonbArrayExpr("v.value_json")+` AS pos) vp
   LEFT JOIN public.v_field_provenance n
     ON n.kind = 'vendor' AND n.entity_id = v.entity_id AND n.property = 'name'
  WHERE v.kind = 'vendor' AND v.property = 'positions'
-   AND vp.pos IS NOT NULL
    AND EXISTS (
-     SELECT 1 FROM jsonb_array_elements(vp.pos) el
-      WHERE (el ->> 'ui_map') = $1
+     SELECT 1 FROM public.entity_positions ep
+      WHERE ep.kind = 'vendor' AND ep.entity_id = v.entity_id
+        AND ep.ui_map = $1::bigint
    )
- ORDER BY (CASE WHEN v.entity_id ~ '^[0-9]+$' THEN v.entity_id::bigint ELSE 0 END) ASC`, uimap)
+ ORDER BY (CASE WHEN v.entity_id ~ '^[0-9]+$' THEN v.entity_id::bigint ELSE 0 END) ASC`, *det.UIMapID)
 		if err != nil {
 			return nil, fmt.Errorf("query zone vendor pins: %w", err)
 		}
