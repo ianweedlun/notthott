@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/url"
 	"os"
@@ -387,6 +388,9 @@ type BrowseFilter struct {
 	Zone             string // "", "unknown", or int string
 	Side             string // "", "unknown", or int string
 	ClassBit         int    // 0 = unset; verified quest RequiredClasses bit (1,2,4,8,16,64,128,256,1024)
+	StatToken        string // item stat filter canonical token (sidecar item_stats); "" = unset
+	StatTypeID       int    // item stat filter ItemModType ID; >0 activates the item_stats EXISTS semi-join
+	StatMin          int    // minimum value_int for StatTypeID (<1 defaults to 1 when StatTypeID > 0)
 	LevelMin         *int
 	LevelMax         *int
 	LevelUnknown     bool
@@ -872,6 +876,10 @@ func QueryBrowseRecords(ctx context.Context, pool *pgxpool.Pool, kind string, f 
 	}, nil
 }
 
+// ErrItemStatsSidecarMissing reports that the item_stats sidecar table is not
+// visible in the current search_path while a stat filter was requested.
+var ErrItemStatsSidecarMissing = errors.New("item_stats sidecar not loaded")
+
 // queryItemBrowseRecords runs item browse as one statement on field_provenance_mat:
 // drive from the most selective equality predicate, probe additional properties via
 // PK semi-joins (EXISTS on unique (kind, entity_id, property)), and LEFT JOIN name on
@@ -963,6 +971,24 @@ func queryItemBrowseRecords(ctx context.Context, pool *pgxpool.Pool, f BrowseFil
 	}
 	if f.Query != "" {
 		where = append(where, "COALESCE(n.value_json #>> '{}', '') ILIKE "+addArg("%"+f.Query+"%"))
+	}
+	if f.StatTypeID > 0 {
+		// item_stats is unqualified so a test session's search_path can point at
+		// an isolated scratch schema holding only item_stats (prod search_path
+		// resolves to public.item_stats). All oracle tables stay public-qualified.
+		var hasSidecar bool
+		if err := pool.QueryRow(ctx, `SELECT to_regclass('item_stats') IS NOT NULL`).Scan(&hasSidecar); err != nil {
+			return BrowseResult{}, fmt.Errorf("check item_stats sidecar: %w", err)
+		}
+		if !hasSidecar {
+			return BrowseResult{}, ErrItemStatsSidecarMissing
+		}
+		minVal := f.StatMin
+		if minVal < 1 {
+			minVal = 1
+		}
+		// entity_id / entities.id are TEXT in PG; item_stats.item_id is BIGINT.
+		where = append(where, "EXISTS (SELECT 1 FROM item_stats s WHERE s.stat_type_id = "+addArg(f.StatTypeID)+" AND s.value_int >= "+addArg(minVal)+" AND s.item_id::text = "+idExpr+")")
 	}
 
 	limitPH := addArg(f.PageSize)

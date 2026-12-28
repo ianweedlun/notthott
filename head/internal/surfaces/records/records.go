@@ -3,6 +3,7 @@ package records
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -13,6 +14,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/ianweedlun/notthott/head/internal/oracle2"
+	"github.com/ianweedlun/notthott/head/internal/pipeline/recipes"
 	"github.com/ianweedlun/notthott/head/internal/platform"
 	"github.com/ianweedlun/notthott/head/internal/render"
 	"github.com/ianweedlun/notthott/head/internal/surfaces/models"
@@ -201,6 +203,30 @@ func parseBrowseFilter(kind string, r *http.Request) (oracle2.BrowseFilter, erro
 			return f, err
 		}
 		f.ClassBit = bit
+	}
+	if kind == "item" {
+		rawStat := strings.TrimSpace(q.Get("stat"))
+		rawMin := strings.TrimSpace(q.Get("stat_min"))
+		if rawStat == "" && rawMin != "" {
+			return f, fmt.Errorf("stat_min requires stat")
+		}
+		if rawStat != "" {
+			canon, typeID, ok := recipes.ResolveStatToken(rawStat)
+			if !ok {
+				return f, fmt.Errorf("invalid stat %q (allowed: %s)", rawStat, recipes.AllowedStatTokensText())
+			}
+			minVal := 1
+			if rawMin != "" {
+				v, err := strconv.Atoi(rawMin)
+				if err != nil || v < 1 {
+					return f, fmt.Errorf("invalid stat_min %q (must be a positive whole number)", rawMin)
+				}
+				minVal = v
+			}
+			f.StatToken = canon
+			f.StatTypeID = typeID
+			f.StatMin = minVal
+		}
 	}
 	return f, nil
 }
@@ -413,7 +439,7 @@ func browsePageHref(plural string, f oracle2.BrowseFilter, page int) string {
 
 func browsePageHrefWithClass(plural string, f oracle2.BrowseFilter, ex extraBrowseParams, page int) string {
 	href := browsePageHrefExtra(plural, f, ex, page)
-	if f.ClassSet == "" && f.ClassBit == 0 {
+	if f.ClassSet == "" && f.ClassBit == 0 && f.StatToken == "" {
 		return href
 	}
 	u, err := url.Parse(href)
@@ -427,6 +453,12 @@ func browsePageHrefWithClass(plural string, f oracle2.BrowseFilter, ex extraBrow
 	if f.ClassBit != 0 {
 		q.Set("class", QuestClassName(f.ClassBit))
 		q.Del("class_bit")
+	}
+	if f.StatToken != "" {
+		q.Set("stat", f.StatToken)
+		if f.StatMin > 0 {
+			q.Set("stat_min", strconv.Itoa(f.StatMin))
+		}
 	}
 	u.RawQuery = q.Encode()
 	return u.String()
@@ -511,6 +543,16 @@ func handleBrowse(kind string) http.HandlerFunc {
 			queryFilter.Power = ex.Power
 			queryFilter.Rank = ex.Rank
 		}
+		useExtra := ex.active()
+		if kind == "item" && queryFilter.StatTypeID > 0 {
+			// queryItemBrowseRecords natively applies Class, Subclass, RequiredLevelMin/Max,
+			// Quality, Slot, LevelMin/Max and Query alongside the item_stats semi-join.
+			queryFilter.Class = ex.Class
+			queryFilter.Subclass = ex.Subclass
+			queryFilter.RequiredLevelMin = ex.ReqMin
+			queryFilter.RequiredLevelMax = ex.ReqMax
+			useExtra = false
+		}
 		if platform.PageOffsetOverflows(requestedPage, filter.PageSize) {
 			queryFilter.Page = 1
 		}
@@ -528,7 +570,7 @@ func handleBrowse(kind string) http.HandlerFunc {
 			if err == nil {
 				opts, err = q.QueryBrowseOptions(r.Context(), kind)
 			}
-			if err == nil && ex.active() && pool != nil {
+			if err == nil && useExtra && pool != nil {
 				res, err = queryExtraBrowseRecords(r.Context(), pool, kind, queryFilter, ex)
 			} else if err == nil {
 				res, err = q.QueryBrowseRecords(r.Context(), kind, queryFilter)
@@ -557,7 +599,7 @@ func handleBrowse(kind string) http.HandlerFunc {
 				go func() { defer wg.Done(); opts.Slots, slotErr = queryItemFacetInts(ctx, pool, "inventory_type") }()
 				go func() {
 					defer wg.Done()
-					if ex.active() {
+					if useExtra {
 						res, resErr = queryExtraBrowseRecords(ctx, pool, kind, queryFilter, ex)
 					} else {
 						res, resErr = oracle2.QueryBrowseRecords(ctx, pool, kind, queryFilter)
@@ -615,6 +657,10 @@ func handleBrowse(kind string) http.HandlerFunc {
 			}
 		}
 		if err != nil {
+			if errors.Is(err, oracle2.ErrItemStatsSidecarMissing) {
+				http.Error(w, "item_stats sidecar not loaded", http.StatusServiceUnavailable)
+				return
+			}
 			http.Error(w, "database error", http.StatusInternalServerError)
 			return
 		}
@@ -626,7 +672,7 @@ func handleBrowse(kind string) http.HandlerFunc {
 		if requestedPage > lastPage {
 			hasFilters := filter.Query != "" || filter.Quality != "" || filter.Slot != "" ||
 				filter.Zone != "" || filter.Side != "" ||
-				filter.LevelMin != nil || filter.LevelMax != nil || filter.LevelUnknown || ex.active() || filter.ClassSet != "" || filter.ClassBit != 0
+				filter.LevelMin != nil || filter.LevelMax != nil || filter.LevelUnknown || ex.active() || filter.ClassSet != "" || filter.ClassBit != 0 || filter.StatTypeID > 0
 			validHref := browsePageHrefWithClass(km.Plural, filter, ex, lastPage)
 			pageMeta := render.PageMeta{
 				Title:          km.Label,
@@ -645,6 +691,23 @@ func handleBrowse(kind string) http.HandlerFunc {
 
 		controls, hasFilters, notes := buildControls(kind, opts, filter)
 		controls, notes = appendExtraControls(kind, controls, extraOpt, ex, notes)
+		if kind == "item" {
+			// Compact core-stat select keeps full /items page within the 800-reading house cap
+			// (all curated tokens remain accepted via the stat query param and /api/v1/items).
+			coreStatOptions := []struct{ token, label string }{
+				{"stamina", "Stamina"}, {"strength", "Strength"}, {"agility", "Agility"},
+				{"intellect", "Intellect"}, {"spirit", "Spirit"}, {"crit", "Crit"}, {"hit", "Hit"},
+				{"haste", "Haste"}, {"spell_power", "Spell power"}, {"attack_power", "Attack power"},
+				{"mp5", "MP5"}, {"fire_resist", "Fire resist"}, {"nature_resist", "Nature resist"},
+			}
+			statOpts := make([]oracle2.SelectOption, 0, len(coreStatOptions))
+			for _, so := range coreStatOptions {
+				statOpts = append(statOpts, oracle2.SelectOption{Value: so.token, Label: so.label})
+			}
+			controls = append(controls,
+				FilterControl{Param: "stat", Label: "Stat", Type: "select", Value: filter.StatToken, EmptyLabel: "All stats", Options: statOpts},
+			)
+		}
 		if kind == "spell" {
 			controls = append(controls, FilterControl{
 				Param:   "class_set",
@@ -654,7 +717,7 @@ func handleBrowse(kind string) http.HandlerFunc {
 				Options: SpellClassSelectOptions(),
 			})
 		}
-		hasFilters = hasFilters || ex.active() || filter.ClassSet != ""
+		hasFilters = hasFilters || ex.active() || filter.ClassSet != "" || filter.StatTypeID > 0
 		items := make([]BrowseItem, 0, len(res.Rows))
 		for _, row := range res.Rows {
 			items = append(items, BrowseItem{

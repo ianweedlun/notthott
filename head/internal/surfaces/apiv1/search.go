@@ -1,12 +1,14 @@
 package apiv1
 
 import (
+	"errors"
 	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
 
 	"github.com/ianweedlun/notthott/head/internal/oracle2"
+	"github.com/ianweedlun/notthott/head/internal/pipeline/recipes"
 	"github.com/ianweedlun/notthott/head/internal/platform"
 	"github.com/ianweedlun/notthott/head/internal/render"
 	"github.com/ianweedlun/notthott/head/internal/surfaces/events"
@@ -180,6 +182,30 @@ func handleBrowseList(kind string) http.HandlerFunc {
 			f.LevelMax = parseLevel("level_max")
 			f.RequiredLevelMin = parseLevel("required_level_min")
 			f.RequiredLevelMax = parseLevel("required_level_max")
+			rawStat, rawMin := one("stat"), one("stat_min")
+			if rawStat == "" && rawMin != "" {
+				errs = append(errs, "stat_min requires stat")
+			} else if rawStat != "" {
+				canon, typeID, ok := recipes.ResolveStatToken(rawStat)
+				if !ok {
+					errs = append(errs, "stat must be one of: "+recipes.AllowedStatTokensText())
+				} else {
+					minVal := 1
+					if rawMin != "" {
+						v, err := strconv.Atoi(rawMin)
+						if err != nil || v < 1 {
+							errs = append(errs, "stat_min must be a positive whole number")
+						} else {
+							minVal = v
+						}
+					}
+					f.StatToken = canon
+					f.StatTypeID = typeID
+					f.StatMin = minVal
+					filters["stat"] = canon
+					filters["stat_min"] = minVal
+				}
+			}
 		case "quest":
 			f.Zone = parseSelect("zone")
 			f.Side = parseSelect("side")
@@ -269,6 +295,10 @@ func handleBrowseList(kind string) http.HandlerFunc {
 		}
 		res, err := store.Browse(r.Context(), kind, queryFilter)
 		if err != nil {
+			if errors.Is(err, oracle2.ErrItemStatsSidecarMissing) {
+				writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": "item_stats sidecar not loaded"})
+				return
+			}
 			writeError(w, http.StatusServiceUnavailable, "unavailable", "database unavailable")
 			return
 		}
