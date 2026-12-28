@@ -16,7 +16,6 @@ templ BrowsePage(meta render.PageMeta, vm BrowseViewModel) {
 				</ul>
 			</div>
 			<h1 class="text-2xl font-semibold tracking-tight">Flight points</h1>
-			<p class="text-xs"><a class="link link-primary" href="/travel/map">View flight network map</a></p>
 			<p class="travel-summary text-sm text-base-content/90" data-flight-points={ fmt.Sprintf("%d", vm.TotalAll) } data-flight-paths={ fmt.Sprintf("%d", vm.TotalPaths) }>
 				<strong>{ fmt.Sprintf("%d", vm.TotalAll) }</strong> flight points · <strong>{ fmt.Sprintf("%d", vm.TotalPaths) }</strong> directed flight paths
 			</p>
@@ -51,6 +50,9 @@ templ BrowsePage(meta render.PageMeta, vm BrowseViewModel) {
 					<a class="bf-clear link link-hover text-xs text-base-content/80 pb-1" href="/travel">Clear filters</a>
 				}
 			</form>
+			if !vm.HasFilters {
+				@measuredFlightSummarySection(vm.MeasuredSummary)
+			}
 			if len(vm.Items) > 0 {
 				<p class="rmeta text-xs text-base-content/80">
 					Showing <strong>{ fmt.Sprintf("%d–%d", vm.Start, vm.End) }</strong> of <strong>{ render.FormatInt(vm.Total) }</strong> results
@@ -343,6 +345,49 @@ templ OutOfRangePage(meta render.PageMeta, page int, lastPage int, validHref str
 		</div>
 	}
 }
+templ measuredFlightSummarySection(vm IndexFlightSummaryVM) {
+	<section id="measured-flight-summary" aria-labelledby="measured-flight-summary-title" class="space-y-2 rounded-box bg-base-200 border border-neutral p-4">
+		<h2 id="measured-flight-summary-title" class="text-lg font-semibold">Measured flight durations</h2>
+		if vm.Available {
+			<p class="text-sm text-base-content/90">
+				<strong class="measured-route-count" data-route-count={ vm.RouteCountText }>{ vm.RouteCountText }</strong> measured flight routes with community-measured direct durations.
+			</p>
+			<div class="overflow-x-auto">
+				<table class="measured-summary-table table table-zebra w-full text-sm">
+					<thead>
+						<tr>
+							<th scope="col">Origin</th>
+							<th scope="col">Destination</th>
+							<th scope="col" class="text-right">Duration</th>
+						</tr>
+					</thead>
+					<tbody>
+						for _, leg := range vm.Legs {
+							<tr class="measured-summary-row" data-from-node={ leg.FromID } data-to-node={ leg.ToID } data-seconds={ leg.SecondsText }>
+								<td><a class="measured-summary-from link link-hover font-medium text-base-content" href={ templ.SafeURL(leg.FromHref) }>{ leg.FromLinkText }</a></td>
+								<td><a class="measured-summary-to link link-hover font-medium text-base-content" href={ templ.SafeURL(leg.ToHref) }>{ leg.ToLinkText }</a></td>
+								<td class="measured-summary-duration text-right tabular-nums">{ leg.Duration }</td>
+							</tr>
+						}
+					</tbody>
+				</table>
+			</div>
+			<p class="text-xs text-base-content/80">
+				Source <span class="font-mono">{ vm.Layer }</span> · Measured by community InFlight users (<code class="font-mono">Defaults.lua</code> pinned commit <span class="font-mono">{ vm.CommitShort }</span>, <a class="link link-primary" href={ templ.SafeURL(vm.SourceURL) } rel="noopener noreferrer">{ vm.License } license</a>, <code class="font-mono">estimated: false</code>). Times are measured flight durations, not client DB2 timers.
+			</p>
+			<p class="text-xs text-base-content/80">
+				Boats/zeppelin times and per-leg sample counts are not recorded in this dataset.
+			</p>
+		} else {
+			<p class="text-xs text-base-content/80">Measured flight duration summary is not available right now.</p>
+		}
+		<div class="flex flex-wrap items-center gap-3 text-xs">
+			<a class="link link-primary" href="/travel/map">View flight network map</a>
+			<a class="link link-primary" href={ templ.SafeURL(indexFlightJSONExample) }>JSON example: measured Stormwind to Sentinel Hill flight</a>
+		</div>
+	</section>
+}
+
 templ measuredFlightsProvenance(vm MeasuredFlightsVM) {
 	<p class="measured-flights-prov text-xs text-base-content/80">
 		Measured by community <a class="link link-hover text-base-content" href={ templ.SafeURL(vm.SourceURL) } rel="noopener noreferrer">InFlight</a> users ({ vm.License }, pinned { vm.SourceCommitShort }) · layer <span class="font-mono">{ vm.Layer }</span> · sorted by destination name. Times are community-measured flight durations, not client DB2 timers; unrecorded legs show no time rather than an estimate.
