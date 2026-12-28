@@ -82,6 +82,7 @@ func Routes() []platform.Route {
 	return []platform.Route{
 		{Method: http.MethodGet, Pattern: "/travel", Handler: handleBrowse},
 		{Method: http.MethodGet, Pattern: "/travel/nodes/{id}", Handler: handleDetail},
+		{Method: http.MethodGet, Pattern: "/travel/map", Handler: handleTravelMap},
 	}
 }
 

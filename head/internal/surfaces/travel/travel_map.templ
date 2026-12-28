@@ -1,0 +1,186 @@
+package travel
+
+import (
+	"fmt"
+
+	"github.com/ianweedlun/notthott/head/internal/render"
+)
+
+templ TravelMapPage(meta render.PageMeta, vm travelMapPageVM) {
+	@render.Shell(meta) {
+		<div class="wrap-wide space-y-5" id="travel-map-page">
+			<div class="breadcrumbs text-xs text-base-content/80">
+				<ul>
+					<li><a href="/">Home</a></li>
+					<li><a href="/travel">Flight points</a></li>
+					<li>Network map</li>
+				</ul>
+			</div>
+			<div class="flex flex-wrap items-center justify-between gap-3">
+				<h1 class="text-2xl font-semibold tracking-tight">Flight network map</h1>
+				<a class="btn btn-xs btn-outline border-neutral text-xs" href="/travel">Flight points list</a>
+			</div>
+			<p class="text-sm text-base-content/90">
+				<strong>{ fmt.Sprintf("%d", vm.TotalNodes) }</strong> flight points and <strong>{ fmt.Sprintf("%d", vm.PolylineCount) }</strong> drawn route segments from <strong>{ fmt.Sprintf("%d", vm.DrawablePaths) }</strong> taxi paths across { fmt.Sprintf("%d", len(vm.Panels)) } coordinate panels.
+			</p>
+			<div class="rounded-box bg-base-200 border border-neutral p-3 space-y-1.5 text-xs text-base-content/90">
+				<p class="font-semibold text-base-content">Legend</p>
+				<ul class="space-y-1">
+					<li class="flex items-center gap-2"><svg width="18" height="14" viewBox="0 0 18 14" aria-hidden="true" class="shrink-0"><circle cx="9" cy="7" r="4.5" fill="#f5b942" stroke="#14171a" stroke-width="1"></circle></svg><span>Amber dot — flight point (taxi node); click to open its detail page.</span></li>
+					<li class="flex items-center gap-2"><svg width="18" height="14" viewBox="0 0 18 14" aria-hidden="true" class="shrink-0"><line x1="1" y1="7" x2="17" y2="7" stroke="#5eb98a" stroke-width="2.2" stroke-linecap="round"></line></svg><span>Green line — taxi flight route plotted from client waypoint positions (up to 24 points per segment).</span></li>
+				</ul>
+				<p class="text-base-content/80">This map draws <strong>taxi flights</strong> (air routes) only. Boats, zeppelins and unmeasured walking times are not drawn; nothing is estimated. Hovering or focusing a route row (or a map dot) highlights matching routes when JavaScript is enabled; every map and list renders fully without JavaScript.</p>
+			</div>
+
+			for _, p := range vm.Panels {
+				<section id={ p.Slug } class="taxi-map-panel space-y-3" data-map-id={ p.MapIDText }>
+					<div class="flex flex-wrap items-baseline justify-between gap-2">
+						<h2 class="text-lg font-semibold">{ p.Title }</h2>
+						<p class="text-xs text-base-content/85 tabular-nums">
+							<strong>{ fmt.Sprintf("%d", len(p.Nodes)) }</strong> nodes shown · <strong>{ fmt.Sprintf("%d", len(p.Polylines)) }</strong> routes drawn
+						</p>
+					</div>
+					<p class="text-xs text-base-content/80 tabular-nums">
+						Linear map coords: world x (vertical, north +) { p.WorldXMinText } to { p.WorldXMaxText } · world y (horizontal, west +) { p.WorldYMinText } to { p.WorldYMaxText }
+					</p>
+					<div class="overflow-x-auto rounded-box border border-neutral bg-base-200 p-2">
+						<svg viewBox={ p.ViewBox } role="img" aria-label={ p.Title } style="width:100%;height:auto;display:block" class="taxi-map-svg block w-full h-auto">
+							<title>{ p.Title }</title>
+							<desc>Linear world-coordinate layout of { fmt.Sprintf("%d", len(p.Nodes)) } taxi nodes and { fmt.Sprintf("%d", len(p.Polylines)) } taxi route segments on map { p.MapIDText }. North is world +x and points upward; world +y (west) points left. Exact names and links are in the node index below.</desc>
+							for _, pl := range p.Polylines {
+								<polyline fill="none" stroke="#5eb98a" stroke-width={ pl.StrokeWidth } stroke-opacity="0.72" stroke-linejoin="round" stroke-linecap="round" points={ pl.PointsAttr } data-from={ pl.From } data-to={ pl.To }>
+									<title>{ pl.Title }</title>
+								</polyline>
+							}
+							for _, n := range p.Nodes {
+								<a href={ templ.SafeURL(n.Href) } class="taxi-map-node" data-node-id={ n.ID }>
+									<circle cx={ n.CX } cy={ n.CY } r={ n.R } fill="#f5b942" stroke="#14171a" stroke-width="1" data-node-id={ n.ID }>
+										<title>{ n.Title }</title>
+									</circle>
+								</a>
+							}
+						</svg>
+					</div>
+
+					<h3 class="text-sm font-semibold">Flight points on this panel ({ fmt.Sprintf("%d", len(p.Nodes)) })</h3>
+					if len(p.Nodes) > 0 {
+						<div class="overflow-x-auto rounded-box bg-base-200 border border-neutral">
+							<table class="taxi-node-index table table-zebra w-full text-xs">
+								<thead>
+									<tr>
+										<th scope="col">Flight point</th>
+										<th scope="col" class="text-right">ID</th>
+									</tr>
+								</thead>
+								<tbody>
+									for _, n := range p.Nodes {
+										<tr data-node-row={ n.ID }>
+											<td><a class="node-link link link-hover font-medium text-base-content" href={ templ.SafeURL(n.Href) }>{ render.BracketName(n.Name) }</a></td>
+											<td class="text-right tabular-nums">{ n.ID }</td>
+										</tr>
+									}
+								</tbody>
+							</table>
+						</div>
+					} else {
+						<p class="text-xs text-base-content/80">No taxi node records carry this map's continent ID; only matching route waypoints are drawn above.</p>
+					}
+
+					if len(p.Routes) > 0 {
+						<details class="routes-summary rounded-box bg-base-200 border border-neutral p-3">
+							<summary class="cursor-pointer text-sm font-semibold">Routes on this panel ({ fmt.Sprintf("%d", len(p.Routes)) })</summary>
+							<div class="overflow-x-auto mt-2">
+								<table class="table table-zebra w-full text-xs">
+									<thead>
+										<tr>
+											<th scope="col">From</th>
+											<th scope="col">To</th>
+										</tr>
+									</thead>
+									<tbody>
+										for _, r := range p.Routes {
+											<tr class="taxi-route-row" data-from={ r.FromID } data-to={ r.ToID }>
+												<td>
+													if r.HasFrom {
+														<a class="link link-hover font-medium text-base-content" href={ templ.SafeURL(r.FromHref) }>{ r.FromText }</a>
+													} else {
+														<span>{ r.FromPlain }</span>
+													}
+												</td>
+												<td>
+													if r.HasTo {
+														<a class="link link-hover font-medium text-base-content" href={ templ.SafeURL(r.ToHref) }>{ r.ToText }</a>
+													} else {
+														<span>{ r.ToPlain }</span>
+													}
+												</td>
+											</tr>
+										}
+									</tbody>
+								</table>
+							</div>
+						</details>
+					}
+				</section>
+			}
+
+			<section class="taxi-map-provenance rounded-box bg-base-200 border border-neutral p-4 text-xs text-base-content/85 space-y-1.5" aria-label="Map provenance">
+				<h2 class="text-sm font-semibold text-base-content">Map provenance and coordinates</h2>
+				<p class="font-mono">layer: client · build: { vm.TargetBuild }</p>
+				<p>Held client sources: client TaxiNodes (client:TaxiNodes.Name_lang, client:TaxiNodes.ContinentID, client:TaxiNodes.Pos_0, client:TaxiNodes.Pos_1) and client TaxiPathNode with client TaxiPath (client:TaxiPath.FromTaxiNode, client:TaxiPath.ToTaxiNode).</p>
+				<p>Positions come from client taxi node and taxi path waypoint coordinates in linear world map space — a visual network layout, not exact terrain pins and never zone-map percentage coordinates. Cross-map waypoint jumps are split so routes are drawn only on the panel of their segment's map ID. { fmt.Sprintf("%d", vm.SkippedPaths) } path record(s) had no drawable same-map waypoint run and are not drawn.</p>
+			</section>
+			{{ render.CollectPageProvExtra(ctx, "travel-map-sources", travelMapFooterProv(vm)) }}
+		</div>
+		<style>
+			.taxi-map-svg polyline.map-dim { stroke-opacity: 0.14; }
+			.taxi-map-svg polyline.map-hl { stroke: #fbbf24; stroke-width: 2.8; stroke-opacity: 1; }
+			.taxi-map-svg a.taxi-map-node:hover circle, .taxi-map-svg a.taxi-map-node:focus circle { stroke: #ffffff; stroke-width: 2; }
+		</style>
+		<script>
+		(function () {
+		  function clearAll() {
+		    var all = document.querySelectorAll('.taxi-map-svg polyline.map-hl, .taxi-map-svg polyline.map-dim');
+		    for (var i = 0; i < all.length; i++) { all[i].classList.remove('map-hl'); all[i].classList.remove('map-dim'); }
+		  }
+		  function highlight(scope, fromID, toID) {
+		    clearAll();
+		    var lines = scope.querySelectorAll('polyline');
+		    for (var i = 0; i < lines.length; i++) {
+		      var f = lines[i].getAttribute('data-from');
+		      var t = lines[i].getAttribute('data-to');
+		      if (f === fromID && (toID === '' || t === toID)) { lines[i].classList.add('map-hl'); }
+		      else { lines[i].classList.add('map-dim'); }
+		    }
+		  }
+		  document.querySelectorAll('.taxi-map-panel').forEach(function (panel) {
+		    panel.querySelectorAll('.taxi-route-row').forEach(function (row) {
+		      var f = row.getAttribute('data-from') || '';
+		      var t = row.getAttribute('data-to') || '';
+		      row.addEventListener('mouseenter', function () { highlight(panel, f, t); });
+		      row.addEventListener('focusin', function () { highlight(panel, f, t); });
+		      row.addEventListener('mouseleave', clearAll);
+		      row.addEventListener('focusout', clearAll);
+		    });
+		    panel.querySelectorAll('a.taxi-map-node').forEach(function (a) {
+		      var id = a.getAttribute('data-node-id') || '';
+		      a.addEventListener('mouseenter', function () { highlight(panel, id, ''); });
+		      a.addEventListener('focus', function () { highlight(panel, id, ''); });
+		      a.addEventListener('mouseleave', clearAll);
+		      a.addEventListener('blur', clearAll);
+		    });
+		  });
+		})();
+		</script>
+	}
+}
+
+templ travelMapFooterProv(vm travelMapPageVM) {
+	<div class="mt-2 p-2.5 rounded bg-base-300/60 border border-neutral space-y-1 font-mono text-xs text-base-content/85">
+		<div>layer: client</div>
+		<div>build: { vm.TargetBuild }</div>
+		<div>source: client TaxiNodes (client:TaxiNodes.Name_lang, client:TaxiNodes.ContinentID, client:TaxiNodes.Pos_0, client:TaxiNodes.Pos_1)</div>
+		<div>source: client TaxiPathNode, client TaxiPath (client:TaxiPath.FromTaxiNode, client:TaxiPath.ToTaxiNode)</div>
+		<div>Coordinates are linear client world x/y values (north +x, west +y); schematic network layout, not zone-map percentages.</div>
+	</div>
+}
