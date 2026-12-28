@@ -1,0 +1,14 @@
+query,intent,entity_kind,entity_id,field,expected_status,expected_value,expected_reason,expected_view_kind,expected_view_mode,expected_view_zone_id
+trainers in stormwind,trainers.in_place,,,total_matching,answered,32,,trainers_in_place,trainers_in_place,1519
+trainers in ironforge,trainers.in_place,,,total_matching,answered,32,,trainers_in_place,trainers_in_place,1537
+trainers in orgrimmar,trainers.in_place,,,total_matching,answered,30,,trainers_in_place,trainers_in_place,1637
+trainers in elwynn forest,trainers.in_place,,,total_matching,answered,15,,trainers_in_place,trainers_in_place,12
+trainers in stormwind city,trainers.in_place,,,total_matching,answered,32,,trainers_in_place,trainers_in_place,1519
+trainers in westfall,trainers.in_place,,,,not_found,,zone_has_no_recorded_trainer_labels,,,
+trainers in storm_ind,trainers.in_place,,,,not_found,,zone_not_found,,,
+trainers in #1519,trainers.in_place,,,total_matching,answered,32,,trainers_in_place,trainers_in_place,1519
+trainers in thunder bluff,trainers.in_place,,,total_matching,answered,26,,trainers_in_place,trainers_in_place,1638
+trainers in undercity,trainers.in_place,,,total_matching,answered,24,,trainers_in_place,trainers_in_place,1497
+trainers in darnassus,trainers.in_place,,,total_matching,answered,24,,trainers_in_place,trainers_in_place,1657
+trainers,trainers.in_place,,,total_matching,answered,502,,trainers_in_place,trainers_in_place,
+fishing trainer in stormwind,trainer.profession_in_zone,npc,5493,total_matching,answered,1,,trainer_profession_in_zone,profession_trainers,1519

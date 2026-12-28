@@ -208,6 +208,14 @@ func dispatch(ctx context.Context, store Store, text string, sess *SessionState)
 		return *r
 	}
 
+	// 6a-s2. Held trainer-position listing (trainers.in_place): anchored phrasings
+	// verified to match 0 pre-existing eval CSV queries; runs before Wave 2
+	// pre-dispatch (which otherwise spends ~80 ms on store probes returning false
+	// for these phrasings).
+	if r, ok := trainersInPlacePreDispatch(ctx, store, text); ok {
+		return *r
+	}
+
 	// 6a-w2. Ask Wave 2 friend-phrasing routing (patterns verified against CSV).
 	if r, ok := wave2PreDispatch(ctx, store, text); ok {
 		return *r

@@ -87,7 +87,7 @@ func Headline(resp Response) (string, string) {
 		if strings.HasPrefix(resp.Reason, "spell_") && strings.HasSuffix(resp.Reason, "_not_held") {
 			return wave2SpellAttrPartialHeadline(resp)
 		}
-	case intentProfTrainer, intentTrainerSpells, intentVendorStock, intentNPCDrops, intentItemPrice, intentUnheldDomain:
+	case intentProfTrainer, intentTrainersInPlace, intentTrainerSpells, intentVendorStock, intentNPCDrops, intentItemPrice, intentUnheldDomain:
 		return expandHeadline(resp)
 	case intentCompareQuests, intentCompareNPCs, intentCompareSets, intentCompareZones, intentHolidaySchedule:
 		return expand2Headline(resp)

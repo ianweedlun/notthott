@@ -23,18 +23,20 @@ import (
 // is never intercepted.
 
 const (
-	intentProfTrainer   = "trainer.profession_in_zone"
-	intentTrainerSpells = "trainer.spells_taught_by"
-	intentVendorStock   = "vendors.stock_by_npc"
-	intentNPCDrops      = "npc.drops"
-	intentItemPrice     = "item.price"
-	intentUnheldDomain  = "unheld_domain"
+	intentProfTrainer     = "trainer.profession_in_zone"
+	intentTrainersInPlace = "trainers.in_place"
+	intentTrainerSpells   = "trainer.spells_taught_by"
+	intentVendorStock     = "vendors.stock_by_npc"
+	intentNPCDrops        = "npc.drops"
+	intentItemPrice       = "item.price"
+	intentUnheldDomain    = "unheld_domain"
 
-	viewKindProfTrainer   = "trainer_profession_in_zone"
-	viewKindTrainerSpells = "trainer_spells_taught_by"
-	viewKindVendorStock   = "vendor_stock_by_npc"
-	viewKindNPCDrops      = "npc_drops"
-	viewKindItemPrice     = "item_price"
+	viewKindProfTrainer     = "trainer_profession_in_zone"
+	viewKindTrainersInPlace = "trainers_in_place"
+	viewKindTrainerSpells   = "trainer_spells_taught_by"
+	viewKindVendorStock     = "vendor_stock_by_npc"
+	viewKindNPCDrops        = "npc_drops"
+	viewKindItemPrice       = "item_price"
 
 	expandRowCap = 200
 
@@ -42,9 +44,13 @@ const (
 )
 
 var (
-	expandProfWhoRe   = regexp.MustCompile(`(?i)^who\s+(?:trains?|teaches?)\s+(.+?)\s+in\s+(.+?)\s*[?.!]*$`)
-	expandProfWhereRe = regexp.MustCompile(`(?i)^(?:where|who)\s+is\s+the\s+(.+?)\s+trainer\s+in\s+(.+?)\s*[?.!]*$`)
+	expandProfWhoRe         = regexp.MustCompile(`(?i)^who\s+(?:trains?|teaches?)\s+(.+?)\s+in\s+(.+?)\s*[?.!]*$`)
+	expandProfWhereRe       = regexp.MustCompile(`(?i)^(?:where|who)\s+is\s+the\s+(.+?)\s+trainer\s+in\s+(.+?)\s*[?.!]*$`)
 	expandBareProfTrainerRe = regexp.MustCompile(`(?i)^([a-z][a-z-]*)\s+trainer\s+in\s+(.+?)\s*[?.!]*$`)
+	// Held trainer-position listing (plural bare label listing). Runs after
+	// the profession rules above so single-skill phrasings keep their intent.
+	expandTrainersInPlaceRe = regexp.MustCompile(`(?i)^trainers?\s+in\s+(.+?)\s*[?.!]*$`)
+	expandTrainersBareRe    = regexp.MustCompile(`(?i)^trainers\s*$`)
 
 	expandTrainerSpellsRe = regexp.MustCompile(`(?i)^(?:what|which)\s+spells?\s+(?:does|do)\s+(.+?)\s+teach\s*[?.!]*$`)
 	expandWhatTeachRe     = regexp.MustCompile(`(?i)^what\s+does\s+(.+?)\s+teach\s*[?.!]*$`)
@@ -80,6 +86,7 @@ var (
 func expandAllPatterns() []*regexp.Regexp {
 	return []*regexp.Regexp{
 		expandProfWhoRe, expandProfWhereRe, expandBareProfTrainerRe,
+		expandTrainersInPlaceRe, expandTrainersBareRe,
 		expandTrainerSpellsRe, expandWhatTeachRe, expandTrainingCostRe,
 		expandVendorSellRe, expandVendorCountRe, expandVendorIDRe,
 		expandNPCDropsCanRe,
@@ -102,6 +109,8 @@ var expandRules = []expandRule{
 	{kind: "profession", intent: intentProfTrainer, re: expandProfWhoRe},
 	{kind: "profession", intent: intentProfTrainer, re: expandProfWhereRe},
 	{kind: "profession", intent: intentProfTrainer, re: expandBareProfTrainerRe},
+	{kind: "trainers_in_place", intent: intentTrainersInPlace, re: expandTrainersInPlaceRe},
+	{kind: "trainers_in_place", intent: intentTrainersInPlace, re: expandTrainersBareRe},
 	{kind: "trainer_cost", intent: intentTrainerSpells, re: expandTrainingCostRe},
 	{kind: "trainer_spells", intent: intentTrainerSpells, re: expandTrainerSpellsRe},
 	{kind: "trainer_spells", intent: intentTrainerSpells, re: expandWhatTeachRe},
@@ -149,6 +158,12 @@ func expandPreDispatch(ctx context.Context, store Store, text string) (*Response
 	switch rule.kind {
 	case "profession":
 		resp = handleExpandProfessionTrainer(ctx, store, m[1], m[2])
+	case "trainers_in_place":
+		place := ""
+		if len(m) > 1 {
+			place = m[1]
+		}
+		resp = handleExpandTrainersInPlace(ctx, store, place)
 	case "trainer_spells":
 		resp = handleExpandTrainerSpells(ctx, store, m[1])
 	case "trainer_cost":
@@ -859,6 +874,13 @@ func expandHeadline(resp Response) (string, string) {
 			main := fmt.Sprintf("We hold no %s label in %s", skill, zone)
 			body := fmt.Sprintf("No trainer label for %s is recorded in %s (build %s). Trainer labels are community annotations; structured profession trainer-service data is not recorded.", skill, zone, b)
 			return main, body
+		case "zone_has_no_recorded_trainer_labels":
+			zone := exStr(f["zone"])
+			exportName, pgBuild := exStr(f["export"]), exStr(f["pg_build"])
+			main := fmt.Sprintf("0 held labels in %s", zone)
+			body := fmt.Sprintf("%s is a recorded zone with 0 held Trainer subname labels in pinned export %s (world:polestar, build %s) — a measured empty set, not a missing zone. Held labels are npc.subname text, not a complete trainer list; the export differs from the PG winning view on %d ids (PG-only id %d at zone 148, disclosed not resolved).",
+				zone, exportName, pgBuild, exIntDefault(f["div_count"], 0), exIntDefault(f["z148_pg_id"], 0))
+			return main, body
 		case "trainer_services_not_recorded":
 			label := "that NPC"
 			if resp.Entity != nil {
@@ -913,6 +935,25 @@ func expandHeadline(resp Response) (string, string) {
 			}
 			main := fmt.Sprintf("%s in %s: %d npc.subname %s held", skill, zone, derefIntPtr(v.TotalMatch), unit)
 			body := alt + " Label rows come from npc.subname annotations and assert no trainer-service relation."
+			return main, body
+		case viewKindTrainersInPlace:
+			var main string
+			if v.Zone == nil {
+				main = fmt.Sprintf("%d held trainer-subname labels across held zones", derefIntPtr(v.TotalMatch))
+			} else {
+				main = fmt.Sprintf("%s: %d held trainer-subname labels", v.Zone.Name, derefIntPtr(v.TotalMatch))
+			}
+			body := alt
+			if v.Truncated {
+				body += fmt.Sprintf(" Showing first %d of %d rows (cap %d); name a place to narrow the list.", len(v.Rows), derefIntPtr(v.TotalMatch), v.Cap)
+			}
+			if disc := exStr(f["discarded_ids"]); disc != "" {
+				noun, verb := "entity", "is"
+				if strings.Contains(disc, ",") {
+					noun, verb = "entities", "are"
+				}
+				body += fmt.Sprintf(" Duplicate zone %s %s (0 held quests) %s excluded by held-quest evidence.", noun, disc, verb)
+			}
 			return main, body
 		case viewKindTrainerSpells:
 			if v.Mode == "trainer_cost" {
