@@ -403,7 +403,7 @@ FROM oracle_trainers WHERE npc_id = ?`, npcID).
 			"tradeskill":      nullableBool(tradeskill),
 			"sources_players": nullableInt64(players),
 			"last_seen":       nullableSQLString(lastSeen),
-			"positions":       formatPositions(positionsRaw.String),
+			"positions":       formatPositionsWithZones(positionsRaw.String, db),
 			"services":        servicesList,
 			"eg_pin": map[string]any{
 				"build":        pins.egBuild,
