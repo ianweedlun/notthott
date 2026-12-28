@@ -3151,6 +3151,9 @@
                 "$ref": "#/components/schemas/AskTrainerProfessionView"
               },
               {
+                "$ref": "#/components/schemas/AskTrainersInPlaceView"
+              },
+              {
                 "$ref": "#/components/schemas/AskTrainerSpellsView"
               },
               {
@@ -10798,6 +10801,65 @@
               }
             },
             "description": "All compared tables sorted by name ascending (changed and unchanged)."
+          }
+        }
+      },
+      "AskTrainersInPlaceView": {
+        "type": "object",
+        "description": "Typed `trainers.in_place` answer: held trainer-subname labels (npc.subname containing Trainer) from pinned export oracle-v1.4-2026-12-23 (world:polestar) with PG zone names/aliases (build 1.60.1.71619). Held label set only — never a complete trainer list or a trainer_service relation; the 14-id export-vs-PG divergence (including PG-only id 3702 at zone 148) is disclosed in provenance and copy.",
+        "required": [
+          "kind",
+          "alt",
+          "rows",
+          "total_matching",
+          "cap",
+          "truncated",
+          "gaps",
+          "provenance"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "trainers_in_place"
+            ]
+          },
+          "alt": {
+            "type": "string",
+            "maxLength": 240
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "total_matching": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "cap": {
+            "type": "integer"
+          },
+          "truncated": {
+            "type": "boolean"
+          },
+          "gaps": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "code"
+              ]
+            }
+          },
+          "provenance": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         }
       }

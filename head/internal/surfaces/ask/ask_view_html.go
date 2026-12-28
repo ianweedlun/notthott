@@ -232,7 +232,7 @@ func renderAskView(v *askengine.ViewPayload) string {
 		return renderDungeonEntranceView(v)
 	case "dungeon_overview":
 		return renderDungeonOverviewView(v)
-	case "trainer_profession_in_zone", "trainer_spells_taught_by", "vendor_stock_by_npc", "npc_drops", "item_price", "compare_records", "holiday_schedule":
+	case "trainer_profession_in_zone", "trainers_in_place", "trainer_spells_taught_by", "vendor_stock_by_npc", "npc_drops", "item_price", "compare_records", "holiday_schedule":
 		return renderExpandRowsHTML(v)
 	case "diff":
 		return `<p class="diff-note">Build diff: see <a href="/diff">/diff</a>.</p>`
@@ -1168,7 +1168,7 @@ func renderZoneNPCsViewHTML(v *askengine.ViewPayload) string {
 
 func expandViewKind(kind string) bool {
 	switch kind {
-	case "trainer_profession_in_zone", "trainer_spells_taught_by", "vendor_stock_by_npc", "npc_drops", "item_price", "compare_records", "holiday_schedule":
+	case "trainer_profession_in_zone", "trainers_in_place", "trainer_spells_taught_by", "vendor_stock_by_npc", "npc_drops", "item_price", "compare_records", "holiday_schedule":
 		return true
 	}
 	return false
@@ -1265,6 +1265,16 @@ func expandTableData(v *askengine.ViewPayload) expandTableVM {
 				{Href: href, LinkName: name, Text: "#" + idTxt},
 				{Text: strOf(r["subname"])},
 				{Text: strOf(r["zone_name"])},
+				{Text: strOf(r["provenance"])},
+			})
+		}
+	case "trainers_in_place":
+		tv.Headers = []string{"NPC", "Label (npc.subname)", "Zone", "Label source"}
+		for _, r := range v.Rows {
+			tv.Rows = append(tv.Rows, []expandCell{
+				{Href: strOf(r["href"]), LinkName: strOf(r["name"]), Text: "#" + expandI64Text(r["npc_id"])},
+				{Text: strOf(r["subname"])},
+				{Text: strOf(r["zone"])},
 				{Text: strOf(r["provenance"])},
 			})
 		}
