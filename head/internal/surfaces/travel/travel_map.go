@@ -9,6 +9,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/ianweedlun/notthott/head/internal/platform"
 	"github.com/ianweedlun/notthott/head/internal/render"
@@ -22,6 +23,7 @@ import (
 //   - world Y (Pos_1) increases westward (Orgrimmar y=-4315.71 is east of
 //     Thunder Bluff y=+29.71; Sentinel Hill y=+1036.68 is west of Stormwind
 //     y=+478.62).
+//
 // Therefore north-up / east-right linear projection is:
 //
 //	svg_x = (maxWorldY - worldY) * scale   (east on the right)
@@ -36,6 +38,8 @@ const (
 	travelMapMinViewH     = 240.0
 	travelMapMinSpan      = 100.0
 	travelMapMarginFrac   = 0.04
+	travelMapNodeR        = "6"
+	travelMapSpotLabelMax = 10
 )
 
 type mapWaypoint struct {
@@ -52,21 +56,50 @@ type mapPathRow struct {
 }
 
 type travelMapNodeVM struct {
-	ID    string
-	Name  string
-	Href  string
-	CX    string
-	CY    string
-	CXVal float64
-	CYVal float64
-	R     string
-	Title string
+	ID            string
+	Name          string
+	Href          string
+	CX            string
+	CY            string
+	CXVal         float64
+	CYVal         float64
+	R             string
+	Title         string
+	OffBounds     bool
+	OffBoundsAttr string
+	Label         string
+	LabelX        string
+	LabelY        string
+	LabelAnchor   string
+}
+
+type labelBox struct {
+	x, y, w, h float64
+}
+
+func (b labelBox) overlaps(o labelBox) bool {
+	return b.x < o.x+o.w && b.x+b.w > o.x && b.y < o.y+o.h && b.y+b.h > o.y
+}
+
+func (b labelBox) containsPoint(x, y float64, pad float64) bool {
+	return x >= b.x-pad && x <= b.x+b.w+pad && y >= b.y-pad && y <= b.y+b.h+pad
+}
+
+// shortMapLabel returns the place name before any region qualifier (e.g.
+// "Stormwind, Elwynn" -> "Stormwind") for compact inline SVG spot labels.
+func shortMapLabel(name string) string {
+	head, _, _ := strings.Cut(displayName(name), ",")
+	head = strings.TrimSpace(head)
+	if head == "" {
+		return displayName(name)
+	}
+	return head
 }
 
 type travelMapPolylineVM struct {
 	PathID      string
-	From         string
-	To           string
+	From        string
+	To          string
 	PointsAttr  string
 	Title       string
 	StrokeWidth string
@@ -86,30 +119,37 @@ type travelMapRouteRowVM struct {
 }
 
 type travelMapPanelVM struct {
-	MapID      int64
-	MapIDText  string
-	Slug       string
-	Title      string
-	ViewBox    string
-	ViewW      float64
-	ViewH      float64
-	Nodes      []travelMapNodeVM
-	Polylines  []travelMapPolylineVM
-	Routes     []travelMapRouteRowVM
-	WorldXMinText string
-	WorldXMaxText string
-	WorldYMinText string
-	WorldYMaxText string
+	MapID               int64
+	MapIDText           string
+	Slug                string
+	Title               string
+	Desc                string
+	ViewBox             string
+	ViewW               float64
+	ViewH               float64
+	Nodes               []travelMapNodeVM
+	Polylines           []travelMapPolylineVM
+	Routes              []travelMapRouteRowVM
+	WorldXMinText       string
+	WorldXMaxText       string
+	WorldYMinText       string
+	WorldYMaxText       string
+	ConnectedCount      int
+	ExcludedBoundsCount int
+	OffBoundsCount      int
+	HasInset            bool
+	InsetRectW          string
+	InsetRectH          string
 }
 
 type travelMapPageVM struct {
-	TargetBuild    string
-	Panels         []travelMapPanelVM
-	TotalNodes     int
-	TotalPaths     int
-	DrawablePaths  int
-	PolylineCount  int
-	SkippedPaths   int
+	TargetBuild   string
+	Panels        []travelMapPanelVM
+	TotalNodes    int
+	TotalPaths    int
+	DrawablePaths int
+	PolylineCount int
+	SkippedPaths  int
 }
 
 func mapPanelHeading(id int64) string {
@@ -322,8 +362,27 @@ func buildTravelMapVM(nodes []NodeRecord, paths []mapPathRow, targetBuild string
 
 	for _, m := range mapIDs {
 		pb := builds[m]
-		var b mapBounds
+		degree := make(map[string]int, len(pb.nodes))
+		for _, line := range pb.lines {
+			degree[line.From]++
+			degree[line.To]++
+		}
+		connectedCount := 0
 		for _, n := range pb.nodes {
+			if degree[n.ID] > 0 {
+				connectedCount++
+			}
+		}
+		// Exclude zero-route nodes from bounds when the panel has a real drawn
+		// network, so an isolated dev/outlier node cannot stretch the scale.
+		useConnectedBounds := len(pb.lines) > 0 && connectedCount > 0
+		var b mapBounds
+		excludedBounds := 0
+		for _, n := range pb.nodes {
+			if useConnectedBounds && degree[n.ID] == 0 {
+				excludedBounds++
+				continue
+			}
 			b.add(n.X, n.Y)
 		}
 		for _, pts := range pb.polyWorld {
@@ -367,22 +426,28 @@ func buildTravelMapVM(nodes []NodeRecord, paths []mapPathRow, targetBuild string
 			return numericIDLess(pb.nodes[i].ID, pb.nodes[j].ID)
 		})
 		panel := travelMapPanelVM{
-			MapID:     m,
-			MapIDText: strconv.FormatInt(m, 10),
-			Slug:      "map-" + strconv.FormatInt(m, 10),
-			Title:     mapPanelHeading(m) + " flight network",
-			ViewBox:   fmt.Sprintf("0 0 %.0f %.2f", travelMapViewWidth, viewH),
-			ViewW:     travelMapViewWidth,
-			ViewH:     viewH,
-			WorldXMinText: fmtWorld(b.minWX),
-			WorldXMaxText: fmtWorld(b.maxWX),
-			WorldYMinText: fmtWorld(b.minWY),
-			WorldYMaxText: fmtWorld(b.maxWY),
+			MapID:               m,
+			MapIDText:           strconv.FormatInt(m, 10),
+			Slug:                "map-" + strconv.FormatInt(m, 10),
+			Title:               mapPanelHeading(m) + " flight network",
+			ViewBox:             fmt.Sprintf("0 0 %.0f %.2f", travelMapViewWidth, viewH),
+			ViewW:               travelMapViewWidth,
+			ViewH:               viewH,
+			WorldXMinText:       fmtWorld(b.minWX),
+			WorldXMaxText:       fmtWorld(b.maxWX),
+			WorldYMinText:       fmtWorld(b.minWY),
+			WorldYMaxText:       fmtWorld(b.maxWY),
+			ConnectedCount:      connectedCount,
+			ExcludedBoundsCount: excludedBounds,
 		}
 
+		nodeVMByID := make(map[string]*travelMapNodeVM, len(pb.nodes))
+		panel.Nodes = make([]travelMapNodeVM, 0, len(pb.nodes))
+		var offIdxs []int
 		for _, n := range pb.nodes {
 			cx, cy := project(n.X, n.Y)
-			panel.Nodes = append(panel.Nodes, travelMapNodeVM{
+			offAttr := "false"
+			vmNode := travelMapNodeVM{
 				ID:    n.ID,
 				Name:  displayName(n.Name),
 				Href:  "/travel/nodes/" + n.ID,
@@ -390,10 +455,141 @@ func buildTravelMapVM(nodes []NodeRecord, paths []mapPathRow, targetBuild string
 				CY:    strconv.FormatFloat(cy, 'f', 2, 64),
 				CXVal: cx,
 				CYVal: cy,
-				R:     "4.5",
+				R:     travelMapNodeR,
 				Title: displayName(n.Name) + " — " + n.ID,
-			})
+			}
+			if cx < 0 || cx > travelMapViewWidth || cy < 0 || cy > viewH || math.IsNaN(cx) || math.IsNaN(cy) {
+				offAttr = "true"
+			}
+			vmNode.OffBoundsAttr = offAttr
+			panel.Nodes = append(panel.Nodes, vmNode)
 		}
+		for i := range panel.Nodes {
+			nodeVMByID[panel.Nodes[i].ID] = &panel.Nodes[i]
+			if panel.Nodes[i].OffBoundsAttr == "true" {
+				panel.Nodes[i].OffBounds = true
+				offIdxs = append(offIdxs, i)
+			}
+		}
+
+		// Inset off-bounds nodes in a labelled top-left box so every node stays
+		// inside the SVG viewBox and reachable, with no silent position change.
+		insetRect := labelBox{}
+		if len(offIdxs) > 0 {
+			const rowH, colW, circleX0 = 28.0, 240.0, 28.0
+			maxRows := int((viewH - 90) / rowH)
+			if maxRows < 1 {
+				maxRows = 1
+			}
+			rowsUsed := len(offIdxs)
+			if rowsUsed > maxRows {
+				rowsUsed = maxRows
+			}
+			colsUsed := (len(offIdxs)-1)/maxRows + 1
+			for k, idx := range offIdxs {
+				col, row := k/maxRows, k%maxRows
+				cx := circleX0 + float64(col)*colW
+				cy := 56.0 + float64(row)*rowH
+				n := &panel.Nodes[idx]
+				n.CXVal, n.CYVal = cx, cy
+				n.CX = strconv.FormatFloat(cx, 'f', 2, 64)
+				n.CY = strconv.FormatFloat(cy, 'f', 2, 64)
+				n.Label = shortMapLabel(n.Name)
+				n.LabelX = strconv.FormatFloat(cx+14, 'f', 2, 64)
+				n.LabelY = strconv.FormatFloat(cy+4, 'f', 2, 64)
+				n.LabelAnchor = "start"
+			}
+			rectW := 260.0 + float64(colsUsed-1)*colW
+			rectH := 64.0 + float64(rowsUsed-1)*rowH
+			panel.HasInset = true
+			panel.InsetRectW = strconv.FormatFloat(rectW, 'f', 0, 64)
+			panel.InsetRectH = strconv.FormatFloat(rectH, 'f', 0, 64)
+			insetRect = labelBox{x: 14, y: 14, w: rectW, h: rectH}
+			panel.OffBoundsCount = len(offIdxs)
+		}
+		panel.Desc = fmt.Sprintf("Linear world-coordinate layout of %d taxi nodes and %d taxi route segments on map %d. North is world +x and points upward; world +y (west) points left. Exact names and links are in the node index below.", len(panel.Nodes), len(pb.lines), m)
+		if panel.ExcludedBoundsCount > 0 {
+			panel.Desc += fmt.Sprintf(" %d zero-route nodes are excluded from linear bounds; those inside the frame keep their linear positions.", panel.ExcludedBoundsCount)
+		}
+		if panel.OffBoundsCount > 0 {
+			panel.Desc += fmt.Sprintf(" %d node(s) lie outside those linear bounds and are drawn in the labelled top-left inset (not to scale).", panel.OffBoundsCount)
+		}
+
+		// Spot-label the busiest route-connected hubs to orient players without hover.
+		type hubCand struct {
+			vm  *travelMapNodeVM
+			deg int
+		}
+		var hubs []hubCand
+		for _, n := range pb.nodes {
+			vmn := nodeVMByID[n.ID]
+			if vmn != nil && !vmn.OffBounds && degree[n.ID] > 0 {
+				hubs = append(hubs, hubCand{vm: vmn, deg: degree[n.ID]})
+			}
+		}
+		sort.SliceStable(hubs, func(i, j int) bool {
+			if hubs[i].deg != hubs[j].deg {
+				return hubs[i].deg > hubs[j].deg
+			}
+			ni, nj := strings.ToLower(hubs[i].vm.Name), strings.ToLower(hubs[j].vm.Name)
+			if ni != nj {
+				return ni < nj
+			}
+			return numericIDLess(hubs[i].vm.ID, hubs[j].vm.ID)
+		})
+		var placed []labelBox
+		if panel.HasInset {
+			placed = append(placed, insetRect)
+		}
+		for i, h := range hubs {
+			if i >= travelMapSpotLabelMax {
+				break
+			}
+			lbl := shortMapLabel(h.vm.Name)
+			w := float64(utf8.RuneCountInString(lbl))*8.2 + 6
+			cx, cy := h.vm.CXVal, h.vm.CYVal
+			cands := []struct {
+				x, y, anchor string
+				box          labelBox
+			}{
+				{fmt2(cx + 10), fmt2(cy + 4), "start", labelBox{x: cx + 9, y: cy - 10, w: w, h: 17}},
+				{fmt2(cx - 10), fmt2(cy + 4), "end", labelBox{x: cx - 10 - w, y: cy - 10, w: w, h: 17}},
+				{fmt2(cx), fmt2(cy - 11), "middle", labelBox{x: cx - w/2, y: cy - 25, w: w, h: 17}},
+				{fmt2(cx), fmt2(cy + 21), "middle", labelBox{x: cx - w/2, y: cy + 7, w: w, h: 17}},
+			}
+			for _, c := range cands {
+				if c.box.x < 4 || c.box.y < 4 || c.box.x+c.box.w > travelMapViewWidth-4 || c.box.y+c.box.h > viewH-4 {
+					continue
+				}
+				clash := false
+				for _, p := range placed {
+					if c.box.overlaps(p) {
+						clash = true
+						break
+					}
+				}
+				if clash {
+					continue
+				}
+				// Avoid sitting directly over another plotted dot.
+				for _, other := range panel.Nodes {
+					if other.ID != h.vm.ID && c.box.containsPoint(other.CXVal, other.CYVal, 6) {
+						clash = true
+						break
+					}
+				}
+				if clash {
+					continue
+				}
+				h.vm.Label = lbl
+				h.vm.LabelX = c.x
+				h.vm.LabelY = c.y
+				h.vm.LabelAnchor = c.anchor
+				placed = append(placed, c.box)
+				break
+			}
+		}
+
 		for i, line := range pb.lines {
 			pts := pb.polyWorld[i]
 			parts := make([]string, 0, len(pts))
@@ -408,6 +604,10 @@ func buildTravelMapVM(nodes []NodeRecord, paths []mapPathRow, targetBuild string
 		vm.Panels = append(vm.Panels, panel)
 	}
 	return vm
+}
+
+func fmt2(v float64) string {
+	return strconv.FormatFloat(v, 'f', 2, 64)
 }
 
 const travelMapNodesSQL = `

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -44,14 +45,24 @@ func TestTravelMapNorthUpStormwindAboveSentinelHill(t *testing.T) {
 		{ID: "4", Name: "Sentinel Hill, Westfall", ContinentID: 0, HasContinent: true, X: -10628.89, Y: 1036.68, HasXY: true},
 		{ID: "11", Name: "Undercity, Tirisfal", ContinentID: 0, HasContinent: true, X: 1568.62, Y: 267.97, HasXY: true},
 	}
-	paths := []mapPathRow{{
-		ID: "6", FromNode: 2, ToNode: 4,
-		Points: []mapWaypoint{
-			{X: -8841.96, Y: 491.15, Map: int64Ptr(0)},
-			{X: -9700.0, Y: 760.0, Map: int64Ptr(0)},
-			{X: -10629.06, Y: 1039.44, Map: int64Ptr(0)},
+	paths := []mapPathRow{
+		{
+			ID: "6", FromNode: 2, ToNode: 4,
+			Points: []mapWaypoint{
+				{X: -8841.96, Y: 491.15, Map: int64Ptr(0)},
+				{X: -9700.0, Y: 760.0, Map: int64Ptr(0)},
+				{X: -10629.06, Y: 1039.44, Map: int64Ptr(0)},
+			},
 		},
-	}}
+		{
+			ID: "7", FromNode: 11, ToNode: 2,
+			Points: []mapWaypoint{
+				{X: 1568.62, Y: 267.97, Map: int64Ptr(0)},
+				{X: -3000.0, Y: 370.0, Map: int64Ptr(0)},
+				{X: -8832.77, Y: 478.62, Map: int64Ptr(0)},
+			},
+		},
+	}
 	vm := buildTravelMapVM(nodes, paths, "1.60.1.71619")
 	if len(vm.Panels) != 1 || vm.Panels[0].MapID != 0 {
 		t.Fatalf("expected single map 0 panel, got %+v", vm.Panels)
@@ -59,6 +70,11 @@ func TestTravelMapNorthUpStormwindAboveSentinelHill(t *testing.T) {
 	byID := map[string]travelMapNodeVM{}
 	for _, n := range vm.Panels[0].Nodes {
 		byID[n.ID] = n
+	}
+	for _, id := range []string{"2", "4", "11"} {
+		if byID[id].OffBounds {
+			t.Fatalf("connected node %s unexpectedly placed in off-bounds inset", id)
+		}
 	}
 	if !(byID["11"].CYVal < byID["2"].CYVal && byID["2"].CYVal < byID["4"].CYVal) {
 		t.Fatalf("north-up order violated: UC cy=%.2f, SW cy=%.2f, SH cy=%.2f",
@@ -239,6 +255,87 @@ func TestTravelMapCrossMapSplitAndSentinelNoLink(t *testing.T) {
 	handleTravelMap(rec, httptest.NewRequest(http.MethodGet, "/travel/map", nil))
 	if rec.Code != http.StatusServiceUnavailable {
 		t.Errorf("nil pool status = %d, want 503", rec.Code)
+	}
+}
+
+func TestTravelMapZeroRouteOutlierExcludedFromBounds(t *testing.T) {
+	nodes := []NodeRecord{
+		{ID: "2", Name: "Stormwind, Elwynn", ContinentID: 0, HasContinent: true, X: -8832.77, Y: 478.62, HasXY: true},
+		{ID: "11", Name: "Undercity, Tirisfal", ContinentID: 0, HasContinent: true, X: 1568.62, Y: 267.97, HasXY: true},
+		{ID: "4", Name: "Sentinel Hill, Westfall", ContinentID: 0, HasContinent: true, X: -10628.89, Y: 1036.68, HasXY: true},
+		{ID: "6", Name: "Ironforge, Dun Morogh", ContinentID: 0, HasContinent: true, X: -4821.78, Y: -1155.4, HasXY: true},
+		// 0-route dev node far outside the real network: must not set linear bounds.
+		{ID: "3", Name: "Programmer Isle", ContinentID: 0, HasContinent: true, X: 16391.8, Y: 16341.2, HasXY: true},
+		// 0-route node inside the network footprint: excluded from bounds but stays at linear position.
+		{ID: "1", Name: "Northshire Abbey", ContinentID: 0, HasContinent: true, X: -8889.0, Y: -0.5, HasXY: true},
+	}
+	paths := []mapPathRow{
+		{ID: "10", FromNode: 2, ToNode: 11, Points: []mapWaypoint{{X: -8832.77, Y: 478.62, Map: int64Ptr(0)}, {X: 1568.62, Y: 267.97, Map: int64Ptr(0)}}},
+		{ID: "11", FromNode: 2, ToNode: 4, Points: []mapWaypoint{{X: -8832.77, Y: 478.62, Map: int64Ptr(0)}, {X: -10628.89, Y: 1036.68, Map: int64Ptr(0)}}},
+		{ID: "12", FromNode: 11, ToNode: 6, Points: []mapWaypoint{{X: 1568.62, Y: 267.97, Map: int64Ptr(0)}, {X: -4821.78, Y: -1155.4, Map: int64Ptr(0)}}},
+		{ID: "13", FromNode: 6, ToNode: 4, Points: []mapWaypoint{{X: -4821.78, Y: -1155.4, Map: int64Ptr(0)}, {X: -10628.89, Y: 1036.68, Map: int64Ptr(0)}}},
+	}
+
+	vm := buildTravelMapVM(nodes, paths, "1.60.1.71619")
+	if len(vm.Panels) != 1 {
+		t.Fatalf("panels = %d, want 1", len(vm.Panels))
+	}
+	p := vm.Panels[0]
+	if len(p.Nodes) != 6 {
+		t.Fatalf("panel nodes = %d, want all 6 (no silent drops)", len(p.Nodes))
+	}
+	if p.ExcludedBoundsCount != 2 || p.OffBoundsCount != 1 {
+		t.Errorf("ExcludedBoundsCount=%d OffBoundsCount=%d, want 2 and 1", p.ExcludedBoundsCount, p.OffBoundsCount)
+	}
+	if p.WorldXMaxText != "1568.6" {
+		t.Errorf("WorldXMaxText = %q, want 1568.6 (Programmer Isle excluded from bounds)", p.WorldXMaxText)
+	}
+	byID := map[string]travelMapNodeVM{}
+	for _, n := range p.Nodes {
+		byID[n.ID] = n
+	}
+	if !byID["3"].OffBounds {
+		t.Errorf("Programmer Isle (node 3) should be marked off-bounds/inset, got %+v", byID["3"])
+	}
+	if byID["1"].OffBounds {
+		t.Errorf("Northshire Abbey (node 1) lies inside linear bounds and must keep linear position")
+	}
+	if !(byID["1"].CYVal > byID["2"].CYVal) {
+		t.Errorf("in-bounds 0-route Northshire cy=%.2f should be slightly south (larger) than Stormwind cy=%.2f", byID["1"].CYVal, byID["2"].CYVal)
+	}
+	minCX, maxCX := 1e9, -1e9
+	for _, id := range []string{"2", "4", "6", "11"} {
+		n := byID[id]
+		if n.OffBounds {
+			t.Errorf("connected node %s must not be in inset", id)
+		}
+		minCX = math.Min(minCX, n.CXVal)
+		maxCX = math.Max(maxCX, n.CXVal)
+	}
+	if maxCX-minCX < 0.6*p.ViewW {
+		t.Errorf("connected network horizontal spread = %.1f of viewW %.1f, want >= 60%%", maxCX-minCX, p.ViewW)
+	}
+
+	doc := semHTML(t, renderMapHTML(t, vm))
+	svg := doc.Find(`section[data-map-id="0"] svg.taxi-map-svg`)
+	if svg.Find("text").Length() < 3 {
+		t.Errorf("expected inline <text> labels (hub labels + inset label), got %d", svg.Find("text").Length())
+	}
+	c3 := findCircleByID(doc, "0", "3")
+	if c3.AttrOr("data-off-bounds", "") != "true" {
+		t.Errorf("node 3 circle missing data-off-bounds=true")
+	}
+	if href := c3.Parent().AttrOr("href", ""); href != "/travel/nodes/3" {
+		t.Errorf("node 3 circle parent href = %q, want /travel/nodes/3", href)
+	}
+	if rowNote := doc.Find(`section[data-map-id="0"] tr[data-node-row="3"]`).Text(); !strings.Contains(rowNote, "inset") {
+		t.Errorf("node 3 table row must disclose inset placement, got %q", rowNote)
+	}
+	note := doc.Find(`section[data-map-id="0"] .taxi-map-bounds-note`).Text()
+	for _, want := range []string{"zero-route", "inset"} {
+		if !strings.Contains(note, want) {
+			t.Errorf("bounds note missing %q: %q", want, note)
+		}
 	}
 }
 
