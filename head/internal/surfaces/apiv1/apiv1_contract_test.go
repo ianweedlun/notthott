@@ -41,6 +41,7 @@ func TestContractSurfaceIsExactlyTheImplementedPaths(t *testing.T) {
 		"/api/v1/vendors",
 		"/api/v1/vendors/{npcId}",
 		"/api/v1/trainers",
+		"/api/v1/trainers/in_place",
 		"/api/v1/trainers/{npcId}",
 		"/api/v1/reputation",
 		"/api/v1/zones/{zoneId}",
