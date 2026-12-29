@@ -846,15 +846,30 @@ func QueryBrowseRecords(ctx context.Context, pool *pgxpool.Pool, kind string, f 
 			innerCols = append(innerCols, a+".value_json AS "+a+"_json")
 		}
 	}
-	innerOrder := "ORDER BY (COALESCE(n.value_json #>> '{}', '') = '') ASC, lower(COALESCE(n.value_json #>> '{}', '')) ASC, (CASE WHEN e.id ~ '^[0-9]+$' THEN e.id::bigint ELSE 0 END) ASC, e.id ASC"
+	innerName := "COALESCE(n.value_json #>> '{}', '')"
+	innerIDOrder := "(CASE WHEN e.id ~ '^[0-9]+$' THEN e.id::bigint ELSE 0 END) ASC, e.id ASC"
+	outerName := "COALESCE(s.name_json #>> '{}', '')"
+	outerIDOrder := "(CASE WHEN s.id ~ '^[0-9]+$' THEN s.id::bigint ELSE 0 END) ASC, s.id ASC"
+	innerOrder := "ORDER BY (" + innerName + " = '') ASC, lower(" + innerName + ") ASC, " + innerIDOrder
+	outerOrder := "ORDER BY (" + outerName + " = '') ASC, lower(" + outerName + ") ASC, " + outerIDOrder
+	if BrowseCuratedKind(kind) {
+		// QA-91 RED-2: real named rows first; test/placeholder/dev rows and
+		// duplicate-name copies sort after them. The raw match count is
+		// unchanged, so the "of N" total still reconciles with every row.
+		occ := BrowseNameOccurrenceNumberSQL(innerName, "e.id")
+		innerCols = append(innerCols, occ+" AS name_rn")
+		innerOrder = "ORDER BY (" + innerName + " = '') ASC, " + BrowseNameDeprioritizedSQL(kind, innerName) + " ASC, (" + occ + " > 1) ASC, lower(" + innerName + ") ASC, " + innerIDOrder
+		outerOrder = "ORDER BY (" + outerName + " = '') ASC, " + BrowseNameDeprioritizedSQL(kind, outerName) + " ASC, (s.name_rn > 1) ASC, lower(" + outerName + ") ASC, " + outerIDOrder
+	}
 	outerFrom := "FROM (SELECT " + strings.Join(innerCols, ", ") + " " + preFromWhere + " " + innerOrder + " LIMIT " + limitPH + " OFFSET " + offsetPH + ") s"
 	if len(postJoins) > 0 {
 		outerFrom += " " + strings.Join(postJoins, " ")
 	}
 	listSQL := fmt.Sprintf(
-		"SELECT %s %s ORDER BY (COALESCE(s.name_json #>> '{}', '') = '') ASC, lower(COALESCE(s.name_json #>> '{}', '')) ASC, (CASE WHEN s.id ~ '^[0-9]+$' THEN s.id::bigint ELSE 0 END) ASC, s.id ASC",
+		"SELECT %s %s %s",
 		strings.Join(selectCols, ", "),
 		outerFrom,
+		outerOrder,
 	)
 
 	rows, err := pool.Query(ctx, listSQL, args...)
@@ -1028,7 +1043,22 @@ func queryItemBrowseRecords(ctx context.Context, pool *pgxpool.Pool, f BrowseFil
 	limitPH := addArg(f.PageSize)
 	offsetPH := addArg((f.Page - 1) * f.PageSize)
 
-	innerOrder := "ORDER BY (COALESCE(n.value_json #>> '{}', '') = '') ASC, lower(COALESCE(n.value_json #>> '{}', '')) ASC, (CASE WHEN " + idExpr + " ~ '^[0-9]+$' THEN " + idExpr + "::bigint ELSE 0 END) ASC, " + idExpr + " ASC"
+	innerName := "COALESCE(n.value_json #>> '{}', '')"
+	innerIDOrder := "(CASE WHEN " + idExpr + " ~ '^[0-9]+$' THEN " + idExpr + "::bigint ELSE 0 END) ASC, " + idExpr + " ASC"
+	outerName := "COALESCE(s.name_txt, '')"
+	outerIDOrder := "(CASE WHEN s.id ~ '^[0-9]+$' THEN s.id::bigint ELSE 0 END) ASC, s.id ASC"
+	innerOrder := "ORDER BY (" + innerName + " = '') ASC, lower(" + innerName + ") ASC, " + innerIDOrder
+	outerOrder := "ORDER BY (" + outerName + " = '') ASC, lower(" + outerName + ") ASC, " + outerIDOrder
+	innerRNCol := ""
+	if BrowseCuratedKind("item") {
+		// QA-91 RED-2: real named items first; test/placeholder rows and
+		// duplicate-name copies sort after them. COUNT(*) OVER() still counts
+		// every raw match, so the "of N" total is unchanged.
+		occ := BrowseNameOccurrenceNumberSQL(innerName, idExpr)
+		innerRNCol = ", " + occ + " AS name_rn"
+		innerOrder = "ORDER BY (" + innerName + " = '') ASC, " + BrowseNameDeprioritizedSQL("item", innerName) + " ASC, (" + occ + " > 1) ASC, lower(" + innerName + ") ASC, " + innerIDOrder
+		outerOrder = "ORDER BY (" + outerName + " = '') ASC, " + BrowseNameDeprioritizedSQL("item", outerName) + " ASC, (s.name_rn > 1) ASC, lower(" + outerName + ") ASC, " + outerIDOrder
+	}
 	listSQL := fmt.Sprintf(`SELECT s.id AS id, COALESCE(s.name_txt, '') AS name,
        q.value_json #>> '{}' AS quality,
        il.value_json #>> '{}' AS level,
@@ -1039,7 +1069,7 @@ func queryItemBrowseRecords(ctx context.Context, pool *pgxpool.Pool, f BrowseFil
        ic.value_json #>> '{}' AS icon_id,
        s.total AS total
 FROM (
-  SELECT %[1]s AS id, n.value_json #>> '{}' AS name_txt, COUNT(*) OVER() AS total
+  SELECT %[1]s AS id, n.value_json #>> '{}' AS name_txt, COUNT(*) OVER() AS total%[7]s
   FROM %[2]s
   LEFT JOIN public.field_provenance_mat n ON n.kind = 'item' AND n.entity_id = %[1]s AND n.property = 'name'
   WHERE %[3]s
@@ -1049,8 +1079,8 @@ LEFT JOIN public.field_provenance_mat q ON q.kind = 'item' AND q.entity_id = s.i
 LEFT JOIN public.field_provenance_mat il ON il.kind = 'item' AND il.entity_id = s.id AND il.property = 'item_level'
 LEFT JOIN public.field_provenance_mat sl ON sl.kind = 'item' AND sl.entity_id = s.id AND sl.property = 'inventory_type'
 LEFT JOIN public.field_provenance_mat ic ON ic.kind = 'item' AND ic.entity_id = s.id AND ic.property = 'icon_id'
-ORDER BY (COALESCE(s.name_txt, '') = '') ASC, lower(COALESCE(s.name_txt, '')) ASC, (CASE WHEN s.id ~ '^[0-9]+$' THEN s.id::bigint ELSE 0 END) ASC, s.id ASC`,
-		idExpr, fromSQL, strings.Join(where, " AND "), innerOrder, limitPH, offsetPH)
+%[8]s`,
+		idExpr, fromSQL, strings.Join(where, " AND "), innerOrder, limitPH, offsetPH, innerRNCol, outerOrder)
 
 	rows, err := pool.Query(ctx, listSQL, args...)
 	if err != nil {

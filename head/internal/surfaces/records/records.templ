@@ -250,6 +250,55 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 						<p>Expand a row for details and conflicts.</p>
 					</div>
 				</div>
+			} else if vm.Meta.Kind == "spell" {
+				<div class="flex flex-wrap items-start gap-6">
+					<div class="tooltip-hero spell-tooltip-hero max-w-sm w-full rounded bg-base-200 border border-[#6b5f4a] p-4 space-y-2 shadow-md">
+						<div class="flex items-start gap-3">
+							@render.IconTile(vm.IconID, heroName(vm))
+							<div class="min-w-0">
+								<h1 class="text-lg font-semibold leading-snug" style="color: #8fb3e8;">{ heroName(vm) }</h1>
+								<div class="text-xs text-base-content/75">Spell</div>
+							</div>
+						</div>
+						for _, line := range spellHeroLines(vm) {
+							<div class={ line.Class } data-hero-field={ line.Property }>{ line.Text }</div>
+						}
+						if len(spellHeroLines(vm)) == 0 {
+							<div class="empty-note text-xs text-base-content/70">empty — present, no text</div>
+						}
+						<div class="pt-2 border-t border-neutral/60 font-mono text-xs text-base-content/60">
+							if vm.TargetBuild != "" {
+								<span>Build { vm.TargetBuild } · </span>
+							}
+							<span>statement view</span>
+						</div>
+					</div>
+					<div class="space-y-2 text-xs text-base-content/75">
+						<div class="flex flex-wrap items-center gap-2 text-xs">
+							<span class="badge badge-sm badge-outline font-mono">{ vm.Meta.Upper } #{ vm.ID }</span>
+							if vm.TargetBuild != "" {
+								<span class="font-mono text-xs text-base-content/65">Build { vm.TargetBuild }</span>
+							}
+						</div>
+						if vm.ItemDiffBadge != nil || vm.DiffVerdict != "" {
+							<div class="kind-diff-badges flex flex-wrap items-center gap-2 text-xs" data-diff-verdict={ vm.DiffVerdict }>
+								if vm.ItemDiffBadge != nil {
+									if vm.ItemDiffBadge.ShowBadge {
+										<span class={ vm.ItemDiffBadge.BadgeClass } title={ vm.ItemDiffBadge.Title }>{ vm.ItemDiffBadge.Label }</span>
+										if vm.ItemDiffBadge.FieldsSummary != "" {
+											<span class="diff-changed-fields text-xs text-base-content/80" title={ vm.ItemDiffBadge.FullFields }>{ vm.ItemDiffBadge.FieldsSummary }</span>
+										}
+									} else if vm.ItemDiffBadge.ShowNoVerdict {
+										<span class="diff-no-verdict text-xs text-base-content/70" title={ vm.ItemDiffBadge.Title }>{ vm.ItemDiffBadge.NoVerdictText }</span>
+									}
+								}
+							</div>
+						}
+						if vm.SummaryLine != "" {
+							<p class="text-sm text-base-content/80">{ vm.SummaryLine }</p>
+						}
+					</div>
+				</div>
 			} else {
 				<div class="flex items-start gap-3">
 					if vm.IconID > 0 {
@@ -311,7 +360,11 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 												<ul class="space-y-1">
 													for _, lnk := range f.Links {
 														<li>
-															@detailRecordLink(lnk.Href, lnk.Name, lnk.Quality)
+															if lnk.Href != "" {
+																{ lnk.Prefix }@detailRecordLink(lnk.Href, lnk.Name, lnk.Quality)
+															} else {
+																{ lnk.Name }
+															}
 															if lnk.Suffix != "" {
 																<span class="text-xs text-base-content/70 ml-1">{ lnk.Suffix }</span>
 															}

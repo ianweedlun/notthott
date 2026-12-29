@@ -231,7 +231,11 @@ templ ItemSourcesSection(s ItemSourcesVM) {
 		} else {
 			<p class="text-xs text-base-content/70">
 				<span>{ fmt.Sprintf("Showing %d of %d", len(s.Rows), s.Total) }</span>
-				<span class="font-mono text-xs">{ s.LayersText } · build { s.Build }</span>
+				if s.LayerBuildsText != "" {
+					<span class="font-mono text-xs">{ s.LayerBuildsText }</span>
+				} else {
+					<span class="font-mono text-xs">{ s.LayersText } · build { s.Build }</span>
+				}
 			</p>
 			<div class="overflow-x-auto rounded-box bg-base-100 border border-neutral">
 				<table class="sources-table table table-sm">
@@ -273,8 +277,10 @@ templ SpellTrainersSection(t SpellTrainersVM) {
 		} else {
 			<p class="text-xs text-base-content/70">
 				<span>{ fmt.Sprintf("Showing %d of %d", len(t.Rows), t.Total) }</span>
-				<span>world:eglink recorded trainer services (annotation, not a client-verified complete class-trainer census). Cost key: copper.</span>
-				<span class="font-mono text-xs">build { t.Build }</span>
+				if t.LayerBuildsText != "" {
+					<span class="font-mono text-xs">{ t.LayerBuildsText }</span>
+				}
+				<span>recorded trainer services (annotation, not a client-verified complete class-trainer census). Cost key: copper.</span>
 			</p>
 			<div class="overflow-x-auto rounded-box bg-base-100 border border-neutral">
 				<table class="trainers-table table table-sm">

@@ -205,7 +205,13 @@ templ DiffPage(vm DiffViewModel) {
 											if vm.Kind == "" {
 												<td class="text-xs">{ kindLabel(row.Kind) }</td>
 											}
-											<td><a class="link link-hover font-mono text-xs" href={ templ.SafeURL(entityHref(row.Kind, row.EntityID)) }>{ row.EntityID }</a></td>
+											<td>
+												if vm.RowLinked(row) {
+													<a class="link link-hover font-mono text-xs" href={ templ.SafeURL(entityHref(row.Kind, row.EntityID)) }>{ row.EntityID }</a>
+												} else {
+													<span class="font-mono text-xs" title="Not in the served record data — no record page">{ row.EntityID }</span>
+												}
+											</td>
 											<td>
 												if row.Verdict == "unchanged" {
 													<span class="text-base-content/60 text-xs">unchanged</span>
@@ -256,10 +262,16 @@ templ DiffPage(vm DiffViewModel) {
 										</thead>
 										<tbody>
 											for _, row := range sec.Rows {
-												<tr>
-													<td><a class="link link-hover font-mono text-xs" href={ templ.SafeURL(entityHref(row.Kind, row.EntityID)) }>{ row.EntityID }</a></td>
-													<td>
-														if row.Verdict == "unchanged" {
+													<tr>
+														<td>
+															if vm.RowLinked(row) {
+																<a class="link link-hover font-mono text-xs" href={ templ.SafeURL(entityHref(row.Kind, row.EntityID)) }>{ row.EntityID }</a>
+															} else {
+																<span class="font-mono text-xs" title="Not in the served record data — no record page">{ row.EntityID }</span>
+															}
+														</td>
+														<td>
+															if row.Verdict == "unchanged" {
 															<span class="text-base-content/60 text-xs">unchanged</span>
 														} else {
 															<span class={ verdictBadgeClass(row.Verdict) }>{ verdictLabel(row.Verdict, vm.Cross, vm.LiveV, vm.EraV) }</span>
