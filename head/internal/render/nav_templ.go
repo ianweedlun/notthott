@@ -31,7 +31,7 @@ func NavChromeStyle() templ.Component {
 		}
 		ctx = templ.InitializeContext(ctx)
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 1, "<style type=\"text/css\">\n\t\t.nav-bar-links { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }\n\t\t.navmenu { position: relative; }\n\t\t.navmenu > summary { list-style: none; cursor: pointer; user-select: none; font-size: 12px; line-height: 1.3; padding: 5px 8px; min-height: 28px; display: inline-flex; align-items: center; gap: 4px; border-radius: 8px; color: #d6d9de; border: 1px solid transparent; }\n\t\t.navmenu > summary::-webkit-details-marker { display: none; }\n\t\t.navmenu > summary:hover, .navmenu[open] > summary { background: #1c1f26; border-color: #2e3239; color: #ffffff; }\n\t\t.navmenu > summary:focus-visible, .navlink-plain:focus-visible { outline: 2px solid #5eb98a; outline-offset: 2px; }\n\t\t.navlink-plain { font-size: 12px; line-height: 1.3; padding: 5px 6px; min-height: 28px; display: inline-flex; align-items: center; border-radius: 6px; color: #d6d9de; text-decoration: none; }\n\t\t.navlink-plain:hover { color: #ffffff; }\n\t\t.navcaret { font-size: 12px; color: #9aa0a8; }\n\t\t.navdrop { position: absolute; left: 0; top: calc(100% + 6px); z-index: 80; background-color: #14161a; border: 1px solid #2e3239; border-radius: 12px; padding: 10px; box-shadow: 0 12px 28px rgba(0,0,0,0.45); width: max-content; max-width: 340px; max-height: 78vh; overflow-y: auto; }\n\t\t.navdrop-wide { width: max-content; max-width: min(720px, 92vw); }\n\t\t.navclass-row { display: flex; align-items: center; gap: 10px; font-size: 12px; line-height: 1.3; padding: 6px 8px; min-height: 32px; border-radius: 8px; color: #e8e9ec; text-decoration: none; }\n\t\t.navclass-row:hover { background-color: #1c1f26; color: #ffffff; }\n\t\t.navclass-row:focus-visible, .navrow-link:focus-visible { outline: 2px solid #5eb98a; outline-offset: -1px; background-color: #1c1f26; }\n\t\t.navclass-ic { width: 22px; height: 22px; border-radius: 5px; flex: none; border: 1px solid #2e3239; background: #181a1f; }\n\t\t.navgrid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px 14px; }\n\t\t@media (max-width: 900px) { .navgrid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }\n\t\t.navgroup-h { font-size: 12px; font-weight: 600; color: #9aa0a8; padding: 4px 8px 6px; letter-spacing: 0.02em; white-space: nowrap; }\n\t\t.navrow-link { display: flex; align-items: center; gap: 9px; font-size: 12px; line-height: 1.35; padding: 5px 8px; min-height: 30px; border-radius: 6px; color: #e8e9ec; text-decoration: none; }\n\t\t.navrow-link:hover { background-color: #1c1f26; color: #ffffff; }\n\t\t.navrow-ic { width: 22px; height: 22px; flex: none; color: #8fb3e8; }\n\t\t.footer-flat { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 14px; list-style: none; padding: 0; margin: 0; }\n\t\t.footer-flat a { font-size: 12px; line-height: 1.4; color: #b0b6be; display: inline-block; padding: 2px 0; }\n\t\t.footer-flat a:hover { color: #e8e9ec; text-decoration: underline; }\n\t\t@media (max-width: 767px) {\n\t\t\t.navdrop, .navdrop-wide { position: static; width: 100%; max-width: 100%; box-shadow: none; margin-top: 4px; padding: 6px; max-height: none; }\n\t\t\t.navmenu, .navlink-plain { flex: 1 1 100%; }\n\t\t\t.navmenu > summary { width: 100%; justify-content: space-between; border-color: #2e3239; background: #181a1f; }\n\t\t\t.navlink-plain { justify-content: space-between; border: 1px solid #2e3239; background: #181a1f; padding: 5px 10px; width: 100%; }\n\t\t\t.build-drawer { margin-left: 0; }\n\t\t\t.navgrid-4 { grid-template-columns: repeat(1, minmax(0, 1fr)); }\n\t\t}\n\t</style>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 1, "<style type=\"text/css\">\n\t\t.nav-bar-links { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }\n\t\t.navmenu { position: relative; }\n\t\t.navmenu > summary { list-style: none; cursor: pointer; user-select: none; font-size: 12px; line-height: 1.3; padding: 5px 8px; min-height: 28px; display: inline-flex; align-items: center; gap: 4px; border-radius: 8px; color: #d6d9de; border: 1px solid transparent; }\n\t\t.navmenu > summary::-webkit-details-marker { display: none; }\n\t\t.navmenu > summary:hover, .navmenu[open] > summary { background: #1c1f26; border-color: #2e3239; color: #ffffff; }\n\t\t.navmenu > summary:focus-visible, .navlink-plain:focus-visible { outline: 2px solid #5eb98a; outline-offset: 2px; }\n\t\t.navlink-plain { font-size: 12px; line-height: 1.3; padding: 5px 6px; min-height: 28px; display: inline-flex; align-items: center; border-radius: 6px; color: #d6d9de; text-decoration: none; }\n\t\t.navlink-plain:hover { color: #ffffff; }\n\t\t.navcaret { font-size: 12px; color: #9aa0a8; }\n\t\t.navdrop { position: absolute; left: 0; top: calc(100% + 6px); z-index: 80; background-color: #14161a; border: 1px solid #2e3239; border-radius: 12px; padding: 10px; box-shadow: 0 12px 28px rgba(0,0,0,0.45); width: max-content; max-width: 340px; max-height: 78vh; overflow-y: auto; }\n\t\t.navdrop-wide { width: max-content; max-width: min(720px, 92vw); }\n\t\t.navclass-row { display: flex; align-items: center; gap: 10px; font-size: 12px; line-height: 1.3; padding: 6px 8px; min-height: 32px; border-radius: 8px; color: #e8e9ec; text-decoration: none; }\n\t\t.navclass-row:hover { background-color: #1c1f26; color: #ffffff; }\n\t\t.navclass-row:focus-visible, .navrow-link:focus-visible { outline: 2px solid #5eb98a; outline-offset: -1px; background-color: #1c1f26; }\n\t\t.navclass-ic { width: 22px; height: 22px; border-radius: 5px; flex: none; border: 1px solid #2e3239; background: #181a1f; }\n\t\t.navgrid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px 14px; }\n\t\t@media (max-width: 900px) { .navgrid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }\n\t\t.navgroup-h { font-size: 12px; font-weight: 600; color: #9aa0a8; padding: 4px 8px 6px; letter-spacing: 0.02em; white-space: nowrap; }\n\t\t.navrow-link { display: flex; align-items: center; gap: 9px; font-size: 12px; line-height: 1.35; padding: 5px 8px; min-height: 30px; border-radius: 6px; color: #e8e9ec; text-decoration: none; }\n\t\t.navrow-link:hover { background-color: #1c1f26; color: #ffffff; }\n\t\t.navrow-ic { width: 22px; height: 22px; flex: none; color: #8fb3e8; }\n\t\t.footer-flat { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 14px; list-style: none; padding: 0; margin: 0; }\n\t\t.footer-flat a { font-size: 12px; line-height: 1.4; color: #b0b6be; display: inline-block; padding: 2px 0; }\n\t\t.footer-flat a:hover { color: #e8e9ec; text-decoration: underline; }\n\t\t@media (max-width: 767px) {\n\t\t\t.navdrop, .navdrop-wide { position: static; width: 100%; max-width: 100%; box-shadow: none; margin-top: 4px; padding: 6px; max-height: none; }\n\t\t\t.navmenu, .navlink-plain { flex: 1 1 100%; }\n\t\t\t.navmenu > summary { width: 100%; justify-content: space-between; border-color: #2e3239; background: #181a1f; }\n\t\t\t.navlink-plain { justify-content: space-between; border: 1px solid #2e3239; background: #181a1f; padding: 5px 10px; width: 100%; }\n\t\t\t.navgrid-4 { grid-template-columns: repeat(1, minmax(0, 1fr)); }\n\t\t}\n\t</style>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -216,7 +216,7 @@ func navGlyphRow(links []SurfaceLink) templ.Component {
 				var templ_7745c5c3_Var4 string
 				templ_7745c5c3_Var4, templ_7745c5c3_Err = templruntime.NewAttributeExpression(templ.SafeURL(l.Href)).ResolveURL(ctx)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/render/nav.templ`, Line: 120, Col: 55}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/render/nav.templ`, Line: 119, Col: 55}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var4)
 				if templ_7745c5c3_Err != nil {
@@ -237,7 +237,7 @@ func navGlyphRow(links []SurfaceLink) templ.Component {
 				var templ_7745c5c3_Var5 string
 				templ_7745c5c3_Var5, templ_7745c5c3_Err = templ.JoinStringErrs(l.Label)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/render/nav.templ`, Line: 122, Col: 20}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/render/nav.templ`, Line: 121, Col: 20}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var5))
 				if templ_7745c5c3_Err != nil {
@@ -255,7 +255,7 @@ func navGlyphRow(links []SurfaceLink) templ.Component {
 				var templ_7745c5c3_Var6 string
 				templ_7745c5c3_Var6, templ_7745c5c3_Err = templruntime.NewAttributeExpression(templ.SafeURL(l.Href)).ResolveURL(ctx)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/render/nav.templ`, Line: 125, Col: 55}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/render/nav.templ`, Line: 124, Col: 55}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var6)
 				if templ_7745c5c3_Err != nil {
@@ -276,7 +276,7 @@ func navGlyphRow(links []SurfaceLink) templ.Component {
 				var templ_7745c5c3_Var7 string
 				templ_7745c5c3_Var7, templ_7745c5c3_Err = templ.JoinStringErrs(l.Label)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/render/nav.templ`, Line: 127, Col: 20}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/render/nav.templ`, Line: 126, Col: 20}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var7))
 				if templ_7745c5c3_Err != nil {
@@ -345,7 +345,7 @@ func classIcon(c ClassNavItem) templ.Component {
 		var templ_7745c5c3_Var10 string
 		templ_7745c5c3_Var10, templ_7745c5c3_Err = templruntime.NewAttributeExpression(c.Color).Resolve(ctx)
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/render/nav.templ`, Line: 139, Col: 77}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/render/nav.templ`, Line: 138, Col: 77}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var10)
 		if templ_7745c5c3_Err != nil {
@@ -447,7 +447,7 @@ func ClassesMenu() templ.Component {
 			var templ_7745c5c3_Var12 string
 			templ_7745c5c3_Var12, templ_7745c5c3_Err = templruntime.NewAttributeExpression(templ.SafeURL(c.Href)).ResolveURL(ctx)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/render/nav.templ`, Line: 178, Col: 57}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/render/nav.templ`, Line: 177, Col: 57}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var12)
 			if templ_7745c5c3_Err != nil {
@@ -468,7 +468,7 @@ func ClassesMenu() templ.Component {
 			var templ_7745c5c3_Var13 string
 			templ_7745c5c3_Var13, templ_7745c5c3_Err = templ.JoinStringErrs(c.Name)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/render/nav.templ`, Line: 180, Col: 20}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/render/nav.templ`, Line: 179, Col: 20}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var13))
 			if templ_7745c5c3_Err != nil {
@@ -524,7 +524,7 @@ func DatabaseMenu() templ.Component {
 			var templ_7745c5c3_Var15 string
 			templ_7745c5c3_Var15, templ_7745c5c3_Err = templ.JoinStringErrs(g.Title)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/render/nav.templ`, Line: 195, Col: 39}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/render/nav.templ`, Line: 194, Col: 39}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var15))
 			if templ_7745c5c3_Err != nil {
@@ -626,7 +626,7 @@ func FooterSurfaces() templ.Component {
 				var templ_7745c5c3_Var18 string
 				templ_7745c5c3_Var18, templ_7745c5c3_Err = templruntime.NewAttributeExpression(templ.SafeURL(l.Href)).ResolveURL(ctx)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/render/nav.templ`, Line: 224, Col: 37}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/render/nav.templ`, Line: 223, Col: 37}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var18)
 				if templ_7745c5c3_Err != nil {
@@ -639,7 +639,7 @@ func FooterSurfaces() templ.Component {
 				var templ_7745c5c3_Var19 string
 				templ_7745c5c3_Var19, templ_7745c5c3_Err = templ.JoinStringErrs(l.Label)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/render/nav.templ`, Line: 224, Col: 75}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/render/nav.templ`, Line: 223, Col: 75}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var19))
 				if templ_7745c5c3_Err != nil {
@@ -657,7 +657,7 @@ func FooterSurfaces() templ.Component {
 				var templ_7745c5c3_Var20 string
 				templ_7745c5c3_Var20, templ_7745c5c3_Err = templruntime.NewAttributeExpression(templ.SafeURL(l.Href)).ResolveURL(ctx)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/render/nav.templ`, Line: 226, Col: 37}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/render/nav.templ`, Line: 225, Col: 37}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var20)
 				if templ_7745c5c3_Err != nil {
@@ -670,7 +670,7 @@ func FooterSurfaces() templ.Component {
 				var templ_7745c5c3_Var21 string
 				templ_7745c5c3_Var21, templ_7745c5c3_Err = templ.JoinStringErrs(l.Label)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/render/nav.templ`, Line: 226, Col: 49}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/render/nav.templ`, Line: 225, Col: 49}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var21))
 				if templ_7745c5c3_Err != nil {

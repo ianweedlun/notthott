@@ -12,7 +12,12 @@ import tempfile
 from urllib.parse import urlsplit
 
 # Chromium's SingletonSocket lives under TMPDIR; sun_path caps at 108 bytes, so keep it short.
-_SHORT_TMP = tempfile.mkdtemp(prefix="pw-", dir="/tmp")
+# /tmp is a tmpfs that fills under parallel load and can wedge the GPU process, so prefer
+# /var/tmp (ext4) unless the caller pins a directory.
+_PW_TMP_BASE = os.environ.get("NOTTHOTT_PW_TMPDIR") or "/var/tmp"
+if not os.path.isdir(_PW_TMP_BASE):
+    _PW_TMP_BASE = "/tmp"
+_SHORT_TMP = tempfile.mkdtemp(prefix="pw-", dir=_PW_TMP_BASE)
 os.environ["TMPDIR"] = _SHORT_TMP
 tempfile.tempdir = None
 
@@ -73,6 +78,8 @@ def measure(page, args, data, failures):
             failures.append(message)
 
     page.goto(args.url, wait_until="networkidle", timeout=args.timeout_ms)
+    if args.drawer_gate:
+        check_details_drawer(page, data, failures)
     for selector, expected in args.expect_count:
         count = page.locator(selector).count()
         check(f"{selector}: count {count}, expected {expected}", count == expected,
@@ -108,6 +115,46 @@ def measure(page, args, data, failures):
             failures.append(f"horizontal overflow: scrollWidth {scroll} > innerWidth {inner}")
 
 
+def check_details_drawer(page, data, failures):
+    """Click the shared Details chip and assert the Build/Statements/Provenance
+    panel is fully on-screen and right-aligned to the chip at the nav's right
+    edge. Pins the mobile drawer that used to anchor to a left-aligned chip
+    (F1, panel at x -204..84 at 390px)."""
+    def check(message, ok, **values):
+        data["checks"].append({"ok": ok, **values})
+        if not ok:
+            failures.append(message)
+
+    page.locator("details.build-drawer > summary").click()
+    page.wait_for_timeout(100)
+    metrics = page.evaluate("""() => {
+        const panel = document.querySelector('.drawer-inner');
+        const chip = document.querySelector('details.build-drawer > summary');
+        const container = document.querySelector('nav > div');
+        const r = (el) => { if (!el) return null; const b = el.getBoundingClientRect(); return {x: b.x, y: b.y, width: b.width, height: b.height, right: b.right, bottom: b.bottom}; };
+        return {panel: r(panel), chip: r(chip), container: r(container),
+                innerWidth: window.innerWidth,
+                open: document.querySelector('details.build-drawer').open,
+                panelVisible: !!(panel && (panel.offsetWidth || panel.offsetHeight))};
+    }""")
+    if not metrics.get("panel") or not metrics.get("chip") or not metrics.get("container"):
+        check("details drawer elements missing", False, metrics=metrics)
+        return
+    panel, chip, container = metrics["panel"], metrics["chip"], metrics["container"]
+    check("drawer open", metrics["open"], open=metrics["open"])
+    check("drawer visible", metrics["panelVisible"], visible=metrics["panelVisible"])
+    check("drawer left edge on-screen", panel["x"] >= 0, left=panel["x"])
+    check("drawer right edge within viewport", panel["right"] <= metrics["innerWidth"] + 0.5,
+          right=panel["right"], innerWidth=metrics["innerWidth"])
+    check("drawer right-aligned to chip", abs(panel["right"] - chip["right"]) <= 1,
+          panel_right=panel["right"], chip_right=chip["right"])
+    check("chip right-aligned in nav (not at left edge when alone)",
+          abs(chip["right"] - container["right"]) <= 1,
+          chip_right=chip["right"], container_right=container["right"])
+    check("drawer inside nav content box", panel["x"] >= container["x"] - 0.5,
+          panel_left=panel["x"], container_left=container["x"])
+
+
 def main():
     p = ProbeParser(description=__doc__)
     p.add_argument("--url", required=True)
@@ -118,6 +165,8 @@ def main():
     p.add_argument("--text-present", action="append", default=[])
     p.add_argument("--min-font-px", action="append", type=selector_value(float), default=[])
     p.add_argument("--check-overflow", action="store_true")
+    p.add_argument("--drawer-gate", action="store_true",
+                   help="click the shared Details chip and assert the Build/Statements/Provenance panel is fully on-screen and right-aligned (F1)")
     p.add_argument("--timeout-ms", type=positive_int, default=20000)
     args = p.parse_args()
     if not loopback(args.url):
