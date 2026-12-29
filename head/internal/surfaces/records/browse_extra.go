@@ -351,12 +351,20 @@ func queryExtraBrowseRecords(ctx context.Context, pool *pgxpool.Pool, kind strin
 	limitPH := "$3"
 	offsetPH := "$4"
 	pageArgs = append(pageArgs, f.PageSize, (f.Page-1)*f.PageSize)
+	nameExpr := "COALESCE(n.value_json #>> '{}', '')"
+	idOrder := "(CASE WHEN e.id ~ '^[0-9]+$' THEN e.id::bigint ELSE 0 END) ASC, e.id ASC"
+	orderClause := "ORDER BY (" + nameExpr + " = '') ASC, lower(" + nameExpr + ") ASC, " + idOrder
+	if oracle2.BrowseCuratedKind(kind) {
+		// QA-91 RED-2: same real-first curation as the unfiltered default path.
+		orderClause = "ORDER BY (" + nameExpr + " = '') ASC, " + oracle2.BrowseNameDeprioritizedSQL(kind, nameExpr) + " ASC, (" + oracle2.BrowseNameOccurrenceNumberSQL(nameExpr, "e.id") + " > 1) ASC, lower(" + nameExpr + ") ASC, " + idOrder
+	}
 	listSQL := fmt.Sprintf(
-		"SELECT %s FROM public.entities e %s WHERE e.kind = %s AND e.id = ANY(%s::text[]) ORDER BY (COALESCE(n.value_json #>> '{}', '') = '') ASC, lower(COALESCE(n.value_json #>> '{}', '')) ASC, (CASE WHEN e.id ~ '^[0-9]+$' THEN e.id::bigint ELSE 0 END) ASC, e.id ASC LIMIT %s OFFSET %s",
+		"SELECT %s FROM public.entities e %s WHERE e.kind = %s AND e.id = ANY(%s::text[]) %s LIMIT %s OFFSET %s",
 		strings.Join(selectCols, ", "),
 		strings.Join(joins, " "),
 		pkind,
 		pids,
+		orderClause,
 		limitPH,
 		offsetPH,
 	)

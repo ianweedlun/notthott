@@ -286,6 +286,12 @@ func QueryZonesBrowse(ctx context.Context, pool *pgxpool.Pool, f ZoneBrowseFilte
 
 	limitPH := addArg(f.PageSize)
 	offsetPH := addArg((f.Page - 1) * f.PageSize)
+	// QA-91 RED-2: real map-backed zones first; UNUSED/test rows and rows
+	// without a UiMap assignment sort after them, and duplicate-name copies
+	// after the first occurrence. The raw total is unchanged.
+	nameExpr := "COALESCE(n.value_json #>> '{}', '')"
+	zoneDeprio := "(" + BrowseNameDeprioritizedSQL("zone", nameExpr) + " OR COALESCE(st.value_json #>> '{}', '') <> 'ok')"
+	zoneOcc := BrowseNameOccurrenceNumberSQL(nameExpr, "e.id")
 	listSQL := fmt.Sprintf(`
 SELECT e.id,
        COALESCE(n.value_json #>> '{}', ''),
@@ -296,11 +302,13 @@ SELECT e.id,
        COALESCE(lr.value_json::text, ''),
        COALESCE(zl.value_json #>> '{}', '')
 %s
- ORDER BY (COALESCE(n.value_json #>> '{}', '') = '') ASC,
-          lower(COALESCE(n.value_json #>> '{}', '')) ASC,
+ ORDER BY (%s = '') ASC,
+          %s ASC,
+          (%s > 1) ASC,
+          lower(%s) ASC,
           (CASE WHEN e.id ~ '^[0-9]+$' THEN e.id::bigint ELSE 0 END) ASC,
           e.id ASC
- LIMIT %s OFFSET %s`, fromWhere+whereTail, limitPH, offsetPH)
+ LIMIT %s OFFSET %s`, fromWhere+whereTail, nameExpr, zoneDeprio, zoneOcc, nameExpr, limitPH, offsetPH)
 
 	rows, err := pool.Query(ctx, listSQL, args...)
 	if err != nil {
@@ -829,6 +837,11 @@ SELECT COUNT(*)::bigint
 
 	limitPH := addArg(f.PageSize)
 	offsetPH := addArg((f.Page - 1) * f.PageSize)
+	// QA-91 RED-2: real named factions first; version-prefixed dev rows and
+	// test/placeholder rows sort after them, and duplicate-name copies after
+	// the first occurrence. The raw total is unchanged.
+	factionName := "COALESCE(n.value_json #>> '{}', '')"
+	factionOcc := BrowseNameOccurrenceNumberSQL(factionName, "e.id")
 	listSQL := fmt.Sprintf(`
 SELECT e.id,
        COALESCE(n.value_json #>> '{}', ''),
@@ -842,10 +855,12 @@ SELECT e.id,
        COALESCE(cq.value_json #>> '{}', '0'),
        COALESCE(it.value_json::text, 'false')
 %s
- ORDER BY (COALESCE(n.value_json #>> '{}', '') = '') ASC,
-          lower(COALESCE(n.value_json #>> '{}', '')) ASC,
+ ORDER BY (%s = '') ASC,
+          %s ASC,
+          (%s > 1) ASC,
+          lower(%s) ASC,
           (CASE WHEN e.id ~ '^[0-9]+$' THEN e.id::bigint ELSE 0 END) ASC
- LIMIT %s OFFSET %s`, fromWhere+whereTail, limitPH, offsetPH)
+ LIMIT %s OFFSET %s`, fromWhere+whereTail, factionName, BrowseNameDeprioritizedSQL("faction", factionName), factionOcc, factionName, limitPH, offsetPH)
 
 	rows, err := pool.Query(ctx, listSQL, args...)
 	if err != nil {

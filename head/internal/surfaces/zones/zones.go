@@ -493,9 +493,9 @@ func handleBrowse(w http.ResponseWriter, r *http.Request) {
 		} else if row.LevelTier != "" {
 			detailBits = append(detailBits, "tier "+row.LevelTier)
 		}
-		if row.State != "" {
-			detailBits = append(detailBits, "state "+row.State)
-		}
+		// QA-91 RED-2: the raw `state` code (ok / no_uimap / quest_sort) is
+		// filter metadata, not row copy — the State select still carries the
+		// humanized labels. Keep the default row detail to level info.
 		items = append(items, BrowseItem{
 			ID:       row.ID,
 			Name:     row.Name,
