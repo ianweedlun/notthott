@@ -1,0 +1,3286 @@
+{
+  "format": "npc-icons/v1",
+  "generated_at": "2026-12-29T00:00:00Z",
+  "derivation": "eglink creature_details.displays_json -> CreatureDisplayInfo.PortraitTextureFileDataID (portrait), else creature_details.family -> CreatureFamily.IconFileID (family); first non-zero in display order",
+  "counts": {
+    "portrait": 34,
+    "family": 506,
+    "union": 540,
+    "oracle_npcs": 15829,
+    "served_list_rows": 15817,
+    "no_held_icon": 15289
+  },
+  "id_list_sha256": {
+    "portrait": "a666be3614279566faa8bf513f365d6babaf6b8a43edeec928286d7223f898cd",
+    "family_only": "ff258e29b6ec3ac3b1b6088c292a1c266834490381d9f3ef948842eb37b664ef",
+    "union": "93474b79af057491e6bdb0b3d7aaa59f6178f153cd07a351331c9f8a279d14d9"
+  },
+  "sources": [
+    {
+      "path": "/home/ian/notthott-data/world-eglink-36695d33.sqlite",
+      "sha256": "86714c7971699f729e9b8528fc17bcf10ab2c9de1748b8c49f488e016acdaf87",
+      "build": "1.60.1.71542",
+      "role": "world:eglink creature_details"
+    },
+    {
+      "path": "/home/ian/notthott-data/wowf-1.60.1.71619.sqlite",
+      "sha256": "88f9458ad57135b689a16581726707691df3765c88746840cf9923c7ee2314ad",
+      "build": "1.60.1.71619",
+      "role": "client CreatureDisplayInfo/CreatureFamily"
+    },
+    {
+      "path": "/home/ian/notthott-data/oracle-v1.3-2026-12-23.sqlite",
+      "sha256": "ba1ea638c9af66f522ce0723b7e0f4b359063ae56d3b6022d25e15a0b425e23f",
+      "build": "oracle v1.3",
+      "role": "oracle npcs id universe"
+    },
+    {
+      "path": "/home/ian/notthott-icons/icons-map.json",
+      "sha256": "99ef4116583e572bc157ddcd57419c73b80670988574f88aee69a956b1ecaa14",
+      "build": "1.60.1.71542",
+      "role": "icon sidecar manifest"
+    }
+  ],
+  "entries": [
+    {
+      "npc_id": 30,
+      "tier": "family",
+      "fdid": 132196,
+      "sha256": "e380a6a4142ec283d7219908b1a77a54cf9fbe8da6c0a68c7f9c6332b1fd462d"
+    },
+    {
+      "npc_id": 43,
+      "tier": "family",
+      "fdid": 132196,
+      "sha256": "c1c4c6128775ad592d2e6422406d17bf2eca5c013baf5b5f805ba91411ad29cb"
+    },
+    {
+      "npc_id": 69,
+      "tier": "family",
+      "fdid": 132203,
+      "sha256": "c2b949e7bb45185a983cbd3a6147c2fc5cb8d6a46d40a3abbb962b9ab0acc86b"
+    },
+    {
+      "npc_id": 113,
+      "tier": "family",
+      "fdid": 132184,
+      "sha256": "1c75b0957b302168dde9e437c3d54be0952a4d6b74277388e7f91572a2b81dab"
+    },
+    {
+      "npc_id": 118,
+      "tier": "family",
+      "fdid": 132203,
+      "sha256": "d05f8ef11cab17e8f483606227ed26ec7093c73c473de8758763f8c35bb89775"
+    },
+    {
+      "npc_id": 119,
+      "tier": "family",
+      "fdid": 132184,
+      "sha256": "7ad3956a588c97192212b873d3fff83dcf9e3d78a56804aea6944f6fac33a1b4"
+    },
+    {
+      "npc_id": 154,
+      "tier": "family",
+      "fdid": 132200,
+      "sha256": "a50482ece9979bb55cbbf89fd807e55df7b405ab8092cae97b318dd6bb0fe847"
+    },
+    {
+      "npc_id": 157,
+      "tier": "family",
+      "fdid": 132184,
+      "sha256": "f99cd5f068c8689fa7befeecc6e9579a3279ac8b8013ca49f96c6fb8aa4bc6b8"
+    },
+    {
+      "npc_id": 199,
+      "tier": "family",
+      "fdid": 132200,
+      "sha256": "88af6b62b42182fb0687f14b6d9d26b0c7a681a524a9521784430b58cd99e5a3"
+    },
+    {
+      "npc_id": 213,
+      "tier": "family",
+      "fdid": 132203,
+      "sha256": "a688cdc28d1fe9c3da8983e5a6806ac6f8d438143e82529edb27c4024f84de12"
+    },
+    {
+      "npc_id": 217,
+      "tier": "family",
+      "fdid": 132196,
+      "sha256": "9f1c378d06b19392e2826ded693ed8daf9d17cee797e3e1ddc089a82f0e5da71"
+    },
+    {
+      "npc_id": 299,
+      "tier": "family",
+      "fdid": 132203,
+      "sha256": "eca547606c2eb9e7da0af6d457cd38a716ec8439d7393567ef666d2c8b941449"
+    },
+    {
+      "npc_id": 416,
+      "tier": "family",
+      "fdid": 136218,
+      "sha256": "1f282dcc87b1719b7792584633f14c0e5f929c229cf6df3eb1924ca1d3d50647"
+    },
+    {
+      "npc_id": 417,
+      "tier": "family",
+      "fdid": 136217,
+      "sha256": "6c97dd22439893791000278bb1557c6057a9ac8ad2f512ddd558af7dfe6c2612"
+    },
+    {
+      "npc_id": 428,
+      "tier": "family",
+      "fdid": 132200,
+      "sha256": "454e0da5c557057dcc7b8d0ec272949a2d1e95256336d2ac3264d42e376ee1ce"
+    },
+    {
+      "npc_id": 442,
+      "tier": "family",
+      "fdid": 132196,
+      "sha256": "e881aa91946d05b42195c004aaa75d92cf6e3be71b7e13e8a0abc331ae0b64fb"
+    },
+    {
+      "npc_id": 454,
+      "tier": "family",
+      "fdid": 132184,
+      "sha256": "b4ae657bdbeb2d8c93d03d73a085a9bcd0e1f552d30efafdb3b213f8d7a440bd"
+    },
+    {
+      "npc_id": 471,
+      "tier": "family",
+      "fdid": 132196,
+      "sha256": "38d1755efd37db2ebd6c57ece0ffe716569dcdfa6c26c8e5ee977acb01ac5e17"
+    },
+    {
+      "npc_id": 505,
+      "tier": "family",
+      "fdid": 132196,
+      "sha256": "2e40775adb4090c5c391fa9ec2651f078c4a89742aeb514cceb55ae155b22920"
+    },
+    {
+      "npc_id": 524,
+      "tier": "family",
+      "fdid": 132184,
+      "sha256": "26386fb665884fc8bdd9a1d94cefc1d99caae1e0b2bb1a1a82f37da4411100f5"
+    },
+    {
+      "npc_id": 525,
+      "tier": "family",
+      "fdid": 132203,
+      "sha256": "efcc7b84d6d47227ecefbbd511a799be3f0a915ed131a97dae5cca100590f341"
+    },
+    {
+      "npc_id": 539,
+      "tier": "family",
+      "fdid": 132196,
+      "sha256": "b79a7fc940649412eb537743fab9f49f8d12cdebd5db1ceacef8794f24095a64"
+    },
+    {
+      "npc_id": 547,
+      "tier": "family",
+      "fdid": 132184,
+      "sha256": "ac8dcccfbc54b02b6be7cdc5a148d8fa149cff810878cb2b18f513deef2da7fb"
+    },
+    {
+      "npc_id": 565,
+      "tier": "family",
+      "fdid": 132203,
+      "sha256": "0e7b85a4ce7884b00e81cb7d22079e1f84b4e173a8fd0c4af5d406a5997368e8"
+    },
+    {
+      "npc_id": 569,
+      "tier": "family",
+      "fdid": 132196,
+      "sha256": "86b29a7cf5e58802cc7a0500cbf3ce25fe4726b524e75807a51b837ecca04228"
+    },
+    {
+      "npc_id": 628,
+      "tier": "family",
+      "fdid": 132203,
+      "sha256": "de0d14f444e57325ba0470dccad4916d5cefea31338c5fa756e381b25acccb2c"
+    },
+    {
+      "npc_id": 681,
+      "tier": "family",
+      "fdid": 132185,
+      "sha256": "6bc15a14bb399b458c93cc2a6d2210f78e2f3327455c883f6ec3d28a50a677af"
+    },
+    {
+      "npc_id": 682,
+      "tier": "family",
+      "fdid": 132185,
+      "sha256": "6a3d6469fa37128fd63ed53027e6c9ccfecbfe07672b87aa440d4a17b3da52e4"
+    },
+    {
+      "npc_id": 683,
+      "tier": "family",
+      "fdid": 132185,
+      "sha256": "f1feab3d027c28d5242c239f21d5e0bd47e3d35f824eec8459361b16aa22610b"
+    },
+    {
+      "npc_id": 684,
+      "tier": "family",
+      "fdid": 132185,
+      "sha256": "272f3fd3e503c957f32e436a339ee17ce113e9f24b8b7bb48128f034cbf2f298"
+    },
+    {
+      "npc_id": 685,
+      "tier": "family",
+      "fdid": 132193,
+      "sha256": "799c34705130ac6216b25086cee4d78a07e2cb1b85c0c167ef08b577badfe69f"
+    },
+    {
+      "npc_id": 686,
+      "tier": "family",
+      "fdid": 132193,
+      "sha256": "ce290fe732b07f7a061cdb9920d389bb457e3e9d8234c1b3269c754ac7832b36"
+    },
+    {
+      "npc_id": 687,
+      "tier": "family",
+      "fdid": 132193,
+      "sha256": "8075caf336bdf406dcd2551656253df4bd6e782a516112f7e488e36bf0a23b5c"
+    },
+    {
+      "npc_id": 698,
+      "tier": "family",
+      "fdid": 132185,
+      "sha256": "3745184d9a376d433c79f239d9bbe926099997d31a976425fafa082cc8e97635"
+    },
+    {
+      "npc_id": 728,
+      "tier": "family",
+      "fdid": 132185,
+      "sha256": "2055697065392b32a10dada5a41d28f2870bce38571c45e2a783c0ce0166529a"
+    },
+    {
+      "npc_id": 729,
+      "tier": "family",
+      "fdid": 132185,
+      "sha256": "0771fe5957a72ce736b5e49bdfba342de38c1c1de41ef930be7f4de371f6a037"
+    },
+    {
+      "npc_id": 730,
+      "tier": "family",
+      "fdid": 132193,
+      "sha256": "1da0793614c82d89ef13a176c68ac3b22eecfff6abbb1c13b08ea81326e54baf"
+    },
+    {
+      "npc_id": 731,
+      "tier": "family",
+      "fdid": 132185,
+      "sha256": "801a2fbd9b35b0e7089b887602fe6ce9536576bc2991032bc169fa7149a64777"
+    },
+    {
+      "npc_id": 736,
+      "tier": "family",
+      "fdid": 132185,
+      "sha256": "b272475173a49bf0b5f1ec4276e0c669c24b73e555f950308f7dbc9cf37a9270"
+    },
+    {
+      "npc_id": 756,
+      "tier": "family",
+      "fdid": 132185,
+      "sha256": "5e7cd2019890c560ef7df3238c672b58a1fc01d170d68eded9dea513f65091e2"
+    },
+    {
+      "npc_id": 767,
+      "tier": "family",
+      "fdid": 132185,
+      "sha256": "c18a27359a1c459cf5cec0caec8704314aa98331ee923fd4bf84e6531855911b"
+    },
+    {
+      "npc_id": 768,
+      "tier": "family",
+      "fdid": 132185,
+      "sha256": "944fb786ca66ea45cfeaced27b5f074c071d87a707b28177d3cfd9bcaa3d76ae"
+    },
+    {
+      "npc_id": 769,
+      "tier": "family",
+      "fdid": 132196,
+      "sha256": "708c7eee26883e6c12e992194622121b07593d4baa9c5d4efc6c8c487d367dcb"
+    },
+    {
+      "npc_id": 772,
+      "tier": "family",
+      "fdid": 132185,
+      "sha256": "9fb42a0d405d58d9e44eb25365d15dcb700c52f8a41f06277d45d37d2f3e8c45"
+    },
+    {
+      "npc_id": 822,
+      "tier": "family",
+      "fdid": 132183,
+      "sha256": "a7c93a559831150d2151d5d52c30d8ca6c317ed314e28ee43d5f05136e2487a5"
+    },
+    {
+      "npc_id": 833,
+      "tier": "family",
+      "fdid": 132203,
+      "sha256": "4a1c1c65bfb95b77dfa42fe2f5926dd6b5d101e8f963cf54ed3ba898de93efee"
+    },
+    {
+      "npc_id": 834,
+      "tier": "family",
+      "fdid": 132203,
+      "sha256": "07a1246aa56bdbb17f558fd2cf74ef88a7fa031ec6c8bf4b10ac7bcbae1545aa"
+    },
+    {
+      "npc_id": 854,
+      "tier": "family",
+      "fdid": 132193,
+      "sha256": "5941ed28a979d98c031a65c2432e3c07f10dd3f82c4e56b45631aaed5fab0f8d"
+    },
+    {
+      "npc_id": 855,
+      "tier": "family",
+      "fdid": 132193,
+      "sha256": "638b465902b39ccb8b2d9a3dcd8a3cc6d9f6dbdf8b5f245bf06b5d32c4d6135c"
+    },
+    {
+      "npc_id": 856,
+      "tier": "family",
+      "fdid": 132193,
+      "sha256": "9b8fa92c6d74adc6119f1f92b89cef77b2a2348ccbb9c573aec20f71f94181bd"
+    },
+    {
+      "npc_id": 858,
+      "tier": "family",
+      "fdid": 132196,
+      "sha256": "d4a94575da177d7d048dee3e854881a45f3e85c58c19f3d2f9054ffad6d420f3"
+    },
+    {
+      "npc_id": 922,
+      "tier": "family",
+      "fdid": 132186,
+      "sha256": "53a1874486a78130f2c5c773ac342f852c525c046388661908a2bf519661c361"
+    },
+    {
+      "npc_id": 923,
+      "tier": "family",
+      "fdid": 132203,
+      "sha256": "6af31b01c1bc656581b1b0481e04b40d4d26a02ed6ed2d9f422a0f3e88c467f8"
+    },
+    {
+      "npc_id": 930,
+      "tier": "family",
+      "fdid": 132196,
+      "sha256": "8e31903ee51e4d9fc5e82a498e4a337d64c2e7d34050ee6e1b0bfb8f922b2ed7"
+    },
+    {
+      "npc_id": 949,
+      "tier": "family",
+      "fdid": 132196,
+      "sha256": "21225d6c0d0a41ed90747bdaf8e5d332dddb643c0e9c69a55fa287b24a8072a2"
+    },
+    {
+      "npc_id": 976,
+      "tier": "family",
+      "fdid": 132185,
+      "sha256": "e386d58cc0e111e23a4fd15d0171110d1a5406cffaf6fde595f9b5534039ad25"
+    },
+    {
+      "npc_id": 977,
+      "tier": "family",
+      "fdid": 132185,
+      "sha256": "99d7c91616853c11bd09b28b230f625aab3aab1427b75f5f451ca058a226a4e8"
+    },
+    {
+      "npc_id": 1015,
+      "tier": "family",
+      "fdid": 132193,
+      "sha256": "dfa12c21710c335cf684e62288d174a2e8036c2c744424b8a670c61f81fbaaaa"
+    },
+    {
+      "npc_id": 1016,
+      "tier": "family",
+      "fdid": 132193,
+      "sha256": "c36cef216a6a056f3befbaea0fb8064508759ffaddf0f93b17b97cb47295e1a1"
+    },
+    {
+      "npc_id": 1017,
+      "tier": "family",
+      "fdid": 132193,
+      "sha256": "5fb2b78ef066f6b738ec713da2fe740b58aa29b14823a48420605273b10c89d5"
+    },
+    {
+      "npc_id": 1018,
+      "tier": "family",
+      "fdid": 132193,
+      "sha256": "af44be50b16508651642dace245199a387db244f99314de032aecfbd60f5a7e1"
+    },
+    {
+      "npc_id": 1019,
+      "tier": "family",
+      "fdid": 132193,
+      "sha256": "fb66e0ec28bdaa49d52ae24b65bd4822d8e2a5d3d0e175ac9abc98a3f1ac97b0"
+    },
+    {
+      "npc_id": 1020,
+      "tier": "family",
+      "fdid": 132193,
+      "sha256": "485171bbcdfd4405920de019da17bf6a6e055db3d7ecfd2586d5716adcdc031e"
+    },
+    {
+      "npc_id": 1021,
+      "tier": "family",
+      "fdid": 132193,
+      "sha256": "be6542dc5dd2152dc83d2e6f164be324ed7f3305a29489e84863deb7a78f415a"
+    },
+    {
+      "npc_id": 1022,
+      "tier": "family",
+      "fdid": 132193,
+      "sha256": "7f637d92d1f5f051fd8bf0cfe445b05da7b624986c6c2c0b96223b083bfb114c"
+    },
+    {
+      "npc_id": 1023,
+      "tier": "family",
+      "fdid": 132193,
+      "sha256": "19de09258ebd2fd0c6f9fdcb1e67f914b7f479275ce325a994395a50c9dcd998"
+    },
+    {
+      "npc_id": 1082,
+      "tier": "family",
+      "fdid": 132187,
+      "sha256": "ad84a03bc930ec6f0b588b24c23f9cc6a1776d4c6e97e233a094b2ceff3f9fb3"
+    },
+    {
+      "npc_id": 1084,
+      "tier": "family",
+      "fdid": 132187,
+      "sha256": "b2adff130ad6df94ee4b8609b9583fd59b48e9eec266426030768bd195d2db90"
+    },
+    {
+      "npc_id": 1085,
+      "tier": "family",
+      "fdid": 132185,
+      "sha256": "3fd9ee635c1e92543e74247e2619d91c525e1b2678984418792b2ce5991d875c"
+    },
+    {
+      "npc_id": 1087,
+      "tier": "family",
+      "fdid": 132187,
+      "sha256": "284e8a86aa6d1ee28970160a37191df45488823d8368b23fe9d34d5d2dc62175"
+    },
+    {
+      "npc_id": 1108,
+      "tier": "family",
+      "fdid": 132189,
+      "sha256": "09499e1650160de8c0cab25583a75d1ff900f1ce02bf25c6810bce44fe552335"
+    },
+    {
+      "npc_id": 1109,
+      "tier": "family",
+      "fdid": 132200,
+      "sha256": "9eba5f608e4e6ec886e27a586fcf410881104181f1ade3116e8bbcbdff7f64a8"
+    },
+    {
+      "npc_id": 1111,
+      "tier": "family",
+      "fdid": 132196,
+      "sha256": "16cae5d7a9132d962202279aed25bb7a9c3773798b048c1bf7e0caa45ed94e83"
+    },
+    {
+      "npc_id": 1114,
+      "tier": "family",
+      "fdid": 132189,
+      "sha256": "fb4de6ce1981c3fa10b172bd7588e4e47913676105a66f82924ed3676b2dda81"
+    },
+    {
+      "npc_id": 1125,
+      "tier": "family",
+      "fdid": 132184,
+      "sha256": "52aac0499630bf918ced67830e9bfae1473afbc79a71a93ec55c30b75d5009c4"
+    },
+    {
+      "npc_id": 1126,
+      "tier": "family",
+      "fdid": 132184,
+      "sha256": "8f148e0b408d61dd5dfe00fb902349355696b2c42e71b408b48d05bdb17cf3bc"
+    },
+    {
+      "npc_id": 1127,
+      "tier": "family",
+      "fdid": 132184,
+      "sha256": "86e75d815548c5a49d04b0d3dee5cac958657912a3dfce1ad6ad358cd04a7e59"
+    },
+    {
+      "npc_id": 1128,
+      "tier": "family",
+      "fdid": 132183,
+      "sha256": "d9762e5c3b4de4894ad5af7658fc7d36d62a69e0b856b94ba3f361fa81656cf2"
+    },
+    {
+      "npc_id": 1129,
+      "tier": "family",
+      "fdid": 132183,
+      "sha256": "bc7b19154373c710631bb6ed5480b98c443d032b398d39597a60cf4f73220c4e"
+    },
+    {
+      "npc_id": 1131,
+      "tier": "family",
+      "fdid": 132203,
+      "sha256": "ac88773fa8499d7536c7ef128f603b136148b470a08016fac52523667c338fa6"
+    },
+    {
+      "npc_id": 1132,
+      "tier": "family",
+      "fdid": 132203,
+      "sha256": "682715c5d0daa53351f22711e126a469df6592ff4441e93346c058c05dccee80"
+    },
+    {
+      "npc_id": 1138,
+      "tier": "family",
+      "fdid": 132203,
+      "sha256": "e9046c9eac732e342a7deff2307969ff59e35c9c8190d25179ccb9c74488c751"
+    },
+    {
+      "npc_id": 1150,
+      "tier": "family",
+      "fdid": 132187,
+      "sha256": "d9c5382e50ecf0d0676124c8ccfb4c606638dba96d4a34f185b06a6ee795e714"
+    },
+    {
+      "npc_id": 1151,
+      "tier": "family",
+      "fdid": 132187,
+      "sha256": "8cd1007cd179eaf76e21f2196b1dfb0e538abdaef830b5249359ddc42b40d2b9"
+    },
+    {
+      "npc_id": 1152,
+      "tier": "family",
+      "fdid": 132187,
+      "sha256": "52b49dc6348e98cd188eba0de96bc66f2e5a5a8117ef666bf6f7cd76805531f4"
+    },
+    {
+      "npc_id": 1184,
+      "tier": "family",
+      "fdid": 132196,
+      "sha256": "974ad65a5ad3ee03ef1e9e76258ec57980d57ca8571310c7e678c5883bb5290f"
+    },
+    {
+      "npc_id": 1186,
+      "tier": "family",
+      "fdid": 132183,
+      "sha256": "82897aacfbc6799825a28edbfcf816d3e80632a73c49b3fda7ad34a1ca1663a8"
+    },
+    {
+      "npc_id": 1190,
+      "tier": "family",
+      "fdid": 132184,
+      "sha256": "6d1f5f2647808a95ed808b30a86de135fc4a955f6b76872f92e58b99ca46d2d5"
+    },
+    {
+      "npc_id": 1191,
+      "tier": "family",
+      "fdid": 132184,
+      "sha256": "a328e766e30fd16eda4564a2e158751ce1e180a7d4b0a79cfed2974e2ba8a3c8"
+    },
+    {
+      "npc_id": 1194,
+      "tier": "family",
+      "fdid": 132200,
+      "sha256": "8b9d6f197eeb12698b1727b427d7833450009075bbf6b6347778f443ad1bb512"
+    },
+    {
+      "npc_id": 1195,
+      "tier": "family",
+      "fdid": 132196,
+      "sha256": "aa23e1a596029224e5ca465a4b250e671f7b14a2248c53f8ad1354622bceff72"
+    },
+    {
+      "npc_id": 1196,
+      "tier": "family",
+      "fdid": 132183,
+      "sha256": "d24cb16d6f9e3565fac5e36a5a2dd30c5fbc0320352c8ef62a5fe0b2a96a4202"
+    },
+    {
+      "npc_id": 1201,
+      "tier": "family",
+      "fdid": 132185,
+      "sha256": "95537644c815ddd5f0dffaa66e56a52a0f8b17c36e584fd8f51f91ae30081d2b"
+    },
+    {
+      "npc_id": 1258,
+      "tier": "family",
+      "fdid": 132203,
+      "sha256": "6cf6b954f71438611c434e7d95054adc9416eb80f48fb26646661851b94abadc"
+    },
+    {
+      "npc_id": 1353,
+      "tier": "family",
+      "fdid": 132193,
+      "sha256": "891076168410904e6b6ed0953b1ee5d5f7a60c9b467f11ebccd231f946aeae7a"
+    },
+    {
+      "npc_id": 1400,
+      "tier": "family",
+      "fdid": 132187,
+      "sha256": "312d9bb1e69b13e0deeba9e5c03907a7ce206d07d0b98cbf12273f8eb97afeee"
+    },
+    {
+      "npc_id": 1417,
+      "tier": "family",
+      "fdid": 132187,
+      "sha256": "93c139256327cc90caf60e4ee7d30098967337a0b8c1ea03d789906ca971f6ca"
+    },
+    {
+      "npc_id": 1511,
+      "tier": "family",
+      "fdid": 132189,
+      "sha256": "5cd5c588f51567ca8483b5a251591b32aaaaa9b676d308604bcbf6f1be1426ff"
+    },
+    {
+      "npc_id": 1516,
+      "tier": "family",
+      "fdid": 132189,
+      "sha256": "7c75df80582a4ecb2a84925ed6f54f23b53ae411c5094151274ad6d2b6098213"
+    },
+    {
+      "npc_id": 1553,
+      "tier": "family",
+      "fdid": 132182,
+      "sha256": "cc83b004cce4e7f2cf48d7e417b7d2e0f1792c77f05192fbb22dcea6afba0020"
+    },
+    {
+      "npc_id": 1554,
+      "tier": "family",
+      "fdid": 132182,
+      "sha256": "c271711739a677f3d87904d02245ea705b5a0fc6ecc58a3ebb7709da9ca85794"
+    },
+    {
+      "npc_id": 1555,
+      "tier": "family",
+      "fdid": 132196,
+      "sha256": "d0848ef91422177f280230b16d55bffcfddf31f58266a67fde3f675600037528"
+    },
+    {
+      "npc_id": 1557,
+      "tier": "family",
+      "fdid": 132189,
+      "sha256": "f6e401b4d79f3128351c60f7d6ce61b6037d5af3ad5f57d101381a52cc651626"
+    },
+    {
+      "npc_id": 1558,
+      "tier": "family",
+      "fdid": 132189,
+      "sha256": "87f90a207b5d508a384d89f1ebc7aba807604f5e4018fdec66e7967cc843e0f2"
+    },
+    {
+      "npc_id": 1693,
+      "tier": "family",
+      "fdid": 132187,
+      "sha256": "2e35c06e7a1bac6d3b86cf0ee57982c86f8968ec4a1bc021ff7fdf1d1843bdf1"
+    },
+    {
+      "npc_id": 1713,
+      "tier": "family",
+      "fdid": 132185,
+      "sha256": "f873da92e7a5828889f22873595ae1a09c784c954e6a576a11eeddf0bc9096bc"
+    },
+    {
+      "npc_id": 1765,
+      "tier": "family",
+      "fdid": 132203,
+      "sha256": "c4bfae1b793a0d07bdd272037b77010f76105a56bba3b341b1db425b1a620c9d"
+    },
+    {
+      "npc_id": 1766,
+      "tier": "family",
+      "fdid": 132203,
+      "sha256": "3fbd7649195e0050085ef4ac4805164b21fc387f9a547623ea90332ae2939c39"
+    },
+    {
+      "npc_id": 1778,
+      "tier": "family",
+      "fdid": 132183,
+      "sha256": "08307b520324f14f38b29eaf1116a4f765573d860db45b08e1c6812fafb5ae48"
+    },
+    {
+      "npc_id": 1797,
+      "tier": "family",
+      "fdid": 132183,
+      "sha256": "cf9e0b0c815d826e0b886df7117d20bf2770ecb1ee42172b09a0ed408d8dfcc4"
+    },
+    {
+      "npc_id": 1809,
+      "tier": "family",
+      "fdid": 132200,
+      "sha256": "5587e281a7c82f723735aca9973d5b571ff218d49c0da15ee00f5760bf4264a1"
+    },
+    {
+      "npc_id": 1811,
+      "tier": "family",
+      "fdid": 132200,
+      "sha256": "4c777574c5611553cbda0848d013230a783d5f74820ad3b56f9b2eea729e9136"
+    },
+    {
+      "npc_id": 1815,
+      "tier": "family",
+      "fdid": 132183,
+      "sha256": "0ad4ece23888465f44c8cfaeea5d98955ecaa0a3991565f603ed39356d058004"
+    },
+    {
+      "npc_id": 1816,
+      "tier": "family",
+      "fdid": 132183,
+      "sha256": "df3a1c2b1940cab4c0d83b619ca4d14bcc94f24708072d6ac28cf23ef4d2b22b"
+    },
+    {
+      "npc_id": 1817,
+      "tier": "family",
+      "fdid": 132203,
+      "sha256": "050775a960b8f43e93a69ff7cd2dbfdc26e46e188c315f4a78f943d2f725de38"
+    },
+    {
+      "npc_id": 1821,
+      "tier": "family",
+      "fdid": 132196,
+      "sha256": "1e4750861d220ebaa72350c0de6bc992a5b966112bd0aaeeb072e5fedfd9aa1a"
+    },
+    {
+      "npc_id": 1822,
+      "tier": "family",
+      "fdid": 132196,
+      "sha256": "f0f7bfd55291035dd9d8acae0e42a9044574b22d0bfe162ea76c1e75be09792f"
+    },
+    {
+      "npc_id": 1824,
+      "tier": "family",
+      "fdid": 132196,
+      "sha256": "e436e00b719efda178f02b1de2fef2a959d01cc7c6d4cfd489f420a7c192d9fc"
+    },
+    {
+      "npc_id": 1860,
+      "tier": "family",
+      "fdid": 136221,
+      "sha256": "017025bf01b5396fc4fd43c2690ba8f8ef873a711503ed787568042f20746d6d"
+    },
+    {
+      "npc_id": 1863,
+      "tier": "family",
+      "fdid": 136220,
+      "sha256": "4f16004bb522168b6a30ad198673f41c7495cf672a48cdf694858e2822d39072"
+    },
+    {
+      "npc_id": 1922,
+      "tier": "family",
+      "fdid": 132203,
+      "sha256": "0b43a6332882e3becadc5326a40085f6f0993f045934197082db8dea36c13b06"
+    },
+    {
+      "npc_id": 1923,
+      "tier": "family",
+      "fdid": 132203,
+      "sha256": "38121b14489fd9e37991c69f5b450031ace36acc68aa6e3926dce39b1bdb9b92"
+    },
+    {
+      "npc_id": 2043,
+      "tier": "family",
+      "fdid": 132185,
+      "sha256": "6e78ec5d1354b66c05e053dfcd10e58b7cdd0493d07a071e19b13cd2819a1d0c"
+    },
+    {
+      "npc_id": 2069,
+      "tier": "family",
+      "fdid": 132185,
+      "sha256": "e08731138a390debedada95e8d5e23d01bb8a78f13f14bd5e08025f9753950a1"
+    },
+    {
+      "npc_id": 2070,
+      "tier": "family",
+      "fdid": 132185,
+      "sha256": "5182c009d5ee10fc9f41e6f93c3b62d0d5eb1dd92b04d2d9b4f573c785567f69"
+    },
+    {
+      "npc_id": 2071,
+      "tier": "family",
+      "fdid": 132185,
+      "sha256": "1ce9562b03a01bb44c4704da7c29fac1eccc89051b3cee57a196bcf3ee8ee3bb"
+    },
+    {
+      "npc_id": 2089,
+      "tier": "family",
+      "fdid": 132187,
+      "sha256": "e49e096ae64381a551afa61924ce53b53a235ededd5d0b90b5af319a96af381e"
+    },
+    {
+      "npc_id": 2163,
+      "tier": "family",
+      "fdid": 132183,
+      "sha256": "78e19411d8746ea279c160fbbd688f66914734e24699b56f2ae906f81835ee56"
+    },
+    {
+      "npc_id": 2231,
+      "tier": "family",
+      "fdid": 132186,
+      "sha256": "48698458cf5036abc38865e6fc0a25cbe6141192f2d2f65b4d77d2c0ea8e809e"
+    },
+    {
+      "npc_id": 2232,
+      "tier": "family",
+      "fdid": 132186,
+      "sha256": "b5550235451bef305ad32da618886d5fcb48cb59ab9d4706aab2a675a152fb58"
+    },
+    {
+      "npc_id": 2233,
+      "tier": "family",
+      "fdid": 132186,
+      "sha256": "872a815cf5744025aff43bdceb7bf2697a945934644e9c863a6daa13ef832cfd"
+    },
+    {
+      "npc_id": 2234,
+      "tier": "family",
+      "fdid": 132186,
+      "sha256": "074ff76920cba02dc6ec9cadefa739728dfa7d2708332d4954aedc3f080815c9"
+    },
+    {
+      "npc_id": 2235,
+      "tier": "family",
+      "fdid": 132186,
+      "sha256": "9b3081cf97e6d648fc7dd456f0ba070c9cca17aa0f893149750c372b68c117fb"
+    },
+    {
+      "npc_id": 2236,
+      "tier": "family",
+      "fdid": 132186,
+      "sha256": "f1c77dc85564df495f35bfcff47e5564e0acad8752a8e3837c2c99d90c682464"
+    },
+    {
+      "npc_id": 2323,
+      "tier": "family",
+      "fdid": 132198,
+      "sha256": "b89fd811f718e843757b08509a8fbec55401b8c2f44116d60da5fee82f068a7f"
+    },
+    {
+      "npc_id": 2348,
+      "tier": "family",
+      "fdid": 132196,
+      "sha256": "f9f17b6bdc539239789ad7fc15fb60406a5dda4704cd8d639b55c230b755c212"
+    },
+    {
+      "npc_id": 2349,
+      "tier": "family",
+      "fdid": 132196,
+      "sha256": "adb54c9f63f167d796b9c437f6d0bddfd84d8a895c8c483e5ee9874d6f15e5ac"
+    },
+    {
+      "npc_id": 2350,
+      "tier": "family",
+      "fdid": 132196,
+      "sha256": "47a2ed29064cab800a5378f27a17f9d8ba72bbd1ea13661233b044bcab1d7378"
+    },
+    {
+      "npc_id": 2351,
+      "tier": "family",
+      "fdid": 132183,
+      "sha256": "8c4747a4eccb4a1a0127ec18b66f10132fd562bd4cb7d4cf51c866333f0b2953"
+    },
+    {
+      "npc_id": 2354,
+      "tier": "family",
+      "fdid": 132183,
+      "sha256": "126b7c194da76ace46241c8614f730dec48c58f5d8de89f0127df35bf769fc84"
+    },
+    {
+      "npc_id": 2356,
+      "tier": "family",
+      "fdid": 132183,
+      "sha256": "4ef48f3859f87f35b055de7565d1e3a9c3a150ed5d346aed6a2c913a9032e32a"
+    },
+    {
+      "npc_id": 2384,
+      "tier": "family",
+      "fdid": 132185,
+      "sha256": "ba0d8a23511a8f5b362046e286b5d266dbc64db632bd962a80b6fb43ece91181"
+    },
+    {
+      "npc_id": 2406,
+      "tier": "family",
+      "fdid": 132185,
+      "sha256": "12e10fb46e937ca5cc2980362a89b0b983c57a9c8b55544554f5f5a708bb2ac8"
+    },
+    {
+      "npc_id": 2407,
+      "tier": "family",
+      "fdid": 132185,
+      "sha256": "b18908e6c6f9639a12fec0e74648625ba9eebfa7f458dc7c381e748b3badafcd"
+    },
+    {
+      "npc_id": 2408,
+      "tier": "family",
+      "fdid": 132199,
+      "sha256": "1be4bf4d53eb04a9dfe9a4c1822a3c47808633bc7ca325bce26702e31f3c6860"
+    },
+    {
+      "npc_id": 2544,
+      "tier": "family",
+      "fdid": 132186,
+      "sha256": "cef97c3dabd8b7887cf0f394ea141c8809da969d9a8f56378a60a7cd7cb66378"
+    },
+    {
+      "npc_id": 2559,
+      "tier": "family",
+      "fdid": 132193,
+      "sha256": "1194eed8f6378a20dfc5b9c1feaef0ac08b37dcef7d3c0ff2430db48567b0f83"
+    },
+    {
+      "npc_id": 2560,
+      "tier": "family",
+      "fdid": 132193,
+      "sha256": "89d138e0a8ab4936ca76c63cc62044b1f3f8f3307e5f43b03acbc0aef42bba94"
+    },
+    {
+      "npc_id": 2561,
+      "tier": "family",
+      "fdid": 132193,
+      "sha256": "1a8dab92653f01bcde49575195a2bd267e6d59101b1ba37eac5fd550d3353295"
+    },
+    {
+      "npc_id": 2563,
+      "tier": "family",
+      "fdid": 132196,
+      "sha256": "5821f43256ade7d2433f56bc3fee0fd042f43af15965f5b3577da852cdc56041"
+    },
+    {
+      "npc_id": 2565,
+      "tier": "family",
+      "fdid": 132196,
+      "sha256": "7fda03a5419f8a5a9e21a89a49fc9174129a231f0e491426c5873f91848f111f"
+    },
+    {
+      "npc_id": 2578,
+      "tier": "family",
+      "fdid": 132200,
+      "sha256": "606f5d9ce43b2b9b90e0a1b4c3c7662cd7bd452b653cbae02c34760a6a6f4be4"
+    },
+    {
+      "npc_id": 2579,
+      "tier": "family",
+      "fdid": 132200,
+      "sha256": "97a29db880128d6a733d79e2078d64c91a7410dc2c4540c4df1d421f58cf970a"
+    },
+    {
+      "npc_id": 2580,
+      "tier": "family",
+      "fdid": 132200,
+      "sha256": "a0bd3151ab826b9cb81d71eca5d73e6efc67d25c57bce737ec8fb74e1a551c3e"
+    },
+    {
+      "npc_id": 2635,
+      "tier": "family",
+      "fdid": 132187,
+      "sha256": "6a8a9bee407cfab7b871b63c66ce514d24126832fc5e29fa5dfb7525971d8745"
+    },
+    {
+      "npc_id": 2727,
+      "tier": "family",
+      "fdid": 132203,
+      "sha256": "fbdfa47a5d201d710a814fdd2cd89313b4a139af14aa17c15e52b2f5121c89a0"
+    },
+    {
+      "npc_id": 2728,
+      "tier": "family",
+      "fdid": 132203,
+      "sha256": "ce6269907add89e0fafeb0d30f76e18a475cfbd120d2cea28294d013506b4aa5"
+    },
+    {
+      "npc_id": 2729,
+      "tier": "family",
+      "fdid": 132203,
+      "sha256": "6c241238240499d3814d1d4c3db4c3874556a6b6ada90d658edb2ae7057fde00"
+    },
+    {
+      "npc_id": 2731,
+      "tier": "family",
+      "fdid": 132185,
+      "sha256": "1a8be41607285115cac7e897aa2a05152c0c5aff21ef04bc874a76744d8ec020"
+    },
+    {
+      "npc_id": 2732,
+      "tier": "family",
+      "fdid": 132185,
+      "sha256": "12a62636c88d1c41929924e2c7cfb3b0a0f348fd4c2ac27f80bbccf36e804f89"
+    },
+    {
+      "npc_id": 2734,
+      "tier": "family",
+      "fdid": 132185,
+      "sha256": "5d4e9358eb8bedc4b1614680a20a779cd8a2f9766bc1b25241672ec45f6ebdfe"
+    },
+    {
+      "npc_id": 2829,
+      "tier": "family",
+      "fdid": 132200,
+      "sha256": "f8f11abd81ae09e455c61dfb85952491ebd3f142fb383e2003f4407d42af8171"
+    },
+    {
+      "npc_id": 2830,
+      "tier": "family",
+      "fdid": 132200,
+      "sha256": "ad9e722fdb6c16b3e6e6a891cfa296edb0666668c934ed73c7f16653a23b2b29"
+    },
+    {
+      "npc_id": 2831,
+      "tier": "family",
+      "fdid": 132200,
+      "sha256": "e84209e6371c5545ea7606c697b7f2de9313f63ef73e62f64002ce767ee35ed4"
+    },
+    {
+      "npc_id": 2923,
+      "tier": "family",
+      "fdid": 132203,
+      "sha256": "b527ad861e3d9724d46fde6377241b3df66de8b79ef4a12df0543c1184b10f1e"
+    },
+    {
+      "npc_id": 2925,
+      "tier": "family",
+      "fdid": 132203,
+      "sha256": "914e9666c5e4531402fbb00ee2af152431e60d88108e091686dab290bc36ba90"
+    },
+    {
+      "npc_id": 2926,
+      "tier": "family",
+      "fdid": 132203,
+      "sha256": "2bb98894f09132463652c8ae7d86d68629b0ab82e76587f4e6a4cadb7143152c"
+    },
+    {
+      "npc_id": 2931,
+      "tier": "family",
+      "fdid": 132200,
+      "sha256": "f45238a1c79f7ce62cc9d7945eda8e2f85b0d536111dfab2ad1e1fbebd730a57"
+    },
+    {
+      "npc_id": 2955,
+      "tier": "family",
+      "fdid": 132198,
+      "sha256": "d598ab0b12d526ce22aead14e133d6c930b69929cf2acf752f09b1cf459048e8"
+    },
+    {
+      "npc_id": 2956,
+      "tier": "family",
+      "fdid": 132198,
+      "sha256": "e1645c0270a2e897701730dc99efe34b4067ee3a52ee225ca68ec0ba2f4d007b"
+    },
+    {
+      "npc_id": 2957,
+      "tier": "family",
+      "fdid": 132198,
+      "sha256": "bda97f70913f85b2e97542ad9db8965909262648ba76c58a4e7f0fe9f26d5957"
+    },
+    {
+      "npc_id": 2958,
+      "tier": "family",
+      "fdid": 132203,
+      "sha256": "a4cdc2cf08718c8bb7536478c36e933e5b21bb022e86d80054110b93ee0793b1"
+    },
+    {
+      "npc_id": 2959,
+      "tier": "family",
+      "fdid": 132203,
+      "sha256": "b7fc202f61ef06425c67d00ae32351801e4a75ac1e04f6c4463d1d11a75847cd"
+    },
+    {
+      "npc_id": 2960,
+      "tier": "family",
+      "fdid": 132203,
+      "sha256": "622d265962a88106a9ee95e9820f3a20fd060a17b053553b18afaf5d0d65fc7f"
+    },
+    {
+      "npc_id": 2969,
+      "tier": "family",
+      "fdid": 132200,
+      "sha256": "341d961b97ba0653bb24cd816d24731fd289920db06c6c48030b30f444b0ff65"
+    },
+    {
+      "npc_id": 2970,
+      "tier": "family",
+      "fdid": 132200,
+      "sha256": "7fa5613f3de9bf8df3a174ddc1ef85ae85c62e7038ed21ed4d72ee8cdfe0f4a1"
+    },
+    {
+      "npc_id": 2971,
+      "tier": "family",
+      "fdid": 132200,
+      "sha256": "b2b085dda71a5095c6bbcec8061e57b096127972f7a645afa6155bc0c1ba024f"
+    },
+    {
+      "npc_id": 3035,
+      "tier": "family",
+      "fdid": 132185,
+      "sha256": "0bfa4db295de1024c26a410f9044713eacd88d399430c6857f71906eafe20f6a"
+    },
+    {
+      "npc_id": 3068,
+      "tier": "family",
+      "fdid": 132198,
+      "sha256": "54fcccfffaf0fa6966edc513f07f372064294f0fa9206ac8372fb8f390f859a9"
+    },
+    {
+      "npc_id": 3098,
+      "tier": "family",
+      "fdid": 132184,
+      "sha256": "ce4aa670fac20a927a1e6ceec16343c9f614d51ec22d45338ebb934fa9953f9f"
+    },
+    {
+      "npc_id": 3099,
+      "tier": "family",
+      "fdid": 132184,
+      "sha256": "26494eee20655d9fa469aa451cad14820da9a06ae1bc0194fd84ee37eaf0ff3d"
+    },
+    {
+      "npc_id": 3100,
+      "tier": "family",
+      "fdid": 132184,
+      "sha256": "1ce6105c0863647b2e3815a35d5e167112edb7b1b00f14c4d928ebb4b2e8252a"
+    },
+    {
+      "npc_id": 3106,
+      "tier": "family",
+      "fdid": 132186,
+      "sha256": "3ef8304f2cd17cbc7a5087dd2aeb91a3f986c34fd4161923fda2125eb79b95b3"
+    },
+    {
+      "npc_id": 3107,
+      "tier": "family",
+      "fdid": 132186,
+      "sha256": "79140d2c8ca0c41f3b4f8575efbc905b082c702d50dd4e91080726fb2254bc58"
+    },
+    {
+      "npc_id": 3108,
+      "tier": "family",
+      "fdid": 132186,
+      "sha256": "0001789711de7053212cf2b66ae3edafa14b39b4a08150e5fe0e69e02c1db9d3"
+    },
+    {
+      "npc_id": 3110,
+      "tier": "family",
+      "fdid": 132187,
+      "sha256": "df16713494b10fb9c04edb5e148ef5b6313da63788e72ccc35ad3761e5e24ddb"
+    },
+    {
+      "npc_id": 3122,
+      "tier": "family",
+      "fdid": 132193,
+      "sha256": "62e3882707e6ad3f9332895d03dc17ed730de5dd67e7a076e5bae8a547a35e78"
+    },
+    {
+      "npc_id": 3123,
+      "tier": "family",
+      "fdid": 132193,
+      "sha256": "389bf23f0c16c65c6398201c90e8fd792b2236e5c15db56d771b9f97f5090069"
+    },
+    {
+      "npc_id": 3124,
+      "tier": "family",
+      "fdid": 132195,
+      "sha256": "9f3f7483007116041474a85a40bbb6351d75c4afa798fc6ae6fb173ce6aaccbb"
+    },
+    {
+      "npc_id": 3125,
+      "tier": "family",
+      "fdid": 132195,
+      "sha256": "55cd49af626d3ab39915b5de2159a1ab5921a1a5b364620665c70815190d8db5"
+    },
+    {
+      "npc_id": 3126,
+      "tier": "family",
+      "fdid": 132195,
+      "sha256": "1be475c4539a5378eda9733ae09816d077aacd94379fa4bef91fc9d8e85f83ec"
+    },
+    {
+      "npc_id": 3127,
+      "tier": "family",
+      "fdid": 132195,
+      "sha256": "fe773399ab357d215d78879af403a852e45aaa3a989bb9da3ba013613ddccb65"
+    },
+    {
+      "npc_id": 3225,
+      "tier": "family",
+      "fdid": 132184,
+      "sha256": "f25a300b07dc3f718d428c4c5b55f35ebe791102a5fc90e5728ec8c3c88f0b4d"
+    },
+    {
+      "npc_id": 3226,
+      "tier": "family",
+      "fdid": 132195,
+      "sha256": "65e4cfc98d2e3be399d578a9438085109d5b9bfd0da1685b9a6d2d5e9ce5121a"
+    },
+    {
+      "npc_id": 3227,
+      "tier": "family",
+      "fdid": 132193,
+      "sha256": "c109af09f739eca2c02276bd5a29136e8386cf2191e0e62a7131a8270d7a98b7"
+    },
+    {
+      "npc_id": 3228,
+      "tier": "family",
+      "fdid": 132186,
+      "sha256": "9c1342b39a48e8d15cb86bb43583c0887aac24b5d8491f6b5cbb2c32213ab524"
+    },
+    {
+      "npc_id": 3231,
+      "tier": "family",
+      "fdid": 132187,
+      "sha256": "5e0b808fe89cc684a2a7e3443bd63206bd9c08b452a3101832c1bf5066b0e37d"
+    },
+    {
+      "npc_id": 3241,
+      "tier": "family",
+      "fdid": 132185,
+      "sha256": "ffed3abc8ab0de45d7b953968382aa008c66b96b9770e7dcf76b4a85d99f967a"
+    },
+    {
+      "npc_id": 3243,
+      "tier": "family",
+      "fdid": 132185,
+      "sha256": "69975836980bbafafcb4fca466540f48760bcbf813c02650cf5ce60802eb3597"
+    },
+    {
+      "npc_id": 3244,
+      "tier": "family",
+      "fdid": 132198,
+      "sha256": "42659a8fefd239d4a1fbfe7dcab60a722fc8a51372ef02e004dc67d4ea3072bb"
+    },
+    {
+      "npc_id": 3245,
+      "tier": "family",
+      "fdid": 132198,
+      "sha256": "a71e9d36875869524802567bb0654301b63073f98b7fb81c7af801dad643ac1f"
+    },
+    {
+      "npc_id": 3246,
+      "tier": "family",
+      "fdid": 132198,
+      "sha256": "ad7a93d78c585efcecfd6b3199653d4ee1752c64b2caa3a18f3e1830312b87c4"
+    },
+    {
+      "npc_id": 3247,
+      "tier": "family",
+      "fdid": 132202,
+      "sha256": "d3eb05dd040f71a1f8e6a26c7da4e745adeb893c4939b6a4c90187ee7f120b82"
+    },
+    {
+      "npc_id": 3249,
+      "tier": "family",
+      "fdid": 132202,
+      "sha256": "9cb190215503884add9edbc68319a5a9bd5a360ba9a8043fcaf049c9e2ddb16a"
+    },
+    {
+      "npc_id": 3250,
+      "tier": "family",
+      "fdid": 132195,
+      "sha256": "b3a1ab17d263493ebfd6cfbd253b10bd26a50c21482c74e7539e8461f7351027"
+    },
+    {
+      "npc_id": 3252,
+      "tier": "family",
+      "fdid": 132195,
+      "sha256": "e7ddcb2f5235337353ee6843069210d7c1789e06d728aba0f71838b40a6c59e3"
+    },
+    {
+      "npc_id": 3254,
+      "tier": "family",
+      "fdid": 132193,
+      "sha256": "eb66e320570b44a6d82cac5017640306aaaa4d3642e791119a10e0b67fec1442"
+    },
+    {
+      "npc_id": 3255,
+      "tier": "family",
+      "fdid": 132193,
+      "sha256": "e1d30e461ccd214b9eeee2baedff2eb023a954ac9a3d18ef8707487225439296"
+    },
+    {
+      "npc_id": 3256,
+      "tier": "family",
+      "fdid": 132193,
+      "sha256": "364b4cb0a9c038a96beb468030bb7e963f04eeac4aba81d82944dc04112413ce"
+    },
+    {
+      "npc_id": 3257,
+      "tier": "family",
+      "fdid": 132193,
+      "sha256": "023f60e18920f8d3ce28a472d79edcffee56c1a8fec3323ef09dcc4008472d0a"
+    },
+    {
+      "npc_id": 3415,
+      "tier": "family",
+      "fdid": 132185,
+      "sha256": "a140442805bef287a9e3809fce83524d3eaab6340c954c64d9ef74e6df4cba52"
+    },
+    {
+      "npc_id": 3416,
+      "tier": "family",
+      "fdid": 132185,
+      "sha256": "432255654cccccc93e62d1914ce79548559337a99377a4eeb5c6e60f40c99de1"
+    },
+    {
+      "npc_id": 3424,
+      "tier": "family",
+      "fdid": 132202,
+      "sha256": "e0889ce09a2f559048a1dccf32ba9c3ce5be5b528cb53a8d93d8c57cdb9db22f"
+    },
+    {
+      "npc_id": 3425,
+      "tier": "family",
+      "fdid": 132185,
+      "sha256": "1b9d3a4ef43fad8693a50281fd318921a22a0e8139edafe831a93438327ae2f8"
+    },
+    {
+      "npc_id": 3461,
+      "tier": "family",
+      "fdid": 132199,
+      "sha256": "a061c93817099a00bc8acaf04d176ca4c5c552e154218b005693ba44261d86ef"
+    },
+    {
+      "npc_id": 3472,
+      "tier": "family",
+      "fdid": 132202,
+      "sha256": "46aaf39d29368dd4573d84e61f1d85d692a3048770e86b278d1cc79e81933fe8"
+    },
+    {
+      "npc_id": 3475,
+      "tier": "family",
+      "fdid": 132185,
+      "sha256": "bc7b66eae3468a1340ce6648317777729173c2c8a584c9f4c79c1c613054fd63"
+    },
+    {
+      "npc_id": 3503,
+      "tier": "family",
+      "fdid": 132186,
+      "sha256": "5023cd84e6c9a73d866bf00b5109619ae10e9e126545ca2fa900fcb78e5bdde6"
+    },
+    {
+      "npc_id": 3566,
+      "tier": "family",
+      "fdid": 132185,
+      "sha256": "f79bb21989db2b6a0d7da9918c010716719b53d7704f775eeeebb14c0e310049"
+    },
+    {
+      "npc_id": 3630,
+      "tier": "family",
+      "fdid": 132202,
+      "sha256": "9bccb0c4e2c4533c5904e2a8240b689bae1326dd7dfd25d97e9705455e03d3c2"
+    },
+    {
+      "npc_id": 3631,
+      "tier": "family",
+      "fdid": 132202,
+      "sha256": "fbb9e2cbdeb264140a06ac00d14fe55b6093a1702a6a94c551d0dd9847710c94"
+    },
+    {
+      "npc_id": 3632,
+      "tier": "family",
+      "fdid": 132193,
+      "sha256": "a4a68113e9db051e00e3b34d1fb5dcd81bd3c54dd72789eb14669c499c6dd977"
+    },
+    {
+      "npc_id": 3633,
+      "tier": "family",
+      "fdid": 132193,
+      "sha256": "ae812a095f22a366fe750a26089604122ba277229cf70fbeaebb88c664288ed5"
+    },
+    {
+      "npc_id": 3636,
+      "tier": "family",
+      "fdid": 132193,
+      "sha256": "fa50452f68760e275efb0143b8cff2f71895809068da228b8b526f79f513bb70"
+    },
+    {
+      "npc_id": 3653,
+      "tier": "family",
+      "fdid": 132199,
+      "sha256": "20e01fcbb66cbc388befbe11a80ec6547eb7c7091d714cfaa9f78d502f8b3172"
+    },
+    {
+      "npc_id": 3809,
+      "tier": "family",
+      "fdid": 132183,
+      "sha256": "b9a67ab7a657ddf2891ba849f7dd8e637c74f4107dc22a81bd12cac52cf0c5de"
+    },
+    {
+      "npc_id": 3810,
+      "tier": "family",
+      "fdid": 132183,
+      "sha256": "0fddcef47d9d2f884346b765e4bbf6b14496ffdb2b5be9281725141899ebc36b"
+    },
+    {
+      "npc_id": 3811,
+      "tier": "family",
+      "fdid": 132183,
+      "sha256": "964c984fe1fc9601be384122503e4c60b1b00be6c4e09d349b79109ad58de0b7"
+    },
+    {
+      "npc_id": 3812,
+      "tier": "family",
+      "fdid": 132186,
+      "sha256": "fb05e863f48d7b3b0fdb622a5cb620e5979d9d04f501f5b5bec1030d4d2e0b1c"
+    },
+    {
+      "npc_id": 3814,
+      "tier": "family",
+      "fdid": 132186,
+      "sha256": "4512d914030477799c8ae7cc423267d65cde2150591e647e88374b9b19fbafd9"
+    },
+    {
+      "npc_id": 3819,
+      "tier": "family",
+      "fdid": 132196,
+      "sha256": "262079b721bf371f50320e7b5ec7946ed3e2198c070156b33d2cc09401a5f5e2"
+    },
+    {
+      "npc_id": 3820,
+      "tier": "family",
+      "fdid": 132196,
+      "sha256": "e5b1f27ea0efd5d98d848d02f9129f94ec23ed39efe4116e707064b46db57e26"
+    },
+    {
+      "npc_id": 3821,
+      "tier": "family",
+      "fdid": 132196,
+      "sha256": "bd95d17dba631b0a148bc1e462b955b4145a37aa001c736730c81328829243c1"
+    },
+    {
+      "npc_id": 3823,
+      "tier": "family",
+      "fdid": 132203,
+      "sha256": "50f07a1c7467d9e8fc5c4084f9c0d2bcae2361da56ddae45c312a8b971c72b3a"
+    },
+    {
+      "npc_id": 3824,
+      "tier": "family",
+      "fdid": 132203,
+      "sha256": "101dde3f5d299522d66aa57f50dea5de72e83e6daf101ae07d3aa265a9fbc43a"
+    },
+    {
+      "npc_id": 3825,
+      "tier": "family",
+      "fdid": 132203,
+      "sha256": "415e630848d9dea8c1bbbc77db5b49ba4809d874b73614baba75937c6a477b32"
+    },
+    {
+      "npc_id": 3939,
+      "tier": "family",
+      "fdid": 132203,
+      "sha256": "0e04130cb73f7925bb1bf582b5b1f58b35d4bcdc0bdb38a1034c2e16c2a37288"
+    },
+    {
+      "npc_id": 4005,
+      "tier": "family",
+      "fdid": 132196,
+      "sha256": "2a521625733459a535eaa365dbb2c55b66dd2d0c0f3b7993e901e7e38b21f4ab"
+    },
+    {
+      "npc_id": 4006,
+      "tier": "family",
+      "fdid": 132196,
+      "sha256": "564ec80046c588b1db4092f5fa5f4e95379f9178e622f1dda843c860bcbe6767"
+    },
+    {
+      "npc_id": 4007,
+      "tier": "family",
+      "fdid": 132196,
+      "sha256": "c4c864bd568861e3daa9db5b58887ec555a8a23fd611068fb03f8c21a29fce87"
+    },
+    {
+      "npc_id": 4011,
+      "tier": "family",
+      "fdid": 132202,
+      "sha256": "13d2c409bfe13475ccbc2107b73c280ddd1d79dddbc3e5198faa1ff82ebd899e"
+    },
+    {
+      "npc_id": 4040,
+      "tier": "family",
+      "fdid": 132196,
+      "sha256": "d35070c1876ce549b0d781d1e93ded7dc7b83c284b66f85755534384d97f255f"
+    },
+    {
+      "npc_id": 4067,
+      "tier": "family",
+      "fdid": 132185,
+      "sha256": "fdf68a92d8bbd12bbe611dce512dc1e300a526876edde4f5be3b42c0e32bf785"
+    },
+    {
+      "npc_id": 4117,
+      "tier": "family",
+      "fdid": 132202,
+      "sha256": "6086820b23d541c714c08b153d4c719380120ef7a4f5552758f8ab2a7a0386de"
+    },
+    {
+      "npc_id": 4118,
+      "tier": "family",
+      "fdid": 132202,
+      "sha256": "c655871e97b8034815825251b753ca9074397f0116527be024f826174aeff52f"
+    },
+    {
+      "npc_id": 4119,
+      "tier": "family",
+      "fdid": 132202,
+      "sha256": "5022c18a7e33ecc2ac349f7c49908eb82d9b5e85c50c61786dad7249c0f80cce"
+    },
+    {
+      "npc_id": 4124,
+      "tier": "family",
+      "fdid": 132185,
+      "sha256": "6198aaac68339a4051cd505bfac849cf82cc7e6bfb888ffc2991503500c9bdd9"
+    },
+    {
+      "npc_id": 4126,
+      "tier": "family",
+      "fdid": 132185,
+      "sha256": "7c495211545875bbec9bda883ed18886ebdf0a3e383af532d584026cfe678a6c"
+    },
+    {
+      "npc_id": 4127,
+      "tier": "family",
+      "fdid": 132190,
+      "sha256": "bf6fa982501b191006fc7b55fcfca945ae6202a4e833d6f33af7f8a242c12d42"
+    },
+    {
+      "npc_id": 4128,
+      "tier": "family",
+      "fdid": 132190,
+      "sha256": "ff485ca91381d3ec8a1d5077bcae46f765ad6cb4b33651812a275c09c40661cd"
+    },
+    {
+      "npc_id": 4129,
+      "tier": "family",
+      "fdid": 132190,
+      "sha256": "51ee80c731ca414929b967fb95dedc639d33d8bd77320c85389c295c7c76d6de"
+    },
+    {
+      "npc_id": 4139,
+      "tier": "family",
+      "fdid": 132195,
+      "sha256": "fe80fd0493bc6038b1c56ef02482522afcfd55c9addefb30b9ba36b26295a905"
+    },
+    {
+      "npc_id": 4140,
+      "tier": "family",
+      "fdid": 132195,
+      "sha256": "7a56e2872fdd0597b0bc43a0cb46f28c4992813415202d2ce16fa8d2a341e54e"
+    },
+    {
+      "npc_id": 4142,
+      "tier": "family",
+      "fdid": 132199,
+      "sha256": "27bda1b33cc625be5fd8099e4d9342a548985c18aae4493e361ef76e88e8dd8e"
+    },
+    {
+      "npc_id": 4143,
+      "tier": "family",
+      "fdid": 132199,
+      "sha256": "f5aacefd7bbefe06b39c493e1a159752866937f30e5ceaf012838359585c6b5d"
+    },
+    {
+      "npc_id": 4144,
+      "tier": "family",
+      "fdid": 132199,
+      "sha256": "fe90a8b6e33cb1138d3c92a5f5b09d827283d3128e6ed084a6babbb712059410"
+    },
+    {
+      "npc_id": 4154,
+      "tier": "family",
+      "fdid": 132200,
+      "sha256": "830c092ae94439c351b3d695be243bb5e12d53d50195bac0ce2790fd1f11ed18"
+    },
+    {
+      "npc_id": 4158,
+      "tier": "family",
+      "fdid": 132200,
+      "sha256": "f51c459086090445fd51be45c69d2bfeec7a69c5e3faa80c60686e52fd801fb6"
+    },
+    {
+      "npc_id": 4248,
+      "tier": "family",
+      "fdid": 132190,
+      "sha256": "dae7b54437be63e2d2b80c130132f5b6a3182c51c714e4df51d96b018a8b340e"
+    },
+    {
+      "npc_id": 4249,
+      "tier": "family",
+      "fdid": 132190,
+      "sha256": "5084a1b7ccfa6d90432473fbedee1a5f170224eb6eff1db92196bb097d20863d"
+    },
+    {
+      "npc_id": 4263,
+      "tier": "family",
+      "fdid": 132196,
+      "sha256": "53634af6c12bd3c14ed958245a9dc78553ad7fad5a0262eff97f2be3937ff5ef"
+    },
+    {
+      "npc_id": 4264,
+      "tier": "family",
+      "fdid": 132196,
+      "sha256": "8f76df3a418533995d1017a406e5ed7d0177a460ed8d22e17822b5fedf3e8057"
+    },
+    {
+      "npc_id": 4316,
+      "tier": "family",
+      "fdid": 132190,
+      "sha256": "9fa23d985dd02c1ee8c4582be96959f763ec181916e975f49a92413e054b6699"
+    },
+    {
+      "npc_id": 4341,
+      "tier": "family",
+      "fdid": 132187,
+      "sha256": "bd04f0535d06839b875128c5a0204fcac6a22796f5427eea71abacb65e17f803"
+    },
+    {
+      "npc_id": 4342,
+      "tier": "family",
+      "fdid": 132187,
+      "sha256": "a073a1a7801f7cf69a81a5d952137b7c08ba1fed20d18fc17190386d277a4d1b"
+    },
+    {
+      "npc_id": 4343,
+      "tier": "family",
+      "fdid": 132187,
+      "sha256": "26f95b685530cb9e2aa0c5c9d2f32d42b62b1a2293fef74e9fa0eadd40b40259"
+    },
+    {
+      "npc_id": 4344,
+      "tier": "family",
+      "fdid": 132187,
+      "sha256": "48ea5785ff8a1efdc264ca06d7fb5016f23de544224a4a7b391bb30aa2e5da09"
+    },
+    {
+      "npc_id": 4345,
+      "tier": "family",
+      "fdid": 132187,
+      "sha256": "b4dc1480efada2b62d64368978f02f13bb0e69c01b97533305957d506a79f948"
+    },
+    {
+      "npc_id": 4351,
+      "tier": "family",
+      "fdid": 132193,
+      "sha256": "66fc80ee1366c5ac78f6e884b7a1d73dcb3fb6db4d25e1be091fc593308c1243"
+    },
+    {
+      "npc_id": 4352,
+      "tier": "family",
+      "fdid": 132193,
+      "sha256": "07c5ccb8af0c85cf86532e50ccb7ff42d03c5106eaf44b5f67bd8a8c4d5850f8"
+    },
+    {
+      "npc_id": 4355,
+      "tier": "family",
+      "fdid": 132193,
+      "sha256": "c46787d7c55271ba6a699864ecdb9af1bc0e8b13af4a5abc95a18125bee5ccd9"
+    },
+    {
+      "npc_id": 4376,
+      "tier": "family",
+      "fdid": 132196,
+      "sha256": "eaeb3b9d565b6af13e74ba7ee8f3ffaebdedbe6b2a2ea3260cd01e1211374e9d"
+    },
+    {
+      "npc_id": 4378,
+      "tier": "family",
+      "fdid": 132196,
+      "sha256": "e35d0bbf2a7c2cd0814ebc5472167df4343507cadc5ef94a457460ea57d57259"
+    },
+    {
+      "npc_id": 4396,
+      "tier": "family",
+      "fdid": 132199,
+      "sha256": "b5e42874c1a425ebae76a3bd52e827bc419deb1e9e0d8c3453a84adc2e31f3ae"
+    },
+    {
+      "npc_id": 4397,
+      "tier": "family",
+      "fdid": 132199,
+      "sha256": "6e11115706710e9e75a15fb4863f2add48043ca0eb8a01dfeee5fc6566c2277d"
+    },
+    {
+      "npc_id": 4398,
+      "tier": "family",
+      "fdid": 132199,
+      "sha256": "561cb1695871cac6cffe424a215afa5e0968e1a40a324b36aa5ac9422c615eaf"
+    },
+    {
+      "npc_id": 4411,
+      "tier": "family",
+      "fdid": 132196,
+      "sha256": "1cb18f4d433e4dee1dd7b6a4f7d720072806351cd2d4de624f43281862286f81"
+    },
+    {
+      "npc_id": 4412,
+      "tier": "family",
+      "fdid": 132196,
+      "sha256": "6cae5205f4a6a8bd718ac94051e99d0ae47e8230bf9e6609d20616265b200d9b"
+    },
+    {
+      "npc_id": 4413,
+      "tier": "family",
+      "fdid": 132196,
+      "sha256": "f7dfafd0f26cfa91474dbaa1ddbc50dde1a8c0e3e146e573b2251296707931d7"
+    },
+    {
+      "npc_id": 4414,
+      "tier": "family",
+      "fdid": 132196,
+      "sha256": "fd3989405ae1e21c21cb2e0f90da6686130b76f707694fa218df324ee9cb22dc"
+    },
+    {
+      "npc_id": 4415,
+      "tier": "family",
+      "fdid": 132196,
+      "sha256": "d7d9ad92824c7732115948e0417a8006a9a4efb24f519e755d57ad6c57188047"
+    },
+    {
+      "npc_id": 4425,
+      "tier": "family",
+      "fdid": 132182,
+      "sha256": "4a8c6e02a7d22472dcf351c9f8978fa4137008c97dea1a1ce7f52c752e9c6dde"
+    },
+    {
+      "npc_id": 4512,
+      "tier": "family",
+      "fdid": 132184,
+      "sha256": "34313b3340adfa7542fc0ef181a35a7a8745c15e7edaf113f7dd822b3063940f"
+    },
+    {
+      "npc_id": 4548,
+      "tier": "family",
+      "fdid": 132190,
+      "sha256": "827fa4f40f1af04fee6cce057e33578e1250595c9443df34690966c3f3fbf5b3"
+    },
+    {
+      "npc_id": 4660,
+      "tier": "family",
+      "fdid": 132190,
+      "sha256": "dd71f7f3737daed72952ab79e3588eef50019b6f42a994f8ec1f77399673c453"
+    },
+    {
+      "npc_id": 4662,
+      "tier": "family",
+      "fdid": 132190,
+      "sha256": "f9637abb273e540f7e186b2925b323b3de5e963c239239e3f46cab1aaf549666"
+    },
+    {
+      "npc_id": 4688,
+      "tier": "family",
+      "fdid": 132190,
+      "sha256": "a9ac72c868c388e79012f07bc59e40350beb23803ac7bc942737f26cecf9cb23"
+    },
+    {
+      "npc_id": 4689,
+      "tier": "family",
+      "fdid": 132190,
+      "sha256": "a56f773606640fcb5ef518e8e99464c22a0dafe6559d660182248f2566c1a553"
+    },
+    {
+      "npc_id": 4690,
+      "tier": "family",
+      "fdid": 132190,
+      "sha256": "5306c40f8a536d944bae0bc11eeb3dd32f0838c2f3d11c9f03a7dfcbe34de383"
+    },
+    {
+      "npc_id": 4692,
+      "tier": "family",
+      "fdid": 132200,
+      "sha256": "0224a5e8102f4c0ffceb5dbc78a43471bba000034b3172ada3f1d6e2abba66c2"
+    },
+    {
+      "npc_id": 4693,
+      "tier": "family",
+      "fdid": 132200,
+      "sha256": "c2ad5e3c32617980ff9dac309c46ed124adcf56cb1003d681280455dcd5c0a50"
+    },
+    {
+      "npc_id": 4694,
+      "tier": "family",
+      "fdid": 132200,
+      "sha256": "65f28a7f44d7a071f66caae710af081b0fc282f877dc7b63b91c5aad8f4dd517"
+    },
+    {
+      "npc_id": 4695,
+      "tier": "family",
+      "fdid": 132200,
+      "sha256": "12cfacff38e7117dc64e4078e0e2460011168e60548f0dff8c68fb76472ed270"
+    },
+    {
+      "npc_id": 4696,
+      "tier": "family",
+      "fdid": 132195,
+      "sha256": "dc5fd41a5643121b6420901ac4c79e2a5529a2180d846090f117188952824e08"
+    },
+    {
+      "npc_id": 4697,
+      "tier": "family",
+      "fdid": 132195,
+      "sha256": "5d05b7fdab6c085b661b6fe6a576e9388327464abbfad28e2c0df6713df42da8"
+    },
+    {
+      "npc_id": 4699,
+      "tier": "family",
+      "fdid": 132195,
+      "sha256": "042fe11f84d65f7173f627f1306c2c47574a339463f2487cf12f09769ffbc3b5"
+    },
+    {
+      "npc_id": 4724,
+      "tier": "family",
+      "fdid": 132198,
+      "sha256": "4ab8b758a230c9a08b9ec2d07c07b850ddac3d7974d3ddf45966202e815bed8c"
+    },
+    {
+      "npc_id": 4841,
+      "tier": "family",
+      "fdid": 132187,
+      "sha256": "227c01348db7f3ab64aaac6b5557bcc47791ae23acf3aa9df11ecdc9c875ae94"
+    },
+    {
+      "npc_id": 4887,
+      "tier": "family",
+      "fdid": 132199,
+      "sha256": "b4bc5c9540e0c6d9afcbb557527612ccd882cc97b983c0dcf34adb888edc2f67"
+    },
+    {
+      "npc_id": 4950,
+      "tier": "family",
+      "fdid": 132203,
+      "sha256": "3c2b88dcf037ebe5ec7c008bfdd9553f4867e9e23f73f13266be7188a2ca9a26"
+    },
+    {
+      "npc_id": 5056,
+      "tier": "family",
+      "fdid": 132202,
+      "sha256": "79ac82c4eb63f11910530c27fdc1e8e07bfd22b161faaab1919ace80d1a3eb8c"
+    },
+    {
+      "npc_id": 5260,
+      "tier": "family",
+      "fdid": 132189,
+      "sha256": "47ffaaa218834c078e00d057ee3e3671e086a0a666beaf2eaaaac1a8aae8fe35"
+    },
+    {
+      "npc_id": 5268,
+      "tier": "family",
+      "fdid": 132183,
+      "sha256": "c32f206dc7c6e61cfdc5a1469cdc36e34f2762adbe19cce6064ff70b0336f09e"
+    },
+    {
+      "npc_id": 5272,
+      "tier": "family",
+      "fdid": 132183,
+      "sha256": "a4ecec765c8650b63d004c75539217e0ae86d068768d0262b515eda0929de64d"
+    },
+    {
+      "npc_id": 5286,
+      "tier": "family",
+      "fdid": 132203,
+      "sha256": "c50d4ff1e5bef3b6a57285d0cfab2c4a7fcc95168598178b6e7f7e2d3aa4b752"
+    },
+    {
+      "npc_id": 5287,
+      "tier": "family",
+      "fdid": 132203,
+      "sha256": "5a87feb027c02fc03567ecaaf2513a4781b1d058e60f57d479f0bca7e6ef159c"
+    },
+    {
+      "npc_id": 5288,
+      "tier": "family",
+      "fdid": 132203,
+      "sha256": "f576d61692eae094b70980c4f195a75513870623714057643a9de6b9436b8aad"
+    },
+    {
+      "npc_id": 5291,
+      "tier": "family",
+      "fdid": 132202,
+      "sha256": "b0fffb2c2d498ddc3e477023f0bb08dbcd3acce4566fe988d4067cf24d286fd5"
+    },
+    {
+      "npc_id": 5307,
+      "tier": "family",
+      "fdid": 132202,
+      "sha256": "7f6786c10c753eed3770567932f5c0b9d9eb5128bc04a97a113055435185954a"
+    },
+    {
+      "npc_id": 5308,
+      "tier": "family",
+      "fdid": 132202,
+      "sha256": "b99566c2f5eacabbbacd920dfbedb987cfd4b4feed7cc648f6390c5ae08f3c3b"
+    },
+    {
+      "npc_id": 5422,
+      "tier": "family",
+      "fdid": 132195,
+      "sha256": "bd2a75794249b955e9349a496be43fd2cf10b1e4ee2aa08104c46a9b46627da1"
+    },
+    {
+      "npc_id": 5423,
+      "tier": "family",
+      "fdid": 132195,
+      "sha256": "655ec526e44beaeafc46f417ff4a34f612efbf8357341598e987794a1c484e82"
+    },
+    {
+      "npc_id": 5424,
+      "tier": "family",
+      "fdid": 132195,
+      "sha256": "7af8e539fa36f877abc20b7a2ef3c7fdf3f80a50031f7f66540640855d1a16b4"
+    },
+    {
+      "npc_id": 5425,
+      "tier": "family",
+      "fdid": 132190,
+      "sha256": "4184096f8cd66d3ffc209d19fba68b3984ed91e9cef8e2e79af4666f6ae8207a"
+    },
+    {
+      "npc_id": 5426,
+      "tier": "family",
+      "fdid": 132190,
+      "sha256": "4c1b893a6a21b419962794001fa9c1388d1cd295d52bd8eb954b97a739d7fae5"
+    },
+    {
+      "npc_id": 5427,
+      "tier": "family",
+      "fdid": 132190,
+      "sha256": "aa6c15d54225da6f8065e6e8fac4b35c1bf7e14c7c2b3bd958d9b49a87f92377"
+    },
+    {
+      "npc_id": 5428,
+      "tier": "family",
+      "fdid": 132200,
+      "sha256": "9c33de71551102622ede545905f37df6758bbe2a9a9b3abd0e8d9be193ef0678"
+    },
+    {
+      "npc_id": 5429,
+      "tier": "family",
+      "fdid": 132200,
+      "sha256": "7a9ae7961a118af63280b9b448cb13dd4cb581db98f7b095c6a0274ff1253b4e"
+    },
+    {
+      "npc_id": 5430,
+      "tier": "family",
+      "fdid": 132200,
+      "sha256": "7621f9467519eb2d981472c38de6264ef999cc1aa25f1159e4abb83604b6a146"
+    },
+    {
+      "npc_id": 5708,
+      "tier": "family",
+      "fdid": 132202,
+      "sha256": "57a8cdbb79b480163551d1ece0c4c619c098d0d72c6dbb65e6748e90f4391f43"
+    },
+    {
+      "npc_id": 5726,
+      "tier": "family",
+      "fdid": 136217,
+      "sha256": "c8628e3e5ce515c061ec10127781adbe45e166f48c9defaba44582fa091ba3c5"
+    },
+    {
+      "npc_id": 5727,
+      "tier": "family",
+      "fdid": 136217,
+      "sha256": "b256c967b024cd69df87a4681d8edcdb1c89833799c3ed9b786b634e76149256"
+    },
+    {
+      "npc_id": 5728,
+      "tier": "family",
+      "fdid": 136217,
+      "sha256": "e677899056084ce43d6e6034e096e15d51719edc2333d075506f5f5a7aca4e1c"
+    },
+    {
+      "npc_id": 5729,
+      "tier": "family",
+      "fdid": 136217,
+      "sha256": "5ad56f1f29fab1bd8c387a586d2f4f018b95ba9a523d2e7049a571ad6777a4ff"
+    },
+    {
+      "npc_id": 5730,
+      "tier": "family",
+      "fdid": 136217,
+      "sha256": "f4829825dc0a4c3b64fd9786e7c71d173fc998f3f3e5c129db146152fcd10768"
+    },
+    {
+      "npc_id": 5766,
+      "tier": "family",
+      "fdid": 132185,
+      "sha256": "f09b1cd99f631fee29d8528737ad332e4de5b03921c87f8b7a67d455c460eb03"
+    },
+    {
+      "npc_id": 5829,
+      "tier": "family",
+      "fdid": 132190,
+      "sha256": "baa0ae811f18e47d27f2489152b1c9821ae964d7972f794ff39ef9e7ffba3b78"
+    },
+    {
+      "npc_id": 5834,
+      "tier": "family",
+      "fdid": 132202,
+      "sha256": "869605cbcb32b5c2e90d344ae7a9f54df4136a836406f9b51aa9ece8217b694e"
+    },
+    {
+      "npc_id": 5856,
+      "tier": "family",
+      "fdid": 132196,
+      "sha256": "f9592f49c30f1a6c30eced82dc78317b5b668e7f83b5690bdd63cc2f36eaea7c"
+    },
+    {
+      "npc_id": 5858,
+      "tier": "family",
+      "fdid": 132196,
+      "sha256": "88a362d296bb76304494c29060dedaabd5309abc2ce98a866b5114c1acdba56b"
+    },
+    {
+      "npc_id": 5865,
+      "tier": "family",
+      "fdid": 132185,
+      "sha256": "637c958c5d10f311a2735538ce21d66e9ea3a86efc83c8b4a060436c2e3a2a30"
+    },
+    {
+      "npc_id": 5982,
+      "tier": "family",
+      "fdid": 132200,
+      "sha256": "fe377de050341b08534c229ccf364976bdcaa9ff3e7b04c8be42358fc9f3bcea"
+    },
+    {
+      "npc_id": 5984,
+      "tier": "family",
+      "fdid": 132190,
+      "sha256": "2130fd88c1749ea893b6cb34c0246d8fd9154bf98d9d5ba31b3e182be79a630a"
+    },
+    {
+      "npc_id": 5988,
+      "tier": "family",
+      "fdid": 132195,
+      "sha256": "4fa4668ed051eaff9aa15dc6e4e14cb61ee3ed5969dee7a39ced100786a572c5"
+    },
+    {
+      "npc_id": 5992,
+      "tier": "family",
+      "fdid": 132184,
+      "sha256": "b041425e3b7552252253a20bd381ee38d352cd8be1d6bc663c8b08d44e9b9002"
+    },
+    {
+      "npc_id": 6369,
+      "tier": "family",
+      "fdid": 132199,
+      "sha256": "2c2f3ae9aad1446f4d09f1900f0609b08f1d169b9150bdbd8cf2cbf7eac9b857"
+    },
+    {
+      "npc_id": 6506,
+      "tier": "family",
+      "fdid": 132193,
+      "sha256": "78764031f165c7c42969abada261d47f5c1e1fd94a605790d17561cfb2c0fe70"
+    },
+    {
+      "npc_id": 6867,
+      "tier": "family",
+      "fdid": 132190,
+      "sha256": "98c0266c64414305f700d0ca7082a7f285094346b71293774cf1143159c38c96"
+    },
+    {
+      "npc_id": 7055,
+      "tier": "family",
+      "fdid": 132203,
+      "sha256": "3d2edef7619d2f69306a90f9689742ec82ffaac6f615e578cc621dc8b878d937"
+    },
+    {
+      "npc_id": 7097,
+      "tier": "family",
+      "fdid": 132192,
+      "sha256": "f9bb1840d8f15990bce4db92033b369a1f57aaae00d091c904bd559fc160620e"
+    },
+    {
+      "npc_id": 7099,
+      "tier": "family",
+      "fdid": 132192,
+      "sha256": "c9c25b1c4215e787a7161cee64798e5c78cb233e52fb394720e0640ac8b1af42"
+    },
+    {
+      "npc_id": 7125,
+      "tier": "family",
+      "fdid": 136217,
+      "sha256": "b601de4726ae317c3ef3740294ba1af5c24cfd5968d7c89854ea563b949b17b4"
+    },
+    {
+      "npc_id": 7126,
+      "tier": "family",
+      "fdid": 136217,
+      "sha256": "8ccb5a4be5ea37d82da1ad952f01b6b8fb330b9e89b146d612852b311c6d74a5"
+    },
+    {
+      "npc_id": 7443,
+      "tier": "family",
+      "fdid": 132183,
+      "sha256": "33bdd8d9e7b34994f30da3ae5df12ff1c93ab07d7094c1a2af6ab77e1f670ddb"
+    },
+    {
+      "npc_id": 7444,
+      "tier": "family",
+      "fdid": 132183,
+      "sha256": "ef26f41fd699ac58373720302289c1b8aac0c14a4e3bb1f573f31ab74bd0d89e"
+    },
+    {
+      "npc_id": 7445,
+      "tier": "family",
+      "fdid": 132183,
+      "sha256": "9d587b256930f572d1baeb0161744d5143000fd5cf22f4d90b81af08d007aa65"
+    },
+    {
+      "npc_id": 7446,
+      "tier": "family",
+      "fdid": 132183,
+      "sha256": "639ec699c64792427b46b5f5229233290782ebe57e31a39ef77ab586adbc4f11"
+    },
+    {
+      "npc_id": 7455,
+      "tier": "family",
+      "fdid": 132192,
+      "sha256": "ea183cc848ea0832c8c60fe8c4f3c3f56e81c6a5dc28ea1310537f72eb526e63"
+    },
+    {
+      "npc_id": 7456,
+      "tier": "family",
+      "fdid": 132192,
+      "sha256": "2fa9aa0b89a7ff5f77bb11268ce53018d25d862605e70ca124e0932d1a0406a3"
+    },
+    {
+      "npc_id": 8336,
+      "tier": "family",
+      "fdid": 132202,
+      "sha256": "9e9b3512889813c11f7d69e0d4d76880674fe242454c7bf4a66578dee81b46ba"
+    },
+    {
+      "npc_id": 8600,
+      "tier": "family",
+      "fdid": 132182,
+      "sha256": "a4b17fee8a4f2a9d66f1009c9c555d03d2624166b88ad3dbaaa294aabb89b1e4"
+    },
+    {
+      "npc_id": 8601,
+      "tier": "family",
+      "fdid": 132182,
+      "sha256": "97e3345015e94d151f83f497579726bfb4e21f3ba9d737eb765df6ec8fc2e10b"
+    },
+    {
+      "npc_id": 8602,
+      "tier": "family",
+      "fdid": 132182,
+      "sha256": "95f476828b7edc5e23c075dc7cd283a9d1a52d783406bc0c4eed08259e0236b6"
+    },
+    {
+      "npc_id": 8762,
+      "tier": "family",
+      "fdid": 132196,
+      "sha256": "302d8305b56f671e4083a2aec094813d90e07f2a1893188acf5d3309696518b1"
+    },
+    {
+      "npc_id": 8956,
+      "tier": "family",
+      "fdid": 132183,
+      "sha256": "928efcec508c7649fccbe4b224a4d6834c2b0645eac4ce0772e6d0f1d17120b9"
+    },
+    {
+      "npc_id": 8957,
+      "tier": "family",
+      "fdid": 132183,
+      "sha256": "91728bc8cdcbbe59ba96719ec4c164af1709d228a3edb6a8462a027308b2b9c2"
+    },
+    {
+      "npc_id": 8958,
+      "tier": "family",
+      "fdid": 132183,
+      "sha256": "b90fdd2d1e2caf87d717a5fb62e8ae57918210083bba046e620bf9359e5244fc"
+    },
+    {
+      "npc_id": 8959,
+      "tier": "family",
+      "fdid": 132203,
+      "sha256": "06eb21bc18acd342af27e09ab9e1c03482300a0ba29276aca906c4950e0210d8"
+    },
+    {
+      "npc_id": 8960,
+      "tier": "family",
+      "fdid": 132203,
+      "sha256": "199a017ee51489c1185042e1f106959d68667752fa974306fc6109f01ca02818"
+    },
+    {
+      "npc_id": 8961,
+      "tier": "family",
+      "fdid": 132203,
+      "sha256": "90bccd0c0251b85cf70217893c5abdedc0deb2d86d6c0d8a357844e45b39b463"
+    },
+    {
+      "npc_id": 8996,
+      "tier": "family",
+      "fdid": 136221,
+      "sha256": "a82a3fbc59aac25fea3814542be5ab3be27719c0cde5a6342251ef15d9aa5e4a"
+    },
+    {
+      "npc_id": 9416,
+      "tier": "family",
+      "fdid": 132203,
+      "sha256": "2626cc6c073f1421a51a31a80ee43726108153e4913b1b1b35d54b9824975cb0"
+    },
+    {
+      "npc_id": 9690,
+      "tier": "family",
+      "fdid": 132203,
+      "sha256": "2e26d96448c84de60f9a7d87c7a7f7c9bd9f639534433a91ec931c9efb2ae20c"
+    },
+    {
+      "npc_id": 9691,
+      "tier": "family",
+      "fdid": 132195,
+      "sha256": "88a02f4c3e5f44cb99ece74a633af8cfaffb44bcf028f925028d33b0330adfa5"
+    },
+    {
+      "npc_id": 9694,
+      "tier": "family",
+      "fdid": 132203,
+      "sha256": "cfe8cb8a720ec10c40010aec3d796b662d15df220e5d7f11992da1c781c99b48"
+    },
+    {
+      "npc_id": 9695,
+      "tier": "family",
+      "fdid": 132195,
+      "sha256": "05d0e909d22909c52dcc372638fbb38b142f67d29a5e43febca10128cab98fd6"
+    },
+    {
+      "npc_id": 9696,
+      "tier": "family",
+      "fdid": 132203,
+      "sha256": "0308f285d98580800a7e111bf3cd7653ee08be36fd5a1f4dc5f9d61f38241527"
+    },
+    {
+      "npc_id": 9697,
+      "tier": "family",
+      "fdid": 132203,
+      "sha256": "b6dfd70b431e6edbfa53a0b43ea7b06b1ebac8d27c8bbe44fb90fac888788b56"
+    },
+    {
+      "npc_id": 9698,
+      "tier": "family",
+      "fdid": 132195,
+      "sha256": "f3b49e7751ca4af6affdcb69f3acb8536bfbba217a9dee47c8285ca00bf5a11e"
+    },
+    {
+      "npc_id": 10221,
+      "tier": "family",
+      "fdid": 132203,
+      "sha256": "cc4a16d445d0564d8090069a9fbc8f9e393a7525db4f3240a1159d9e96d51fac"
+    },
+    {
+      "npc_id": 10357,
+      "tier": "family",
+      "fdid": 132182,
+      "sha256": "560a39287986a2c0a6f8b97fe75c75be5595ea01f7d179fae907504ca253e254"
+    },
+    {
+      "npc_id": 10375,
+      "tier": "family",
+      "fdid": 132196,
+      "sha256": "8fa65022ba094733d59ef8f5f024888a8f7109b5e174e5f7b291f64059c80bff"
+    },
+    {
+      "npc_id": 10737,
+      "tier": "family",
+      "fdid": 132185,
+      "sha256": "103512442191fbaa7ac9625f9e89688e007ecb11e1ffa474b6b9de4793b8fcb3"
+    },
+    {
+      "npc_id": 10806,
+      "tier": "family",
+      "fdid": 132183,
+      "sha256": "47f69f8412eeb64b24e45e8161f11c193eacc15c7af7870cc8da12c1ebd95e36"
+    },
+    {
+      "npc_id": 10882,
+      "tier": "family",
+      "fdid": 132202,
+      "sha256": "d983be5df8398754305d6ae925b7587462ed0003c3a75a16864324091958315e"
+    },
+    {
+      "npc_id": 10928,
+      "tier": "family",
+      "fdid": 136220,
+      "sha256": "dec7928c652d6fb7a0e5d7bc29671f2e4ec7c5c5bb07815fa87f36ecf165c9c5"
+    },
+    {
+      "npc_id": 10979,
+      "tier": "family",
+      "fdid": 132190,
+      "sha256": "46f0f298fc0f8c21afb0cd4587787d3f15db694c3e12d9d081495961d9ac99bf"
+    },
+    {
+      "npc_id": 10981,
+      "tier": "family",
+      "fdid": 132203,
+      "sha256": "21e85a38fe7369b999842319eded254e86a060f32092181703ce6f002475ec49"
+    },
+    {
+      "npc_id": 10992,
+      "tier": "family",
+      "fdid": 132185,
+      "sha256": "28e840f893f77c130db627e18cc6f98cfe533b32dd167a127a3ce17a6391b259"
+    },
+    {
+      "npc_id": 11024,
+      "tier": "family",
+      "fdid": 132203,
+      "sha256": "d40bc36fe163c913cb121e7d13a01ada05bd1953148930ea8fde43be0fd555b3"
+    },
+    {
+      "npc_id": 11735,
+      "tier": "family",
+      "fdid": 132195,
+      "sha256": "17a1ad1b81c0c6c91bcb82e375460d6239ca513904cb629ed7f2173fc0216c7d"
+    },
+    {
+      "npc_id": 11736,
+      "tier": "family",
+      "fdid": 132195,
+      "sha256": "070fe0aa7449775cce521567558a532c29df5a91bc340c1838317f273e08f98b"
+    },
+    {
+      "npc_id": 11737,
+      "tier": "family",
+      "fdid": 132195,
+      "sha256": "0fd8468b06432b4dfb6fde71989d7b362f45f15896c35e43002ec9ca1f2c5181"
+    },
+    {
+      "npc_id": 11738,
+      "tier": "family",
+      "fdid": 132196,
+      "sha256": "28cddcd42e482eba23335e033dbffad35991d2cf8b186a3e9b7a2dcde084a7cd"
+    },
+    {
+      "npc_id": 11739,
+      "tier": "family",
+      "fdid": 132196,
+      "sha256": "24002c642df82d5019bac94191c7aaacd480441fa5c4887fe4c4bc154ee37855"
+    },
+    {
+      "npc_id": 11871,
+      "tier": "family",
+      "fdid": 132203,
+      "sha256": "78a5b3ea068e20bacabe6111cf298d8d8961c3872a5f42fca575630b6c98cc30"
+    },
+    {
+      "npc_id": 11921,
+      "tier": "family",
+      "fdid": 132196,
+      "sha256": "81e583c65226710bd4be09c1706ddd8e94a19e71c252712b7acce12cba8d9e91"
+    },
+    {
+      "npc_id": 12207,
+      "tier": "family",
+      "fdid": 132190,
+      "sha256": "0aa792d66f2c940291f030145f4e216a2102b094890a24ae91e1bc34fdc339af"
+    },
+    {
+      "npc_id": 12347,
+      "tier": "family",
+      "fdid": 132186,
+      "sha256": "3ebe60228fbafd7b6d126f7be72df7742efef27eed9e843c1c3ae1141dc38002"
+    },
+    {
+      "npc_id": 12432,
+      "tier": "family",
+      "fdid": 132183,
+      "sha256": "1b8a28dcb5a9073b45375a465f88a18bf1d8d2adbdffe57bc77fe3d7b96b76c0"
+    },
+    {
+      "npc_id": 12922,
+      "tier": "family",
+      "fdid": 136218,
+      "sha256": "6ba1e3d19ad1d4ddc0dbdf0811e8ad97ba3a6eba599c62d87f36ce08d99886c0"
+    },
+    {
+      "npc_id": 14123,
+      "tier": "family",
+      "fdid": 132199,
+      "sha256": "76fee76c61bc49f78bcb05fddbb9e51bd1956a8c59ac272ec0cb8aaae107811a"
+    },
+    {
+      "npc_id": 14279,
+      "tier": "family",
+      "fdid": 132196,
+      "sha256": "eacc486ba186579b6cd61214ac42c9edf25455053e87ba3fd2eee93291f5a680"
+    },
+    {
+      "npc_id": 14280,
+      "tier": "family",
+      "fdid": 132183,
+      "sha256": "7cb194b6db2da4e7e3189eac2d4e2b82c3730db04247589f3996a3216af90033"
+    },
+    {
+      "npc_id": 14282,
+      "tier": "family",
+      "fdid": 132203,
+      "sha256": "273d78231e01907390282be31d0655e1ce97d091696ad54232b0929ee4a27fce"
+    },
+    {
+      "npc_id": 14283,
+      "tier": "family",
+      "fdid": 132192,
+      "sha256": "f853eeb8af0e4f642ec7dfa8f730cdcfafdaa14adc9d60d7ebed08bb6c67e2a8"
+    },
+    {
+      "npc_id": 14339,
+      "tier": "family",
+      "fdid": 132203,
+      "sha256": "2d32856c0520c4b74033001746f1679131162687d1cb3af8485e33ab4d4c2b43"
+    },
+    {
+      "npc_id": 16117,
+      "tier": "family",
+      "fdid": 132184,
+      "sha256": "d43848120128cf188d223f6b80dc72d25a4212360bb961574d95b676408ceff6"
+    },
+    {
+      "npc_id": 165189,
+      "tier": "family",
+      "fdid": 132203,
+      "sha256": "3afe737543cd803576341c4e413b69287907d7b19c83210d1c9ce4fa8c93dc64"
+    },
+    {
+      "npc_id": 185317,
+      "tier": "family",
+      "fdid": 4352492,
+      "sha256": "fa06b72f0a6a0d14aa15d3f0ddc2af69302b94e4403d60160ec4ab1db946ae7e"
+    },
+    {
+      "npc_id": 185335,
+      "tier": "family",
+      "fdid": 4352492,
+      "sha256": "62a5e6c5023fe1e8413e058579e4deb3bff82242de4130259272b18686161bc1"
+    },
+    {
+      "npc_id": 185336,
+      "tier": "family",
+      "fdid": 4352492,
+      "sha256": "a064f2e67bf7886d52028e0912f759d9dc3db5082170826bb347033f653a5624"
+    },
+    {
+      "npc_id": 210107,
+      "tier": "family",
+      "fdid": 132187,
+      "sha256": "f8d89c2320fc5973102af1b5db87d41d31a60ccc0d834f5b9193c5f9ab9b4187"
+    },
+    {
+      "npc_id": 228771,
+      "tier": "portrait",
+      "fdid": 133016,
+      "sha256": "ef18fd578d79619b37e614dd357853147f705bc25c11235bb90639738ff74810"
+    },
+    {
+      "npc_id": 244525,
+      "tier": "family",
+      "fdid": 132183,
+      "sha256": "20a0cfccb1b03048edc8eef59a742defe17f4ea240309125389e9269f580aba9"
+    },
+    {
+      "npc_id": 244530,
+      "tier": "family",
+      "fdid": 132183,
+      "sha256": "9e3e688c9a548f8cbdbe7f2488723ee7104c6fc4fc848278e0eb57613998fbcb"
+    },
+    {
+      "npc_id": 249053,
+      "tier": "family",
+      "fdid": 132192,
+      "sha256": "270fb9e6649d76daeafd786a31a23b9b06cd8e2c2e017e1219adb56882115505"
+    },
+    {
+      "npc_id": 249474,
+      "tier": "family",
+      "fdid": 458223,
+      "sha256": "d26785502325418eee69ecd3790ed46de367396b370feeefc8160ddffaa7413d"
+    },
+    {
+      "npc_id": 250483,
+      "tier": "family",
+      "fdid": 132196,
+      "sha256": "1d3a2b641328e282b494fbf37dcd59e0992166349d043037ea0afdb41f513c1a"
+    },
+    {
+      "npc_id": 250735,
+      "tier": "family",
+      "fdid": 132196,
+      "sha256": "99736e0d8be3f1b5474fc9727b49b1c5fff3aaf9498a6f084a2f21af1343c1a7"
+    },
+    {
+      "npc_id": 250783,
+      "tier": "portrait",
+      "fdid": 237293,
+      "sha256": "c462a38864f6f354963c03caea8a2601af445e19ee4cc83fb255d0f54120ada3"
+    },
+    {
+      "npc_id": 250812,
+      "tier": "portrait",
+      "fdid": 133001,
+      "sha256": "2da0e2d54cf2bb31c7a855cd7b3d9bc129baff5a9f3a6ccf17f3bf03ea175cd3"
+    },
+    {
+      "npc_id": 250819,
+      "tier": "portrait",
+      "fdid": 237293,
+      "sha256": "09382cc6b9240cfa8babda3f4b5a6ca2d9e19c9fa773753bece37ecb2c7ab8fc"
+    },
+    {
+      "npc_id": 250856,
+      "tier": "portrait",
+      "fdid": 133001,
+      "sha256": "771c1826f276f24322c75df4405f8c15c2ef9229b3a3e47fbacaa4d200894b59"
+    },
+    {
+      "npc_id": 250868,
+      "tier": "family",
+      "fdid": 458223,
+      "sha256": "890210d617318b3564910bee0538e9909aaa689f13a700367b6b1e0429f42e46"
+    },
+    {
+      "npc_id": 250873,
+      "tier": "family",
+      "fdid": 458223,
+      "sha256": "915ed9ec60c1b235c4d67a108ef7e46a354801fcc3d33d7b2ef46f46d12c3f50"
+    },
+    {
+      "npc_id": 250874,
+      "tier": "family",
+      "fdid": 458223,
+      "sha256": "4b47029e40d7f0793d8b031aa3d82b2d9570cc4be2e26d2abd8425bfc862b4dc"
+    },
+    {
+      "npc_id": 250926,
+      "tier": "family",
+      "fdid": 132183,
+      "sha256": "e127cd1bdb90693cff6809633f6f1b0e2f1cb929abeab64c1753364f07522aed"
+    },
+    {
+      "npc_id": 251245,
+      "tier": "family",
+      "fdid": 132185,
+      "sha256": "566b3ffcf89d9d8f1cae3027246f2a63bda25ec8aa07db6b8204a7472edfb2a0"
+    },
+    {
+      "npc_id": 251661,
+      "tier": "family",
+      "fdid": 132198,
+      "sha256": "120c88eb14614689dd29ba471b3b3274cfcbf41fcfac0d40663b4a7394b77872"
+    },
+    {
+      "npc_id": 251707,
+      "tier": "family",
+      "fdid": 132198,
+      "sha256": "d12b093e74298607cdada56be060d53e22cbb17efa890347dc10d3a5a4ef980c"
+    },
+    {
+      "npc_id": 253214,
+      "tier": "family",
+      "fdid": 132193,
+      "sha256": "cc6a4022aadf1e68cfa56a5ac83c6e49f7e5ad2a0b5c472baa0e449f4a4998e8"
+    },
+    {
+      "npc_id": 253215,
+      "tier": "family",
+      "fdid": 132193,
+      "sha256": "9843ccfeaabc34edcbb4b6afa207cb8ec921c2c6507e178807fa21b28a9e0d93"
+    },
+    {
+      "npc_id": 253218,
+      "tier": "family",
+      "fdid": 132193,
+      "sha256": "3431f6d47fe4e16fc2ecda7441ffc3a335907277897de6869fed20f0ed3225a4"
+    },
+    {
+      "npc_id": 253283,
+      "tier": "family",
+      "fdid": 132192,
+      "sha256": "8af72ca477941aed0be815f5c0694aee53d1683e2513ab80c74404da1d67ea2a"
+    },
+    {
+      "npc_id": 253529,
+      "tier": "family",
+      "fdid": 132184,
+      "sha256": "4c0780527d1ccace3b7077c71d67b551ed757e75123579f76358228e6c36d3d5"
+    },
+    {
+      "npc_id": 254588,
+      "tier": "family",
+      "fdid": 132186,
+      "sha256": "612892e23cff4f4d45ae44d0b7739a1a6b423c3eff8db40fee72128f3fdaf242"
+    },
+    {
+      "npc_id": 254762,
+      "tier": "portrait",
+      "fdid": 132507,
+      "sha256": "0e829ee30d964bfa79b0583ac7951e3a78d4730158a26d3906f9676a93d6b87a"
+    },
+    {
+      "npc_id": 255683,
+      "tier": "family",
+      "fdid": 132185,
+      "sha256": "7297d89ef108adaed7f08d70ed0fb5e734500e03bb3a39e778078b278f5d3f9c"
+    },
+    {
+      "npc_id": 255851,
+      "tier": "family",
+      "fdid": 132184,
+      "sha256": "9b6c9fab5a1881f56dbe4bd12a4f14cfe8b4316d747c88909cebc76dfe076649"
+    },
+    {
+      "npc_id": 255901,
+      "tier": "family",
+      "fdid": 132186,
+      "sha256": "5743b96255f23b6f04f07d33a63cda14d5a4b93801c4b15c86311b8c5f8d3ec0"
+    },
+    {
+      "npc_id": 256035,
+      "tier": "family",
+      "fdid": 132196,
+      "sha256": "dbf4cbc5f598dce8e19c427f363175071edc4f37756a993e91ead472d55fe575"
+    },
+    {
+      "npc_id": 256340,
+      "tier": "portrait",
+      "fdid": 133743,
+      "sha256": "ab3253ec2c5d8c2d88f564e88118c3ca4da847fe082dee2497b9ba5bf21ea8c2"
+    },
+    {
+      "npc_id": 256518,
+      "tier": "family",
+      "fdid": 132185,
+      "sha256": "8b5dc14680cf0027a092afcf2892f776b5a9672c257f21dff329693f9beff525"
+    },
+    {
+      "npc_id": 256570,
+      "tier": "portrait",
+      "fdid": 132765,
+      "sha256": "7e8ef6bf691841264458077d2d0e66fd1f81b50941020bcd752ffc8c58bcd1fd"
+    },
+    {
+      "npc_id": 256571,
+      "tier": "portrait",
+      "fdid": 132765,
+      "sha256": "8ea7d8a021e78268bacc5561965a60caed890ffa3d39d18baeff31ae51c07947"
+    },
+    {
+      "npc_id": 256573,
+      "tier": "portrait",
+      "fdid": 132765,
+      "sha256": "b6c16cd00068aefabe5422d754eda00cc621414a8990f1049ce03b8c0a110b9e"
+    },
+    {
+      "npc_id": 256575,
+      "tier": "portrait",
+      "fdid": 132765,
+      "sha256": "dc6b5b7d3cb229e065682613b24993d9522394e0839f4149c3f4014c1a9aff6f"
+    },
+    {
+      "npc_id": 256738,
+      "tier": "portrait",
+      "fdid": 132765,
+      "sha256": "7fe11a4bb339adcc3a2c3fe02c5edaed2eb64a054482772c6d49ef450cff8bd4"
+    },
+    {
+      "npc_id": 256739,
+      "tier": "portrait",
+      "fdid": 132765,
+      "sha256": "36f7b6c0513db29cffd82ab97c287c157adcebbe1ee872484887b8de9c3a0a96"
+    },
+    {
+      "npc_id": 256740,
+      "tier": "portrait",
+      "fdid": 132765,
+      "sha256": "a998e67c3518c4214b8ff745a29f3cff513e58339e4d5e58757fa88193ef48a2"
+    },
+    {
+      "npc_id": 256741,
+      "tier": "portrait",
+      "fdid": 132765,
+      "sha256": "18b3129493314f3c459140ea438968438adba91b4eff78178052ba62d1bd5f8f"
+    },
+    {
+      "npc_id": 256807,
+      "tier": "family",
+      "fdid": 132186,
+      "sha256": "8cc0773860cd208d57524659ebb1fde9366e6e1766701bb9749ed7fdf69e3be1"
+    },
+    {
+      "npc_id": 257017,
+      "tier": "family",
+      "fdid": 132203,
+      "sha256": "ed7f9e8c83a7c4c7bb49e5a391cdaadb2cb570656f3c47da247f61847e5de2f9"
+    },
+    {
+      "npc_id": 257480,
+      "tier": "portrait",
+      "fdid": 442743,
+      "sha256": "903a03581cc65d0d7db341cd500ae99f2a92b895977685c603da3c707a225d54"
+    },
+    {
+      "npc_id": 257753,
+      "tier": "family",
+      "fdid": 132200,
+      "sha256": "14869b5493600e86804308f530ce21a35c056fe3ca7469b76eeaf1b15ada0bda"
+    },
+    {
+      "npc_id": 258329,
+      "tier": "family",
+      "fdid": 132183,
+      "sha256": "6f52e1b06ea25c92127977575fc6346936f8995c28007c4707f1eb461f9f1c6c"
+    },
+    {
+      "npc_id": 258331,
+      "tier": "family",
+      "fdid": 132184,
+      "sha256": "a64fb07b9cdbd4e146915476a50ed9b0facea09f57bebb3105b82f0deaaf6300"
+    },
+    {
+      "npc_id": 258522,
+      "tier": "family",
+      "fdid": 132203,
+      "sha256": "bcf2ff50325fe78f5b6397dae156df92015a904e1d19df1fb5acc1c20bb9e0d3"
+    },
+    {
+      "npc_id": 258818,
+      "tier": "family",
+      "fdid": 132186,
+      "sha256": "9e35995ade96d7fde866a6d37a3b413d3027ed8b8f426e1267994e225c0d04bc"
+    },
+    {
+      "npc_id": 258880,
+      "tier": "portrait",
+      "fdid": 132765,
+      "sha256": "6490c0ae92c3841913a00332e3816c8738a86ab9c90c4128301b3b03393002a8"
+    },
+    {
+      "npc_id": 258922,
+      "tier": "family",
+      "fdid": 132187,
+      "sha256": "7a9be23dedbe2fac6c52f3531b950db114ed5c478f6d5b9dc1d8cde0940001da"
+    },
+    {
+      "npc_id": 259005,
+      "tier": "family",
+      "fdid": 132186,
+      "sha256": "e5163f4feabbabd18989825c4016d1946b39654d00710ade6f0885c97187faf2"
+    },
+    {
+      "npc_id": 259046,
+      "tier": "family",
+      "fdid": 132187,
+      "sha256": "24bdfedc830ac3be0b1a40d65e004026f37d77d2de23b163332153a11155bfda"
+    },
+    {
+      "npc_id": 259054,
+      "tier": "family",
+      "fdid": 132185,
+      "sha256": "1f5775410ae29a0516db3556d3d553db351741d47345bb565eefa9ddc2ec2c57"
+    },
+    {
+      "npc_id": 259055,
+      "tier": "family",
+      "fdid": 132185,
+      "sha256": "1f5a1e448f4f497cd80f400de3e82595ab0956ffcfbadbf72a317f1d5566d627"
+    },
+    {
+      "npc_id": 259175,
+      "tier": "family",
+      "fdid": 132186,
+      "sha256": "6e8d59679b2547f4d38b6ca9abfa1b8381fdcc77106f17341360293d1250af66"
+    },
+    {
+      "npc_id": 259263,
+      "tier": "family",
+      "fdid": 132203,
+      "sha256": "154df12881daf1d9349f926c80d6453bfc5bff5625b91c7f384c47c9d91130b5"
+    },
+    {
+      "npc_id": 259267,
+      "tier": "family",
+      "fdid": 132203,
+      "sha256": "5ded2d34e4b0794a16041c8c9f79514a37778181cc8d934acb0320e4def60d0c"
+    },
+    {
+      "npc_id": 259269,
+      "tier": "family",
+      "fdid": 132200,
+      "sha256": "e9580e71475199c049b1ba76968683e13fcded315d7a96a6cba6f0a13a96b013"
+    },
+    {
+      "npc_id": 260235,
+      "tier": "family",
+      "fdid": 132186,
+      "sha256": "8345d229e2d5e20229c4912f2218a5bfc0f53d19afa3e2586bc091c2c7ba911d"
+    },
+    {
+      "npc_id": 260322,
+      "tier": "family",
+      "fdid": 132187,
+      "sha256": "095bc7fd1a7f72179b14e932fe73ec2160b53b2ad0fc4039076f032beb87b91d"
+    },
+    {
+      "npc_id": 260325,
+      "tier": "family",
+      "fdid": 132193,
+      "sha256": "cef12112a01239f11e39f6def6d821ec558edf4b15f28e9fcb90ce653e199ddd"
+    },
+    {
+      "npc_id": 260801,
+      "tier": "family",
+      "fdid": 132193,
+      "sha256": "2960ea2876190491a3f0f759252ab662e1d751937a1d46ce4808921d72a9e318"
+    },
+    {
+      "npc_id": 260803,
+      "tier": "family",
+      "fdid": 132196,
+      "sha256": "1076efa84ea608c4aa34276cc7a60f7af323ac7810b192a2a82de74a1ea8ad04"
+    },
+    {
+      "npc_id": 260804,
+      "tier": "family",
+      "fdid": 132196,
+      "sha256": "601edcf2e635028faacf058f1e38f2a056878f11ad9b8859112517a508055baf"
+    },
+    {
+      "npc_id": 261786,
+      "tier": "family",
+      "fdid": 132193,
+      "sha256": "28d01779633aa1458042875185c3a64bd5aa47f3e3df1fecace1af13f2931a4f"
+    },
+    {
+      "npc_id": 261811,
+      "tier": "family",
+      "fdid": 132193,
+      "sha256": "c3682a6261acee84940dcaab4f5606224c332dbbeecc21c7108b268069a92741"
+    },
+    {
+      "npc_id": 261898,
+      "tier": "family",
+      "fdid": 132193,
+      "sha256": "0b68a215ea03e7957d58918a7a49392d844eae4494d590236a323627e0f4ab9b"
+    },
+    {
+      "npc_id": 261914,
+      "tier": "family",
+      "fdid": 132192,
+      "sha256": "be59847ad339643efafd188e9f053873b8dd2f31d9b8dc373bea5540f0453aae"
+    },
+    {
+      "npc_id": 261934,
+      "tier": "family",
+      "fdid": 132193,
+      "sha256": "2ea46d671bb11306ec0fa56a441a827da84594964e7d8c2ee251212d620b4995"
+    },
+    {
+      "npc_id": 261974,
+      "tier": "family",
+      "fdid": 132193,
+      "sha256": "e4d3d8e5231d87edc4fa53cf7c60ffe0480fd1123b0e505444c96faed9241406"
+    },
+    {
+      "npc_id": 261980,
+      "tier": "family",
+      "fdid": 132189,
+      "sha256": "acbf24d87a59c3d2a1e443c4c64a73b4ade5c0f31fbbb4d1a8f945c3238fc1fd"
+    },
+    {
+      "npc_id": 262037,
+      "tier": "family",
+      "fdid": 132182,
+      "sha256": "2480c9528d2339770e023643d15023549f4e6ed2e7c00942316ab535bb3ed04b"
+    },
+    {
+      "npc_id": 262081,
+      "tier": "family",
+      "fdid": 132193,
+      "sha256": "d7f54fc00f75dbec45552bc2c45d2aacf8d0943867a7776c3f26f443eff44932"
+    },
+    {
+      "npc_id": 262114,
+      "tier": "family",
+      "fdid": 132193,
+      "sha256": "17ee989a76a8b622ad82fa6dc84db3fb689943b84f8ab197400fb661cc17a979"
+    },
+    {
+      "npc_id": 262115,
+      "tier": "family",
+      "fdid": 132193,
+      "sha256": "8e5a5105e1c93e55cddefd4c9fa563b8852896f098515df24f31d06ed10fde79"
+    },
+    {
+      "npc_id": 262297,
+      "tier": "family",
+      "fdid": 132193,
+      "sha256": "6d7600dce838cc548d9ee9f0fc6495e6ab11c7fb20ad04644314100422d9df4a"
+    },
+    {
+      "npc_id": 262299,
+      "tier": "family",
+      "fdid": 132189,
+      "sha256": "7ef6e3c2b49ce8adb70a61742112ac78251e3a3a2f83021e1394dfbe545c3719"
+    },
+    {
+      "npc_id": 262300,
+      "tier": "family",
+      "fdid": 132189,
+      "sha256": "daa3659b74ba549a8452d3c5c804c2a1bac373cb1a801ff26489971ee1a0cbad"
+    },
+    {
+      "npc_id": 262301,
+      "tier": "family",
+      "fdid": 132189,
+      "sha256": "7b1bfee14db9e63f1373dc967656f8dd5977392cadfdb3ea12c7c47031978e0a"
+    },
+    {
+      "npc_id": 262523,
+      "tier": "family",
+      "fdid": 132198,
+      "sha256": "390926b5824bf00d406afb1740aebde4c679f0ff2ac4f71bd22594eba9c7f2c1"
+    },
+    {
+      "npc_id": 262685,
+      "tier": "family",
+      "fdid": 132193,
+      "sha256": "ea18b1e544b6d201c85c8cd580c6222d6e757752b121f2556375dd0acdb2aecc"
+    },
+    {
+      "npc_id": 262687,
+      "tier": "family",
+      "fdid": 132193,
+      "sha256": "35c7c952d333f4ab8418c9802f5d5882fa850db9440163fa02961851ef0bf8bc"
+    },
+    {
+      "npc_id": 262689,
+      "tier": "family",
+      "fdid": 132193,
+      "sha256": "9f4fedf3adfa9bf630e0e98faa9a43c4239687d30090106eecf274b0a7d0ed1b"
+    },
+    {
+      "npc_id": 262696,
+      "tier": "family",
+      "fdid": 132193,
+      "sha256": "dc9af57895e5bbb1d4e8f3270a93c83ff7593e5493176b4f7c930d44c7eb2c83"
+    },
+    {
+      "npc_id": 262697,
+      "tier": "family",
+      "fdid": 132193,
+      "sha256": "b360bbb3913923a2492262c55f1f4cde6af93c776dbb566acc32c9dd0d2e6137"
+    },
+    {
+      "npc_id": 262724,
+      "tier": "portrait",
+      "fdid": 441148,
+      "sha256": "abedf65b62d0b9d41899a9aa66bab3960bd11e1877f91426d09ddd795ca8334c"
+    },
+    {
+      "npc_id": 262727,
+      "tier": "portrait",
+      "fdid": 4882765,
+      "sha256": "2e35ca414c51d57cc665735ddb7e1be8770ef2fefac2063f829f3c7bd88c86e9"
+    },
+    {
+      "npc_id": 262731,
+      "tier": "portrait",
+      "fdid": 4882765,
+      "sha256": "bcce7eabfa942e0ffaaa02981b453c0dcb1b157c6d6bcb1d3cae9614d2b64adf"
+    },
+    {
+      "npc_id": 262733,
+      "tier": "portrait",
+      "fdid": 4882765,
+      "sha256": "f95fda655b6cb09fcb055d615dea3a1074bb55cff8eb7075319f944f7d031b4c"
+    },
+    {
+      "npc_id": 263055,
+      "tier": "family",
+      "fdid": 132186,
+      "sha256": "8cb518c4c8503595e78eb095b8814ce21a0e75e32ada7697607e31a2ce8e6e5e"
+    },
+    {
+      "npc_id": 263343,
+      "tier": "family",
+      "fdid": 132200,
+      "sha256": "7f8e3c9afec2d5d689b02e26a64e18ccc475a793a3603b729b81e6e1f3fa06cd"
+    },
+    {
+      "npc_id": 263348,
+      "tier": "family",
+      "fdid": 132198,
+      "sha256": "b4942aa93bdf9ca820f92352e1c14119a95cd82878ae4736170f3acadea3a3aa"
+    },
+    {
+      "npc_id": 263380,
+      "tier": "family",
+      "fdid": 132187,
+      "sha256": "6532a8c3592cd22aa59851bf534e1639015409a7f502ff3460eb837cba84ad55"
+    },
+    {
+      "npc_id": 264079,
+      "tier": "family",
+      "fdid": 132196,
+      "sha256": "aafc817051085af21c59a626fb2b7ec94d02dcbf81afbcf08fbb43379f04d7a9"
+    },
+    {
+      "npc_id": 264083,
+      "tier": "family",
+      "fdid": 132196,
+      "sha256": "1e28831e7129d3c5477efdbc7422e9e436e27713713a89c36e0b82f026006570"
+    },
+    {
+      "npc_id": 265760,
+      "tier": "family",
+      "fdid": 132198,
+      "sha256": "6dae9a315c51fd2081ec252a6d20b7457cdf116bffc75c5fa0344e93c81cbcb2"
+    },
+    {
+      "npc_id": 265761,
+      "tier": "family",
+      "fdid": 132198,
+      "sha256": "6114ee1784c618e629ee576bb47d60ecb436e20e981e77b6a18a0d6d6dc71b99"
+    },
+    {
+      "npc_id": 265762,
+      "tier": "family",
+      "fdid": 132198,
+      "sha256": "dcc81b0894bfb91a5a3da59b369cbfd23962b9205eb0d24b27f5c217d4db03c1"
+    },
+    {
+      "npc_id": 266395,
+      "tier": "family",
+      "fdid": 132182,
+      "sha256": "9d4b66d1b44fe62575b1e925b02ebc63b08f965bc682484a77486c98b09ae722"
+    },
+    {
+      "npc_id": 266849,
+      "tier": "family",
+      "fdid": 132196,
+      "sha256": "a19ca15080e1b603eeca79ba5d6f424242b7c2fff5dca2df8a86d02d05fe51ee"
+    },
+    {
+      "npc_id": 266850,
+      "tier": "family",
+      "fdid": 132196,
+      "sha256": "c2065adce378589930e4298c7c0ebf8a5c1b0f7d9f367f80897f40fb7c7f6d8f"
+    },
+    {
+      "npc_id": 267304,
+      "tier": "family",
+      "fdid": 132198,
+      "sha256": "449920cfde8d36c32a8f3de03bfe41f56ca4fbd71516f267c2e4f47747895e6f"
+    },
+    {
+      "npc_id": 267305,
+      "tier": "family",
+      "fdid": 132198,
+      "sha256": "b98e0ea5eb706497bde3690e8347aac21d10e763f253337eb1e7f8aeb31a7e38"
+    },
+    {
+      "npc_id": 267306,
+      "tier": "family",
+      "fdid": 132198,
+      "sha256": "8db403cc1510397c537307927894572191a2b403247f4266fe1f84674b5d35cf"
+    },
+    {
+      "npc_id": 267963,
+      "tier": "portrait",
+      "fdid": 237290,
+      "sha256": "9a53e3226edbb4254139f0460a06cbdf85e89537455992290c37c992976aa544"
+    },
+    {
+      "npc_id": 268428,
+      "tier": "portrait",
+      "fdid": 512902,
+      "sha256": "94b3bc556011e42ebd336f1a6094b09de723079b6094ece58b5583d1ed2a1ed4"
+    },
+    {
+      "npc_id": 268558,
+      "tier": "family",
+      "fdid": 132203,
+      "sha256": "8a54cfa384e929777dc2fda493d83680d2e92458d4247bedbee6a8dab8a8d0b8"
+    },
+    {
+      "npc_id": 268915,
+      "tier": "portrait",
+      "fdid": 136133,
+      "sha256": "7c766924d51f4adba7c305aa22b1b6ea01399c0bf22d5f194cc09ef86a9c69f5"
+    },
+    {
+      "npc_id": 269254,
+      "tier": "family",
+      "fdid": 132203,
+      "sha256": "5640423db7d550fa5e9dd7f019e9d8aa7fadce80385b9b2e78289be77af0f690"
+    },
+    {
+      "npc_id": 270664,
+      "tier": "family",
+      "fdid": 132196,
+      "sha256": "a5bb22e5b23b875d24c4800d59917cbccd5f0602c4f26a859c3f4f32f20c734c"
+    },
+    {
+      "npc_id": 270693,
+      "tier": "family",
+      "fdid": 132187,
+      "sha256": "dee3166ce98c80d23235055e55d91a2e47a7be6f02879f4e76daae86bfb37e26"
+    },
+    {
+      "npc_id": 271036,
+      "tier": "family",
+      "fdid": 132190,
+      "sha256": "0ce175857ff6a0cab7480ba16b87a4acccd1338b872cc100ea4fab477e05bd09"
+    },
+    {
+      "npc_id": 271334,
+      "tier": "family",
+      "fdid": 132183,
+      "sha256": "4e3099951888351f5fa2d6a1a76ea6dd74a03e9ff572168c9de89713ac14202b"
+    },
+    {
+      "npc_id": 271419,
+      "tier": "family",
+      "fdid": 132192,
+      "sha256": "a7f651660be7c4c01a0ae51d66f1342bb5f6c10479007a5226c6a938e354b4b1"
+    },
+    {
+      "npc_id": 271637,
+      "tier": "portrait",
+      "fdid": 442743,
+      "sha256": "7ad9aeb6a03ad56ce59fd4ef78e8cc7a96ee18361675515cd20ec75b3da3aada"
+    },
+    {
+      "npc_id": 271638,
+      "tier": "portrait",
+      "fdid": 442743,
+      "sha256": "093a51249037403b94a8275bb79b7a73972cb103d48d0f676b9457a2c3a2f3ab"
+    },
+    {
+      "npc_id": 271640,
+      "tier": "portrait",
+      "fdid": 442743,
+      "sha256": "859491e18bbcb67c1107a620363d29ed25ddd50413d29edc4dcbc354193a4423"
+    },
+    {
+      "npc_id": 271642,
+      "tier": "portrait",
+      "fdid": 442743,
+      "sha256": "78a761672877842e654d8a01e769a6fbc6c28e9c93185373756d55039568a77b"
+    },
+    {
+      "npc_id": 271644,
+      "tier": "portrait",
+      "fdid": 442743,
+      "sha256": "46cdaf0ba35f2fc76e36baa5b11ab33599e84193e4c64300f282e22666694105"
+    },
+    {
+      "npc_id": 271645,
+      "tier": "portrait",
+      "fdid": 442743,
+      "sha256": "f967bcba0391e65bd4185bf3fb244a609bc32d2ec21365bc1b1976fb7b7b7908"
+    },
+    {
+      "npc_id": 271647,
+      "tier": "portrait",
+      "fdid": 442743,
+      "sha256": "a6e034559229725c9ed1c1d2590c9d2f5a739882d005324f5e0b2944f8b1aee6"
+    },
+    {
+      "npc_id": 271648,
+      "tier": "portrait",
+      "fdid": 442743,
+      "sha256": "4db8802d8fd7f3b208e463a41a3e5f1f9176001869aa1b3f7cc46c2ea47ba4f0"
+    },
+    {
+      "npc_id": 271649,
+      "tier": "portrait",
+      "fdid": 442743,
+      "sha256": "687783c9e1194a05e124823612caf7c63f415301699c7afc1f5b81ccdf51f8fe"
+    },
+    {
+      "npc_id": 271898,
+      "tier": "family",
+      "fdid": 132196,
+      "sha256": "0316609f6a6a97ae0ee1df67149c0b37585b28e92eca549821daadc38000c6e5"
+    },
+    {
+      "npc_id": 271929,
+      "tier": "portrait",
+      "fdid": 1029585,
+      "sha256": "702c17afc9fa396d4ec3d5e60402fb1684927731bf719dbe70fa012e3df32131"
+    },
+    {
+      "npc_id": 272342,
+      "tier": "family",
+      "fdid": 132182,
+      "sha256": "f143b60370c45fabaa0de2684dcf083ddd82cd9766aa384d33f7a05ae41ca4ee"
+    },
+    {
+      "npc_id": 272386,
+      "tier": "family",
+      "fdid": 132190,
+      "sha256": "6520b0fa97f8e31f909a89097481088a9a04d8f956f891bf20a271ab3a02fa2c"
+    },
+    {
+      "npc_id": 272389,
+      "tier": "family",
+      "fdid": 132192,
+      "sha256": "29fd9f0df4aa5815d7991acc9a15f34928bbbbac6a492b70cb04e9f666c98654"
+    },
+    {
+      "npc_id": 272391,
+      "tier": "family",
+      "fdid": 132198,
+      "sha256": "71eb2e77e535a5d06ccf9fe72492292360395ea0dc5a3276f52d3d89402b531b"
+    },
+    {
+      "npc_id": 272392,
+      "tier": "family",
+      "fdid": 132198,
+      "sha256": "b9fb7f43af08b37fa51f32529878cbb8980187c14f3c7340314076e689b45d6d"
+    },
+    {
+      "npc_id": 272561,
+      "tier": "family",
+      "fdid": 132193,
+      "sha256": "43d777053325c0fe89b36d8b43720dd4bb58b6ec1b56d1a74724047ca9418218"
+    },
+    {
+      "npc_id": 274028,
+      "tier": "family",
+      "fdid": 132196,
+      "sha256": "330d94645775e6de7761c23bd51b909918a0febed027e154132e24abeb88ff82"
+    },
+    {
+      "npc_id": 274081,
+      "tier": "family",
+      "fdid": 132185,
+      "sha256": "343d315add8d2ec1a0753f5cc6aab5b33272c076b93b895b465c384c177dd376"
+    },
+    {
+      "npc_id": 274715,
+      "tier": "family",
+      "fdid": 132187,
+      "sha256": "f9d796753a15e814e2e50f2fd57f68b764523182876300e5008b29f6d8dabb5e"
+    },
+    {
+      "npc_id": 277645,
+      "tier": "family",
+      "fdid": 458223,
+      "sha256": "365b66f7104dfc90f04301e3a42584232bbec4748bc43b43efe06702c76b386a"
+    },
+    {
+      "npc_id": 277881,
+      "tier": "family",
+      "fdid": 132182,
+      "sha256": "9158e56575a1c0ddd4622d6a16dcd53150a037cab3df45ee2c517b5e755e6010"
+    },
+    {
+      "npc_id": 277882,
+      "tier": "family",
+      "fdid": 132182,
+      "sha256": "61ad1ca56087802af92bfce06d7846c4a4936d3a64333026616516ffec19627a"
+    },
+    {
+      "npc_id": 278307,
+      "tier": "family",
+      "fdid": 132185,
+      "sha256": "590c6fc02583ad3aa783f0526d30a93beb181cbd5938e4dbdd422c8b146f8001"
+    }
+  ]
+}

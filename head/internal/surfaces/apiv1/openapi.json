@@ -10443,6 +10443,39 @@
                     ]
                   }
                 }
+              },
+              "media": {
+                "type": "object",
+                "description": "Additive Slice A media block (NPC icon only): the held portrait/family icon FDID + tier from world:eglink (build 1.60.1.71542). icon_id is 0 and icon_tier is \"none\" with no icon_url when the oracle holds no icon; icon_url is omitted in that case. Additive only: no existing key is removed or renamed.",
+                "properties": {
+                  "icon_id": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "Client icon FDID (fileDataID) resolved from CreatureDisplayInfo.PortraitTextureFileDataID (portrait) or CreatureFamily.IconFileID (family); 0 when no icon is held."
+                  },
+                  "icon_tier": {
+                    "type": "string",
+                    "enum": [
+                      "portrait",
+                      "family",
+                      "none"
+                    ],
+                    "description": "Icon tier; \"none\" when no icon is held."
+                  },
+                  "icon_source": {
+                    "type": "string",
+                    "description": "Provenance layer label; \"world:eglink\"."
+                  },
+                  "icon_url": {
+                    "type": "string",
+                    "description": "Same-origin sidecar URL /icons/<icon_id>.png; omitted when icon_id is 0."
+                  }
+                },
+                "required": [
+                  "icon_id",
+                  "icon_tier",
+                  "icon_source"
+                ]
               }
             }
           }

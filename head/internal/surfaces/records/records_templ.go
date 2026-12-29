@@ -444,7 +444,7 @@ func BrowseResults(vm BrowseViewModel) templ.Component {
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				templ_7745c5c3_Err = render.IconTile(item.IconID, item.Name).Render(ctx, templ_7745c5c3_Buffer)
+				templ_7745c5c3_Err = BrowseIcon(vm, item).Render(ctx, templ_7745c5c3_Buffer)
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
