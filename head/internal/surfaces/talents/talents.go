@@ -441,7 +441,12 @@ func buildTalentRecord(id string, rows []oracle2.FieldRow) TalentRecord {
 			}
 		case "tier":
 			if v, ok := jsonInt(r.ValueJSON); ok {
-				rec.Tier = int(v)
+				// The property carries the brief's 1-based tier (1..7, from
+				// round((PosY-2100)/600)+1). The surface's planner and grid
+				// are 0-based (tier 0 is the first row, 5 points per tier
+				// unlock), so store one less here; the property stays 1-based
+				// for the statement contract and the ForeverDB parity.
+				rec.Tier = int(v) - 1
 			}
 		case "column_index":
 			if v, ok := jsonInt(r.ValueJSON); ok {
@@ -1328,7 +1333,7 @@ const (
 
 // plannerDisclosureText is rendered once per tree page inside the planner
 // panel so the convention is never confused with a statement-backed value.
-const plannerDisclosureText = "Planner follows standard Classic talent rules: level 60 → 51 points, max 31 per tree, 5 points spent per tier row. These are planner conventions, not client-table statements."
+const plannerDisclosureText = "Planner uses the pinned export tree, tier and prerequisite rows for Forever trees; the level 60 → 51 point budget, the 31-per-tree planning cap and the 5-points-per-tier-row cost are planner conventions, not client-table statements."
 
 // buildNoticeText is rendered when a ?b= build link carried entries that failed
 // validation against the statement model.

@@ -104,8 +104,9 @@ type IntentHomeSummary struct {
 // curated count maps. The primary figure is the curated in-game population
 // when a curation rule exists for the kind (front-page counts honesty,
 // OD-1=B), falling back to the raw client row count; the scope chip carries
-// the disclosure. The talents card keeps its raw count and gains the Classic
-// Era provenance note without any count change.
+// the disclosure. The talents card now carries the rebuilt Trait*-derived
+// total (467) with a note naming its source, not the residual Classic-Era
+// rows.
 func applyCardCount(ic *IntentCard, kind string, counts, curated map[string]int64) {
 	n, ok := counts[kind]
 	if !ok {

@@ -161,8 +161,8 @@ func TestCuratedPrimariesAndScopeChips(t *testing.T) {
 				t.Errorf("scope chip for %s = %q, want raw disclosure containing %q", kind, bodyText, want)
 			}
 		}
-		if kind == "talent" && !strings.Contains(bodyText, "talent trees are Classic Era data in the held export") {
-			t.Errorf("talents scope chip = %q, want the Classic Era provenance note", bodyText)
+		if kind == "talent" && !strings.Contains(bodyText, "Forever talents from the pinned client Trait tables") {
+			t.Errorf("talents scope chip = %q, want the Trait-table provenance note", bodyText)
 		}
 	})
 
@@ -245,7 +245,7 @@ func TestApplyCardCountRules(t *testing.T) {
 	// Talents: raw count kept, provenance note attached, no count change.
 	ic3 := IntentCard{}
 	applyCardCount(&ic3, "talent", map[string]int64{"talent": 432}, nil)
-	if ic3.CountText != "432" || !ic3.HasScope || ic3.ScopeBody != "432 Talent rows · talent trees are Classic Era data in the held export" {
+	if ic3.CountText != "432" || !ic3.HasScope || ic3.ScopeBody != "432 Forever talents from the pinned client Trait tables (not the residual Classic-Era Talent/TalentTab rows)" {
 		t.Fatalf("talent card = %+v", ic3)
 	}
 

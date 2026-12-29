@@ -170,9 +170,9 @@ func scopeChip(kind string, curated, raw int64) (summary, body string, ok bool) 
 		render.FormatInt(curated), spec.Noun, render.FormatInt(raw), spec.RawNoun, spec.Note), true
 }
 
-// talentScopeBody is the talents card disclosure (no count change): the raw
-// Talent row figure plus the honest provenance note fry specified — talent
-// trees are Classic Era data in the held export, no invented Forever numbers.
-func talentScopeBody(raw int64) string {
-	return fmt.Sprintf("%s Talent rows · talent trees are Classic Era data in the held export", render.FormatInt(raw))
+// talentScopeBody is the talents card disclosure: the count is the rebuilt
+// Trait*-derived Forever talent total (467), not the residual Classic-Era
+// Talent/TalentTab rows, so the note says exactly that.
+func talentScopeBody(n int64) string {
+	return fmt.Sprintf("%s Forever talents from the pinned client Trait tables (not the residual Classic-Era Talent/TalentTab rows)", render.FormatInt(n))
 }
