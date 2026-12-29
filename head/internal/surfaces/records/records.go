@@ -832,6 +832,40 @@ type DetailField struct {
 	Statements []oracle2.StatementRow
 }
 
+// SpellHeroLine is one text line in the spell record-page tooltip hero card.
+// It carries the same display text as the Fields table row (provenance stays
+// in the drawer), so the hero never invents or re-formats values.
+type SpellHeroLine struct {
+	Property string
+	Class    string
+	Text     string
+}
+
+// spellHeroLines returns the deduped description/subtext/aura_description
+// lines rendered in the spell tooltip hero card.
+func spellHeroLines(vm DetailViewModel) []SpellHeroLine {
+	var out []SpellHeroLine
+	seen := map[string]bool{}
+	for _, spec := range []struct{ prop, cls string }{
+		{"description", "text-sm text-base-content/90 whitespace-pre-line break-words"},
+		{"subtext", "text-xs text-base-content/75 whitespace-pre-line break-words"},
+		{"aura_description", "text-xs text-base-content/80 whitespace-pre-line break-words"},
+	} {
+		for _, f := range vm.Fields {
+			if f.Property != spec.prop || f.Status != "present" {
+				continue
+			}
+			txt := strings.TrimSpace(f.Text)
+			if txt == "" || seen[txt] {
+				continue
+			}
+			seen[txt] = true
+			out = append(out, SpellHeroLine{Property: spec.prop, Class: spec.cls, Text: txt})
+		}
+	}
+	return out
+}
+
 // DetailViewModel holds all data needed to render a record detail page.
 type DetailViewModel struct {
 	Meta        kindMeta

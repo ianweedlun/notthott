@@ -10,11 +10,13 @@ import (
 	"strings"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/ianweedlun/notthott/head/internal/oracle2"
 	"github.com/ianweedlun/notthott/head/internal/platform"
 	"github.com/ianweedlun/notthott/head/internal/render"
 	"github.com/ianweedlun/notthott/head/internal/surfaces/models"
+	"github.com/ianweedlun/notthott/head/internal/surfaces/records"
 )
 
 //go:embed gaps.json
@@ -153,7 +155,7 @@ var navDepth = map[string]int{
 }
 
 var mediaScope = map[string]map[string]bool{
-	"media_icon":    {"item": true, "spell": true, "item_set": true},
+	"media_icon":    {"item": true, "spell": true, "item_set": true, "npc": true},
 	"media_map":     {"zone": true, "npc": true, "object": true, "quest": true, "dungeon": true, "item": true, "spell": true},
 	"media_model":   {"item": true, "npc": true},
 	"media_tooltip": {"item": true, "spell": true},
@@ -177,7 +179,10 @@ var definitions = map[string]string{
 		"collection). Faction routes require the oracle layer.",
 	"media_icon": "Record-page icon from a client icon FileDataID + the " +
 		"icon sidecar. Live for item, spell, and item_set (derived " +
-		"from member item); held for npc (portrait/family). By " +
+		"from member item); live for npc via Slice A (540 of 15,829 " +
+		"NPCs: 34 portrait, 506 family from committed npc_icons.json; " +
+		"/npcs list tiles + additive /api/v1/npcs/{id} media, honest " +
+		"no-icon placeholder for the rest). By " +
 		"design for quest/object/zone/faction/reputation (no " +
 		"per-record client icon field). Dungeon has an icon slot " +
 		"that is 0-populated in this build — see gap " +
@@ -224,7 +229,6 @@ type naDetail struct {
 }
 
 var heldCells = map[string]naDetail{
-	"npc.media_icon":     {Slice: "D1-4", Reason: "held: planned slice D1-4 (NPC portrait/family icon)", Evidence: "540/15,829 NPCs reachable: 34 portrait, 506 family icon (3.4%; brief §3 D1-4)"},
 	"object.media_model": {Slice: "D1-8", Reason: "held: planned slice D1-8 (object model)", Evidence: "6,208/14,716 objects resolve to 1,181 distinct GameObjectDisplayInfo FDIDs (brief §3 D1-8)"},
 }
 
@@ -304,21 +308,23 @@ type NonOKRow struct {
 
 // Report is the assembled coverage dataset for the page.
 type Report struct {
-	Build          string
-	RetrievedAt    string
-	StatementCount int64
-	Counts         map[string]string // kind -> formatted count or "0"
-	Matrix         map[string]map[string]Cell
-	StateCounts    map[string]int
-	StateLabels    map[string]string
-	MissingRows    []NonOKRow
-	HeldRows       []NonOKRow
-	DesignRows     []NonOKRow
-	Definitions    []KV
-	GapCounterRows []GapCounterRow
-	GapEntries     []GapEntry
-	Layers         []KV
-	OKBySurface    []KV
+	Build            string
+	RetrievedAt      string
+	ReleaseID        string
+	ReleaseCreatedAt string
+	StatementCount   int64
+	Counts           map[string]string // kind -> formatted count or "0"
+	Matrix           map[string]map[string]Cell
+	StateCounts      map[string]int
+	StateLabels      map[string]string
+	MissingRows      []NonOKRow
+	HeldRows         []NonOKRow
+	DesignRows       []NonOKRow
+	Definitions      []KV
+	GapCounterRows   []GapCounterRow
+	GapEntries       []GapEntry
+	Layers           []KV
+	OKBySurface      []KV
 }
 
 func newCell(status string) Cell { return Cell{Status: status} }
@@ -551,6 +557,16 @@ func BuildReportWithQuerier(ctx context.Context, facts oracle2.CoverageFacts, q 
 	return buildReport(ctx, facts, sqlQ)
 }
 
+// BuildReportWithPool is the production entry point shared by /coverage and
+// /api/v1/coverage: the pgx pool supplies the live map-count SQL the page uses.
+func BuildReportWithPool(ctx context.Context, facts oracle2.CoverageFacts, pool *pgxpool.Pool) Report {
+	var sqlQ mapSQLQuerier
+	if pool != nil {
+		sqlQ = pool
+	}
+	return buildReport(ctx, facts, sqlQ)
+}
+
 func buildReport(ctx context.Context, facts oracle2.CoverageFacts, sqlQ mapSQLQuerier) Report {
 	var ms mapSQLFacts
 	if sqlQ != nil {
@@ -564,6 +580,18 @@ func buildReport(ctx context.Context, facts oracle2.CoverageFacts, sqlQ mapSQLQu
 		Matrix:         make(map[string]map[string]Cell, len(kinds)),
 		StateCounts:    map[string]int{"ok": 0, "missing": 0, "held_pending_slice": 0, "by_design": 0},
 		StateLabels:    stateLabel,
+	}
+	// Surface the current data-release pin (id + created_at) so the page is not
+	// anchored to the older per-row statements.retrieved_at column alone. The
+	// release index is optional: unattached/unreadable leaves the fields empty
+	// and the page keeps printing what the serving DB reports.
+	if path := strings.TrimSpace(oracle2.ResolveReleaseIndexPath()); path != "" {
+		if rels, err := oracle2.LoadReleaseIndex(path); err == nil {
+			if cur := oracle2.CurrentRelease(rels); cur != nil {
+				rep.ReleaseID = cur.ID
+				rep.ReleaseCreatedAt = cur.CreatedAt
+			}
+		}
 	}
 	// Computed once per report build, never inside the kind loop.
 	iconsEnabled := iconsSidecarAvailable()
@@ -621,42 +649,68 @@ func buildReport(ctx context.Context, facts oracle2.CoverageFacts, sqlQ mapSQLQu
 
 		// media_icon
 		if mediaScope["media_icon"][kind] {
-			var n int64
-			label := ""
-			column := "IconFileDataID"
-			switch kind {
-			case "spell":
-				n = facts.IconSpells
-				label = "SpellMisc rows with SpellIconFileDataID > 0"
-				column = "SpellIconFileDataID"
-			case "item_set":
-				n = facts.IconItemSets
-				label = fmt.Sprintf("item sets with a member-item icon")
-				column = "Item.IconFileDataID"
-			default:
-				n = facts.IconItems
-				label = "Item rows with IconFileDataID > 0"
-			}
-			switch {
-			case positive && iconsEnabled && n > 0:
-				cells["media_icon"] = Cell{Status: "ok", Evidence: fmt.Sprintf("%s %s; icon statements present; icons sidecar serving configured", render.FormatInt(n), label)}
-			case positive && n > 0:
-				cells["media_icon"] = Cell{
-					Status:   "missing",
-					Reason:   "icon data present but icons sidecar directory missing or empty (no <id>.png files found)",
-					Evidence: fmt.Sprintf("%s %s", render.FormatInt(n), label),
+			if kind == "npc" {
+				portrait, family, union, artifactOK := records.NPCIconArtifactCounts()
+				switch {
+				case positive && iconsEnabled && artifactOK && union > 0:
+					cells["media_icon"] = Cell{
+						Status: "ok",
+						Evidence: fmt.Sprintf("NPC icon Slice A shipped: %s NPCs carry an icon (%s portrait, %s family) from committed npc_icons.json; /npcs list tiles + additive /api/v1/npcs/{id} media; %s show an honest no-icon placeholder; icons sidecar serving configured",
+							render.FormatInt(int64(union)), render.FormatInt(int64(portrait)), render.FormatInt(int64(family)), render.FormatInt(count-int64(union))),
+					}
+				case positive && artifactOK && union > 0:
+					cells["media_icon"] = Cell{
+						Status:   "missing",
+						Reason:   "icon data present but icons sidecar directory missing or empty (no <id>.png files found)",
+						Evidence: fmt.Sprintf("NPC icon Slice A artifact: %s/%s NPCs (%s portrait, %s family)", render.FormatInt(int64(union)), render.FormatInt(count), render.FormatInt(int64(portrait)), render.FormatInt(int64(family))),
+					}
+				case positive:
+					cells["media_icon"] = Cell{
+						Status:   "missing",
+						Reason:   "NPC icon artifact npc_icons.json missing or failed validation",
+						Evidence: "qualifying NPC icons: 0",
+					}
+				default:
+					cells["media_icon"] = Cell{Status: "missing", Reason: reason, Evidence: evidence}
 				}
-			case positive:
-				cells["media_icon"] = Cell{
-					Status:   "missing",
-					Reason:   fmt.Sprintf("no %s row with %s > 0", kind, column),
-					Evidence: fmt.Sprintf("qualifying rows: %s", render.FormatInt(n)),
+			} else {
+				var n int64
+				label := ""
+				column := "IconFileDataID"
+				switch kind {
+				case "spell":
+					n = facts.IconSpells
+					label = "SpellMisc rows with SpellIconFileDataID > 0"
+					column = "SpellIconFileDataID"
+				case "item_set":
+					n = facts.IconItemSets
+					label = "item sets with a member-item icon"
+					column = "Item.IconFileDataID"
+				default:
+					n = facts.IconItems
+					label = "Item rows with IconFileDataID > 0"
 				}
-			default:
-				cells["media_icon"] = Cell{Status: "missing", Reason: reason, Evidence: evidence}
+				switch {
+				case positive && iconsEnabled && n > 0:
+					cells["media_icon"] = Cell{Status: "ok", Evidence: fmt.Sprintf("%s %s; icon statements present; icons sidecar serving configured", render.FormatInt(n), label)}
+				case positive && n > 0:
+					cells["media_icon"] = Cell{
+						Status:   "missing",
+						Reason:   "icon data present but icons sidecar directory missing or empty (no <id>.png files found)",
+						Evidence: fmt.Sprintf("%s %s", render.FormatInt(n), label),
+					}
+				case positive:
+					cells["media_icon"] = Cell{
+						Status:   "missing",
+						Reason:   fmt.Sprintf("no %s row with %s > 0", kind, column),
+						Evidence: fmt.Sprintf("qualifying rows: %s", render.FormatInt(n)),
+					}
+				default:
+					cells["media_icon"] = Cell{Status: "missing", Reason: reason, Evidence: evidence}
+				}
 			}
 		} else {
-			cells["media_icon"] = Cell{Status: "n-a", Evidence: "icon facet is item/spell/item_set-only in this deployment"}
+			cells["media_icon"] = Cell{Status: "n-a", Evidence: "icon facet is item/spell/item_set/npc-only in this deployment"}
 		}
 
 		// media_map
@@ -694,7 +748,7 @@ func buildReport(ctx context.Context, facts oracle2.CoverageFacts, sqlQ mapSQLQu
 		// media_tooltip
 		if mediaScope["media_tooltip"][kind] {
 			if positive {
-				cells["media_tooltip"] = Cell{Status: "ok", Evidence: "record template renders tooltip card"}
+				cells["media_tooltip"] = Cell{Status: "ok", Evidence: fmt.Sprintf("record template renders tooltip-hero card for %s", kind)}
 			} else {
 				cells["media_tooltip"] = Cell{Status: "missing", Reason: reason, Evidence: evidence}
 			}
@@ -805,6 +859,79 @@ func buildReport(ctx context.Context, facts oracle2.CoverageFacts, sqlQ mapSQLQu
 		rep.GapCounterRows = append(rep.GapCounterRows, GapCounterRow{Name: def.Key, Count: render.FormatInt(counts[def.Key]), Definition: def.Value})
 	}
 	return rep
+}
+
+// JSONReport returns the machine-readable coverage report. It carries the same
+// matrix cells, counts, definitions, states and release pin the /coverage page
+// renders so the HTML page and /api/v1/coverage cannot drift apart.
+func (rep Report) JSONReport() map[string]any {
+	counts := make(map[string]string, len(kinds))
+	for _, k := range kinds {
+		counts[k] = rep.Counts[k]
+	}
+	defs := make(map[string]string, len(rep.Definitions))
+	for _, kv := range rep.Definitions {
+		defs[kv.Key] = kv.Value
+	}
+	okBySurface := make(map[string]string, len(rep.OKBySurface))
+	for _, kv := range rep.OKBySurface {
+		okBySurface[kv.Key] = kv.Value
+	}
+	layers := make(map[string]string, len(rep.Layers))
+	for _, kv := range rep.Layers {
+		layers[kv.Key] = kv.Value
+	}
+	missing := make([]string, 0, len(rep.MissingRows))
+	for _, r := range rep.MissingRows {
+		missing = append(missing, r.Ref)
+	}
+	held := make([]string, 0, len(rep.HeldRows))
+	for _, r := range rep.HeldRows {
+		held = append(held, r.Ref)
+	}
+	design := make([]string, 0, len(rep.DesignRows))
+	for _, r := range rep.DesignRows {
+		design = append(design, r.Ref)
+	}
+	gapCounts := make(map[string]string, len(rep.GapCounterRows))
+	gapDefs := make(map[string]string, len(rep.GapCounterRows))
+	for _, row := range rep.GapCounterRows {
+		gapCounts[row.Name] = row.Count
+		gapDefs[row.Name] = row.Definition
+	}
+	gapEntries := make([]map[string]any, 0, len(rep.GapEntries))
+	for _, g := range rep.GapEntries {
+		gapEntries = append(gapEntries, map[string]any{
+			"id": g.ID, "title": g.Title, "layer": g.Layer, "scope": g.Scope, "status": g.Status,
+		})
+	}
+	release := map[string]any{}
+	if rep.ReleaseID != "" {
+		release["id"] = rep.ReleaseID
+		release["created_at"] = rep.ReleaseCreatedAt
+	}
+	return map[string]any{
+		"build":          map[string]any{"version": rep.Build},
+		"release":        release,
+		"retrieved_at":   rep.RetrievedAt,
+		"statements":     rep.StatementCount,
+		"counts":         counts,
+		"matrix":         rep.Matrix,
+		"surfaces":       surfaces,
+		"surface_labels": surfaceLabels,
+		"definitions":    defs,
+		"state_counts":   rep.StateCounts,
+		"ok_by_surface":  okBySurface,
+		"missing":        missing,
+		"n_a_held":       held,
+		"n_a_by_design":  design,
+		"layers":         layers,
+		"gaps": map[string]any{
+			"counts":              gapCounts,
+			"counter_definitions": gapDefs,
+			"entries":             gapEntries,
+		},
+	}
 }
 
 func handleCoverage(w http.ResponseWriter, r *http.Request) {

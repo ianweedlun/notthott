@@ -2,11 +2,14 @@ package apiv1
 
 import (
 	"fmt"
-	"github.com/ianweedlun/notthott/head/internal/oracle2"
-	"github.com/ianweedlun/notthott/head/internal/surfaces/records"
 	"net/http"
 	"strconv"
 	"strings"
+
+	"github.com/ianweedlun/notthott/head/internal/oracle2"
+	"github.com/ianweedlun/notthott/head/internal/platform"
+	"github.com/ianweedlun/notthott/head/internal/surfaces/coverage"
+	"github.com/ianweedlun/notthott/head/internal/surfaces/records"
 )
 
 // handleRecord serves a single statement-backed record for item, spell, quest,
@@ -216,7 +219,7 @@ func handleCoverage(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusServiceUnavailable, "unavailable", "database unavailable")
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{
+	payload := map[string]any{
 		"build":          buildBlock(info),
 		"statements":     cov.Statements,
 		"qualifiers":     cov.Qualifiers,
@@ -224,7 +227,30 @@ func handleCoverage(w http.ResponseWriter, r *http.Request) {
 		"entity_counts":  cov.EntityCounts,
 		"layers":         cov.Layers,
 		"conflict_count": cov.Conflicts,
-	})
+	}
+	// The same live kind × surface report the /coverage page renders: matrix
+	// cells (status/disposition/reason/evidence), definitions, counters, gaps
+	// and the current release pin. Built from the same builder as the page so
+	// the two surfaces cannot disagree; the existing counter keys above stay
+	// for compatibility.
+	if pool := platform.PoolFromContext(ctx); pool != nil {
+		facts, ferr := oracle2.QueryCoverageFacts(ctx, pool)
+		if ferr != nil {
+			writeError(w, http.StatusServiceUnavailable, "unavailable", "database unavailable")
+			return
+		}
+		rep := coverage.BuildReportWithPool(ctx, facts, pool)
+		jrep := rep.JSONReport()
+		for _, k := range []string{
+			"release", "retrieved_at", "counts", "matrix", "surfaces",
+			"surface_labels", "definitions", "state_counts", "ok_by_surface",
+			"missing", "n_a_held", "n_a_by_design", "gaps",
+		} {
+			payload[k] = jrep[k]
+		}
+		payload["serving_layers"] = jrep["layers"]
+	}
+	writeJSON(w, http.StatusOK, payload)
 }
 
 var _ = fmt.Sprintf

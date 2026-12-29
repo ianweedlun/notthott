@@ -47,8 +47,15 @@ templ CoveragePage(meta render.PageMeta, rep Report) {
 				<span class="badge badge-sm badge-outline cov-held text-info">n/a held { fmt.Sprintf("%d", rep.StateCounts["held_pending_slice"]) }</span>
 				<span class="badge badge-sm badge-outline cov-missing text-warning">missing { fmt.Sprintf("%d", rep.StateCounts["missing"]) }</span>
 			</p>
-			<p class="text-xs text-base-content/70 font-mono">
-				Build { rep.Build } · retrieved { rep.RetrievedAt } · { render.FormatInt(rep.StatementCount) } statements
+			<p class="text-xs text-base-content/70 font-mono cov-provenance">
+				Build { rep.Build }
+				if rep.ReleaseID != "" {
+					<span> · release { rep.ReleaseID } created { rep.ReleaseCreatedAt }</span>
+				}
+				<span> · { render.FormatInt(rep.StatementCount) } statements</span>
+				if rep.RetrievedAt != "" {
+					<span> · statement rows fetched { rep.RetrievedAt }</span>
+				}
 			</p>
 
 			<section aria-label="Kind by surface" class="space-y-2">
