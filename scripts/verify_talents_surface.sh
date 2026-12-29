@@ -5,7 +5,7 @@
 #   PORT          loopback preview port (default 19051; any integer 1024..65535
 #                 except 8123 is accepted; port 8123 production is always refused)
 #   DSN           PostgreSQL DSN (default:
-#                 dbname=oracle_v3_t2a_cafa2ff3 user=notthott host=/var/run/postgresql;
+#                 dbname=oracle_v3_f1_a083a63d user=notthott host=/var/run/postgresql;
 #                 also honors NOTTHOTT_DSN when DSN is unset). Always forced read-only
 #                 via PGOPTIONS='-c default_transaction_read_only=on' and DSN options.
 #   EXTERNAL_BASE optional e.g. http://127.0.0.1:8123 — read-only GET-only probe mode
@@ -23,17 +23,19 @@
 #   - /talents/41, /talents/61, /talents/81 200: every SQL talent of the tab renders
 #     (cell count == SQL count), each cell's name matches the SQL `name` statement (exact,
 #     honest [(name not available)] for empty), max-rank pips == len(spell_ranks), every
-#     /spells/{id} link carries data-notthott="spell:<id>" matching href, per-talent
-#     provenance drawer holds raw statement values with human labels, tooltips script
-#     count == 1, 0 `_` in visible cell text, derivable spell icons match SQL icon_id
-#     (and their /icons/<id>.png sidecars are HTTP 200), prereq text matches SQL pairs +
-#     prereq names (sample 5 reported).
+#     /spells/{id} link carries data-notthott="spell:<id>" matching href, one page-level
+#     provenance footer holds raw statement values with human labels (no per-cell drawers),
+#     tooltips script count == 1, 0 `_` in visible cell text, derivable spell icons match
+#     SQL icon_id (and their /icons/<id>.png sidecars are HTTP 200), prereq text matches
+#     SQL pairs (rank+1, singular/plural) + prereq names (sample 5 reported).
 #   - 404 on /talents/9999; /talents/abc mirrors /zones/abc (400).
-#   - a tab holding an honest empty-name talent renders [(name not available)].
+#   - 467-entity Trait* layer invariants and coverage: 467 talents, 0 empty names,
+#     0 empty descriptions, 0 missing spell ids/icons; all 27 tabs render exactly their
+#     SQL talent ids (cell count + per-cell icon) totaling 467.
 #   - Playwright 1440x900 + 390x844 on /talents + /talents/41: 0 pageerrors,
 #     scrollWidth <= innerWidth + 1, computed font floor >= 12px inside <main> for visible
-#     text-bearing elements, hover first spell link -> #notthott-tip visible + spell API
-#     fetch 200 + Escape hides.
+#     text-bearing elements, hover a talent cell -> #talent-tooltip visible with its
+#     matching /spells/<id> link + spell API 200 + Escape hides.
 #   - trap-kills the preview and confirms the port is released.
 # Inline python only (PYTHONDONTWRITEBYTECODE=1, no .py files created). Prints PASS|FAIL
 # lines then SUMMARY pass_count=N fail_count=M; exits 0 iff fail_count == 0.
@@ -43,7 +45,7 @@ set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 PORT="${PORT:-19051}"
-DSN="${DSN:-${NOTTHOTT_DSN:-dbname=oracle_v3_t2a_cafa2ff3 user=notthott host=/var/run/postgresql}}"
+DSN="${DSN:-${NOTTHOTT_DSN:-dbname=oracle_v3_f1_a083a63d user=notthott host=/var/run/postgresql}}"
 EXTERNAL_BASE="${EXTERNAL_BASE:-}"
 
 export PGOPTIONS='-c default_transaction_read_only=on'
@@ -734,38 +736,84 @@ report(code_abc == 400 and code_zones_abc == 400 and code_abc == code_zones_abc,
        "talents_abc_400_mirrors_zones",
        f"talents_abc={code_abc} zones_abc={code_zones_abc}")
 
-# --- 4. Honest empty-name rendering on a tab that holds one ---
+# --- 4. 467-entity Trait* layer invariants + full 27-tab coverage ---
+def sql_layer_invariants():
+    rows = sql_rows(
+        "WITH t AS ("
+        " SELECT entity_id,"
+        "  (array_agg(value_json ORDER BY property) FILTER (WHERE property='spell_id'))[1] AS spell_id"
+        " FROM public.v_field_provenance WHERE kind='talent' GROUP BY entity_id)"
+        " SELECT json_build_object("
+        "  'talents', (SELECT count(*) FROM t),"
+        "  'empty_names', (SELECT count(*) FROM public.v_field_provenance"
+        "                 WHERE kind='talent' AND property='name' AND value_json::text='\"\"'),"
+        "  'empty_descriptions', (SELECT count(*) FROM public.v_field_provenance"
+        "                 WHERE kind='talent' AND property='description' AND value_json::text='\"\"'),"
+        "  'no_spell_id', (SELECT count(*) FROM t WHERE coalesce(spell_id::text,'\"\"') = '\"\"'),"
+        "  'no_icon', (SELECT count(*) FROM t LEFT JOIN public.v_field_provenance s"
+        "    ON s.kind='spell' AND s.property='icon_id'"
+        "   AND s.entity_id = replace(t.spell_id::text,'\"','')"
+        "   WHERE s.entity_id IS NULL OR s.value_json = '0')"
+        " )::text"
+    )
+    return rows[0] if rows else {}
+
 try:
-    empty_rows = sql_rows(
-        "SELECT json_build_object('tab_id', (tab.value_json #>> '{}'), 'talent_id', n.entity_id)::text "
-        "FROM public.v_field_provenance n "
-        "JOIN public.v_field_provenance tab ON tab.kind='talent' AND tab.entity_id=n.entity_id AND tab.property='tab_id' "
-        "WHERE n.kind='talent' AND n.property='name' AND n.value_json::text='\"\"' "
-        "ORDER BY tab.entity_id, n.entity_id LIMIT 1"
+    inv = sql_layer_invariants()
+    report(
+        inv.get("talents") == 467
+        and inv.get("empty_names") == 0
+        and inv.get("empty_descriptions") == 0
+        and inv.get("no_spell_id") == 0
+        and inv.get("no_icon") == 0,
+        "talent_layer_invariants_467",
+        "talents={} empty_names={} empty_descriptions={} no_spell_id={} no_icon={}".format(
+            inv.get("talents"), inv.get("empty_names"), inv.get("empty_descriptions"),
+            inv.get("no_spell_id"), inv.get("no_icon")),
     )
-    total_empty = sql_rows(
-        "SELECT json_build_object('n', count(*))::text FROM public.v_field_provenance "
-        "WHERE kind='talent' AND property='name' AND value_json::text='\"\"'"
-    )
-    empty_total = int(total_empty[0]["n"]) if total_empty else 0
-    if empty_rows:
-        etab = empty_rows[0]["tab_id"]
-        etid = empty_rows[0]["talent_id"]
-        ecode, ebody = fetch(f"/talents/{etab}")
-        ep = TreeParser()
-        ep.feed(ebody)
-        ecell = next((c for c in ep.cells if c["id"] == etid), None)
-        eok = (
-            ecode == 200
-            and ecell is not None
-            and any(l["text"] == "[(name not available)]" for l in ecell["links"])
-        )
-        report(eok, "empty_name_honest_rendered",
-               f"tab={etab} talent={etid} code={ecode} empty_names_in_build={empty_total}")
-    else:
-        report(False, "empty_name_honest_rendered", "no empty-name talent found in SQL")
 except Exception as e:
-    report(False, "empty_name_honest_rendered", f"err={e}")
+    report(False, "talent_layer_invariants_467", f"err={e}")
+
+# Every one of the 27 tabs must render exactly its SQL talent ids, each with the
+# SQL-derived icon; the union must be all 467 (the old layer's empty-name spot
+# check is replaced by this full-layer coverage invariant).
+coverage_ok = True
+coverage_errs = []
+icon_mismatch = []
+total_rendered = 0
+for tid in sorted(tabs, key=lambda x: int(x)):
+    tmap = sql_talent_rows(tid)
+    icons = sql_spell_icons_for_talents(tid)
+    c, body = fetch(f"/talents/{tid}")
+    tp = TreeParser()
+    tp.feed(body)
+    by_id = {cell["id"]: cell for cell in tp.cells}
+    if c != 200:
+        coverage_ok = False
+        coverage_errs.append(f"tab {tid} http={c}")
+        continue
+    if len(tp.cells) != len(tmap) or set(by_id) != set(tmap):
+        coverage_ok = False
+        coverage_errs.append(
+            f"tab {tid} cells={len(tp.cells)} sql={len(tmap)} "
+            f"missing={len(set(tmap) - set(by_id))} extra={len(set(by_id) - set(tmap))}"
+        )
+    for talent_id in tmap:
+        cell = by_id.get(talent_id)
+        if cell is None:
+            continue
+        want_icon = icons.get(talent_id)
+        want_src = f"/icons/{want_icon}.png" if want_icon else None
+        if want_src is None or cell["imgs"] != [want_src]:
+            icon_mismatch.append(f"{tid}/{talent_id} imgs={cell['imgs']} want=[{want_src}]")
+    total_rendered += len(tp.cells)
+
+report(
+    coverage_ok and not icon_mismatch and total_rendered == 467 and len(tabs) == 27,
+    "talent_layer_coverage_467",
+    "tabs={} rendered={} icon_mismatches={} errs={} icon_errs={}".format(
+        len(tabs), total_rendered, len(icon_mismatch), coverage_errs[:3], icon_mismatch[:3]),
+)
 
 # --- 5. Playwright 1440 + 390 on /talents and /talents/41 ---
 js_code = r'''
@@ -806,36 +854,49 @@ const out = { results: [] };
       });
       let hoverOk = false, tipVisible = false, tipText = '', escapeHid = false, fetchStatus = 0, hoverNote = 'n/a';
       if (route === '/talents/41') {
-        const anchor = page.locator('a[data-notthott^="spell:"]').first();
-        if (await anchor.count() > 0) {
-          await anchor.evaluate(el => el.scrollIntoView({ block: 'center' }));
+        // Talent cells carry their own tooltip (#talent-tooltip, head/static/talents.js)
+        // which intercepts mouseover inside article.talent-cell, so the generic
+        // #notthott-tip spell tooltip never shows on this page. Hover the first
+        // cell and assert the talent tooltip, its matching spell link, a live
+        // spell API 200, and Escape-to-hide.
+        const cell = page.locator('article.talent-cell[data-talent-id]').first();
+        if (await cell.count() > 0) {
+          const spellID = (await cell.getAttribute('data-spell-id')) || '';
+          await cell.evaluate(el => el.scrollIntoView({ block: 'center' }));
           await page.waitForTimeout(300);
-          const box = await anchor.boundingBox();
+          const box = await cell.boundingBox();
           if (box) {
             await page.mouse.move(1, 1);
             await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
           }
           try {
-            await page.waitForSelector('#notthott-tip:not([hidden])', { timeout: 10000 });
-            await page.waitForTimeout(500);
+            await page.waitForSelector('#talent-tooltip:not([hidden])', { timeout: 10000 });
+            await page.waitForTimeout(400);
             tipVisible = await page.evaluate(() => {
-              const t = document.getElementById('notthott-tip');
-              return !!(t && !t.hidden && getComputedStyle(t).display !== 'none' && t.innerText.trim().length > 0);
+              const t = document.getElementById('talent-tooltip');
+              return !!(t && !t.hidden && getComputedStyle(t).display !== 'none' && (t.innerText || '').trim().length > 0);
             });
-            tipText = await page.locator('#notthott-tip').innerText();
-            hoverOk = tipVisible && !tipText.includes('Not available in this build');
+            tipText = await page.locator('#talent-tooltip').innerText();
+            const tipLink = page.locator('#talent-tooltip a[href^="/spells/"]').first();
+            const tipLinkHref = tipLink.count() ? await tipLink.getAttribute('href') : '';
+            hoverOk = tipVisible && tipLinkHref === '/spells/' + spellID;
+            fetchStatus = await page.evaluate(async (sid) => {
+              try {
+                const r = await fetch('/api/v1/spells/' + encodeURIComponent(sid), { credentials: 'omit' });
+                return r.status;
+              } catch (e) { return 0; }
+            }, spellID);
             await page.keyboard.press('Escape');
             await page.waitForTimeout(200);
             escapeHid = await page.evaluate(() => {
-              const t = document.getElementById('notthott-tip');
+              const t = document.getElementById('talent-tooltip');
               return !!(t && t.hidden);
             });
           } catch (e) {
             hoverNote = 'ERR:' + String(e);
           }
-          fetchStatus = spellFetches.length ? spellFetches[spellFetches.length - 1] : 0;
         } else {
-          hoverNote = 'no spell link';
+          hoverNote = 'no talent cell';
         }
       }
       out.results.push({

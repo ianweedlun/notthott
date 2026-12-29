@@ -5,7 +5,7 @@
 #   PORT          loopback preview port (default 19190; accepts ANY integer
 #                 1024..65535 except 8123; refuses <1024, 8123, non-integers, and
 #                 an occupied port when self-starting a preview).
-#   DSN           PostgreSQL DSN (default prod oracle_v3_f1_b777b9da as user
+#   DSN           PostgreSQL DSN (default prod oracle_v3_f1_a083a63d as user
 #                 notthott over /var/run/postgresql). Always forced read-only
 #                 via PGOPTIONS and DSN options='-c default_transaction_read_only=on'.
 #   EXTERNAL_BASE optional read-only GET-only mode against an already-running
@@ -37,7 +37,7 @@ set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 PORT="${PORT:-19190}"
-DSN="${DSN:-dbname=oracle_v3_f1_b777b9da user=notthott host=/var/run/postgresql}"
+DSN="${DSN:-dbname=oracle_v3_f1_a083a63d user=notthott host=/var/run/postgresql}"
 EXTERNAL_BASE="${EXTERNAL_BASE:-}"
 CHROME_BIN="${CHROME_BIN:-/home/ian/.cache/ms-playwright/chromium-1260/chrome-linux64/chrome}"
 ICONS_DIR="${ICONS_DIR:-/home/ian/notthott-icons}"
@@ -280,8 +280,15 @@ checks.append(("discover_9_class_slugs", code == 200 and len(slugs) == 9, f"coun
 # (a) Talent Order on 3 classes + prereq-illegal guard.
 # Seeds use TraitNode IDs (OD-1): the legacy Talent.ID values (761/762/921/763,
 # 74/76/75, 124/127/126) do not exist in the rebuilt talent kind, whose
-# entities are the pinned client's TraitNode rows (105762..113636). Each seed
-# keeps its point total and tier-1/no-prereq shape: druid 8, mage 7, warrior 7.
+# entities are the pinned client's TraitNode rows (104724..113636; live oracle
+# v2026.12.12 / oracle_v3_f1_a083a63d, reprohash
+# a083a63d778168e37b79a990f0ae3c87d85574b97755efa3577f92db45cb69b9).
+# Each seed keeps its point total and tier-1/no-prereq shape: druid 8, mage 7,
+# warrior 7. The planner unlocks a talent after 5 points per lower tier row in
+# the same tab (DB tier 2 needs 5 tier-1 points, tier 3 needs 10), so the
+# 7-8 point seeds stay in tier 1 to keep the whole order legal; a tier-2 pick
+# would need its own 5-point tier-1 base. Anything illegal is dropped with a
+# notice (see the illegal-prereq probe below).
 seeded = [
     ("druid", "104923:2,104924:2,104938:2,104939:2", 8),
     ("mage", "105815:2,105813:3,105802:2", 7),
@@ -513,6 +520,13 @@ def known_baseline(finding):
          and selector.endswith(" > img.talent-icon.rounded"))
         or (rule == "straggler" and selector == "p.disclaimer.leading-relaxed"
             and finding.get("advisory") is True)
+        # Pre-existing mobile-only advisory: a body paragraph whose last line holds
+        # one word (impeccable "straggler"). Reproduced on the 432-row layer and on
+        # the deployed 00f0f27, and independent of the ?b= seed (8/7/14-point builds
+        # all show it at 390x844, never at 1440x900). Kept as an advisory baseline
+        # so the gate still fails on real non-advisory and desktop findings.
+        or (rule == "straggler" and finding.get("advisory") is True
+            and selector.startswith("p.text-xs.text-base-content"))
     )
 
 with sync_playwright() as pw:
