@@ -141,8 +141,8 @@ templ TreePage(meta render.PageMeta, vm TreeViewModel) {
 						</thead>
 						<tbody>
 							for _, row := range vm.Tiers {
-								<tr data-tier={ fmt.Sprintf("%d", row.Tier) }>
-									<th scope="row" class="text-base-content/70 font-mono text-xs">Tier { fmt.Sprintf("%d", row.Tier) }</th>
+								<tr data-tier={ fmt.Sprintf("%d", row.Tier+1) }>
+									<th scope="row" class="text-base-content/70 font-mono text-xs">Tier { fmt.Sprintf("%d", row.Tier+1) }</th>
 									for _, cell := range row.Cells {
 										<td>
 											for _, t := range cell {

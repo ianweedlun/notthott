@@ -25,7 +25,10 @@ func (m curatedStubQuerier) QueryCuratedCounts(context.Context) (map[string]int6
 }
 
 // liveMeasuredCounts is the raw public.entities row-count map measured at the
-// pinned prod DB (oracle_v3_f1_b777b9da, build 1.60.1.71619, 2026-12-29).
+// pinned prod DB (oracle_v3_f1_b777b9da, build 1.60.1.71619, 2026-12-29). The
+// talent entry is the residual Classic-Era Talent set (432); the homepage talent
+// card renders the /talents-derived statement-model total (467) from
+// QueryTalentCount, not this raw figure.
 func liveMeasuredCounts() map[string]int64 {
 	return map[string]int64{
 		"quest":    6362,
@@ -43,6 +46,11 @@ func liveMeasuredCounts() map[string]int64 {
 		"faction":  253,
 	}
 }
+
+// derivedTalentCount is the /talents overview talent total from the statement
+// model (the rebuilt Trait* set), as opposed to the raw 432 public.entities
+// residual. Tests supply it through QueryTalentCount.
+const derivedTalentCount int64 = 467
 
 // ruledCuratedCounts are the orchestrator-ruled curated primaries (2026-12-29),
 // each verified live against the pinned prod DB by curatedCountsSQL.
@@ -62,8 +70,12 @@ func ruledCuratedCounts() map[string]int64 {
 func serveCuratedHome(t *testing.T, counts, curated map[string]int64) (*httptest.ResponseRecorder, *goquery.Document) {
 	t.Helper()
 	q := curatedStubQuerier{
-		mockQuerier: mockQuerier{counts: counts, meta: oracle2.BuildMeta{TargetBuild: "1.60.1.71619", StatementCount: 870588}},
-		curated:     curated,
+		mockQuerier: mockQuerier{
+			counts:      counts,
+			meta:        oracle2.BuildMeta{TargetBuild: "1.60.1.71619", StatementCount: 870588},
+			talentCount: derivedTalentCount,
+		},
+		curated: curated,
 	}
 	mw := func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -107,10 +119,13 @@ func TestCuratedPrimariesAndScopeChips(t *testing.T) {
 	}
 
 	// Uncurated kinds keep their raw count (quests stay the world-layer union).
-	for kind, want := range map[string]string{"quest": "6,362", "npc": "15,817", "object": "14,716", "item_set": "545", "talent": "432"} {
+	// Talents is the one exception: its card renders the /talents-derived
+	// statement-model total (467), not the raw public.entities 432 residual —
+	// see TestTalentCardUsesDerivedCountNotLegacy for the negative control.
+	for kind, want := range map[string]string{"quest": "6,362", "npc": "15,817", "object": "14,716", "item_set": "545", "talent": "467"} {
 		sel := doc.Find(`.icount[data-count-kind="` + kind + `"]`)
 		if got := strings.TrimSpace(sel.Text()); got != want {
-			t.Errorf("raw count for %s = %q, want %q (unchanged this slice)", kind, got, want)
+			t.Errorf("count for %s = %q, want %q", kind, got, want)
 		}
 	}
 
@@ -161,8 +176,8 @@ func TestCuratedPrimariesAndScopeChips(t *testing.T) {
 				t.Errorf("scope chip for %s = %q, want raw disclosure containing %q", kind, bodyText, want)
 			}
 		}
-		if kind == "talent" && !strings.Contains(bodyText, "talent trees are Classic Era data in the held export") {
-			t.Errorf("talents scope chip = %q, want the Classic Era provenance note", bodyText)
+		if kind == "talent" && !strings.Contains(bodyText, "467 Forever talents from the pinned client Trait tables") {
+			t.Errorf("talents scope chip = %q, want the 467 Trait-table provenance note", bodyText)
 		}
 	})
 
@@ -191,12 +206,13 @@ func TestCuratedPrimariesAndScopeChips(t *testing.T) {
 }
 
 func TestCuratedFallbackWithoutCuratedQuerier(t *testing.T) {
-	// Hermetic stubs that do not implement CuratedQuerier keep the raw counts
-	// and render no scope chips (the legacy rendering is unchanged).
+	// Hermetic stubs that do not implement CuratedQuerier keep raw counts for
+	// curated kinds and render no scope chips; the talent card still renders the
+	// /talents-derived total (467) with its provenance note.
 	q := mockQuerier{counts: map[string]int64{
 		"quest": 6362, "item": 32104, "npc": 15817, "object": 14716,
 		"zone": 1460, "talent": 432,
-	}}
+	}, talentCount: derivedTalentCount}
 	mw := func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			next.ServeHTTP(w, r.WithContext(WithQuerier(r.Context(), q)))
@@ -222,6 +238,14 @@ func TestCuratedFallbackWithoutCuratedQuerier(t *testing.T) {
 	if kind, _ := chips.First().Attr("data-scope-kind"); chips.Length() == 1 && kind != "talent" {
 		t.Errorf("scope chip kind = %q, want talent", kind)
 	}
+	// The fallback path must still render the derived talent total, not the raw
+	// 432 entities count.
+	if got := strings.TrimSpace(doc.Find(`.icount[data-count-kind="talent"]`).Text()); got != "467" {
+		t.Errorf("talent fallback count = %q, want derived 467 (not raw 432)", got)
+	}
+	if body := strings.TrimSpace(doc.Find(`details.iscope[data-scope-kind="talent"] p`).Text()); !strings.Contains(body, "467 Forever talents from the pinned client Trait tables") {
+		t.Errorf("talent fallback note = %q, want the 467 Trait-table provenance note", body)
+	}
 }
 
 func TestApplyCardCountRules(t *testing.T) {
@@ -242,10 +266,13 @@ func TestApplyCardCountRules(t *testing.T) {
 		t.Fatalf("fallback card = %+v", ic2)
 	}
 
-	// Talents: raw count kept, provenance note attached, no count change.
+	// Talents: the card renders the count it is given — the home path injects the
+	// /talents-derived 467 here — with the Trait-table provenance note. The
+	// raw 432 public.entities residual must never be the rendered figure; the
+	// render-level negative control is TestTalentCardUsesDerivedCountNotLegacy.
 	ic3 := IntentCard{}
-	applyCardCount(&ic3, "talent", map[string]int64{"talent": 432}, nil)
-	if ic3.CountText != "432" || !ic3.HasScope || ic3.ScopeBody != "432 Talent rows · talent trees are Classic Era data in the held export" {
+	applyCardCount(&ic3, "talent", map[string]int64{"talent": derivedTalentCount}, nil)
+	if ic3.CountText != "467" || !ic3.HasScope || ic3.ScopeBody != "467 Forever talents from the pinned client Trait tables (not the residual Classic-Era Talent/TalentTab rows)" {
 		t.Fatalf("talent card = %+v", ic3)
 	}
 
@@ -254,5 +281,54 @@ func TestApplyCardCountRules(t *testing.T) {
 	applyCardCount(&ic4, "zone", nil, map[string]int64{"zone": 45})
 	if ic4.CountText != "Browse" || ic4.HasCount || ic4.HasScope {
 		t.Fatalf("missing-raw card = %+v", ic4)
+	}
+}
+
+// TestTalentCardUsesDerivedCountNotLegacy is the negative control for the
+// homepage talent source. The stub supplies the raw public.entities talent
+// count (432) and the /talents-derived statement-model total (467) through the
+// two seam methods; the rendered card must carry the derived figure. If the
+// home path ever falls back to the raw entities count, this test fails with 432.
+func TestTalentCardUsesDerivedCountNotLegacy(t *testing.T) {
+	q := mockQuerier{
+		counts: map[string]int64{
+			"talent": 432, // residual Classic-Era public.entities rows
+			"item":   32104,
+		},
+		talentCount: derivedTalentCount, // /talents-derived Trait* set
+		meta: oracle2.BuildMeta{
+			TargetBuild:    "1.60.1.71619",
+			StatementCount: 870588,
+		},
+	}
+	mw := func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			next.ServeHTTP(w, r.WithContext(WithQuerier(r.Context(), q)))
+		})
+	}
+	h := platform.NewRouterWithPinger(okPinger{}, mw, Routes())
+	req := httptest.NewRequest(http.MethodGet, "/", nil)
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET / status = %d, want 200; body=%s", rec.Code, rec.Body.String())
+	}
+	doc, err := goquery.NewDocumentFromReader(strings.NewReader(rec.Body.String()))
+	if err != nil {
+		t.Fatalf("parse html: %v", err)
+	}
+	sel := doc.Find(`.icount[data-count-kind="talent"]`)
+	if sel.Length() != 1 {
+		t.Fatalf("talent card count nodes = %d, want 1", sel.Length())
+	}
+	if got := strings.TrimSpace(sel.Text()); got != "467" {
+		t.Fatalf("talent card count = %q, want the derived 467 (legacy 432 must not render)", got)
+	}
+	body := strings.TrimSpace(doc.Find(`details.iscope[data-scope-kind="talent"] p`).Text())
+	if !strings.Contains(body, "467 Forever talents from the pinned client Trait tables") {
+		t.Errorf("talent scope note = %q, want the 467 Trait-table provenance note", body)
+	}
+	if strings.Contains(body, "432") {
+		t.Errorf("talent scope note = %q, must not mention the legacy 432 residual", body)
 	}
 }

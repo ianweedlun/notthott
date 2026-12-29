@@ -18,7 +18,9 @@ func TestHomeTrustCopy(t *testing.T) {
 			"item":   27165,
 			"npc":    15816,
 			"object": 14716,
+			"talent": 432,
 		},
+		talentCount: derivedTalentCount,
 		meta: oracle2.BuildMeta{
 			TargetBuild:    "1.60.1.71619",
 			StatementCount: 348239,

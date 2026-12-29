@@ -278,10 +278,14 @@ slugs = sorted(set(bp.class_slugs))
 checks.append(("discover_9_class_slugs", code == 200 and len(slugs) == 9, f"count={len(slugs)} slugs={','.join(slugs)}"))
 
 # (a) Talent Order on 3 classes + prereq-illegal guard.
+# Seeds use TraitNode IDs (OD-1): the legacy Talent.ID values (761/762/921/763,
+# 74/76/75, 124/127/126) do not exist in the rebuilt talent kind, whose
+# entities are the pinned client's TraitNode rows (105762..113636). Each seed
+# keeps its point total and tier-1/no-prereq shape: druid 8, mage 7, warrior 7.
 seeded = [
-    ("druid", "761:1,762:4,921:2,763:1", 8),
-    ("mage", "74:2,76:3,75:2", 7),
-    ("warrior", "124:3,127:2,126:2", 7),
+    ("druid", "104923:2,104924:2,104938:2,104939:2", 8),
+    ("mage", "105815:2,105813:3,105802:2", 7),
+    ("warrior", "105958:2,105957:3,105956:2", 7),
 ]
 sampled_links = []
 for slug, build, want_pts in seeded:
@@ -292,7 +296,7 @@ for slug, build, want_pts in seeded:
     checks.append((f"talent_order_{slug}", ok, f"status={c} rows={len(p.order_steps)}/{want_pts} levels={levels}"))
     sampled_links.extend(p.depth_spell_links[:3])
 
-c_bad, p_bad, _ = fetch("/talents/druid?b=921:1")
+c_bad, p_bad, _ = fetch("/talents/druid?b=104921:1")
 checks.append((
     "talent_order_illegal_prereq_rejected",
     c_bad == 200 and p_bad.has_notice and len(p_bad.order_steps) == 0,
@@ -417,12 +421,12 @@ with sync_playwright() as p:
     for vp_name, vp in [("1440x900", {"width": 1440, "height": 900}), ("390x844", {"width": 390, "height": 844})]:
         ctx = browser.new_context(viewport=vp, java_script_enabled=False)
         page = ctx.new_page()
-        page.goto(base + "/talents/druid?b=761:1,762:4,921:2,763:1", wait_until="domcontentloaded", timeout=20000)
+        page.goto(base + "/talents/druid?b=104923:2,104924:2,104938:2,104939:2", wait_until="domcontentloaded", timeout=20000)
         d = page.evaluate(FONT_AND_OVERFLOW_JS)
         ok_d = (d["orderRows"] == 8 and d["rankEmpty"] == 1 and not d["overflow"] and d["sub12Count"] == 0)
         checks.append((f"jsoff_druid_{vp_name}", ok_d, f"order={d['orderRows']} empty={d['rankEmpty']} overflow={d['overflow']}({d['scrollWidth']}/{d['clientWidth']}) sub12={d['sub12Count']}"))
 
-        page.goto(base + "/talents/mage?b=74:2,76:3,75:2", wait_until="domcontentloaded", timeout=20000)
+        page.goto(base + "/talents/mage?b=105815:2,105813:3,105802:2", wait_until="domcontentloaded", timeout=20000)
         m = page.evaluate(FONT_AND_OVERFLOW_JS)
         ok_m = (m["orderRows"] == 7 and m["rankRows"] > 0 and not m["overflow"] and m["sub12Count"] == 0)
         checks.append((f"jsoff_mage_{vp_name}", ok_m, f"order={m['orderRows']} ranks={m['rankRows']} overflow={m['overflow']}({m['scrollWidth']}/{m['clientWidth']}) sub12={m['sub12Count']}"))
@@ -451,13 +455,13 @@ else
   report 1 playwright_jsoff "(no playwright python runner available)"
 fi
 
-# ---- (d) Density measure_html on /talents/druid?b=761:1,762:4,921:2,763:1 ----
+# ---- (d) Density measure_html on /talents/druid?b=104923:2,104924:2,104938:2,104939:2 ----
 DENS_OUT="$(BASE_URL="$BASE_URL" ROOT="$ROOT" BUDGET_JSON="$BUDGET_JSON" python3 - <<'PY'
 import json, os, sys, urllib.request
 sys.path.insert(0, os.path.join(os.environ["ROOT"], "toolkit", "scripts"))
 import density_budget as db
 
-url = os.environ["BASE_URL"] + "/talents/druid?b=761:1,762:4,921:2,763:1"
+url = os.environ["BASE_URL"] + "/talents/druid?b=104923:2,104924:2,104938:2,104939:2"
 with urllib.request.urlopen(url, timeout=20) as r:
     html = r.read().decode("utf-8")
 m = db.measure_html(html)
@@ -516,7 +520,7 @@ with sync_playwright() as pw:
                                  args=[f"--remote-debugging-port={port}"])
     try:
         page = browser.new_page()
-        for slug, seed in (("druid", "761:1,762:4,921:2,763:1"), ("mage", "74:2,76:3,75:2")):
+        for slug, seed in (("druid", "104923:2,104924:2,104938:2,104939:2"), ("mage", "105815:2,105813:3,105802:2")):
             for w, h in ((1440, 900), (390, 844)):
                 url = f"{os.environ['BASE_URL']}/talents/{slug}?b={seed}"
                 page.set_viewport_size({"width": w, "height": h})

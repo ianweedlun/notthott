@@ -312,13 +312,15 @@ func TestTreePageRendersTalentsGrid(t *testing.T) {
 	}
 
 	// Grid placement: tier 4 row, column 3 (<td> index 2 after the row header).
-	td := doc.Find("tr[data-tier='4'] td").Eq(2)
+	// The table displays 1-based tiers (1..7) while the internal model is
+	// 0-based; the stub records carry 0-based tiers, so the display is +1.
+	td := doc.Find("tr[data-tier='5'] td").Eq(2)
 	if td.Find("article[data-talent-id='32']").Length() != 1 {
-		t.Error("talent 32 not placed at tier 4, column index 2")
+		t.Error("talent 32 not placed at tier 5 (display 1-based), column index 2")
 	}
-	td0 := doc.Find("tr[data-tier='0'] td").Eq(0)
+	td0 := doc.Find("tr[data-tier='1'] td").Eq(0)
 	if td0.Find("article[data-talent-id='134']").Length() != 1 {
-		t.Error("talent 134 not placed at tier 0, column index 0")
+		t.Error("talent 134 not placed at tier 1 (display 1-based), column index 0")
 	}
 
 	// Tooltips script exactly once.

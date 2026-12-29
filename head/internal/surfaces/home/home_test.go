@@ -15,8 +15,9 @@ import (
 )
 
 type mockQuerier struct {
-	counts map[string]int64
-	meta   oracle2.BuildMeta
+	counts      map[string]int64
+	meta        oracle2.BuildMeta
+	talentCount int64
 }
 
 func (m mockQuerier) QueryEntityCounts(context.Context) (map[string]int64, error) {
@@ -25,6 +26,10 @@ func (m mockQuerier) QueryEntityCounts(context.Context) (map[string]int64, error
 
 func (m mockQuerier) QueryBuildMeta(context.Context) (oracle2.BuildMeta, error) {
 	return m.meta, nil
+}
+
+func (m mockQuerier) QueryTalentCount(context.Context) (int64, error) {
+	return m.talentCount, nil
 }
 
 type okPinger struct{}
@@ -38,7 +43,11 @@ func TestHomeSemanticAndDensity(t *testing.T) {
 			"item":   27165,
 			"npc":    15816,
 			"object": 14716,
+			// Raw public.entities talent rows (the residual Classic-Era set)
+			// alongside the /talents-derived total the card must render.
+			"talent": 432,
 		},
+		talentCount: 467,
 		meta: oracle2.BuildMeta{
 			TargetBuild:    "1.60.1.71619",
 			StatementCount: 348239,
