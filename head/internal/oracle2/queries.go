@@ -193,6 +193,40 @@ func QueryEntityCounts(ctx context.Context, pool *pgxpool.Pool) (map[string]int6
 	return counts, nil
 }
 
+// talentCountSQL derives the /talents overview talent total from the statement
+// model: the sum of per-tab talent counts over the talent_tab entities. This is
+// the same derivation the /talents surface renders (it sums each tab's
+// tab_id-bearing talent rows), not the public.entities row count, which still
+// carries the residual Classic-Era Talent entities (432) alongside the rebuilt
+// Trait* set (467) in the pinned export. The two ID spaces are disjoint, so
+// counting public.entities would show 432 while the rebuilt source has 467.
+const talentCountSQL = `
+WITH tab_counts AS (
+    SELECT (value_json #>> '{}') AS tab_id, COUNT(*)::bigint AS n
+      FROM public.v_field_provenance
+     WHERE kind = 'talent' AND property = 'tab_id'
+     GROUP BY 1
+), tabs AS (
+    SELECT DISTINCT entity_id
+      FROM public.v_field_provenance
+     WHERE kind = 'talent_tab'
+)
+SELECT COALESCE((SELECT SUM(n) FROM tab_counts tc
+                  WHERE tc.tab_id IN (SELECT entity_id FROM tabs)), 0)::bigint`
+
+// QueryTalentCount returns the talent total the /talents overview renders, read
+// from the statement model through the same tab-keyed derivation as the
+// /talents surface. It must not be replaced by a public.entities count: the
+// residual Classic-Era Talent rows are a separate ID space and would report 432
+// instead of the rebuilt Trait*-derived 467.
+func QueryTalentCount(ctx context.Context, pool *pgxpool.Pool) (int64, error) {
+	var n int64
+	if err := pool.QueryRow(ctx, talentCountSQL).Scan(&n); err != nil {
+		return 0, fmt.Errorf("query talent count: %w", err)
+	}
+	return n, nil
+}
+
 // BuildMeta holds summary metadata from the statement store for the page chrome drawer.
 type BuildMeta struct {
 	TargetBuild    string

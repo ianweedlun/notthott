@@ -9,12 +9,18 @@ import (
 	"github.com/ianweedlun/notthott/head/internal/platform"
 	"github.com/ianweedlun/notthott/head/internal/render"
 	"github.com/ianweedlun/notthott/head/static"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 // Querier abstracts home page DB lookups for unit tests.
 type Querier interface {
 	QueryEntityCounts(ctx context.Context) (map[string]int64, error)
 	QueryBuildMeta(ctx context.Context) (oracle2.BuildMeta, error)
+	// QueryTalentCount returns the /talents-derived talent total. It is part of
+	// the seam (not optional) so the homepage talent card can never fall back
+	// to the residual public.entities count (432) when the statement-model
+	// derivation (467) is available.
+	QueryTalentCount(ctx context.Context) (int64, error)
 }
 
 type querierContextKey struct{}
@@ -30,6 +36,30 @@ func querierFromContext(ctx context.Context) Querier {
 	}
 	return nil
 }
+
+// poolQuerier is the production home querier over a *pgxpool.Pool. It mirrors
+// the hermetic stubs' surface so handleHome has a single data path, and it
+// implements CuratedQuerier so the curated primaries + scope chips render as
+// they did before the seam was unified.
+type poolQuerier struct{ pool *pgxpool.Pool }
+
+func (q poolQuerier) QueryEntityCounts(ctx context.Context) (map[string]int64, error) {
+	return oracle2.QueryEntityCounts(ctx, q.pool)
+}
+
+func (q poolQuerier) QueryBuildMeta(ctx context.Context) (oracle2.BuildMeta, error) {
+	return oracle2.QueryBuildMeta(ctx, q.pool)
+}
+
+func (q poolQuerier) QueryTalentCount(ctx context.Context) (int64, error) {
+	return oracle2.QueryTalentCount(ctx, q.pool)
+}
+
+func (q poolQuerier) QueryCuratedCounts(ctx context.Context) (map[string]int64, error) {
+	return QueryCuratedCounts(ctx, q.pool)
+}
+
+var _ CuratedQuerier = poolQuerier{}
 
 // KindCard represents one entity-kind summary card on the home page.
 type KindCard struct {
@@ -238,40 +268,43 @@ func handleSitemapIndexRedirect(w http.ResponseWriter, r *http.Request) {
 }
 
 func handleHome(w http.ResponseWriter, r *http.Request) {
-	var (
-		counts  map[string]int64
-		curated map[string]int64
-		meta    oracle2.BuildMeta
-		err     error
-	)
-
-	if q := querierFromContext(r.Context()); q != nil {
-		counts, err = q.QueryEntityCounts(r.Context())
-		if err == nil {
-			meta, err = q.QueryBuildMeta(r.Context())
-		}
-		if err == nil {
-			if cq, ok := q.(CuratedQuerier); ok {
-				curated, err = cq.QueryCuratedCounts(r.Context())
-			}
-		}
-	} else {
+	q := querierFromContext(r.Context())
+	if q == nil {
 		pool := platform.PoolFromContext(r.Context())
 		if pool == nil {
 			http.Error(w, "database pool not configured", http.StatusServiceUnavailable)
 			return
 		}
-		counts, err = oracle2.QueryEntityCounts(r.Context(), pool)
-		if err == nil {
-			meta, err = oracle2.QueryBuildMeta(r.Context(), pool)
-		}
-		if err == nil {
-			curated, err = QueryCuratedCounts(r.Context(), pool)
-		}
+		q = poolQuerier{pool}
 	}
+	counts, err := q.QueryEntityCounts(r.Context())
 	if err != nil {
 		http.Error(w, "database error: "+err.Error(), http.StatusInternalServerError)
 		return
+	}
+	// The talent card must render the /talents-derived statement-model total,
+	// never the residual public.entities row count (432), so the seam's
+	// QueryTalentCount replaces the raw "talent" entry before the cards build.
+	talentCount, err := q.QueryTalentCount(r.Context())
+	if err != nil {
+		http.Error(w, "database error: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+	if counts == nil {
+		counts = make(map[string]int64)
+	}
+	counts["talent"] = talentCount
+	meta, err := q.QueryBuildMeta(r.Context())
+	if err != nil {
+		http.Error(w, "database error: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+	var curated map[string]int64
+	if cq, ok := q.(CuratedQuerier); ok {
+		if curated, err = cq.QueryCuratedCounts(r.Context()); err != nil {
+			http.Error(w, "database error: "+err.Error(), http.StatusInternalServerError)
+			return
+		}
 	}
 
 	pageMeta := render.PageMeta{
