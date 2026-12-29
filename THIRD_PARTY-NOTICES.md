@@ -165,12 +165,21 @@ committed to this repository are the synthetic miniature fixture rows under
 data). Anything derived from Polestar `forever-db` by a consumer must be
 obtained from Polestar under its own terms above.
 
-## ForeverDB addon (`foreverfraddons/forever-db`) — annotation-layer data source (`annot:foreverdb-addon`)
+## foreverfraddons/forever-db (ForeverDB addon) — annotation-layer data source (`annot:foreverdb-addon`, legacy layer key)
 
 The private `annot:foreverdb-addon` layer is imported from the merged
 ForeverDB database of [foreverfraddons/forever-db](https://github.com/foreverfraddons/forever-db)
 (the project behind the CurseForge **ForeverDB** addon, project 1807282;
-not `foreverdb.net` and not the Polestar `forever-db` package above). No
+not `foreverdb.net` and not the Polestar `forever-db` package above).
+The layer key `annot:foreverdb-addon` is a legacy name kept for row-key
+stability; it is **not** an attribution to `ForeverDB.net` (which explicitly
+disclaims affiliation with the addon). Required display attribution:
+
+> **Data from foreverfraddons/forever-db (GPL-3.0; CC BY-SA 4.0 parts)**
+
+The Go importer exposes this string as `foreverdb.SourceAttribution`
+(`head/internal/pipeline/foreverdb/foreverdb.go`) so any future surface uses
+the truthful attribution. No
 ForeverDB files are vendored into this repository and no ForeverDB
 database is committed to git: the importer
 (`toolkit/notthott/annot_foreverdb.py`, CLI `import-foreverdb`) reads an
@@ -228,8 +237,9 @@ replaces the client export (tier 0) or `world:questie`.
 - Client tables/terrain/texts and other game facts are Blizzard
   Entertainment's and are not covered by any of the above licences.
 
-Attribution string for this layer: *“Data from ForeverDB addon
-(foreverfraddons/forever-db @ c739c0abd6a98f0e31c386e0c980b3390ca6abd8,
+Display attribution: *“Data from foreverfraddons/forever-db (GPL-3.0; CC BY-SA 4.0 parts)”*.
+Full attribution string for this layer: *“Data from foreverfraddons/forever-db
+(@ c739c0abd6a98f0e31c386e0c980b3390ca6abd8,
 release v2026.12.22.302, data hash 0c26da723291724e, build 2026-12-22,
 target client build 1.60.1.71542); merged data GPL-3.0, Drop Tables
 component CC BY-SA 4.0 (‘Drop Tables contributors,
