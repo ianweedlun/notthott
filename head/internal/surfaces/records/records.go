@@ -98,6 +98,7 @@ type BrowseItem struct {
 	Quality     *int
 	Detail      string
 	IconID      int64
+	IconTier    string // npc: "portrait" | "family" (empty for non-npc / no held icon)
 	DiffVerdict string
 	DiffBadge   *ItemDiffBadgeVM
 }
@@ -720,14 +721,23 @@ func handleBrowse(kind string) http.HandlerFunc {
 		hasFilters = hasFilters || ex.active() || filter.ClassSet != "" || filter.StatTypeID > 0
 		items := make([]BrowseItem, 0, len(res.Rows))
 		for _, row := range res.Rows {
-			items = append(items, BrowseItem{
+			item := BrowseItem{
 				ID:      row.ID,
 				Name:    row.Name,
 				Href:    fmt.Sprintf("/%s/%s", km.Plural, row.ID),
 				Quality: row.Quality,
 				Detail:  formatBrowseDetail(kind, row, opts.ZoneNames),
 				IconID:  row.IconID,
-			})
+			}
+			if kind == "npc" {
+				// Slice A: the generated artifact holds the NPC's held portrait/family
+				// FDID; rows without one keep IconID 0 and render no tile (OD-3).
+				if ic, ok := lookupNPCIconID(row.ID); ok {
+					item.IconID = ic.FDID
+					item.IconTier = ic.Tier
+				}
+			}
+			items = append(items, item)
 		}
 
 		start, end := 0, 0

@@ -1,0 +1,31 @@
+package records
+
+import (
+	"fmt"
+
+	"github.com/ianweedlun/notthott/head/internal/render"
+)
+
+// NpcIconTile renders the compact NPC icon tile for a list row: an <img> when
+// the artifact holds a FDID, and nothing when it does not (OD-3: no placeholder
+// tile on list rows). It never touches the shared render.IconTile 0-behavior.
+// The title carries the tile provenance (layer + build + derivation) so every
+// icon is attributable without adding visible words (density).
+templ NpcIconTile(fdid int64, tier, alt string) {
+	if fdid > 0 {
+		<span class="tt-icon inline-flex items-center justify-center w-6 h-6 rounded border border-neutral bg-base-300 shrink-0" title={ npcIconTitle(tier) }>
+			<img src={ fmt.Sprintf("/icons/%d.png", fdid) } alt={ alt } loading="lazy" class="w-full h-full object-cover rounded" data-icon-tier={ tier }/>
+		</span>
+	}
+}
+
+// BrowseIcon picks the list tile for a row: the NPC-aware tile for /npcs and
+// the shared render.IconTile everywhere else, so item/spell/quest/object 0
+// behavior is untouched.
+templ BrowseIcon(vm BrowseViewModel, item BrowseItem) {
+	if vm.Meta.Kind == "npc" {
+		@NpcIconTile(item.IconID, item.IconTier, item.Name)
+	} else {
+		@render.IconTile(item.IconID, item.Name)
+	}
+}
