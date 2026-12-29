@@ -182,7 +182,7 @@ templ OutOfRangeResults(km kindMeta, page int, lastPage int, validHref string, h
 
 templ recordVersionChip(layerBuild, siteBuild string) {
 	if parts := recordVersionLabels(layerBuild, siteBuild); len(parts) > 0 {
-		<span class="version-chip inline-block max-w-full whitespace-normal break-words rounded border border-neutral bg-base-200 px-3 py-2 font-mono text-xs text-base-content/70" data-version-chip title="Layer build is the build of the provenance layer that supplies this record's leading fields; site build is the statement-layer build shown in Details.">
+		<span class="version-chip inline-block max-w-full whitespace-normal break-words rounded border border-neutral bg-base-200 px-3 py-2 font-mono text-xs text-base-content/70" style="padding:0.25rem 0.75rem;" data-version-chip title="Layer build is the build of the provenance layer that supplies this record's leading fields; site build is the statement-layer build shown in Details.">
 			<span class="text-base-content/85">Version:</span>
 			for i, part := range parts {
 				if i > 0 {

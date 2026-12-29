@@ -22,6 +22,7 @@ type browseGateRow struct {
 var (
 	browseGateTestMarkerRe = regexp.MustCompile(`(?i)(test|placeholder|\[ph|dnt|unused|deprecated|do not translate|on map dungeon)`)
 	browseGateVersionRe    = regexp.MustCompile(`^[0-9]+\.[0-9]`)
+	browseGateGreenItemRe  = regexp.MustCompile(`^[0-9]+ Green `)
 	browseGateTotalRe      = regexp.MustCompile(`of\s+([0-9,]+)\s+results`)
 )
 
@@ -87,7 +88,7 @@ func TestBrowseDefaultListingsCuratedLiveGate(t *testing.T) {
 			path:    "/items",
 			minRows: 50,
 			extraJunk: func(name string) bool {
-				return strings.Contains(strings.ToLower(name), "test")
+				return strings.Contains(strings.ToLower(name), "test") || browseGateGreenItemRe.MatchString(name)
 			},
 		},
 		{
@@ -178,5 +179,24 @@ func TestBrowseDefaultListingsCuratedLiveGate(t *testing.T) {
 			}
 			t.Logf("%s: %d rows clean, total %d reconciles with entities(kind=%s)", tc.path, len(rows), gotTotal, tc.kind)
 		})
+	}
+}
+
+// QA-UX-ROUND-92 YELLOW-4 live gate: stat-filtered /items listings use the
+// same ordering key and must also keep the "NN Green <Class> <slot>" client
+// template-item family off page 1.
+func TestBrowseItemsStatFilterDeprioritizesGreenTemplateLiveGate(t *testing.T) {
+	base := gatekit.StartServer(t)
+	for _, path := range []string{"/items?stat=stamina", "/items?stat=agility"} {
+		doc := gatekit.GetHTML(t, base, path)
+		rows := browseGateRows(doc)
+		if len(rows) < 50 {
+			t.Fatalf("%s: parsed %d rows, want at least 50", path, len(rows))
+		}
+		for i, row := range rows {
+			if browseGateGreenItemRe.MatchString(row.Name) {
+				t.Errorf("%s row %d: NN Green template item leaked onto page 1: %q", path, i, row.Name)
+			}
+		}
 	}
 }

@@ -179,10 +179,10 @@ var definitions = map[string]string{
 		"collection). Faction routes require the oracle layer.",
 	"media_icon": "Record-page icon from a client icon FileDataID + the " +
 		"icon sidecar. Live for item, spell, and item_set (derived " +
-		"from member item); live for npc via Slice A (540 of 15,829 " +
+		"from member item); live for npc via Slice A (540 of 15,817 " +
 		"NPCs: 34 portrait, 506 family from committed npc_icons.json; " +
-		"/npcs list tiles + additive /api/v1/npcs/{id} media, honest " +
-		"no-icon placeholder for the rest). By " +
+		"/npcs list tiles + additive /api/v1/npcs/{id} media; the " +
+		"rest hold no icon and render no tile). By " +
 		"design for quest/object/zone/faction/reputation (no " +
 		"per-record client icon field). Dungeon has an icon slot " +
 		"that is 0-populated in this build — see gap " +
@@ -655,7 +655,7 @@ func buildReport(ctx context.Context, facts oracle2.CoverageFacts, sqlQ mapSQLQu
 				case positive && iconsEnabled && artifactOK && union > 0:
 					cells["media_icon"] = Cell{
 						Status: "ok",
-						Evidence: fmt.Sprintf("NPC icon Slice A shipped: %s NPCs carry an icon (%s portrait, %s family) from committed npc_icons.json; /npcs list tiles + additive /api/v1/npcs/{id} media; %s show an honest no-icon placeholder; icons sidecar serving configured",
+						Evidence: fmt.Sprintf("NPC icon Slice A shipped: %s NPCs carry an icon (%s portrait, %s family) from committed npc_icons.json; /npcs list tiles + additive /api/v1/npcs/{id} media; %s hold no icon (API icon_tier: none, no placeholder tile rendered); icons sidecar serving configured",
 							render.FormatInt(int64(union)), render.FormatInt(int64(portrait)), render.FormatInt(int64(family)), render.FormatInt(count-int64(union))),
 					}
 				case positive && artifactOK && union > 0:

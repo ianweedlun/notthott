@@ -16,6 +16,11 @@ Markers track the live Go markup:
 - object media_map is kind-level: when the unfiltered /objects first page
   is spawn-less, spawned objects are sampled through the browse page's
   own Zone filter (``/objects?zone=<id>``) before the cell is judged.
+- npc media_map and media_icon use the same kind-level fallback: curating
+  the /npcs first page can move spawn-less, icon-less NPCs to the top, so
+  a spawned NPC is sampled through ``/npcs?zone=<id>`` and an iconed NPC
+  through the /npcs list's own icon tile (``/icons/...``) plus its
+  ``/api/v1/npcs/{id}`` media before either cell is judged.
 - search_api is judged against the live OpenAPI SearchHit.kind enum:
   a kind the contract does not declare for /api/v1/search is N-A, not
   MISSING (the HTML search kind filter for such kinds is still probed by
@@ -74,6 +79,8 @@ H1_RE = re.compile(r"<h1[^>]*>(.*?)</h1>", re.S | re.I)
 ZONE_SELECT_RE = re.compile(r'<select[^>]*name="zone"[^>]*>(.*?)</select>', re.S | re.I)
 ZONE_OPTION_RE = re.compile(r'<option[^>]*value="(\d+)"', re.I)
 OBJECT_LINK_RE = re.compile(r'href="/objects/(\d+)"')
+NPC_LINK_RE = re.compile(r'href="/npcs/(\d+)"')
+LIST_ITEM_RE = re.compile(r'<li\b.*?</li>', re.S | re.I)
 def _text(fragment):
     return html.unescape(re.sub(r"<[^>]+>", "", fragment)).strip()
 def _strip_noise(body):
@@ -245,6 +252,53 @@ def _spawned_object_map_id(probe, browse_body, sample, exclude):
             if rst == 200 and FACET_MARKERS["map"].search(_strip_noise(rbody)):
                 return oid
     return None
+def _spawned_npc_map_id(probe, browse_body, sample, exclude):
+    """NPC id from the zone-filtered browse that renders the record map.
+
+    The curated /npcs first page can hold spawn-less NPCs; the browse page's
+    own Zone filter yields NPCs tied to a zone, and spawned ones render
+    record-map (same fallback shape as the object path).
+    """
+    match = ZONE_SELECT_RE.search(browse_body or "")
+    if not match:
+        return None
+    zone_ids = list(dict.fromkeys(ZONE_OPTION_RE.findall(match.group(1))))[:4]
+    for zone_id in zone_ids:
+        status, body = probe.get(f"/npcs?zone={zone_id}")
+        if status != 200:
+            continue
+        ids = list(dict.fromkeys(NPC_LINK_RE.findall(body or "")))
+        for nid in ids[:sample]:
+            if nid in exclude:
+                continue
+            rst, rbody = probe.get(f"/npcs/{nid}")
+            if rst == 200 and FACET_MARKERS["map"].search(_strip_noise(rbody)):
+                return nid
+    return None
+
+
+def _npc_icon_tile(probe, browse_body):
+    """(id, media) for an NPC with a held icon tile on the /npcs list.
+
+    Slice A ships NPC icons as list-row tiles plus additive
+    /api/v1/npcs/{id} media — not as a record-page element — so sampling
+    only the first record rows reads N-A while 540 NPCs carry icons. The
+    list's own icon tile gives the id; its API media must confirm it.
+    """
+    for li in LIST_ITEM_RE.findall(browse_body or ""):
+        if not FACET_MARKERS["icon"].search(li):
+            continue
+        match = NPC_LINK_RE.search(li)
+        if not match:
+            continue
+        nid = match.group(1)
+        status, data = probe.get_json(f"/api/v1/npcs/{nid}")
+        media = (data or {}).get("media") if isinstance(data, dict) else None
+        if status == 200 and isinstance(media, dict) and media.get("icon_url"):
+            return nid, media
+    return None, None
+
+
 def _probe_ask(probe, kind, apis, samples):
     if kind == "vendor":
         for data in apis:
@@ -446,6 +500,21 @@ def run_probe(base_url, fetcher=None, sample=3):
                     present_id = int(spawned_id)
                     present_ev = (f"map markup on /objects/{spawned_id} "
                                   f"(zone-filtered spawned object; first page is spawn-less)")
+            if present_id is None and kind == "npc" and facet == "map":
+                spawned_id = _spawned_npc_map_id(
+                    probe, browse_body, sample, {str(rid) for rid, _n in samples})
+                if spawned_id is not None:
+                    present_id = int(spawned_id)
+                    present_ev = (f"map markup on /npcs/{spawned_id} "
+                                  f"(zone-filtered spawned NPC; first page is spawn-less)")
+            if present_id is None and kind == "npc" and facet == "icon":
+                tile_id, media = _npc_icon_tile(probe, browse_body)
+                if tile_id is not None:
+                    cells[surface] = _cell(
+                        "OK",
+                        evidence=(f"icon tile on /npcs list + /api/v1/npcs/{tile_id} "
+                                  f"media (icon_tier={media.get('icon_tier')})"))
+                    continue
             if present_id is not None:
                 cells[surface] = _cell("OK", evidence=present_ev)
             elif kind in EXPECTED_FACETS[facet] or _facet_data(facet, apis):

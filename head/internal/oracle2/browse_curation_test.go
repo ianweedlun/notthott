@@ -20,6 +20,9 @@ func TestBrowseNameDeprioritizedSQLMarkers(t *testing.T) {
 			}
 		}
 	}
+	if got := BrowseNameDeprioritizedSQL("item", "n"); !strings.Contains(got, `~ '^[0-9]+ Green '`) {
+		t.Errorf("item expression missing NN Green template-item marker: %s", got)
+	}
 	if got := BrowseNameDeprioritizedSQL("spell", "n"); !strings.Contains(got, `~ '^[0-9]+\.[0-9]'`) {
 		t.Errorf("spell expression missing version-prefix dev marker: %s", got)
 	}

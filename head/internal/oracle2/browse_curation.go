@@ -47,6 +47,10 @@ var browseTestPlaceholderMarkers = []string{
 func browseKindDeprioritizedSQL(kind, nameExpr string) []string {
 	trimmed := "btrim(" + nameExpr + ")"
 	switch kind {
+	case "item":
+		// Client template-item family "NN Green <Class> <slot>"
+		// (79 rows, e.g. "63 Green Frost Belt"): not player-facing items.
+		return []string{nameExpr + " ~ '^[0-9]+ Green '"}
 	case "spell":
 		// Version-prefixed dev rows: "1.60.0 - Item - Tier 1 …",
 		// "1.60.0 ALPHA RIDING TEMP (DO NOT TRANSLATE)", "1.50 Sound - …".
