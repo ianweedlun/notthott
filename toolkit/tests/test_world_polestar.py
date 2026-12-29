@@ -157,6 +157,48 @@ class PolestarImportTest(unittest.TestCase):
         finally:
             conn.close()
 
+    def test_lookup_indexes_present_and_used(self):
+        """The page-join indexes exist and a spawn lookup uses the index."""
+        self._import()
+        conn = sqlite3.connect(f"file:{self.out}?mode=ro", uri=True)
+        try:
+            def index_columns(table):
+                found = {}
+                for row in conn.execute(f'PRAGMA index_list("{table}")'):
+                    name = row[1]
+                    found[name] = tuple(
+                        r[2] for r in conn.execute(f'PRAGMA index_info("{name}")')
+                    )
+                return found
+
+            spawn_indexes = index_columns("spawn")
+            self.assertEqual(
+                spawn_indexes.get("idx_spawn_kind_id"), ("kind", "id")
+            )
+            self.assertIn(("item",), index_columns("item_source").values())
+            for table in world_polestar.TABLES:
+                columns = {
+                    r[1] for r in conn.execute(f'PRAGMA table_info("{table}")')
+                }
+                if "quest" in columns:
+                    self.assertIn(
+                        ("quest",), index_columns(table).values(), table
+                    )
+
+            plan = [
+                r[3]
+                for r in conn.execute(
+                    "EXPLAIN QUERY PLAN SELECT map, x, y, z FROM spawn "
+                    "WHERE kind = 'npc' AND id = 9001"
+                )
+            ]
+            self.assertTrue(
+                any("USING INDEX idx_spawn_kind_id" in p for p in plan), plan
+            )
+            self.assertFalse(any(p.startswith("SCAN") for p in plan), plan)
+        finally:
+            conn.close()
+
     def test_schema_violation_refuses_with_first_error_verbatim(self):
         quest_path = self.package / "data" / "quest.jsonl.sample"
         lines = quest_path.read_text(encoding="utf-8").splitlines()
