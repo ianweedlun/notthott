@@ -3,9 +3,9 @@ who trains Mining in Orgrimmar?,trainer.profession_in_zone,npc,3357,total_matchi
 where is the mining trainer in Orgrimmar?,trainer.profession_in_zone,npc,3357,total_matching,answered,1,,trainer_profession_in_zone,profession_trainers,1637
 who trains Engineering in Orgrimmar?,trainer.profession_in_zone,,,,not_found,,profession_trainer_not_recorded,,,
 who trains Mining in Atlantis?,trainer.profession_in_zone,,,,not_found,,zone_not_found,,,
-what does Brother Wilhelm teach?,trainer.spells_taught_by,npc,927,total_matching,partial,147,,trainer_spells_taught_by,trainer_spells,
-which spells does Brother Wilhelm teach?,trainer.spells_taught_by,npc,927,total_matching,partial,147,,trainer_spells_taught_by,trainer_spells,
-how much does training spell 116 cost?,trainer.spells_taught_by,spell,116,training_cost_copper,partial,,,trainer_spells_taught_by,trainer_cost,,"Superseded 2026-12-29 (ORACLE v1.6 trainer synthesis, PR #537); see ASK-EVAL-TRAINER-V16-SUPERSESSION.md"
+what does Brother Wilhelm teach?,trainer.spells_taught_by,npc,927,total_matching,partial,149,,trainer_spells_taught_by,trainer_spells,,"Superseded 2026-12-29 (ORACLE v1.6.1 independent per-NPC trainer sources, PR #540); see ASK-EVAL-TRAINER-V161-SUPERSESSION.md"
+which spells does Brother Wilhelm teach?,trainer.spells_taught_by,npc,927,total_matching,partial,149,,trainer_spells_taught_by,trainer_spells,,"Superseded 2026-12-29 (ORACLE v1.6.1 independent per-NPC trainer sources, PR #540); see ASK-EVAL-TRAINER-V161-SUPERSESSION.md"
+how much does training spell 116 cost?,trainer.spells_taught_by,spell,116,training_cost_copper,answered,,,trainer_spells_taught_by,trainer_cost,,"Superseded 2026-12-29 (ORACLE v1.6 trainer synthesis, PR #537); see ASK-EVAL-TRAINER-V16-SUPERSESSION.md | Superseded 2026-12-29 (ORACLE v1.6.1 independent per-NPC trainer sources, PR #540); see ASK-EVAL-TRAINER-V161-SUPERSESSION.md"
 what does Marshal McBride teach?,trainer.spells_taught_by,,,,not_found,,trainer_services_not_recorded,,,
 how much does training Frostbolt cost?,trainer.spells_taught_by,,,,ambiguous,,spell_ambiguous,,,
 what does Tharynn Bouden sell?,vendors.stock_by_npc,npc,66,total_matching,answered,21,,vendor_stock_by_npc,vendor_stock,
