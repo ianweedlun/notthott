@@ -235,6 +235,29 @@ func DecodeQuestSide(id int) (string, bool) {
 	return name, ok
 }
 
+// questInfoTypeNames maps client QuestInfo ids to their client InfoName_lang
+// label. Source: wowf-1.60.1.71619.sqlite QuestInfo (ID 1 Elite, 21 Life,
+// 41 PvP, 62 Raid, 81 Dungeon, 82 World Event, 83 Legendary). The oracle quest
+// `type` property is a client QuestInfo id (world:polestar quest schema).
+// Ids without a QuestInfo row (including 0, "no QuestInfo") are unknown and
+// must be rendered honestly rather than given an invented name.
+var questInfoTypeNames = map[int]string{
+	1:  "Elite",
+	21: "Life",
+	41: "PvP",
+	62: "Raid",
+	81: "Dungeon",
+	82: "World Event",
+	83: "Legendary",
+}
+
+// DecodeQuestType returns the client QuestInfo label for a quest type id and
+// whether the id is recorded in the client QuestInfo table.
+func DecodeQuestType(id int) (string, bool) {
+	name, ok := questInfoTypeNames[id]
+	return name, ok
+}
+
 // FormatMoney formats a copper amount as "Xg Ys Zc".
 func FormatMoney(copper int64) string {
 	if copper <= 0 {
