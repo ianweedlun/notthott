@@ -553,3 +553,14 @@ Recorded from owner `clarify` interview answers in orchestrator session after pa
 
 - **Overturn status:** owner may overturn; §4 Delivered flip remains anchored to the named QA rounds cited above.
 
+
+
+## 2026-12-29 — Owner — Accuracy over consistency (anti-disclaimer QA ruling) and Oracle gap-filling mandate
+
+Recorded from owner directives in orchestrator session: "Stop telling me stuff is fixed when your wow-research skills or cross-referencing Wowhead would prove you wrong", "We need way better QA, this stuff can be easily proven wrong", and "Let's make sure we're using this exercise to find and fill all gaps in our oracle's knowledge."
+
+- **Accuracy > consistency — anti-disclaimer law:** QA rounds and binding amy verifies on entity-relation/count surfaces MUST assert external ground truth (targeted Wowhead Forever / official reference with URL + retrieval date, or client DB2 recount), not just provenance labels or disclaimer prose. A disclaimer ("not a complete list", "only N recorded") NEVER downgrades or passes a wrong or incomplete answer. Cross-surface membership and counts (Ask vs `/api/v1/spells/{id}` vs HTML table vs SQL) must agree or the mismatch is RED unless explicitly ruled.
+- **Ground-truth QA probe mandatory:** `toolkit/scripts/qa_truth_probe.py` + `toolkit/validation/qa-ground-truth-v1.json` (procedure `docs/qa/GROUND-TRUTH-QA-GATE.md`) is a required gate in every dwight QA round after `check-sha.sh` MATCH, alongside ≥3 rotating fresh targeted external cross-checks per round. No new `scripts/verify_*.sh` shell wrappers.
+- **Item-taught learn sources require real availability:** item→spell `ItemXItemEffect`/`ItemEffect` rows must not be presented as primary learning sources when the item is in an `ItemClass` marked `OBSOLETE` (e.g. `ClassID 9` = `Generic(OBSOLETE)`, which includes `Tome of Frostbolt` item 3090) or lacks held acquisition sources. Cross-checked Wowhead Forever `spell=116` lists 29 verified Mage trainers and no tome.
+- **One Oracle-synthesized trainer relation:** Oracle builder (`trainer_service`) synthesizes per-spell trainer NPCs across cross-checked reference (`reference:wowhead-forever`), observed (`world:eglink`), and labeled class-curriculum inference (`annot:cjber`, explicit `class_curriculum_inferred` derivation with observed-specialist exclusion); Ask, API `taught_by`, and record pages must read this single relation rather than parallel ad-hoc sources. `ORACLE.md` rules version bumps 1.5.1 → 1.6 for this synthesis rule.
+- **Systematic Oracle knowledge filling:** follow the `ORACLE-KNOWLEDGE-GAP-CENSUS-2026-12-29.md` bottom-up domain coverage measurement to wire held-but-unwired sources (EG Link unused datasets, cjber remaining tables, etc.) through Oracle food-chain rules with `ORACLE.md` version/History bumps and per-wave accuracy fixtures.
