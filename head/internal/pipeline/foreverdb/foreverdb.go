@@ -1,4 +1,8 @@
-// Package foreverdb imports the pinned ForeverDB addon JSON artifact (annot:foreverdb-addon).
+// Package foreverdb imports the pinned forever.json.gz artifact from
+// https://github.com/foreverfraddons/forever-db (the project behind the
+// CurseForge ForeverDB addon; NOT foreverdb.net and NOT Polestar's forever-db).
+// The data layer key is the legacy "annot:foreverdb-addon"; display attribution
+// must use SourceAttribution, never "ForeverDB.net".
 package foreverdb
 
 import (
@@ -16,8 +20,18 @@ import (
 )
 
 const (
-	DefaultSrc        = "/home/ian/notthott-external/forever.json.gz"
-	Layer             = "annot:foreverdb-addon"
+	DefaultSrc = "/home/ian/notthott-external/forever.json.gz"
+	// Layer is the durable DB/sidecar key for this annotation layer. The name
+	// is legacy (it predates the attribution correction): it is kept for
+	// row-key stability so already-imported sidecar/PG rows are not orphaned.
+	// Display attribution must use SourceAttribution instead.
+	Layer = "annot:foreverdb-addon"
+	// SourceRepository is the truthful upstream of the forever.json.gz artifact.
+	SourceRepository = "https://github.com/foreverfraddons/forever-db"
+	// SourceAttribution is the required user-facing display attribution for
+	// this layer (GPL-3.0 merged data with CC BY-SA 4.0 parts; never
+	// "ForeverDB.net", which disclaims affiliation with the addon).
+	SourceAttribution = "Data from foreverfraddons/forever-db (GPL-3.0; CC BY-SA 4.0 parts)"
 	ReleaseTag        = "v2026.12.22.302"
 	SourceCommit      = "c739c0abd6a98f0e31c386e0c980b3390ca6abd8"
 	DataHash          = "0c26da723291724e"
@@ -69,22 +83,81 @@ type Data struct {
 	Tables       map[string]map[string]any
 }
 
+// StatementAccounting makes the import's silent drops explicit: every imported
+// table is classified as either emitted (it has an entity-kind mapping in
+// tableEntityKind and at least one statement per row can be built) or unmapped
+// (loaded/counted but NOT emitted — its field semantics are unverified, so no
+// mapping is fabricated). Warning names the unmapped tables and their skipped
+// row counts.
+type StatementAccounting struct {
+	EmittedTables       []string         `json:"emitted_tables"`
+	EmittedTableCount   int              `json:"emitted_table_count"`
+	UnmappedTables      []string         `json:"unmapped_tables"`
+	UnmappedTableCount  int              `json:"unmapped_table_count"`
+	UnmappedRowCounts   map[string]int64 `json:"unmapped_row_counts"`
+	UnmappedRowsSkipped int64            `json:"unmapped_rows_skipped"`
+	Warning             string           `json:"warning,omitempty"`
+}
+
 // Report summarizes a ForeverDB addon import.
 type Report struct {
-	Layer            string           `json:"layer"`
-	Source           string           `json:"source"`
-	SourceCommit     string           `json:"source_commit"`
-	ReleaseTag       string           `json:"release_tag"`
-	DataHash         string           `json:"data_hash"`
-	Build            string           `json:"build"`
-	TargetBuild      string           `json:"target_build"`
-	RetrievedAt      string           `json:"retrieved_at"`
-	SHA256           string           `json:"sha256"`
-	SrcPath          string           `json:"src_path"`
-	ImportedTables   []string         `json:"imported_tables"`
-	ExcludedTables   []string         `json:"excluded_tables"`
-	Counts           map[string]int64 `json:"counts"`
-	StatementsLoaded int64            `json:"statements_loaded,omitempty"`
+	Layer               string           `json:"layer"`
+	Source              string           `json:"source"`
+	SourceRepository    string           `json:"source_repository"`
+	SourceAttribution   string           `json:"source_attribution"`
+	SourceCommit        string           `json:"source_commit"`
+	ReleaseTag          string           `json:"release_tag"`
+	DataHash            string           `json:"data_hash"`
+	Build               string           `json:"build"`
+	TargetBuild         string           `json:"target_build"`
+	RetrievedAt         string           `json:"retrieved_at"`
+	SHA256              string           `json:"sha256"`
+	SrcPath             string           `json:"src_path"`
+	ImportedTables      []string         `json:"imported_tables"`
+	ExcludedTables      []string         `json:"excluded_tables"`
+	Counts              map[string]int64 `json:"counts"`
+	StatementAccounting                  // emitted/unmapped accounting (flattened in JSON)
+	StatementsLoaded    int64            `json:"statements_loaded,omitempty"`
+}
+
+// statementAccounting classifies loaded tables into emitted vs unmapped. It is
+// deterministic (sorted table names) and never invents a mapping for a table
+// absent from tableEntityKind.
+func (d *Data) statementAccounting() StatementAccounting {
+	names := make([]string, 0, len(d.Tables))
+	for name := range d.Tables {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+
+	acct := StatementAccounting{
+		EmittedTables:     []string{},
+		UnmappedTables:    []string{},
+		UnmappedRowCounts: map[string]int64{},
+	}
+	for _, name := range names {
+		if _, ok := tableEntityKind[name]; ok {
+			acct.EmittedTables = append(acct.EmittedTables, name)
+			continue
+		}
+		n := int64(len(d.Tables[name]))
+		acct.UnmappedTables = append(acct.UnmappedTables, name)
+		acct.UnmappedRowCounts[name] = n
+		acct.UnmappedRowsSkipped += n
+	}
+	acct.EmittedTableCount = len(acct.EmittedTables)
+	acct.UnmappedTableCount = len(acct.UnmappedTables)
+	if acct.UnmappedTableCount > 0 {
+		parts := make([]string, 0, acct.UnmappedTableCount)
+		for _, name := range acct.UnmappedTables {
+			parts = append(parts, fmt.Sprintf("%s(%d rows)", name, acct.UnmappedRowCounts[name]))
+		}
+		acct.Warning = fmt.Sprintf(
+			"WARNING: %d imported table(s) have no entity-kind mapping and their %d row(s) were NOT emitted as statements: %s",
+			acct.UnmappedTableCount, acct.UnmappedRowsSkipped, strings.Join(parts, ", "),
+		)
+	}
+	return acct
 }
 
 // Load reads, verifies, and parses forever.json.gz.
@@ -203,25 +276,40 @@ func Load(opts Options) (*Data, *Report, error) {
 		Tables:       tables,
 	}
 	rep := &Report{
-		Layer:          Layer,
-		Source:         Layer,
-		SourceCommit:   commit,
-		ReleaseTag:     ReleaseTag,
-		DataHash:       gotHash,
-		Build:          gotBuild,
-		TargetBuild:    TargetBuild,
-		RetrievedAt:    ret,
-		SHA256:         gotSHA,
-		SrcPath:        src,
-		ImportedTables: imported,
-		ExcludedTables: excluded,
-		Counts:         counts,
+		Layer:               Layer,
+		Source:              SourceAttribution,
+		SourceRepository:    SourceRepository,
+		SourceAttribution:   SourceAttribution,
+		SourceCommit:        commit,
+		ReleaseTag:          ReleaseTag,
+		DataHash:            gotHash,
+		Build:               gotBuild,
+		TargetBuild:         TargetBuild,
+		RetrievedAt:         ret,
+		SHA256:              gotSHA,
+		SrcPath:             src,
+		ImportedTables:      imported,
+		ExcludedTables:      excluded,
+		Counts:              counts,
+		StatementAccounting: d.statementAccounting(),
 	}
 	return d, rep, nil
 }
 
 // ToStatements converts mapped ForeverDB subset rows into layer statements.
+// Unmapped tables are skipped; use ToStatementsWithReport (or the accounting
+// fields on Report) to see exactly which tables were not emitted.
 func (d *Data) ToStatements() ([]oracle2.StatementInput, error) {
+	out, _, err := d.ToStatementsWithReport()
+	return out, err
+}
+
+// ToStatementsWithReport is ToStatements plus honest accounting: every loaded
+// table is classified as emitted or unmapped, with skipped row counts and a
+// warning naming the unmapped tables. Unmapped tables are never silently
+// dropped from the report.
+func (d *Data) ToStatementsWithReport() ([]oracle2.StatementInput, StatementAccounting, error) {
+	acct := d.statementAccounting()
 	var out []oracle2.StatementInput
 	for tblName, tbl := range d.Tables {
 		kind, ok := tableEntityKind[tblName]
@@ -231,7 +319,7 @@ func (d *Data) ToStatements() ([]oracle2.StatementInput, error) {
 		for eid, val := range tbl {
 			vj, err := pipeline.CanonJSON(val)
 			if err != nil {
-				return nil, err
+				return nil, acct, err
 			}
 			out = append(out, oracle2.StatementInput{
 				GUID:         fmt.Sprintf("%s:%s:foreverdb_%s:%s", kind, eid, tblName, Layer),
@@ -248,7 +336,7 @@ func (d *Data) ToStatements() ([]oracle2.StatementInput, error) {
 			})
 		}
 	}
-	return out, nil
+	return out, acct, nil
 }
 
 // ImportToPG loads ForeverDB addon data and writes its layer statements straight to PostgreSQL.
@@ -257,7 +345,7 @@ func ImportToPG(ctx context.Context, pool *pgxpool.Pool, opts Options) (*Report,
 	if err != nil {
 		return nil, err
 	}
-	stmts, err := d.ToStatements()
+	stmts, acct, err := d.ToStatementsWithReport()
 	if err != nil {
 		return nil, err
 	}
@@ -265,6 +353,7 @@ func ImportToPG(ctx context.Context, pool *pgxpool.Pool, opts Options) (*Report,
 	if err != nil {
 		return nil, err
 	}
+	rep.StatementAccounting = acct
 	rep.StatementsLoaded = n
 	return rep, nil
 }
