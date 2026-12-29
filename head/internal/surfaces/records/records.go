@@ -814,6 +814,7 @@ func handleBrowse(kind string) http.HandlerFunc {
 type LinkedEntity struct {
 	Href    string
 	Name    string
+	Prefix  string
 	Quality *int
 	Suffix  string
 }
@@ -886,19 +887,79 @@ type jsonRepReward struct {
 	Amount  float64 `json:"amount"`
 }
 
-type jsonTypedObjective struct {
-	Count  int64  `json:"count"`
-	Kind   string `json:"kind"`
-	N      int64  `json:"n"`
-	Target int64  `json:"target"`
-}
-
 func formatRepAmount(amt float64) string {
 	s := strconv.FormatFloat(amt, 'f', -1, 64)
 	if amt >= 0 {
 		return "+" + s
 	}
 	return s
+}
+
+// questObjectiveFieldLinks renders typed_objectives for the Fields & provenance
+// row using the same countable filter and label rules as the Quest steps
+// section. Non-countable kinds (event/unidentified) and null/non-positive
+// targets/counts are omitted instead of fabricating "#0 ×0" tokens.
+func questObjectiveFieldLinks(objs []questStepTypedObjRaw, names map[oracle2.EntityRef]string) []LinkedEntity {
+	var out []LinkedEntity
+	for _, o := range objs {
+		if !questKeepObjective(o) {
+			continue
+		}
+		lkKind := ""
+		switch o.Kind {
+		case "item":
+			lkKind = "item"
+		case "kill", "talk", "npc":
+			lkKind = "npc"
+		case "object":
+			lkKind = "object"
+		}
+		tid := strconv.FormatInt(*o.Target, 10)
+		nm := ""
+		if lkKind != "" {
+			nm = names[oracle2.EntityRef{Kind: lkKind, ID: tid}]
+		}
+		label, prefix, href, linkName := questObjectiveParts(o.Kind, o.Count, *o.Target, nm != "", nm)
+		if href != "" {
+			out = append(out, LinkedEntity{Href: href, Name: linkName, Prefix: prefix})
+		} else if label != "" {
+			out = append(out, LinkedEntity{Name: label})
+		}
+	}
+	return out
+}
+
+// applyQuestTypedObjectivesField replaces the Fields & provenance
+// typed_objectives row with the resolved Quest steps labels (same source as
+// the Quest steps section) so the row never renders raw "kind #target ×count"
+// tokens. When no countable objective resolves, the row says "not recorded";
+// empty/missing provenance rows are left untouched.
+func applyQuestTypedObjectivesField(vm *DetailViewModel, steps *QuestStepsVM) {
+	if vm == nil || steps == nil {
+		return
+	}
+	links := make([]LinkedEntity, 0, len(steps.Objectives))
+	for _, o := range steps.Objectives {
+		if o.LinkHref != "" {
+			links = append(links, LinkedEntity{Href: o.LinkHref, Name: o.LinkName, Prefix: o.Prefix})
+		} else if o.Label != "" {
+			links = append(links, LinkedEntity{Name: o.Label})
+		}
+	}
+	for i := range vm.Fields {
+		f := &vm.Fields[i]
+		if f.Property != "typed_objectives" || f.Status != "present" {
+			continue
+		}
+		if len(links) == 0 {
+			f.Links = nil
+			f.Text = "not recorded"
+		} else {
+			f.Text = ""
+			f.Links = links
+		}
+		return
+	}
 }
 
 func decodeJSONArray[T any](raw string) ([]T, bool) {
@@ -954,10 +1015,17 @@ func collectLinkedRefs(kind string, byProp map[string]oracle2.FieldRow) []oracle
 			}
 		}
 		if r, ok := byProp["typed_objectives"]; ok {
-			if objs, ok := decodeJSONArray[jsonTypedObjective](r.ValueJSON); ok {
+			if objs, ok := decodeJSONArray[questStepTypedObjRaw](r.ValueJSON); ok {
 				for _, o := range objs {
-					if o.Kind == "item" || o.Kind == "npc" || o.Kind == "object" {
-						refs = append(refs, oracle2.EntityRef{Kind: o.Kind, ID: strconv.FormatInt(o.Target, 10)})
+					if o.Target == nil || *o.Target <= 0 {
+						continue
+					}
+					tid := strconv.FormatInt(*o.Target, 10)
+					switch o.Kind {
+					case "item", "npc", "object":
+						refs = append(refs, oracle2.EntityRef{Kind: o.Kind, ID: tid})
+					case "kill", "talk":
+						refs = append(refs, oracle2.EntityRef{Kind: "npc", ID: tid})
 					}
 				}
 			}
@@ -1452,38 +1520,14 @@ func buildDetailViewModel(kind, id string, fieldRows []oracle2.FieldRow, stmts [
 				return makeField(prop, lbl, "", "present", false, links)
 			}
 		case "typed_objectives":
-			if objs, ok := decodeJSONArray[jsonTypedObjective](r.ValueJSON); ok {
+			if objs, ok := decodeJSONArray[questStepTypedObjRaw](r.ValueJSON); ok {
 				if len(objs) == 0 {
 					return makeField(prop, lbl, "", "empty", false, nil)
 				}
-				var links []LinkedEntity
-				var textParts []string
-				allLinkable := true
-				for _, o := range objs {
-					if o.Kind == "item" || o.Kind == "npc" || o.Kind == "object" {
-						tid := strconv.FormatInt(o.Target, 10)
-						nm := names[oracle2.EntityRef{Kind: o.Kind, ID: tid}]
-						if nm == "" {
-							nm = fmt.Sprintf("%s %s", strings.ToUpper(o.Kind), tid)
-						}
-						sfx := ""
-						if o.Count > 0 {
-							sfx = fmt.Sprintf("×%d", o.Count)
-						}
-						links = append(links, LinkedEntity{
-							Href:   entityHref(o.Kind, tid),
-							Name:   nm,
-							Suffix: sfx,
-						})
-					} else {
-						allLinkable = false
-					}
-					textParts = append(textParts, fmt.Sprintf("%s #%d ×%d", o.Kind, o.Target, o.Count))
-				}
-				if allLinkable && len(links) > 0 {
+				if links := questObjectiveFieldLinks(objs, names); len(links) > 0 {
 					return makeField(prop, lbl, "", "present", false, links)
 				}
-				return makeField(prop, lbl, strings.Join(textParts, ", "), "present", false, nil)
+				return makeField(prop, lbl, "not recorded", "present", false, nil)
 			}
 		case "reputation_rewards":
 			if arr, ok := decodeJSONArray[jsonRepReward](r.ValueJSON); ok {
@@ -1704,6 +1748,7 @@ func handleDetail(kind string) http.HandlerFunc {
 				vm.Fields[insertAt] = cf
 			}
 			vm.QuestSteps, vm.QuestChain = buildQuestStepsAndChain(r.Context(), rawID, byProp, names, stmtSrc)
+			applyQuestTypedObjectivesField(&vm, vm.QuestSteps)
 		}
 		if kind == "quest" || kind == "npc" {
 			pool := platform.PoolFromContext(r.Context())

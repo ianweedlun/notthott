@@ -311,7 +311,11 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 												<ul class="space-y-1">
 													for _, lnk := range f.Links {
 														<li>
-															@detailRecordLink(lnk.Href, lnk.Name, lnk.Quality)
+															if lnk.Href != "" {
+																{ lnk.Prefix }@detailRecordLink(lnk.Href, lnk.Name, lnk.Quality)
+															} else {
+																{ lnk.Name }
+															}
 															if lnk.Suffix != "" {
 																<span class="text-xs text-base-content/70 ml-1">{ lnk.Suffix }</span>
 															}
