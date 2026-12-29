@@ -553,8 +553,6 @@ Recorded from owner `clarify` interview answers in orchestrator session after pa
 
 - **Overturn status:** owner may overturn; §4 Delivered flip remains anchored to the named QA rounds cited above.
 
-
-
 ## 2026-12-29 — Owner — Accuracy over consistency (anti-disclaimer QA ruling) and Oracle gap-filling mandate
 
 Recorded from owner directives in orchestrator session: "Stop telling me stuff is fixed when your wow-research skills or cross-referencing Wowhead would prove you wrong", "We need way better QA, this stuff can be easily proven wrong", and "Let's make sure we're using this exercise to find and fill all gaps in our oracle's knowledge."

@@ -151,7 +151,6 @@ trainer / item-learn-source fix lands and deploys, the probe's 9 checks must all
 this gate to go green; a fixture correction or new check is a dated additive change, never
 a silent edit.
 
-
 ## v1.6.1 truth-expectation amendment (2026-12-29)
 
 ORACLE v1.6.1 retired `reference:wowhead-forever` from serving after owner review of the live
