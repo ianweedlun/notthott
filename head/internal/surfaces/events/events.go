@@ -79,7 +79,16 @@ func Routes() []platform.Route {
 	return []platform.Route{
 		{Method: http.MethodGet, Pattern: "/events", Handler: handleBrowse},
 		{Method: http.MethodGet, Pattern: "/events/{id}", Handler: handleDetail},
+		// /holidays is a legacy alias for the events surface: permanent redirect,
+		// /events stays the single source of truth for content and API.
+		{Method: http.MethodGet, Pattern: "/holidays", Handler: handleHolidaysRedirect},
 	}
+}
+
+// handleHolidaysRedirect aliases the retired /holidays path to /events with a
+// permanent redirect so a natural historical link does not 404.
+func handleHolidaysRedirect(w http.ResponseWriter, r *http.Request) {
+	http.Redirect(w, r, "/events", http.StatusMovedPermanently)
 }
 
 // EventRecord is one holiday entity with its parsed statement values and rows.
