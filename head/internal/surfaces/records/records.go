@@ -904,6 +904,13 @@ type DetailViewModel struct {
 	DiffProvText  string
 	DiffPinNote   string
 	SpellExtra    *SpellClientExtra
+	// RankFamily is the "All ranks vs Classic Era" comparison for ranked spells
+	// (pinned client exports; nil when the spell is not a ranked family).
+	RankFamily *SpellRankFamily
+	// ItemTeaches is the source-backed "Teaches" block for items whose client
+	// teach-spell edge survived the rules-v1.6 availability gate (nil otherwise;
+	// zero-source DB2 links like item 3090 never render here).
+	ItemTeaches *ItemTeachesResult
 }
 
 type jsonEntityLink struct {
@@ -1816,6 +1823,7 @@ func handleDetail(kind string) http.HandlerFunc {
 		vm.SiteBuild = meta.TargetBuild
 		if kind == "spell" {
 			applySpellBaseDescriptionToView(r.Context(), &vm, rawID)
+			vm.RankFamily = LookupSpellRankFamilyForDetail(r.Context(), rawID)
 			spEx := LookupSpellClientExtra(r.Context(), rawID)
 			if spEx.Available {
 				vm.SpellExtra = &spEx
@@ -1840,6 +1848,9 @@ func handleDetail(kind string) http.HandlerFunc {
 		if err := attachDetailExtras(r.Context(), &vm, fieldRows, names, meta.TargetBuild, stmtSrc, resolveNamesFn); err != nil {
 			http.Error(w, "database error: "+err.Error(), http.StatusInternalServerError)
 			return
+		}
+		if kind == "item" {
+			vm.ItemTeaches = ItemTeachesForDetail(r.Context(), rawID, stmtSrc)
 		}
 		if kind == "npc" {
 			attachNpcRareDisplay(r.Context(), &vm, rawID, stmts, stmtSrc, meta.TargetBuild)
@@ -1880,7 +1891,7 @@ func handleDetail(kind string) http.HandlerFunc {
 		}
 		vm.Model = models.LookupRecord(kind, rawID)
 		if kind == "item" || kind == "spell" || kind == "quest" {
-			dr := LookupKindDiffs(r.Context(), kind, meta.TargetBuild, "", []string{rawID})
+			dr := LookupKindDiffsForDetail(r.Context(), kind, meta.TargetBuild, "", []string{rawID})
 			if dr.Status == ItemDiffStatusOK {
 				v := dr.VerdictFor(rawID)
 				vm.DiffVerdict = v.Verdict

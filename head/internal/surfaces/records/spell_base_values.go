@@ -102,6 +102,7 @@ type SpellBaseResult struct {
 
 var (
 	reDirectS1Token    = regexp.MustCompile(`\$s([1-9][0-9]*)`)
+	reDirectWToken     = regexp.MustCompile(`\$([wW])([1-9][0-9]*)`)
 	reDirectRangeToken = regexp.MustCompile(`\$([mM])([1-9][0-9]*)`)
 	reDirectDurToken   = regexp.MustCompile(`\$d([1-9][0-9]*)?`)
 )
@@ -120,6 +121,11 @@ func ComputeSpellBaseTokens(template string, effects []EffectBaseValue) SpellBas
 // for one spell from its pinned client inputs:
 //   - $sN  = abs(SpellEffect.EffectBasePointsF) for effect slot N (1-based,
 //     DifficultyID=0, ScalingClass=0, agreeing duplicates only) — owner ruling 1A.
+//   - $wN  = abs(SpellEffect.EffectBasePointsF) for effect slot N (1-based),
+//     the aura/periodic-value token. Verified against pinned 71619 SpellEffect
+//     rows: 116 effect 1 = -40.0 → "Movement slowed by 40%."; 702 effect 1 =
+//     -4.0 → "Physical damage done reduced by 4."; 17 effect 1 = 57.0 →
+//     "Absorbs 57 damage."; 772 effect 1 = 5.0 → "Bleeding for 5 damage ...".
 //   - $mN  = floor(|EffectBasePointsF| * (1 - Variance/2))
 //     $MN  = floor(|EffectBasePointsF| * (1 + Variance/2))
 //     Formula verified against client SpellEffect rows for Frostbolt ranks 1-3
@@ -225,6 +231,36 @@ func ComputeSpellTokens(template string, effects []EffectBaseValue, tc SpellToke
 			continue
 		}
 		n, err := strconv.Atoi(clean[m[2]:m[3]])
+		if err != nil || n < 1 {
+			continue
+		}
+		val, ok := agreedBaseValue(byIndex[n-1])
+		if !ok {
+			continue
+		}
+		tok := clean[start:end]
+		if _, seen := computedByToken[tok]; !seen {
+			computedByToken[tok] = ComputedSpellToken{
+				Token:       tok,
+				EffectIndex: n - 1,
+				BasePoints:  val.base,
+				Value:       val.abs,
+				Text:        val.text,
+			}
+			computedOrder = append(computedOrder, tok)
+		}
+		spans = append(spans, span{start: start, end: end, text: val.text})
+	}
+
+	for _, m := range reDirectWToken.FindAllStringSubmatchIndex(clean, -1) {
+		start, end := m[0], m[1]
+		if end < len(clean) && isASCIILetterOrDigit(clean[end]) {
+			continue
+		}
+		if isCompoundSContext(clean, start, end) || overlaps(start, end) {
+			continue
+		}
+		n, err := strconv.Atoi(clean[m[4]:m[5]])
 		if err != nil || n < 1 {
 			continue
 		}
@@ -539,7 +575,7 @@ func buildSpellBaseNote(res SpellBaseResult) string {
 	b.WriteString(" (also stated in ruling 1A as \"")
 	b.WriteString(spellBaseOwnerLabel)
 	b.WriteString("\"). Unscaled client SpellEffect.EffectBasePointsF base values (difficulty 0, ScalingClass 0); no gear, spell power, talent, or coefficient scaling. ")
-	b.WriteString("Formulas: $sN = |EffectBasePointsF|; $mN = floor(|EffectBasePointsF| * (1 - Variance/2)); $MN = floor(|EffectBasePointsF| * (1 + Variance/2)) at base spell level (float32 inputs, floor rounding); $d = SpellDuration.Duration via SpellMisc.DurationIndex (house ms formatting). ")
+	b.WriteString("Formulas: $sN = |EffectBasePointsF|; $wN = |EffectBasePointsF| of effect slot N (aura/periodic token, same base as $sN); $mN = floor(|EffectBasePointsF| * (1 - Variance/2)); $MN = floor(|EffectBasePointsF| * (1 + Variance/2)) at base spell level (float32 inputs, floor rounding); $d = SpellDuration.Duration via SpellMisc.DurationIndex (house ms formatting). ")
 	b.WriteString("SpellDescriptionVariables $<name> chains resolve under the default no-buff/no-known-talent condition ($?s.../$?a... false branch); unresolved $PL/other conditionals stay [value]. Computed tokens: ")
 	b.WriteString(strings.Join(parts, ", "))
 	b.WriteString(".")
@@ -952,7 +988,7 @@ func (p *spellExprParser) parseDollar() (float64, bool) {
 		return v, true
 	case next == '?':
 		return p.parseConditional()
-	case next == 'm' || next == 'M' || next == 's':
+	case next == 'm' || next == 'M' || next == 's' || next == 'w' || next == 'W':
 		letter := next
 		dollarStart := p.pos
 		p.pos += 2
@@ -969,7 +1005,7 @@ func (p *spellExprParser) parseDollar() (float64, bool) {
 		}
 		tok := p.src[dollarStart:p.pos]
 		rows := p.env.effects[n-1]
-		if letter == 's' {
+		if letter == 's' || letter == 'w' || letter == 'W' {
 			val, ok := agreedBaseValue(rows)
 			if !ok {
 				return 0, false

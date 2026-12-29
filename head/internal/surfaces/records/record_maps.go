@@ -63,6 +63,12 @@ SELECT guid, kind, entity_id, property, value_json::text, rank, layer,
 	return out, rows.Err()
 }
 
+// ItemLearnEdges implements the optional ItemLearnEdgeQuerier: the kept
+// learned_from_items reverse index (already gated at oracle build time).
+func (p pgStatementQuerier) ItemLearnEdges(ctx context.Context) (map[int64][]oracle2.SpellLearnEdge, error) {
+	return oracle2.SpellLearnByItem(ctx, p.pool), nil
+}
+
 // MapPinVM is one plotted marker at 0-100 zone-percent coordinates. Pins never
 // draw text inside <svg> so Method M map_label_words stays 0.
 type MapPinVM struct {

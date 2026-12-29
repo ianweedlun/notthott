@@ -15,7 +15,7 @@
       "get": {
         "operationId": "getItem",
         "summary": "Read one item by ID",
-        "description": "Returns the canonical item record, including availability, missing fields, provenance, and gaps. Unknown IDs return HTTP 404 with an explicit `not_available` record.",
+        "description": "Returns the canonical item record, including availability, missing fields, provenance, and gaps. Unknown IDs return HTTP 404 with an explicit `not_available` record. Additive `fields.teaches_spells`/`teaches_spells_total`/`teaches_spells_meta` appear ONLY for source-backed items whose client teach-spell edge survived the rules-v1.6 item-learn availability gate (kept `learned_from_items`); zero-source DB2 item links (e.g. item 3090) never surface a teach link or Use text. Each row pairs the taught spell link/rank with the tooltip text resolved through the shipped token pipeline (or an explicit not_computed status).",
         "parameters": [
           {
             "name": "itemId",
@@ -75,7 +75,7 @@
       "get": {
         "operationId": "getSpell",
         "summary": "Read one spell by ID",
-        "description": "Returns the canonical spell record, including availability, missing text fields, provenance, gaps and `fields.icon_id` (`client:SpellMisc.SpellIconFileDataID`). Unknown IDs return HTTP 404 with an explicit `not_available` record.",
+        "description": "Returns the canonical spell record, including availability, missing text fields, provenance, gaps and `fields.icon_id` (`client:SpellMisc.SpellIconFileDataID`). Unknown IDs return HTTP 404 with an explicit `not_available` record. Additive `classic_comparison` carries the pinned All-ranks-vs-Classic Era table (Forever 1.60.1.71619 vs Classic Era 1.15.9.71313 comparison data) for ranked spells; `diff_verdict`/`changed_fields` reflect the rank-family comparison when the pinned diff_entity spell row (which ignores SpellEffect rows) reads unchanged. `fields.aura_description` resolves `$wN` aura tokens through the same unscaled base-value pipeline as `fields.description`.",
         "parameters": [
           {
             "name": "spellId",
@@ -7811,7 +7811,7 @@
           "fields": {
             "type": "object",
             "additionalProperties": true,
-            "description": "Statement-derived record fields plus additive HTML-parity section fields when available: locations (NPC/object: HTML Locations rows followed by deterministic verified world:questie zone-% points up to 50 entries, with locations_total equal to the full qualifying point count), sources (item: first 30 item_source entries with sources_total equal to all matching rows before the page cap), taught_by (spell: first 25 trainer_service entries with taught_by_total), loot_sources (dungeon: first 30 matched-boss item_source rows with loot_sources_total), and map_pins (quest: world:questie giver/finisher map pins).",
+            "description": "Statement-derived record fields plus additive HTML-parity section fields when available: locations (NPC/object: HTML Locations rows followed by deterministic verified world:questie zone-% points up to 50 entries, with locations_total equal to the full qualifying point count), sources (item: first 30 item_source entries with sources_total equal to all matching rows before the page cap), taught_by (spell: first 25 trainer_service entries with taught_by_total), loot_sources (dungeon: first 30 matched-boss item_source rows with loot_sources_total), map_pins (quest: world:questie giver/finisher map pins), and teaches_spells (item: kept `learned_from_items` teach edges with teaches_spells_total and teaches_spells_meta).",
             "properties": {
               "locations": {
                 "type": "array",
@@ -8209,6 +8209,46 @@
                   "finished",
                   "finished_total",
                   "layers"
+                ]
+              },
+              "teaches_spells": {
+                "type": "array",
+                "description": "Additive item Teaches rows mirroring the HTML Teaches section on item records only: one row per kept `learned_from_items` teach edge (rules-v1.6 item-learn availability gate; zero-source DB2 item links such as item 3090 are never emitted), with the taught spell link/rank and tooltip text resolved through the shipped token pipeline or an explicit not_computed status. Omitted when the item has no kept teach edge.",
+                "items": {
+                  "$ref": "#/components/schemas/ItemTeachesSpell"
+                }
+              },
+              "teaches_spells_total": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Total kept teach-spell edges for this item (equals the length of teaches_spells, which is not capped). Present only alongside teaches_spells."
+              },
+              "teaches_spells_meta": {
+                "type": "object",
+                "description": "Provenance metadata for the additive item Teaches block (rule version, source layer, pinned client build, source, honest note).",
+                "properties": {
+                  "rule": {
+                    "type": "string"
+                  },
+                  "layer": {
+                    "type": "string"
+                  },
+                  "build": {
+                    "type": "string"
+                  },
+                  "source": {
+                    "type": "string"
+                  },
+                  "note": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "rule",
+                  "layer",
+                  "build",
+                  "source",
+                  "note"
                 ]
               }
             }
@@ -9485,7 +9525,17 @@
                   "unchanged",
                   "no_verdict"
                 ],
-                "description": "Additive pinned diff_entity verdict on detail responses, present only when the diff pin/policy gates pass (otherwise omitted); string values match browse and /items badges."
+                "description": "Additive pinned diff_entity verdict on detail responses, present only when the diff pin/policy gates pass (otherwise omitted); string values match browse and /items badges. For spells the detail lookup enriches an `unchanged` diff_entity row from the pinned Forever-vs-Classic Era rank-family comparison (diff_entity's spell comparison ignores SpellEffect damage/coefficient rows), so a spell whose damage range or spell power coefficient changed vs Classic Era reports `changed`."
+              },
+              "changed_fields": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Sorted changed logical field names (damage_range, spell_power_coefficient, level) enriched from the pinned rank-family comparison; present on /api/v1/spells/{spellId} only when diff_verdict is changed."
+              },
+              "classic_comparison": {
+                "$ref": "#/components/schemas/SpellClassicComparison"
               }
             }
           }
@@ -14014,6 +14064,296 @@
           "provenance": {
             "type": "object",
             "additionalProperties": true
+          }
+        }
+      },
+      "SpellClassicRankValue": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "min",
+          "max",
+          "text"
+        ],
+        "properties": {
+          "min": {
+            "type": "number",
+            "description": "Minimum roll/range value from pinned client SpellEffect (Forever: floor(|EffectBasePointsF|*(1-Variance/2)); Classic Era: EffectBasePoints+1)."
+          },
+          "max": {
+            "type": "number",
+            "description": "Maximum roll/range value from pinned client SpellEffect (Forever: floor(|EffectBasePointsF|*(1+Variance/2)); Classic Era: EffectBasePoints+EffectDieSides)."
+          },
+          "text": {
+            "type": "string",
+            "description": "House-formatted range text, e.g. \"17 to 20\"."
+          }
+        }
+      },
+      "SpellClassicRankRow": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "rank",
+          "rank_text",
+          "spell_id",
+          "href",
+          "level",
+          "level_text",
+          "forever",
+          "classic",
+          "spell_power_coefficient_text",
+          "classic_spell_power_coefficient_text",
+          "verdict",
+          "direction",
+          "changed_fields"
+        ],
+        "properties": {
+          "rank": {
+            "type": "integer",
+            "description": "1-based rank number from Spell.NameSubtext_lang (\"Rank N\")."
+          },
+          "rank_text": {
+            "type": "string",
+            "description": "Client rank subtext, e.g. \"Rank 1\"."
+          },
+          "spell_id": {
+            "type": "integer",
+            "description": "Forever client spell ID of this rank (pinned Forever export)."
+          },
+          "href": {
+            "type": "string",
+            "description": "HTML path of the Forever rank spell, e.g. /spells/116."
+          },
+          "level": {
+            "type": "integer",
+            "description": "SpellLevels.SpellLevel of the rank."
+          },
+          "level_text": {
+            "type": "string",
+            "description": "Formatted level, or an em dash when unheld."
+          },
+          "forever": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SpellClassicRankValue"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Forever 1.60.1.71619 damage range for this rank (null when the rank holds no damage effect)."
+          },
+          "classic": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SpellClassicRankValue"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Classic Era 1.15.9.71313 comparison range for the same name+rank (null when no Classic counterpart is held)."
+          },
+          "classic_spell_id": {
+            "type": "integer",
+            "description": "Classic Era spell ID matched by (name, rank) from the pinned Classic Era export — never assumed equal to the Forever spell ID."
+          },
+          "spell_power_coefficient": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "Forever SpellEffect.EffectBonusCoefficient on the damage effect (float32 value, e.g. 0.407), or null when not applicable."
+          },
+          "spell_power_coefficient_text": {
+            "type": "string",
+            "description": "Formatted Forever coefficient, or an em dash when not applicable."
+          },
+          "classic_spell_power_coefficient": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "Classic Era SpellEffect.EffectBonusCoefficient on the damage effect, or null."
+          },
+          "classic_spell_power_coefficient_text": {
+            "type": "string",
+            "description": "Formatted Classic Era coefficient, or an em dash."
+          },
+          "verdict": {
+            "type": "string",
+            "enum": [
+              "changed",
+              "unchanged",
+              "not_compared"
+            ],
+            "description": "Per-rank comparison verdict against Classic Era."
+          },
+          "direction": {
+            "type": "string",
+            "enum": [
+              "less",
+              "more",
+              "equal",
+              "not_compared"
+            ],
+            "description": "Damage direction of Forever vs Classic Era."
+          },
+          "changed_fields": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Logical changed fields on this rank: damage_range, spell_power_coefficient, level."
+          },
+          "changed_fields_text": {
+            "type": "string",
+            "description": "Comma-joined changed_fields."
+          }
+        }
+      },
+      "SpellClassicComparison": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "spell_id",
+          "name",
+          "total",
+          "compared_ranks",
+          "changed_ranks",
+          "less_ranks",
+          "more_ranks",
+          "verdict",
+          "summary",
+          "changed_fields",
+          "forever_build",
+          "classic_build",
+          "classic_product",
+          "note",
+          "ranks"
+        ],
+        "description": "Additive pinned \"All ranks vs Classic Era\" comparison on ranked spell detail responses (tier-0 client exports: Forever 1.60.1.71619 vs Classic Era 1.15.9.71313 comparison data — never Classic-as-Forever). Rank family membership is discovered by rule from client data (same SpellName + SpellSubtext \"Rank N\" + a SpellLevels row); Classic counterparts are matched by (name, rank), never by assumed ID equality.",
+        "properties": {
+          "spell_id": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "total": {
+            "type": "integer",
+            "description": "Number of ranks in the Forever rank family."
+          },
+          "compared_ranks": {
+            "type": "integer",
+            "description": "Ranks with a held Classic Era counterpart."
+          },
+          "changed_ranks": {
+            "type": "integer",
+            "description": "Ranks whose damage range, coefficient or level differs from Classic Era."
+          },
+          "less_ranks": {
+            "type": "integer",
+            "description": "Ranks where Forever damage range is lower than Classic Era."
+          },
+          "more_ranks": {
+            "type": "integer",
+            "description": "Ranks where Forever damage range is higher than Classic Era."
+          },
+          "verdict": {
+            "type": "string",
+            "enum": [
+              "changed",
+              "unchanged",
+              "not_compared"
+            ]
+          },
+          "summary": {
+            "type": "string",
+            "description": "Data-derived rollup, e.g. \"Less damage (11 of 11 ranks) · spell power coefficient differs on 3 of 11 ranks\"."
+          },
+          "changed_fields": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "forever_build": {
+            "type": "string",
+            "description": "Pinned Forever client build (1.60.1.71619)."
+          },
+          "classic_build": {
+            "type": "string",
+            "description": "Pinned Classic Era client build (1.15.9.71313)."
+          },
+          "classic_product": {
+            "type": "string",
+            "description": "Classic Era product (wow_classic_era); comparison-only data."
+          },
+          "note": {
+            "type": "string"
+          },
+          "ranks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SpellClassicRankRow"
+            }
+          }
+        }
+      },
+      "ItemTeachesSpell": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "spell_id",
+          "name",
+          "href"
+        ],
+        "properties": {
+          "spell_id": {
+            "type": "integer",
+            "description": "Taught spell ID."
+          },
+          "name": {
+            "type": "string",
+            "description": "Taught spell name (client SpellName.Name_lang)."
+          },
+          "rank_text": {
+            "type": "string",
+            "description": "Client rank subtext, e.g. \"Rank 1\"."
+          },
+          "href": {
+            "type": "string",
+            "description": "HTML path of the taught spell, e.g. /spells/116."
+          },
+          "required_level": {
+            "type": "integer",
+            "description": "ItemEffect required level recorded on the learn edge."
+          },
+          "description": {
+            "type": "string",
+            "description": "Taught spell tooltip text resolved through the shipped ComputeSpellDescriptionForID token pipeline."
+          },
+          "description_source": {
+            "type": "string",
+            "description": "e.g. client:Spell.Description_lang"
+          },
+          "description_build": {
+            "type": "string",
+            "description": "Pinned client build of the description template."
+          },
+          "description_label": {
+            "type": "string",
+            "description": "Unscaled base-effect label."
+          },
+          "description_status": {
+            "type": "string",
+            "enum": [
+              "resolved",
+              "not_computed"
+            ],
+            "description": "not_computed when the template carries unresolved tokens (raw template stays on the spell page provenance)."
           }
         }
       }

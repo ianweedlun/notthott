@@ -12,6 +12,7 @@ import (
 
 	"github.com/ianweedlun/notthott/head/internal/oracle2"
 	"github.com/ianweedlun/notthott/head/internal/render"
+	"github.com/ianweedlun/notthott/head/internal/surfaces/records"
 )
 
 // Additive record-API fields mirroring the SSR sections shipped on HTML record
@@ -123,6 +124,7 @@ func attachSectionFields(ctx context.Context, store Store, kind, id string, ownS
 		}
 	case "item":
 		attachSectionItemSources(ctx, sq, id, ownStmts, fields)
+		attachSectionItemTeaches(ctx, sq, store, id, fields)
 	case "spell":
 		attachSectionTaughtBy(ctx, sq, id, ownStmts, fields)
 		attachSectionLearnedFrom(ctx, sq, id, ownStmts, fields)
@@ -1087,6 +1089,67 @@ func attachSectionTrainerLocations(ctx context.Context, sq sectionStatementQueri
 			r["location_status"] = "held"
 		}
 	}
+}
+
+// sectionItemLearnQuerier is the optional live-store extension exposing the
+// kept learned_from_items reverse index (item_id -> edges; rules-v1.6 gate
+// already applied at oracle build time).
+type sectionItemLearnQuerier interface {
+	SectionItemLearnEdges(ctx context.Context) map[int64][]oracle2.SpellLearnEdge
+}
+
+func (l livePGStore) SectionItemLearnEdges(ctx context.Context) map[int64][]oracle2.SpellLearnEdge {
+	return oracle2.SpellLearnByItem(ctx, l.pool)
+}
+
+// attachSectionItemTeaches adds the additive item Teaches block (page + API
+// parity with records.ItemTeachesResult) ONLY for source-backed items whose
+// teach-spell edge survived the availability gate. Zero-source DB2 links (item
+// 3090) have no kept edge, so no field is added.
+func attachSectionItemTeaches(ctx context.Context, sq sectionStatementQuerier, store Store, id string, fields map[string]any) {
+	emit := func(res *records.ItemTeachesResult) {
+		if res == nil || res.Total == 0 {
+			return
+		}
+		fields["teaches_spells"] = res.Spells
+		fields["teaches_spells_total"] = res.Total
+		fields["teaches_spells_meta"] = map[string]any{
+			"rule":   res.Rule,
+			"layer":  res.Layer,
+			"build":  res.Build,
+			"source": res.Source,
+			"note":   res.Note,
+		}
+	}
+	if inj := records.ItemTeachesForContext(ctx, id); inj != nil {
+		emit(inj)
+		return
+	}
+	eq, ok := store.(sectionItemLearnQuerier)
+	if !ok {
+		return
+	}
+	iid, err := strconv.ParseInt(strings.TrimSpace(id), 10, 64)
+	if err != nil || iid <= 0 {
+		return
+	}
+	edges := eq.SectionItemLearnEdges(ctx)[iid]
+	if len(edges) == 0 {
+		return
+	}
+	ids := make([]string, 0, len(edges))
+	seen := map[int64]bool{}
+	for _, e := range edges {
+		if e.SpellID > 0 && !seen[e.SpellID] {
+			seen[e.SpellID] = true
+			ids = append(ids, strconv.FormatInt(e.SpellID, 10))
+		}
+	}
+	var spellStmts []oracle2.StatementRow
+	if sq != nil && len(ids) > 0 {
+		spellStmts, _ = sq.SectionStatements(ctx, []string{"spell"}, ids)
+	}
+	emit(records.BuildItemTeaches(edges, spellStmts))
 }
 
 // attachSectionLearnedFrom exposes tier-0 client item-taught learn sources

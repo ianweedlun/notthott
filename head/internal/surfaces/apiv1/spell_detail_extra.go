@@ -36,13 +36,33 @@ func attachSpellDetailExtra(ctx context.Context, id int64, rec map[string]any) {
 	}
 }
 
+// attachSpellClassicComparison adds the pinned "All ranks vs Classic Era"
+// comparison object on ranked spell detail responses (page + API share the
+// same SpellRankFamily builder). Omitted for non-ranked spells and fixture
+// stores without an injected family.
+func attachSpellClassicComparison(ctx context.Context, id int64, live bool, rec map[string]any) {
+	fam := records.SpellRankFamilyForContext(ctx, live, strconv.FormatInt(id, 10))
+	if fam == nil {
+		return
+	}
+	rec["classic_comparison"] = fam
+}
+
 // attachKindDiffDetailExtra adds top-level diff_verdict on spell/quest detail
 // responses with the exact item badge string values. Omitted unless the
 // diff_entity pin and publication policy gates pass (same policy as browse).
+// Spell detail reads diff through LookupKindDiffsForDetail: the pinned
+// diff_entity spell comparison ignores SpellEffect rows, so an unchanged
+// diff_entity verdict is enriched from the pinned Forever-vs-Classic Era rank
+// family comparison (damage range / spell power coefficient / level).
 func attachKindDiffDetailExtra(ctx context.Context, kind string, id int64, info BuildInfo, rec map[string]any) {
 	idStr := strconv.FormatInt(id, 10)
-	dr := records.LookupKindDiffs(ctx, kind, info.Version, info.BuildKey, []string{idStr})
+	dr := records.LookupKindDiffsForDetail(ctx, kind, info.Version, info.BuildKey, []string{idStr})
 	if dr.Status == records.ItemDiffStatusOK {
-		rec["diff_verdict"] = dr.VerdictFor(idStr).Verdict
+		v := dr.VerdictFor(idStr)
+		rec["diff_verdict"] = v.Verdict
+		if v.Verdict == records.ItemVerdictChanged && len(v.ChangedFields) > 0 {
+			rec["changed_fields"] = v.ChangedFields
+		}
 	}
 }

@@ -74,14 +74,16 @@ func handleRecord(kind, paramName string, minID int) http.HandlerFunc {
 			rec["conflicts"] = conflicts
 		}
 		applyNameConflict(kind, rec, info, conflictedFields)
+		_, isLive := store.(livePGStore)
 		if kind == "spell" {
 			applySpellRecordBaseDescription(store, id, rows, rec)
 			attachSpellDetailExtra(ctx, id, rec)
+			attachSpellClassicComparison(ctx, id, isLive, rec)
 		}
 		if kind == "spell" || kind == "quest" {
 			// Diff verdicts compare pinned client builds; attach only to live PG
 			// records, never synthetic fixture stores (item behavior untouched).
-			if _, isLive := store.(livePGStore); isLive {
+			if isLive {
 				attachKindDiffDetailExtra(ctx, kind, id, info, rec)
 			}
 		}
@@ -126,37 +128,43 @@ func recordPayload(kind string, id int64, rows []oracle2.FieldRow, info BuildInf
 }
 
 // applySpellRecordBaseDescription populates computed unscaled base-effect values
-// in fields.description for live spell records (owner ruling 1A) while keeping
-// the verbatim raw formula template and label/note in provenance.description.
-// Fixture/custom stores keep their raw record fields unchanged. Effect values
-// come from the once-per-process in-memory SpellEffect cache (no per-request SQL).
+// in fields.description and fields.aura_description for live spell records
+// (owner ruling 1A, $wN follow-on) while keeping the verbatim raw formula
+// template and label/note in provenance.<field>. Fixture/custom stores keep
+// their raw record fields unchanged. Effect values come from the once-per-process
+// in-memory SpellEffect cache (no per-request SQL).
 func applySpellRecordBaseDescription(store Store, id int64, rows []oracle2.FieldRow, rec map[string]any) {
 	if _, isLive := store.(livePGStore); !isLive {
 		return
 	}
-	var raw string
-	for _, r := range rows {
-		if r.Property == "description" {
-			raw, _ = decodeFieldValue(r.ValueJSON).(string)
-			break
+	idStr := strconv.FormatInt(id, 10)
+	fields, _ := rec["fields"].(map[string]any)
+	prov, _ := rec["provenance"].(map[string]any)
+	for _, prop := range []string{"description", "aura_description"} {
+		var raw string
+		for _, r := range rows {
+			if r.Property == prop {
+				raw, _ = decodeFieldValue(r.ValueJSON).(string)
+				break
+			}
 		}
-	}
-	if raw == "" {
-		return
-	}
-	res := records.ComputeSpellDescriptionForID(strconv.FormatInt(id, 10), raw)
-	if fields, ok := rec["fields"].(map[string]any); ok {
-		if _, present := fields["description"]; present && res.Text != "" {
-			fields["description"] = res.Text
+		if raw == "" {
+			continue
 		}
-	}
-	if prov, ok := rec["provenance"].(map[string]any); ok {
-		if entry, ok := prov["description"].(map[string]any); ok {
-			entry["raw_template"] = raw
-			if res.Label != "" {
-				entry["label"] = res.Label
-				entry["note"] = res.Note
-				entry["caveat"] = res.Note
+		res := records.ComputeSpellDescriptionForID(idStr, raw)
+		if fields != nil {
+			if _, present := fields[prop]; present && res.Text != "" {
+				fields[prop] = res.Text
+			}
+		}
+		if prov != nil {
+			if entry, ok := prov[prop].(map[string]any); ok {
+				entry["raw_template"] = raw
+				if res.Label != "" {
+					entry["label"] = res.Label
+					entry["note"] = res.Note
+					entry["caveat"] = res.Note
+				}
 			}
 		}
 	}

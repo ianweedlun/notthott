@@ -234,6 +234,36 @@ func LookupItemDiffs(ctx context.Context, servedBuild, servedBuildKey string, id
 	return LookupKindDiffs(ctx, "item", servedBuild, servedBuildKey, ids)
 }
 
+// LookupKindDiffsForDetail is the detail-surface variant of LookupKindDiffs.
+// The pinned diff_entity spell verdict compares only SpellName/Spell/SpellLevels
+// fields (name, rank, spell_level, base_level); it does NOT compare SpellEffect
+// rows, so a spell whose damage range / spell power coefficient changed between
+// Classic Era and Forever (e.g. Frostbolt 116: Forever 17-20 @ 0.407 vs Classic
+// Era 18-20 @ 0.163) is stored as "unchanged" in diff_entity. For spell detail
+// lookups this enriches an otherwise-unchanged verdict with the effect-level
+// comparison of the pinned client exports (rank families matched by name+rank).
+// Browse listings keep reading diff_entity directly so the /diff report and its
+// parity contracts stay byte-identical.
+func LookupKindDiffsForDetail(ctx context.Context, kind, servedBuild, servedBuildKey string, ids []string) *ItemDiffResult {
+	res := LookupKindDiffs(ctx, kind, servedBuild, servedBuildKey, ids)
+	if res == nil || res.Status != ItemDiffStatusOK || kind != "spell" {
+		return res
+	}
+	for _, id := range ids {
+		id = strings.TrimSpace(id)
+		v, ok := res.byID[id]
+		if !ok || v.Verdict != ItemVerdictUnchanged {
+			continue
+		}
+		fam := LookupSpellRankFamilyForDetail(ctx, id)
+		if fam == nil || fam.Verdict != ItemVerdictChanged || len(fam.ChangedFields) == 0 {
+			continue
+		}
+		res.byID[id] = ItemDiffVerdict{Verdict: ItemVerdictChanged, ChangedFields: fam.ChangedFields}
+	}
+	return res
+}
+
 // LookupKindDiffs opens the /diff SQLite artifact read-only once, checks the
 // publication policy and live build pin gate, and batch-reads diff_entity for
 // the given kind ('item', 'spell' or 'quest') in ids in a single query. Never
