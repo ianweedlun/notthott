@@ -1,0 +1,15 @@
+# Ask-Engine Eval — supersession record for ORACLE v1.6.1 independent trainer sources (2026-12-29)
+
+**Context:** PR #540 (`origin/main` merge `ce44e23bb1606d3ce2bd396597792bb6905136207712efd3413b3e916a7ed33a`, BLESSED candidate `54f7c5f0014f7b45fc4c51a3cf217aa910867360f7ce6a75f4847e9ca44d7815`, amy BLESS `t_efebdbc0`) landed ORACLE rules `1.6.1`. Serving `trainer_service` retired `reference:wowhead-forever` and removed `annot:cjber` class-curriculum inference from primary rows, replacing them with exact per-NPC `annot:foreverfraddons` (`trainer` → `tspell.learn` decode on sha256-pinned slice `4d1999f`) unioned with `world:eglink` observed rows. Supersessions applied by orchestrator **after** merging the exact BLESSED code head (which left all CSVs byte-identical). Prior record `ASK-EVAL-TRAINER-V16-SUPERSESSION.md` and original run reports remain untouched as dated history.
+
+| CSV file (line) | Query / entity | Field | Before | After | Independent reason (amy `t_efebdbc0`) |
+|---|---|---|---|---|---|
+| `ask-eval-02.csv` (128) | `who teaches Divine Shield rank 2?` (`spell:1020`) | `recorded_count` | `11` | `9` | Replaces coarse cjber class-curriculum guess (11) with 9 exact per-NPC trainer rows decoded via `tspell.learn` (`[927, 928, 1232, 5147, 5148, 5149, 5491, 5492, 8140]`). |
+| `ask-eval-02.csv` (129) | `where do I train Frostbolt rank 1?` (`spell:116`) | `recorded_count` | `29` | `26` | Exact per-NPC `annot:foreverfraddons` set (26 NPCs, union with EG observed 3047/4568 unchanged); Wowhead reference layer no longer served. |
+| `ask-eval-13-expand.csv` (6) | `what does Brother Wilhelm teach?` (`npc:927`) | `total_matching` | `147` | `149` | Exact decoded additions for NPC 927 verified by amy: spell `20925` (skey `20955` → `learn` `20925`, tuple cost 5000, level 40) and spell `21084` (skey `10321` → `learn` `21084`), both in Forever `SpellName`, 0 removals. |
+| `ask-eval-13-expand.csv` (7) | `which spells does Brother Wilhelm teach?` (`npc:927`) | `total_matching` | `147` | `149` | Same exact decode delta as line 6 (+2 spells, 0 removals). |
+| `ask-eval-13-expand.csv` (8) | `how much does training spell 116 cost?` (`spell:116`) | `training_cost_copper` (`expected_status`, `expected_value`) | `partial` / empty | `answered` / empty | Amy measured cost distribution `{100c ×24, 90c ×2}` (EG observed NPCs 3047/4568 carry `costs` `{6:90}` and `cost_copper` 90; 24 others carry 100 — EG 90c NOT dropped). `allSame` false → common `training_cost_copper` omitted (no uniform-cost claim), while `missingCost == 0` because all 26 rows carry a cost → handler status `answered`. `expected_value` left empty so matcher asserts `answered` status without asserting a uniform cost value. |
+
+**Byte-identity:** apart from the 5 rows above, all CSV rows are unchanged.
+
+**Verification:** `NOTTHOTT_DSN="dbname=oracle_v3_ffdb_9c24ad7b user=notthott host=/var/run/postgresql" go test ./internal/askengine -run '^TestAskEvalAll302Live$' -count=1` on prod-serving DB `oracle_v3_ffdb_9c24ad7b` (`reprohash 9c24ad7b…`) — pre-edit 437/442 (exact 5 rows above), post-edit **442/442 pass (`fail=0`)**.
