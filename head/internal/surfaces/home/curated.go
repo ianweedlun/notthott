@@ -3,8 +3,6 @@ package home
 import (
 	"context"
 	"fmt"
-	"sync"
-	"time"
 
 	"github.com/ianweedlun/notthott/head/internal/render"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -121,28 +119,14 @@ type CuratedQuerier interface {
 var curatedKinds = []string{"zone", "faction", "item", "spell", "title", "mount", "holiday", "dungeon"}
 
 const (
-	curatedCacheTTL  = 10 * time.Minute
 	scopeSummaryText = "scope"
 )
 
-var (
-	curatedMu    sync.Mutex
-	curatedCache map[string]int64
-	curatedStamp time.Time
-)
-
 // QueryCuratedCounts measures the curated primary counts from the statement
-// store, memoized for a short window (the counts only move on a DB re-pin).
-// A failed fetch leaves the cache unset so the next request retries.
+// store on every call. There is deliberately no memo cache: per-surface
+// memoization is disallowed (DECISIONS-LOG D1) as a substitute for indexed
+// queries, and the counts only move on a DB re-pin anyway.
 func QueryCuratedCounts(ctx context.Context, pool *pgxpool.Pool) (map[string]int64, error) {
-	curatedMu.Lock()
-	if curatedCache != nil && time.Since(curatedStamp) < curatedCacheTTL {
-		cached := curatedCache
-		curatedMu.Unlock()
-		return cached, nil
-	}
-	curatedMu.Unlock()
-
 	var vals [8]int64
 	if err := pool.QueryRow(ctx, curatedCountsSQL, zoneWorldExclusions).Scan(
 		&vals[0], &vals[1], &vals[2], &vals[3], &vals[4], &vals[5], &vals[6], &vals[7],
@@ -153,11 +137,6 @@ func QueryCuratedCounts(ctx context.Context, pool *pgxpool.Pool) (map[string]int
 	for i, k := range curatedKinds {
 		out[k] = vals[i]
 	}
-
-	curatedMu.Lock()
-	curatedCache = out
-	curatedStamp = time.Now()
-	curatedMu.Unlock()
 	return out, nil
 }
 
