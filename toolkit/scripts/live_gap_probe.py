@@ -7,6 +7,19 @@ record, per-record API, media facets (icon/map/model/tooltip; evidence
 only, markup searched after stripping script/style). ``reputation`` is
 the collection view over factions (/reputation, /api/v1/reputation);
 ``faction`` checks the per-id surfaces. Exit 1 iff any MISSING.
+
+Markers track the live Go markup:
+- search_tab probes the /search page's kind filter (``?q=&kind=``) and
+  accepts a row carrying ``data-notthott="<kind>:<id>"`` (tooltip-enabled
+  kinds) or a row link at ``/<record-slug>/<id>`` (every kind).
+- tooltip facet is the record hero card ``class="tooltip-hero"``.
+- object media_map is kind-level: when the unfiltered /objects first page
+  is spawn-less, spawned objects are sampled through the browse page's
+  own Zone filter (``/objects?zone=<id>``) before the cell is judged.
+- search_api is judged against the live OpenAPI SearchHit.kind enum:
+  a kind the contract does not declare for /api/v1/search is N-A, not
+  MISSING (the HTML search kind filter for such kinds is still probed by
+  search_tab).
 """
 from __future__ import annotations
 import argparse, html, json, re, sys, time
@@ -55,9 +68,12 @@ FACET_MARKERS = {
     "icon": re.compile(r'<img[^>]+src="/icons/', re.I),
     "map": re.compile(r'<[^>]+class="[^"]*(?:zone-map|record-map|route-map|map-frame)', re.I),
     "model": re.compile(r'<(?:model-viewer|model)[\s>]|data-model=|model-placeholder', re.I),
-    "tooltip": re.compile(r'<[^>]+class="[^"]*\bttcard\b', re.I)}
+    "tooltip": re.compile(r'<[^>]+class="[^"]*\btooltip-hero\b', re.I)}
 HREF_RE = re.compile(r'href="([^"]+)"')
 H1_RE = re.compile(r"<h1[^>]*>(.*?)</h1>", re.S | re.I)
+ZONE_SELECT_RE = re.compile(r'<select[^>]*name="zone"[^>]*>(.*?)</select>', re.S | re.I)
+ZONE_OPTION_RE = re.compile(r'<option[^>]*value="(\d+)"', re.I)
+OBJECT_LINK_RE = re.compile(r'href="/objects/(\d+)"')
 def _text(fragment):
     return html.unescape(re.sub(r"<[^>]+>", "", fragment)).strip()
 def _strip_noise(body):
@@ -173,6 +189,62 @@ def _facet_data(facet, apis):
             if facet == "tooltip" and "tooltip" in leaf:
                 return True
     return False
+def _search_api_contract_kinds(probe):
+    """Kinds the live OpenAPI declares for /api/v1/search (SearchHit.kind enum).
+
+    None when the document or schema cannot be read, so the probe falls
+    back to expecting a row for every kind.
+    """
+    status, data = probe.get_json("/api/v1/openapi.json")
+    if status != 200 or not isinstance(data, dict):
+        return None
+    try:
+        enum = data["components"]["schemas"]["SearchHit"]["properties"]["kind"]["enum"]
+    except (KeyError, TypeError):
+        return None
+    if not isinstance(enum, list) or not enum:
+        return None
+    return set(enum)
+def _search_tab_hits(body, kind):
+    """True when a row on the Go /search page carries this kind.
+
+    Rows render ``data-notthott="<kind>:<id>"`` for the tooltip-enabled
+    kinds (item/spell/quest/npc/object) and a record link
+    ``/<record-slug>/<id>`` for every kind; the alias's row counts too.
+    """
+    kinds = [k for k in (kind, SEARCH_ALIAS.get(kind)) if k]
+    if any(f'data-notthott="{k}:' in (body or "") for k in kinds):
+        return True
+    slugs = []
+    for k in kinds:
+        entry = KINDS.get(k)
+        if entry and entry[1] not in slugs:
+            slugs.append(entry[1])
+    return any(re.search(r'href="/' + re.escape(slug) + r'/\d+"', body or "")
+               for slug in slugs)
+def _spawned_object_map_id(probe, browse_body, sample, exclude):
+    """Object id from the zone-filtered browse that renders the record map.
+
+    The unfiltered /objects first page is alphabetical and often holds
+    spawn-less rows; the browse page's own Zone filter yields objects
+    tied to a zone, and spawned ones render record-map.
+    """
+    match = ZONE_SELECT_RE.search(browse_body or "")
+    if not match:
+        return None
+    zone_ids = list(dict.fromkeys(ZONE_OPTION_RE.findall(match.group(1))))[:4]
+    for zone_id in zone_ids:
+        status, body = probe.get(f"/objects?zone={zone_id}")
+        if status != 200:
+            continue
+        ids = list(dict.fromkeys(OBJECT_LINK_RE.findall(body or "")))
+        for oid in ids[:sample]:
+            if oid in exclude:
+                continue
+            rst, rbody = probe.get(f"/objects/{oid}")
+            if rst == 200 and FACET_MARKERS["map"].search(_strip_noise(rbody)):
+                return oid
+    return None
 def _probe_ask(probe, kind, apis, samples):
     if kind == "vendor":
         for data in apis:
@@ -273,6 +345,7 @@ def run_probe(base_url, fetcher=None, sample=3):
         if re.search(r'href="/factions/\d+"', rep_body or ""):
             kinds.insert(kinds.index("reputation"), "faction")
     nav_depths = _nav_depths(probe, home_body) if home_status == 200 else {}
+    api_search_kinds = _search_api_contract_kinds(probe)
     matrix = {}
     for kind in kinds:
         browse_slug, record_slug, api_slug = KINDS[kind]
@@ -298,23 +371,36 @@ def run_probe(base_url, fetcher=None, sample=3):
                 cells[surface] = _cell("MISSING", "no sampled name to search for", "no samples derived")
         else:
             query = urllib.parse.urlencode({"q": primary_name, "limit": 20})
-            status, data = probe.get_json(f"/api/v1/search?{query}")
-            results = (data or {}).get("results") or [] if isinstance(data, dict) else []
-            hits = [r for r in results if isinstance(r, dict) and (
-                r.get("kind") in (kind, SEARCH_ALIAS.get(kind)) or str(r.get("path") or "").startswith(f"/{record_slug}/"))]
-            cells["search_api"] = (
-                _cell("OK", evidence=f"{len(hits)} row(s) of kind {kind}") if status == 200 and hits else
-                _cell("MISSING", f"no {kind} row in search results for sampled name",
-                      f"status {status}, {len(results)} result(s), kinds "
-                      f"{sorted({str(r.get('kind')) for r in results if isinstance(r, dict)})}"))
-            tab_status, tab_body = probe.get(f"/search?{query}")
-            stripped = _strip_noise(tab_body)
-            tab_kinds = {kind, SEARCH_ALIAS.get(kind)} - {None}
+            api_kinds = {kind, SEARCH_ALIAS.get(kind)} - {None}
+            if api_search_kinds is not None and not (api_kinds & api_search_kinds):
+                cells["search_api"] = _cell(
+                    "N-A",
+                    evidence=f"/api/v1/search SearchHit.kind enum excludes {kind} "
+                             f"(OpenAPI contract); HTML search carries it")
+            else:
+                status, data = probe.get_json(f"/api/v1/search?{query}")
+                results = (data or {}).get("results") or [] if isinstance(data, dict) else []
+                hits = [r for r in results if isinstance(r, dict) and (
+                    r.get("kind") in (kind, SEARCH_ALIAS.get(kind)) or str(r.get("path") or "").startswith(f"/{record_slug}/"))]
+                cells["search_api"] = (
+                    _cell("OK", evidence=f"{len(hits)} row(s) of kind {kind}") if status == 200 and hits else
+                    _cell("MISSING", f"no {kind} row in search results for sampled name",
+                          f"status {status}, {len(results)} result(s), kinds "
+                          f"{sorted({str(r.get('kind')) for r in results if isinstance(r, dict)})}"))
+            tab_kinds = [kind] + ([SEARCH_ALIAS[kind]] if kind in SEARCH_ALIAS else [])
+            tab_status, tab_body, tab_kind = 0, "", tab_kinds[0]
+            tab_ok = False
+            for tab_kind in tab_kinds:
+                tab_qs = urllib.parse.urlencode({"q": primary_name, "limit": 20, "kind": tab_kind})
+                tab_status, tab_body = probe.get(f"/search?{tab_qs}")
+                if tab_status == 200 and _search_tab_hits(_strip_noise(tab_body), kind):
+                    tab_ok = True
+                    break
             cells["search_tab"] = (
-                _cell("OK", evidence=f"tab/data-kind for {kind} on /search")
-                if tab_status == 200 and any(f'data-f="{k}"' in stripped or f'data-kind="{k}"' in stripped for k in tab_kinds) else
-                _cell("MISSING", f"no {kind} tab/row on search page",
-                      f"status {tab_status}, no data-f/data-kind={kind}"))
+                _cell("OK", evidence=f"kind-filtered /search?kind={tab_kind} row for {kind}")
+                if tab_ok else
+                _cell("MISSING", f"no {kind} row on kind-filtered /search page",
+                      f"status {tab_status}, no data-notthott/{kind} or /{record_slug}/ link"))
         passing, record_reason = [], f"no sampled /{record_slug}/<id> record"
         for rid, _name in samples:
             status, body = probe.get(f"/{record_slug}/{rid}")
@@ -352,8 +438,16 @@ def run_probe(base_url, fetcher=None, sample=3):
                 cells[surface] = _cell("N-A", evidence="no sampled record page to inspect")
                 continue
             present_id = next((rid for rid, b in bodies if FACET_MARKERS[facet].search(b)), None)
+            present_ev = f"{facet} markup on /{record_slug}/{present_id}"
+            if present_id is None and kind == "object" and facet == "map":
+                spawned_id = _spawned_object_map_id(
+                    probe, browse_body, sample, {str(rid) for rid, _n in samples})
+                if spawned_id is not None:
+                    present_id = int(spawned_id)
+                    present_ev = (f"map markup on /objects/{spawned_id} "
+                                  f"(zone-filtered spawned object; first page is spawn-less)")
             if present_id is not None:
-                cells[surface] = _cell("OK", evidence=f"{facet} markup on /{record_slug}/{present_id}")
+                cells[surface] = _cell("OK", evidence=present_ev)
             elif kind in EXPECTED_FACETS[facet] or _facet_data(facet, apis):
                 supports = "record API data supports it" if _facet_data(facet, apis) else "template facet for this kind"
                 cells[surface] = _cell("MISSING", f"no {facet} markup on sampled record(s)",
