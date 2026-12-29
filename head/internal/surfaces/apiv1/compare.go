@@ -300,9 +300,22 @@ func buildCompareResponse(kind, requestedKind string, aID, bID int64, leftRows, 
 }
 
 func cleanSpellCompareDescriptionRows(out *CompareResult, aID, bID int64) {
+	cleanSpellCompareTextRows(out, aID, bID, "description")
+}
+
+// cleanSpellCompareAuraDescriptionRows formats the spell aura_description row
+// through the same shipped token pipeline as the record API
+// (applySpellRecordBaseDescription now resolves $wN on aura_description), so the
+// compare row's left/right values equal /api/v1/spells/{id}
+// fields.aura_description. Only the aura_description row is touched.
+func cleanSpellCompareAuraDescriptionRows(out *CompareResult, aID, bID int64) {
+	cleanSpellCompareTextRows(out, aID, bID, "aura_description")
+}
+
+func cleanSpellCompareTextRows(out *CompareResult, aID, bID int64, field string) {
 	for i := range out.Rows {
 		row := &out.Rows[i]
-		if row.Field != "description" {
+		if row.Field != field {
 			continue
 		}
 		cleanSide := func(id int64, v any, text *string, prov *map[string]any) any {
@@ -392,10 +405,12 @@ func handleCompare(defaultKind string) http.HandlerFunc {
 		}
 		out := buildCompareResponse(kind, rawKind, aID, bID, leftRows, rightRows, leftFound, rightFound, info)
 		// Match applySpellRecordBaseDescription on live spell records so the
-		// description row equals /api/v1/spells/{id} fields.description (ruling 1A).
-		// Fixture stores and every non-description row stay untouched.
+		// description and aura_description rows equal /api/v1/spells/{id} fields
+		// (ruling 1A + $wN aura token follow-on). Fixture stores and every other
+		// row stay untouched.
 		if _, isLive := store.(livePGStore); isLive && kind == "spell" {
 			cleanSpellCompareDescriptionRows(&out, aID, bID)
+			cleanSpellCompareAuraDescriptionRows(&out, aID, bID)
 		}
 		status := http.StatusOK
 		if out.Status == "not_found" {

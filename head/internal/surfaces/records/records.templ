@@ -304,6 +304,11 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 						if vm.SummaryLine != "" {
 							<p class="text-sm text-base-content/80">{ vm.SummaryLine }</p>
 						}
+						if vm.RankFamily != nil && vm.RankFamily.Compared > 0 {
+							<p class="classic-comparison text-xs text-base-content/80" data-classic-comparison={ vm.RankFamily.Verdict }>
+								<span class="font-semibold">Classic Era comparison:</span> { vm.RankFamily.Summary } <a class="link link-primary" href="#spell-ranks">All ranks vs Classic</a>
+							</p>
+						}
 					</div>
 				</div>
 			} else {
@@ -389,6 +394,12 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 					</table>
 				</div>
 			</section>
+			if vm.ItemTeaches != nil {
+				@ItemTeachesSection(*vm.ItemTeaches)
+			}
+			if vm.RankFamily != nil {
+				@SpellRankClassicSection(*vm.RankFamily)
+			}
 			if vm.Locations != nil {
 				@LocationsSection(*vm.Locations)
 			}

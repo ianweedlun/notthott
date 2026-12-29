@@ -404,3 +404,83 @@ templ SpellTrainerMapSection(s SpellTrainerMapVM) {
 		}
 	</section>
 }
+
+templ SpellRankClassicSection(r SpellRankFamily) {
+	<section data-section="spell-ranks" aria-labelledby="spell-ranks-heading" class="space-y-3 rounded-box bg-base-200 border border-neutral p-4" data-rank-verdict={ r.Verdict }>
+		<div class="flex flex-wrap items-baseline justify-between gap-2">
+			<h2 id="spell-ranks-heading" class="text-xs font-mono uppercase tracking-wider text-base-content/70">All ranks vs Classic</h2>
+			<span class="font-mono text-xs text-base-content/60">Forever { r.ForeverBuild } · Classic Era { r.ClassicBuild } ({ r.ClassicProduct }, comparison only)</span>
+		</div>
+		<p class="text-xs text-base-content/85 rank-diff-summary max-w-[65ch]" data-rank-diff-summary={ r.Verdict }>{ r.Summary }</p>
+		<div class="overflow-x-auto rounded-box bg-base-100 border border-neutral">
+			<table class="spell-ranks-table table table-sm">
+				<thead>
+					<tr class="text-xs text-base-content/70 border-neutral">
+						<th>Rank</th>
+						<th>Level</th>
+						<th>Forever</th>
+						<th>Classic Era</th>
+						<th>Coefficient</th>
+						<th>Classic coefficient</th>
+					</tr>
+				</thead>
+				<tbody>
+					for _, row := range r.Rows {
+						<tr class="border-neutral align-top" data-rank-row={ fmt.Sprintf("%d", row.Rank) } data-spell-id={ fmt.Sprintf("%d", row.SpellID) } data-rank-verdict={ row.Verdict }>
+							<td>@detailRecordLink(row.Href, row.RankText, nil)</td>
+							<td class="tabular-nums">{ row.LevelText }</td>
+							<td class="tabular-nums">
+								if row.Forever != nil {
+									{ row.Forever.Text }
+								} else {
+									<span>—</span>
+								}
+							</td>
+							<td class="tabular-nums">
+								if row.Classic != nil {
+									{ row.Classic.Text }
+								} else {
+									<span>—</span>
+								}
+							</td>
+							<td class="tabular-nums">{ row.CoefficientText }</td>
+							<td class="tabular-nums">{ row.ClassicCoefficientText }</td>
+						</tr>
+					}
+				</tbody>
+			</table>
+		</div>
+		<p class="text-xs text-base-content/70 max-w-[65ch]">{ r.ClassicNote }</p>
+	</section>
+}
+
+templ ItemTeachesSection(t ItemTeachesResult) {
+	<section data-section="item-teaches" aria-labelledby="item-teaches-heading" class="space-y-3 rounded-box bg-base-200 border border-neutral p-4">
+		<div class="flex flex-wrap items-baseline justify-between gap-2">
+			<h2 id="item-teaches-heading" class="text-xs font-mono uppercase tracking-wider text-base-content/70">Teaches</h2>
+			<span class="font-mono text-xs text-base-content/60">{ t.Layer } · build { t.Build }</span>
+		</div>
+		<ul class="item-teaches-list space-y-2">
+			for _, sp := range t.Spells {
+				<li class="space-y-1" data-teaches-spell={ fmt.Sprintf("%d", sp.SpellID) }>
+					<p class="text-sm">
+						<span class="text-base-content/80">Teaches</span>
+						@detailRecordLink(sp.Href, sp.Name, nil)
+						if sp.RankText != "" {
+							<span class="text-xs text-base-content/70">{ sp.RankText }</span>
+						}
+					</p>
+					if sp.Description != "" {
+						<p class="text-xs text-base-content/85" data-item-use-text><span class="font-semibold">Use:</span> { sp.Description }</p>
+						if sp.DescriptionSource != "" {
+							<span class="font-mono text-xs text-base-content/60">{ sp.DescriptionSource } · build { sp.DescriptionBuild }</span>
+						}
+					} else if sp.DescriptionStatus == "not_computed" {
+						<p class="text-xs text-base-content/70" data-item-use-not-computed>Use text not computed: the client tooltip template has unresolved tokens (raw template kept on the taught spell's page provenance).</p>
+					}
+				</li>
+			}
+		</ul>
+		<p class="text-xs text-base-content/70">{ t.Note }</p>
+	</section>
+}

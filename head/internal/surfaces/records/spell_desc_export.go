@@ -24,40 +24,53 @@ func FormatSpellDescriptionWithBase(s string, effects []EffectBaseValue) SpellBa
 	return ComputeSpellBaseTokens(s, effects)
 }
 
+// ComputeSpellDescriptionForDetail formats a spell tooltip template through the
+// same shipped ComputeSpellTokens pipeline as ComputeSpellDescriptionForID, but
+// resolves the pinned token inputs through ctx (honouring
+// WithSpellTokenInputForTest and returning empty inputs for synthetic custom
+// queriers so hermetic fixture renders never leak host client data).
+func ComputeSpellDescriptionForDetail(ctx context.Context, id string, raw string) SpellBaseResult {
+	in := spellTokenInputForDetail(ctx, id)
+	return ComputeSpellTokens(raw, in.Effects, in.tokenContext())
+}
+
 // applySpellBaseDescriptionToView updates the visible /spells/<id> description
-// row from preloaded SpellEffect base values and, when ≥1 token is computed,
-// carries the explicit unscaled base-effect label + mixed-token note on the
-// description field's provenance Source (rendered beside the untouched raw
-// ProvRow.ValueJSON inside div[data-field="description"] in the provenance drawer).
+// and aura_description rows from preloaded SpellEffect base values and, when ≥1
+// token is computed, carries the explicit unscaled base-effect label +
+// mixed-token note on the field's provenance Source (rendered beside the
+// untouched raw ProvRow.ValueJSON inside div[data-field="description"] in the
+// provenance drawer). $wN aura tokens (e.g. "Movement slowed by $w1%." →
+// "Movement slowed by 40%.") resolve through the same pipeline as $sN/$mN/$MN.
 func applySpellBaseDescriptionToView(ctx context.Context, vm *DetailViewModel, rawID string) {
-	for i := range vm.Fields {
-		f := &vm.Fields[i]
-		if f.Property != "description" || f.Status != "present" {
-			continue
-		}
-		raw, ok := oracle2.DecodeJSONString(f.ProvRow.ValueJSON)
-		if !ok {
-			return
-		}
-		in := spellTokenInputForDetail(ctx, rawID)
-		res := ComputeSpellTokens(raw, in.Effects, in.tokenContext())
-		if res.Text != "" {
-			f.Text = res.Text
-		}
-		if res.Label != "" {
-			// The note carries the computed token list and the documented
-			// $mN/$MN formula + default-branch variable rule; the verbatim raw
-			// template stays in ProvRow.ValueJSON inside the drawer.
-			provNote := res.Note
-			if provNote == "" {
-				provNote = res.Label + " · unscaled SpellEffect.EffectBasePointsF (difficulty 0, abs base points); raw formula template preserved verbatim in raw below."
+	for _, prop := range []string{"description", "aura_description"} {
+		for i := range vm.Fields {
+			f := &vm.Fields[i]
+			if f.Property != prop || f.Status != "present" {
+				continue
 			}
-			if f.ProvRow.Source != "" {
-				f.ProvRow.Source += " · " + provNote
-			} else {
-				f.ProvRow.Source = provNote
+			raw, ok := oracle2.DecodeJSONString(f.ProvRow.ValueJSON)
+			if !ok {
+				break
 			}
+			res := ComputeSpellDescriptionForDetail(ctx, rawID, raw)
+			if res.Text != "" {
+				f.Text = res.Text
+			}
+			if res.Label != "" {
+				// The note carries the computed token list and the documented
+				// $mN/$MN formula + default-branch variable rule; the verbatim
+				// raw template stays in ProvRow.ValueJSON inside the drawer.
+				provNote := res.Note
+				if provNote == "" {
+					provNote = res.Label + " · unscaled SpellEffect.EffectBasePointsF (difficulty 0, abs base points); raw formula template preserved verbatim in raw below."
+				}
+				if f.ProvRow.Source != "" {
+					f.ProvRow.Source += " · " + provNote
+				} else {
+					f.ProvRow.Source = provNote
+				}
+			}
+			break
 		}
-		return
 	}
 }
