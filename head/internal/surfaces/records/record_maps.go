@@ -248,10 +248,11 @@ type ItemSourceRowVM struct {
 }
 
 type ItemSourcesVM struct {
-	Rows       []ItemSourceRowVM
-	Total      int
-	LayersText string
-	Build      string
+	Rows            []ItemSourceRowVM
+	Total           int
+	LayersText      string
+	LayerBuildsText string
+	Build           string
 }
 
 type SpellTrainerRowVM struct {
@@ -263,9 +264,10 @@ type SpellTrainerRowVM struct {
 }
 
 type SpellTrainersVM struct {
-	Rows  []SpellTrainerRowVM
-	Total int
-	Build string
+	Rows            []SpellTrainerRowVM
+	Total           int
+	LayerBuildsText string
+	Build           string
 }
 
 // ItemSourceMapVM plots up to 2 zone maps for positioned NPC item sources.
@@ -488,6 +490,41 @@ func spawnLayerBuild(stmts []oracle2.StatementRow, fallback string) string {
 		return fallback
 	}
 	return out
+}
+
+// layerTargetBuild returns the target build stamped on the statements of one
+// named layer, falling back when no matching statement carries one. Sections
+// that name a single layer must not borrow another layer's build from the same
+// query (world:questie spawn points are read alongside world:polestar yard
+// points, and item sources mix world:eglink with world:polestar).
+func layerTargetBuild(stmts []oracle2.StatementRow, layer, fallback string) string {
+	out := ""
+	for _, st := range stmts {
+		if st.Layer != layer || st.TargetBuild == "" {
+			continue
+		}
+		if st.TargetBuild > out {
+			out = st.TargetBuild
+		}
+	}
+	if out == "" {
+		return fallback
+	}
+	return out
+}
+
+// layerBuildsText renders "layer · build X, layer2 · build Y" for sorted layers
+// so a multi-layer section attributes each layer's own pin, never one build.
+func layerBuildsText(stmts []oracle2.StatementRow, layers []string, fallback string) string {
+	parts := make([]string, 0, len(layers))
+	for _, l := range layers {
+		if b := layerTargetBuild(stmts, l, fallback); b != "" {
+			parts = append(parts, l+" · build "+b)
+		} else {
+			parts = append(parts, l)
+		}
+	}
+	return strings.Join(parts, ", ")
 }
 
 func buildNPCOrObjectLocations(
@@ -928,6 +965,20 @@ func buildSpellTrainers(
 		_ = ensureNames(ctx, refs)
 	}
 	vm.Total = len(all)
+	// Header carries each trainer_service layer's own target build (world:eglink
+	// is 1.60.1.71542, not the site-wide statements build).
+	layerSeen := map[string]bool{}
+	for _, p := range all {
+		if p.layer != "" {
+			layerSeen[p.layer] = true
+		}
+	}
+	layers := make([]string, 0, len(layerSeen))
+	for l := range layerSeen {
+		layers = append(layers, l)
+	}
+	sort.Strings(layers)
+	vm.LayerBuildsText = layerBuildsText(stmts, layers, build)
 	limit := len(all)
 	if limit > trainerRowCap {
 		limit = trainerRowCap
@@ -1082,6 +1133,9 @@ func buildItemSources(
 	}
 	sort.Strings(layers)
 	vm.LayersText = strings.Join(layers, ", ")
+	// Each item_source layer pins its own target build (world:eglink 71542,
+	// world:polestar 71346); never stamp the section with the site build.
+	vm.LayerBuildsText = layerBuildsText(stmts, layers, build)
 	return vm, nil
 }
 
@@ -1112,6 +1166,15 @@ func buildVendorExtras(
 	stmtSrc StatementQuerier,
 	build string,
 ) (*VendorExtrasVM, error) {
+	// Vendor stock/position rows carry the world:eglink layer's own build
+	// (1.60.1.71542); do not label the section with the site-wide statements
+	// build.
+	for _, prop := range []string{"stock", "positions"} {
+		if r, ok := byProp[prop]; ok && r.Layer == "world:eglink" && r.TargetBuild != "" {
+			build = r.TargetBuild
+			break
+		}
+	}
 	vm := &VendorExtrasVM{Build: build}
 	var itemRefs []oracle2.EntityRef
 	var rawStock []vendorStockRaw
@@ -1423,7 +1486,7 @@ func buildItemSourceMap(
 	stmtSrc StatementQuerier,
 	build string,
 ) (*ItemSourceMapVM, error) {
-	vm := &ItemSourceMapVM{Build: build}
+	vm := &ItemSourceMapVM{}
 	if stmtSrc == nil {
 		return vm, nil
 	}
@@ -1487,6 +1550,11 @@ func buildItemSourceMap(
 	if err != nil {
 		return nil, err
 	}
+	// Source map positions are world:questie spawn rows; label them with that
+	// layer's own build (1.60.1.69893), never the site build or a world:polestar
+	// row's build read in the same query.
+	build = layerTargetBuild(spawnStmts, "world:questie", "")
+	vm.Build = build
 	byArea, positionedSet, _ := groupNPCPointsByArea(spawnStmts, npcIDs)
 	vm.PositionedNPCs = len(positionedSet)
 	areaIDs := rankedAreaIDs(byArea)
@@ -1566,7 +1634,7 @@ func buildSpellTrainerMap(
 	stmtSrc StatementQuerier,
 	build string,
 ) (*SpellTrainerMapVM, error) {
-	vm := &SpellTrainerMapVM{Build: build}
+	vm := &SpellTrainerMapVM{}
 	if stmtSrc == nil {
 		return vm, nil
 	}
@@ -1611,6 +1679,11 @@ func buildSpellTrainerMap(
 	if err != nil {
 		return nil, err
 	}
+	// Trainer map positions are world:questie spawn rows; label them with that
+	// layer's own build (1.60.1.69893), never the site build or a world:polestar
+	// row's build read in the same query.
+	build = layerTargetBuild(spawnStmts, "world:questie", "")
+	vm.Build = build
 	byArea, positionedSet, _ := groupNPCPointsByArea(spawnStmts, npcIDs)
 	vm.PositionedCount = len(positionedSet)
 	areaIDs := rankedAreaIDs(byArea)
