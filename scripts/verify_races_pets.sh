@@ -352,8 +352,9 @@ else:
         return got
     got_groups = _got_groups(html_r)
     got_groups_all = _got_groups(html_r_all)
-    groups_ok = all(got_groups.get(k) == exp_groups.get(k, []) for k in ("alliance", "horde", "neutral"))
-    groups_all_ok = all(got_groups_all.get(k) == exp_groups_all.get(k, []) for k in ("alliance", "horde", "neutral"))
+    # Empty groups are not rendered at all, so a missing key counts as [].
+    groups_ok = all((got_groups.get(k) or []) == exp_groups.get(k, []) for k in ("alliance", "horde", "neutral"))
+    groups_all_ok = all((got_groups_all.get(k) or []) == exp_groups_all.get(k, []) for k in ("alliance", "horde", "neutral"))
     report(groups_ok and groups_all_ok and len(exp_groups["alliance"]) == 5 and len(exp_groups["horde"]) == 5
            and len(exp_groups["neutral"]) == 0
            and len(exp_groups_all["alliance"]) == 18 and len(exp_groups_all["horde"]) == 16 and len(exp_groups_all["neutral"]) == 24,

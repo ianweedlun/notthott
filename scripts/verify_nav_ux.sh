@@ -480,7 +480,7 @@ if not (IS_EXTERNAL and nav_missing):
         k = el.get("data-count-kind")
         if k in curated_sql:
             if k not in curated_cache:
-                curated_cache[k] = int(sql_out("SELECT " + curated_sql[k]).splitlines()[-1])
+                curated_cache[k] = int(sql_out(curated_sql[k]).splitlines()[-1])
             want = curated_cache[k]
         else:
             if k not in kind_cache:
