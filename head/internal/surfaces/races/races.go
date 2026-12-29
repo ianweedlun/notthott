@@ -727,6 +727,47 @@ func buildMatrix(recs []RaceRecord, names map[int]string) MatrixVM {
 	return vm
 }
 
+// raceFilterDescription describes the active browse filters for the caption.
+// It names the fields the player actually filtered on so the clause stays
+// honest on any filtered view (?all=1&q=orc is "filtered by name, short name
+// or lore "orc"", not the default-view copy).
+func raceFilterDescription(vm BrowseViewModel) string {
+	var parts []string
+	if q := strings.TrimSpace(vm.Query); q != "" {
+		parts = append(parts, fmt.Sprintf("name, short name or lore %q", q))
+	}
+	switch vm.Faction {
+	case "alliance":
+		parts = append(parts, "the Alliance faction")
+	case "horde":
+		parts = append(parts, "the Horde faction")
+	case "neutral":
+		parts = append(parts, "Neutral / NPC races")
+	}
+	switch vm.ClassesFilter {
+	case "held":
+		parts = append(parts, "races with held class rows")
+	case "none":
+		parts = append(parts, "races with no held class rows")
+	}
+	return strings.Join(parts, " and ")
+}
+
+// raceCaptionClause returns the explanatory clause after the counts in the
+// /races browse caption. It describes the view actually being rendered — the
+// unfiltered playable default, the all-client view (?all=1), or a filtered
+// view — so the copy never claims the default when the page is not. The
+// counts themselves stay dynamic (vm.ShownCount / vm.TotalAll).
+func raceCaptionClause(vm BrowseViewModel) string {
+	if vm.HasFilters {
+		return "filtered by " + raceFilterDescription(vm)
+	}
+	if vm.All {
+		return fmt.Sprintf("all client races, including the %d without held class rows", vm.TotalAll-vm.WithClassesAll)
+	}
+	return "the default view lists the playable races with held character-creation rows"
+}
+
 func buildBrowseVM(recs []RaceRecord, names map[int]string, f BrowseFilter) BrowseViewModel {
 	vm := BrowseViewModel{
 		Query:          f.Query,
