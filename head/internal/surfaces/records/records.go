@@ -887,19 +887,20 @@ type DetailViewModel struct {
 	Fields    []DetailField
 	Model     *models.RecordModelView
 
-	Locations      *LocationsSectionVM
-	QuestLocations *QuestLocationsVM
-	Vendor         *VendorExtrasVM
-	ItemSources    *ItemSourcesVM
-	ItemSourceMap  *ItemSourceMapVM
-	ItemSoldBy     *ItemSoldByVM
-	Trainers       *SpellTrainersVM
-	TrainerMap     *SpellTrainerMapVM
-	QuestSteps     *QuestStepsVM
-	QuestChain     *QuestChainVM
+	Locations         *LocationsSectionVM
+	QuestLocations    *QuestLocationsVM
+	Vendor            *VendorExtrasVM
+	ItemSources       *ItemSourcesVM
+	ItemSourceMap     *ItemSourceMapVM
+	ItemSoldBy        *ItemSoldByVM
+	ItemDroppedBy     *ItemDroppedByVM
+	Trainers          *SpellTrainersVM
+	TrainerMap        *SpellTrainerMapVM
+	QuestSteps        *QuestStepsVM
+	QuestChain        *QuestChainVM
 	QuestStarterItems *QuestStarterItemsVM
-	QuestRewards   *W7QuestRewardsVM
-	NPCQuests      *W7NPCQuestsVM
+	QuestRewards      *W7QuestRewardsVM
+	NPCQuests         *W7NPCQuestsVM
 
 	DiffVerdict   string
 	ItemDiffBadge *ItemDiffBadgeVM

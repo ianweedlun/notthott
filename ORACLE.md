@@ -261,6 +261,15 @@ The v1.6 trainer-service precedence row is amended (v1.6 History text preserved)
   empty vendor arrays emit nothing); `starter_items` is one statement per quest
   (sorted item links, mirroring the `givers` typed-link envelope, never folded into
   `givers`/`giver_npcs`). No precedence or food-chain rule changed.
+- **Additive-only property 2026-12-29 (no rules_version bump, Slice 2):** `item_source.dropped_by`
+  from `annot:foreverfraddons` (same pinned slice `4d1999f`, sha256 `03146a90…`, same
+  slice attribution); join-gated to held `item` and `npc` entities, one statement per item
+  whose `value_json` carries entries `{npc_id, chance_per_10000}` sorted by `npc_id`.
+  `chance_per_10000` is the raw slice integer in per-10,000 units (max `10000` = 100%);
+  `0` means known drop with unknown/unmeasured rate and is displayed as `rate unknown`,
+  never `0%`. Never overrides `item_source.recorded`, existing `item_source` properties
+  (`designed`/`recorded`/`recorded_base_sources`/`chance`/`sold_by`), or client data.
+  No precedence or food-chain rule changed.
 
 ## History
 

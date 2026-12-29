@@ -288,6 +288,26 @@ type QuestStarterItemsVM struct {
 	Attribution string
 }
 
+// ItemDroppedByRowVM is one NPC loot-drop source for the Dropped by section.
+// ChancePer10000 is the raw per-10,000 integer (0 = rate unknown, rendered as
+// "rate unknown", never "0%").
+type ItemDroppedByRowVM struct {
+	NPC            LinkedEntity
+	ChancePer10000 int64
+	ChanceText     string
+}
+
+// ItemDroppedByVM lists the NPC loot-drop sources from the additive
+// annot:foreverfraddons item_source.dropped_by statement.
+type ItemDroppedByVM struct {
+	Rows        []ItemDroppedByRowVM
+	Total       int
+	Layer       string
+	Build       string
+	Source      string
+	Attribution string
+}
+
 type SpellTrainerRowVM struct {
 	TrainerLink LinkedEntity
 	LevelText   string
@@ -1415,6 +1435,117 @@ func buildItemSoldBy(
 	return nil, nil
 }
 
+type droppedByValueRaw struct {
+	NPCs []struct {
+		NPCID          int64 `json:"npc_id"`
+		ChancePer10000 int64 `json:"chance_per_10000"`
+	} `json:"npcs"`
+	Count        int    `json:"count"`
+	Attribution  string `json:"attribution"`
+	Source       string `json:"source"`
+	TargetBuild  string `json:"target_build"`
+	SliceBuild   string `json:"slice_build"`
+	SourceCommit string `json:"source_commit"`
+}
+
+// dropRateUnknownLabel is the literal rendered for chance_per_10000 == 0
+// (known drop, rate unknown/unmeasured) — never "0%".
+const dropRateUnknownLabel = "rate unknown"
+
+// foreverDropChanceText formats a per-10,000 drop chance as a percentage with
+// at most two decimals (1250 -> "12.5%", 10000 -> "100%", 3333 -> "33.33%").
+// Zero (or negative) chance means rate unknown, never "0%".
+func foreverDropChanceText(chancePer10000 int64) string {
+	if chancePer10000 <= 0 {
+		return dropRateUnknownLabel
+	}
+	whole := chancePer10000 / 100
+	frac := chancePer10000 % 100
+	switch {
+	case frac == 0:
+		return fmt.Sprintf("%d%%", whole)
+	case frac%10 == 0:
+		return fmt.Sprintf("%d.%d%%", whole, frac/10)
+	default:
+		return fmt.Sprintf("%d.%02d%%", whole, frac)
+	}
+}
+
+// buildItemDroppedBy reads the additive annot:foreverfraddons
+// item_source.dropped_by statement for an item and resolves held NPC names and
+// chance labels for the Dropped by section. Returns nil when the item holds no
+// dropped_by statement.
+func buildItemDroppedBy(
+	ctx context.Context,
+	id string,
+	allNames map[oracle2.EntityRef]string,
+	ensureNames func(context.Context, []oracle2.EntityRef) error,
+	stmtSrc StatementQuerier,
+) (*ItemDroppedByVM, error) {
+	if stmtSrc == nil {
+		return nil, nil
+	}
+	stmts, err := stmtSrc.QueryStatementsByKinds(ctx, []string{"item_source"}, []string{id})
+	if err != nil {
+		return nil, err
+	}
+	for _, st := range stmts {
+		if st.Kind != "item_source" || st.EntityID != id || st.Property != "dropped_by" {
+			continue
+		}
+		var v droppedByValueRaw
+		if err := json.Unmarshal([]byte(st.ValueJSON), &v); err != nil || len(v.NPCs) == 0 {
+			continue
+		}
+		type entry struct {
+			npcID  int64
+			chance int64
+		}
+		entries := make([]entry, 0, len(v.NPCs))
+		seen := map[int64]bool{}
+		for _, e := range v.NPCs {
+			if e.NPCID <= 0 || seen[e.NPCID] {
+				continue
+			}
+			seen[e.NPCID] = true
+			entries = append(entries, entry{npcID: e.NPCID, chance: e.ChancePer10000})
+		}
+		sort.Slice(entries, func(i, j int) bool { return entries[i].npcID < entries[j].npcID })
+		refs := make([]oracle2.EntityRef, 0, len(entries))
+		for _, e := range entries {
+			refs = append(refs, oracle2.EntityRef{Kind: "npc", ID: strconv.FormatInt(e.npcID, 10)})
+		}
+		if ensureNames != nil {
+			_ = ensureNames(ctx, refs)
+		}
+		rows := make([]ItemDroppedByRowVM, 0, len(entries))
+		for _, e := range entries {
+			ns := strconv.FormatInt(e.npcID, 10)
+			rows = append(rows, ItemDroppedByRowVM{
+				NPC: LinkedEntity{
+					Href: "/npcs/" + ns,
+					Name: lookupEntityName(allNames, "npc", ns, "NPC"),
+				},
+				ChancePer10000: e.chance,
+				ChanceText:     foreverDropChanceText(e.chance),
+			})
+		}
+		attr := v.Attribution
+		if attr == "" {
+			attr = ForeverFraddonsAttribution
+		}
+		return &ItemDroppedByVM{
+			Rows:        rows,
+			Total:       len(rows),
+			Layer:       st.Layer,
+			Build:       st.TargetBuild,
+			Source:      st.Source,
+			Attribution: attr,
+		}, nil
+	}
+	return nil, nil
+}
+
 // buildQuestStarterItems reads the quest.starter_items field row (mirroring the
 // givers typed-link envelope) and resolves held item names for the Started by
 // item section. Returns nil when the quest holds no starter_items statement.
@@ -1716,6 +1847,11 @@ func attachDetailExtras(
 			return err
 		}
 		vm.ItemSoldBy = sb
+		db, err := buildItemDroppedBy(ctx, vm.ID, allNames, ensureNames, stmtSrc)
+		if err != nil {
+			return err
+		}
+		vm.ItemDroppedBy = db
 	case "spell":
 		tr, err := buildSpellTrainers(ctx, vm.ID, allNames, ensureNames, stmtSrc, build)
 		if err != nil {

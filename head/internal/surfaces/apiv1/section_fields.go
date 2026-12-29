@@ -27,7 +27,7 @@ const (
 	// Trainer rows render up to 100 so the listed rows match taught_by_total
 	// (29 verified trainers for spell 116) while capping pathological lists.
 	sectionTrainerRowCap = 100
-	sectionLootRowCap     = 30
+	sectionLootRowCap    = 30
 )
 
 // sectionStatementQuerier is the optional cross-entity statement read extension
@@ -354,6 +354,7 @@ func attachSectionItemSources(ctx context.Context, sq sectionStatementQuerier, i
 	fields["sources"] = sources
 	fields["sources_total"] = total
 	attachSectionItemSoldBy(ctx, sq, id, stmts, fields)
+	attachSectionItemDroppedBy(ctx, sq, id, stmts, fields)
 }
 
 type sectionSoldByRaw struct {
@@ -441,6 +442,108 @@ func attachSectionItemSoldBy(ctx context.Context, sq sectionStatementQuerier, id
 	}
 	if sold.SourceCommit != "" {
 		fields["sold_by_source_commit"] = sold.SourceCommit
+	}
+}
+
+type sectionDroppedByEntry struct {
+	NPCID          int64 `json:"npc_id"`
+	ChancePer10000 int64 `json:"chance_per_10000"`
+}
+
+type sectionDroppedByRaw struct {
+	NPCs         []sectionDroppedByEntry `json:"npcs"`
+	Count        int                     `json:"count"`
+	Attribution  string                  `json:"attribution"`
+	Source       string                  `json:"source"`
+	TargetBuild  string                  `json:"target_build"`
+	SliceBuild   string                  `json:"slice_build"`
+	SourceCommit string                  `json:"source_commit"`
+}
+
+// attachSectionItemDroppedBy exposes the additive annot:foreverfraddons
+// item_source.dropped_by loot-drop NPC list as fields.dropped_by
+// [{npc_id, name, chance_per_10000}] plus dropped_by_total. Existing
+// sources/sources_total and sold_by are never touched. chance_per_10000 is the
+// raw per-10,000 integer (0 = rate unknown). Optional: omitted when the item
+// has no dropped_by statement.
+func attachSectionItemDroppedBy(ctx context.Context, sq sectionStatementQuerier, id string, stmts []oracle2.StatementRow, fields map[string]any) {
+	var drop *sectionDroppedByRaw
+	var layer, source, build string
+	for i := range stmts {
+		st := stmts[i]
+		if st.Kind != "item_source" || st.EntityID != id || st.Property != "dropped_by" {
+			continue
+		}
+		var v sectionDroppedByRaw
+		if err := json.Unmarshal([]byte(st.ValueJSON), &v); err != nil {
+			continue
+		}
+		if len(v.NPCs) == 0 {
+			continue
+		}
+		drop = &v
+		layer, source, build = st.Layer, st.Source, st.TargetBuild
+		break
+	}
+	if drop == nil {
+		return
+	}
+	entries := make([]sectionDroppedByEntry, 0, len(drop.NPCs))
+	seen := map[int64]bool{}
+	ids := make([]int64, 0, len(drop.NPCs))
+	for _, e := range drop.NPCs {
+		if e.NPCID <= 0 || seen[e.NPCID] {
+			continue
+		}
+		seen[e.NPCID] = true
+		ids = append(ids, e.NPCID)
+		entries = append(entries, e)
+	}
+	sort.Slice(entries, func(i, j int) bool { return entries[i].NPCID < entries[j].NPCID })
+	sort.Slice(ids, func(i, j int) bool { return ids[i] < ids[j] })
+	names := map[int64]string{}
+	if sq != nil && len(ids) > 0 {
+		idStrs := make([]string, 0, len(ids))
+		for _, nid := range ids {
+			idStrs = append(idStrs, strconv.FormatInt(nid, 10))
+		}
+		nstmts, err := sq.SectionStatements(ctx, []string{"npc"}, idStrs)
+		if err != nil {
+			return // omit dropped_by on optional query error
+		}
+		for _, st := range nstmts {
+			if st.Kind == "npc" && st.Property == "name" {
+				if nid, perr := strconv.ParseInt(st.EntityID, 10, 64); perr == nil && names[nid] == "" {
+					if s, ok := oracle2.DecodeJSONString(st.ValueJSON); ok && strings.TrimSpace(s) != "" {
+						names[nid] = strings.TrimSpace(s)
+					}
+				}
+			}
+		}
+	}
+	rows := make([]map[string]any, 0, len(entries))
+	for _, e := range entries {
+		name := names[e.NPCID]
+		if name == "" {
+			name = fmt.Sprintf("NPC %d", e.NPCID)
+		}
+		rows = append(rows, map[string]any{
+			"npc_id":           e.NPCID,
+			"name":             name,
+			"chance_per_10000": e.ChancePer10000,
+		})
+	}
+	fields["dropped_by"] = rows
+	fields["dropped_by_total"] = len(rows)
+	fields["dropped_by_layer"] = layer
+	fields["dropped_by_build"] = build
+	fields["dropped_by_source"] = source
+	fields["dropped_by_attribution"] = drop.Attribution
+	if drop.SliceBuild != "" {
+		fields["dropped_by_slice_build"] = drop.SliceBuild
+	}
+	if drop.SourceCommit != "" {
+		fields["dropped_by_source_commit"] = drop.SourceCommit
 	}
 }
 

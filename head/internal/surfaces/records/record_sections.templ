@@ -297,6 +297,31 @@ templ ItemSoldBySection(s ItemSoldByVM) {
 	</section>
 }
 
+templ ItemDroppedBySection(s ItemDroppedByVM) {
+	<section data-section="item-dropped-by" aria-label="Dropped by" class="space-y-3 rounded-box bg-base-200 border border-neutral p-4">
+		<h2 class="text-xs font-mono uppercase tracking-wider text-base-content/70">Dropped by</h2>
+		if len(s.Rows) == 0 {
+			<p class="text-xs text-base-content/75">No drop NPC rows recorded</p>
+		} else {
+			<p class="text-xs text-base-content/70">
+				<span>{ fmt.Sprintf("Showing %d of %d dropped by NPC sources", len(s.Rows), s.Total) }</span>
+				<span class="font-mono text-xs">{ s.Layer } · build { s.Build }</span>
+			</p>
+			<ul class="dropped-by-list space-y-1">
+				for _, r := range s.Rows {
+					<li class="text-sm flex items-baseline gap-2" data-drop-row="1">
+						@detailRecordLink(r.NPC.Href, r.NPC.Name, r.NPC.Quality)
+						<span class="text-xs text-base-content/70 dropped-by-chance">{ r.ChanceText }</span>
+					</li>
+				}
+			</ul>
+			if s.Attribution != "" {
+				<p class="text-xs text-base-content/65">{ s.Attribution }</p>
+			}
+		}
+	</section>
+}
+
 templ QuestStarterItemsSection(s QuestStarterItemsVM) {
 	<section data-section="quest-starter-items" aria-label="Started by item" class="space-y-3 rounded-box bg-base-200 border border-neutral p-4">
 		<h2 class="text-xs font-mono uppercase tracking-wider text-base-content/70">Started by item</h2>
