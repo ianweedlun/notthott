@@ -144,7 +144,7 @@ func applySpellRecordBaseDescription(store Store, id int64, rows []oracle2.Field
 	if raw == "" {
 		return
 	}
-	res := records.ComputeSpellBaseTokens(raw, records.SpellBaseEffectsForID(strconv.FormatInt(id, 10)))
+	res := records.ComputeSpellDescriptionForID(strconv.FormatInt(id, 10), raw)
 	if fields, ok := rec["fields"].(map[string]any); ok {
 		if _, present := fields["description"]; present && res.Text != "" {
 			fields["description"] = res.Text

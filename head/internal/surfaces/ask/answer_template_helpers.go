@@ -191,6 +191,8 @@ func linkGroupDisplayLabel(label string) string {
 		return "Quest givers"
 	case "finishers":
 		return "Turn-in quests"
+	case "learned_from_items":
+		return "Learned from (client item source)"
 	default:
 		return fieldDisplayLabel(label)
 	}

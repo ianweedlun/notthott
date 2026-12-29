@@ -1086,6 +1086,14 @@ func collectLinkedRefs(kind string, byProp map[string]oracle2.FieldRow) []oracle
 				}
 			}
 		}
+	} else if kind == "spell" {
+		if r, ok := byProp["learned_from_items"]; ok {
+			if items, ok := oracle2.DecodeLearnedFromItems(r.ValueJSON); ok {
+				for _, it := range items {
+					refs = append(refs, oracle2.EntityRef{Kind: "item", ID: strconv.FormatInt(it.ItemID, 10)})
+				}
+			}
+		}
 	}
 	if r, ok := byProp["zone"]; ok {
 		if s, ok := oracle2.DecodeJSONString(r.ValueJSON); ok {
@@ -1139,6 +1147,7 @@ var propertyLabels = map[string]string{
 	"subtext":            "Subtext",
 	"stock":              "Stock",
 	"positions":          "Positions",
+	"learned_from_items": "Learned from",
 	"power_cost":         "Power cost",
 	"aura_description":   "Aura description",
 	"distinct_items":     "Distinct items",
@@ -1636,6 +1645,32 @@ func buildDetailViewModel(kind, id string, fieldRows []oracle2.FieldRow, stmts [
 			if kind == "vendor" {
 				if arr, ok := decodeJSONArray[json.RawMessage](r.ValueJSON); ok {
 					return makeField(prop, lbl, fmt.Sprintf("%d positions (listed below)", len(arr)), "present", false, nil)
+				}
+			}
+		case "learned_from_items":
+			if kind == "spell" {
+				if arr, ok := oracle2.DecodeLearnedFromItems(r.ValueJSON); ok {
+					if len(arr) == 0 {
+						return makeField(prop, lbl, "", "empty", false, nil)
+					}
+					links := make([]LinkedEntity, 0, len(arr))
+					for _, it := range arr {
+						iid := strconv.FormatInt(it.ItemID, 10)
+						nm := names[oracle2.EntityRef{Kind: "item", ID: iid}]
+						if nm == "" {
+							nm = "Item " + iid
+						}
+						sfx := ""
+						if it.RequiredLevel > 0 {
+							sfx = fmt.Sprintf("required level %d", it.RequiredLevel)
+						}
+						links = append(links, LinkedEntity{
+							Href:   entityHref("item", iid),
+							Name:   nm,
+							Suffix: sfx,
+						})
+					}
+					return makeField(prop, lbl, "", "present", false, links)
 				}
 			}
 		}

@@ -17,34 +17,73 @@ import (
 
 // ---------------------------------------------------------------- trainers
 type trainerExportCoverage struct {
-	Trainers int `json:"trainers"`
-	Spells   int `json:"spells"`
+	Trainers int    `json:"trainers"`
+	Spells   int    `json:"spells"`
+	Layer    string `json:"layer,omitempty"`
+	Build    string `json:"build,omitempty"`
 }
 
 func (c trainerExportCoverage) description() string {
-	return fmt.Sprintf("The held trainer export records services for %d trainers and %d spells; it is not a complete trainer list.", c.Trainers, c.Spells)
+	base := fmt.Sprintf("The held trainer export records services for %d trainers and %d spells; it is not a complete trainer list.", c.Trainers, c.Spells)
+	if c.Layer != "" || c.Build != "" {
+		base += fmt.Sprintf(" Layer: %s", c.Layer)
+		if c.Build != "" {
+			base += " · build " + c.Build
+		}
+		base += " (crowd-sourced annotation slice, not a client-verified complete class-trainer census)."
+	}
+	return base
 }
 
 // QueryTrainersTaughtBy answers "who teaches / where do I train <spell>".
+//
+// It reports two honest, separate source classes:
+//   - tier-0 client item-taught learn sources (`learned_from_items`, client
+//     ItemXItemEffect → ItemEffect TriggerType=6, build 1.60.1.71619) — e.g.
+//     Tome of Frostbolt (item 3090) for spell 116;
+//   - recorded trainer_service NPC rows (explicit per-NPC spell mappings from
+//     the held world:eglink trainer export; a partial crowd-sourced slice, not
+//     a complete class-trainer census) with per-row layer/build/cost/level
+//     provenance and held zone name + world:questie coords when present.
+//
+// `annot:foreverdb-addon` trainer.s keys are NOT merged here (raw keys are
+// Classic-Era spell ids, not Forever spell ids — deferred to the B5 crosswalk).
 func (s *Oracle2Store) QueryTrainersTaughtBy(ctx context.Context, rec *RecordData) (*Response, error) {
 	if rec == nil {
 		return nil, nil
 	}
-	rows, layers, err := pgTrainerServiceRows(ctx, s.pool, false, rec.ID)
+	rows, layers, err := pgTrainerServiceRowsAll(ctx, s.pool, rec.ID)
 	if err != nil {
 		return nil, err
 	}
-	spells, trainers, _, _, err := pgExpandTrainerLayerStats(ctx, s.pool)
+	itemRows, itemLayers, err := pgSpellLearnedFromItems(ctx, s.pool, rec.ID)
+	if err != nil {
+		return nil, err
+	}
+	layers.merge(itemLayers)
+	spells, trainers, covLayer, covBuild, err := pgExpandTrainerLayerStats(ctx, s.pool)
 	if err != nil {
 		return nil, err
 	}
 	entity := &Entity{Kind: "spell", ID: rec.ID, Name: rec.Name, Href: kindHref("spell", rec.ID)}
-	fields := map[string]any{"trainer_export_scope": trainerExportCoverage{Trainers: trainers, Spells: spells}}
+	fields := map[string]any{
+		"trainer_export_scope":     trainerExportCoverage{Trainers: trainers, Spells: spells, Layer: covLayer, Build: covBuild},
+		"learned_from_items":       itemRows,
+		"learned_from_items_total": len(itemRows),
+	}
 	ids := trainerNPCIDs(rows)
-	if len(ids) == 0 {
+	if len(ids) == 0 && len(itemRows) == 0 {
 		return &Response{Status: "not_found", Intent: "trainers.taught_by", Reason: "trainer_not_found", Entity: entity, Fields: fields}, nil
 	}
-	entities := make([]Entity, 0, len(ids))
+	entities := make([]Entity, 0, len(ids)+len(itemRows))
+	for _, ir := range itemRows {
+		iid, _ := ir["item_id"].(int64)
+		nm := fmt.Sprintf("Item %d", iid)
+		if n, ok := ir["name"].(string); ok && n != "" {
+			nm = n
+		}
+		entities = append(entities, Entity{Kind: "item", ID: iid, Name: nm, Href: fmt.Sprintf("/items/%d", iid)})
+	}
 	names := make([]string, 0, len(ids))
 	for _, id := range ids {
 		name := ""
@@ -60,18 +99,99 @@ func (s *Oracle2Store) QueryTrainersTaughtBy(ctx context.Context, rec *RecordDat
 	}
 	fields["recorded_count"] = len(ids)
 	fields["trainers"] = names
+
+	// Group all layer rows by NPC: dedupe (npc_id, spell_id) keeping the primary
+	// row and keeping every layer's cost/level/rank as per-source provenance.
+	byNPC := map[int64][]expandTrainerRow{}
+	for _, r := range rows {
+		if r.NPCID > 0 {
+			byNPC[r.NPCID] = append(byNPC[r.NPCID], r)
+		}
+	}
 	trainerRows := make([]map[string]any, 0, len(ids))
 	for i, id := range ids {
 		name := ""
 		if i < len(names) {
 			name = names[i]
 		}
-		trainerRows = append(trainerRows, map[string]any{
+		srcRows := byNPC[id]
+		row := map[string]any{
 			"npc_id": id, "name": name, "href": fmt.Sprintf("/npcs/%d", id),
-		})
+		}
+		if len(srcRows) > 0 {
+			prim := srcRows[0]
+			row["source_layer"] = prim.Layer
+			row["source_build"] = prim.Build
+			row["source"] = prim.Source
+			if prim.Level != nil {
+				row["level"] = *prim.Level
+			}
+			if prim.RankText != "" {
+				row["rank_text"] = prim.RankText
+			}
+			if prim.CostCopper != nil {
+				row["cost_copper"] = *prim.CostCopper
+				row["cost_text"] = formatCopperGSC(*prim.CostCopper)
+			}
+			sources := make([]map[string]any, 0, len(srcRows))
+			for _, sr := range srcRows {
+				sm := map[string]any{
+					"layer": sr.Layer, "build": sr.Build, "source": sr.Source,
+				}
+				if sr.Level != nil {
+					sm["level"] = *sr.Level
+				}
+				if sr.RankText != "" {
+					sm["rank_text"] = sr.RankText
+				}
+				if sr.CostCopper != nil {
+					sm["cost_copper"] = *sr.CostCopper
+					sm["cost_text"] = formatCopperGSC(*sr.CostCopper)
+				}
+				if len(sr.Costs) > 0 {
+					sm["costs"] = sr.Costs
+				}
+				sources = append(sources, sm)
+			}
+			row["sources"] = sources
+			prov := strings.TrimSpace(prim.Source)
+			if prim.Build != "" {
+				prov += " (build " + prim.Build + ")"
+			}
+			row["provenance"] = prov
+		}
+		loc, lls, lerr := pgTrainerLocation(ctx, s.pool, id)
+		if lerr == nil {
+			layers.merge(lls)
+			held := false
+			if loc.ZoneName != "" {
+				row["zone_id"] = loc.ZoneID
+				row["zone_name"] = loc.ZoneName
+				row["zone_href"] = fmt.Sprintf("/zones/%d", loc.ZoneID)
+				held = true
+			}
+			if loc.HasCoords {
+				row["x_pct"] = loc.X
+				row["y_pct"] = loc.Y
+				row["coords_text"] = fmt.Sprintf("%.1f%%, %.1f%%", loc.X, loc.Y)
+				held = true
+			}
+			if held {
+				row["location_status"] = "held"
+			} else {
+				row["location_status"] = "not_held"
+			}
+		}
+		trainerRows = append(trainerRows, row)
+	}
+	alt := fmt.Sprintf("%d recorded trainer(s) teach %s (#%d)", len(ids), rec.Name, rec.ID)
+	if len(itemRows) > 0 && len(ids) > 0 {
+		alt = fmt.Sprintf("%d client item source(s) and %d recorded trainer(s) teach %s (#%d)", len(itemRows), len(ids), rec.Name, rec.ID)
+	} else if len(itemRows) > 0 {
+		alt = fmt.Sprintf("%d client item source(s) teach %s (#%d)", len(itemRows), rec.Name, rec.ID)
 	}
 	view := &ViewPayload{
-		Kind: "trainers_taught_by", Alt: fmt.Sprintf("%d recorded trainer(s) teach %s (#%d)", len(ids), rec.Name, rec.ID),
+		Kind: "trainers_taught_by", Alt: alt,
 		TotalMatch: intPtr(len(ids)), Cap: 200, Rows: trainerRows,
 		Provenance: layers.provenance(), Gaps: []GapEntry{},
 	}

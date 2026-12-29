@@ -123,6 +123,7 @@ func attachSectionFields(ctx context.Context, store Store, kind, id string, ownS
 		attachSectionItemSources(ctx, sq, id, ownStmts, fields)
 	case "spell":
 		attachSectionTaughtBy(ctx, sq, id, ownStmts, fields)
+		attachSectionLearnedFrom(ctx, sq, id, ownStmts, fields)
 	case "dungeon":
 		attachSectionLootSources(ctx, store, id, rows, fields)
 	case "quest":
@@ -486,10 +487,13 @@ type sectionTrainerRaw struct {
 
 func sectionTaughtByFromStatements(stmts []oracle2.StatementRow, id string, names map[int64]string) ([]map[string]any, int) {
 	type parsedRow struct {
-		raw   sectionTrainerRaw
-		layer string
+		raw    sectionTrainerRaw
+		layer  string
+		build  string
+		source string
 	}
 	var all []parsedRow
+	seenNPC := map[int64]bool{}
 	for _, st := range stmts {
 		if st.Kind != "trainer_service" || st.Property != "trainers" || st.EntityID != id {
 			continue
@@ -502,7 +506,13 @@ func sectionTaughtByFromStatements(stmts []oracle2.StatementRow, id string, name
 			if t.NPCID <= 0 {
 				continue
 			}
-			all = append(all, parsedRow{raw: t, layer: st.Layer})
+			if seenNPC[t.NPCID] {
+				// Dedupe (npc_id, spell_id): one row per NPC across layers;
+				// first-seen layer keeps the row provenance.
+				continue
+			}
+			seenNPC[t.NPCID] = true
+			all = append(all, parsedRow{raw: t, layer: st.Layer, build: st.TargetBuild, source: st.Source})
 		}
 	}
 	total := len(all)
@@ -531,12 +541,15 @@ func sectionTaughtByFromStatements(stmts []oracle2.StatementRow, id string, name
 		}
 		row := map[string]any{
 			"npc_id":       t.NPCID,
+			"npc_href":     "/npcs/" + strconv.FormatInt(t.NPCID, 10),
 			"level":        lvl,
 			"level_text":   lvlTxt,
 			"rank_text":    rankTxt,
 			"costs":        costs,
 			"cost_text":    sectionTrainerCostText(t.Costs),
 			"source_layer": all[i].layer,
+			"source_build": all[i].build,
+			"source":       all[i].source,
 		}
 		if nm := names[t.NPCID]; nm != "" {
 			row["npc_name"] = nm
@@ -860,8 +873,222 @@ func attachSectionTaughtBy(ctx context.Context, sq sectionStatementQuerier, id s
 		}
 	}
 	taught, total := sectionTaughtByFromStatements(stmts, id, names)
+	attachSectionTrainerLocations(ctx, sq, taught)
 	fields["taught_by"] = taught
 	fields["taught_by_total"] = total
+}
+
+// attachSectionTrainerLocations enriches taught_by rows with held location data
+// only: world:questie verified zone-percent spawn point (coords) and zone name
+// from the zone entity (falling back to the npc 'zone' area id). Rows without
+// held data explicitly carry location_status="not_held" and no invented keys.
+func attachSectionTrainerLocations(ctx context.Context, sq sectionStatementQuerier, rows []map[string]any) {
+	if len(rows) == 0 {
+		return
+	}
+	rowNPC := map[int64]map[string]any{}
+	var npcIDs []string
+	seen := map[int64]bool{}
+	for _, r := range rows {
+		var nid int64
+		switch v := r["npc_id"].(type) {
+		case int64:
+			nid = v
+		case int:
+			nid = int64(v)
+		case float64:
+			nid = int64(v)
+		}
+		if nid <= 0 {
+			continue
+		}
+		rowNPC[nid] = r
+		if !seen[nid] {
+			seen[nid] = true
+			npcIDs = append(npcIDs, strconv.FormatInt(nid, 10))
+		}
+	}
+	for _, r := range rows {
+		r["location_status"] = "not_held"
+	}
+	if sq == nil || len(npcIDs) == 0 {
+		return
+	}
+	type loc struct {
+		zoneID int64
+		x, y   float64
+		hasPt  bool
+	}
+	locs := map[int64]*loc{}
+	get := func(nid int64) *loc {
+		l := locs[nid]
+		if l == nil {
+			l = &loc{}
+			locs[nid] = l
+		}
+		return l
+	}
+	if spawnStmts, err := sq.SectionStatements(ctx, []string{"npc_spawn"}, npcIDs); err == nil {
+		for nid := range rowNPC {
+			pts := sectionVerifiedPoints(spawnStmts, strconv.FormatInt(nid, 10))
+			if len(pts) == 0 {
+				continue
+			}
+			chosen := pts[0]
+			for _, p := range pts[1:] {
+				if p.Map < chosen.Map || (p.Map == chosen.Map && (p.X < chosen.X || (p.X == chosen.X && p.Y < chosen.Y))) {
+					chosen = p
+				}
+			}
+			l := get(nid)
+			l.x, l.y, l.hasPt = chosen.X, chosen.Y, true
+			l.zoneID = chosen.Map
+		}
+	}
+	if npcStmts, err := sq.SectionStatements(ctx, []string{"npc"}, npcIDs); err == nil {
+		for _, st := range npcStmts {
+			if st.Kind != "npc" || st.Property != "zone" {
+				continue
+			}
+			nid, perr := strconv.ParseInt(st.EntityID, 10, 64)
+			if perr != nil || nid <= 0 {
+				continue
+			}
+			if _, ok := rowNPC[nid]; !ok {
+				continue
+			}
+			if l := locs[nid]; l != nil && l.zoneID > 0 {
+				continue
+			}
+			if z, ok := sectionInt64FromJSON(st.ValueJSON); ok && z > 0 {
+				get(nid).zoneID = z
+			}
+		}
+	}
+	zoneSet := map[int64]bool{}
+	var zoneIDs []string
+	for _, l := range locs {
+		if l.zoneID > 0 && !zoneSet[l.zoneID] {
+			zoneSet[l.zoneID] = true
+			zoneIDs = append(zoneIDs, strconv.FormatInt(l.zoneID, 10))
+		}
+	}
+	zoneNames := map[int64]string{}
+	if len(zoneIDs) > 0 {
+		if zstmts, err := sq.SectionStatements(ctx, []string{"zone"}, zoneIDs); err == nil {
+			for _, st := range zstmts {
+				if st.Kind != "zone" || st.Property != "name" {
+					continue
+				}
+				zid, perr := strconv.ParseInt(st.EntityID, 10, 64)
+				if perr != nil || zoneNames[zid] != "" {
+					continue
+				}
+				if s, ok := oracle2.DecodeJSONString(st.ValueJSON); ok && strings.TrimSpace(s) != "" {
+					zoneNames[zid] = strings.TrimSpace(s)
+				}
+			}
+		}
+	}
+	for nid, r := range rowNPC {
+		l := locs[nid]
+		if l == nil {
+			continue
+		}
+		held := false
+		if nm := zoneNames[l.zoneID]; nm != "" {
+			r["zone_id"] = l.zoneID
+			r["zone_name"] = nm
+			r["zone_href"] = "/zones/" + strconv.FormatInt(l.zoneID, 10)
+			held = true
+		}
+		if l.hasPt {
+			r["x_pct"] = l.x
+			r["y_pct"] = l.y
+			r["coords_text"] = fmt.Sprintf("%.1f%%, %.1f%%", l.x, l.y)
+			held = true
+		}
+		if held {
+			r["location_status"] = "held"
+		}
+	}
+}
+
+// attachSectionLearnedFrom exposes tier-0 client item-taught learn sources
+// (`learned_from_items`, from ItemXItemEffect → ItemEffect TriggerType=6) as
+// structured fields with item id, linked name/href, required level, icon and
+// provenance (layer + build).
+func attachSectionLearnedFrom(ctx context.Context, sq sectionStatementQuerier, id string, ownStmts []oracle2.StatementRow, fields map[string]any) {
+	var items []oracle2.LearnedFromItem
+	var layer, build, source string
+	for _, st := range ownStmts {
+		if st.Kind != "spell" || st.EntityID != id || st.Property != "learned_from_items" {
+			continue
+		}
+		arr, ok := oracle2.DecodeLearnedFromItems(st.ValueJSON)
+		if !ok {
+			continue
+		}
+		items = append(items, arr...)
+		layer, build, source = st.Layer, st.TargetBuild, st.Source
+	}
+	names := map[int64]string{}
+	if sq != nil && len(items) > 0 {
+		idSet := map[string]bool{}
+		var itemIDs []string
+		for _, it := range items {
+			s := strconv.FormatInt(it.ItemID, 10)
+			if it.ItemID > 0 && !idSet[s] {
+				idSet[s] = true
+				itemIDs = append(itemIDs, s)
+			}
+		}
+		if len(itemIDs) > 0 {
+			if istmts, err := sq.SectionStatements(ctx, []string{"item"}, itemIDs); err == nil {
+				for _, st := range istmts {
+					if st.Kind != "item" || st.Property != "name" {
+						continue
+					}
+					iid, perr := strconv.ParseInt(st.EntityID, 10, 64)
+					if perr != nil || names[iid] != "" {
+						continue
+					}
+					if s, ok := oracle2.DecodeJSONString(st.ValueJSON); ok && strings.TrimSpace(s) != "" {
+						names[iid] = strings.TrimSpace(s)
+					}
+				}
+			}
+		}
+	}
+	rows := make([]map[string]any, 0, len(items))
+	for _, it := range items {
+		if it.ItemID <= 0 {
+			continue
+		}
+		iid := strconv.FormatInt(it.ItemID, 10)
+		prov := strings.TrimSpace(source)
+		if build != "" {
+			prov += " (build " + build + ")"
+		}
+		row := map[string]any{
+			"item_id":        it.ItemID,
+			"href":           "/items/" + iid,
+			"required_level": it.RequiredLevel,
+			"source_layer":   layer,
+			"source_build":   build,
+			"source":         source,
+			"provenance":     prov,
+		}
+		if nm := names[it.ItemID]; nm != "" {
+			row["item_name"] = nm
+		}
+		if it.IconID > 0 {
+			row["icon_id"] = it.IconID
+		}
+		rows = append(rows, row)
+	}
+	fields["learned_from_items"] = rows
+	fields["learned_from_items_total"] = len(rows)
 }
 
 func attachSectionLootSources(ctx context.Context, store Store, id string, rows []oracle2.FieldRow, fields map[string]any) {

@@ -856,6 +856,225 @@ func pgTrainerServiceRows(ctx context.Context, pool *pgxpool.Pool, byNPC bool, i
 	return out, ls, rows.Err()
 }
 
+// pgTrainerServiceRowsAll reads explicit trainer_service rows for one spell from
+// EVERY statement layer in public.statements (not the materialized single-winner
+// view), so a spell carrying rows on more than one layer keeps them all. Rows
+// are ordered by rank/guid then npc_id; callers dedupe (npc_id, spell_id).
+func pgTrainerServiceRowsAll(ctx context.Context, pool *pgxpool.Pool, spellID int64) ([]expandTrainerRow, *layerSet, error) {
+	rows, err := pool.Query(ctx, `
+SELECT j.el::text, s.layer, COALESCE(s.target_build, ''), COALESCE(s.source, '')
+  FROM public.statements s
+ CROSS JOIN LATERAL jsonb_array_elements(s.value_json::jsonb) AS j(el)
+ WHERE s.kind = 'trainer_service' AND s.property = 'trainers' AND s.entity_id = $1
+   AND j.el->>'npc_id' IS NOT NULL
+ ORDER BY s.rank DESC, s.guid ASC, (j.el->>'npc_id')::bigint`, strconv.FormatInt(spellID, 10))
+	if err != nil {
+		return nil, nil, err
+	}
+	defer rows.Close()
+	ls := newLayerSet()
+	var out []expandTrainerRow
+	for rows.Next() {
+		var raw, layer, build, source string
+		if err := rows.Scan(&raw, &layer, &build, &source); err != nil {
+			return nil, nil, err
+		}
+		r := parseExpandTrainerElement([]byte(raw), spellID, 0)
+		r.SpellID = spellID
+		r.Layer, r.Build, r.Source = layer, build, source
+		out = append(out, r)
+		ls.add(layer, build, source)
+	}
+	return out, ls, rows.Err()
+}
+
+// pgItemNamesByIDs resolves item entity names (kind item, property name).
+func pgItemNamesByIDs(ctx context.Context, pool *pgxpool.Pool, ids []string) (map[int64]string, error) {
+	out := map[int64]string{}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	rows, err := pool.Query(ctx, `
+SELECT entity_id, value_json::text
+  FROM public.v_field_provenance
+ WHERE kind = 'item' AND property = 'name' AND entity_id = ANY($1::text[])`, ids)
+	if err != nil {
+		return out, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var eid, raw string
+		if err := rows.Scan(&eid, &raw); err != nil {
+			return out, err
+		}
+		id, perr := strconv.ParseInt(eid, 10, 64)
+		if perr != nil || out[id] != "" {
+			continue
+		}
+		if s := jsonScalarString(raw); strings.TrimSpace(s) != "" {
+			out[id] = strings.TrimSpace(s)
+		}
+	}
+	return out, rows.Err()
+}
+
+// pgSpellLearnedFromItems reads a spell's tier-0 client item-taught learn
+// sources (`learned_from_items`, from ItemXItemEffect → ItemEffect TriggerType=6
+// on pinned build 1.60.1.71619), resolving item names.
+func pgSpellLearnedFromItems(ctx context.Context, pool *pgxpool.Pool, spellID int64) ([]map[string]any, *layerSet, error) {
+	ls := newLayerSet()
+	rows, err := pool.Query(ctx, `
+SELECT value_json::text, layer, COALESCE(target_build, ''), COALESCE(source, '')
+  FROM public.statements
+ WHERE kind = 'spell' AND entity_id = $1 AND property = 'learned_from_items'
+ ORDER BY rank DESC, guid ASC`, strconv.FormatInt(spellID, 10))
+	if err != nil {
+		return nil, ls, err
+	}
+	defer rows.Close()
+	type rawItem struct {
+		ItemID        int64 `json:"item_id"`
+		RequiredLevel int64 `json:"required_level"`
+		IconID        int64 `json:"icon_id"`
+	}
+	var items []rawItem
+	var layer, build, source string
+	for rows.Next() {
+		var raw, ly, bd, src string
+		if err := rows.Scan(&raw, &ly, &bd, &src); err != nil {
+			return nil, ls, err
+		}
+		var arr []rawItem
+		if json.Unmarshal([]byte(raw), &arr) != nil {
+			continue
+		}
+		for _, it := range arr {
+			if it.ItemID <= 0 {
+				continue
+			}
+			items = append(items, it)
+		}
+		if len(arr) > 0 {
+			layer, build, source = ly, bd, src
+			ls.add(ly, bd, src)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, ls, err
+	}
+	if len(items) == 0 {
+		return []map[string]any{}, ls, nil
+	}
+	seen := map[int64]bool{}
+	var idStrs []string
+	for _, it := range items {
+		if !seen[it.ItemID] {
+			seen[it.ItemID] = true
+			idStrs = append(idStrs, strconv.FormatInt(it.ItemID, 10))
+		}
+	}
+	names, _ := pgItemNamesByIDs(ctx, pool, idStrs)
+	out := make([]map[string]any, 0, len(items))
+	for _, it := range items {
+		row := map[string]any{
+			"item_id":        it.ItemID,
+			"href":           fmt.Sprintf("/items/%d", it.ItemID),
+			"required_level": it.RequiredLevel,
+			"source_layer":   layer,
+			"source_build":   build,
+		}
+		if nm := names[it.ItemID]; nm != "" {
+			row["name"] = nm
+			row["item_name"] = nm
+		}
+		if it.IconID > 0 {
+			row["icon_id"] = it.IconID
+		}
+		if source != "" || build != "" {
+			prov := strings.TrimSpace(source)
+			if build != "" {
+				prov += " (build " + build + ")"
+			}
+			row["provenance"] = prov
+		}
+		out = append(out, row)
+	}
+	return out, ls, nil
+}
+
+type trainerLocation struct {
+	ZoneID    int64
+	ZoneName  string
+	X, Y      float64
+	HasCoords bool
+}
+
+// pgTrainerLocation resolves an NPC's held location: world:questie verified
+// zone-percent spawn point (coords) and the zone name (falling back to the npc
+// 'zone' area id). Unheld fields stay zero — never invented.
+func pgTrainerLocation(ctx context.Context, pool *pgxpool.Pool, npcID int64) (trainerLocation, *layerSet, error) {
+	ls := newLayerSet()
+	var loc trainerLocation
+	eid := strconv.FormatInt(npcID, 10)
+	var raw, build string
+	err := pool.QueryRow(ctx, `
+SELECT value_json::text, COALESCE(target_build, '')
+  FROM public.statements
+ WHERE kind = 'npc_spawn' AND entity_id = $1 AND property = 'points' AND layer = 'world:questie'
+ ORDER BY rank DESC, guid ASC LIMIT 1`, eid).Scan(&raw, &build)
+	if err == nil {
+		var pts []struct {
+			X   float64 `json:"x"`
+			Y   float64 `json:"y"`
+			Map int64   `json:"map"`
+		}
+		if json.Unmarshal([]byte(raw), &pts) == nil {
+			found := false
+			for _, p := range pts {
+				if p.Map <= 0 || p.X < 0 || p.X > 100 || p.Y < 0 || p.Y > 100 {
+					continue
+				}
+				if !found || p.Map < loc.ZoneID || (p.Map == loc.ZoneID && (p.X < loc.X || (p.X == loc.X && p.Y < loc.Y))) {
+					loc.ZoneID = p.Map
+					loc.X, loc.Y = p.X, p.Y
+					found = true
+				}
+			}
+			if found {
+				loc.HasCoords = true
+				ls.add("world:questie", build, "")
+			}
+		}
+	}
+	if loc.ZoneID == 0 {
+		var zraw, zlayer, zbuild, zsource string
+		zerr := pool.QueryRow(ctx, `
+SELECT value_json::text, layer, COALESCE(target_build, ''), COALESCE(source, '')
+  FROM public.v_field_provenance
+ WHERE kind = 'npc' AND entity_id = $1 AND property = 'zone'`, eid).Scan(&zraw, &zlayer, &zbuild, &zsource)
+		if zerr == nil {
+			if z, ok := jsonScalarInt(zraw); ok && z > 0 {
+				loc.ZoneID = z
+				ls.add(zlayer, zbuild, zsource)
+			}
+		}
+	}
+	if loc.ZoneID > 0 {
+		var nraw, nlayer, nbuild, nsource string
+		nerr := pool.QueryRow(ctx, `
+SELECT value_json::text, layer, COALESCE(target_build, ''), COALESCE(source, '')
+  FROM public.v_field_provenance
+ WHERE kind = 'zone' AND entity_id = $1 AND property = 'name'`, strconv.FormatInt(loc.ZoneID, 10)).Scan(&nraw, &nlayer, &nbuild, &nsource)
+		if nerr == nil {
+			if s := jsonScalarString(nraw); strings.TrimSpace(s) != "" {
+				loc.ZoneName = strings.TrimSpace(s)
+				ls.add(nlayer, nbuild, nsource)
+			}
+		}
+	}
+	return loc, ls, nil
+}
+
 func trainerNPCIDs(rows []expandTrainerRow) []int64 {
 	var ids []int64
 	seen := map[int64]bool{}

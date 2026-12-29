@@ -1,6 +1,10 @@
 package records
 
-import "fmt"
+import (
+	"fmt"
+
+	"github.com/ianweedlun/notthott/head/internal/render"
+)
 
 templ recordMapPins(m RecordMapVM) {
 	for _, p := range m.Pins {
@@ -271,6 +275,31 @@ templ ItemSourcesSection(s ItemSourcesVM) {
 
 templ SpellTrainersSection(t SpellTrainersVM) {
 	<section data-section="spell-trainers" aria-label="Taught by (trainer records)" class="space-y-3 rounded-box bg-base-200 border border-neutral p-4">
+		if len(t.LearnedFrom) > 0 {
+			<div data-block="learned-from" class="space-y-2">
+				<h2 class="text-xs font-mono uppercase tracking-wider text-base-content/70">Learned from (client item)</h2>
+				<p class="text-xs text-base-content/70">
+					<span>{ fmt.Sprintf("%d client item source(s)", t.LearnedFromTotal) }</span>
+					if t.LearnedFromLayerText != "" {
+						<span class="font-mono text-xs">{ t.LearnedFromLayerText }</span>
+					}
+					<span>client-recorded item learn effects (ItemXItemEffect → ItemEffect TriggerType=6); client-sourced, not a web-resource census.</span>
+				</p>
+				<ul class="learned-from-list space-y-1">
+					for _, li := range t.LearnedFrom {
+						<li class="flex flex-wrap items-center gap-2 text-sm">
+							if li.IconID > 0 {
+								@render.IconTile(li.IconID, li.ItemLink.Name)
+							}
+							@detailRecordLink(li.ItemLink.Href, li.ItemLink.Name, li.ItemLink.Quality)
+							if li.LevelText != "" {
+								<span class="text-xs text-base-content/70">required level { li.LevelText }</span>
+							}
+						</li>
+					}
+				</ul>
+			</div>
+		}
 		<h2 class="text-xs font-mono uppercase tracking-wider text-base-content/70">Taught by (trainer records)</h2>
 		if len(t.Rows) == 0 {
 			<p class="text-xs text-base-content/75">No trainer_service rows recorded for this spell.</p>
@@ -280,7 +309,7 @@ templ SpellTrainersSection(t SpellTrainersVM) {
 				if t.LayerBuildsText != "" {
 					<span class="font-mono text-xs">{ t.LayerBuildsText }</span>
 				}
-				<span>recorded trainer services (annotation, not a client-verified complete class-trainer census). Cost key: copper.</span>
+				<span>recorded trainer services (annotation, not a client-verified complete class-trainer census). Cost key: copper. Zone/coords only when held (world:questie spawn points); — means not held.</span>
 			</p>
 			<div class="overflow-x-auto rounded-box bg-base-100 border border-neutral">
 				<table class="trainers-table table table-sm">
@@ -291,6 +320,8 @@ templ SpellTrainersSection(t SpellTrainersVM) {
 							<th>Cost</th>
 							<th>Rank</th>
 							<th>Source layer</th>
+							<th>Zone</th>
+							<th>Coords</th>
 						</tr>
 					</thead>
 					<tbody>
@@ -301,6 +332,20 @@ templ SpellTrainersSection(t SpellTrainersVM) {
 								<td class="text-xs tabular-nums">{ r.CostText }</td>
 								<td class="text-xs">{ r.RankText }</td>
 								<td class="font-mono text-xs">{ r.Layer }</td>
+								<td class="text-xs">
+									if r.ZoneHref != "" {
+										@detailRecordLink(r.ZoneHref, r.ZoneName, nil)
+									} else {
+										<span>—</span>
+									}
+								</td>
+								<td class="text-xs tabular-nums">
+									if r.CoordsText != "" {
+										<span>{ r.CoordsText }</span>
+									} else {
+										<span>—</span>
+									}
+								</td>
 							</tr>
 						}
 					</tbody>

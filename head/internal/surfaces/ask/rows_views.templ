@@ -115,6 +115,23 @@ templ VendorsSoldByView(v *askengine.ViewPayload) {
 										} else {
 											{ row.NameText }
 										}
+										if row.ZoneText != "" || row.CoordsText != "" || row.ProvenanceText != "" {
+											<div class="text-xs text-base-content/70" style="margin-top:2px;">
+												if row.ZoneText != "" {
+													if row.HasZoneLink {
+														@answerBracketLink(row.ZoneLink)
+													} else {
+														{ row.ZoneText }
+													}
+												}
+												if row.CoordsText != "" {
+													<span> · { row.CoordsText }</span>
+												}
+												if row.ProvenanceText != "" {
+													<span> · { row.ProvenanceText }</span>
+												}
+											</div>
+										}
 									</td>
 									<td class="font-mono text-xs tabular-nums" style="padding:6px 8px;white-space:nowrap;">{ row.StackText }</td>
 									<td class="text-xs" style="padding:6px 8px;overflow-wrap:anywhere;">{ row.HrefText }</td>
@@ -153,6 +170,23 @@ templ TrainersTaughtByView(v *askengine.ViewPayload) {
 											@answerBracketLink(row.NameLink)
 										} else {
 											{ row.NameText }
+										}
+										if row.ZoneText != "" || row.CoordsText != "" || row.ProvenanceText != "" {
+											<div class="text-xs text-base-content/70" style="margin-top:2px;">
+												if row.ZoneText != "" {
+													if row.HasZoneLink {
+														@answerBracketLink(row.ZoneLink)
+													} else {
+														{ row.ZoneText }
+													}
+												}
+												if row.CoordsText != "" {
+													<span> · { row.CoordsText }</span>
+												}
+												if row.ProvenanceText != "" {
+													<span> · { row.ProvenanceText }</span>
+												}
+											</div>
 										}
 									</td>
 								</tr>

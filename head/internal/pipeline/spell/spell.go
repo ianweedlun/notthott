@@ -49,10 +49,33 @@ type SpellRow struct {
 	GCDMS           *int64
 }
 
+// LearnedFromItem is one tier-0 client item→teach-spell edge derived by rule
+// from ItemXItemEffect → ItemEffect with TriggerType=6 ("learn spell"). The
+// item name is resolved from the item entity at render time; required level and
+// icon come from the same pinned client export.
+type LearnedFromItem struct {
+	ItemID        int64 `json:"item_id"`
+	RequiredLevel int64 `json:"required_level"`
+	IconID        int64 `json:"icon_id,omitempty"`
+	ItemEffectID  int64 `json:"item_effect_id"`
+}
+
+// itemEffectTriggerLearnSpell is the client ItemEffect.TriggerType value for an
+// effect that teaches the item holder a spell (verified against the pinned
+// 71619 export: all 3,335 TriggerType=6 rows teach their SpellID — e.g. item
+// 3090 Tome of Frostbolt → 116, 986 → 205, 1554 → 837, 4151 → 7322; 94
+// "Libram/Memory/Rune" learn-ability items carry no "Teaches" prose but still
+// teach a spell, while 10 "Teaches you how to summon" companion items use
+// TriggerType=0 OnUse and are not spell-teach rows).
+const itemEffectTriggerLearnSpell = 6
+
 // Data holds all loaded spell records from a client export SQLite.
 type Data struct {
 	Build string
 	Rows  []SpellRow
+	// LearnedFromItems maps learned spell ID -> sorted client item teach sources
+	// (spell IDs outside the pinned spell universe are dropped).
+	LearnedFromItems map[int64][]LearnedFromItem
 }
 
 type powerTypeInfo struct {
@@ -344,7 +367,69 @@ func Load(dbPath string) (*Data, error) {
 	for i, id := range ids {
 		d.Rows[i] = *byID[id]
 	}
+
+	d.LearnedFromItems = loadLearnedFromItems(db, byID)
 	return d, nil
+}
+
+// loadLearnedFromItems computes the full client item→teach-spell set by rule
+// from ItemXItemEffect → ItemEffect (TriggerType=6, any LegacySlotIndex),
+// joined to ItemSparse.RequiredLevel and Item.IconFileDataID. Only spells in
+// the pinned spell universe (byID) are kept; every other spell ID has no spell
+// entity to attach to. Items are sorted by item_id and deduped per spell.
+func loadLearnedFromItems(db *sql.DB, spellIDs map[int64]*SpellRow) map[int64][]LearnedFromItem {
+	out := map[int64][]LearnedFromItem{}
+	if !hasTable(db, "ItemXItemEffect") || !hasTable(db, "ItemEffect") {
+		return out
+	}
+	reqExpr := "0"
+	joins := ""
+	if hasTable(db, "ItemSparse") && hasColumn(db, "ItemSparse", "RequiredLevel") {
+		reqExpr = "COALESCE(isp.RequiredLevel, 0)"
+		joins += " LEFT JOIN ItemSparse isp ON isp.ID = ix.ItemID"
+	}
+	iconExpr := "0"
+	if hasTable(db, "Item") && hasColumn(db, "Item", "IconFileDataID") {
+		iconExpr = "COALESCE(it.IconFileDataID, 0)"
+		joins += " LEFT JOIN Item it ON it.ID = ix.ItemID"
+	}
+	q := `SELECT ie.SpellID, ix.ItemID, ie.ID, ` + reqExpr + `, ` + iconExpr + `
+		FROM ItemXItemEffect ix
+		JOIN ItemEffect ie ON ie.ID = ix.ItemEffectID` + joins + `
+		WHERE ie.TriggerType = ` + fmt.Sprintf("%d", itemEffectTriggerLearnSpell) + ` AND ie.SpellID > 0
+		ORDER BY ie.SpellID, ix.ItemID, ie.ID`
+	rows, err := db.Query(q)
+	if err != nil {
+		return out
+	}
+	defer rows.Close()
+	seen := map[int64]map[int64]bool{}
+	for rows.Next() {
+		var spellID, itemID, effectID, req, icon int64
+		if err := rows.Scan(&spellID, &itemID, &effectID, &req, &icon); err != nil {
+			return out
+		}
+		if _, ok := spellIDs[spellID]; !ok {
+			continue
+		}
+		if seen[spellID] == nil {
+			seen[spellID] = map[int64]bool{}
+		}
+		if seen[spellID][itemID] {
+			continue
+		}
+		seen[spellID][itemID] = true
+		out[spellID] = append(out[spellID], LearnedFromItem{
+			ItemID:        itemID,
+			RequiredLevel: req,
+			IconID:        icon,
+			ItemEffectID:  effectID,
+		})
+	}
+	if rows.Err() != nil {
+		return map[int64][]LearnedFromItem{}
+	}
+	return out
 }
 
 // Synthesize emits canonical statements for all loaded spells into ctx.
@@ -407,6 +492,11 @@ func Synthesize(ctx *oracle.SynthContext, data *Data) error {
 		}
 		if r.GCDMS != nil {
 			if err := ctx.AddBase("spell", r.ID, "gcd_ms", *r.GCDMS, "client:SpellCooldowns.StartRecoveryTime"); err != nil {
+				return err
+			}
+		}
+		if items := data.LearnedFromItems[r.ID]; len(items) > 0 {
+			if err := ctx.AddBase("spell", r.ID, "learned_from_items", items, "client:ItemXItemEffect+ItemEffect.TriggerType=6"); err != nil {
 				return err
 			}
 		}

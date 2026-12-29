@@ -547,6 +547,51 @@ func vendorsHeadline(resp Response) (string, string) {
 	return main, body
 }
 
+// trainerItemSources reads the client item-taught learn source rows from the
+// trainers.taught_by fields (tolerant of in-process and round-tripped shapes).
+func trainerItemSources(fields map[string]any) (names []string, ids []int64) {
+	if fields == nil {
+		return nil, nil
+	}
+	rows := make([]map[string]any, 0)
+	switch v := fields["learned_from_items"].(type) {
+	case []map[string]any:
+		rows = append(rows, v...)
+	case []any:
+		for _, el := range v {
+			if m, ok := el.(map[string]any); ok {
+				rows = append(rows, m)
+			}
+		}
+	}
+	for _, m := range rows {
+		var id int64
+		switch v := m["item_id"].(type) {
+		case int64:
+			id = v
+		case int:
+			id = int64(v)
+		case float64:
+			id = int64(v)
+		}
+		nm := ""
+		if s, ok := m["name"].(string); ok && s != "" {
+			nm = s
+		} else if s, ok := m["item_name"].(string); ok && s != "" {
+			nm = s
+		}
+		if nm == "" && id <= 0 {
+			continue
+		}
+		if nm == "" {
+			nm = fmt.Sprintf("Item %d", id)
+		}
+		names = append(names, nm)
+		ids = append(ids, id)
+	}
+	return names, ids
+}
+
 func trainersHeadline(resp Response) (string, string) {
 	var scope string
 	if coverage, ok := resp.Fields["trainer_export_scope"].(trainerExportCoverage); ok {
@@ -556,7 +601,7 @@ func trainersHeadline(resp Response) (string, string) {
 	case "not_found":
 		if resp.Reason == "trainer_not_found" && resp.Entity != nil {
 			main := fmt.Sprintf("No recorded trainers for %s in held trainer export", resp.Entity.Name)
-			body := fmt.Sprintf("Spell #%d exists, but no services are recorded for it. %s", resp.Entity.ID, scope)
+			body := fmt.Sprintf("Spell #%d exists, but no services are recorded for it and no client item-taught learn source (ItemXItemEffect → ItemEffect TriggerType=6, build 1.60.1.71619) is held for it. %s", resp.Entity.ID, scope)
 			return main, strings.TrimSpace(body)
 		}
 		return "No such spell", fmt.Sprintf("No spell matches %q.", resp.Query)
@@ -573,6 +618,11 @@ func trainersHeadline(resp Response) (string, string) {
 	if n, ok := mapSliceLen(resp.Fields["recorded_count"]); ok {
 		count = n
 	}
+	itemNames, itemIDs := trainerItemSources(resp.Fields)
+	itemLabels := make([]string, 0, len(itemNames))
+	for i, nm := range itemNames {
+		itemLabels = append(itemLabels, fmt.Sprintf("%s (item %d)", nm, itemIDs[i]))
+	}
 	names := []string{}
 	if v := resp.View; v != nil {
 		for i, r := range v.Rows {
@@ -582,10 +632,30 @@ func trainersHeadline(resp Response) (string, string) {
 			names = append(names, fmt.Sprintf("%v (#%v)", r["name"], r["npc_id"]))
 		}
 	}
-	main := fmt.Sprintf("%d recorded trainer(s) teach %s", count, spellName)
-	body := fmt.Sprintf("Recorded trainers (world:eglink): %s.", strings.Join(names, ", "))
+	var main string
+	switch {
+	case len(itemLabels) > 0 && count > 0:
+		main = fmt.Sprintf("%s teaches %s; %d recorded trainer(s) also teach it", itemLabels[0], spellName, count)
+	case len(itemLabels) > 0:
+		main = fmt.Sprintf("%s teaches %s (client item source)", itemLabels[0], spellName)
+	default:
+		main = fmt.Sprintf("%d recorded trainer(s) teach %s", count, spellName)
+	}
+	parts := make([]string, 0, 4)
+	if len(itemLabels) > 0 {
+		parts = append(parts, "Client item learn source (client:ItemXItemEffect+ItemEffect TriggerType=6, build 1.60.1.71619): "+strings.Join(itemLabels, ", ")+".")
+	}
+	if count > 0 {
+		parts = append(parts, fmt.Sprintf("Recorded trainer NPCs (world:eglink trainers.json; partial crowd-sourced slice, not a complete trainer list): %s.", strings.Join(names, ", ")))
+	} else if len(itemLabels) > 0 {
+		parts = append(parts, "No recorded trainer NPC rows for this spell in the held trainer export.")
+	}
+	body := strings.Join(parts, " ")
 	if scope != "" {
-		body += " " + scope
+		if body != "" {
+			body += " "
+		}
+		body += scope
 	}
 	return main, body
 }
