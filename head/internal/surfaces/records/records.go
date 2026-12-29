@@ -892,10 +892,12 @@ type DetailViewModel struct {
 	Vendor         *VendorExtrasVM
 	ItemSources    *ItemSourcesVM
 	ItemSourceMap  *ItemSourceMapVM
+	ItemSoldBy     *ItemSoldByVM
 	Trainers       *SpellTrainersVM
 	TrainerMap     *SpellTrainerMapVM
 	QuestSteps     *QuestStepsVM
 	QuestChain     *QuestChainVM
+	QuestStarterItems *QuestStarterItemsVM
 	QuestRewards   *W7QuestRewardsVM
 	NPCQuests      *W7NPCQuestsVM
 
@@ -1028,7 +1030,7 @@ func decodeJSONArray[T any](raw string) ([]T, bool) {
 func collectLinkedRefs(kind string, byProp map[string]oracle2.FieldRow) []oracle2.EntityRef {
 	var refs []oracle2.EntityRef
 	if kind == "quest" {
-		for _, prop := range []string{"givers", "finishers"} {
+		for _, prop := range []string{"givers", "finishers", "starter_items"} {
 			if r, ok := byProp[prop]; ok {
 				if links, ok := decodeJSONArray[jsonEntityLink](r.ValueJSON); ok {
 					for _, l := range links {
@@ -1144,6 +1146,7 @@ var propertyLabels = map[string]string{
 	"finishers":          "Finished by",
 	"giver_npcs":         "Giver NPCs",
 	"finisher_npcs":      "Finisher NPCs",
+	"starter_items":      "Starter items",
 	"prereq":             "Prerequisites",
 	"item_rewards":       "Item rewards",
 	"money":              "Money reward",
@@ -1199,7 +1202,7 @@ func labelForProperty(kind, prop string) string {
 
 var preferredPropOrder = map[string][]string{
 	"item":   {"name", "quality", "item_level", "required_level", "inventory_type", "buy_price", "sell_price", "icon_id"},
-	"quest":  {"title", "level", "min_level", "side", "zone", "zone_name", "type", "classes", "races", "objective_text", "description", "typed_objectives", "givers", "finishers", "giver_npcs", "finisher_npcs", "prereq", "item_rewards", "money", "reputation_rewards"},
+	"quest":  {"title", "level", "min_level", "side", "zone", "zone_name", "type", "classes", "races", "objective_text", "description", "typed_objectives", "givers", "finishers", "giver_npcs", "finisher_npcs", "starter_items", "prereq", "item_rewards", "money", "reputation_rewards"},
 	"npc":    {"name", "subname", "level", "zone"},
 	"object": {"name", "type", "zone", "quest_ids", "quest_links"},
 	"spell":  {"name", "description", "icon_id", "power_cost", "subtext", "aura_description"},
@@ -1512,7 +1515,7 @@ func buildDetailViewModel(kind, id string, fieldRows []oracle2.FieldRow, stmts [
 				}
 				return makeField(prop, lbl, zText, "present", false, nil)
 			}
-		case "givers", "finishers":
+		case "givers", "finishers", "starter_items":
 			if arr, ok := decodeJSONArray[jsonEntityLink](r.ValueJSON); ok {
 				if len(arr) == 0 {
 					return makeField(prop, lbl, "", "empty", false, nil)

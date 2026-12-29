@@ -113,7 +113,11 @@ func loadHeldSpellNameIDs(clientDBPath string) (map[int64]bool, error) {
 	return out, nil
 }
 
-func loadForeverFraddonsTrainers(dbPath, clientDBPath string) (*foreverTrainerDoc, error) {
+// openPinnedForeverFraddons verifies the pinned slice sqlite (sha256 + in-file
+// import_meta commit/manifest hash) and returns a read-only handle. Every
+// foreverfraddons layer (trainers, vend, start) reads through this single
+// verified handle so no unpinned second sqlite path can be opened.
+func openPinnedForeverFraddons(dbPath string) (*sql.DB, error) {
 	if dbPath == "" {
 		dbPath = DefaultForeverFraddonsDB
 	}
@@ -136,7 +140,6 @@ func loadForeverFraddonsTrainers(dbPath, clientDBPath string) (*foreverTrainerDo
 	if err != nil {
 		return nil, fmt.Errorf("open foreverfraddons trainer db %s: %w", dbPath, err)
 	}
-	defer db.Close()
 
 	// Cross-check the in-file provenance against the pinned commit/manifest so
 	// a different file with a colliding hash can never slip through silently.
@@ -152,12 +155,26 @@ func loadForeverFraddonsTrainers(dbPath, clientDBPath string) (*foreverTrainerDo
 		_ = mrows.Close()
 	}
 	if meta["pinned_commit"] != "" && meta["pinned_commit"] != trainerExactSourceCommit {
+		_ = db.Close()
 		return nil, fmt.Errorf("foreverfraddons trainer db pinned_commit = %q, want %q", meta["pinned_commit"], trainerExactSourceCommit)
 	}
 	if meta["manifest_data_hash"] != "" && meta["manifest_data_hash"] != trainerExactManifestDataHash {
+		_ = db.Close()
 		return nil, fmt.Errorf("foreverfraddons trainer db manifest_data_hash = %q, want %q", meta["manifest_data_hash"], trainerExactManifestDataHash)
 	}
+	return db, nil
+}
 
+func loadForeverFraddonsTrainers(dbPath, clientDBPath string) (*foreverTrainerDoc, error) {
+	db, err := openPinnedForeverFraddons(dbPath)
+	if err != nil {
+		return nil, err
+	}
+	defer db.Close()
+	return decodeForeverFraddonsTrainers(db, clientDBPath)
+}
+
+func decodeForeverFraddonsTrainers(db *sql.DB, clientDBPath string) (*foreverTrainerDoc, error) {
 	heldSpells, err := loadHeldSpellNameIDs(clientDBPath)
 	if err != nil {
 		return nil, err

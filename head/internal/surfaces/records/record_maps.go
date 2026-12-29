@@ -261,6 +261,33 @@ type ItemSourcesVM struct {
 	Build           string
 }
 
+// ForeverFraddonsAttribution is the slice-level display attribution for the
+// annot:foreverfraddons layer (Wave-2 vend/start fills). Per-row src badges are
+// absent from the pinned slice, so attribution is slice-level only.
+const ForeverFraddonsAttribution = "Data from foreverfraddons/forever-db (GPL-3.0; CC BY-SA 4.0 parts)"
+
+// ItemSoldByVM lists the vendor NPCs that sell an item from the additive
+// annot:foreverfraddons item_source.sold_by statement.
+type ItemSoldByVM struct {
+	Rows        []LinkedEntity
+	Total       int
+	Layer       string
+	Build       string
+	Source      string
+	Attribution string
+}
+
+// QuestStarterItemsVM lists the items that start a quest from the additive
+// annot:foreverfraddons quest.starter_items statement (never NPC givers).
+type QuestStarterItemsVM struct {
+	Rows        []LinkedEntity
+	Total       int
+	Layer       string
+	Build       string
+	Source      string
+	Attribution string
+}
+
 type SpellTrainerRowVM struct {
 	TrainerLink LinkedEntity
 	LevelText   string
@@ -1312,6 +1339,134 @@ func buildItemSources(
 	return vm, nil
 }
 
+type soldByValueRaw struct {
+	NPCIDs       []int64 `json:"npc_ids"`
+	Count        int     `json:"count"`
+	Attribution  string  `json:"attribution"`
+	Source       string  `json:"source"`
+	TargetBuild  string  `json:"target_build"`
+	SliceBuild   string  `json:"slice_build"`
+	SourceCommit string  `json:"source_commit"`
+}
+
+// buildItemSoldBy reads the additive annot:foreverfraddons item_source.sold_by
+// statement for an item and resolves held NPC names for the Sold by section.
+// Returns nil when the item holds no sold_by statement.
+func buildItemSoldBy(
+	ctx context.Context,
+	id string,
+	allNames map[oracle2.EntityRef]string,
+	ensureNames func(context.Context, []oracle2.EntityRef) error,
+	stmtSrc StatementQuerier,
+) (*ItemSoldByVM, error) {
+	if stmtSrc == nil {
+		return nil, nil
+	}
+	stmts, err := stmtSrc.QueryStatementsByKinds(ctx, []string{"item_source"}, []string{id})
+	if err != nil {
+		return nil, err
+	}
+	for _, st := range stmts {
+		if st.Kind != "item_source" || st.EntityID != id || st.Property != "sold_by" {
+			continue
+		}
+		var v soldByValueRaw
+		if err := json.Unmarshal([]byte(st.ValueJSON), &v); err != nil || len(v.NPCIDs) == 0 {
+			continue
+		}
+		ids := make([]int64, 0, len(v.NPCIDs))
+		seen := map[int64]bool{}
+		for _, nid := range v.NPCIDs {
+			if nid <= 0 || seen[nid] {
+				continue
+			}
+			seen[nid] = true
+			ids = append(ids, nid)
+		}
+		sort.Slice(ids, func(i, j int) bool { return ids[i] < ids[j] })
+		refs := make([]oracle2.EntityRef, 0, len(ids))
+		for _, nid := range ids {
+			refs = append(refs, oracle2.EntityRef{Kind: "npc", ID: strconv.FormatInt(nid, 10)})
+		}
+		if ensureNames != nil {
+			_ = ensureNames(ctx, refs)
+		}
+		rows := make([]LinkedEntity, 0, len(ids))
+		for _, nid := range ids {
+			ns := strconv.FormatInt(nid, 10)
+			rows = append(rows, LinkedEntity{
+				Href: "/npcs/" + ns,
+				Name: lookupEntityName(allNames, "npc", ns, "NPC"),
+			})
+		}
+		attr := v.Attribution
+		if attr == "" {
+			attr = ForeverFraddonsAttribution
+		}
+		return &ItemSoldByVM{
+			Rows:        rows,
+			Total:       len(rows),
+			Layer:       st.Layer,
+			Build:       st.TargetBuild,
+			Source:      st.Source,
+			Attribution: attr,
+		}, nil
+	}
+	return nil, nil
+}
+
+// buildQuestStarterItems reads the quest.starter_items field row (mirroring the
+// givers typed-link envelope) and resolves held item names for the Started by
+// item section. Returns nil when the quest holds no starter_items statement.
+func buildQuestStarterItems(
+	ctx context.Context,
+	byProp map[string]oracle2.FieldRow,
+	allNames map[oracle2.EntityRef]string,
+	ensureNames func(context.Context, []oracle2.EntityRef) error,
+) *QuestStarterItemsVM {
+	r, ok := byProp["starter_items"]
+	if !ok {
+		return nil
+	}
+	arr, ok := decodeJSONArray[jsonEntityLink](r.ValueJSON)
+	if !ok || len(arr) == 0 {
+		return nil
+	}
+	ids := make([]int64, 0, len(arr))
+	seen := map[int64]bool{}
+	for _, el := range arr {
+		if el.ID <= 0 || seen[el.ID] {
+			continue
+		}
+		seen[el.ID] = true
+		ids = append(ids, el.ID)
+	}
+	sort.Slice(ids, func(i, j int) bool { return ids[i] < ids[j] })
+	refs := make([]oracle2.EntityRef, 0, len(ids))
+	for _, iid := range ids {
+		refs = append(refs, oracle2.EntityRef{Kind: "item", ID: strconv.FormatInt(iid, 10)})
+	}
+	if ensureNames != nil {
+		_ = ensureNames(ctx, refs)
+	}
+	rows := make([]LinkedEntity, 0, len(ids))
+	for _, iid := range ids {
+		is := strconv.FormatInt(iid, 10)
+		rows = append(rows, LinkedEntity{
+			Href: "/items/" + is,
+			Name: lookupEntityName(allNames, "item", is, "Item"),
+		})
+	}
+	return &QuestStarterItemsVM{
+		Rows:        rows,
+		Total:       len(rows),
+		Layer:       r.Layer,
+		Build:       r.TargetBuild,
+		Source:      r.Source,
+		Attribution: ForeverFraddonsAttribution,
+	}
+}
+
 func decodeSingleItemSource(raw string) (itemSourceRaw, bool) {
 	var out itemSourceRaw
 	trimmed := strings.TrimSpace(raw)
@@ -1538,6 +1693,7 @@ func attachDetailExtras(
 			return err
 		}
 		vm.QuestLocations = ql
+		vm.QuestStarterItems = buildQuestStarterItems(ctx, byProp, allNames, ensureNames)
 	case "vendor":
 		vx, err := buildVendorExtras(ctx, vm.ID, byProp, allNames, ensureNames, stmtSrc, build)
 		if err != nil {
@@ -1555,6 +1711,11 @@ func attachDetailExtras(
 			return err
 		}
 		vm.ItemSourceMap = sm
+		sb, err := buildItemSoldBy(ctx, vm.ID, allNames, ensureNames, stmtSrc)
+		if err != nil {
+			return err
+		}
+		vm.ItemSoldBy = sb
 	case "spell":
 		tr, err := buildSpellTrainers(ctx, vm.ID, allNames, ensureNames, stmtSrc, build)
 		if err != nil {

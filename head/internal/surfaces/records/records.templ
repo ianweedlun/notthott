@@ -413,8 +413,14 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 				@QuestChainSection(*vm.QuestChain)
 				@ChainQuestChecklistSection(chainQCheckBuildVM(vm.ID, vm.Name, *vm.QuestChain))
 			}
+			if vm.QuestStarterItems != nil {
+				@QuestStarterItemsSection(*vm.QuestStarterItems)
+			}
 			if vm.Vendor != nil {
 				@VendorExtrasSections(*vm.Vendor)
+			}
+			if vm.ItemSoldBy != nil {
+				@ItemSoldBySection(*vm.ItemSoldBy)
 			}
 			if vm.ItemSources != nil {
 				@ItemSourcesSection(*vm.ItemSources)

@@ -7584,6 +7584,7 @@
               "community:foreverdb",
               "annot:cjber",
               "annot:foreverdb-addon",
+              "annot:foreverfraddons",
               "anchor_client",
               "anchor_wiki",
               "derived_client_exploration",
@@ -7811,7 +7812,7 @@
           "fields": {
             "type": "object",
             "additionalProperties": true,
-            "description": "Statement-derived record fields plus additive HTML-parity section fields when available: locations (NPC/object: HTML Locations rows followed by deterministic verified world:questie zone-% points up to 50 entries, with locations_total equal to the full qualifying point count), sources (item: first 30 item_source entries with sources_total equal to all matching rows before the page cap), taught_by (spell: first 25 trainer_service entries with taught_by_total), loot_sources (dungeon: first 30 matched-boss item_source rows with loot_sources_total), map_pins (quest: world:questie giver/finisher map pins), and teaches_spells (item: kept `learned_from_items` teach edges with teaches_spells_total and teaches_spells_meta).",
+            "description": "Statement-derived record fields plus additive HTML-parity section fields when available: locations (NPC/object: HTML Locations rows followed by deterministic verified world:questie zone-% points up to 50 entries, with locations_total equal to the full qualifying point count), sources (item: first 30 item_source entries with sources_total equal to all matching rows before the page cap), taught_by (spell: first 25 trainer_service entries with taught_by_total), loot_sources (dungeon: first 30 matched-boss item_source rows with loot_sources_total), map_pins (quest: world:questie giver/finisher map pins), sold_by (item: annot:foreverfraddons vendor NPC list [{npc_id, name}] with sold_by_total and slice attribution, additive alongside sources), starter_items (quest: annot:foreverfraddons starter items [{item_id, name}] with starter_items_total, rendered separately from NPC givers), and teaches_spells (item: kept `learned_from_items` teach edges with teaches_spells_total and teaches_spells_meta).",
             "properties": {
               "locations": {
                 "type": "array",
