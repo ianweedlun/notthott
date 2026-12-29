@@ -273,6 +273,54 @@ templ ItemSourcesSection(s ItemSourcesVM) {
 	</section>
 }
 
+templ ItemSoldBySection(s ItemSoldByVM) {
+	<section data-section="item-sold-by" aria-label="Sold by" class="space-y-3 rounded-box bg-base-200 border border-neutral p-4">
+		<h2 class="text-xs font-mono uppercase tracking-wider text-base-content/70">Sold by</h2>
+		if len(s.Rows) == 0 {
+			<p class="text-xs text-base-content/75">No vendor NPC rows recorded</p>
+		} else {
+			<p class="text-xs text-base-content/70">
+				<span>{ fmt.Sprintf("Showing %d of %d vendor NPC sources", len(s.Rows), s.Total) }</span>
+				<span class="font-mono text-xs">{ s.Layer } · build { s.Build }</span>
+			</p>
+			<ul class="sold-by-list space-y-1">
+				for _, r := range s.Rows {
+					<li class="text-sm">
+						@detailRecordLink(r.Href, r.Name, r.Quality)
+					</li>
+				}
+			</ul>
+			if s.Attribution != "" {
+				<p class="text-xs text-base-content/65">{ s.Attribution }</p>
+			}
+		}
+	</section>
+}
+
+templ QuestStarterItemsSection(s QuestStarterItemsVM) {
+	<section data-section="quest-starter-items" aria-label="Started by item" class="space-y-3 rounded-box bg-base-200 border border-neutral p-4">
+		<h2 class="text-xs font-mono uppercase tracking-wider text-base-content/70">Started by item</h2>
+		if len(s.Rows) == 0 {
+			<p class="text-xs text-base-content/75">No starter items recorded</p>
+		} else {
+			<p class="text-xs text-base-content/70">
+				<span>{ fmt.Sprintf("%d starter item(s) — items that start this quest (not NPC givers)", s.Total) }</span>
+				<span class="font-mono text-xs">{ s.Layer } · build { s.Build }</span>
+			</p>
+			<ul class="starter-items-list space-y-1">
+				for _, r := range s.Rows {
+					<li class="text-sm">
+						@detailRecordLink(r.Href, r.Name, r.Quality)
+					</li>
+				}
+			</ul>
+			if s.Attribution != "" {
+				<p class="text-xs text-base-content/65">{ s.Attribution }</p>
+			}
+		}
+	</section>
+}
+
 templ SpellTrainersSection(t SpellTrainersVM) {
 	<section data-section="spell-trainers" aria-label="Taught by (trainer records)" class="space-y-3 rounded-box bg-base-200 border border-neutral p-4">
 		if len(t.LearnedFrom) > 0 {

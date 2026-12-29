@@ -5469,6 +5469,7 @@
               "community:foreverdb",
               "annot:cjber",
               "annot:foreverdb-addon",
+              "annot:foreverfraddons",
               "anchor_client",
               "anchor_wiki",
               "derived_client_exploration",

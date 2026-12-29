@@ -252,6 +252,15 @@ The v1.6 trainer-service precedence row is amended (v1.6 History text preserved)
   `(npc_id, spell_id)`. Where both hold a pair, the observed row's cost/service
   fields stay primary (never overwritten) and both sources are carried; union
   membership is preserved.
+- **Additive-only properties 2026-12-29 (no rules_version bump):** `item_source.sold_by`
+  and `quest.starter_items` from `annot:foreverfraddons` (pinned slice `4d1999f`,
+  sha256 `03146a90…`; attribution `Data from foreverfraddons/forever-db (GPL-3.0;
+  CC BY-SA 4.0 parts)`); join-gated to held `item`/`quest`/`npc` entities; never
+  overwrite client `BuyPrice` or existing `item_source.designed`/`recorded` or
+  `quest.givers`. `sold_by` is one statement per item (sorted held vendor NPC ids,
+  empty vendor arrays emit nothing); `starter_items` is one statement per quest
+  (sorted item links, mirroring the `givers` typed-link envelope, never folded into
+  `givers`/`giver_npcs`). No precedence or food-chain rule changed.
 
 ## History
 

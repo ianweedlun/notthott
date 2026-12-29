@@ -68,7 +68,7 @@ func newBuilder(targetBuild string) *builder {
 		stmts:       make([]oracle2.StatementInput, 0, 390000),
 		quals:       make([]oracle2.QualifierInput, 0, 6000),
 		cSeq:        make(map[string]int),
-		layerCommit: map[string]string{rareLayer: rareSourceCommit},
+		layerCommit: map[string]string{rareLayer: rareSourceCommit, trainerExactLayer: trainerExactSourceCommit},
 		retrievedAt: map[string]string{rareLayer: "2026-12-23T15:33:02Z"},
 	}
 }
@@ -207,9 +207,18 @@ func BuildToPG(ctx context.Context, pool *pgxpool.Pool, opts Options) (*BuildRep
 	if err != nil {
 		return nil, fmt.Errorf("load client: %w", err)
 	}
-	ffTrainers, err := loadForeverFraddonsTrainers(opts.ForeverFraddonsDB, opts.ClientDB)
+	ffDB, err := openPinnedForeverFraddons(opts.ForeverFraddonsDB)
 	if err != nil {
 		return nil, fmt.Errorf("load foreverfraddons trainer layer: %w", err)
+	}
+	defer ffDB.Close()
+	ffTrainers, err := decodeForeverFraddonsTrainers(ffDB, opts.ClientDB)
+	if err != nil {
+		return nil, fmt.Errorf("load foreverfraddons trainer layer: %w", err)
+	}
+	ffFills, err := decodeForeverFraddonsFills(ffDB)
+	if err != nil {
+		return nil, fmt.Errorf("load foreverfraddons fill layer: %w", err)
 	}
 	qData, _, err := questie.Load(questie.Options{SourceDir: opts.QuestieDir, RetrievedAt: opts.RetrievedAt})
 	if err != nil {
@@ -929,6 +938,9 @@ func BuildToPG(ctx context.Context, pool *pgxpool.Pool, opts Options) (*BuildRep
 		return nil, err
 	}
 	if err := addRareStatus(b, npcIDs, rareSrc); err != nil {
+		return nil, err
+	}
+	if _, err := addForeverFraddonsFills(b, ffFills); err != nil {
 		return nil, err
 	}
 

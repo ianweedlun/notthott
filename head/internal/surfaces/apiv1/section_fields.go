@@ -132,6 +132,7 @@ func attachSectionFields(ctx context.Context, store Store, kind, id string, ownS
 		attachSectionLootSources(ctx, store, id, rows, fields)
 	case "quest":
 		attachSectionQuestMapPins(ctx, sq, rows, fields)
+		attachSectionQuestStarterItems(ctx, sq, id, ownStmts, fields)
 	}
 }
 
@@ -352,6 +353,168 @@ func attachSectionItemSources(ctx context.Context, sq sectionStatementQuerier, i
 	sources, total := sectionSourcesFromStatements(stmts, id)
 	fields["sources"] = sources
 	fields["sources_total"] = total
+	attachSectionItemSoldBy(ctx, sq, id, stmts, fields)
+}
+
+type sectionSoldByRaw struct {
+	NPCIDs       []int64 `json:"npc_ids"`
+	Count        int     `json:"count"`
+	Attribution  string  `json:"attribution"`
+	Source       string  `json:"source"`
+	TargetBuild  string  `json:"target_build"`
+	SliceBuild   string  `json:"slice_build"`
+	SourceCommit string  `json:"source_commit"`
+}
+
+// attachSectionItemSoldBy exposes the additive annot:foreverfraddons
+// item_source.sold_by vendor list as fields.sold_by [{npc_id, name}] plus
+// sold_by_total. Existing sources/sources_total (designed/recorded/chance) are
+// never touched. Optional: omitted when the item has no sold_by statement.
+func attachSectionItemSoldBy(ctx context.Context, sq sectionStatementQuerier, id string, stmts []oracle2.StatementRow, fields map[string]any) {
+	var sold *sectionSoldByRaw
+	var layer, source, build string
+	for i := range stmts {
+		st := stmts[i]
+		if st.Kind != "item_source" || st.EntityID != id || st.Property != "sold_by" {
+			continue
+		}
+		var v sectionSoldByRaw
+		if err := json.Unmarshal([]byte(st.ValueJSON), &v); err != nil {
+			continue
+		}
+		if len(v.NPCIDs) == 0 {
+			continue
+		}
+		sold = &v
+		layer, source, build = st.Layer, st.Source, st.TargetBuild
+		break
+	}
+	if sold == nil {
+		return
+	}
+	ids := make([]int64, 0, len(sold.NPCIDs))
+	seen := map[int64]bool{}
+	for _, nid := range sold.NPCIDs {
+		if nid <= 0 || seen[nid] {
+			continue
+		}
+		seen[nid] = true
+		ids = append(ids, nid)
+	}
+	sort.Slice(ids, func(i, j int) bool { return ids[i] < ids[j] })
+	names := map[int64]string{}
+	if sq != nil && len(ids) > 0 {
+		idStrs := make([]string, 0, len(ids))
+		for _, nid := range ids {
+			idStrs = append(idStrs, strconv.FormatInt(nid, 10))
+		}
+		nstmts, err := sq.SectionStatements(ctx, []string{"npc"}, idStrs)
+		if err != nil {
+			return // omit sold_by on optional query error
+		}
+		for _, st := range nstmts {
+			if st.Kind == "npc" && st.Property == "name" {
+				if nid, perr := strconv.ParseInt(st.EntityID, 10, 64); perr == nil && names[nid] == "" {
+					if s, ok := oracle2.DecodeJSONString(st.ValueJSON); ok && strings.TrimSpace(s) != "" {
+						names[nid] = strings.TrimSpace(s)
+					}
+				}
+			}
+		}
+	}
+	rows := make([]map[string]any, 0, len(ids))
+	for _, nid := range ids {
+		name := names[nid]
+		if name == "" {
+			name = fmt.Sprintf("NPC %d", nid)
+		}
+		rows = append(rows, map[string]any{"npc_id": nid, "name": name})
+	}
+	fields["sold_by"] = rows
+	fields["sold_by_total"] = len(rows)
+	fields["sold_by_layer"] = layer
+	fields["sold_by_build"] = build
+	fields["sold_by_source"] = source
+	fields["sold_by_attribution"] = sold.Attribution
+	if sold.SliceBuild != "" {
+		fields["sold_by_slice_build"] = sold.SliceBuild
+	}
+	if sold.SourceCommit != "" {
+		fields["sold_by_source_commit"] = sold.SourceCommit
+	}
+}
+
+type sectionStarterItemLink struct {
+	ID   int64  `json:"id"`
+	Kind string `json:"kind"`
+}
+
+// attachSectionQuestStarterItems exposes annot:foreverfraddons
+// quest.starter_items as fields.starter_items [{item_id, name}] plus
+// starter_items_total. Item starters are labeled distinctly from NPC quest
+// givers (fields.givers/giver_npcs are never modified).
+func attachSectionQuestStarterItems(ctx context.Context, sq sectionStatementQuerier, id string, ownStmts []oracle2.StatementRow, fields map[string]any) {
+	var links []sectionStarterItemLink
+	var layer, source, build string
+	for _, st := range ownStmts {
+		if st.Kind != "quest" || st.EntityID != id || st.Property != "starter_items" {
+			continue
+		}
+		arr, ok := sectionDecodeArray[sectionStarterItemLink](st.ValueJSON)
+		if !ok || len(arr) == 0 {
+			continue
+		}
+		links = arr
+		layer, source, build = st.Layer, st.Source, st.TargetBuild
+		break
+	}
+	if len(links) == 0 {
+		return
+	}
+	ids := make([]int64, 0, len(links))
+	seen := map[int64]bool{}
+	for _, l := range links {
+		if l.ID <= 0 || seen[l.ID] {
+			continue
+		}
+		seen[l.ID] = true
+		ids = append(ids, l.ID)
+	}
+	sort.Slice(ids, func(i, j int) bool { return ids[i] < ids[j] })
+	names := map[int64]string{}
+	if sq != nil && len(ids) > 0 {
+		idStrs := make([]string, 0, len(ids))
+		for _, iid := range ids {
+			idStrs = append(idStrs, strconv.FormatInt(iid, 10))
+		}
+		istmts, err := sq.SectionStatements(ctx, []string{"item"}, idStrs)
+		if err != nil {
+			return // omit starter_items enrichment on optional query error
+		}
+		for _, st := range istmts {
+			if st.Kind == "item" && st.Property == "name" {
+				if iid, perr := strconv.ParseInt(st.EntityID, 10, 64); perr == nil && names[iid] == "" {
+					if s, ok := oracle2.DecodeJSONString(st.ValueJSON); ok && strings.TrimSpace(s) != "" {
+						names[iid] = strings.TrimSpace(s)
+					}
+				}
+			}
+		}
+	}
+	rows := make([]map[string]any, 0, len(ids))
+	for _, iid := range ids {
+		name := names[iid]
+		if name == "" {
+			name = fmt.Sprintf("Item %d", iid)
+		}
+		rows = append(rows, map[string]any{"item_id": iid, "name": name})
+	}
+	fields["starter_items"] = rows
+	fields["starter_items_total"] = len(rows)
+	fields["starter_items_layer"] = layer
+	fields["starter_items_build"] = build
+	fields["starter_items_source"] = source
+	fields["starter_items_attribution"] = records.ForeverFraddonsAttribution
 }
 
 func sectionSourcesFromStatements(stmts []oracle2.StatementRow, id string) ([]map[string]any, int) {
