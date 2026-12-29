@@ -22,7 +22,7 @@ const (
 	defaultRecordMapArtDir = "/home/ian/notthott-maps/zone/art"
 	locationTableCap       = 10
 	itemSourceRowCap       = 30
-	trainerRowCap          = 25
+	trainerRowCap          = 100
 	questMapCap            = 3
 )
 
@@ -261,6 +261,9 @@ type SpellTrainerRowVM struct {
 	CostText    string
 	RankText    string
 	Layer       string
+	Derivation  string
+	EGPObserved bool
+	Attribution string
 	// ZoneName/ZoneHref/CoordsText are filled ONLY from held NPC location data
 	// (zone name from the zone entity / world:questie verified zone-percent spawn
 	// point). Empty means not held — never invented.
@@ -336,10 +339,17 @@ type itemSourceRaw struct {
 }
 
 type trainerServiceRaw struct {
-	NPCID    int64          `json:"npc_id"`
-	Level    any            `json:"level"`
-	RankText string         `json:"rank_text"`
-	Costs    map[string]any `json:"costs"`
+	NPCID       int64          `json:"npc_id"`
+	Level       any            `json:"level"`
+	RankText    string         `json:"rank_text"`
+	Costs       map[string]any `json:"costs"`
+	CostCopper  any            `json:"cost_copper"`
+	Derivation  string         `json:"derivation"`
+	EGPObserved bool           `json:"eg_observed"`
+	SourceLayer string         `json:"source_layer"`
+	SourceBuild string         `json:"source_build"`
+	Attribution string         `json:"attribution"`
+	ClassName   string         `json:"class_name"`
 }
 
 type vendorStockRaw struct {
@@ -1127,15 +1137,28 @@ func buildSpellTrainers(
 		if strings.TrimSpace(rankTxt) == "" {
 			rankTxt = "—"
 		}
+		costTxt := formatTrainerCostMap(t.Costs)
+		if len(t.Costs) == 0 {
+			if copper, ok := costCopperVal(t.CostCopper); ok {
+				costTxt = render.FormatMoney(copper)
+			}
+		}
+		layerLbl := all[i].layer
+		if strings.TrimSpace(t.SourceLayer) != "" {
+			layerLbl = t.SourceLayer
+		}
 		row := SpellTrainerRowVM{
 			TrainerLink: LinkedEntity{
 				Href: "/npcs/" + ns,
 				Name: lookupEntityName(allNames, "npc", ns, "NPC"),
 			},
-			LevelText: lvlTxt,
-			CostText:  formatTrainerCostMap(t.Costs),
-			RankText:  rankTxt,
-			Layer:     all[i].layer,
+			LevelText:   lvlTxt,
+			CostText:    costTxt,
+			RankText:    rankTxt,
+			Layer:       layerLbl,
+			Derivation:  t.Derivation,
+			EGPObserved: t.EGPObserved,
+			Attribution: t.Attribution,
 		}
 		if zid, ok := locZone[t.NPCID]; ok && zid > 0 {
 			zi := zinfos[zid]

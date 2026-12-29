@@ -279,11 +279,11 @@ templ SpellTrainersSection(t SpellTrainersVM) {
 			<div data-block="learned-from" class="space-y-2">
 				<h2 class="text-xs font-mono uppercase tracking-wider text-base-content/70">Learned from (client item)</h2>
 				<p class="text-xs text-base-content/70">
-					<span>{ fmt.Sprintf("%d client item source(s)", t.LearnedFromTotal) }</span>
+					<span>{ fmt.Sprintf("%d source-backed client item source(s)", t.LearnedFromTotal) }</span>
 					if t.LearnedFromLayerText != "" {
 						<span class="font-mono text-xs">{ t.LearnedFromLayerText }</span>
 					}
-					<span>client-recorded item learn effects (ItemXItemEffect → ItemEffect TriggerType=6); client-sourced, not a web-resource census.</span>
+					<span>client item learn effects kept only when the item has held acquisition sources and a non-obsolete ItemClass (ItemXItemEffect → ItemEffect TriggerType=6); source-less DB2 links stay in the unconfirmed provenance note only.</span>
 				</p>
 				<ul class="learned-from-list space-y-1">
 					for _, li := range t.LearnedFrom {
@@ -309,7 +309,7 @@ templ SpellTrainersSection(t SpellTrainersVM) {
 				if t.LayerBuildsText != "" {
 					<span class="font-mono text-xs">{ t.LayerBuildsText }</span>
 				}
-				<span>recorded trainer services (annotation, not a client-verified complete class-trainer census). Cost key: copper. Zone/coords only when held (world:questie spawn points); — means not held.</span>
+				<span>synthesized trainer services (oracle:synth-trainer; per-row derivation + source layers; reference:wowhead-forever / world:eglink / annot:cjber; not a client-verified complete class-trainer census). Cost key: copper. Zone/coords only when held (world:questie spawn points); — means not held.</span>
 			</p>
 			<div class="overflow-x-auto rounded-box bg-base-100 border border-neutral">
 				<table class="trainers-table table table-sm">
@@ -331,7 +331,15 @@ templ SpellTrainersSection(t SpellTrainersVM) {
 								<td class="tabular-nums text-xs">{ r.LevelText }</td>
 								<td class="text-xs tabular-nums">{ r.CostText }</td>
 								<td class="text-xs">{ r.RankText }</td>
-								<td class="font-mono text-xs">{ r.Layer }</td>
+								<td class="font-mono text-xs">
+									{ r.Layer }
+									if r.Derivation != "" {
+										<div class="text-xs text-base-content/70" title={ r.Attribution }>{ r.Derivation }</div>
+									}
+									if r.EGPObserved {
+										<div class="text-xs text-base-content/70">EG observed</div>
+									}
+								</td>
 								<td class="text-xs">
 									if r.ZoneHref != "" {
 										@detailRecordLink(r.ZoneHref, r.ZoneName, nil)

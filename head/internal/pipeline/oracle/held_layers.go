@@ -287,41 +287,6 @@ func addItemSourceRollup(b *builder, pSources []polestar.ItemSourceRow, eLoot []
 	return nil
 }
 
-// addTrainerServices emits one statement per spell taught: kind trainer_service,
-// entity = spell id, property trainers, value = the sorted service list from the
-// pinned EG Link trainers.json (the same table the held oracle built as
-// oracle_trainer_services).
-func addTrainerServices(b *builder, trainers []eglink.TrainerRow) error {
-	bySpell := make(map[int64][]eglink.TrainerService)
-	for _, tr := range trainers {
-		for _, svc := range tr.Services {
-			bySpell[svc.SpellID] = append(bySpell[svc.SpellID], eglink.TrainerService{
-				NPCID:        tr.NPCID,
-				SpellID:      svc.SpellID,
-				RankText:     svc.RankText,
-				Level:        svc.Level,
-				Skill:        svc.Skill,
-				SkillRank:    svc.SkillRank,
-				Costs:        svc.Costs,
-				EntrySources: svc.EntrySources,
-			})
-		}
-	}
-	spells := make([]int64, 0, len(bySpell))
-	for sp := range bySpell {
-		spells = append(spells, sp)
-	}
-	sort.Slice(spells, func(i, j int) bool { return spells[i] < spells[j] })
-	for _, sp := range spells {
-		arr := bySpell[sp]
-		sort.Slice(arr, func(i, j int) bool { return arr[i].NPCID < arr[j].NPCID })
-		if err := b.addBase("trainer_service", sp, "trainers", arr, eglink.Layer+" trainers.json"); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
 // addTaxiGraph emits the client taxi geometry into the statement model:
 // kind taxi_node (node_name, x, y, continent_id, attributed_zone_id) and kind
 // taxi_path (from_node, to_node, cost, points). The attributed zone replicates

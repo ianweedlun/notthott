@@ -1,0 +1,35 @@
+{
+  "layer": "reference:wowhead-forever",
+  "target_build": "1.60.1.71619",
+  "retrieved_at": "2026-12-29",
+  "spells": {
+    "116": {
+      "trainer_npc_ids": [198, 328, 331, 944, 1228, 2124, 2128, 3047, 3048, 3049, 4566, 4567, 4568, 5144, 5145, 5146, 5497, 5498, 5880, 5882, 5883, 5884, 5885, 7311, 7312, 246797, 251379, 252373, 254086],
+      "source_url": "https://www.wowhead.com/forever/spell=116/frostbolt",
+      "retrieved_at": "2026-12-29",
+      "target_build": "1.60.1.71619",
+      "layer": "reference:wowhead-forever"
+    },
+    "205": {
+      "trainer_npc_ids": [328, 331, 1228, 2128, 3047, 3048, 3049, 4566, 4567, 4568, 5144, 5145, 5146, 5497, 5498, 5880, 5882, 5883, 5885, 7311, 7312, 246797, 252373, 254086],
+      "source_url": "https://www.wowhead.com/forever/spell=205/frostbolt",
+      "retrieved_at": "2026-12-29",
+      "target_build": "1.60.1.71619",
+      "layer": "reference:wowhead-forever"
+    },
+    "591": {
+      "trainer_npc_ids": [375, 376, 377, 837, 1226, 2123, 2129, 3044, 3045, 3046, 3595, 3600, 3706, 3707, 4090, 4091, 4092, 4606, 4607, 4608, 5141, 5142, 5143, 5484, 5489, 6014, 6018, 11397, 11401, 11406, 258785],
+      "source_url": "https://www.wowhead.com/forever/spell=591/smite",
+      "retrieved_at": "2026-12-29",
+      "target_build": "1.60.1.71619",
+      "layer": "reference:wowhead-forever"
+    },
+    "5143": {
+      "trainer_npc_ids": [328, 331, 1228, 2128, 3047, 3048, 3049, 4566, 4567, 4568, 5144, 5145, 5146, 5497, 5498, 5880, 5882, 5883, 5885, 7311, 7312, 246797, 252373, 254086],
+      "source_url": "https://www.wowhead.com/forever/spell=5143/arcane-missiles",
+      "retrieved_at": "2026-12-29",
+      "target_build": "1.60.1.71619",
+      "layer": "reference:wowhead-forever"
+    }
+  }
+}

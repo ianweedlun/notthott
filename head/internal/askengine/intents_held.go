@@ -23,28 +23,19 @@ type trainerExportCoverage struct {
 	Build    string `json:"build,omitempty"`
 }
 
-func (c trainerExportCoverage) description() string {
-	base := fmt.Sprintf("The held trainer export records services for %d trainers and %d spells; it is not a complete trainer list.", c.Trainers, c.Spells)
-	if c.Layer != "" || c.Build != "" {
-		base += fmt.Sprintf(" Layer: %s", c.Layer)
-		if c.Build != "" {
-			base += " · build " + c.Build
-		}
-		base += " (crowd-sourced annotation slice, not a client-verified complete class-trainer census)."
-	}
-	return base
-}
+// (trainerExportCoverage.description was retired 2026-12-29 under rules v1.6 /
+// orchestrator amendment grant t_63ed5b39: relation scope stats are structured
+// metadata fields only and never user-facing prose.)
 
 // QueryTrainersTaughtBy answers "who teaches / where do I train <spell>".
 //
-// It reports two honest, separate source classes:
-//   - tier-0 client item-taught learn sources (`learned_from_items`, client
-//     ItemXItemEffect → ItemEffect TriggerType=6, build 1.60.1.71619) — e.g.
-//     Tome of Frostbolt (item 3090) for spell 116;
-//   - recorded trainer_service NPC rows (explicit per-NPC spell mappings from
-//     the held world:eglink trainer export; a partial crowd-sourced slice, not
-//     a complete class-trainer census) with per-row layer/build/cost/level
-//     provenance and held zone name + world:questie coords when present.
+// It reads the single Oracle-synthesized trainer_service relation (rules
+// v1.6): reference-backed membership (layer reference:wowhead-forever)
+// corroborated by world:eglink observed rows, or observed ∪ annot:cjber
+// class-curriculum rows for unlisted spells (observed-specialist guard).
+// Client item-taught learn sources (`learned_from_items`) are already gated at
+// build time to source-backed, non-obsolete items; a source-less DB2 edge is
+// never presented as a primary learn source.
 //
 // `annot:foreverdb-addon` trainer.s keys are NOT merged here (raw keys are
 // Classic-Era spell ids, not Forever spell ids — deferred to the B5 crosswalk).
@@ -61,6 +52,19 @@ func (s *Oracle2Store) QueryTrainersTaughtBy(ctx context.Context, rec *RecordDat
 		return nil, err
 	}
 	layers.merge(itemLayers)
+	synth, synthLayers, err := pgTrainerSynthesisForSpell(ctx, s.pool, rec.ID)
+	if err != nil {
+		return nil, err
+	}
+	layers.merge(synthLayers)
+	for _, r := range rows {
+		for _, src := range r.Sources {
+			layers.add(src.Layer, src.Build, src.Provenance)
+		}
+		if r.SourceLayer != "" {
+			layers.add(r.SourceLayer, r.SourceBuild, r.Source)
+		}
+	}
 	spells, trainers, covLayer, covBuild, err := pgExpandTrainerLayerStats(ctx, s.pool)
 	if err != nil {
 		return nil, err
@@ -70,6 +74,9 @@ func (s *Oracle2Store) QueryTrainersTaughtBy(ctx context.Context, rec *RecordDat
 		"trainer_export_scope":     trainerExportCoverage{Trainers: trainers, Spells: spells, Layer: covLayer, Build: covBuild},
 		"learned_from_items":       itemRows,
 		"learned_from_items_total": len(itemRows),
+	}
+	if len(synth) > 0 {
+		fields["trainer_synthesis"] = synth
 	}
 	ids := trainerNPCIDs(rows)
 	if len(ids) == 0 && len(itemRows) == 0 {
@@ -108,6 +115,34 @@ func (s *Oracle2Store) QueryTrainersTaughtBy(ctx context.Context, rec *RecordDat
 			byNPC[r.NPCID] = append(byNPC[r.NPCID], r)
 		}
 	}
+	classSet := map[string]bool{}
+	derivationMix := map[string]int{}
+	egObservedSet := map[int64]bool{}
+	for _, r := range rows {
+		if r.ClassName != "" {
+			classSet[r.ClassName] = true
+		}
+		if r.Derivation != "" {
+			derivationMix[r.Derivation]++
+		}
+		if r.EGPObserved {
+			egObservedSet[r.NPCID] = true
+		}
+	}
+	if len(classSet) > 0 {
+		classes := make([]string, 0, len(classSet))
+		for c := range classSet {
+			classes = append(classes, c)
+		}
+		sort.Strings(classes)
+		fields["trainer_classes"] = classes
+	}
+	if len(derivationMix) > 0 {
+		fields["trainer_derivations"] = derivationMix
+	}
+	if len(egObservedSet) > 0 {
+		fields["eg_observed_count"] = len(egObservedSet)
+	}
 	trainerRows := make([]map[string]any, 0, len(ids))
 	for i, id := range ids {
 		name := ""
@@ -120,9 +155,31 @@ func (s *Oracle2Store) QueryTrainersTaughtBy(ctx context.Context, rec *RecordDat
 		}
 		if len(srcRows) > 0 {
 			prim := srcRows[0]
-			row["source_layer"] = prim.Layer
-			row["source_build"] = prim.Build
+			row["statement_layer"] = prim.Layer
+			row["statement_build"] = prim.Build
+			srcLayer := prim.SourceLayer
+			if srcLayer == "" {
+				srcLayer = prim.Layer
+			}
+			srcBuild := prim.SourceBuild
+			if srcBuild == "" {
+				srcBuild = prim.Build
+			}
+			row["source_layer"] = srcLayer
+			row["source_build"] = srcBuild
 			row["source"] = prim.Source
+			if prim.Derivation != "" {
+				row["derivation"] = prim.Derivation
+			}
+			if prim.EGPObserved {
+				row["eg_observed"] = true
+			}
+			if prim.Attribution != "" {
+				row["attribution"] = prim.Attribution
+			}
+			if prim.ClassName != "" {
+				row["class_name"] = prim.ClassName
+			}
 			if prim.Level != nil {
 				row["level"] = *prim.Level
 			}
@@ -133,32 +190,46 @@ func (s *Oracle2Store) QueryTrainersTaughtBy(ctx context.Context, rec *RecordDat
 				row["cost_copper"] = *prim.CostCopper
 				row["cost_text"] = formatCopperGSC(*prim.CostCopper)
 			}
-			sources := make([]map[string]any, 0, len(srcRows))
-			for _, sr := range srcRows {
-				sm := map[string]any{
-					"layer": sr.Layer, "build": sr.Build, "source": sr.Source,
+			sources := make([]map[string]any, 0, len(srcRows)+len(prim.Sources))
+			if len(prim.Sources) > 0 {
+				for _, es := range prim.Sources {
+					sm := map[string]any{
+						"layer": es.Layer, "build": es.Build, "source": es.Provenance,
+					}
+					if es.Provenance != "" {
+						sm["provenance"] = es.Provenance
+					}
+					if es.URL != "" {
+						sm["url"] = es.URL
+					}
+					if es.Attribution != "" {
+						sm["attribution"] = es.Attribution
+					}
+					sources = append(sources, sm)
 				}
-				if sr.Level != nil {
-					sm["level"] = *sr.Level
+			} else {
+				for _, sr := range srcRows {
+					sm := map[string]any{
+						"layer": sr.Layer, "build": sr.Build, "source": sr.Source,
+					}
+					if sr.Level != nil {
+						sm["level"] = *sr.Level
+					}
+					if sr.RankText != "" {
+						sm["rank_text"] = sr.RankText
+					}
+					if sr.CostCopper != nil {
+						sm["cost_copper"] = *sr.CostCopper
+						sm["cost_text"] = formatCopperGSC(*sr.CostCopper)
+					}
+					if len(sr.Costs) > 0 {
+						sm["costs"] = sr.Costs
+					}
+					sources = append(sources, sm)
 				}
-				if sr.RankText != "" {
-					sm["rank_text"] = sr.RankText
-				}
-				if sr.CostCopper != nil {
-					sm["cost_copper"] = *sr.CostCopper
-					sm["cost_text"] = formatCopperGSC(*sr.CostCopper)
-				}
-				if len(sr.Costs) > 0 {
-					sm["costs"] = sr.Costs
-				}
-				sources = append(sources, sm)
 			}
 			row["sources"] = sources
-			prov := strings.TrimSpace(prim.Source)
-			if prim.Build != "" {
-				prov += " (build " + prim.Build + ")"
-			}
-			row["provenance"] = prov
+			row["provenance"] = trainerRowProvenance(prim)
 		}
 		loc, lls, lerr := pgTrainerLocation(ctx, s.pool, id)
 		if lerr == nil {
@@ -184,12 +255,7 @@ func (s *Oracle2Store) QueryTrainersTaughtBy(ctx context.Context, rec *RecordDat
 		}
 		trainerRows = append(trainerRows, row)
 	}
-	alt := fmt.Sprintf("%d recorded trainer(s) teach %s (#%d)", len(ids), rec.Name, rec.ID)
-	if len(itemRows) > 0 && len(ids) > 0 {
-		alt = fmt.Sprintf("%d client item source(s) and %d recorded trainer(s) teach %s (#%d)", len(itemRows), len(ids), rec.Name, rec.ID)
-	} else if len(itemRows) > 0 {
-		alt = fmt.Sprintf("%d client item source(s) teach %s (#%d)", len(itemRows), rec.Name, rec.ID)
-	}
+	alt := trainerTaughtByAlt(rec, len(ids), len(itemRows), synth, fields)
 	view := &ViewPayload{
 		Kind: "trainers_taught_by", Alt: alt,
 		TotalMatch: intPtr(len(ids)), Cap: 200, Rows: trainerRows,
@@ -211,6 +277,90 @@ func (s *Oracle2Store) QueryTrainersTaughtBy(ctx context.Context, rec *RecordDat
 		Provenance: layers.provenance(),
 		Layers:     layers.refs(),
 	}, nil
+}
+
+// trainerRowProvenance renders one row's provenance line: source layers/builds
+// plus the synthesis derivation (and EG observed corroboration when present).
+func trainerRowProvenance(r expandTrainerRow) string {
+	parts := make([]string, 0, 5)
+	if len(r.Sources) > 0 {
+		for _, s := range r.Sources {
+			lbl := strings.TrimSpace(s.Layer)
+			if s.Build != "" {
+				lbl += " (build " + s.Build + ")"
+			}
+			if lbl != "" {
+				parts = append(parts, lbl)
+			}
+		}
+	} else {
+		lbl := strings.TrimSpace(r.Source)
+		if r.Build != "" {
+			lbl += " (build " + r.Build + ")"
+		}
+		if lbl != "" {
+			parts = append(parts, lbl)
+		}
+	}
+	if r.Derivation != "" {
+		parts = append(parts, "derivation "+r.Derivation)
+	}
+	if r.EGPObserved {
+		parts = append(parts, "EG observed")
+	}
+	return strings.Join(parts, "; ")
+}
+
+// trainerTaughtByAlt builds the view's alt summary line from the synthesized
+// relation (reference-backed vs observed/curriculum mix) or source-backed items.
+func trainerTaughtByAlt(rec *RecordData, trainerCount, itemCount int, synth map[string]any, fields map[string]any) string {
+	refBacked, _ := synth["reference_backed"].(bool)
+	refRetrieved, _ := synth["reference_retrieved_at"].(string)
+	classLabel := trainerClassLabel(fields)
+	switch {
+	case itemCount > 0 && trainerCount > 0:
+		return fmt.Sprintf("%d source-backed client item(s) and %d trainer(s) teach %s (#%d)", itemCount, trainerCount, rec.Name, rec.ID)
+	case itemCount > 0:
+		return fmt.Sprintf("%d source-backed client item(s) teach %s (#%d)", itemCount, rec.Name, rec.ID)
+	case refBacked:
+		if refRetrieved != "" {
+			return fmt.Sprintf("%d %strainers teach %s (#%d) — cross-checked (source: Wowhead Forever cross-reference, %s)", trainerCount, classLabel, rec.Name, rec.ID, refRetrieved)
+		}
+		return fmt.Sprintf("%d %strainers teach %s (#%d) — cross-checked", trainerCount, classLabel, rec.Name, rec.ID)
+	default:
+		return fmt.Sprintf("%d trainer(s) teach %s (#%d)", trainerCount, rec.Name, rec.ID)
+	}
+}
+
+// trainerClassLabel returns a display prefix like "Mage " from the first
+// cjber class name (e.g. "MAGE" -> "Mage "), or "" when unknown.
+func trainerClassLabel(fields map[string]any) string {
+	if fields == nil {
+		return ""
+	}
+	var raw []string
+	switch v := fields["trainer_classes"].(type) {
+	case []string:
+		raw = v
+	case []any:
+		for _, el := range v {
+			if s, ok := el.(string); ok {
+				raw = append(raw, s)
+			}
+		}
+	}
+	if len(raw) == 0 {
+		return ""
+	}
+	return titleClassWord(raw[0]) + " "
+}
+
+func titleClassWord(s string) string {
+	s = strings.TrimSpace(strings.ToLower(s))
+	if s == "" {
+		return ""
+	}
+	return strings.ToUpper(s[:1]) + s[1:]
 }
 
 // ---------------------------------------------------------------- reputation

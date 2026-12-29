@@ -29,11 +29,18 @@ func (f fakeSpellLearnQuerier) SectionStatements(_ context.Context, kinds, ids [
 	return out, nil
 }
 
+// Amended 2026-12-29 under orchestrator amendment grant t_63ed5b39 (rules
+// v1.6): the item-learn availability gate runs at oracle build time, so on a
+// rebuilt DB the spell 116 statement carries ONLY the non-primary
+// `learned_from_items_unconfirmed` provenance note (source-less obsolete item
+// 3090 never reaches the primary `learned_from_items` statement). The API
+// helper must emit [] / 0 for that shape, while a source-backed item statement
+// still emits its row.
 func TestAttachSectionSpellLearnedFromItems(t *testing.T) {
-	sq := fakeSpellLearnQuerier{stmts: []oracle2.StatementRow{
+	unconfirmedOnly := []oracle2.StatementRow{
 		{
-			Kind: "spell", EntityID: "116", Property: "learned_from_items",
-			ValueJSON:   `[{"item_id":3090,"required_level":4,"icon_id":133739,"item_effect_id":402264}]`,
+			Kind: "spell", EntityID: "116", Property: "learned_from_items_unconfirmed",
+			ValueJSON:   `{"label":"unconfirmed DB2 item links — excluded from primary learn sources","rule":"item-learn-availability-gate-v1.6","items":[{"item_id":3090,"required_level":4,"icon_id":133739,"item_effect_id":221802,"item_class_id":9,"reasons":["obsolete_item_class:9","no_held_acquisition_source"],"label":"unconfirmed DB2 item link, no acquisition source"}]}`,
 			Rank:        "normal",
 			Layer:       "client",
 			TargetBuild: "1.60.1.71619",
@@ -43,21 +50,49 @@ func TestAttachSectionSpellLearnedFromItems(t *testing.T) {
 			Kind: "item", EntityID: "3090", Property: "name",
 			ValueJSON: `"Tome of Frostbolt"`, Rank: "normal", Layer: "client", TargetBuild: "1.60.1.71619",
 		},
-	}}
-	own := sq.stmts[:1]
-	fields := map[string]any{}
-	attachSectionLearnedFrom(context.Background(), sq, "116", own, fields)
-
-	total, ok := fields["learned_from_items_total"].(int)
-	if !ok || total != 1 {
-		t.Fatalf("learned_from_items_total = %v, want 1", fields["learned_from_items_total"])
 	}
-	rows, ok := fields["learned_from_items"].([]map[string]any)
+	sq := fakeSpellLearnQuerier{stmts: unconfirmedOnly}
+	fields := map[string]any{}
+	attachSectionLearnedFrom(context.Background(), sq, "116", unconfirmedOnly, fields)
+	if rows, ok := fields["learned_from_items"].([]map[string]any); !ok || len(rows) != 0 {
+		t.Fatalf("source-less item 3090 must not emit learned_from_items rows: %#v", fields["learned_from_items"])
+	}
+	if fields["learned_from_items_total"].(int) != 0 {
+		t.Fatalf("learned_from_items_total = %v, want 0 for source-less 3090", fields["learned_from_items_total"])
+	}
+	note, ok := fields["learned_from_items_unconfirmed"].(map[string]any)
+	if !ok || note["rule"] != "item-learn-availability-gate-v1.6" {
+		t.Fatalf("missing structured unconfirmed provenance note: %#v", fields["learned_from_items_unconfirmed"])
+	}
+
+	// Source-backed item (the post-gate shape) still emits its row.
+	backed := []oracle2.StatementRow{
+		{
+			Kind: "spell", EntityID: "900", Property: "learned_from_items",
+			ValueJSON:   `[{"item_id":4000,"required_level":4,"icon_id":133739,"item_effect_id":9001}]`,
+			Rank:        "normal",
+			Layer:       "client",
+			TargetBuild: "1.60.1.71619",
+			Source:      oracle2.SpellLearnedFromItemsSource,
+		},
+		{
+			Kind: "item", EntityID: "4000", Property: "name",
+			ValueJSON: `"Source-Backed Tome"`, Rank: "normal", Layer: "client", TargetBuild: "1.60.1.71619",
+		},
+	}
+	sq2 := fakeSpellLearnQuerier{stmts: backed}
+	fields2 := map[string]any{}
+	attachSectionLearnedFrom(context.Background(), sq2, "900", backed[:1], fields2)
+	total, ok := fields2["learned_from_items_total"].(int)
+	if !ok || total != 1 {
+		t.Fatalf("source-backed learned_from_items_total = %v, want 1", fields2["learned_from_items_total"])
+	}
+	rows, ok := fields2["learned_from_items"].([]map[string]any)
 	if !ok || len(rows) != 1 {
-		t.Fatalf("learned_from_items = %#v, want 1 row", fields["learned_from_items"])
+		t.Fatalf("source-backed learned_from_items = %#v, want 1 row", fields2["learned_from_items"])
 	}
 	r := rows[0]
-	if r["item_id"].(int64) != 3090 || r["item_name"] != "Tome of Frostbolt" || r["href"] != "/items/3090" ||
+	if r["item_id"].(int64) != 4000 || r["item_name"] != "Source-Backed Tome" || r["href"] != "/items/4000" ||
 		r["required_level"].(int64) != 4 || r["icon_id"].(int64) != 133739 ||
 		r["source_layer"] != "client" || r["source_build"] != "1.60.1.71619" {
 		t.Fatalf("unexpected learned_from_items row: %#v", r)
