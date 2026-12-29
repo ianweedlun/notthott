@@ -1,16 +1,27 @@
 package oracle
 
 import (
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
 	"testing"
 
 	"github.com/ianweedlun/notthott/head/internal/pipeline/client"
 )
 
 func TestItemAllowableClassEmissionAndRulesVersion(t *testing.T) {
-	// Amended 2026-12-29 (rules v1.6 trainer-service synthesis + item-learn
-	// gate, orchestrator grant t_63ed5b39): RulesVersion pin moves 1.5.1 -> 1.6.
-	if RulesVersion != "1.6.1" {
-		t.Fatalf("RulesVersion = %q, want 1.6.1 (current rules version pin)", RulesVersion)
+	// Pin code<->spec consistency rather than a literal version string so bumps edit
+	// oracle.go + ORACLE.md only (no test churn).
+	if !regexp.MustCompile(`^\d+\.\d+(\.\d+)?$`).MatchString(RulesVersion) {
+		t.Fatalf("RulesVersion %q is not a semver-like version", RulesVersion)
+	}
+	ormd, err := os.ReadFile(filepath.Join("..", "..", "..", "..", "ORACLE.md"))
+	if err != nil {
+		t.Fatalf("read ORACLE.md: %v", err)
+	}
+	if !strings.Contains(string(ormd), `"`+RulesVersion+`"`) {
+		t.Fatalf("RulesVersion %q is not recorded in ORACLE.md", RulesVersion)
 	}
 	if layerForSource("client:ItemSparse.AllowableClass") != "client" {
 		t.Fatalf("layerForSource(client:ItemSparse.AllowableClass) = %q, want client", layerForSource("client:ItemSparse.AllowableClass"))
