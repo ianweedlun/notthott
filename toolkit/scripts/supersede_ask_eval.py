@@ -47,6 +47,21 @@ def run_live_eval(repo_root, dsn, out_log):
     summary = next((ln for ln in (p.stdout + p.stderr).splitlines() if "ASK EVAL ALL" in ln), "NO SUMMARY")
     return p.returncode, summary
 
+def register_record_in_doclint(repo_root, rel_record_path):
+    """Register a newly generated supersession record .md in doc-lint manifest (historical).
+
+    Prevents test_doc_lint 'Untracked in manifest' failures on supersession PRs.
+    Idempotent; preserves existing manifest formatting (indent=2).
+    """
+    mp = os.path.join(repo_root, "references", "doc-lint-manifest.json")
+    d = json.load(open(mp, encoding="utf-8"))
+    docs = d.get("documents", {})
+    if docs.get(rel_record_path) == "historical":
+        return
+    docs[rel_record_path] = "historical"
+    d["documents"] = {k: docs[k] for k in sorted(docs)}
+    open(mp, "w", encoding="utf-8").write(json.dumps(d, indent=2, ensure_ascii=False) + "\n")
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--spec", required=True)
@@ -126,6 +141,7 @@ def main():
         parts.append(f"| `{f}` ({ln}) | `{fld}` | `{json.dumps(old, ensure_ascii=False)}` | `{json.dumps(new, ensure_ascii=False)}` | {why} |\n")
     parts.append("\n**Byte-identity:** apart from the rows listed above (and an added `notes` header column where needed to carry the pointer), all other CSV lines are unchanged. Original dated run reports are untouched.\n")
     open(rec_path, "w").write("".join(parts))
+    register_record_in_doclint(args.repo, spec["record_file"])
 
     if args.dsn:
         rc, s = run_live_eval(args.repo, args.dsn, "/tmp/supersede-post.log")
