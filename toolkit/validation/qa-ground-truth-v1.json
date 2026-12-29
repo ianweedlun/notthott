@@ -1,0 +1,340 @@
+{
+  "version": 1,
+  "created_at": "2026-12-29",
+  "product": "wowf",
+  "build": "1.60.1.71619",
+  "description": "Falsifiable player-fact ground truth for the Notthott QA accuracy gate. Every expectation below is an externally cross-checked fact (Wowhead Forever, retrieved 2026-12-29; client DB2 recount where noted). Disclaimers never satisfy this fixture: a response that says 'not a complete list', 'partial crowd-sourced slice', or carries provenance caveats still FAILS if its trainer IDs, counts, or forbidden-headline substrings do not match. Existing rows are immutable once landed; corrections require cited evidence plus a new dated note (see docs/qa/GROUND-TRUTH-QA-GATE.md).",
+  "trainer_count_field_candidates": [
+    "fields.taught_by_total",
+    "taught_by_total",
+    "fields.trainer_count"
+  ],
+  "trainer_list_field_candidates": [
+    "fields.taught_by",
+    "taught_by",
+    "fields.trainers"
+  ],
+  "checks": [
+    {
+      "id": "ask-trainers-frostbolt-rank-1",
+      "kind": "ask_trainers",
+      "spell_id": 116,
+      "spell_name": "Frostbolt",
+      "rank": 1,
+      "query": "who teaches Frostbolt rank 1?",
+      "source_url": "https://www.wowhead.com/forever/spell=116/frostbolt",
+      "retrieved_at": "2026-12-29",
+      "expect": {
+        "expected_status": "answered",
+        "expected_spell_id": 116,
+        "must_include_npc_ids": [
+          198,
+          328,
+          331,
+          944,
+          1228,
+          2124,
+          2128,
+          3047,
+          3048,
+          3049,
+          4566,
+          4567,
+          4568,
+          5144,
+          5145,
+          5146,
+          5497,
+          5498,
+          5880,
+          5882,
+          5883,
+          5884,
+          5885,
+          7311,
+          7312,
+          246797,
+          251379,
+          252373,
+          254086
+        ],
+        "min_trainer_count": 28,
+        "forbid_npc_ids": [
+          1300
+        ],
+        "forbid_main_or_body_substrings": [
+          "Tome of Frostbolt",
+          "The held trainer export records services for 15 trainers"
+        ]
+      },
+      "cross_surface": {
+        "api_path": "/api/v1/spells/116",
+        "count_field_candidates": [
+          "fields.taught_by_total",
+          "taught_by_total",
+          "fields.trainer_count"
+        ],
+        "list_field_candidates": [
+          "fields.taught_by",
+          "taught_by",
+          "fields.trainers"
+        ]
+      }
+    },
+    {
+      "id": "ask-trainers-frostbolt-rank-2",
+      "kind": "ask_trainers",
+      "spell_id": 205,
+      "spell_name": "Frostbolt",
+      "rank": 2,
+      "query": "who teaches Frostbolt rank 2?",
+      "source_url": "https://www.wowhead.com/forever/spell=205/frostbolt",
+      "retrieved_at": "2026-12-29",
+      "expect": {
+        "expected_status": "answered",
+        "expected_spell_id": 205,
+        "must_include_npc_ids": [
+          328,
+          331,
+          1228,
+          2128,
+          3047,
+          3048,
+          3049,
+          4566,
+          4567,
+          4568,
+          5144,
+          5145,
+          5146,
+          5497,
+          5498,
+          5880,
+          5882,
+          5883,
+          5885,
+          7311,
+          7312,
+          246797,
+          252373,
+          254086
+        ],
+        "min_trainer_count": 23
+      },
+      "cross_surface": {
+        "api_path": "/api/v1/spells/205",
+        "count_field_candidates": [
+          "fields.taught_by_total",
+          "taught_by_total",
+          "fields.trainer_count"
+        ],
+        "list_field_candidates": [
+          "fields.taught_by",
+          "taught_by",
+          "fields.trainers"
+        ]
+      }
+    },
+    {
+      "id": "ask-trainers-arcane-missiles-rank-1",
+      "kind": "ask_trainers",
+      "spell_id": 5143,
+      "spell_name": "Arcane Missiles",
+      "rank": 1,
+      "query": "who teaches Arcane Missiles rank 1?",
+      "source_url": "https://www.wowhead.com/forever/spell=5143/arcane-missiles",
+      "retrieved_at": "2026-12-29",
+      "expect": {
+        "expected_status": "answered",
+        "expected_spell_id": 5143,
+        "must_include_npc_ids": [
+          328,
+          331,
+          1228,
+          2128,
+          3047,
+          3048,
+          3049,
+          4566,
+          4567,
+          4568,
+          5144,
+          5145,
+          5146,
+          5497,
+          5498,
+          5880,
+          5882,
+          5883,
+          5885,
+          7311,
+          7312,
+          246797,
+          252373,
+          254086
+        ],
+        "min_trainer_count": 23
+      },
+      "cross_surface": {
+        "api_path": "/api/v1/spells/5143",
+        "count_field_candidates": [
+          "fields.taught_by_total",
+          "taught_by_total",
+          "fields.trainer_count"
+        ],
+        "list_field_candidates": [
+          "fields.taught_by",
+          "taught_by",
+          "fields.trainers"
+        ]
+      }
+    },
+    {
+      "id": "ask-trainers-smite-rank-2",
+      "kind": "ask_trainers",
+      "spell_id": 591,
+      "spell_name": "Smite",
+      "rank": 2,
+      "query": "who teaches Smite rank 2?",
+      "source_url": "https://www.wowhead.com/forever/spell=591/smite",
+      "retrieved_at": "2026-12-29",
+      "expect": {
+        "expected_status": "answered",
+        "expected_spell_id": 591,
+        "must_include_npc_ids": [
+          375,
+          376,
+          377,
+          837,
+          1226,
+          2123,
+          2129,
+          3044,
+          3045,
+          3046,
+          3595,
+          3600,
+          3706,
+          3707,
+          4090,
+          4091,
+          4092,
+          4606,
+          4607,
+          4608,
+          5141,
+          5142,
+          5143,
+          5484,
+          5489,
+          6014,
+          6018,
+          11397,
+          11401,
+          11406,
+          258785
+        ],
+        "min_trainer_count": 30
+      },
+      "cross_surface": {
+        "api_path": "/api/v1/spells/591",
+        "count_field_candidates": [
+          "fields.taught_by_total",
+          "taught_by_total",
+          "fields.trainer_count"
+        ],
+        "list_field_candidates": [
+          "fields.taught_by",
+          "taught_by",
+          "fields.trainers"
+        ]
+      }
+    },
+    {
+      "id": "api-spell-116-no-tome-learn-source",
+      "kind": "page_or_api",
+      "path": "/api/v1/spells/116",
+      "source_url": "https://www.wowhead.com/forever/spell=116/frostbolt",
+      "retrieved_at": "2026-12-29",
+      "expect": {
+        "json_field_equals": {
+          "fields.name": "Frostbolt",
+          "fields.subtext": "Rank 1",
+          "fields.power_cost": "25 Mana",
+          "fields.cast_time_ms": 1500
+        },
+        "json_forbid_item_id": {
+          "field": "fields.learned_from_items",
+          "item_id": 3090
+        },
+        "json_regex_absent": {
+          "fields.description": "\\[(?:value|duration|basepoints?)[^\\]]*\\]"
+        }
+      }
+    },
+    {
+      "id": "html-spell-116-no-tome-and-trainer-rows",
+      "kind": "page_or_api",
+      "path": "/spells/116",
+      "source_url": "https://www.wowhead.com/forever/spell=116/frostbolt",
+      "retrieved_at": "2026-12-29",
+      "expect": {
+        "html_forbidden_substrings": [
+          "/items/3090",
+          "Tome of Frostbolt"
+        ],
+        "html_trainer_row_count_equals_api": {
+          "api_path": "/api/v1/spells/116",
+          "count_field_candidates": [
+            "fields.taught_by_total",
+            "taught_by_total",
+            "fields.trainer_count"
+          ],
+          "list_field_candidates": [
+            "fields.taught_by",
+            "taught_by",
+            "fields.trainers"
+          ]
+        }
+      }
+    },
+    {
+      "id": "ask-fact-frostbolt-rank-1-mana-cost",
+      "kind": "ask_fact",
+      "query": "what is the mana cost of Frostbolt rank 1?",
+      "source_url": "https://www.wowhead.com/forever/spell=116/frostbolt",
+      "retrieved_at": "2026-12-29",
+      "expect": {
+        "expected_status": "answered",
+        "expected_spell_id": 116,
+        "must_contain_substrings": [
+          "25 Mana"
+        ]
+      }
+    },
+    {
+      "id": "ask-innate-attack-6603-no-trainers",
+      "kind": "ask_no_trainers",
+      "spell_id": 6603,
+      "spell_name": "Attack",
+      "query": "who teaches 6603?",
+      "source_url": "https://www.wowhead.com/forever/spell=6603/attack",
+      "retrieved_at": "2026-12-29",
+      "expect": {
+        "expected_spell_id": 6603,
+        "max_trainer_count": 0,
+        "forbid_main_or_body_regex": "(?:\\b[1-9]\\d*\\s+(?:recorded\\s+)?trainer\\(s\\)|recorded trainer NPCs?\\s*[:(]|also teach\\b|teach Attack\\b)"
+      }
+    },
+    {
+      "id": "manifest-code-sha-and-build",
+      "kind": "manifest",
+      "path": "/api/v1/manifest",
+      "retrieved_at": "2026-12-29",
+      "expect": {
+        "code_sha_nonempty": true,
+        "build_version": "1.60.1.71619"
+      }
+    }
+  ]
+}
