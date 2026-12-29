@@ -248,7 +248,7 @@ func Shell(meta PageMeta) templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 19, "</div><details class=\"build-drawer relative ml-auto\"><summary class=\"build-chip btn btn-xs btn-outline border-neutral font-mono text-xs cursor-pointer\">Details</summary><div class=\"drawer-inner absolute right-0 mt-2 w-72 rounded-box bg-base-200 border border-neutral p-3 shadow-lg z-50 text-xs space-y-1\"><div class=\"flex justify-between gap-2\"><span class=\"text-base-content/70\">Build banner</span> <b>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 19, "</div><details class=\"build-drawer relative ml-auto\"><summary class=\"build-chip btn btn-xs btn-outline border-neutral font-mono text-xs cursor-pointer\">Details</summary><div class=\"drawer-inner absolute right-0 mt-2 w-72 rounded-box bg-base-200 border border-neutral p-3 shadow-lg z-50 text-xs space-y-1\"><div class=\"flex justify-between gap-2\"><span class=\"text-base-content/70\">Build</span> <b>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}

@@ -62,7 +62,7 @@ templ HomePageWithSummary(meta render.PageMeta, cards []KindCard, summary Intent
 						data-statements={ strconv.FormatInt(summary.Statement, 10) }
 						data-kinds={ strconv.Itoa(summary.Kinds) }
 						data-surfaces={ strconv.Itoa(summary.Surfaces) }
-					>{ render.FormatInt(summary.Statement) } statements, { strconv.Itoa(summary.Kinds) } kinds, { strconv.Itoa(summary.Surfaces) } surfaces</p>
+					>{ render.FormatInt(summary.Statement) } statements · <a class="link link-hover" href="/coverage">{ strconv.Itoa(summary.Kinds) } search kinds · { strconv.Itoa(summary.Surfaces) } pages</a></p>
 				}
 				<div class="intent-groups space-y-5">
 					for _, g := range summary.Groups {
