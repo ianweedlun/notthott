@@ -478,21 +478,36 @@ else:
     summary_extra["family_icon_images"] = len(fam_imgs)
     summary_extra["race_crest_images"] = len(race_imgs)
 
-    # 6. All 85 detail pages: full statements, per-field drawers, human labels, class/diet parity.
+    # 6. All 85 detail pages: full statements, per-field provenance in the shared
+    #    page footer, human labels, class/diet parity.
+    #
+    # Since the shared provenance-footer refactor each detail page renders ONE
+    # page-level <details class="prov-drawer"> whose <div data-page-prov-footer>
+    # holds one <div data-field="..."> entry per field (rank/layer/source/build/
+    # statements + raw). The old one-<details>-per-field layout is gone, so the
+    # per-field evidence is counted inside that shared footer instead; the
+    # per-field raw/value/rank evidence checks stay intact.
     all_details_ok = True
     details_checked = 0
-    drawer_total = 0
+    footer_entries_total = 0
     detail_notes = []
     for kind_name, id_list, rowmap, prefix in (("race", race_ids_sql, by_race, "/races/"), ("family", fam_ids_sql, by_fam, "/pets/")):
         for eid in id_list:
             dc, _, dh = fetch(f"{prefix}{eid}")
             props_in_dom = re.findall(r'<tr data-field="([^"]+)">', dh)
-            drawers = dh.count('class="prov-drawer ')
-            if drawers == 0:
-                drawers = dh.count('prov-drawer')
-            # Exact drawer count = one per field row (summary class prov-drawer details)
-            drawers_exact = len(re.findall(r'<details class="prov-drawer', dh))
             exp_props = sorted(rowmap[eid].keys())
+            # Shared provenance footer: ONE page-level drawer, per-field entries
+            # inside data-page-prov-footer (not one <details> per field).
+            foot_start = dh.find("data-page-prov-footer")
+            foot_blob = dh[foot_start:] if foot_start >= 0 else ""
+            entry_re = re.compile(r'<div[^>]*data-field="([^"]+)"')
+            foot_entries = entry_re.findall(foot_blob)
+            bounds = [m.start() for m in entry_re.finditer(foot_blob)]
+            ev_missing = []
+            for k, name in enumerate(foot_entries):
+                seg = foot_blob[bounds[k]: bounds[k + 1] if k + 1 < len(bounds) else len(foot_blob)]
+                if not all(tok in seg for tok in ("rank:", "source:", "build:", "raw:")):
+                    ev_missing.append(name)
             bad_label = False
             for fm in re.finditer(r'<tr data-field="[^"]+">(.*?)</tr>', dh, re.S):
                 tds = re.findall(r'<td[^>]*>(.*?)</td>', fm.group(1), re.S)
@@ -501,20 +516,21 @@ else:
                     if "_" in first_txt or not first_txt:
                         bad_label = True
             ok_one = (dc == 200 and sorted(props_in_dom) == exp_props
-                      and drawers_exact == len(exp_props) and not bad_label)
+                      and foot_start >= 0 and len(foot_entries) == len(exp_props)
+                      and sorted(foot_entries) == exp_props and not ev_missing and not bad_label)
             if kind_name == "family":
                 mask = jval(rowmap[eid], "pet_food_mask")
                 if f"Food mask {mask}" not in dh:
                     ok_one = False
             if not ok_one:
                 all_details_ok = False
-                detail_notes.append(f"{kind_name}:{eid}(http={dc},props={len(props_in_dom)}/{len(exp_props)},drawers={drawers_exact})")
+                detail_notes.append(f"{kind_name}:{eid}(http={dc},props={len(props_in_dom)}/{len(exp_props)},footer_entries={len(foot_entries)}/{len(exp_props)},evidence_missing={ev_missing[:2]})")
             details_checked += 1
-            drawer_total += drawers_exact
+            footer_entries_total += len(foot_entries)
     report(all_details_ok and details_checked == 85,
            "all_detail_pages_full_statement_and_drawer_parity",
-           f"checked={details_checked}/85 per_field_drawers={drawer_total} failures={detail_notes[:3]}")
-    summary_extra["detail_drawers_total"] = drawer_total
+           f"checked={details_checked}/85 per_field_footer_entries={footer_entries_total} failures={detail_notes[:3]}")
+    summary_extra["detail_footer_entries_total"] = footer_entries_total
 
     # 7. JSON links exact vs SQL value_json.
     json_ok = True
