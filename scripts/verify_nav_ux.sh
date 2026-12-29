@@ -50,7 +50,7 @@ PRE_FIX_BASE="${PRE_FIX_BASE:-http://127.0.0.1:8123}"
 ICONS_DIR="${ICONS_DIR:-/home/ian/notthott-icons}"
 MAP_ART_DIR="${MAP_ART_DIR:-/home/ian/notthott-maps/zone/art}"
 MODELS_DIR="${MODELS_DIR:-/home/ian/notthott-artifacts/models-71542}"
-SHOT_DIR="${SHOT_DIR:-/tmp/nav-ux-shots-${PORT}}"
+SHOT_DIR="${SHOT_DIR:-/var/tmp/nav-ux-shots-${PORT}}"
 
 export PGOPTIONS='-c default_transaction_read_only=on'
 export PYTHONDONTWRITEBYTECODE=1
@@ -130,12 +130,14 @@ fi
 mkdir -p "$SHOT_DIR"
 
 BASE_URL="$BASE_URL" ROOT="$ROOT" DSN_RO="$DSN_RO" SHOT_DIR="$SHOT_DIR" IS_EXTERNAL="$IS_EXTERNAL" PRE_FIX_BASE="$PRE_FIX_BASE" \
-  TMPDIR=/tmp PYTHONDONTWRITEBYTECODE=1 /usr/bin/python3 -B - <<'PY'
+  TMPDIR=/var/tmp PYTHONDONTWRITEBYTECODE=1 /usr/bin/python3 -B - <<'PY'
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
+import tempfile
 import time
 import urllib.error
 import urllib.parse
@@ -560,11 +562,20 @@ if not IS_EXTERNAL:
     pw_errors = []
     pw_checks = {}
     shots_before = set(os.listdir(SHOT_DIR))
+    pw_prof = None
+    browser = None
     try:
         from playwright.sync_api import sync_playwright
         chrome_path = "/home/ian/.cache/ms-playwright/chromium-1260/chrome-linux64/chrome"
+        # Fresh per-run Chromium profile on a short ext4 TMPDIR: concurrent
+        # worktree previews contend on SingletonLock/SingletonSocket and the
+        # browser dies with TargetClosedError at Page.screenshot (reproduced on
+        # clean base). /tmp is tmpfs and nearly full; /var/tmp is ext4.
+        pw_prof = tempfile.mkdtemp(prefix="pw-nav-", dir="/var/tmp")
         with sync_playwright() as p:
-            browser = p.chromium.launch(executable_path=chrome_path, args=["--no-sandbox"])
+            browser = p.chromium.launch(executable_path=chrome_path,
+                                       args=["--no-sandbox", "--disable-dev-shm-usage"],
+                                       env={**os.environ, "TMPDIR": pw_prof})
             for w, h in [(1440, 900), (390, 844)]:
                 ctx = browser.new_context(viewport={"width": w, "height": h})
                 pg = ctx.new_page()
@@ -658,6 +669,7 @@ if not IS_EXTERNAL:
             js_off_ok = jpg.url.rstrip("/").endswith("/quests") and js_links_dom >= 15
             jctx.close()
             browser.close()
+            browser = None
 
         floor_fails = []
         for k, v in pw_checks.items():
@@ -672,6 +684,14 @@ if not IS_EXTERNAL:
         report(js_off_ok, "js_off_native_menu_and_plain_links", f"links_in_dom={js_links_dom}")
     except Exception as e:
         report(False, "playwright_exception", repr(e)[:300])
+    finally:
+        if browser is not None:
+            try:
+                browser.close()
+            except Exception:
+                pass
+        if pw_prof:
+            shutil.rmtree(pw_prof, ignore_errors=True)
 
     # 7. Official density CLI + impeccable new non-advisory vs pre-fix
     dens = subprocess.run(["/usr/bin/python3", "-B", os.path.join(ROOT, "toolkit", "scripts", "density_budget.py"),
@@ -689,8 +709,8 @@ if not IS_EXTERNAL:
     if not imp_bin:
         report(False, "impeccable_binary_found", "not found")
     else:
-        os.makedirs("/tmp/imp-tmp", exist_ok=True)
-        imp_env = dict(os.environ, TMPDIR="/tmp/imp-tmp", PYTHONDONTWRITEBYTECODE="1")
+        os.makedirs("/var/tmp/imp-tmp", exist_ok=True)
+        imp_env = dict(os.environ, TMPDIR="/var/tmp/imp-tmp", PYTHONDONTWRITEBYTECODE="1")
         new_imp = []
         imp_err = []
         for page in ["/", "/items", "/item-sets", "/spells"]:
