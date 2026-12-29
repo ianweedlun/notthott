@@ -478,21 +478,36 @@ else:
     summary_extra["family_icon_images"] = len(fam_imgs)
     summary_extra["race_crest_images"] = len(race_imgs)
 
-    # 6. All 85 detail pages: full statements, per-field drawers, human labels, class/diet parity.
+    # 6. All 85 detail pages: full statements, per-field provenance in the shared
+    #    page footer, human labels, class/diet parity.
+    #
+    # Since the shared provenance-footer refactor each detail page renders ONE
+    # page-level <details class="prov-drawer"> whose <div data-page-prov-footer>
+    # holds one <div data-field="..."> entry per field (rank/layer/source/build/
+    # statements + raw). The old one-<details>-per-field layout is gone, so the
+    # per-field evidence is counted inside that shared footer instead; the
+    # per-field raw/value/rank evidence checks stay intact.
     all_details_ok = True
     details_checked = 0
-    drawer_total = 0
+    footer_entries_total = 0
     detail_notes = []
     for kind_name, id_list, rowmap, prefix in (("race", race_ids_sql, by_race, "/races/"), ("family", fam_ids_sql, by_fam, "/pets/")):
         for eid in id_list:
             dc, _, dh = fetch(f"{prefix}{eid}")
             props_in_dom = re.findall(r'<tr data-field="([^"]+)">', dh)
-            drawers = dh.count('class="prov-drawer ')
-            if drawers == 0:
-                drawers = dh.count('prov-drawer')
-            # Exact drawer count = one per field row (summary class prov-drawer details)
-            drawers_exact = len(re.findall(r'<details class="prov-drawer', dh))
             exp_props = sorted(rowmap[eid].keys())
+            # Shared provenance footer: ONE page-level drawer, per-field entries
+            # inside data-page-prov-footer (not one <details> per field).
+            foot_start = dh.find("data-page-prov-footer")
+            foot_blob = dh[foot_start:] if foot_start >= 0 else ""
+            entry_re = re.compile(r'<div[^>]*data-field="([^"]+)"')
+            foot_entries = entry_re.findall(foot_blob)
+            bounds = [m.start() for m in entry_re.finditer(foot_blob)]
+            ev_missing = []
+            for k, name in enumerate(foot_entries):
+                seg = foot_blob[bounds[k]: bounds[k + 1] if k + 1 < len(bounds) else len(foot_blob)]
+                if not all(tok in seg for tok in ("rank:", "source:", "build:", "raw:")):
+                    ev_missing.append(name)
             bad_label = False
             for fm in re.finditer(r'<tr data-field="[^"]+">(.*?)</tr>', dh, re.S):
                 tds = re.findall(r'<td[^>]*>(.*?)</td>', fm.group(1), re.S)
@@ -501,20 +516,21 @@ else:
                     if "_" in first_txt or not first_txt:
                         bad_label = True
             ok_one = (dc == 200 and sorted(props_in_dom) == exp_props
-                      and drawers_exact == len(exp_props) and not bad_label)
+                      and foot_start >= 0 and len(foot_entries) == len(exp_props)
+                      and sorted(foot_entries) == exp_props and not ev_missing and not bad_label)
             if kind_name == "family":
                 mask = jval(rowmap[eid], "pet_food_mask")
                 if f"Food mask {mask}" not in dh:
                     ok_one = False
             if not ok_one:
                 all_details_ok = False
-                detail_notes.append(f"{kind_name}:{eid}(http={dc},props={len(props_in_dom)}/{len(exp_props)},drawers={drawers_exact})")
+                detail_notes.append(f"{kind_name}:{eid}(http={dc},props={len(props_in_dom)}/{len(exp_props)},footer_entries={len(foot_entries)}/{len(exp_props)},evidence_missing={ev_missing[:2]})")
             details_checked += 1
-            drawer_total += drawers_exact
+            footer_entries_total += len(foot_entries)
     report(all_details_ok and details_checked == 85,
            "all_detail_pages_full_statement_and_drawer_parity",
-           f"checked={details_checked}/85 per_field_drawers={drawer_total} failures={detail_notes[:3]}")
-    summary_extra["detail_drawers_total"] = drawer_total
+           f"checked={details_checked}/85 per_field_footer_entries={footer_entries_total} failures={detail_notes[:3]}")
+    summary_extra["detail_footer_entries_total"] = footer_entries_total
 
     # 7. JSON links exact vs SQL value_json.
     json_ok = True
@@ -642,14 +658,15 @@ const fs = require('fs');
     }
 
     if (vp.width === 1440) {
-      // Provenance drawer click opens and reveals raw/source.
+      // Provenance drawer click opens and reveals raw/source. The drawer now lives
+      // in the shared page footer (the card no longer carries its own).
       await p.goto(base + '/races', { waitUntil: 'networkidle' });
-      await p.locator('article[data-race-card] details.prov-drawer summary').first().click();
+      await p.locator('footer details.prov-drawer, details.prov-drawer').first().click();
       out.drawer_opens = await p.evaluate(() => {
-        const d = document.querySelector('article[data-race-card] details.prov-drawer');
+        const d = document.querySelector('footer details.prov-drawer') || document.querySelector('details.prov-drawer');
         return d.open && d.innerText.includes('source:') && d.innerText.includes('rank:');
       });
-      await p.locator('article[data-race-card] details.prov-drawer summary').first().click();
+      await p.locator('footer details.prov-drawer, details.prov-drawer').first().click();
 
       // Filter form native GET on /races -> Horde (5 playable cards under the
       // R12 playable default; the full 16 assert via ?all=1&faction=horde).
@@ -693,6 +710,7 @@ const fs = require('fs');
   const jp = await jctx.newPage();
   await jp.goto(base + '/races', { waitUntil: 'load' });
   const raceCards = await jp.locator('[data-race-card]').count();
+  const raceCaptionDefault = await jp.locator('p[data-race-shown]').first().innerText();
   const matrixRows = await jp.locator('tr[data-matrix-race]').count();
   await jp.locator('details.rc-lore summary').first().click();
   const loreOpen = await jp.evaluate(() => {
@@ -703,9 +721,9 @@ const fs = require('fs');
   await jp.locator('article[data-race-card="1"] a').first().click();
   await jp.waitForLoadState('load');
   const detailNav = await jp.evaluate(() => location.pathname + '|' + (document.querySelector('h1') || {}).textContent);
-  await jp.locator('#fields details.prov-drawer summary').first().click();
+  await jp.locator('footer details.prov-drawer, details.prov-drawer summary').first().click();
   const provOpenJsoff = await jp.evaluate(() => {
-    const d = document.querySelector('#fields details.prov-drawer');
+    const d = document.querySelector('footer details.prov-drawer') || document.querySelector('details.prov-drawer');
     return d.open && d.innerText.includes('build:');
   });
   await jp.goto(base + '/pets', { waitUntil: 'load' });
@@ -713,9 +731,15 @@ const fs = require('fs');
   // R12 playable default: all 58 client races stay reachable JS-off via ?all=1.
   await jp.goto(base + '/races?all=1', { waitUntil: 'load' });
   const raceCardsAll = await jp.locator('[data-race-card]').count();
+  const raceCaptionAll = await jp.locator('p[data-race-shown]').first().innerText();
   const raceCardsHordeAll = await jp.goto(base + '/races?all=1&faction=horde', { waitUntil: 'load' })
     .then(() => jp.locator('[data-race-card]').count());
-  out.jsoff = { raceCards, raceCardsAll, raceCardsHordeAll, matrixRows, loreOpen, detailNav, provOpenJsoff, famCards };
+  // F2: the caption clause is view-aware, including on a filtered view.
+  await jp.goto(base + '/races?all=1&q=orc', { waitUntil: 'load' });
+  const raceCardsFiltered = await jp.locator('[data-race-card]').count();
+  const raceCaptionFiltered = await jp.locator('p[data-race-shown]').first().innerText();
+  out.jsoff = { raceCards, raceCardsAll, raceCardsHordeAll, raceCardsFiltered, matrixRows, loreOpen, detailNav, provOpenJsoff, famCards,
+    raceCaptionDefault, raceCaptionAll, raceCaptionFiltered };
   await jctx.close();
 
   await browser.close();
@@ -775,6 +799,16 @@ const fs = require('fs');
                and jo.get("matrixRows") == 10 and jo.get("loreOpen") is True
                and jo.get("detailNav") == "/races/1|Human" and jo.get("provOpenJsoff") is True and jo.get("famCards") == 27,
                "js_off_complete_ssr_and_details", json.dumps(jo))
+
+        # F2 (QA round 18e8b685): the caption clause must describe the rendered
+        # view, not the unfiltered default. Counts stay dynamic (10/58, 58/58,
+        # 3/58); only the clause is view-aware. JS-off SSR is the path checked.
+        report(jo.get("raceCardsFiltered") == 3
+               and "Showing 10 of 58 race cards — the default view lists the playable races with held character-creation rows" in jo.get("raceCaptionDefault", "")
+               and "Showing 58 of 58 race cards — all client races, including the 48 without held class rows" in jo.get("raceCaptionAll", "")
+               and "Showing 3 of 58 race cards — filtered by name, short name or lore \"orc\"" in jo.get("raceCaptionFiltered", ""),
+               "js_off_races_captions_view_aware",
+               f"default={jo.get('raceCaptionDefault')!r} all={jo.get('raceCaptionAll')!r} filtered={jo.get('raceCaptionFiltered')!r} filtered_cards={jo.get('raceCardsFiltered')}")
 
         # Density: 800-word guard on new browse routes + official CLI exit 0 on budget routes.
         guard_breaches = []
