@@ -69,6 +69,23 @@ var (
 		regexp.MustCompile(`(?i)^(?:quest\s+)?chain\s+(?:for|of)\s+(.+?)\s*[?.!]*$`),
 		regexp.MustCompile(`(?i)^(.+?)\s+(?:quest\s+)?chain\s*[?.!]*$`),
 	}
+	// Crafting-recipe phrasings (routed to item.sources with crafted_by data).
+	// Anchored to explicit crafting wording with zero collisions against the
+	// frozen eval CSV set; never shadows drop/vendor/spell intents.
+	itemCraftPatterns = []*regexp.Regexp{
+		regexp.MustCompile(`(?i)^how\s+do\s+i\s+craft\s+(.+?)\s*[?.!]*$`),
+		regexp.MustCompile(`(?i)^how\s+can\s+i\s+(?:make|craft)\s+(.+?)\s*[?.!]*$`),
+		regexp.MustCompile(`(?i)^how\s+(?:do\s+i|to)\s+make\s+(.+?)\s*[?.!]*$`),
+		regexp.MustCompile(`(?i)^what\s+recipe\s+(?:makes?|crafts?|for)\s+(.+?)\s*[?.!]*$`),
+		regexp.MustCompile(`(?i)^what\s+is\s+the\s+recipe\s+for\s+(.+?)\s*[?.!]*$`),
+		regexp.MustCompile(`(?i)^recipe\s+(?:for|of)\s+(.+?)\s*[?.!]*$`),
+		regexp.MustCompile(`(?i)^what\s+makes\s+(.+?)\s*[?.!]*$`),
+		regexp.MustCompile(`(?i)^what\s+(?:is|are)\s+(?:the\s+)?reagents\s+(?:for|needed\s+for|to\s+make|to\s+craft)\s+(.+?)\s*[?.!]*$`),
+		regexp.MustCompile(`(?i)^what\s+reagents\s+do\s+i\s+need\s+(?:for|to\s+make|to\s+craft)\s+(.+?)\s*[?.!]*$`),
+		regexp.MustCompile(`(?i)^reagents\s+(?:for|of)\s+(.+?)\s*[?.!]*$`),
+		regexp.MustCompile(`(?i)^what\s+(?:is|are)\s+(.+?)\s+crafted\s+(?:by|from)\s*[?.!]*$`),
+		regexp.MustCompile(`(?i)^(.+?)\s+reagents\s*[?.!]*$`),
+	}
 	itemSourcesPatterns = []*regexp.Regexp{
 		regexp.MustCompile(`(?i)^where\s+(?:does|do)\s+(.+?)\s+drop\s*[?.!]*$`),
 		regexp.MustCompile(`(?i)^who\s+drops?\s+(.+?)\s*[?.!]*$`),

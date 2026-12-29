@@ -318,6 +318,40 @@ type ItemDroppedByVM struct {
 	Attribution string
 }
 
+// ItemCraftedByReagentVM is one exact reagent row for the Crafted by section.
+type ItemCraftedByReagentVM struct {
+	Item  LinkedEntity
+	Count int64
+}
+
+// ItemCraftedByRecipeVM is one crafting recipe in the Crafted by section.
+type ItemCraftedByRecipeVM struct {
+	RecipeSpell          LinkedEntity
+	RecipeSpellID        int64
+	SkillLine            int64
+	SkillLineName        string
+	SkillLineLabel       string
+	LearnableSkill       int64
+	LearnableSkillSource string
+	YellowSkill          int64
+	GreySkill            int64
+	TrainerNPCs          []LinkedEntity
+	RecipeItems          []LinkedEntity
+	Reagents             []ItemCraftedByReagentVM
+}
+
+// ItemCraftedByVM lists the crafting recipes from the additive
+// annot:foreverfraddons item_source.crafted_by statement.
+type ItemCraftedByVM struct {
+	Recipes             []ItemCraftedByRecipeVM
+	Total               int
+	Layer               string
+	Build               string
+	Source              string
+	Attribution         string
+	SkillLineNameSource string
+}
+
 type SpellTrainerRowVM struct {
 	TrainerLink LinkedEntity
 	LevelText   string
@@ -1541,6 +1575,114 @@ func buildItemDroppedBy(
 	return nil, nil
 }
 
+// buildItemCraftedBy reads the additive annot:foreverfraddons
+// item_source.crafted_by statement for an item and resolves held spell/NPC/item
+// names for the Crafted by section. Returns nil when the item holds no
+// crafted_by statement.
+func buildItemCraftedBy(
+	ctx context.Context,
+	id string,
+	allNames map[oracle2.EntityRef]string,
+	ensureNames func(context.Context, []oracle2.EntityRef) error,
+	stmtSrc StatementQuerier,
+) (*ItemCraftedByVM, error) {
+	if stmtSrc == nil {
+		return nil, nil
+	}
+	stmts, err := stmtSrc.QueryStatementsByKinds(ctx, []string{"item_source"}, []string{id})
+	if err != nil {
+		return nil, err
+	}
+	for _, st := range stmts {
+		if st.Kind != "item_source" || st.EntityID != id || st.Property != "crafted_by" {
+			continue
+		}
+		parsed, ok := oracle2.ParseCraftedByValue(st.ValueJSON)
+		if !ok || len(parsed.Recipes) == 0 {
+			continue
+		}
+		var refs []oracle2.EntityRef
+		refSeen := map[oracle2.EntityRef]bool{}
+		addRef := func(kind string, id int64) {
+			r := oracle2.EntityRef{Kind: kind, ID: strconv.FormatInt(id, 10)}
+			if id > 0 && !refSeen[r] {
+				refSeen[r] = true
+				refs = append(refs, r)
+			}
+		}
+		for _, rec := range parsed.Recipes {
+			addRef("spell", rec.RecipeSpellID)
+			for _, nid := range rec.TrainerNPCIDs {
+				addRef("npc", nid)
+			}
+			for _, iid := range rec.RecipeItemIDs {
+				addRef("item", iid)
+			}
+			for _, rg := range rec.Reagents {
+				addRef("item", rg.ItemID)
+			}
+		}
+		if ensureNames != nil && len(refs) > 0 {
+			_ = ensureNames(ctx, refs)
+		}
+		link := func(kind, hrefPrefix string, id int64, label string) LinkedEntity {
+			is := strconv.FormatInt(id, 10)
+			return LinkedEntity{
+				Href: hrefPrefix + is,
+				Name: lookupEntityName(allNames, kind, is, label),
+			}
+		}
+		recipes := make([]ItemCraftedByRecipeVM, 0, len(parsed.Recipes))
+		for _, rec := range parsed.Recipes {
+			label := rec.SkillLineName
+			if strings.TrimSpace(label) == "" {
+				label = fmt.Sprintf("SkillLine #%d", rec.SkillLine)
+			}
+			rvm := ItemCraftedByRecipeVM{
+				RecipeSpell:          link("spell", "/spells/", rec.RecipeSpellID, "Spell"),
+				RecipeSpellID:        rec.RecipeSpellID,
+				SkillLine:            rec.SkillLine,
+				SkillLineName:        rec.SkillLineName,
+				SkillLineLabel:       label,
+				LearnableSkill:       rec.LearnableSkill,
+				LearnableSkillSource: rec.LearnableSkillSource,
+				YellowSkill:          rec.YellowSkill,
+				GreySkill:            rec.GreySkill,
+				TrainerNPCs:          make([]LinkedEntity, 0, len(rec.TrainerNPCIDs)),
+				RecipeItems:          make([]LinkedEntity, 0, len(rec.RecipeItemIDs)),
+				Reagents:             make([]ItemCraftedByReagentVM, 0, len(rec.Reagents)),
+			}
+			for _, nid := range rec.TrainerNPCIDs {
+				rvm.TrainerNPCs = append(rvm.TrainerNPCs, link("npc", "/npcs/", nid, "NPC"))
+			}
+			for _, iid := range rec.RecipeItemIDs {
+				rvm.RecipeItems = append(rvm.RecipeItems, link("item", "/items/", iid, "Item"))
+			}
+			for _, rg := range rec.Reagents {
+				rvm.Reagents = append(rvm.Reagents, ItemCraftedByReagentVM{
+					Item:  link("item", "/items/", rg.ItemID, "Item"),
+					Count: rg.Count,
+				})
+			}
+			recipes = append(recipes, rvm)
+		}
+		attr := parsed.Attribution
+		if attr == "" {
+			attr = ForeverFraddonsAttribution
+		}
+		return &ItemCraftedByVM{
+			Recipes:             recipes,
+			Total:               len(recipes),
+			Layer:               st.Layer,
+			Build:               st.TargetBuild,
+			Source:              st.Source,
+			Attribution:         attr,
+			SkillLineNameSource: parsed.SkillLineNameSource,
+		}, nil
+	}
+	return nil, nil
+}
+
 // buildQuestStarterItems reads the quest.starter_items field row (mirroring the
 // givers typed-link envelope) and resolves held item names for the Started by
 // item section. Returns nil when the quest holds no starter_items statement.
@@ -1847,6 +1989,11 @@ func attachDetailExtras(
 			return err
 		}
 		vm.ItemDroppedBy = db
+		cb, err := buildItemCraftedBy(ctx, vm.ID, allNames, ensureNames, stmtSrc)
+		if err != nil {
+			return err
+		}
+		vm.ItemCraftedBy = cb
 	case "spell":
 		tr, err := buildSpellTrainers(ctx, vm.ID, allNames, ensureNames, stmtSrc, build)
 		if err != nil {

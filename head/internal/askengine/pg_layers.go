@@ -754,7 +754,7 @@ func pgReputationCounts(ctx context.Context, pool *pgxpool.Pool, faction int64) 
 // the annot:foreverfraddons community loot-drop table (item_source.dropped_by).
 func pgItemSourceCounts(ctx context.Context, pool *pgxpool.Pool, itemID int64) (*heldDropCounts, *layerSet, error) {
 	rows, err := queryFieldRows(ctx, pool, "item_source", strconv.FormatInt(itemID, 10),
-		"designed", "recorded", "recorded_base_sources", "dropped_by")
+		"designed", "recorded", "recorded_base_sources", "dropped_by", "crafted_by")
 	if err != nil {
 		return nil, nil, err
 	}
@@ -824,6 +824,16 @@ func pgItemSourceCounts(ctx context.Context, pool *pgxpool.Pool, itemID int64) (
 					ChancePer10000: e.ChancePer10000,
 				})
 			}
+			ls.add(r.Layer, r.Build, r.Source)
+		case "crafted_by":
+			parsed, ok := oracle2.ParseCraftedByValue(r.ValueJSON)
+			if !ok || len(parsed.Recipes) == 0 {
+				continue
+			}
+			out.CraftedBy = parsed
+			out.CraftedByLayer = r.Layer
+			out.CraftedBySource = r.Source
+			out.CraftedByBuild = r.Build
 			ls.add(r.Layer, r.Build, r.Source)
 		}
 	}
@@ -975,6 +985,40 @@ func pgItemNamesByIDs(ctx context.Context, pool *pgxpool.Pool, ids []string) (ma
 SELECT entity_id, value_json::text
   FROM public.v_field_provenance
  WHERE kind = 'item' AND property = 'name' AND entity_id = ANY($1::text[])`, ids)
+	if err != nil {
+		return out, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var eid, raw string
+		if err := rows.Scan(&eid, &raw); err != nil {
+			return out, err
+		}
+		id, perr := strconv.ParseInt(eid, 10, 64)
+		if perr != nil || out[id] != "" {
+			continue
+		}
+		if s := jsonScalarString(raw); strings.TrimSpace(s) != "" {
+			out[id] = strings.TrimSpace(s)
+		}
+	}
+	return out, rows.Err()
+}
+
+// pgSpellNamesByIDs resolves spell entity names (kind spell, property name).
+func pgSpellNamesByIDs(ctx context.Context, pool *pgxpool.Pool, ids []int64) (map[int64]string, error) {
+	out := map[int64]string{}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	idStrs := make([]string, 0, len(ids))
+	for _, id := range ids {
+		idStrs = append(idStrs, strconv.FormatInt(id, 10))
+	}
+	rows, err := pool.Query(ctx, `
+SELECT entity_id, value_json::text
+  FROM public.v_field_provenance
+ WHERE kind = 'spell' AND property = 'name' AND entity_id = ANY($1::text[])`, idStrs)
 	if err != nil {
 		return out, err
 	}

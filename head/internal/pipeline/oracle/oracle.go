@@ -220,6 +220,14 @@ func BuildToPG(ctx context.Context, pool *pgxpool.Pool, opts Options) (*BuildRep
 	if err != nil {
 		return nil, fmt.Errorf("load foreverfraddons fill layer: %w", err)
 	}
+	ffSkillLineNames, err := loadClientSkillLineNames(opts.ClientDB)
+	if err != nil {
+		return nil, fmt.Errorf("load client SkillLine names: %w", err)
+	}
+	ffRecipes, err := decodeForeverFraddonsRecipes(ffDB, ffSkillLineNames)
+	if err != nil {
+		return nil, fmt.Errorf("load foreverfraddons recipe layer: %w", err)
+	}
 	qData, _, err := questie.Load(questie.Options{SourceDir: opts.QuestieDir, RetrievedAt: opts.RetrievedAt})
 	if err != nil {
 		return nil, fmt.Errorf("load questie: %w", err)
@@ -941,6 +949,9 @@ func BuildToPG(ctx context.Context, pool *pgxpool.Pool, opts Options) (*BuildRep
 		return nil, err
 	}
 	if _, err := addForeverFraddonsFills(b, ffFills); err != nil {
+		return nil, err
+	}
+	if _, err := addForeverFraddonsRecipes(b, ffRecipes); err != nil {
 		return nil, err
 	}
 

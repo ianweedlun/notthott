@@ -201,6 +201,16 @@ func dispatch(ctx context.Context, store Store, text string, sess *SessionState)
 		}
 	}
 
+	// 6. Item crafting recipes (explicit craft phrasings; same item.sources data).
+	for _, pat := range itemCraftPatterns {
+		if m := pat.FindStringSubmatch(text); m != nil {
+			target := strings.Trim(m[1], " ?.")
+			if target != "" {
+				return itemCraftAnswer(ctx, store, target)
+			}
+		}
+	}
+
 	// 6. Item drop sources
 	for _, pat := range itemSourcesPatterns {
 		if m := pat.FindStringSubmatch(text); m != nil {
@@ -1220,10 +1230,13 @@ func rankAnswer(ctx context.Context, store Store, query string) Response {
 	}
 }
 
-func itemSourcesAnswer(ctx context.Context, store Store, target string) Response {
+// resolveItemSourcesTarget resolves an item target for the item.sources and
+// crafting answers with the shared exact-name ambiguity rules. Returns either
+// the resolved record or a ready-made failure response.
+func resolveItemSourcesTarget(ctx context.Context, store Store, target string) (*RecordData, *Response) {
 	res := resolveOne(ctx, store, "item", target)
 	if res.status != "ok" {
-		return Response{Status: res.status, Intent: "item.sources", Reason: res.reason, Candidates: res.candidates}
+		return nil, &Response{Status: res.status, Intent: "item.sources", Reason: res.reason, Candidates: res.candidates}
 	}
 	// A name target that matched several item hits is only ambiguous when the
 	// exact-name matches are themselves ambiguous (or there is no exact match
@@ -1236,14 +1249,14 @@ func itemSourcesAnswer(ctx context.Context, store Store, target string) Response
 			if len(exact) == 1 {
 				res.record = &exact[0]
 			} else if len(exact) > 1 {
-				return Response{
+				return nil, &Response{
 					Status:     "ambiguous",
 					Intent:     "item.sources",
 					Reason:     "item_ambiguous",
 					Candidates: toCandidates("item", exact),
 				}
 			} else if len(recs) > 1 {
-				return Response{
+				return nil, &Response{
 					Status:     "ambiguous",
 					Intent:     "item.sources",
 					Reason:     "item_ambiguous",
@@ -1252,20 +1265,83 @@ func itemSourcesAnswer(ctx context.Context, store Store, target string) Response
 			}
 		}
 	}
-	r, err := store.QueryItemSources(ctx, res.record)
+	return res.record, nil
+}
+
+func itemSourcesAnswer(ctx context.Context, store Store, target string) Response {
+	rec, fail := resolveItemSourcesTarget(ctx, store, target)
+	if fail != nil {
+		return *fail
+	}
+	r, err := store.QueryItemSources(ctx, rec)
 	if err != nil {
 		if errors.Is(err, ErrLayerUnavailable) {
 			return Response{
 				Status:  "partial",
 				Intent:  "item.sources",
 				Reason:  "drop_sources_unavailable",
-				Entity:  &Entity{Kind: "item", ID: res.record.ID, Name: res.record.Name, Href: kindHref("item", res.record.ID)},
+				Entity:  &Entity{Kind: "item", ID: rec.ID, Name: rec.Name, Href: kindHref("item", rec.ID)},
 				Missing: []string{"drop_sources"},
 			}
 		}
 		return Response{Status: "error", Intent: "item.sources", Reason: err.Error()}
 	}
 	return *r
+}
+
+// itemCraftAnswer answers explicit crafting-phrasing queries from the same
+// item.sources payload (fields.crafted_by). A craftable item is answered with
+// its profession, required skill, recipe spell, trainers/recipe items and exact
+// reagent quantities; an item with no held recipe returns an honest partial
+// answer naming the gap (never a fabricated recipe) while still exposing any
+// held vendor/drop sources.
+func itemCraftAnswer(ctx context.Context, store Store, target string) Response {
+	rec, fail := resolveItemSourcesTarget(ctx, store, target)
+	if fail != nil {
+		return *fail
+	}
+	r, err := store.QueryItemSources(ctx, rec)
+	if err != nil {
+		if errors.Is(err, ErrLayerUnavailable) {
+			return Response{
+				Status:  "partial",
+				Intent:  "item.sources",
+				Reason:  "drop_sources_unavailable",
+				Entity:  &Entity{Kind: "item", ID: rec.ID, Name: rec.Name, Href: kindHref("item", rec.ID)},
+				Missing: []string{"drop_sources"},
+			}
+		}
+		return Response{Status: "error", Intent: "item.sources", Reason: err.Error()}
+	}
+	out := *r
+	if out.Fields == nil {
+		out.Fields = map[string]any{}
+	}
+	out.Fields["craft_focus"] = true
+	crafted := 0
+	if n, ok := exInt64(out.Fields["crafted_by_total"]); ok {
+		crafted = int(n)
+	}
+	if crafted > 0 {
+		out.Status = "answered"
+		out.Reason = ""
+		out.Missing = nil
+		return out
+	}
+	out.Status = "partial"
+	out.Reason = "no_crafting_recipe"
+	hasMissing := false
+	for _, m := range out.Missing {
+		if m == "crafting_recipe" {
+			hasMissing = true
+			break
+		}
+	}
+	if !hasMissing {
+		out.Missing = append(out.Missing, "crafting_recipe")
+	}
+	out.Fields["crafting_recipe_message"] = "no held crafting recipe"
+	return out
 }
 
 func vendorSoldByAnswer(ctx context.Context, store Store, frag string) Response {

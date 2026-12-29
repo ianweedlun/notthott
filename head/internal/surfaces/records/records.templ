@@ -425,6 +425,9 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 			if vm.ItemDroppedBy != nil {
 				@ItemDroppedBySection(*vm.ItemDroppedBy)
 			}
+			if vm.ItemCraftedBy != nil {
+				@ItemCraftedBySection(*vm.ItemCraftedBy)
+			}
 			if vm.ItemSources != nil {
 				@ItemSourcesSection(*vm.ItemSources)
 			}

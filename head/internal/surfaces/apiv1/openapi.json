@@ -4847,7 +4847,7 @@
       },
       "AskItemSourcesView": {
         "type": "object",
-        "description": "Typed `item.sources` answer: designed drop sources (world:polestar), player-recorded samples (world:eglink), and the annot:foreverfraddons community loot-drop table (dropped_by sample rows with per-10,000 chance labels where 0 = rate unknown), capped with the truncation total disclosed; sold_by_total carries the shared held vendor union count; an empty rollup (designed, recorded, dropped_by all zero) says so instead of claiming the item does not drop.",
+        "description": "Typed `item.sources` answer: designed drop sources (world:polestar), player-recorded samples (world:eglink), and the annot:foreverfraddons community loot-drop table (dropped_by sample rows with per-10,000 chance labels where 0 = rate unknown), capped with the truncation total disclosed; sold_by_total carries the shared held vendor union count; crafted_by_total carries the annot:foreverfraddons crafting recipe count and crafted_by lists the resolved recipe objects (recipe spell, profession skill line, required skill, trainer NPCs, recipe-book items, exact reagent quantities); an empty rollup (designed, recorded, dropped_by all zero, no crafted_by) says so instead of claiming the item does not drop.",
         "required": [
           "kind",
           "alt",
@@ -4959,6 +4959,23 @@
             "items": {
               "type": "string"
             }
+          },
+          "crafted_by": {
+            "type": "array",
+            "description": "annot:foreverfraddons item_source.crafted_by recipe objects (recipe_spell_id, recipe_spell_name, skill_line, skill_line_name, learnable_skill, yellow_skill, grey_skill, learnable_skill_source, trainer_npcs, recipe_items, reagents [{item_id, name, count}]) with resolved names; same data as the record API fields.crafted_by.",
+            "items": {
+              "type": "object"
+            }
+          },
+          "crafted_by_total": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Number of crafting recipe entries from item_source.crafted_by (equals the record API fields.crafted_by_total and the page Crafted by recipe block count)."
+          },
+          "crafted_by_attribution": {
+            "type": "string"
           }
         }
       },

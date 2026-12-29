@@ -366,6 +366,7 @@ func attachSectionItemSources(ctx context.Context, sq sectionStatementQuerier, i
 	fields["sources_total"] = total
 	attachSectionItemSoldBy(ctx, sq, id, stmts, fields)
 	attachSectionItemDroppedBy(ctx, sq, id, stmts, fields)
+	attachSectionItemCraftedBy(ctx, sq, id, stmts, fields)
 }
 
 // attachSectionItemSoldBy exposes the union of the held vendor sources for an
@@ -616,6 +617,160 @@ func attachSectionQuestStarterItems(ctx context.Context, sq sectionStatementQuer
 	fields["starter_items_build"] = build
 	fields["starter_items_source"] = source
 	fields["starter_items_attribution"] = records.ForeverFraddonsAttribution
+}
+
+// sectionEntityNames resolves kind entity display names (property "name")
+// best-effort through SectionStatements. Missing names stay absent.
+func sectionEntityNames(ctx context.Context, sq sectionStatementQuerier, kind string, ids []int64) map[int64]string {
+	out := map[int64]string{}
+	if sq == nil || len(ids) == 0 {
+		return out
+	}
+	idStrs := make([]string, 0, len(ids))
+	for _, id := range ids {
+		idStrs = append(idStrs, strconv.FormatInt(id, 10))
+	}
+	stmts, err := sq.SectionStatements(ctx, []string{kind}, idStrs)
+	if err != nil {
+		return out
+	}
+	for _, st := range stmts {
+		if st.Kind != kind || st.Property != "name" {
+			continue
+		}
+		id, perr := strconv.ParseInt(st.EntityID, 10, 64)
+		if perr != nil || out[id] != "" {
+			continue
+		}
+		if s, ok := oracle2.DecodeJSONString(st.ValueJSON); ok && strings.TrimSpace(s) != "" {
+			out[id] = strings.TrimSpace(s)
+		}
+	}
+	return out
+}
+
+// attachSectionItemCraftedBy exposes the additive annot:foreverfraddons
+// item_source.crafted_by recipe list as fields.crafted_by (list of recipe
+// objects with resolved spell/NPC/item names and links, exact reagent counts)
+// plus fields.crafted_by_total (recipe entries for the item). Existing
+// sources/sold_by/dropped_by are never touched. Optional: omitted when the item
+// has no crafted_by statement.
+func attachSectionItemCraftedBy(ctx context.Context, sq sectionStatementQuerier, id string, stmts []oracle2.StatementRow, fields map[string]any) {
+	var parsed *oracle2.HeldCraftedBy
+	var layer, source, build string
+	for i := range stmts {
+		st := stmts[i]
+		if st.Kind != "item_source" || st.EntityID != id || st.Property != "crafted_by" {
+			continue
+		}
+		p, ok := oracle2.ParseCraftedByValue(st.ValueJSON)
+		if !ok || len(p.Recipes) == 0 {
+			continue
+		}
+		parsed = p
+		layer, source, build = st.Layer, st.Source, st.TargetBuild
+		break
+	}
+	if parsed == nil {
+		return
+	}
+	spellIDs := make([]int64, 0, len(parsed.Recipes))
+	npcSet := map[int64]bool{}
+	itemSet := map[int64]bool{}
+	for _, r := range parsed.Recipes {
+		if r.RecipeSpellID > 0 {
+			spellIDs = append(spellIDs, r.RecipeSpellID)
+		}
+		for _, nid := range r.TrainerNPCIDs {
+			npcSet[nid] = true
+		}
+		for _, iid := range r.RecipeItemIDs {
+			itemSet[iid] = true
+		}
+		for _, rg := range r.Reagents {
+			itemSet[rg.ItemID] = true
+		}
+	}
+	npcIDs := make([]int64, 0, len(npcSet))
+	for nid := range npcSet {
+		npcIDs = append(npcIDs, nid)
+	}
+	sort.Slice(npcIDs, func(i, j int) bool { return npcIDs[i] < npcIDs[j] })
+	itemIDs := make([]int64, 0, len(itemSet))
+	for iid := range itemSet {
+		itemIDs = append(itemIDs, iid)
+	}
+	sort.Slice(itemIDs, func(i, j int) bool { return itemIDs[i] < itemIDs[j] })
+	spellNames := sectionEntityNames(ctx, sq, "spell", spellIDs)
+	npcNames := sectionEntityNames(ctx, sq, "npc", npcIDs)
+	itemNames := sectionEntityNames(ctx, sq, "item", itemIDs)
+
+	fallback := func(names map[int64]string, id int64, label string) string {
+		if nm := names[id]; nm != "" {
+			return nm
+		}
+		return fmt.Sprintf("%s %d", label, id)
+	}
+	rows := make([]map[string]any, 0, len(parsed.Recipes))
+	for _, r := range parsed.Recipes {
+		trainers := make([]map[string]any, 0, len(r.TrainerNPCIDs))
+		for _, nid := range r.TrainerNPCIDs {
+			trainers = append(trainers, map[string]any{
+				"npc_id": nid,
+				"name":   fallback(npcNames, nid, "NPC"),
+				"href":   "/npcs/" + strconv.FormatInt(nid, 10),
+			})
+		}
+		recipeItems := make([]map[string]any, 0, len(r.RecipeItemIDs))
+		for _, iid := range r.RecipeItemIDs {
+			recipeItems = append(recipeItems, map[string]any{
+				"item_id": iid,
+				"name":    fallback(itemNames, iid, "Item"),
+				"href":    "/items/" + strconv.FormatInt(iid, 10),
+			})
+		}
+		reagents := make([]map[string]any, 0, len(r.Reagents))
+		for _, rg := range r.Reagents {
+			reagents = append(reagents, map[string]any{
+				"item_id": rg.ItemID,
+				"name":    fallback(itemNames, rg.ItemID, "Item"),
+				"count":   rg.Count,
+			})
+		}
+		rows = append(rows, map[string]any{
+			"recipe_spell_id":        r.RecipeSpellID,
+			"recipe_spell_name":      fallback(spellNames, r.RecipeSpellID, "Spell"),
+			"recipe_spell_href":      "/spells/" + strconv.FormatInt(r.RecipeSpellID, 10),
+			"skill_line":             r.SkillLine,
+			"skill_line_name":        r.SkillLineName,
+			"learnable_skill":        r.LearnableSkill,
+			"yellow_skill":           r.YellowSkill,
+			"grey_skill":             r.GreySkill,
+			"learnable_skill_source": r.LearnableSkillSource,
+			"trainer_npcs":           trainers,
+			"recipe_items":           recipeItems,
+			"reagents":               reagents,
+		})
+	}
+	attr := parsed.Attribution
+	if attr == "" {
+		attr = oracle2.ForeverFraddonsAttribution
+	}
+	fields["crafted_by"] = rows
+	fields["crafted_by_total"] = len(rows)
+	fields["crafted_by_layer"] = layer
+	fields["crafted_by_build"] = build
+	fields["crafted_by_source"] = source
+	fields["crafted_by_attribution"] = attr
+	if parsed.SkillLineNameSource != "" {
+		fields["crafted_by_skill_line_name_source"] = parsed.SkillLineNameSource
+	}
+	if parsed.SliceBuild != "" {
+		fields["crafted_by_slice_build"] = parsed.SliceBuild
+	}
+	if parsed.SourceCommit != "" {
+		fields["crafted_by_source_commit"] = parsed.SourceCommit
+	}
 }
 
 func sectionSourcesFromStatements(stmts []oracle2.StatementRow, id string) ([]map[string]any, int) {
