@@ -318,7 +318,7 @@ func handleTrainers(w http.ResponseWriter, r *http.Request) {
 
 	lastPage := indexLastPage(total, pageSize)
 	if page > lastPage {
-		meta, ok := indexMeta(r.Context(), store)
+		meta, ok := indexMeta(r.Context(), store, "Trainers")
 		if !ok {
 			writeUnavailable(w, r, "trainers", "Trainers unavailable", "trainer_layer_unavailable",
 				"Trainer layer unavailable — the build metadata could not be read.")
@@ -332,7 +332,7 @@ func handleTrainers(w http.ResponseWriter, r *http.Request) {
 			"Trainer layer unavailable (trainer_layer_unavailable) — the pinned held oracle export carries no trainer layer in this build.")
 		return
 	}
-	meta, ok := indexMeta(r.Context(), store)
+	meta, ok := indexMeta(r.Context(), store, "Trainers")
 	if !ok {
 		writeUnavailable(w, r, "trainers", "Trainers unavailable", "trainer_layer_unavailable",
 			"Trainer layer unavailable — the build metadata could not be read.")
