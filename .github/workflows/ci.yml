@@ -107,13 +107,12 @@ jobs:
           fi
           go run ./cmd/dbverify -dsn "$NOTTHOTT_DSN" -fixture -base-url "http://127.0.0.1:${PORT}"
 
-  # Non-required legacy Python checks retained for signal only. Not in the
-  # ruleset's required contexts and continue-on-error so doc-lint/formatting
-  # churn can never block merges.
+  # Legacy Python toolkit checks. Non-required in ruleset `main-gate` (which
+  # requires only `test`, owner-managed), but NOT continue-on-error so a failing
+  # check marks the workflow run failed instead of hiding red inside green.
   python-legacy:
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    continue-on-error: true
     steps:
       - name: Configure Git object format
         run: git config --global init.defaultObjectFormat sha256
