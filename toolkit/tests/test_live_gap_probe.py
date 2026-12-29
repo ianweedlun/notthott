@@ -3,8 +3,13 @@
 Pins: a fixture site where every kind x surface cell is present exits 0;
 dropping a surface (zone search, item model markup) flips exactly that
 cell to MISSING and the exit code to 1; markup that appears only inside
-<script> never counts as media evidence. All names/ids are synthetic
-and generated here at runtime.
+<script> never counts as media evidence. The fixture mirrors the live Go
+markup: /search rows carry data-notthott="<kind>:<id>" (tooltip kinds) or
+a /<record-slug>/<id> link and are filtered by ?kind=; record hero cards
+are class="tooltip-hero"; /objects first-page rows are spawn-less and
+spawned objects come from the browse Zone filter; /api/v1/search is
+judged against the OpenAPI SearchHit.kind enum (vendor excluded).
+All names/ids are synthetic and generated here at runtime.
 """
 
 from __future__ import annotations
@@ -28,6 +33,14 @@ _SPEC.loader.exec_module(probe_mod)
 
 KINDS = probe_mod.KINDS
 BASE = "http://fixture.invalid"
+# Mirrors the live OpenAPI SearchHit.kind enum: /api/v1/search declares
+# these kinds only (vendor and trainer are not API search kinds).
+SEARCH_API_CONTRACT_KINDS = frozenset({
+    "item", "spell", "quest", "npc", "object", "zone", "faction",
+    "reputation", "item_set", "dungeon",
+})
+LIVE_SEARCH_KINDS = set(KINDS) - {"trainer"}  # /search page kind filter options
+ROW_TOOLTIP_KINDS = {"item", "spell", "quest", "npc", "object"}  # data-notthott rows
 
 
 def sample_name(kind, idx):
@@ -46,10 +59,15 @@ def slug_to_kind():
 class StubFetcher:
     """In-memory site: every surface present unless explicitly dropped."""
 
-    def __init__(self, drop_search=(), drop_model=(), drop_not_found_echo=()):
+    def __init__(self, drop_search=(), drop_model=(), drop_not_found_echo=(),
+                 drop_tooltip=(), drop_spawn_map=False,
+                 api_search_kinds=frozenset(SEARCH_API_CONTRACT_KINDS)):
         self.drop_search = set(drop_search)
         self.drop_model = set(drop_model)
         self.drop_not_found_echo = set(drop_not_found_echo)
+        self.drop_tooltip = set(drop_tooltip)
+        self.drop_spawn_map = drop_spawn_map
+        self.api_search_kinds = set(api_search_kinds)
 
     def __call__(self, url):
         parsed = urllib.parse.urlparse(url)
@@ -72,24 +90,44 @@ class StubFetcher:
             if query.get("page_size", ["50"])[0] == "1":
                 rows = rows[:1]
             return 200, json.dumps({"rows": rows, "total": 3})
+        if path == "/api/v1/openapi.json":
+            return 200, json.dumps({"components": {"schemas": {"SearchHit": {
+                "properties": {"kind": {"enum": sorted(self.api_search_kinds)}}}}}})
         if path == "/api/v1/search":
             name = (query.get("q") or [""])[0]
             kind = name.split()[1] if len(name.split()) > 1 else ""
-            if kind in self.drop_search or kind not in KINDS:
+            api_kind = probe_mod.SEARCH_ALIAS.get(kind, kind)
+            if kind in self.drop_search or api_kind not in SEARCH_API_CONTRACT_KINDS:
                 return 200, json.dumps({"results": []})
             idx = int(name.rsplit(" ", 1)[1]) if name.rsplit(" ", 1)[1].isdigit() else 0
             idx = min(idx, 2)
-            record = "factions" if kind in ("faction", "reputation") else KINDS[kind][1]
+            record = "factions" if api_kind in ("faction", "reputation") else KINDS[api_kind][1]
             rid = 201 + idx if record == "factions" else 101 + idx
             return 200, json.dumps({"results": [
-                {"kind": kind, "id": rid, "name": name,
+                {"kind": api_kind, "id": rid, "name": name,
                  "path": f"/{record}/{rid}"}]})
         if path == "/search":
             name = (query.get("q") or [""])[0]
             kind = name.split()[1] if len(name.split()) > 1 else ""
-            tab = "" if kind in self.drop_search else \
-                f'<button class="tab" data-f="{kind}"></button>'
-            return 200, f"<html><body>{tab}</body></html>"
+            want = (query.get("kind") or [""])[0]
+            effective = ""
+            if kind not in self.drop_search and kind in KINDS:
+                if want == kind and kind in LIVE_SEARCH_KINDS:
+                    effective = kind
+                elif want and probe_mod.SEARCH_ALIAS.get(kind) == want and want in LIVE_SEARCH_KINDS:
+                    effective = want
+                elif not want and kind in LIVE_SEARCH_KINDS:
+                    effective = kind
+            rows = ""
+            if effective:
+                record = "factions" if effective in ("faction", "reputation") else KINDS[effective][1]
+                rid = 201 if record == "factions" else 101
+                dn = (f' data-notthott="{effective}:{rid}"'
+                      if effective in ROW_TOOLTIP_KINDS else "")
+                rows = (f'<tr><td><a href="/{record}/{rid}"{dn}>[{name}]</a></td>'
+                        f'<td><span class="badge badge-sm badge-ghost font-mono text-xs">'
+                        f'{effective}</span></td></tr>')
+            return 200, f"<html><body><table><tbody>{rows}</tbody></table></body></html>"
         if path in ("/api/v1/ask", "/ask"):
             q = (query.get("q") or [""])[0]
             if q.startswith("who sells ") and "ZzzMissingProbe" not in q:
@@ -131,6 +169,9 @@ class StubFetcher:
                 "name": sample_name(kind, int(raw_id) % 3),
                 "icon_id": 501, "model_id": 601,
                 "fields": {"spawns": {"uimap_id": 9}}}
+            if kind == "object" and raw_id != "9001":
+                # First-page object rows are spawn-less (no map data).
+                payload["fields"] = {"locations": []}
             if kind == "vendor":
                 payload["stock"] = [{"item_id": 2320, "name": sample_name("item", 0)}]
             elif kind == "trainer":
@@ -142,19 +183,33 @@ class StubFetcher:
         if kind is None:
             return 404, "not found"
         if len(parts) == 1:  # browse index
+            if record == "objects" and query.get("zone"):
+                row = (f'<a href="/objects/9001"><span class="n">'
+                       f'{sample_name(kind, 0)}</span></a>')
+                return 200, f"<html><body><ul>{row}</ul></body></html>"
             base_id = 201 if record == "factions" else 101
             rows = "".join(
                 f'<a href="/{record}/{base_id + i}">'
                 f'<span class="n">{sample_name(kind, i)}</span></a>'
                 for i in range(3))
-            return 200, f"<html><body><ul>{rows}</ul></body></html>"
+            zone_filter = ('<select name="zone"><option value="">Any</option>'
+                           '<option value="1">Zone one</option></select>'
+                           if record == "objects" else "")
+            return 200, f"<html><body>{zone_filter}<ul>{rows}</ul></body></html>"
         rid = parts[1]
+        if record == "objects" and rid == "9001":
+            # Spawned object sampled through the browse Zone filter.
+            map_markup = "" if self.drop_spawn_map else '<figure class="record-map"></figure>'
+            return 200, (f"<html><body><h1>{sample_name(kind, 0)}</h1>"
+                         f"{map_markup}</body></html>")
         model = "" if kind in self.drop_model else "<model-viewer></model-viewer>"
+        tooltip = "" if kind in self.drop_tooltip else '<div class="tooltip-hero"></div>'
+        map_markup = "" if kind == "object" else '<div class="zone-map-frame"></div>'
         body = (
             f"<html><body><h1>{sample_name(kind, 0)}</h1>"
             f'<img src="/icons/501.png" alt="">'
-            f'<div class="ttcard"></div>'
-            f'<div class="zone-map-frame"></div>{model}'
+            f"{tooltip}"
+            f"{map_markup}{model}"
             f"</body></html>")
         return 200, body
 
@@ -170,7 +225,10 @@ class TestLiveGapProbe(unittest.TestCase):
         self.assertEqual(0, report["exit_code"])
         for kind in KINDS:
             for surface in probe_mod.SURFACES:
-                expected = "N-A" if (surface == "ask" and kind not in ("vendor", "trainer")) else "OK"
+                expected = "N-A" if (
+                    (surface == "ask" and kind not in ("vendor", "trainer"))
+                    or (surface == "search_api" and kind == "vendor")
+                ) else "OK"
                 self.assertEqual(
                     expected, report["matrix"][kind][surface]["status"],
                     f"{kind}.{surface}: {report['matrix'][kind][surface]}")
@@ -179,8 +237,86 @@ class TestLiveGapProbe(unittest.TestCase):
     def test_dropped_vendor_search_exits_one(self):
         report = self.run_probe(StubFetcher(drop_search={"vendor"}))
         self.assertEqual(1, report["exit_code"])
-        self.assertIn("vendor.search_api", report["missing"])
         self.assertIn("vendor.search_tab", report["missing"])
+        # /api/v1/search does not declare a vendor kind (OpenAPI enum).
+        self.assertNotIn("vendor.search_api", report["missing"])
+        self.assertEqual("N-A", report["matrix"]["vendor"]["search_api"]["status"])
+
+    def test_vendor_search_api_contract_drives_the_expectation(self):
+        report = self.run_probe(StubFetcher())
+        cell = report["matrix"]["vendor"]["search_api"]
+        self.assertEqual("N-A", cell["status"])
+        self.assertIn("SearchHit", cell["evidence"])
+        # If the contract declared vendor while the API still returns no
+        # vendor row, the cell must report MISSING again.
+        report = self.run_probe(StubFetcher(
+            api_search_kinds=SEARCH_API_CONTRACT_KINDS | {"vendor"}))
+        self.assertEqual("MISSING", report["matrix"]["vendor"]["search_api"]["status"])
+        self.assertIn("vendor.search_api", report["missing"])
+
+    def test_missing_openapi_falls_back_to_expecting_every_kind(self):
+        inner = StubFetcher()
+
+        def fetcher(url):
+            if urllib.parse.urlparse(url).path == "/api/v1/openapi.json":
+                return 404, "{}"
+            return inner(url)
+
+        report = self.run_probe(fetcher)
+        self.assertEqual("MISSING", report["matrix"]["vendor"]["search_api"]["status"])
+
+    def test_search_tab_accepts_go_kind_filtered_rows(self):
+        report = self.run_probe(StubFetcher())
+        # data-notthott rows (tooltip kinds) and record-link rows (other kinds)
+        self.assertEqual("OK", report["matrix"]["item"]["search_tab"]["status"])
+        self.assertEqual("OK", report["matrix"]["zone"]["search_tab"]["status"])
+        self.assertEqual("OK", report["matrix"]["vendor"]["search_tab"]["status"])
+        # trainer is not a /search kind; its row is probed through the npc alias
+        self.assertEqual("OK", report["matrix"]["trainer"]["search_tab"]["status"])
+
+    def test_legacy_data_f_search_markup_is_not_evidence(self):
+        inner = StubFetcher()
+
+        def fetcher(url):
+            if urllib.parse.urlparse(url).path == "/search":
+                return 200, ('<html><body><button class="tab" data-f="item" '
+                             'data-kind="item"></button></body></html>')
+            return inner(url)
+
+        report = self.run_probe(fetcher)
+        self.assertEqual("MISSING", report["matrix"]["item"]["search_tab"]["status"])
+        self.assertEqual("OK", report["matrix"]["item"]["search_api"]["status"])
+
+    def test_tooltip_facet_requires_tooltip_hero_markup(self):
+        report = self.run_probe(StubFetcher(drop_tooltip={"item"}))
+        self.assertEqual(1, report["exit_code"])
+        self.assertEqual("MISSING", report["matrix"]["item"]["media_tooltip"]["status"])
+        self.assertEqual("OK", report["matrix"]["item"]["media_icon"]["status"])
+
+    def test_legacy_ttcard_markup_is_not_tooltip_evidence(self):
+        inner = StubFetcher()
+
+        def fetcher(url):
+            status, body = inner(url)
+            parsed = urllib.parse.urlparse(url)
+            if parsed.path.startswith("/items/") and parsed.path.rsplit("/", 1)[-1].isdigit():
+                body = body.replace('class="tooltip-hero"', 'class="ttcard"')
+            return status, body
+
+        report = self.run_probe(fetcher)
+        self.assertEqual("MISSING", report["matrix"]["item"]["media_tooltip"]["status"])
+
+    def test_object_map_samples_spawned_objects_via_zone_filter(self):
+        report = self.run_probe(StubFetcher())
+        cell = report["matrix"]["object"]["media_map"]
+        self.assertEqual("OK", cell["status"])
+        self.assertIn("zone-filtered", cell["evidence"])
+        # First-page objects stay spawn-less; a spawned object without
+        # record-map is still reported MISSING.
+        report = self.run_probe(StubFetcher(drop_spawn_map=True))
+        self.assertEqual(1, report["exit_code"])
+        self.assertEqual("MISSING", report["matrix"]["object"]["media_map"]["status"])
+        self.assertEqual("OK", report["matrix"]["npc"]["media_map"]["status"])
 
     def test_empty_not_found_echo_is_missing(self):
         report = self.run_probe(StubFetcher(drop_not_found_echo={"vendor", "trainer"}))
