@@ -43,7 +43,7 @@ func TestPageDescriptionKinds(t *testing.T) {
 					{Property: "icon_id", Label: "Icon ID", Status: "present", Text: "135349"},
 				},
 			},
-			contains: []string{"Item level 80", "Legendary (5)", "Main Hand (13)", "Build 1.60.1.71619"},
+			contains: []string{"Item level 80", "Legendary (5)", "Main Hand (13)", "layer build 1.60.1.71619"},
 		},
 		{
 			name: "spell",
@@ -151,7 +151,7 @@ func TestPageDescriptionRuneTruncation(t *testing.T) {
 	}
 	got := recordMetaDescription(vm)
 	assertCleanDesc(t, got)
-	suffix := " · Build 1.60.1.71619 · Notthott WoW: Forever"
+	suffix := " · layer build 1.60.1.71619 · Notthott WoW: Forever"
 	if !strings.HasSuffix(got, suffix) {
 		t.Fatalf("description should preserve provenance suffix: %q", got)
 	}

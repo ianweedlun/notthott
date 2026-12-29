@@ -180,6 +180,20 @@ templ OutOfRangeResults(km kindMeta, page int, lastPage int, validHref string, h
 	</div>
 }
 
+templ recordVersionChip(layerBuild, siteBuild string) {
+	if parts := recordVersionLabels(layerBuild, siteBuild); len(parts) > 0 {
+		<span class="version-chip inline-block max-w-full whitespace-normal break-words rounded border border-neutral bg-base-200 px-3 py-2 font-mono text-xs text-base-content/70" data-version-chip title="Layer build is the build of the provenance layer that supplies this record's leading fields; site build is the statement-layer build shown in Details.">
+			<span class="text-base-content/85">Version:</span>
+			for i, part := range parts {
+				if i > 0 {
+					<span aria-hidden="true">{ " · " }</span>
+				}
+				<span>{ part }</span>
+			}
+		</span>
+	}
+}
+
 templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 	@render.Shell(meta) {
 		<div class="wrap-detail space-y-6">
@@ -225,15 +239,13 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 							<div class="text-xs text-warning">Requires Level { vm.ReqLevel }</div>
 						}
 						<div class="pt-2 border-t border-neutral/60 font-mono text-xs text-base-content/60">
-							if vm.TargetBuild != "" {
-								<span>Build { vm.TargetBuild } · </span>
-							}
 							<span>statement view</span>
 						</div>
 					</div>
 					<div class="space-y-2 text-xs text-base-content/75">
-						<div class="flex items-center gap-2">
+						<div class="flex flex-wrap items-center gap-2">
 							<span class="badge badge-sm badge-outline font-mono">{ vm.Meta.Upper } #{ vm.ID }</span>
+							@recordVersionChip(vm.TargetBuild, versionSiteBuild(meta.Build, vm.SiteBuild))
 						</div>
 						if vm.ItemDiffBadge != nil {
 							if vm.ItemDiffBadge.ShowBadge {
@@ -267,18 +279,13 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 							<div class="empty-note text-xs text-base-content/70">empty — present, no text</div>
 						}
 						<div class="pt-2 border-t border-neutral/60 font-mono text-xs text-base-content/60">
-							if vm.TargetBuild != "" {
-								<span>Build { vm.TargetBuild } · </span>
-							}
 							<span>statement view</span>
 						</div>
 					</div>
 					<div class="space-y-2 text-xs text-base-content/75">
 						<div class="flex flex-wrap items-center gap-2 text-xs">
 							<span class="badge badge-sm badge-outline font-mono">{ vm.Meta.Upper } #{ vm.ID }</span>
-							if vm.TargetBuild != "" {
-								<span class="font-mono text-xs text-base-content/65">Build { vm.TargetBuild }</span>
-							}
+							@recordVersionChip(vm.TargetBuild, versionSiteBuild(meta.Build, vm.SiteBuild))
 						</div>
 						if vm.ItemDiffBadge != nil || vm.DiffVerdict != "" {
 							<div class="kind-diff-badges flex flex-wrap items-center gap-2 text-xs" data-diff-verdict={ vm.DiffVerdict }>
@@ -307,9 +314,7 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 					<div class="space-y-2">
 						<div class="flex flex-wrap items-center gap-2 text-xs">
 							<span class="badge badge-sm badge-outline font-mono">{ vm.Meta.Upper } #{ vm.ID }</span>
-							if vm.TargetBuild != "" {
-								<span class="font-mono text-xs text-base-content/65">Build { vm.TargetBuild }</span>
-							}
+							@recordVersionChip(vm.TargetBuild, versionSiteBuild(meta.Build, vm.SiteBuild))
 						</div>
 						<h1 class="text-2xl font-semibold tracking-tight">{ heroName(vm) }</h1>
 						if (vm.Meta.Kind == "spell" || vm.Meta.Kind == "quest") && (vm.ItemDiffBadge != nil || vm.DiffVerdict != "") {

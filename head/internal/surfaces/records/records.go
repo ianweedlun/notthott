@@ -878,9 +878,14 @@ type DetailViewModel struct {
 	ItemLevel   string
 	ReqLevel    string
 	TargetBuild string
-	IconID      int64
-	Fields      []DetailField
-	Model       *models.RecordModelView
+	// SiteBuild is the statement-layer build shown in the Details drawer (the
+	// build the site serves). TargetBuild is the build of the provenance layer
+	// that supplies the record's leading fields; the hero version chip labels
+	// both so the two numbers are never confused.
+	SiteBuild string
+	IconID    int64
+	Fields    []DetailField
+	Model     *models.RecordModelView
 
 	Locations      *LocationsSectionVM
 	QuestLocations *QuestLocationsVM
@@ -1191,6 +1196,35 @@ var coreMissingProps = map[string]map[string]bool{
 	"object": {"name": true, "zone": true},
 }
 
+// recordVersionLabels returns the labelled build pieces used by both the record
+// hero version chip and the meta/og description suffix. layerBuild is the
+// build of the provenance layer that supplies the record's leading fields (not
+// the site build); siteBuild is the statement-layer build shown in Details.
+func recordVersionLabels(layerBuild, siteBuild string) []string {
+	layerBuild = strings.TrimSpace(layerBuild)
+	siteBuild = strings.TrimSpace(siteBuild)
+	switch {
+	case layerBuild != "" && siteBuild != "" && layerBuild == siteBuild:
+		return []string{"layer build " + layerBuild + " (site build matches)"}
+	case layerBuild != "" && siteBuild != "":
+		return []string{"layer build " + layerBuild, "site build " + siteBuild}
+	case layerBuild != "":
+		return []string{"layer build " + layerBuild}
+	case siteBuild != "":
+		return []string{"site build " + siteBuild}
+	}
+	return nil
+}
+
+// versionSiteBuild prefers the PageMeta site build (Details drawer) and falls
+// back to the view model's SiteBuild for direct template renders.
+func versionSiteBuild(metaBuild, vmSiteBuild string) string {
+	if strings.TrimSpace(metaBuild) != "" {
+		return metaBuild
+	}
+	return vmSiteBuild
+}
+
 func buildDetailViewModel(kind, id string, fieldRows []oracle2.FieldRow, stmts []oracle2.StatementRow, names map[oracle2.EntityRef]string) DetailViewModel {
 	km := kindMetas[kind]
 	byProp := make(map[string]oracle2.FieldRow, len(fieldRows))
@@ -1373,6 +1407,15 @@ func buildDetailViewModel(kind, id string, fieldRows []oracle2.FieldRow, stmts [
 			if sd, err := strconv.Atoi(s); err == nil {
 				if sideLbl, known := render.DecodeQuestSide(sd); known {
 					return makeField(prop, lbl, sideLbl, "present", false, nil)
+				}
+			}
+		case "type":
+			if kind == "quest" {
+				if tid, err := strconv.Atoi(s); err == nil {
+					if typeLbl, known := render.DecodeQuestType(tid); known {
+						return makeField(prop, lbl, fmt.Sprintf("%s (%d)", typeLbl, tid), "present", false, nil)
+					}
+					return makeField(prop, lbl, fmt.Sprintf("Type %d (label not recorded)", tid), "present", false, nil)
 				}
 			}
 		case "allowable_class":
@@ -1735,6 +1778,7 @@ func handleDetail(kind string) http.HandlerFunc {
 		}
 
 		vm := buildDetailViewModel(kind, rawID, fieldRows, stmts, names)
+		vm.SiteBuild = meta.TargetBuild
 		if kind == "spell" {
 			applySpellBaseDescriptionToView(r.Context(), &vm, rawID)
 			spEx := LookupSpellClientExtra(r.Context(), rawID)
