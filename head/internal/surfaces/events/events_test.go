@@ -171,7 +171,7 @@ func visibleMainText(t *testing.T, body string) string {
 
 func TestRoutesRegistersBrowseAndDetail(t *testing.T) {
 	routes := Routes()
-	if len(routes) != 2 || routes[0].Pattern != "/events" || routes[1].Pattern != "/events/{id}" {
+	if len(routes) != 3 || routes[0].Pattern != "/events" || routes[1].Pattern != "/events/{id}" || routes[2].Pattern != "/holidays" {
 		t.Fatalf("unexpected routes: %+v", routes)
 	}
 	for _, rt := range routes {
