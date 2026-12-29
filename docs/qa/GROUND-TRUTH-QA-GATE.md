@@ -114,7 +114,7 @@ Each check: `id`, `kind`, `query` or `path`, optional `spell_id` / `spell_name` 
 
 | Kind | Surface | Expectation keys |
 | --- | --- | --- |
-| `ask_trainers` | `GET /api/v1/ask?q=…` | `expected_status`, `expected_spell_id` (trace `spell · <id>`), `must_include_npc_ids`, `min_trainer_count`, optional `forbid_npc_ids`, `forbid_main_or_body_substrings`; optional `cross_surface` (API count parity). |
+| `ask_trainers` | `GET /api/v1/ask?q=…` | `expected_status`, `expected_spell_id` (trace `spell · <id>`), `must_include_npc_ids`, `min_trainer_count`, optional `forbid_npc_ids`, `forbid_main_or_body_substrings`, `forbid_source_substrings` (scans source/layer/provenance/attribution strings); optional `cross_surface` (API count parity). |
 | `page_or_api` | record page / API | JSON: `json_field_equals`, `json_forbid_item_id`, `json_regex_absent`. HTML: `html_forbidden_substrings`, `html_trainer_row_count_equals_api`. |
 | `ask_fact` | `GET /api/v1/ask?q=…` (non-trainer) | `expected_status`, `expected_spell_id`, `must_contain_substrings`, optional `expected_intent`. |
 | `ask_no_trainers` | innate/start-only honesty | `expected_spell_id`, `max_trainer_count` (0), `forbid_main_or_body_regex` (rejects positive trainer-claim phrasing). |
@@ -150,3 +150,22 @@ The only passes are the two non-trainer sanity checks (`ask-fact-frostbolt-rank-
 trainer / item-learn-source fix lands and deploys, the probe's 9 checks must all pass for
 this gate to go green; a fixture correction or new check is a dated additive change, never
 a silent edit.
+
+
+## v1.6.1 truth-expectation amendment (2026-12-29)
+
+ORACLE v1.6.1 retired `reference:wowhead-forever` from serving after owner review of the live
+`/ask?q=who teaches Frostbolt rank 1?` answer. The 4 trainer `ask_trainers` checks now assert
+the independent per-NPC exact sets from the pinned snapshot `foreverfraddons/forever-db`
+commit `4d1999f` (`tspell.learn`, sqlite sha256 pinned in ORACLE.md, `slice_build=2026-12-29`,
+`target_client_build=1.60.1.71542`): 116 = 26, 205 = 22, 5143 = 22, 591 = 31. Each check
+carries a `reference` field naming that snapshot and a `qa_context` string for the external
+cross-check count (QA context only — never asserted as an ID set). Same 9 check IDs remain so
+dashboards stay comparable.
+
+**Regression rule:** a Wowhead string (`wowhead`, `reference:wowhead`, etc.) must never
+appear in served provenance, layer labels, source attribution, page HTML, or Ask prose/body.
+The fixture enforces this with `forbid_main_or_body_substrings: ["wowhead"]`,
+`forbid_source_substrings: ["wowhead"]` (source/layer/provenance/attribution values), and the
+HTML check's `html_forbidden_substrings` now includes `reference:wowhead`. Any FAIL on these
+is a provenance-red, not a disclaimer question.

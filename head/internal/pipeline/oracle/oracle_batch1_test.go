@@ -9,8 +9,8 @@ import (
 func TestItemAllowableClassEmissionAndRulesVersion(t *testing.T) {
 	// Amended 2026-12-29 (rules v1.6 trainer-service synthesis + item-learn
 	// gate, orchestrator grant t_63ed5b39): RulesVersion pin moves 1.5.1 -> 1.6.
-	if RulesVersion != "1.6" {
-		t.Fatalf("RulesVersion = %q, want 1.6 (current rules version pin)", RulesVersion)
+	if RulesVersion != "1.6.1" {
+		t.Fatalf("RulesVersion = %q, want 1.6.1 (current rules version pin)", RulesVersion)
 	}
 	if layerForSource("client:ItemSparse.AllowableClass") != "client" {
 		t.Fatalf("layerForSource(client:ItemSparse.AllowableClass) = %q, want client", layerForSource("client:ItemSparse.AllowableClass"))

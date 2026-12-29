@@ -18,16 +18,16 @@ func TestTrainersHeadlineNamesClientItemSourceAndRecordedTrainers(t *testing.T) 
 		Intent: "trainers.taught_by",
 		Entity: &Entity{Kind: "spell", ID: 116, Name: "Frostbolt", Href: "/spells/116"},
 		Fields: map[string]any{
-			"recorded_count": 29,
+			"recorded_count": 26,
 			"trainer_synthesis": map[string]any{
-				"reference_backed":       true,
-				"reference_layer":        "reference:wowhead-forever",
-				"reference_retrieved_at": "2026-12-29",
-				"reference_url":          "https://www.wowhead.com/forever/spell=116/frostbolt",
-				"trainer_count":          float64(29),
+				"exact_layer":            "annot:foreverfraddons",
+				"exact_build":            "1.60.1.71542",
+				"slice_build":            "2026-12-29",
+				"attribution":            "Data from foreverfraddons/forever-db (GPL-3.0; CC BY-SA 4.0 parts)",
+				"trainer_count":          float64(26),
+				"per_npc_recorded_count": float64(26),
 				"eg_observed_count":      float64(2),
 			},
-			"trainer_classes":   []string{"MAGE"},
 			"eg_observed_count": 2,
 			"trainer_export_scope": trainerExportCoverage{
 				Trainers: 1700, Spells: 1600, Layer: "oracle:synth-trainer", Build: "1.60.1.71619",
@@ -41,14 +41,15 @@ func TestTrainersHeadlineNamesClientItemSourceAndRecordedTrainers(t *testing.T) 
 		}},
 	}
 	main, body := trainersHeadline(resp)
-	if main != "29 Mage trainers teach Frostbolt" {
-		t.Errorf("main = %q, want reference-backed trainer lead", main)
+	if main != "26 recorded trainers teach Frostbolt" {
+		t.Errorf("main = %q, want recorded-trainer lead", main)
 	}
 	for _, want := range []string{
-		"29 cross-checked trainer NPCs",
-		"Wowhead Forever cross-reference, 2026-12-29",
-		"reference:wowhead-forever",
-		"EG recorded corroboration (2 NPCs observed in world:eglink, build 1.60.1.71542)",
+		"26 recorded per-NPC trainer rows",
+		"annot:foreverfraddons",
+		"build 1.60.1.71542",
+		"Data from foreverfraddons/forever-db (GPL-3.0; CC BY-SA 4.0 parts)",
+		"2 corroborated by world:eglink observed rows",
 		"Archmage Shymm (#3047, Orgrimmar)",
 	} {
 		if !strings.Contains(body, want) {
@@ -57,7 +58,7 @@ func TestTrainersHeadlineNamesClientItemSourceAndRecordedTrainers(t *testing.T) 
 	}
 	for _, banned := range []string{
 		"15 trainers and 703 spells", "not a complete trainer list",
-		"tome of frostbolt", "/items/3090", "foreverdb.net",
+		"tome of frostbolt", "/items/3090", "foreverdb.net", "wowhead",
 	} {
 		if strings.Contains(strings.ToLower(main+" "+body), banned) {
 			t.Errorf("user-facing headline/body must not contain %q: %q / %q", banned, main, body)

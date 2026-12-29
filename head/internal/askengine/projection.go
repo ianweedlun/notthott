@@ -619,17 +619,16 @@ func trainersHeadline(resp Response) (string, string) {
 	for i, nm := range itemNames {
 		itemLabels = append(itemLabels, fmt.Sprintf("%s (item %d)", nm, itemIDs[i]))
 	}
-	refBacked := trainerSynthBool(resp.Fields, "reference_backed")
-	refRetrieved := trainerSynthString(resp.Fields, "reference_retrieved_at")
-	refLayer := trainerSynthString(resp.Fields, "reference_layer")
+	exactLayer := trainerSynthString(resp.Fields, "exact_layer")
+	exactBuild := trainerSynthString(resp.Fields, "exact_build")
+	exactCount := trainerSynthInt(resp.Fields, "per_npc_recorded_count")
+	attribution := trainerSynthString(resp.Fields, "attribution")
 	observed := trainerSynthInt(resp.Fields, "eg_observed_count")
 	if observed == 0 {
 		if n, ok := mapSliceLen(resp.Fields["eg_observed_count"]); ok {
 			observed = n
 		}
 	}
-	inferred := trainerDerivationCount(resp.Fields, "class_curriculum_inferred")
-	classLabel := trainerClassLabel(resp.Fields)
 
 	examples := []string{}
 	if v := resp.View; v != nil {
@@ -652,10 +651,8 @@ func trainersHeadline(resp Response) (string, string) {
 		main = fmt.Sprintf("%s teaches %s; %d trainers also teach it", itemLabels[0], spellName, count)
 	case len(itemLabels) > 0:
 		main = fmt.Sprintf("%s teaches %s (client item source, source-backed)", itemLabels[0], spellName)
-	case count > 0 && refBacked:
-		main = fmt.Sprintf("%d %strainers teach %s", count, classLabel, spellName)
 	case count > 0:
-		main = fmt.Sprintf("%d trainers teach %s", count, spellName)
+		main = fmt.Sprintf("%d recorded trainers teach %s", count, spellName)
 	default:
 		main = fmt.Sprintf("No trainers or item learn sources held for %s", spellName)
 	}
@@ -665,26 +662,21 @@ func trainersHeadline(resp Response) (string, string) {
 		parts = append(parts, "Source-backed client item learn source (client:ItemXItemEffect+ItemEffect TriggerType=6, build 1.60.1.71619): "+strings.Join(itemLabels, ", ")+".")
 	}
 	if count > 0 {
-		if refBacked {
-			datePart := ""
-			if refRetrieved != "" {
-				datePart = ", " + refRetrieved
-			}
-			layerPart := "reference:wowhead-forever"
-			if refLayer != "" {
-				layerPart = refLayer
-			}
-			part := fmt.Sprintf("%d cross-checked trainer NPCs (source: Wowhead Forever cross-reference%s; layer %s)", count, datePart, layerPart)
-			if observed > 0 {
-				part += fmt.Sprintf(" + EG recorded corroboration (%d NPCs observed in world:eglink, build 1.60.1.71542)", observed)
-			}
-			part += "."
-			parts = append(parts, part)
-		} else if inferred > 0 || observed > 0 {
-			parts = append(parts, fmt.Sprintf("%d trainer rows: %d observed in world:eglink (build 1.60.1.71542), %d inferred from annot:cjber class curriculum (build 1.60.1.71542; server-derived, low confidence).", count, observed, inferred))
-		} else {
-			parts = append(parts, fmt.Sprintf("%d trainer rows in the synthesized trainer relation.", count))
+		if exactCount == 0 {
+			exactCount = count
 		}
+		layerDesc := fmt.Sprintf("%d recorded per-NPC trainer rows (layer %s", exactCount, exactLayer)
+		if exactBuild != "" {
+			layerDesc += ", build " + exactBuild
+		}
+		if attribution != "" {
+			layerDesc += "; " + attribution
+		}
+		layerDesc += ")"
+		if observed > 0 {
+			layerDesc += fmt.Sprintf(" + %d corroborated by world:eglink observed rows (build 1.60.1.71542; world:eglink CC BY 4.0)", observed)
+		}
+		parts = append(parts, layerDesc+".")
 		if len(examples) > 0 {
 			parts = append(parts, "Examples: "+strings.Join(examples, ", ")+".")
 		}

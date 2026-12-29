@@ -306,6 +306,21 @@ def _short_list(items, limit: int = 8) -> str:
 # Check evaluators — each returns (problems: list[str], measured: dict)
 # --------------------------------------------------------------------------
 
+def _collect_source_strings(obj, key=""):
+    """Collect string values under source/provenance-ish keys recursively."""
+    out = []
+    if isinstance(obj, dict):
+        for k, v in obj.items():
+            out.extend(_collect_source_strings(v, str(k).lower()))
+    elif isinstance(obj, list):
+        for el in obj:
+            out.extend(_collect_source_strings(el, key))
+    elif isinstance(obj, str) and any(
+            tok in key for tok in ("source", "layer", "provenance", "attribution")):
+        out.append(obj)
+    return out
+
+
 def eval_ask_trainers(check: dict, fetcher: Fetcher):
     expected = check.get("expect", {})
     problems: list[str] = []
@@ -372,6 +387,14 @@ def eval_ask_trainers(check: dict, fetcher: Fetcher):
     for sub in expected.get("forbid_main_or_body_substrings") or []:
         if sub.lower() in lowered:
             problems.append(f"forbidden_substring={sub!r} present in main/body")
+    forbid_src = expected.get("forbid_source_substrings") or []
+    if forbid_src:
+        src_strings = _collect_source_strings(payload)
+        for sub in forbid_src:
+            hits = [s for s in src_strings if sub.lower() in s.lower()]
+            if hits:
+                problems.append(
+                    f"forbidden_source_substring={sub!r} present in sources/provenance")
 
     cross = check.get("cross_surface")
     if cross:
