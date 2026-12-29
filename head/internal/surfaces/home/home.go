@@ -75,11 +75,14 @@ func buildKindCards(counts map[string]int64) []KindCard {
 
 // IntentCard represents one surface card inside a player-intent group on home.
 type IntentCard struct {
-	Label     string
-	Href      string
-	CountText string
-	CountKind string
-	HasCount  bool
+	Label        string
+	Href         string
+	CountText    string
+	CountKind    string
+	HasCount     bool
+	HasScope     bool
+	ScopeSummary string
+	ScopeBody    string
 }
 
 // IntentCardGroup is one titled group of intent cards on home.
@@ -97,7 +100,37 @@ type IntentHomeSummary struct {
 	Surfaces  int
 }
 
-func buildIntentHomeSummary(counts map[string]int64, meta oracle2.BuildMeta) IntentHomeSummary {
+// applyCardCount fills the count fields of one intent card from the raw and
+// curated count maps. The primary figure is the curated in-game population
+// when a curation rule exists for the kind (front-page counts honesty,
+// OD-1=B), falling back to the raw client row count; the scope chip carries
+// the disclosure. The talents card keeps its raw count and gains the Classic
+// Era provenance note without any count change.
+func applyCardCount(ic *IntentCard, kind string, counts, curated map[string]int64) {
+	n, ok := counts[kind]
+	if !ok {
+		return
+	}
+	primary := n
+	if cn, isCurated := curated[kind]; isCurated {
+		primary = cn
+		if summary, body, ok := scopeChip(kind, cn, n); ok {
+			ic.HasScope = true
+			ic.ScopeSummary = summary
+			ic.ScopeBody = body
+		}
+	}
+	ic.CountText = render.FormatInt(primary)
+	ic.CountKind = kind
+	ic.HasCount = true
+	if kind == "talent" {
+		ic.HasScope = true
+		ic.ScopeSummary = scopeSummaryText
+		ic.ScopeBody = talentScopeBody(n)
+	}
+}
+
+func buildIntentHomeSummary(counts, curated map[string]int64, meta oracle2.BuildMeta) IntentHomeSummary {
 	// Deduplicate shared hub hrefs within a group (Factions and Reputation both
 	// point to the /reputation overview hub) and carry over a known count kind.
 	var groups []IntentCardGroup
@@ -107,24 +140,13 @@ func buildIntentHomeSummary(counts map[string]int64, meta oracle2.BuildMeta) Int
 		for _, l := range g.Links {
 			if idx, ok := localIdx[l.Href]; ok {
 				if l.CountKind != "" {
-					ic := &ig.Cards[idx]
-					if !ic.HasCount {
-						if n, ok := counts[l.CountKind]; ok {
-							ic.CountText = render.FormatInt(n)
-							ic.CountKind = l.CountKind
-							ic.HasCount = true
-						}
-					}
+					applyCardCount(&ig.Cards[idx], l.CountKind, counts, curated)
 				}
 				continue
 			}
 			ic := IntentCard{Label: l.Label, Href: l.Href, CountText: "Browse"}
 			if l.CountKind != "" {
-				if n, ok := counts[l.CountKind]; ok {
-					ic.CountText = render.FormatInt(n)
-					ic.CountKind = l.CountKind
-					ic.HasCount = true
-				}
+				applyCardCount(&ic, l.CountKind, counts, curated)
 			}
 			localIdx[l.Href] = len(ig.Cards)
 			ig.Cards = append(ig.Cards, ic)
@@ -216,15 +238,21 @@ func handleSitemapIndexRedirect(w http.ResponseWriter, r *http.Request) {
 
 func handleHome(w http.ResponseWriter, r *http.Request) {
 	var (
-		counts map[string]int64
-		meta   oracle2.BuildMeta
-		err    error
+		counts  map[string]int64
+		curated map[string]int64
+		meta    oracle2.BuildMeta
+		err     error
 	)
 
 	if q := querierFromContext(r.Context()); q != nil {
 		counts, err = q.QueryEntityCounts(r.Context())
 		if err == nil {
 			meta, err = q.QueryBuildMeta(r.Context())
+		}
+		if err == nil {
+			if cq, ok := q.(CuratedQuerier); ok {
+				curated, err = cq.QueryCuratedCounts(r.Context())
+			}
 		}
 	} else {
 		pool := platform.PoolFromContext(r.Context())
@@ -235,6 +263,9 @@ func handleHome(w http.ResponseWriter, r *http.Request) {
 		counts, err = oracle2.QueryEntityCounts(r.Context(), pool)
 		if err == nil {
 			meta, err = oracle2.QueryBuildMeta(r.Context(), pool)
+		}
+		if err == nil {
+			curated, err = QueryCuratedCounts(r.Context(), pool)
 		}
 	}
 	if err != nil {
@@ -249,7 +280,7 @@ func handleHome(w http.ResponseWriter, r *http.Request) {
 		StatementCount: meta.StatementCount,
 	}
 	cards := buildKindCards(counts)
-	summary := buildIntentHomeSummary(counts, meta)
+	summary := buildIntentHomeSummary(counts, curated, meta)
 
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	if err := HomePageWithSummary(pageMeta, cards, summary).Render(r.Context(), w); err != nil {

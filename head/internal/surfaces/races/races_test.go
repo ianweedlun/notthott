@@ -109,15 +109,20 @@ func TestBrowseGroupsCardsMatrixAndLinks(t *testing.T) {
 	if rec.Code != 200 {
 		t.Fatalf("status = %d, want 200", rec.Code)
 	}
-	if got := doc.Find("[data-race-card]").Length(); got != 3 {
-		t.Fatalf("race cards = %d, want 3", got)
+	// 2026-12-29 playable-default ruling (R12/C1=A): the default /races view now
+	// lists only the races with held character-creation class rows; the
+	// non-playable Fel Orc moved under ?all=1 (covered in races_playable_test.go).
+	if got := doc.Find("[data-race-card]").Length(); got != 2 {
+		t.Fatalf("race cards = %d, want 2 (playable fixtures Human and Orc)", got)
 	}
 	groups := map[string]int{}
 	doc.Find("[data-faction-group]").Each(func(_ int, s *goquery.Selection) {
 		k, _ := s.Attr("data-faction-group")
 		groups[k] = s.Find("[data-race-card]").Length()
 	})
-	if groups["alliance"] != 1 || groups["horde"] != 1 || groups["neutral"] != 1 {
+	// 2026-12-29 playable-default ruling (R12/C1=A): the neutral group is empty
+	// in the default view (Fel Orc has no class rows) and is not rendered.
+	if groups["alliance"] != 1 || groups["horde"] != 1 || groups["neutral"] != 0 {
 		t.Fatalf("faction groups = %v", groups)
 	}
 	// Matrix: 1 race with classes (ID 1) x 4 known default-order columns present in map
@@ -156,8 +161,15 @@ func TestBrowseFiltersAndInvalidParams(t *testing.T) {
 		t.Fatalf("horde filter cards = %d, want 1", got)
 	}
 	_, doc2 := serveTest(t, q, "/races?classes=none")
-	if got := doc2.Find("[data-race-card]").Length(); got != 1 {
-		t.Fatalf("classes=none cards = %d, want 1 (only Fel Orc lacks classes)", got)
+	// 2026-12-29 playable-default ruling (R12/C1=A): under the playable default,
+	// "no class rows held" intersects the 10 playable default set to zero cards
+	// (the 48 no-class races stay reachable via ?all=1, covered in
+	// races_playable_test.go).
+	if got := doc2.Find("[data-race-card]").Length(); got != 0 {
+		t.Fatalf("classes=none cards = %d, want 0 under the playable default", got)
+	}
+	if doc2.Find("[data-empty-results]").Length() != 1 {
+		t.Fatalf("classes=none must render the honest empty state")
 	}
 	_, doc3 := serveTest(t, q, "/races?q=human")
 	if got := doc3.Find("[data-race-card]").Length(); got != 1 {

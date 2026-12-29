@@ -312,33 +312,54 @@ else:
 
     race_ids_sql = sorted(by_race.keys(), key=lambda x: int(x))
     fam_ids_sql = sorted(by_fam.keys(), key=lambda x: int(x))
+    # R12 playable default (ruling 2026-12-29): /races lists the playable races
+    # (the races with held character-creation class rows); all 58 client races
+    # stay reachable under ?all=1 via the toggle link.
+    playable_ids_sql = sorted((rid for rid in race_ids_sql if "classes" in by_race[rid]), key=lambda x: int(x))
+    html_r_all = fetch("/races?all=1")[2]
     race_ids_dom = sorted(re.findall(r'data-race-card="(\d+)"', html_r), key=int)
+    race_ids_dom_all = sorted(re.findall(r'data-race-card="(\d+)"', html_r_all), key=int)
     fam_ids_dom = sorted(re.findall(r'data-family-card="(\d+)"', html_p), key=int)
     ok_counts = (len(race_ids_sql) == 58 and ent_counts["race"] == 58 and stmt_counts["race"] == 856
                  and len(fam_ids_sql) == 27 and ent_counts["creature_family"] == 27 and stmt_counts["creature_family"] == 153
-                 and race_ids_dom == race_ids_sql and fam_ids_dom == fam_ids_sql)
+                 and len(playable_ids_sql) == 10 and race_ids_dom == playable_ids_sql
+                 and race_ids_dom_all == race_ids_sql and fam_ids_dom == fam_ids_sql)
     report(ok_counts, "sql_entity_and_statement_parity_58_27",
-           f"sql_race={len(race_ids_sql)} dom_race={len(race_ids_dom)} sql_fam={len(fam_ids_sql)} dom_fam={len(fam_ids_dom)} stmts={stmt_counts}")
+           f"sql_race={len(race_ids_sql)} dom_race={len(race_ids_dom)} dom_race_all={len(race_ids_dom_all)} playable={len(playable_ids_sql)} sql_fam={len(fam_ids_sql)} dom_fam={len(fam_ids_dom)} stmts={stmt_counts}")
     summary_extra["race_entities"] = len(race_ids_sql)
     summary_extra["pet_families"] = len(fam_ids_sql)
     summary_extra["race_cards"] = len(race_ids_dom)
+    summary_extra["race_cards_all"] = len(race_ids_dom_all)
 
-    # 2. Alliance faction grouping exact (raw alliance 0/1/2).
+    # 2. Alliance faction grouping exact (raw alliance 0/1/2). The default view
+    #    groups only the playable races (R12); the full 58-way split is asserted
+    #    on the ?all=1 page.
     def jval(rowmap, prop):
         return json.loads(rowmap[prop]["value_json"]) if prop in rowmap else None
-    exp_groups = {"alliance": [], "horde": [], "neutral": []}
-    for rid in race_ids_sql:
-        a = jval(by_race[rid], "alliance")
-        k = {0: "alliance", 1: "horde", 2: "neutral"}.get(a, "other")
-        exp_groups.setdefault(k, []).append(rid)
-    got_groups = {}
-    for m in re.finditer(r'<section[^>]*data-faction-group="([^"]+)"[^>]*>(.*?)</section>', html_r, re.S):
-        got_groups[m.group(1)] = sorted(re.findall(r'data-race-card="(\d+)"', m.group(2)), key=int)
-    groups_ok = all(got_groups.get(k) == exp_groups.get(k, []) for k in ("alliance", "horde", "neutral"))
-    report(groups_ok and exp_groups["alliance"] == exp_groups.get("alliance") and len(exp_groups["alliance"]) == 18
-           and len(exp_groups["horde"]) == 16 and len(exp_groups["neutral"]) == 24,
+    def _exp_groups(ids):
+        exp = {"alliance": [], "horde": [], "neutral": []}
+        for rid in ids:
+            a = jval(by_race[rid], "alliance")
+            k = {0: "alliance", 1: "horde", 2: "neutral"}.get(a, "other")
+            exp.setdefault(k, []).append(rid)
+        return exp
+    exp_groups = _exp_groups(playable_ids_sql)
+    exp_groups_all = _exp_groups(race_ids_sql)
+    def _got_groups(html_text):
+        got = {}
+        for m in re.finditer(r'<section[^>]*data-faction-group="([^"]+)"[^>]*>(.*?)</section>', html_text, re.S):
+            got[m.group(1)] = sorted(re.findall(r'data-race-card="(\d+)"', m.group(2)), key=int)
+        return got
+    got_groups = _got_groups(html_r)
+    got_groups_all = _got_groups(html_r_all)
+    # Empty groups are not rendered at all, so a missing key counts as [].
+    groups_ok = all((got_groups.get(k) or []) == exp_groups.get(k, []) for k in ("alliance", "horde", "neutral"))
+    groups_all_ok = all((got_groups_all.get(k) or []) == exp_groups_all.get(k, []) for k in ("alliance", "horde", "neutral"))
+    report(groups_ok and groups_all_ok and len(exp_groups["alliance"]) == 5 and len(exp_groups["horde"]) == 5
+           and len(exp_groups["neutral"]) == 0
+           and len(exp_groups_all["alliance"]) == 18 and len(exp_groups_all["horde"]) == 16 and len(exp_groups_all["neutral"]) == 24,
            "sql_alliance_faction_grouping_exact",
-           f"alliance={len(exp_groups['alliance'])} horde={len(exp_groups['horde'])} neutral={len(exp_groups['neutral'])}")
+           f"playable alliance={len(exp_groups['alliance'])} horde={len(exp_groups['horde'])} neutral={len(exp_groups['neutral'])} all alliance={len(exp_groups_all['alliance'])} horde={len(exp_groups_all['horde'])} neutral={len(exp_groups_all['neutral'])}")
 
     # 3. Matrix parity: pinned SQLite CharBaseInfo <-> PG race.classes <-> DOM.
     con = sqlite3.connect(f"file:{os.path.abspath(SQLITE_CLIENT)}?mode=ro", uri=True)
@@ -424,20 +445,36 @@ else:
         sf = jval(m, "select_screen_fdid") if "select_screen_fdid" in m else None
         if sidecar_png_exists(cf) or sidecar_png_exists(sf):
             exp_crest_imgs += 1
+    # R12 playable default: the default page renders only the playable races'
+    # crest tiles; the full 58-tile arithmetic is asserted on the ?all=1 page.
+    exp_crest_imgs_playable = 0
+    for rid in playable_ids_sql:
+        m = by_race[rid]
+        cf = jval(m, "create_screen_fdid") if "create_screen_fdid" in m else None
+        sf = jval(m, "select_screen_fdid") if "select_screen_fdid" in m else None
+        if sidecar_png_exists(cf) or sidecar_png_exists(sf):
+            exp_crest_imgs_playable += 1
     race_imgs = []
     for tag in re.findall(r'<img[^>]*data-crest-image="true"[^>]*>', html_r):
         m = re.search(r'src="([^"]+)"', tag)
         if m:
             race_imgs.append(m.group(1))
+    race_imgs_all = []
+    for tag in re.findall(r'<img[^>]*data-crest-image="true"[^>]*>', html_r_all):
+        m = re.search(r'src="([^"]+)"', tag)
+        if m:
+            race_imgs_all.append(m.group(1))
     race_ph = html_r.count('data-icon-state="placeholder"')
+    race_ph_all = html_r_all.count('data-icon-state="placeholder"')
     fam_imgs_expected = sum(1 for fid in fam_ids_sql if sidecar_png_exists(jval(by_fam[fid], "icon_fdid") if "icon_fdid" in by_fam[fid] else None))
     fam_imgs = re.findall(r'<img src="(/icons/\d+\.png)"', html_p)
     fam_ph = html_p.count('data-icon-state="placeholder"')
-    img_http_ok = all(fetch(u)[0] == 200 and "image/png" in fetch(u)[1].get("Content-Type", "") for u in set(race_imgs + fam_imgs))
-    report(len(race_imgs) == exp_crest_imgs and race_ph == 58 - exp_crest_imgs
+    img_http_ok = all(fetch(u)[0] == 200 and "image/png" in fetch(u)[1].get("Content-Type", "") for u in set(race_imgs + race_imgs_all + fam_imgs))
+    report(len(race_imgs) == exp_crest_imgs_playable and race_ph == len(playable_ids_sql) - exp_crest_imgs_playable
+           and len(race_imgs_all) == exp_crest_imgs and race_ph_all == 58 - exp_crest_imgs
            and len(fam_imgs) == fam_imgs_expected and fam_ph == 27 - fam_imgs_expected and img_http_ok,
            "crest_and_icon_sidecar_checks",
-           f"race_imgs={len(race_imgs)}/exp={exp_crest_imgs} race_ph={race_ph} fam_imgs={len(fam_imgs)}/exp={fam_imgs_expected} fam_ph={fam_ph} img_http_200={img_http_ok}")
+           f"race_imgs={len(race_imgs)}/exp_playable={exp_crest_imgs_playable} race_ph={race_ph} race_imgs_all={len(race_imgs_all)}/exp={exp_crest_imgs} race_ph_all={race_ph_all} fam_imgs={len(fam_imgs)}/exp={fam_imgs_expected} fam_ph={fam_ph} img_http_200={img_http_ok}")
     summary_extra["family_icon_images"] = len(fam_imgs)
     summary_extra["race_crest_images"] = len(race_imgs)
 
@@ -520,14 +557,21 @@ else:
            f"codes={list(codes.values())} honest_filter_empty={honest_filter_empty}")
 
     # 9. Bracket links, bfilters, no ads/hotlinks, no underscores outside details.
+    #    R12 playable default (2026-12-29): the default page shows the 10 playable
+    #    bracket links; all 58 assert on the ?all=1 page, with the visible toggle.
     race_links = re.findall(r'<a class="link link-hover font-semibold text-base" href="/races/\d+">(\[[^\]]+\])</a>', html_r)
+    race_links_all = re.findall(r'<a class="link link-hover font-semibold text-base" href="/races/\d+">(\[[^\]]+\])</a>', html_r_all)
     fam_links = re.findall(r'<a class="link link-hover font-semibold text-sm" href="/pets/\d+">(\[[^\]]+\])</a>', html_p)
     no_hotlinks = "zamimg" not in html_r and "zamimg" not in html_p and 'src="http' not in html_r and 'src="http' not in html_p
     no_ads = all(s not in html_r.lower() for s in ("adsbygoogle", "affiliate link", "cookie-consent")) and all(s not in html_p.lower() for s in ("adsbygoogle", "affiliate link", "cookie-consent"))
     bfilters_ok = 'class="bfilters' in html_r and 'name="faction"' in html_r and 'class="bfilters' in html_p and 'name="food"' in html_p
-    report(len(race_links) == 58 and len(fam_links) == 27 and no_hotlinks and no_ads and bfilters_ok,
+    toggle_ok = ('data-races-toggle="false"' in html_r and 'href="/races?all=1"' in html_r
+                 and "Show all client races" in html_r
+                 and 'data-races-toggle="true"' in html_r_all and "Playable races only" in html_r_all)
+    report(len(race_links) == 10 and len(race_links_all) == 58 and len(fam_links) == 27 and toggle_ok
+           and no_hotlinks and no_ads and bfilters_ok,
            "bracket_links_bfilters_and_no_ads_or_hotlinks",
-           f"race_bracket_links={len(race_links)} fam_bracket_links={len(fam_links)} bfilters={bfilters_ok} no_ads={no_ads} no_hotlinks={no_hotlinks}")
+           f"race_bracket_links={len(race_links)} race_bracket_links_all={len(race_links_all)} fam_bracket_links={len(fam_links)} toggle={toggle_ok} bfilters={bfilters_ok} no_ads={no_ads} no_hotlinks={no_hotlinks}")
 
     # ---- Playwright DOM, floor, icons, interactions, JS-off, screenshots ------
     os.makedirs(os.path.join(TMP_WORK, "shots"), exist_ok=True)
@@ -607,7 +651,8 @@ const fs = require('fs');
       });
       await p.locator('article[data-race-card] details.prov-drawer summary').first().click();
 
-      // Filter form native GET on /races -> Horde (16 cards).
+      // Filter form native GET on /races -> Horde (5 playable cards under the
+      // R12 playable default; the full 16 assert via ?all=1&faction=horde).
       await p.selectOption('form.bfilters select[name="faction"]', 'horde');
       await Promise.all([
         p.waitForNavigation({ waitUntil: 'load' }),
@@ -665,7 +710,12 @@ const fs = require('fs');
   });
   await jp.goto(base + '/pets', { waitUntil: 'load' });
   const famCards = await jp.locator('[data-family-card]').count();
-  out.jsoff = { raceCards, matrixRows, loreOpen, detailNav, provOpenJsoff, famCards };
+  // R12 playable default: all 58 client races stay reachable JS-off via ?all=1.
+  await jp.goto(base + '/races?all=1', { waitUntil: 'load' });
+  const raceCardsAll = await jp.locator('[data-race-card]').count();
+  const raceCardsHordeAll = await jp.goto(base + '/races?all=1&faction=horde', { waitUntil: 'load' })
+    .then(() => jp.locator('[data-race-card]').count());
+  out.jsoff = { raceCards, raceCardsAll, raceCardsHordeAll, matrixRows, loreOpen, detailNav, provOpenJsoff, famCards };
   await jctx.close();
 
   await browser.close();
@@ -716,12 +766,13 @@ const fs = require('fs');
                f"routes_checked={len(lay_keys)} failures={lay_desc[:1]} bad_resp={bad_resp_all[:3]} page_errors={pe_all}")
         summary_extra["font_floor_min_px"] = min(pw[k]["min"] for k in lay_keys) if lay_keys else None
 
-        report(pw.get("drawer_opens") is True and pw.get("filter_races_horde") == 16 and pw.get("filter_pets_zero") == 8,
+        report(pw.get("drawer_opens") is True and pw.get("filter_races_horde") == 5 and pw.get("filter_pets_zero") == 8,
                "playwright_drawers_and_filter_form_interaction",
                f"drawer_opens={pw.get('drawer_opens')} horde_cards={pw.get('filter_races_horde')} food_zero_cards={pw.get('filter_pets_zero')}")
 
         jo = pw.get("jsoff", {})
-        report(jo.get("raceCards") == 58 and jo.get("matrixRows") == 10 and jo.get("loreOpen") is True
+        report(jo.get("raceCards") == 10 and jo.get("raceCardsAll") == 58 and jo.get("raceCardsHordeAll") == 16
+               and jo.get("matrixRows") == 10 and jo.get("loreOpen") is True
                and jo.get("detailNav") == "/races/1|Human" and jo.get("provOpenJsoff") is True and jo.get("famCards") == 27,
                "js_off_complete_ssr_and_details", json.dumps(jo))
 

@@ -433,21 +433,81 @@ for a in BeautifulSoup(ph, "html.parser").find_all("a", href=True):
 pg_ok = pg_next is not None and "class=4" in pg_next
 report(empty_ok and pg_ok, "filters_honest_empty_and_pagination_keeps_params", f"empty={empty_ok} next={pg_next}")
 
-# 4. Home card-grid counts SQL-exact + summary
+# 4. Home card-grid counts: curated primaries + their stated SQL rules
+#    (front-page counts honesty, ruling 2026-12-29; mirrors the home surface's
+#    curatedCountsSQL in head/internal/surfaces/home/curated.go). Kinds without
+#    a curation rule keep the raw public.entities count check.
 if not (IS_EXTERNAL and nav_missing):
     cards = soup.select(".intent-card")
     groups = soup.select("section.kinds .intent-group")
     counted = soup.select(".intent-card .icount[data-count-kind]")
+    zone_excl = "('Alterac Valley','Arathi Basin','Warsong Gulch','Darnassus','Ironforge','Orgrimmar','Stormwind City','Thunder Bluff','Undercity')"
+    marker_rule = ("name <> '' AND name NOT ILIKE '%[PH]%' AND name NOT ILIKE '%[DNT]%'"
+                   " AND name NOT ILIKE '%TEST%' AND name NOT ILIKE '%DEPRECATED%'"
+                   " AND name NOT ILIKE '%***On Map Dungeon***%'")
+    def _rank_pinned(kind, extra):
+        return ("SELECT count(*) FROM (SELECT DISTINCT ON (s.entity_id) s.value_json #>> '{}' AS name"
+                " FROM public.statements s WHERE s.kind='" + kind + "' AND s.property='name'"
+                " ORDER BY s.entity_id, s.rank DESC, s.guid) n WHERE " + extra)
+    curated_sql = {
+        "zone": ("SELECT count(*) FROM (SELECT s.entity_id,"
+                 " MIN(s.value_json #>> '{}') FILTER (WHERE s.property='name') AS name,"
+                 " MIN(s.value_json #>> '{}') FILTER (WHERE s.property='parent_area_id') AS parent,"
+                 " MIN(s.value_json #>> '{}') FILTER (WHERE s.property='uimap_id') AS uimap"
+                 " FROM public.statements s WHERE s.kind='zone'"
+                 " AND s.property IN ('name','parent_area_id','uimap_id') GROUP BY s.entity_id) z"
+                 " WHERE COALESCE(z.name,'') <> '' AND z.parent='0' AND COALESCE(z.uimap,'') <> ''"
+                 " AND z.name NOT IN " + zone_excl),
+        "faction": ("SELECT count(*) FROM (SELECT s.entity_id,"
+                    " MIN(s.value_json #>> '{}') FILTER (WHERE s.property='name') AS name,"
+                    " MIN(s.value_json #>> '{}') FILTER (WHERE s.property='reputation_index') AS rep"
+                    " FROM public.statements s WHERE s.kind='faction'"
+                    " AND s.property IN ('name','reputation_index') GROUP BY s.entity_id) f"
+                    " WHERE COALESCE(f.name,'') <> '' AND f.rep ~ '^[0-9]+$' AND f.rep::int > 0"
+                    " AND f.name <> 'DNT Test Reputation'"),
+        "item": _rank_pinned("item", marker_rule),
+        "spell": _rank_pinned("spell", marker_rule),
+        "title": _rank_pinned("title", "name <> '' AND name <> '[DNT] Test %s'"),
+        "mount": _rank_pinned("mount", "name <> ''"),
+        "holiday": ("SELECT count(DISTINCT s.value_json #>> '{}') FROM public.statements s"
+                    " WHERE s.kind='holiday' AND s.property='name' AND s.value_json #>> '{}' <> ''"),
+        "dungeon": _rank_pinned("dungeon", "name <> ''"),
+    }
     count_bad = []
     kind_cache = {}
+    curated_cache = {}
     for el in counted:
         k = el.get("data-count-kind")
-        if k not in kind_cache:
-            kind_cache[k] = int(sql_out(f"SELECT count(*) FROM public.entities WHERE kind='{k}'").splitlines()[-1])
+        if k in curated_sql:
+            if k not in curated_cache:
+                curated_cache[k] = int(sql_out(curated_sql[k]).splitlines()[-1])
+            want = curated_cache[k]
+        else:
+            if k not in kind_cache:
+                kind_cache[k] = int(sql_out("SELECT count(*) FROM public.entities WHERE kind='" + k + "'").splitlines()[-1])
+            want = kind_cache[k]
         txt = el.get_text(strip=True)
         num = int(txt.replace(",", "")) if txt.replace(",", "").isdigit() else None
-        if num != kind_cache[k]:
-            count_bad.append((k, txt, kind_cache[k]))
+        if num != want:
+            count_bad.append((k, txt, want))
+    # Scope chips: every curated primary carries a closed disclosure chip with
+    # the raw client row figure; the talents card carries its Classic Era note.
+    scope_bad = []
+    for el in soup.select("details.iscope[data-scope-kind]"):
+        k = el.get("data-scope-kind")
+        if el.has_attr("open"):
+            scope_bad.append((k, "open"))
+            continue
+        body_txt = el.get_text(" ", strip=True)
+        if k in curated_sql:
+            raw = kind_cache.get(k) or int(sql_out("SELECT count(*) FROM public.entities WHERE kind='" + k + "'").splitlines()[-1])
+            if f"{raw:,}" not in body_txt:
+                scope_bad.append((k, f"raw {raw:,} not disclosed"))
+        elif k == "talent" and "Classic Era data in the held export" not in body_txt:
+            scope_bad.append((k, "missing Classic Era note"))
+    for k in curated_sql:
+        if not soup.select(f"details.iscope[data-scope-kind='{k}']"):
+            scope_bad.append((k, "missing scope chip"))
     bstats = soup.select_one("p.bstats")
     stmt_ok = False
     kinds_ok = False
@@ -456,9 +516,9 @@ if not (IS_EXTERNAL and nav_missing):
         kinds_sql = int(sql_out("SELECT count(DISTINCT kind) FROM public.entities").splitlines()[-1])
         stmt_ok = int(bstats.get("data-statements", "0")) == stmt_sql
         kinds_ok = int(bstats.get("data-kinds", "0")) == kinds_sql
-    report(len(groups) == 4 and len(cards) >= 15 and len(counted) >= 12 and not count_bad and stmt_ok and kinds_ok,
+    report(len(groups) == 4 and len(cards) >= 15 and len(counted) >= 12 and not count_bad and not scope_bad and stmt_ok and kinds_ok,
            "home_intent_card_grid_counts_sql_exact",
-           f"groups={len(groups)} cards={len(cards)} counted={len(counted)} count_bad={count_bad} stmt_ok={stmt_ok} kinds_ok={kinds_ok}")
+           f"groups={len(groups)} cards={len(cards)} counted={len(counted)} count_bad={count_bad} scope_bad={scope_bad} stmt_ok={stmt_ok} kinds_ok={kinds_ok}")
 
     # 5. Sitemaps
     sc, ch, xml_body = get("/sitemap-pages.xml")
