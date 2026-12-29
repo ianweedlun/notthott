@@ -8,12 +8,17 @@ import (
 )
 
 type rowsViewRow struct {
-	NPCIDText string
-	NameText  string
-	NameLink  viewLinkItem
-	HasLink   bool
-	StackText string
-	HrefText  string
+	NPCIDText      string
+	NameText       string
+	NameLink       viewLinkItem
+	HasLink        bool
+	StackText      string
+	HrefText       string
+	ZoneText       string
+	ZoneLink       viewLinkItem
+	HasZoneLink    bool
+	CoordsText     string
+	ProvenanceText string
 }
 
 // rowsViewNameLink mirrors renderRowsTable's name cell: use the row's href
@@ -62,12 +67,32 @@ func trainersTaughtByRows(v *askengine.ViewPayload) []rowsViewRow {
 	out := make([]rowsViewRow, 0, len(v.Rows))
 	for _, r := range v.Rows {
 		link, hasLink, name := rowsViewNameLink(r)
-		out = append(out, rowsViewRow{
-			NPCIDText: formatFieldVal(r["npc_id"]),
-			NameText:  name,
-			NameLink:  link,
-			HasLink:   hasLink,
-		})
+		row := rowsViewRow{
+			NPCIDText:  formatFieldVal(r["npc_id"]),
+			NameText:   name,
+			NameLink:   link,
+			HasLink:    hasLink,
+			ZoneText:   strOf(r["zone_name"]),
+			CoordsText: strOf(r["coords_text"]),
+		}
+		if zh := strings.TrimSpace(strOf(r["zone_href"])); zh != "" {
+			row.ZoneLink = viewLinkItem{Href: zh, Spec: tooltipSpecFromHref(zh), Name: row.ZoneText}
+			row.HasZoneLink = true
+		}
+		// Layer/build provenance label when held (never shown empty).
+		layer := strings.TrimSpace(strOf(r["source_layer"]))
+		build := strings.TrimSpace(strOf(r["source_build"]))
+		switch {
+		case layer != "" && build != "":
+			row.ProvenanceText = layer + " · build " + build
+		case layer != "":
+			row.ProvenanceText = layer
+		case build != "":
+			row.ProvenanceText = "build " + build
+		default:
+			row.ProvenanceText = strings.TrimSpace(strOf(r["provenance"]))
+		}
+		out = append(out, row)
 	}
 	return out
 }

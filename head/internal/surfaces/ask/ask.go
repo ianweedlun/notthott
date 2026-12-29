@@ -55,6 +55,53 @@ type FieldLinkGroup struct {
 	Links []FieldLink
 }
 
+// learnedFromItemLinks converts learned_from_items field rows (client
+// item-taught spell sources) into item links (/items/<id>) with the item name.
+func learnedFromItemLinks(v any) []FieldLink {
+	var rows []map[string]any
+	switch t := v.(type) {
+	case []map[string]any:
+		rows = append(rows, t...)
+	case []any:
+		for _, el := range t {
+			if m, ok := el.(map[string]any); ok {
+				rows = append(rows, m)
+			}
+		}
+	}
+	out := make([]FieldLink, 0, len(rows))
+	for _, m := range rows {
+		id := int64(0)
+		switch t := m["item_id"].(type) {
+		case int64:
+			id = t
+		case int:
+			id = int64(t)
+		case float64:
+			id = int64(t)
+		}
+		if id <= 0 {
+			continue
+		}
+		href := strings.TrimSpace(fmt.Sprintf("%v", m["href"]))
+		if href == "" || href == "<nil>" {
+			href = fmt.Sprintf("/items/%d", id)
+		}
+		name := ""
+		for _, k := range []string{"name", "item_name"} {
+			if s, ok := m[k].(string); ok && strings.TrimSpace(s) != "" {
+				name = strings.TrimSpace(s)
+				break
+			}
+		}
+		if name == "" {
+			name = fmt.Sprintf("Item %d", id)
+		}
+		out = append(out, FieldLink{Href: href, Name: name})
+	}
+	return out
+}
+
 // AskViewModel holds template data for /ask.
 type AskViewModel struct {
 	Query            string
@@ -180,6 +227,18 @@ func handleAsk(w http.ResponseWriter, r *http.Request) {
 			sort.Strings(keys)
 			linkKeys := map[string]bool{}
 			for _, k := range keys {
+				if k == "learned_from_items" || k == "learned_from_items_total" {
+					// Tier-0 client item-taught sources render as linked item
+					// chips (e.g. [Tome of Frostbolt] → /items/3090), never raw
+					// JSON braces; the total is carried by the API fields.
+					linkKeys[k] = true
+					if k == "learned_from_items" {
+						if links := learnedFromItemLinks(resp.Fields[k]); len(links) > 0 {
+							vm.LinkGroups = append(vm.LinkGroups, FieldLinkGroup{Label: k, Links: links})
+						}
+					}
+					continue
+				}
 				if k == "givers" || k == "finishers" {
 					if ids, kindHint := fieldRefIDs(resp.Fields[k]); len(ids) > 0 {
 						linkKeys[k] = true

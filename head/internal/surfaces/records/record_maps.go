@@ -261,6 +261,23 @@ type SpellTrainerRowVM struct {
 	CostText    string
 	RankText    string
 	Layer       string
+	// ZoneName/ZoneHref/CoordsText are filled ONLY from held NPC location data
+	// (zone name from the zone entity / world:questie verified zone-percent spawn
+	// point). Empty means not held — never invented.
+	ZoneName   string
+	ZoneHref   string
+	CoordsText string
+}
+
+// SpellLearnedFromVM is one client item→teach-spell source (tier-0
+// ItemXItemEffect → ItemEffect TriggerType=6 on the pinned client build).
+type SpellLearnedFromVM struct {
+	ItemLink  LinkedEntity
+	LevelText string
+	IconID    int64
+	Layer     string
+	Build     string
+	Source    string
 }
 
 type SpellTrainersVM struct {
@@ -268,6 +285,11 @@ type SpellTrainersVM struct {
 	Total           int
 	LayerBuildsText string
 	Build           string
+	// Client item-taught learn sources (learned_from_items statement, layer client).
+	LearnedFrom          []SpellLearnedFromVM
+	LearnedFromTotal     int
+	LearnedFromLayerText string
+	LearnedFromSource    string
 }
 
 // ItemSourceMapVM plots up to 2 zone maps for positioned NPC item sources.
@@ -931,6 +953,67 @@ func buildSpellTrainers(
 	if err != nil {
 		return nil, err
 	}
+	// Client item-taught sources (tier-0): `learned_from_items` on the spell
+	// entity (layer client, build 1.60.1.71619).
+	spellStmts, _ := stmtSrc.QueryStatementsByKinds(ctx, []string{"spell"}, []string{id})
+	var learnedRaw []SpellLearnedFromVM
+	learnedLayers := map[string]bool{}
+	for _, st := range spellStmts {
+		if st.Kind != "spell" || st.EntityID != id || st.Property != "learned_from_items" {
+			continue
+		}
+		items, ok := oracle2.DecodeLearnedFromItems(st.ValueJSON)
+		if !ok {
+			continue
+		}
+		for _, it := range items {
+			if it.ItemID <= 0 {
+				continue
+			}
+			lvl := ""
+			if it.RequiredLevel > 0 {
+				lvl = strconv.FormatInt(it.RequiredLevel, 10)
+			}
+			learnedRaw = append(learnedRaw, SpellLearnedFromVM{
+				ItemLink: LinkedEntity{
+					Href: "/items/" + strconv.FormatInt(it.ItemID, 10),
+					Name: lookupEntityName(allNames, "item", strconv.FormatInt(it.ItemID, 10), "Item"),
+				},
+				LevelText: lvl,
+				IconID:    it.IconID,
+				Layer:     st.Layer,
+				Build:     st.TargetBuild,
+				Source:    st.Source,
+			})
+			if st.Layer != "" {
+				learnedLayers[st.Layer] = true
+			}
+			if vm.LearnedFromSource == "" {
+				vm.LearnedFromSource = st.Source
+			}
+		}
+	}
+	if len(learnedRaw) > 0 {
+		if ensureNames != nil {
+			refs := make([]oracle2.EntityRef, 0, len(learnedRaw))
+			for _, li := range learnedRaw {
+				refs = append(refs, oracle2.EntityRef{Kind: "item", ID: strings.TrimPrefix(li.ItemLink.Href, "/items/")})
+			}
+			_ = ensureNames(ctx, refs)
+		}
+		for i := range learnedRaw {
+			idStr := strings.TrimPrefix(learnedRaw[i].ItemLink.Href, "/items/")
+			learnedRaw[i].ItemLink.Name = lookupEntityName(allNames, "item", idStr, "Item")
+		}
+		vm.LearnedFrom = learnedRaw
+		vm.LearnedFromTotal = len(learnedRaw)
+		ll := make([]string, 0, len(learnedLayers))
+		for l := range learnedLayers {
+			ll = append(ll, l)
+		}
+		sort.Strings(ll)
+		vm.LearnedFromLayerText = layerBuildsText(spellStmts, ll, build)
+	}
 	type parsedRow struct {
 		raw   trainerServiceRaw
 		layer string
@@ -950,11 +1033,14 @@ func buildSpellTrainers(
 			if t.NPCID <= 0 {
 				continue
 			}
-			all = append(all, parsedRow{raw: t, layer: st.Layer})
-			if !seenNPC[t.NPCID] {
-				seenNPC[t.NPCID] = true
-				npcIDs = append(npcIDs, t.NPCID)
+			if seenNPC[t.NPCID] {
+				// Dedupe (npc_id, spell_id): one row per NPC; first-seen layer
+				// keeps the row provenance.
+				continue
 			}
+			seenNPC[t.NPCID] = true
+			npcIDs = append(npcIDs, t.NPCID)
+			all = append(all, parsedRow{raw: t, layer: st.Layer})
 		}
 	}
 	if ensureNames != nil && len(npcIDs) > 0 {
@@ -979,6 +1065,53 @@ func buildSpellTrainers(
 	}
 	sort.Strings(layers)
 	vm.LayerBuildsText = layerBuildsText(stmts, layers, build)
+
+	// Held location data per NPC: zone-percent spawn point (world:questie only,
+	// via verifiedSpawnPoints) and/or npc 'zone' (area id). Zone names come from
+	// the zone entity; unheld location stays empty (never invented).
+	locZone := map[int64]int64{}
+	locPoint := map[int64]spawnPointRaw{}
+	if len(npcIDs) > 0 {
+		npcStrs := make([]string, 0, len(npcIDs))
+		for _, nid := range npcIDs {
+			npcStrs = append(npcStrs, strconv.FormatInt(nid, 10))
+		}
+		if spawnStmts, qerr := stmtSrc.QueryStatementsByKinds(ctx, []string{"npc_spawn"}, npcStrs); qerr == nil {
+			byArea, _, _ := groupNPCPointsByArea(spawnStmts, npcIDs)
+			for area, perNPC := range byArea {
+				for nid, pt := range perNPC {
+					locPoint[nid] = pt
+					locZone[nid] = area
+				}
+			}
+		}
+		if npcStmts, qerr := stmtSrc.QueryStatementsByKinds(ctx, []string{"npc"}, npcStrs); qerr == nil {
+			for _, st := range npcStmts {
+				if st.Kind != "npc" || st.Property != "zone" {
+					continue
+				}
+				nid, perr := strconv.ParseInt(st.EntityID, 10, 64)
+				if perr != nil {
+					continue
+				}
+				if _, has := locZone[nid]; has {
+					continue
+				}
+				if z, ok := decodeJSONInt64(st.ValueJSON); ok && z > 0 {
+					locZone[nid] = z
+				}
+			}
+		}
+	}
+	areaIDs := make([]int64, 0, len(locZone))
+	areaSeen := map[int64]bool{}
+	for _, z := range locZone {
+		if z > 0 && !areaSeen[z] {
+			areaSeen[z] = true
+			areaIDs = append(areaIDs, z)
+		}
+	}
+	zinfos := loadZoneInfos(ctx, stmtSrc, ensureNames, allNames, areaIDs)
 	limit := len(all)
 	if limit > trainerRowCap {
 		limit = trainerRowCap
@@ -994,7 +1127,7 @@ func buildSpellTrainers(
 		if strings.TrimSpace(rankTxt) == "" {
 			rankTxt = "—"
 		}
-		vm.Rows = append(vm.Rows, SpellTrainerRowVM{
+		row := SpellTrainerRowVM{
 			TrainerLink: LinkedEntity{
 				Href: "/npcs/" + ns,
 				Name: lookupEntityName(allNames, "npc", ns, "NPC"),
@@ -1003,7 +1136,18 @@ func buildSpellTrainers(
 			CostText:  formatTrainerCostMap(t.Costs),
 			RankText:  rankTxt,
 			Layer:     all[i].layer,
-		})
+		}
+		if zid, ok := locZone[t.NPCID]; ok && zid > 0 {
+			zi := zinfos[zid]
+			if zi.Name != "" && zi.Name != fmt.Sprintf("Zone %d", zid) {
+				row.ZoneName = zi.Name
+				row.ZoneHref = "/zones/" + strconv.FormatInt(zid, 10)
+			}
+			if pt, held := locPoint[t.NPCID]; held {
+				row.CoordsText = fmt.Sprintf("%.1f%%, %.1f%%", pt.X, pt.Y)
+			}
+		}
+		vm.Rows = append(vm.Rows, row)
 	}
 	return vm, nil
 }

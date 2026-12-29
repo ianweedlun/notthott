@@ -1035,7 +1035,7 @@ func compareAskView(resp askengine.Response) (string, string) {
 		if !ok || raw == "" {
 			return v
 		}
-		res := records.ComputeSpellBaseTokens(raw, records.SpellBaseEffectsForID(strconv.FormatInt(resp.Entities[side].ID, 10)))
+		res := records.ComputeSpellDescriptionForID(strconv.FormatInt(resp.Entities[side].ID, 10), raw)
 		if res.Text != "" {
 			return res.Text
 		}

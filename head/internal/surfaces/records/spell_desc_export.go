@@ -2,7 +2,6 @@ package records
 
 import (
 	"context"
-	"strings"
 
 	"github.com/ianweedlun/notthott/head/internal/oracle2"
 )
@@ -40,19 +39,18 @@ func applySpellBaseDescriptionToView(ctx context.Context, vm *DetailViewModel, r
 		if !ok {
 			return
 		}
-		res := ComputeSpellBaseTokens(raw, spellBaseEffectsForDetail(ctx, rawID))
+		in := spellTokenInputForDetail(ctx, rawID)
+		res := ComputeSpellTokens(raw, in.Effects, in.tokenContext())
 		if res.Text != "" {
 			f.Text = res.Text
 		}
 		if res.Label != "" {
-			provNote := res.Label + " · unscaled SpellEffect.EffectBasePointsF (difficulty 0, abs base points); raw formula template preserved verbatim in raw below."
-			if res.Mixed {
-				computedList := make([]string, 0, len(res.Computed))
-				for _, c := range res.Computed {
-					computedList = append(computedList, c.Token+"="+c.Text)
-				}
-				provNote = res.Label + " · Mixed base-computed/uncomputed tokens: computed " +
-					strings.Join(computedList, ", ") + "; remaining [value]/[duration] tokens are uncomputed placeholders (not computed)."
+			// The note carries the computed token list and the documented
+			// $mN/$MN formula + default-branch variable rule; the verbatim raw
+			// template stays in ProvRow.ValueJSON inside the drawer.
+			provNote := res.Note
+			if provNote == "" {
+				provNote = res.Label + " · unscaled SpellEffect.EffectBasePointsF (difficulty 0, abs base points); raw formula template preserved verbatim in raw below."
 			}
 			if f.ProvRow.Source != "" {
 				f.ProvRow.Source += " · " + provNote

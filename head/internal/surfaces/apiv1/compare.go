@@ -310,7 +310,7 @@ func cleanSpellCompareDescriptionRows(out *CompareResult, aID, bID int64) {
 			if !ok || raw == "" {
 				return v
 			}
-			res := records.ComputeSpellBaseTokens(raw, records.SpellBaseEffectsForID(strconv.FormatInt(id, 10)))
+			res := records.ComputeSpellDescriptionForID(strconv.FormatInt(id, 10), raw)
 			if res.Text == "" {
 				return v
 			}
