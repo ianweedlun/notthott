@@ -75,6 +75,12 @@ PROVENANCE_COLUMNS = (
 PROVENANCE_NAMES = ("source", "source_version", "target_build", "source_commit", "retrieved_at")
 
 # Lookup indexes for page joins on the imported layer (spike §6 shape).
+# Single-column indexes first, then the composite keys page lookups join on
+# (e.g. spawn(kind, id): "all spawns of NPC/object <id>"). Composite names are
+# ``idx_<table>_<col>_<col>...``.
+COMPOSITE_INDEXES = {
+    "spawn": [("kind", "id")],
+}
 INDEXES = {
     "quest": ["id"],
     "quest_start": ["quest", "kind", "id"],
@@ -505,6 +511,11 @@ def import_polestar(
                 conn.execute(
                     f"CREATE INDEX {_quoted('idx_' + name + '_' + column)} "
                     f"ON {_quoted(name)} ({_quoted(column)})"
+                )
+            for columns in COMPOSITE_INDEXES.get(name, ()):
+                conn.execute(
+                    f"CREATE INDEX {_quoted('idx_' + name + '_' + '_'.join(columns))} "
+                    f"ON {_quoted(name)} ({', '.join(_quoted(c) for c in columns)})"
                 )
 
         index_schema_version = index.get("schemaVersion")
