@@ -1438,7 +1438,7 @@ func SpellTrainersSection(t SpellTrainersVM) templ.Component {
 					return templ_7745c5c3_Err
 				}
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 145, "<span>synthesized trainer services (oracle:synth-trainer; per-row derivation + source layers; reference:wowhead-forever / world:eglink / annot:cjber; not a client-verified complete class-trainer census). Cost key: copper. Zone/coords only when held (world:questie spawn points); — means not held.</span></p><div class=\"overflow-x-auto rounded-box bg-base-100 border border-neutral\"><table class=\"trainers-table table table-sm\"><thead><tr class=\"text-xs text-base-content/70 border-neutral\"><th>Trainer</th><th>Required level</th><th>Cost</th><th>Rank</th><th>Source layer</th><th>Zone</th><th>Coords</th></tr></thead> <tbody>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 145, "<span>synthesized trainer services (oracle:synth-trainer; per-row derivation + source layers; annot:foreverfraddons — Data from foreverfraddons/forever-db (GPL-3.0; CC BY-SA 4.0 parts) / world:eglink — Data from Efficient Games (https://efficient.games), licensed under CC BY 4.0; not a client-verified complete class-trainer census). Cost key: copper. Zone/coords only when held (world:questie spawn points); — means not held.</span></p><div class=\"overflow-x-auto rounded-box bg-base-100 border border-neutral\"><table class=\"trainers-table table table-sm\"><thead><tr class=\"text-xs text-base-content/70 border-neutral\"><th>Trainer</th><th>Required level</th><th>Cost</th><th>Rank</th><th>Source layer</th><th>Zone</th><th>Coords</th></tr></thead> <tbody>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}

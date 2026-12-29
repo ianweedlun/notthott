@@ -38,8 +38,8 @@ _SPEC.loader.exec_module(probe_mod)
 GOOD_SHA = "0123456789abcdef" * 4
 SYNTHETIC_BAD_IDS = [3047, 4568]
 # Expected frozen facts (pinned in the v1 fixture; see the fixture for source URLs).
-FROSTBOLT_R1_IDS = 29
-FROSTBOLT_R2_IDS = 24
+FROSTBOLT_R1_IDS = 26
+FROSTBOLT_R2_IDS = 22
 SMITE_R2_IDS = 31
 SPELL_FACTS = {
     116: ("Frostbolt", 1, "25 Mana", 1500),
@@ -65,6 +65,7 @@ class Site:
         self.api_count_override = None
         self.rename_count_field = None
         self.html_rows_override = None
+        self.wowhead_source = False
         self.ask_checks = {
             c["query"]: c for c in fixture["checks"]
             if c["kind"] in ("ask_trainers", "ask_fact", "ask_no_trainers")
@@ -84,11 +85,16 @@ class Site:
             {"npc_id": nid, "name": f"Trainer {nid}", "href": f"/npcs/{nid}"}
             for nid in ids
         ]
+        sources = [{"layer": "annot:foreverfraddons",
+        			"provenance": "foreverfraddons/forever-db 4d1999f slice_build 2026-12-29 / tspell.learn"}]
+        if self.wowhead_source:
+        	sources.append({"layer": "reference:wowhead-forever"})
         return {
-            "query": check["query"],
-            "status": "answered",
-            "intent": "trainers.taught_by",
-            "main": f"{name} ({check.get('rank', 1)}) is taught by {len(ids)} recorded trainers",
+        	"query": check["query"],
+        	"status": "answered",
+        	"intent": "trainers.taught_by",
+        	"main": f"{name} ({check.get('rank', 1)}) is taught by {len(ids)} recorded trainers",
+        	"sources": sources,
             "body": ("Recorded trainer NPCs: "
                      + ", ".join(f"Trainer {nid} (#{nid})" for nid in ids) + "."),
             "trace": [f"spell · {spell_id}", f"count · {len(ids)}",
@@ -387,29 +393,42 @@ class GoodSiteTests(ProbeTestBase):
         self.assertGreaterEqual(by_kind.get("manifest", 0), 1)
         r1 = checks["ask-trainers-frostbolt-rank-1"]["expect"]
         self.assertEqual(len(r1["must_include_npc_ids"]), FROSTBOLT_R1_IDS)
-        self.assertEqual(r1["min_trainer_count"], 28)
+        self.assertEqual(r1["min_trainer_count"], 26)
         self.assertIn(331, r1["must_include_npc_ids"])  # Maginor Dumas covered
         self.assertNotIn(1300, r1["must_include_npc_ids"])
         self.assertEqual(r1["forbid_npc_ids"], [1300])
         r2 = checks["ask-trainers-frostbolt-rank-2"]["expect"]
         self.assertEqual(len(r2["must_include_npc_ids"]), FROSTBOLT_R2_IDS)
-        self.assertEqual(r2["min_trainer_count"], 23)
+        self.assertEqual(r2["min_trainer_count"], 22)
         self.assertEqual(r2["expected_spell_id"], 205)
         am = checks["ask-trainers-arcane-missiles-rank-1"]["expect"]
         self.assertEqual(len(am["must_include_npc_ids"]), FROSTBOLT_R2_IDS)
         self.assertEqual(am["expected_spell_id"], 5143)
         smite = checks["ask-trainers-smite-rank-2"]["expect"]
         self.assertEqual(len(smite["must_include_npc_ids"]), SMITE_R2_IDS)
-        self.assertEqual(smite["min_trainer_count"], 30)
+        self.assertEqual(smite["min_trainer_count"], 31)
         self.assertEqual(smite["expected_spell_id"], 591)
         for check in self.fixture["checks"]:
-            if check["kind"] in ("ask_trainers", "ask_fact", "ask_no_trainers"):
+            if check["id"].startswith("ask-trainers-"):
+                self.assertEqual(check["retrieved_at"], "2026-12-29")
+                self.assertTrue(check["reference"].startswith("foreverfraddons/"))
+                self.assertIn("wowhead", check["expect"]["forbid_main_or_body_substrings"])
+                self.assertEqual(check["expect"]["forbid_source_substrings"], ["wowhead"])
+            elif check["kind"] in ("ask_trainers", "ask_fact", "ask_no_trainers"):
                 self.assertEqual(check["retrieved_at"], "2026-12-29")
                 self.assertTrue(check.get("source_url", "").startswith(
                     "https://www.wowhead.com/forever/"))
         api_check = checks["api-spell-116-no-tome-learn-source"]["expect"]
         self.assertEqual(api_check["json_forbid_item_id"],
                          {"field": "fields.learned_from_items", "item_id": 3090})
+
+    def test_forbid_source_substrings_flags_wowhead_in_sources(self):
+        self.site.wowhead_source = True
+        code, lines = self.run_probe()
+        self.assertEqual(code, 1)
+        fail = [ln for ln in lines if ln.startswith("FAIL ask-trainers-frostbolt-rank-1")]
+        self.assertTrue(fail, lines)
+        self.assertIn("forbidden_source_substring='wowhead'", fail[0])
 
     def test_renamed_api_count_field_is_located_and_recorded(self):
         self.site.rename_count_field = "trainer_count"
@@ -495,7 +514,7 @@ class BadSiteTests(ProbeTestBase):
         code, lines = self.run_probe()
         self.assertEqual(code, 1)
         r1 = next(ln for ln in lines if ln.startswith("FAIL ask-trainers-frostbolt-rank-1:"))
-        self.assertIn("trainer_count=2 < min_trainer_count=28", r1)
+        self.assertIn("trainer_count=2 < min_trainer_count=26", r1)
         self.assertIn("missing_npc_ids=", r1)
         self.assertIn("forbidden_substring='Tome of Frostbolt'", r1)
         api = next(ln for ln in lines
@@ -571,7 +590,7 @@ class BadSiteTests(ProbeTestBase):
         self.assertEqual(r1["status"], "FAIL")
         self.assertEqual(r1["measured"]["trainer_count"], 2)
         self.assertTrue(r1["detail"])
-        self.assertEqual(r1["expected"]["min_trainer_count"], 28)
+        self.assertEqual(r1["expected"]["min_trainer_count"], 26)
 
 
 class FixtureErrorTests(ProbeTestBase):

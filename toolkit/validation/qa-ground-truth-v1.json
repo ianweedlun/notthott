@@ -3,7 +3,7 @@
   "created_at": "2026-12-29",
   "product": "wowf",
   "build": "1.60.1.71619",
-  "description": "Falsifiable player-fact ground truth for the Notthott QA accuracy gate. Every expectation below is an externally cross-checked fact (Wowhead Forever, retrieved 2026-12-29; client DB2 recount where noted). Disclaimers never satisfy this fixture: a response that says 'not a complete list', 'partial crowd-sourced slice', or carries provenance caveats still FAILS if its trainer IDs, counts, or forbidden-headline substrings do not match. Existing rows are immutable once landed; corrections require cited evidence plus a new dated note (see docs/qa/GROUND-TRUTH-QA-GATE.md).",
+  "description": "Falsifiable player-fact ground truth for the Notthott QA accuracy gate. Every expectation below is an externally cross-checked fact (Wowhead Forever, retrieved 2026-12-29; client DB2 recount where noted). Disclaimers never satisfy this fixture: a response that says 'not a complete list', 'partial crowd-sourced slice', or carries provenance caveats still FAILS if its trainer IDs, counts, or forbidden-headline substrings do not match. Existing rows are immutable once landed; corrections require cited evidence plus a new dated note (see docs/qa/GROUND-TRUTH-QA-GATE.md). | v1.6.1 (2026-12-29): trainer checks now assert the independent foreverfraddons/forever-db 4d1999f per-NPC exact sets; Wowhead appears only as offline QA cross-check context (qa_context) and is forbidden in served labels/sources.",
   "trainer_count_field_candidates": [
     "fields.taught_by_total",
     "taught_by_total",
@@ -53,18 +53,19 @@
           5885,
           7311,
           7312,
-          246797,
-          251379,
-          252373,
-          254086
+          7488
         ],
-        "min_trainer_count": 28,
+        "min_trainer_count": 26,
         "forbid_npc_ids": [
           1300
         ],
         "forbid_main_or_body_substrings": [
           "Tome of Frostbolt",
-          "The held trainer export records services for 15 trainers"
+          "The held trainer export records services for 15 trainers",
+          "wowhead"
+        ],
+        "forbid_source_substrings": [
+          "wowhead"
         ]
       },
       "cross_surface": {
@@ -79,7 +80,9 @@
           "taught_by",
           "fields.trainers"
         ]
-      }
+      },
+      "reference": "foreverfraddons/forever-db 4d1999f / tspell.learn (slice_build 2026-12-29; target_client_build 1.60.1.71542)",
+      "qa_context": "external cross-check context only: 29 trainer rows on the Wowhead Forever page; independent exact set has 26"
     },
     {
       "id": "ask-trainers-frostbolt-rank-2",
@@ -115,11 +118,15 @@
           5885,
           7311,
           7312,
-          246797,
-          252373,
-          254086
+          7488
         ],
-        "min_trainer_count": 23
+        "min_trainer_count": 22,
+        "forbid_main_or_body_substrings": [
+          "wowhead"
+        ],
+        "forbid_source_substrings": [
+          "wowhead"
+        ]
       },
       "cross_surface": {
         "api_path": "/api/v1/spells/205",
@@ -133,7 +140,9 @@
           "taught_by",
           "fields.trainers"
         ]
-      }
+      },
+      "reference": "foreverfraddons/forever-db 4d1999f / tspell.learn (slice_build 2026-12-29; target_client_build 1.60.1.71542)",
+      "qa_context": "external cross-check context only: 24 trainer rows; independent exact set has 22"
     },
     {
       "id": "ask-trainers-arcane-missiles-rank-1",
@@ -169,11 +178,15 @@
           5885,
           7311,
           7312,
-          246797,
-          252373,
-          254086
+          7488
         ],
-        "min_trainer_count": 23
+        "min_trainer_count": 22,
+        "forbid_main_or_body_substrings": [
+          "wowhead"
+        ],
+        "forbid_source_substrings": [
+          "wowhead"
+        ]
       },
       "cross_surface": {
         "api_path": "/api/v1/spells/5143",
@@ -187,7 +200,9 @@
           "taught_by",
           "fields.trainers"
         ]
-      }
+      },
+      "reference": "foreverfraddons/forever-db 4d1999f / tspell.learn (slice_build 2026-12-29; target_client_build 1.60.1.71542)",
+      "qa_context": "external cross-check context only: 24 trainer rows; independent exact set has 22"
     },
     {
       "id": "ask-trainers-smite-rank-2",
@@ -227,14 +242,20 @@
           5143,
           5484,
           5489,
+          5994,
           6014,
           6018,
           11397,
           11401,
-          11406,
-          258785
+          11406
         ],
-        "min_trainer_count": 30
+        "min_trainer_count": 31,
+        "forbid_main_or_body_substrings": [
+          "wowhead"
+        ],
+        "forbid_source_substrings": [
+          "wowhead"
+        ]
       },
       "cross_surface": {
         "api_path": "/api/v1/spells/591",
@@ -248,7 +269,9 @@
           "taught_by",
           "fields.trainers"
         ]
-      }
+      },
+      "reference": "foreverfraddons/forever-db 4d1999f / tspell.learn (slice_build 2026-12-29; target_client_build 1.60.1.71542)",
+      "qa_context": "external cross-check context only: 31 trainer rows"
     },
     {
       "id": "api-spell-116-no-tome-learn-source",
@@ -281,7 +304,8 @@
       "expect": {
         "html_forbidden_substrings": [
           "/items/3090",
-          "Tome of Frostbolt"
+          "Tome of Frostbolt",
+          "reference:wowhead"
         ],
         "html_trainer_row_count_equals_api": {
           "api_path": "/api/v1/spells/116",

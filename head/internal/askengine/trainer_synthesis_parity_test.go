@@ -9,9 +9,9 @@ import (
 // apiv1/trainer_synthesis_parity_test.go): Ask trainer count must equal the API
 // taught_by_total for the same synthesized relation statement.
 const trainerSynthParityFixture = `[
-	{"npc_id":3047,"spell_id":116,"class_name":"MAGE","level":0,"rank_text":"Rank 1","costs":{"6":90},"derivation":"cross_checked_reference","eg_observed":true,"source_layer":"reference:wowhead-forever","source_build":"1.60.1.71619","sources":[{"layer":"reference:wowhead-forever","build":"1.60.1.71619","provenance":"wowhead-forever cross-reference 2026-12-29","url":"https://www.wowhead.com/forever/spell=116/frostbolt"},{"layer":"world:eglink","build":"1.60.1.71542","provenance":"world:eglink trainers.json"}]},
-	{"npc_id":331,"spell_id":116,"class_name":"MAGE","level":4,"cost_copper":100,"derivation":"cross_checked_reference","source_layer":"reference:wowhead-forever","source_build":"1.60.1.71619","attribution":"cjber (GPL-3.0-or-later; CMaNGOS classic-db server-derived)","sources":[{"layer":"reference:wowhead-forever","build":"1.60.1.71619","provenance":"wowhead-forever cross-reference 2026-12-29"},{"layer":"annot:cjber","build":"1.60.1.71542","provenance":"cjber (GPL-3.0-or-later; CMaNGOS classic-db server-derived)"}]},
-	{"npc_id":4568,"spell_id":116,"class_name":"MAGE","level":40,"rank_text":"Rank 1","costs":{"6":90},"derivation":"cross_checked_reference","eg_observed":true,"source_layer":"reference:wowhead-forever","source_build":"1.60.1.71619","sources":[{"layer":"reference:wowhead-forever","build":"1.60.1.71619","provenance":"wowhead-forever cross-reference 2026-12-29"},{"layer":"world:eglink","build":"1.60.1.71542","provenance":"world:eglink trainers.json"}]}
+	{"npc_id":3047,"spell_id":116,"level":0,"rank_text":"Rank 1","costs":{"6":90},"derivation":"per_npc_recorded","eg_observed":true,"source_layer":"annot:foreverfraddons","source_build":"1.60.1.71542","attribution":"Data from foreverfraddons/forever-db (GPL-3.0; CC BY-SA 4.0 parts)","sources":[{"layer":"annot:foreverfraddons","build":"1.60.1.71542","provenance":"foreverfraddons/forever-db 4d1999f slice_build 2026-12-29 / tspell.learn","attribution":"Data from foreverfraddons/forever-db (GPL-3.0; CC BY-SA 4.0 parts)","cost_copper":100,"level":4},{"layer":"world:eglink","build":"1.60.1.71542","provenance":"world:eglink trainers.json","attribution":"Data from Efficient Games (https://efficient.games), licensed under CC BY 4.0."}]},
+	{"npc_id":331,"spell_id":116,"level":4,"cost_copper":100,"derivation":"per_npc_recorded","source_layer":"annot:foreverfraddons","source_build":"1.60.1.71542","attribution":"Data from foreverfraddons/forever-db (GPL-3.0; CC BY-SA 4.0 parts)","sources":[{"layer":"annot:foreverfraddons","build":"1.60.1.71542","provenance":"foreverfraddons/forever-db 4d1999f slice_build 2026-12-29 / tspell.learn","attribution":"Data from foreverfraddons/forever-db (GPL-3.0; CC BY-SA 4.0 parts)","cost_copper":100,"level":4}]},
+	{"npc_id":4568,"spell_id":116,"level":0,"rank_text":"Rank 1","costs":{"6":90},"derivation":"per_npc_recorded","eg_observed":true,"source_layer":"annot:foreverfraddons","source_build":"1.60.1.71542","sources":[{"layer":"annot:foreverfraddons","build":"1.60.1.71542","provenance":"foreverfraddons/forever-db 4d1999f slice_build 2026-12-29 / tspell.learn","cost_copper":100,"level":4},{"layer":"world:eglink","build":"1.60.1.71542","provenance":"world:eglink trainers.json"}]}
 ]`
 
 func TestAskTrainerCountMatchesSynthesizedRelationFixture(t *testing.T) {
@@ -31,15 +31,15 @@ func TestAskTrainerCountMatchesSynthesizedRelationFixture(t *testing.T) {
 	for _, r := range rows {
 		byNPC[r.NPCID] = r
 	}
-	if byNPC[3047].Derivation != "cross_checked_reference" || !byNPC[3047].EGPObserved ||
-		byNPC[3047].SourceLayer != "reference:wowhead-forever" || byNPC[3047].CostCopper == nil || *byNPC[3047].CostCopper != 90 {
+	if byNPC[3047].Derivation != "per_npc_recorded" || !byNPC[3047].EGPObserved ||
+		byNPC[3047].SourceLayer != "annot:foreverfraddons" || byNPC[3047].CostCopper == nil || *byNPC[3047].CostCopper != 90 {
 		t.Errorf("npc 3047 parsed row = %+v", byNPC[3047])
 	}
 	if byNPC[331].CostCopper == nil || *byNPC[331].CostCopper != 100 || byNPC[331].Attribution == "" {
 		t.Errorf("npc 331 parsed row = %+v", byNPC[331])
 	}
 	prov := trainerRowProvenance(byNPC[3047])
-	for _, want := range []string{"reference:wowhead-forever (build 1.60.1.71619)", "world:eglink (build 1.60.1.71542)", "derivation cross_checked_reference", "EG observed"} {
+	for _, want := range []string{"annot:foreverfraddons (build 1.60.1.71542)", "world:eglink (build 1.60.1.71542)", "derivation per_npc_recorded", "EG observed"} {
 		if !contains(prov, want) {
 			t.Errorf("provenance missing %q: %q", want, prov)
 		}
@@ -62,8 +62,9 @@ func TestAskTrainerCountMatchesSynthesizedRelationFixture(t *testing.T) {
 			"trainer_classes":   []string{"MAGE"},
 			"eg_observed_count": 2,
 			"trainer_synthesis": map[string]any{
-				"reference_backed": true, "reference_layer": "reference:wowhead-forever",
-				"reference_retrieved_at": "2026-12-29",
+				"exact_layer": "annot:foreverfraddons", "exact_build": "1.60.1.71542",
+				"per_npc_recorded_count": float64(3),
+				"attribution":            "Data from foreverfraddons/forever-db (GPL-3.0; CC BY-SA 4.0 parts)",
 				"eg_observed_count":      float64(2),
 			},
 			"learned_from_items": []map[string]any{}, "learned_from_items_total": 0,
@@ -71,10 +72,10 @@ func TestAskTrainerCountMatchesSynthesizedRelationFixture(t *testing.T) {
 		View: &ViewPayload{Kind: "trainers_taught_by", Rows: viewRows},
 	}
 	main, body := trainersHeadline(resp)
-	if main != "3 Mage trainers teach Frostbolt" {
+	if main != "3 recorded trainers teach Frostbolt" {
 		t.Errorf("headline main = %q", main)
 	}
-	if !contains(body, "3 cross-checked trainer NPCs") || !contains(body, "EG recorded corroboration (2 NPCs") {
+	if !contains(body, "3 recorded per-NPC trainer rows") || !contains(body, "2 corroborated by world:eglink observed rows") {
 		t.Errorf("headline body = %q", body)
 	}
 }

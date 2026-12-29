@@ -30,9 +30,9 @@ type trainerExportCoverage struct {
 // QueryTrainersTaughtBy answers "who teaches / where do I train <spell>".
 //
 // It reads the single Oracle-synthesized trainer_service relation (rules
-// v1.6): reference-backed membership (layer reference:wowhead-forever)
-// corroborated by world:eglink observed rows, or observed ∪ annot:cjber
-// class-curriculum rows for unlisted spells (observed-specialist guard).
+// v1.6.1): exact per-NPC rows from annot:foreverfraddons unioned with
+// world:eglink observed rows (observed fields stay primary when both hold a
+// pair). Class-level curriculum inference is not part of trainer_service.
 // Client item-taught learn sources (`learned_from_items`) are already gated at
 // build time to source-backed, non-obsolete items; a source-less DB2 edge is
 // never presented as a primary learn source.
@@ -312,21 +312,16 @@ func trainerRowProvenance(r expandTrainerRow) string {
 }
 
 // trainerTaughtByAlt builds the view's alt summary line from the synthesized
-// relation (reference-backed vs observed/curriculum mix) or source-backed items.
+// relation or source-backed items. Sources and attribution live in the
+// response provenance/layers/sources fields; the headline carries the count.
 func trainerTaughtByAlt(rec *RecordData, trainerCount, itemCount int, synth map[string]any, fields map[string]any) string {
-	refBacked, _ := synth["reference_backed"].(bool)
-	refRetrieved, _ := synth["reference_retrieved_at"].(string)
-	classLabel := trainerClassLabel(fields)
 	switch {
 	case itemCount > 0 && trainerCount > 0:
-		return fmt.Sprintf("%d source-backed client item(s) and %d trainer(s) teach %s (#%d)", itemCount, trainerCount, rec.Name, rec.ID)
+		return fmt.Sprintf("%d source-backed client item(s) and %d recorded trainer(s) teach %s (#%d)", itemCount, trainerCount, rec.Name, rec.ID)
 	case itemCount > 0:
 		return fmt.Sprintf("%d source-backed client item(s) teach %s (#%d)", itemCount, rec.Name, rec.ID)
-	case refBacked:
-		if refRetrieved != "" {
-			return fmt.Sprintf("%d %strainers teach %s (#%d) — cross-checked (source: Wowhead Forever cross-reference, %s)", trainerCount, classLabel, rec.Name, rec.ID, refRetrieved)
-		}
-		return fmt.Sprintf("%d %strainers teach %s (#%d) — cross-checked", trainerCount, classLabel, rec.Name, rec.ID)
+	case trainerCount > 0:
+		return fmt.Sprintf("%d recorded trainers teach %s (#%d)", trainerCount, rec.Name, rec.ID)
 	default:
 		return fmt.Sprintf("%d trainer(s) teach %s (#%d)", trainerCount, rec.Name, rec.ID)
 	}

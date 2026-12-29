@@ -24,7 +24,7 @@ import (
 )
 
 const (
-	RulesVersion       = "1.6"
+	RulesVersion       = "1.6.1"
 	DefaultTargetBuild = "1.60.1.71619"
 	// DefaultZoneAnchorsPath is the Forever reference zone level anchor JSON
 	// (lives outside git in /home/ian/notthott-data; missing file = empty map).
@@ -33,15 +33,16 @@ const (
 
 // Options configures a full Go oracle build straight to PostgreSQL.
 type Options struct {
-	ClientDB        string
-	QuestieDir      string
-	PolestarDir     string
-	EGLinkDir       string
-	CJBErDir        string
-	RareArtifact    string
-	TargetBuild     string
-	RetrievedAt     string
-	ZoneAnchorsPath string
+	ClientDB          string
+	QuestieDir        string
+	PolestarDir       string
+	EGLinkDir         string
+	CJBErDir          string
+	ForeverFraddonsDB string
+	RareArtifact      string
+	TargetBuild       string
+	RetrievedAt       string
+	ZoneAnchorsPath   string
 }
 
 // BuildReport summarizes a full Go oracle build + PG load.
@@ -88,6 +89,8 @@ func layerForSource(src string) string {
 		return cjber.Layer
 	case strings.HasPrefix(src, rareLayer):
 		return rareLayer
+	case strings.HasPrefix(src, trainerExactLayer):
+		return trainerExactLayer
 	default:
 		return "client"
 	}
@@ -105,6 +108,8 @@ func buildForLayer(layer, fallback string) string {
 		return eglink.TargetBuild
 	case cjber.Layer:
 		return cjber.SourceBuild
+	case trainerExactLayer:
+		return trainerExactBuild
 	default:
 		return fallback
 	}
@@ -201,6 +206,10 @@ func BuildToPG(ctx context.Context, pool *pgxpool.Pool, opts Options) (*BuildRep
 	cl, err := client.Load(opts.ClientDB)
 	if err != nil {
 		return nil, fmt.Errorf("load client: %w", err)
+	}
+	ffTrainers, err := loadForeverFraddonsTrainers(opts.ForeverFraddonsDB, opts.ClientDB)
+	if err != nil {
+		return nil, fmt.Errorf("load foreverfraddons trainer layer: %w", err)
 	}
 	qData, _, err := questie.Load(questie.Options{SourceDir: opts.QuestieDir, RetrievedAt: opts.RetrievedAt})
 	if err != nil {
@@ -913,7 +922,7 @@ func BuildToPG(ctx context.Context, pool *pgxpool.Pool, opts Options) (*BuildRep
 	if err := addItemSourceRollup(b, pData.ItemSources, eData.LootSources); err != nil {
 		return nil, err
 	}
-	if err := addTrainerServices(b, eData.Trainers, cData); err != nil {
+	if err := addTrainerServices(b, eData.Trainers, ffTrainers); err != nil {
 		return nil, err
 	}
 	if err := addTaxiGraph(b, cl); err != nil {

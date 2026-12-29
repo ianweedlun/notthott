@@ -2,7 +2,7 @@
 
 Status: **owner-approved 2026-12-22** (clarify session; `PLAN.md` §17). This file is the spec.
 The rules for the Go-served cookbook live in code (`head/internal/pipeline/oracle`, versioned
-`RulesVersion` — currently `"1.6"`); legacy Python `toolkit/notthott/oracle.py` (`ORACLE_RULES_VERSION`)
+`RulesVersion` — currently `"1.6.1"`); legacy Python `toolkit/notthott/oracle.py` (`ORACLE_RULES_VERSION`)
 is superseded for the Go-served cookbook. When a rule changes, bump `RulesVersion` and record the
 change in §History below.
 
@@ -229,6 +229,30 @@ cross-checks; card `t_63ed5b39`). Rules home remains Go `head/internal/pipeline/
 | Trainer services (who trains spell X) — **supersedes the v1.3 row** | **Synthesized `trainer_service` relation** (`layer = oracle:synth-trainer`, rule `trainer-synthesis-v1.6`, target build `1.60.1.71619`), one statement per spell read by Ask, `/api/v1` and the record page (cross-surface parity). Per spell: when the spell is in the embedded cross-checked reference map (`head/internal/pipeline/oracle/data/trainer_reference_forever.json`, `layer = reference:wowhead-forever`, `retrieved_at = 2026-12-29`, `target_build = 1.60.1.71619`, 4 spells 116/205/5143/591, NPC IDs + source URL only) | membership = the reference NPC set exactly (`derivation = cross_checked_reference`); corroborated by `world:eglink` observed rows where present (`eg_observed: true` + EG costs/provenance in `sources[]`) and labeled `annot:cjber` class-curriculum level/fee where present; **no extra unverified NPCs added** — cjber-only / EG-only conflicts counted in the per-spell `synthesis` statement (`excluded_count`, `excluded_npcs`, `conflict_summary`), never user-facing options. **When the spell is NOT in the reference map:** union `world:eglink` observed rows (`derivation = observed`, layer `world:eglink`, build `1.60.1.71542`) with `annot:cjber` `class_trainers` × `class_spells` rows (`derivation = class_curriculum_inferred`, layer `annot:cjber`, build `1.60.1.71542`, `level` + `fee_copper` from `class_spells`, attribution `cjber (GPL-3.0-or-later; CMaNGOS classic-db server-derived)`), **except** no inference for any NPC whose held `world:eglink` trainer row lists services omitting this spell (observed-specialist guard). Entries deduped on `(npc_id, spell_id)`. | Supersedes the v1.3 EG-only trainer row ("EG Link `trainers` … never merged into EG services"): measured wrong for spell 116 (only 2 EG trainers vs 29 cross-checked trainer NPCs; portal specialists 2492/5957/5958 wrongly inferred). Evidence: card `t_63ed5b39` body (Wowhead Forever cross-check URLs for spells 116/205/5143/591, retrieved 2026-12-29; 4 new Forever NPC IDs verified present in live PG `entities`). Layer label `oracle:synth-trainer` keeps `v_field_provenance` accurate; first-party gap unchanged (client export has no trainer-service table). `annot:cjber` rows stay server-derived annotation, never presented as observed or client-verified. |
 | Spell item-taught learn sources (`learned_from_items`) | client `ItemXItemEffect` → `ItemEffect` TriggerType=6 (tier 0, build `1.60.1.71619`), **gated at build time** | Keep an edge in the primary `learned_from_items` statement only when **both** hold: (1) the item's client `Item.ClassID` does not map to an `OBSOLETE` `ItemClass` name (pinned `ItemClass` rows 4/9/11/15: `Jewelry(OBSOLETE)`, `Generic(OBSOLETE)`, `Money(OBSOLETE)`, `Permanent(OBSOLETE)`), **and** (2) the item has >0 held acquisition sources (`item_source` designed/recorded rollup non-empty or `recorded_base_sources > 0`, vendor stock entry, or quest `item_rewards` item). Excluded edges move to the non-primary provenance property `learned_from_items_unconfirmed` with a reason list (`obsolete_item_class:<id>`, `no_held_acquisition_source`) and the label `unconfirmed DB2 item link, no acquisition source` — never linked in the primary learn block. | Supersedes the ungated client item-learn reading (card `t_330df9ab`): spell 116's slot-0 DB2 edge was `Tome of Frostbolt` (item 3090, `ItemClass` 9 `Generic(OBSOLETE)`, 0 held acquisition sources) and its use spell is generic `'Learning'` (402265). Measured wrong as a primary learn source. Evidence: card `t_63ed5b39` body + orchestrator corroborating note 2026-12-29. |
 
+### v1.6.1 amendment (2026-12-29)
+
+The v1.6 trainer-service precedence row is amended (v1.6 History text preserved):
+
+- `reference:wowhead-forever` is **retired from serving** after owner review of the live
+  `/ask?q=who teaches Frostbolt rank 1?` answer; it may only appear in offline QA
+  cross-check notes, never in `statements`, API fields, page HTML, Ask prose or
+  provenance strings.
+- `annot:foreverfraddons` replaces it: exact per-NPC trainer rows decoded from the
+  pinned `foreverfraddons/forever-db` sqlite (commit `4d1999f…`, sqlite sha256
+  `03146a90c9259b1ea8988f79e495963dd3d54538bfc51bc0df2fc24d09b909dd`, `slice_build=2026-12-29`,
+  `target_client_build=1.60.1.71542`; `trainer.s` keys decode via `tspell.learn`;
+  attribution `Data from foreverfraddons/forever-db (GPL-3.0; CC BY-SA 4.0 parts)`).
+  Rows whose learned spell target is not held in the client export's `SpellName`
+  are skipped and counted in the build log.
+- `annot:cjber` class-curriculum inference (`class_curriculum_inferred`) is removed
+  from the primary `trainer_service` relation — coarse class-level rows inflated
+  portal specialists and over-counted exact sets. The cjber import stays for its
+  other consumers.
+- Precedence: `annot:foreverfraddons` ∪ `world:eglink` observed rows, deduped on
+  `(npc_id, spell_id)`. Where both hold a pair, the observed row's cost/service
+  fields stay primary (never overwritten) and both sources are carried; union
+  membership is preserved.
+
 ## History
 
 - v1 — 2026-12-22: created from the owner-approved clarify rulings (`PLAN.md` §17). Same day, the
@@ -299,5 +323,14 @@ cross-checks; card `t_63ed5b39`). Rules home remains Go `head/internal/pipeline/
   counted in the per-spell `synthesis` statement, never added as extra NPCs. Client item-taught
   learn sources (`learned_from_items`) are now gated at build time: kept only when the item has a
   non-obsolete `ItemClass` AND >0 held acquisition sources; excluded edges move to the non-primary
-  `learned_from_items_unconfirmed` provenance note. Supersedes the v1.3 trainer-services row and the
+  `learned_from_items_unconfirmed` provenance note.  Supersedes the v1.3 trainer-services row and the
   ungated item-learn reading; History preserved above.
+  *(Superseded 2026-12-29 by v1.6.1: serving now uses `annot:foreverfraddons` + `world:eglink`; `reference:wowhead-forever` and class-curriculum inference retired from `trainer_service` — see v1.6.1 below.)*
+- v1.6.1 — 2026-12-29: **retire Wowhead trainer serving layer; independent per-NPC sources**
+  (`RulesVersion = "1.6.1"`). `reference:wowhead-forever` retired from serving (offline QA
+  cross-check notes only); `annot:foreverfraddons` exact per-NPC trainer layer added (pinned
+  sqlite sha256, `trainer`→`tspell.learn`, tuple cost/level, GPL-3.0/CC BY-SA 4.0 attribution)
+  unioned with `world:eglink` observed rows (observed fields primary on overlap);
+  `annot:cjber` class-level inference removed from primary `trainer_service` statements.
+  Evidence: owner review of live `/ask` answer 2026-12-29; independent snapshot
+  `foreverfraddons/forever-db 4d1999f` (slice_build 2026-12-29).
