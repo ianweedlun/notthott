@@ -10,7 +10,12 @@ import (
 )
 
 type fillStubQuerier struct {
-	stmts []oracle2.StatementRow
+	stmts       []oracle2.StatementRow
+	vendorStock []oracle2.StatementRow
+}
+
+func (q fillStubQuerier) VendorStockStatementsForItem(_ context.Context, _ int64) ([]oracle2.StatementRow, error) {
+	return q.vendorStock, nil
 }
 
 func (q fillStubQuerier) QueryStatementsByKinds(_ context.Context, kinds, entityIDs []string) ([]oracle2.StatementRow, error) {

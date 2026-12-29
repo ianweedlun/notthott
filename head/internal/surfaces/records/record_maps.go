@@ -63,6 +63,16 @@ SELECT guid, kind, entity_id, property, value_json::text, rank, layer,
 	return out, rows.Err()
 }
 
+// VendorStockQuerier is the optional exact item-membership vendor stock read
+// used by the Sold by union so the item page matches the API and ask answer.
+type VendorStockQuerier interface {
+	VendorStockStatementsForItem(ctx context.Context, itemID int64) ([]oracle2.StatementRow, error)
+}
+
+func (p pgStatementQuerier) VendorStockStatementsForItem(ctx context.Context, itemID int64) ([]oracle2.StatementRow, error) {
+	return oracle2.VendorStockStatementsForItem(ctx, p.pool, itemID)
+}
+
 // ItemLearnEdges implements the optional ItemLearnEdgeQuerier: the kept
 // learned_from_items reverse index (already gated at oracle build time).
 func (p pgStatementQuerier) ItemLearnEdges(ctx context.Context) (map[int64][]oracle2.SpellLearnEdge, error) {
@@ -1359,19 +1369,11 @@ func buildItemSources(
 	return vm, nil
 }
 
-type soldByValueRaw struct {
-	NPCIDs       []int64 `json:"npc_ids"`
-	Count        int     `json:"count"`
-	Attribution  string  `json:"attribution"`
-	Source       string  `json:"source"`
-	TargetBuild  string  `json:"target_build"`
-	SliceBuild   string  `json:"slice_build"`
-	SourceCommit string  `json:"source_commit"`
-}
-
-// buildItemSoldBy reads the additive annot:foreverfraddons item_source.sold_by
-// statement for an item and resolves held NPC names for the Sold by section.
-// Returns nil when the item holds no sold_by statement.
+// buildItemSoldBy reads the union of the held vendor layers for an item —
+// annot:foreverfraddons item_source.sold_by plus world:eglink vendor stock
+// rows that stock the exact item id (oracle2.HeldVendorsFromStatements) — and
+// resolves held NPC names for the Sold by section. Returns nil when no held
+// vendor row exists.
 func buildItemSoldBy(
 	ctx context.Context,
 	id string,
@@ -1382,57 +1384,66 @@ func buildItemSoldBy(
 	if stmtSrc == nil {
 		return nil, nil
 	}
+	itemID, err := strconv.ParseInt(id, 10, 64)
+	if err != nil {
+		return nil, nil
+	}
 	stmts, err := stmtSrc.QueryStatementsByKinds(ctx, []string{"item_source"}, []string{id})
 	if err != nil {
 		return nil, err
 	}
-	for _, st := range stmts {
-		if st.Kind != "item_source" || st.EntityID != id || st.Property != "sold_by" {
-			continue
+	var vendorStmts []oracle2.StatementRow
+	if vq, ok := stmtSrc.(VendorStockQuerier); ok {
+		got, verr := vq.VendorStockStatementsForItem(ctx, itemID)
+		if verr != nil {
+			return nil, verr
 		}
-		var v soldByValueRaw
-		if err := json.Unmarshal([]byte(st.ValueJSON), &v); err != nil || len(v.NPCIDs) == 0 {
-			continue
-		}
-		ids := make([]int64, 0, len(v.NPCIDs))
-		seen := map[int64]bool{}
-		for _, nid := range v.NPCIDs {
-			if nid <= 0 || seen[nid] {
-				continue
-			}
-			seen[nid] = true
-			ids = append(ids, nid)
-		}
-		sort.Slice(ids, func(i, j int) bool { return ids[i] < ids[j] })
-		refs := make([]oracle2.EntityRef, 0, len(ids))
-		for _, nid := range ids {
-			refs = append(refs, oracle2.EntityRef{Kind: "npc", ID: strconv.FormatInt(nid, 10)})
-		}
-		if ensureNames != nil {
-			_ = ensureNames(ctx, refs)
-		}
-		rows := make([]LinkedEntity, 0, len(ids))
-		for _, nid := range ids {
-			ns := strconv.FormatInt(nid, 10)
-			rows = append(rows, LinkedEntity{
-				Href: "/npcs/" + ns,
-				Name: lookupEntityName(allNames, "npc", ns, "NPC"),
-			})
-		}
-		attr := v.Attribution
-		if attr == "" {
-			attr = ForeverFraddonsAttribution
-		}
-		return &ItemSoldByVM{
-			Rows:        rows,
-			Total:       len(rows),
-			Layer:       st.Layer,
-			Build:       st.TargetBuild,
-			Source:      st.Source,
-			Attribution: attr,
-		}, nil
+		vendorStmts = got
 	}
-	return nil, nil
+	pre := oracle2.HeldVendorsFromStatements(itemID, stmts, vendorStmts, nil)
+	if len(pre.Rows) == 0 {
+		return nil, nil
+	}
+	refs := make([]oracle2.EntityRef, 0, len(pre.Rows))
+	for _, r := range pre.Rows {
+		refs = append(refs, oracle2.EntityRef{Kind: "npc", ID: strconv.FormatInt(r.NPCID, 10)})
+	}
+	if ensureNames != nil {
+		_ = ensureNames(ctx, refs)
+	}
+	names := make(map[int64]string, len(pre.Rows))
+	for _, r := range pre.Rows {
+		ns := strconv.FormatInt(r.NPCID, 10)
+		names[r.NPCID] = lookupEntityName(allNames, "npc", ns, "NPC")
+	}
+	hv := oracle2.HeldVendorsFromStatements(itemID, stmts, vendorStmts, names)
+	rows := make([]LinkedEntity, 0, len(hv.Rows))
+	for _, r := range hv.Rows {
+		ns := strconv.FormatInt(r.NPCID, 10)
+		rows = append(rows, LinkedEntity{
+			Href: "/npcs/" + ns,
+			Name: r.Name,
+		})
+	}
+	vm := &ItemSoldByVM{
+		Rows:  rows,
+		Total: len(rows),
+	}
+	if hv.HasSoldBy {
+		vm.Layer = hv.SoldByLayer
+		vm.Build = hv.SoldByBuild
+		vm.Source = hv.SoldBySource
+		vm.Attribution = hv.SoldByAttribution
+		if vm.Attribution == "" {
+			vm.Attribution = ForeverFraddonsAttribution
+		}
+	} else {
+		vm.Layer = "world:eglink"
+		vm.Build = hv.EGBuild
+		vm.Source = hv.EGSource
+		vm.Attribution = oracle2.EGLinkAttribution
+	}
+	return vm, nil
 }
 
 type droppedByValueRaw struct {
@@ -1448,27 +1459,11 @@ type droppedByValueRaw struct {
 	SourceCommit string `json:"source_commit"`
 }
 
-// dropRateUnknownLabel is the literal rendered for chance_per_10000 == 0
-// (known drop, rate unknown/unmeasured) — never "0%".
-const dropRateUnknownLabel = "rate unknown"
-
 // foreverDropChanceText formats a per-10,000 drop chance as a percentage with
 // at most two decimals (1250 -> "12.5%", 10000 -> "100%", 3333 -> "33.33%").
 // Zero (or negative) chance means rate unknown, never "0%".
 func foreverDropChanceText(chancePer10000 int64) string {
-	if chancePer10000 <= 0 {
-		return dropRateUnknownLabel
-	}
-	whole := chancePer10000 / 100
-	frac := chancePer10000 % 100
-	switch {
-	case frac == 0:
-		return fmt.Sprintf("%d%%", whole)
-	case frac%10 == 0:
-		return fmt.Sprintf("%d.%d%%", whole, frac/10)
-	default:
-		return fmt.Sprintf("%d.%02d%%", whole, frac)
-	}
+	return oracle2.DropChanceText(chancePer10000)
 }
 
 // buildItemDroppedBy reads the additive annot:foreverfraddons

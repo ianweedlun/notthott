@@ -13,6 +13,7 @@ type rowsViewRow struct {
 	NameLink       viewLinkItem
 	HasLink        bool
 	StackText      string
+	ChanceText     string
 	HrefText       string
 	ZoneText       string
 	ZoneLink       viewLinkItem
@@ -118,16 +119,19 @@ type itemSourceRowItem struct {
 }
 
 type itemSourcesDataModel struct {
-	ItemName          string
-	ItemID            int64
-	ItemAPIHref       string
-	AvailabilityEmpty bool
-	Designed          []itemSourceRowItem
-	Recorded          []itemSourceRowItem
-	Truncated         bool
-	Cap               int
-	Total             int
-	GapsText          string
+	ItemName             string
+	ItemID               int64
+	ItemAPIHref          string
+	AvailabilityEmpty    bool
+	Designed             []itemSourceRowItem
+	Recorded             []itemSourceRowItem
+	DroppedBy            []rowsViewRow
+	DroppedByNote        string
+	DroppedByAttribution string
+	Truncated            bool
+	Cap                  int
+	Total                int
+	GapsText             string
 }
 
 // itemSourceHref builds /npcs/<id> or /objects/<id> only from a positive
@@ -196,18 +200,53 @@ func itemSourcesViewData(v *askengine.ViewPayload) itemSourcesDataModel {
 	if itemID > 0 {
 		apiHref = fmt.Sprintf("/api/v1/items/%d", itemID)
 	}
-	return itemSourcesDataModel{
-		ItemName:          itemName,
-		ItemID:            itemID,
-		ItemAPIHref:       apiHref,
-		AvailabilityEmpty: v.Availability == "empty",
-		Designed:          itemSourceItems(v.Designed, false),
-		Recorded:          itemSourceItems(v.Recorded, true),
-		Truncated:         v.Truncated,
-		Cap:               v.Cap,
-		Total:             total,
-		GapsText:          areaGapsText(v.Gaps),
+	droppedBy := droppedByRows(v)
+	droppedByTotal := len(droppedBy)
+	if v.DroppedByTotal != nil {
+		droppedByTotal = *v.DroppedByTotal
 	}
+	droppedByNote := ""
+	if len(droppedBy) > 0 {
+		droppedByNote = fmt.Sprintf("%d loot-drop NPC(s) recorded; showing %d. Chance is per 10,000 loot-table entries; rate unknown means unmeasured.",
+			droppedByTotal, len(droppedBy))
+	}
+	return itemSourcesDataModel{
+		ItemName:             itemName,
+		ItemID:               itemID,
+		ItemAPIHref:          apiHref,
+		AvailabilityEmpty:    v.Availability == "empty",
+		Designed:             itemSourceItems(v.Designed, false),
+		Recorded:             itemSourceItems(v.Recorded, true),
+		DroppedBy:            droppedBy,
+		DroppedByNote:        droppedByNote,
+		DroppedByAttribution: strings.TrimSpace(v.DroppedByAttribution),
+		Truncated:            v.Truncated,
+		Cap:                  v.Cap,
+		Total:                total,
+		GapsText:             areaGapsText(v.Gaps),
+	}
+}
+
+// droppedByRows builds the community loot-drop sample rows (annot:foreverfraddons
+// item_source.dropped_by) for the item_sources view. Links come from the row
+// href (/npcs/<id>) or a positive npc_id; chance text is the per-10,000 label
+// already computed by the engine (rate unknown for 0, never 0%).
+func droppedByRows(v *askengine.ViewPayload) []rowsViewRow {
+	if v == nil || len(v.DroppedBy) == 0 {
+		return nil
+	}
+	out := make([]rowsViewRow, 0, len(v.DroppedBy))
+	for _, r := range v.DroppedBy {
+		link, hasLink, name := rowsViewNameLink(r)
+		out = append(out, rowsViewRow{
+			NPCIDText:  formatFieldVal(r["npc_id"]),
+			NameText:   name,
+			NameLink:   link,
+			HasLink:    hasLink,
+			ChanceText: strOf(r["chance_text"]),
+		})
+	}
+	return out
 }
 
 type rowsTableDataModel struct {

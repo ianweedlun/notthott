@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/ianweedlun/notthott/head/internal/oracle2"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -749,10 +750,11 @@ func pgReputationCounts(ctx context.Context, pool *pgxpool.Pool, faction int64) 
 // ------------------------------------------------------------ item sources
 
 // pgItemSourceCounts reads the item's designed/recorded rollup statements that
-// the cookbook emits from world:polestar item_source + world:eglink loot.
+// the cookbook emits from world:polestar item_source + world:eglink loot, plus
+// the annot:foreverfraddons community loot-drop table (item_source.dropped_by).
 func pgItemSourceCounts(ctx context.Context, pool *pgxpool.Pool, itemID int64) (*heldDropCounts, *layerSet, error) {
 	rows, err := queryFieldRows(ctx, pool, "item_source", strconv.FormatInt(itemID, 10),
-		"designed", "recorded", "recorded_base_sources")
+		"designed", "recorded", "recorded_base_sources", "dropped_by")
 	if err != nil {
 		return nil, nil, err
 	}
@@ -805,10 +807,28 @@ func pgItemSourceCounts(ctx context.Context, pool *pgxpool.Pool, itemID int64) (
 				out.RecordedBaseSources = int(n)
 				ls.add(r.Layer, r.Build, r.Source)
 			}
+		case "dropped_by":
+			parsed, ok := oracle2.ParseDroppedByValue(r.ValueJSON)
+			if !ok || len(parsed.NPCs) == 0 {
+				continue
+			}
+			out.DroppedByDeclaredCount = parsed.DeclaredCount
+			out.DroppedByAttribution = parsed.Attribution
+			out.DroppedBySource = r.Source
+			out.DroppedByBuild = r.Build
+			out.DroppedBySliceBuild = parsed.SliceBuild
+			out.DroppedBySourceCommit = parsed.SourceCommit
+			for _, e := range parsed.NPCs {
+				out.DroppedBy = append(out.DroppedBy, heldDropNPC{
+					NPCID:          e.NPCID,
+					ChancePer10000: e.ChancePer10000,
+				})
+			}
+			ls.add(r.Layer, r.Build, r.Source)
 		}
 	}
 	switch {
-	case len(out.Designed) == 0 && len(out.Recorded) == 0:
+	case len(out.Designed) == 0 && len(out.Recorded) == 0 && len(out.DroppedBy) == 0:
 		out.Availability = "empty"
 	case out.hasIncompleteDesigned():
 		out.Availability = "partial"
@@ -816,6 +836,40 @@ func pgItemSourceCounts(ctx context.Context, pool *pgxpool.Pool, itemID int64) (
 		out.Availability = "available"
 	}
 	return out, ls, nil
+}
+
+// pgNPCNamesByIDs resolves NPC entity names (kind npc, property name).
+func pgNPCNamesByIDs(ctx context.Context, pool *pgxpool.Pool, ids []int64) (map[int64]string, error) {
+	out := map[int64]string{}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	idStrs := make([]string, 0, len(ids))
+	for _, id := range ids {
+		idStrs = append(idStrs, strconv.FormatInt(id, 10))
+	}
+	rows, err := pool.Query(ctx, `
+SELECT entity_id, value_json::text
+  FROM public.v_field_provenance
+ WHERE kind = 'npc' AND property = 'name' AND entity_id = ANY($1::text[])`, idStrs)
+	if err != nil {
+		return out, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var eid, raw string
+		if err := rows.Scan(&eid, &raw); err != nil {
+			return out, err
+		}
+		id, perr := strconv.ParseInt(eid, 10, 64)
+		if perr != nil || out[id] != "" {
+			continue
+		}
+		if s := jsonScalarString(raw); strings.TrimSpace(s) != "" {
+			out[id] = strings.TrimSpace(s)
+		}
+	}
+	return out, rows.Err()
 }
 
 // ---------------------------------------------------------------- trainers

@@ -4847,7 +4847,7 @@
       },
       "AskItemSourcesView": {
         "type": "object",
-        "description": "Typed `item.sources` answer: designed drop sources (world:polestar) and player-recorded samples (world:eglink), capped with the truncation total disclosed; an empty rollup says so instead of claiming the item does not drop.",
+        "description": "Typed `item.sources` answer: designed drop sources (world:polestar), player-recorded samples (world:eglink), and the annot:foreverfraddons community loot-drop table (dropped_by sample rows with per-10,000 chance labels where 0 = rate unknown), capped with the truncation total disclosed; sold_by_total carries the shared held vendor union count; an empty rollup (designed, recorded, dropped_by all zero) says so instead of claiming the item does not drop.",
         "required": [
           "kind",
           "alt",
@@ -4891,6 +4891,30 @@
             "items": {
               "type": "object"
             }
+          },
+          "dropped_by": {
+            "type": "array",
+            "description": "annot:foreverfraddons item_source.dropped_by sample rows (capped); each carries npc_id, name, href, chance_per_10000 and chance_text (rate unknown for 0).",
+            "items": {
+              "type": "object"
+            }
+          },
+          "dropped_by_total": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Full held loot-drop NPC count from item_source.dropped_by (equals the record API fields.dropped_by_total and the page Dropped by row count)."
+          },
+          "dropped_by_attribution": {
+            "type": "string"
+          },
+          "sold_by_total": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Shared held vendor union count (item_source.sold_by + world:eglink vendor stock, same reader/count as the item API sold_by_total)."
           },
           "rows": {
             "type": "array",
@@ -5426,7 +5450,7 @@
       },
       "AskVendorsView": {
         "type": "object",
-        "description": "Typed `vendors.sold_by` answer: recorded vendor NPCs for an item (world:eglink).",
+        "description": "Typed `vendors.sold_by` answer: held vendor NPCs for an item from the shared union of annot:foreverfraddons item_source.sold_by and world:eglink observed vendor stock (rows carry in_sold_by/eg_observed flags and EG observed stock details where present).",
         "required": [
           "kind",
           "alt",
@@ -7812,7 +7836,7 @@
           "fields": {
             "type": "object",
             "additionalProperties": true,
-            "description": "Statement-derived record fields plus additive HTML-parity section fields when available: locations (NPC/object: HTML Locations rows followed by deterministic verified world:questie zone-% points up to 50 entries, with locations_total equal to the full qualifying point count), sources (item: first 30 item_source entries with sources_total equal to all matching rows before the page cap), taught_by (spell: first 25 trainer_service entries with taught_by_total), loot_sources (dungeon: first 30 matched-boss item_source rows with loot_sources_total), map_pins (quest: world:questie giver/finisher map pins), sold_by (item: annot:foreverfraddons vendor NPC list [{npc_id, name}] with sold_by_total and slice attribution, additive alongside sources), dropped_by (item: annot:foreverfraddons loot-drop NPC list [{npc_id, name, chance_per_10000}] with dropped_by_total, chance_per_10000 in per-10000 units where 0 = rate unknown, additive alongside sources and sold_by), starter_items (quest: annot:foreverfraddons starter items [{item_id, name}] with starter_items_total, rendered separately from NPC givers), and teaches_spells (item: kept `learned_from_items` teach edges with teaches_spells_total and teaches_spells_meta).",
+            "description": "Statement-derived record fields plus additive HTML-parity section fields when available: locations (NPC/object: HTML Locations rows followed by deterministic verified world:questie zone-% points up to 50 entries, with locations_total equal to the full qualifying point count), sources (item: first 30 item_source entries with sources_total equal to all matching rows before the page cap), taught_by (spell: first 25 trainer_service entries with taught_by_total), loot_sources (dungeon: first 30 matched-boss item_source rows with loot_sources_total), map_pins (quest: world:questie giver/finisher map pins), sold_by (item: held vendor union of annot:foreverfraddons item_source.sold_by + world:eglink vendor stock [{npc_id, name, in_sold_by, eg_observed, ...}] with sold_by_total, additive alongside sources), dropped_by (item: annot:foreverfraddons loot-drop NPC list [{npc_id, name, chance_per_10000}] with dropped_by_total, chance_per_10000 in per-10000 units where 0 = rate unknown, additive alongside sources and sold_by), starter_items (quest: annot:foreverfraddons starter items [{item_id, name}] with starter_items_total, rendered separately from NPC givers), and teaches_spells (item: kept `learned_from_items` teach edges with teaches_spells_total and teaches_spells_meta).",
             "properties": {
               "locations": {
                 "type": "array",
