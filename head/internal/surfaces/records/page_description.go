@@ -146,8 +146,12 @@ func recordMetaDescription(vm DetailViewModel) string {
 	}
 
 	suffix := " · Notthott WoW: Forever"
-	if build := cleanDescriptionValue(vm.TargetBuild, 64); build != "" {
-		suffix = " · Build " + build + suffix
+	provParts := recordVersionLabels(
+		cleanDescriptionValue(vm.TargetBuild, 64),
+		cleanDescriptionValue(vm.SiteBuild, 64),
+	)
+	if len(provParts) > 0 {
+		suffix = " · " + strings.Join(provParts, " · ") + suffix
 	}
 
 	out := strings.Join(parts, " · ") + suffix
