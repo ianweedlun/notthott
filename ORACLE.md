@@ -270,6 +270,16 @@ The v1.6 trainer-service precedence row is amended (v1.6 History text preserved)
   never `0%`. Never overrides `item_source.recorded`, existing `item_source` properties
   (`designed`/`recorded`/`recorded_base_sources`/`chance`/`sold_by`), or client data.
   No precedence or food-chain rule changed.
+- **Additive-only property 2026-12-29 (no rules_version bump, Slice 4):** `item_source.crafted_by`
+  from `annot:foreverfraddons` `tbl='recipe'` (same pinned slice `4d1999f`, sha256 `03146a90…`,
+  same slice attribution); join-gated to held `item`/`npc` entities and aggregated to ONE
+  statement per crafted item carrying `recipes` sorted by `recipe_spell_id` with skill line,
+  required/yellow/grey skill, `learnable_skill_source` provenance (`k` badge: 1 →
+  `trainer_observed`, 2 → `warcraft_wiki_forever`, missing → `server_derived`), held trainer
+  NPC ids, held recipe-book item ids and exact reagent quantities (verified item ids only);
+  `skill_line_name` decoded from first-party client `SkillLine.DisplayName_lang`
+  (`1.60.1.71619`, empty when the ID is absent). Never overrides existing `item_source`
+  properties or client data. No precedence or food-chain rule changed.
 
 ## History
 

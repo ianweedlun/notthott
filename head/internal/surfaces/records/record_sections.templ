@@ -322,6 +322,72 @@ templ ItemDroppedBySection(s ItemDroppedByVM) {
 	</section>
 }
 
+templ ItemCraftedBySection(s ItemCraftedByVM) {
+	<section data-section="item-crafted-by" aria-label="Crafted by" class="space-y-3 rounded-box bg-base-200 border border-neutral p-4">
+		<h2 class="text-xs font-mono uppercase tracking-wider text-base-content/70">Crafted by</h2>
+		if len(s.Recipes) == 0 {
+			<p class="text-xs text-base-content/75">No crafting recipe recorded</p>
+		} else {
+			<p class="text-xs text-base-content/70">
+				<span>{ fmt.Sprintf("Showing %d of %d crafting recipes", len(s.Recipes), s.Total) }</span>
+				<span class="font-mono text-xs">{ s.Layer } · build { s.Build }</span>
+			</p>
+			for _, r := range s.Recipes {
+				<div class="crafted-by-recipe space-y-2" data-craft-recipe="1">
+					<p class="text-sm">
+						@detailRecordLink(r.RecipeSpell.Href, r.RecipeSpell.Name, r.RecipeSpell.Quality)
+						<span class="text-xs text-base-content/70"> recipe spell #{ r.RecipeSpellID }</span>
+					</p>
+					<p class="text-xs text-base-content/80">
+						<span class="font-medium">{ r.SkillLineLabel }</span>
+						<span> · Required skill: { fmt.Sprintf("%d", r.LearnableSkill) }</span>
+						if r.YellowSkill > 0 {
+							<span> · Yellow: { fmt.Sprintf("%d", r.YellowSkill) }</span>
+						}
+						if r.GreySkill > 0 {
+							<span> · Grey: { fmt.Sprintf("%d", r.GreySkill) }</span>
+						}
+						<span class="font-mono"> · skill level source: { r.LearnableSkillSource }</span>
+					</p>
+					if len(r.TrainerNPCs) > 0 {
+						<p class="text-xs text-base-content/80">
+							<span class="font-medium">Trainers:</span>
+							for _, n := range r.TrainerNPCs {
+								<span class="mr-1">@detailRecordLink(n.Href, n.Name, n.Quality)</span>
+							}
+						</p>
+					}
+					if len(r.RecipeItems) > 0 {
+						<p class="text-xs text-base-content/80">
+							<span class="font-medium">Recipe book:</span>
+							for _, it := range r.RecipeItems {
+								<span class="mr-1">@detailRecordLink(it.Href, it.Name, it.Quality)</span>
+							}
+						</p>
+					}
+					if len(r.Reagents) > 0 {
+						<p class="text-xs font-medium text-base-content/80">Reagents</p>
+						<ul class="crafted-by-reagents space-y-1">
+							for _, rg := range r.Reagents {
+								<li class="text-sm flex items-baseline gap-1" data-craft-reagent="1">
+									@detailRecordLink(rg.Item.Href, rg.Item.Name, rg.Item.Quality)
+									<span class="text-xs text-base-content/70">×{ fmt.Sprintf("%d", rg.Count) }</span>
+								</li>
+							}
+						</ul>
+					}
+				</div>
+			}
+			if s.Attribution != "" {
+				<p class="text-xs text-base-content/65">{ s.Attribution }</p>
+			}
+			if s.SkillLineNameSource != "" {
+				<p class="text-xs text-base-content/65">Skill-line names: { s.SkillLineNameSource }</p>
+			}
+		}
+	</section>
+}
+
 templ QuestStarterItemsSection(s QuestStarterItemsVM) {
 	<section data-section="quest-starter-items" aria-label="Started by item" class="space-y-3 rounded-box bg-base-200 border border-neutral p-4">
 		<h2 class="text-xs font-mono uppercase tracking-wider text-base-content/70">Started by item</h2>

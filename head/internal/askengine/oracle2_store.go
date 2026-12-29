@@ -512,6 +512,92 @@ func (s *Oracle2Store) QueryItemSources(ctx context.Context, item *RecordData) (
 			}
 		}
 	}
+	// Hydrate the annot:foreverfraddons crafted_by recipe rows with resolved
+	// spell/NPC/item names (same shape as the record API fields.crafted_by).
+	if counts.CraftedBy != nil && len(counts.CraftedBy.Recipes) > 0 {
+		spellSet, npcSet, itemSet := map[int64]bool{}, map[int64]bool{}, map[int64]bool{}
+		var spellIDs, npcIDs []int64
+		var itemIDStrs []string
+		for _, rec := range counts.CraftedBy.Recipes {
+			if rec.RecipeSpellID > 0 && !spellSet[rec.RecipeSpellID] {
+				spellSet[rec.RecipeSpellID] = true
+				spellIDs = append(spellIDs, rec.RecipeSpellID)
+			}
+			for _, nid := range rec.TrainerNPCIDs {
+				if nid > 0 && !npcSet[nid] {
+					npcSet[nid] = true
+					npcIDs = append(npcIDs, nid)
+				}
+			}
+			for _, iid := range rec.RecipeItemIDs {
+				if iid > 0 && !itemSet[iid] {
+					itemSet[iid] = true
+					itemIDStrs = append(itemIDStrs, strconv.FormatInt(iid, 10))
+				}
+			}
+			for _, rg := range rec.Reagents {
+				if rg.ItemID > 0 && !itemSet[rg.ItemID] {
+					itemSet[rg.ItemID] = true
+					itemIDStrs = append(itemIDStrs, strconv.FormatInt(rg.ItemID, 10))
+				}
+			}
+		}
+		spellNames, _ := pgSpellNamesByIDs(ctx, s.pool, spellIDs)
+		npcNames, _ := pgNPCNamesByIDs(ctx, s.pool, npcIDs)
+		itemNames, _ := pgItemNamesByIDs(ctx, s.pool, itemIDStrs)
+		fallbackName := func(names map[int64]string, id int64, label string) string {
+			if nm := names[id]; nm != "" {
+				return nm
+			}
+			return fmt.Sprintf("%s %d", label, id)
+		}
+		rows := make([]map[string]any, 0, len(counts.CraftedBy.Recipes))
+		for _, rec := range counts.CraftedBy.Recipes {
+			trainers := make([]map[string]any, 0, len(rec.TrainerNPCIDs))
+			for _, nid := range rec.TrainerNPCIDs {
+				trainers = append(trainers, map[string]any{
+					"npc_id": nid,
+					"name":   fallbackName(npcNames, nid, "NPC"),
+					"href":   fmt.Sprintf("/npcs/%d", nid),
+				})
+			}
+			recipeItems := make([]map[string]any, 0, len(rec.RecipeItemIDs))
+			for _, iid := range rec.RecipeItemIDs {
+				recipeItems = append(recipeItems, map[string]any{
+					"item_id": iid,
+					"name":    fallbackName(itemNames, iid, "Item"),
+					"href":    fmt.Sprintf("/items/%d", iid),
+				})
+			}
+			reagents := make([]map[string]any, 0, len(rec.Reagents))
+			for _, rg := range rec.Reagents {
+				reagents = append(reagents, map[string]any{
+					"item_id": rg.ItemID,
+					"name":    fallbackName(itemNames, rg.ItemID, "Item"),
+					"count":   rg.Count,
+				})
+			}
+			rows = append(rows, map[string]any{
+				"recipe_spell_id":        rec.RecipeSpellID,
+				"recipe_spell_name":      fallbackName(spellNames, rec.RecipeSpellID, "Spell"),
+				"recipe_spell_href":      fmt.Sprintf("/spells/%d", rec.RecipeSpellID),
+				"skill_line":             rec.SkillLine,
+				"skill_line_name":        rec.SkillLineName,
+				"learnable_skill":        rec.LearnableSkill,
+				"yellow_skill":           rec.YellowSkill,
+				"grey_skill":             rec.GreySkill,
+				"learnable_skill_source": rec.LearnableSkillSource,
+				"trainer_npcs":           trainers,
+				"recipe_items":           recipeItems,
+				"reagents":               reagents,
+			})
+		}
+		counts.CraftedByRows = rows
+		counts.CraftedByAttribution = counts.CraftedBy.Attribution
+		counts.CraftedBySource = counts.CraftedBy.Source
+		counts.CraftedByBuild = counts.CraftedBy.TargetBuild
+		counts.CraftedBySkillLineNameSource = counts.CraftedBy.SkillLineNameSource
+	}
 	resp := itemSourcesResponse(item, counts)
 	prov := ls.provenance()
 	if len(prov) == 0 {

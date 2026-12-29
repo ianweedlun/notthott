@@ -500,6 +500,11 @@ func itemSourcesHeadline(resp Response) (string, string) {
 		soldBy = n
 	}
 	dropWording := strings.Contains(strings.ToLower(resp.Query), "drop")
+	crafted := int(fieldInt64(resp.Fields, "crafted_by_total"))
+	craftFocus, _ := resp.Fields["craft_focus"].(bool)
+	if craftFocus {
+		return itemCraftHeadline(resp, itemName, crafted, soldBy, droppedBy)
+	}
 
 	if v != nil && v.Availability == "empty" {
 		main := fmt.Sprintf("Drop sources for %s: %d designed, %d recorded", itemName, designed, recorded)
@@ -511,6 +516,17 @@ func itemSourcesHeadline(resp Response) (string, string) {
 			}
 			main = fmt.Sprintf("No drop source recorded for %s; %d vendors sell it", itemName, soldBy)
 			body += fmt.Sprintf(" %d vendor NPC(s) sell %s per the held vendor layers (annot:foreverfraddons item_source.sold_by + world:eglink vendor stock); ask 'who sells item %d?' for the list.", soldBy, itemName, id)
+		}
+		if crafted > 0 {
+			attr := exStr(resp.Fields["crafted_by_attribution"])
+			if attr == "" {
+				attr = oracle2.ForeverFraddonsAttribution
+			}
+			itemID := int64(0)
+			if resp.Entity != nil {
+				itemID = resp.Entity.ID
+			}
+			body += fmt.Sprintf(" Also craftable: %d crafting recipe(s) per annot:foreverfraddons item_source.crafted_by (%s); ask 'how do I craft item %d?' for the recipe.", crafted, attr, itemID)
 		}
 		body += gapNote(v)
 		return main, body
@@ -525,6 +541,9 @@ func itemSourcesHeadline(resp Response) (string, string) {
 		}
 	} else {
 		main = fmt.Sprintf("Sources for %s: %d drop NPCs, %d vendors; %d designed, %d recorded", itemName, droppedBy, soldBy, designed, recorded)
+		if crafted > 0 {
+			main += fmt.Sprintf("; %d crafting recipe(s)", crafted)
+		}
 	}
 
 	parts := make([]string, 0, 4)
@@ -545,12 +564,157 @@ func itemSourcesHeadline(resp Response) (string, string) {
 	if soldBy > 0 {
 		parts = append(parts, fmt.Sprintf("%d vendor NPC(s) sell it per the held vendor layers (annot:foreverfraddons item_source.sold_by + world:eglink vendor stock).", soldBy))
 	}
+	if crafted > 0 {
+		attr := exStr(resp.Fields["crafted_by_attribution"])
+		if attr == "" {
+			attr = oracle2.ForeverFraddonsAttribution
+		}
+		itemID := int64(0)
+		if resp.Entity != nil {
+			itemID = resp.Entity.ID
+		}
+		parts = append(parts, fmt.Sprintf("Also craftable: %d crafting recipe(s) per annot:foreverfraddons item_source.crafted_by (%s); ask 'how do I craft item %d?' for the recipe.", crafted, attr, itemID))
+	}
 	parts = append(parts, fmt.Sprintf("%s: %d designed drop source(s), %d recorded sample row(s).", itemName, designed, recorded))
 	body := strings.Join(parts, " ")
 	if v != nil && v.Truncated {
 		body += fmt.Sprintf(" Showing first %d rows of %d.", len(v.Rows), derefIntPtr(v.TotalMatch))
 	}
 	body += gapNote(v)
+	return main, body
+}
+
+// fieldInt64 reads an integer field from a response fields map.
+func fieldInt64(fields map[string]any, key string) int64 {
+	if fields == nil {
+		return 0
+	}
+	if v, ok := exInt64(fields[key]); ok {
+		return v
+	}
+	return 0
+}
+
+// craftedByRowsFromFields returns the resolved crafted_by recipe rows from the
+// item.sources response fields (Go slice in-process, []any after JSON).
+func craftedByRowsFromFields(fields map[string]any) []map[string]any {
+	if fields == nil {
+		return nil
+	}
+	switch rows := fields["crafted_by"].(type) {
+	case []map[string]any:
+		return rows
+	case []any:
+		out := make([]map[string]any, 0, len(rows))
+		for _, r := range rows {
+			if m, ok := r.(map[string]any); ok {
+				out = append(out, m)
+			}
+		}
+		return out
+	}
+	return nil
+}
+
+// nestedCraftedRows normalizes a nested crafted_by list ([]map[string]any or
+// []any) for trainer_npcs / recipe_items / reagents.
+func nestedCraftedRows(v any) []map[string]any {
+	switch rows := v.(type) {
+	case []map[string]any:
+		return rows
+	case []any:
+		out := make([]map[string]any, 0, len(rows))
+		for _, r := range rows {
+			if m, ok := r.(map[string]any); ok {
+				out = append(out, m)
+			}
+		}
+		return out
+	}
+	return nil
+}
+
+// itemCraftHeadline renders the deterministic crafting-answer main/body from
+// the same fields.crafted_by projection the API returns.
+func itemCraftHeadline(resp Response, itemName string, crafted, soldBy, droppedBy int) (string, string) {
+	itemID := int64(0)
+	if resp.Entity != nil {
+		itemID = resp.Entity.ID
+	}
+	if crafted == 0 {
+		main := fmt.Sprintf("No held crafting recipe for %s", itemName)
+		body := fmt.Sprintf("No crafting recipe is recorded for %s in the held recipe layer (annot:foreverfraddons item_source.crafted_by); this is not a claim it cannot be crafted in game.", itemName)
+		if soldBy > 0 {
+			body += fmt.Sprintf(" %d vendor NPC(s) sell it; ask 'who sells item %d?' for the list.", soldBy, itemID)
+		}
+		if droppedBy > 0 {
+			body += fmt.Sprintf(" %d loot-drop NPC(s) are recorded; ask 'what drops item %d?' for the sample.", droppedBy, itemID)
+		}
+		body += gapNote(resp.View)
+		return main, body
+	}
+	rows := craftedByRowsFromFields(resp.Fields)
+	lines := make([]string, 0, len(rows))
+	firstSummary := ""
+	for i, row := range rows {
+		spellName := exStr(row["recipe_spell_name"])
+		spellID := fieldInt64(row, "recipe_spell_id")
+		skillName := exStr(row["skill_line_name"])
+		if skillName == "" {
+			skillName = fmt.Sprintf("SkillLine #%d", fieldInt64(row, "skill_line"))
+		}
+		req := fieldInt64(row, "learnable_skill")
+		src := exStr(row["learnable_skill_source"])
+		line := fmt.Sprintf("Recipe [%s] (#%d): %s, required skill %d (learnable skill source: %s).", spellName, spellID, skillName, req, src)
+		var trainers []string
+		for _, t := range nestedCraftedRows(row["trainer_npcs"]) {
+			trainers = append(trainers, fmt.Sprintf("%s (#%d)", exStr(t["name"]), fieldInt64(t, "npc_id")))
+		}
+		if len(trainers) > 0 {
+			line += " Trainers: " + strings.Join(trainers, "; ") + "."
+		}
+		var recipeItems []string
+		for _, it := range nestedCraftedRows(row["recipe_items"]) {
+			recipeItems = append(recipeItems, fmt.Sprintf("[%s] (#%d)", exStr(it["name"]), fieldInt64(it, "item_id")))
+		}
+		if len(recipeItems) > 0 {
+			line += " Recipe book: " + strings.Join(recipeItems, ", ") + "."
+		}
+		var reagents []string
+		for _, rg := range nestedCraftedRows(row["reagents"]) {
+			reagents = append(reagents, fmt.Sprintf("%d × %s (#%d)", fieldInt64(rg, "count"), exStr(rg["name"]), fieldInt64(rg, "item_id")))
+		}
+		if len(reagents) > 0 {
+			line += " Reagents: " + strings.Join(reagents, ", ") + "."
+		} else {
+			line += " Reagents: none recorded."
+		}
+		lines = append(lines, line)
+		if i == 0 {
+			firstSummary = fmt.Sprintf("%s, required skill %d", skillName, req)
+		}
+	}
+	var main string
+	if len(rows) == 1 {
+		main = fmt.Sprintf("Crafting recipe for %s: %s", itemName, firstSummary)
+	} else {
+		main = fmt.Sprintf("Crafting recipes for %s: %d recipes (%s)", itemName, len(rows), firstSummary)
+	}
+	attr := exStr(resp.Fields["crafted_by_attribution"])
+	if attr == "" {
+		attr = oracle2.ForeverFraddonsAttribution
+	}
+	body := strings.Join(lines, " ")
+	body += fmt.Sprintf(" Recipe/reagent data: annot:foreverfraddons (source: %s; %s).", exStr(resp.Fields["crafted_by_source"]), attr)
+	if skillSrc := exStr(resp.Fields["crafted_by_skill_line_name_source"]); skillSrc != "" {
+		body += " Skill-line names: " + skillSrc + "."
+	}
+	if soldBy > 0 {
+		body += fmt.Sprintf(" %d vendor NPC(s) also sell it.", soldBy)
+	}
+	if droppedBy > 0 {
+		body += fmt.Sprintf(" %d loot-drop NPC(s) also record it.", droppedBy)
+	}
 	return main, body
 }
 

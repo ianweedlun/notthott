@@ -30,6 +30,17 @@ type heldDropCounts struct {
 	DroppedBySourceCommit  string
 
 	SoldByVendors int
+
+	// CraftedBy is the annot:foreverfraddons recipe payload (item_source
+	// crafted_by). CraftedByRows is the resolved-name field projection shared by
+	// the answer fields and the craft answer body.
+	CraftedBy                    *oracle2.HeldCraftedBy
+	CraftedByRows                []map[string]any
+	CraftedByLayer               string
+	CraftedBySource              string
+	CraftedByBuild               string
+	CraftedByAttribution         string
+	CraftedBySkillLineNameSource string
 }
 
 // heldDropNPC is one loot-drop NPC entry from item_source.dropped_by.
@@ -90,6 +101,10 @@ func itemSourcesResponse(item *RecordData, counts *heldDropCounts) *Response {
 	if counts.Availability == "empty" {
 		missing = append(missing, "drop_sources")
 	}
+	craftedRows := counts.CraftedByRows
+	if craftedRows == nil {
+		craftedRows = []map[string]any{}
+	}
 	fields := map[string]any{
 		"name":                      item.Name,
 		"availability":              counts.Availability,
@@ -101,6 +116,27 @@ func itemSourcesResponse(item *RecordData, counts *heldDropCounts) *Response {
 		"dropped_by_count":          len(counts.DroppedBy),
 		"dropped_by_declared_count": counts.DroppedByDeclaredCount,
 		"sold_by_count":             counts.SoldByVendors,
+		"crafted_by_total":          len(craftedRows),
+		"crafted_by":                craftedRows,
+	}
+	if len(craftedRows) > 0 {
+		attr := counts.CraftedByAttribution
+		if attr == "" {
+			attr = oracle2.ForeverFraddonsAttribution
+		}
+		fields["crafted_by_attribution"] = attr
+		if counts.CraftedBySource != "" {
+			fields["crafted_by_source"] = counts.CraftedBySource
+		}
+		if counts.CraftedByBuild != "" {
+			fields["crafted_by_build"] = counts.CraftedByBuild
+		}
+		if counts.CraftedByLayer != "" {
+			fields["crafted_by_layer"] = counts.CraftedByLayer
+		}
+		if counts.CraftedBySkillLineNameSource != "" {
+			fields["crafted_by_skill_line_name_source"] = counts.CraftedBySkillLineNameSource
+		}
 	}
 	status := "answered"
 	reason := ""

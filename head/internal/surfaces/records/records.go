@@ -894,6 +894,7 @@ type DetailViewModel struct {
 	ItemSourceMap     *ItemSourceMapVM
 	ItemSoldBy        *ItemSoldByVM
 	ItemDroppedBy     *ItemDroppedByVM
+	ItemCraftedBy     *ItemCraftedByVM
 	Trainers          *SpellTrainersVM
 	TrainerMap        *SpellTrainerMapVM
 	QuestSteps        *QuestStepsVM
