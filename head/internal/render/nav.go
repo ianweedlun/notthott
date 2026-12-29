@@ -101,10 +101,15 @@ func DatabaseGroups() []IntentGroup {
 			Title: "Professions & services",
 			Links: []SurfaceLink{
 				{Label: "Trainers", Href: "/trainers", Glyph: "hammer"},
-				{Label: "Vendors", Href: "/vendors", Glyph: "shop", CountKind: "vendor"},
-				// No /factions index route exists at base: /reputation is the
-				// faction overview hub listing every /factions/{id} record.
-				{Label: "Factions", Href: "/reputation", Glyph: "shield"},
+				// No count on the Vendors card: /vendors is a sparse
+				// community sample (world:eglink), not a vendor census,
+				// so the home card shows Browse like every other sampled
+				// surface (dwight F1).
+				{Label: "Vendors", Href: "/vendors", Glyph: "shop"},
+				// No /factions index route exists and no separate Factions
+				// entry is kept: /reputation is the faction overview hub
+				// listing every /factions/{id} record, so a second
+				// "Factions" entry duplicated the destination (dwight F5).
 				{Label: "Reputation", Href: "/reputation", Glyph: "chart", CountKind: "faction"},
 			},
 		},

@@ -36,6 +36,13 @@ func kindHref(kind string, id int64) string {
 		return fmt.Sprintf("/dungeons/%d", id)
 	case "zone":
 		return fmt.Sprintf("/zones/%d", id)
+	case "vendor":
+		// The vendors.sold_by rows link the vendor NPC's /vendors/{id} stock
+		// record (world:eglink community sample), not the /npcs/{id} page.
+		return fmt.Sprintf("/vendors/%d", id)
+	// No "trainer_service" case on purpose: trainer rows link the NPC record
+	// surface (/npcs/{id}) directly at their call sites (intents_held.go),
+	// because a trainer_service statement has no dedicated record page.
 	default:
 		return ""
 	}

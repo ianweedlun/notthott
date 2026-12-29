@@ -473,6 +473,23 @@ func lookupEntityName(names map[oracle2.EntityRef]string, kind, id, fallbackKind
 	return fallbackKindLabel + " " + id
 }
 
+// spawnLayerBuild returns the target build stamped on the layer statements
+// (e.g. world:questie npc_spawn rows), falling back to the passed build when
+// no statement carries one. Layer builds differ from the site-wide statements
+// build and must never be presented as the layer's build (dwight F3).
+func spawnLayerBuild(stmts []oracle2.StatementRow, fallback string) string {
+	out := ""
+	for _, st := range stmts {
+		if st.TargetBuild > out {
+			out = st.TargetBuild
+		}
+	}
+	if out == "" {
+		return fallback
+	}
+	return out
+}
+
 func buildNPCOrObjectLocations(
 	ctx context.Context,
 	kind, id string,
@@ -490,6 +507,11 @@ func buildNPCOrObjectLocations(
 		return nil, err
 	}
 	pts, total, hasPolestar := verifiedSpawnPoints(stmts, id)
+	// Locations rows carry the world:questie spawn layer's own build, not the
+	// site-wide statements build (dwight F3: /npcs/66 labeled 71619 while the
+	// npc_spawn layer is 69893). Fall back to the passed build when the layer
+	// rows carry no target build.
+	build = spawnLayerBuild(stmts, build)
 
 	// Group verified zone-% points by AreaTable area ID.
 	byArea := make(map[int64][]spawnPointRaw)
@@ -646,6 +668,7 @@ func buildQuestLocations(
 	}
 
 	// Gather each NPC's verified zone-% points grouped by area ID.
+	build = spawnLayerBuild(stmts, build)
 	ptsByNPCArea := make(map[string]map[int64][]spawnPointRaw)
 	areaSet := map[int64]bool{}
 	for _, s := range ids {

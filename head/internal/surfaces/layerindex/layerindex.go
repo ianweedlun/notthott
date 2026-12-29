@@ -133,12 +133,15 @@ func indexLastPage(total int64, pageSize int) int {
 	return int((total + int64(pageSize) - 1) / int64(pageSize))
 }
 
-func indexMeta(ctx context.Context, store IndexStore) (render.PageMeta, bool) {
+func indexMeta(ctx context.Context, store IndexStore, title string) (render.PageMeta, bool) {
 	meta, err := store.BuildMeta(ctx)
 	if err != nil {
 		return render.PageMeta{}, false
 	}
-	return render.PageMeta{Title: "Notthott", Build: meta.TargetBuild, StatementCount: meta.StatementCount}, true
+	// The page title is the surface name; DocumentTitle appends " — Notthott".
+	// Passing "Notthott" here doubled the suffix ("Notthott — Notthott",
+	// dwight F6).
+	return render.PageMeta{Title: title, Build: meta.TargetBuild, StatementCount: meta.StatementCount}, true
 }
 
 func writeOutOfRange(w http.ResponseWriter, r *http.Request, meta render.PageMeta, kind, title string, page, lastPage int, validHref string, hasRecords bool) {

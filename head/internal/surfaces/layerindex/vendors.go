@@ -155,7 +155,7 @@ func handleVendors(w http.ResponseWriter, r *http.Request) {
 	}
 	lastPage := indexLastPage(total, pageSize)
 	if page > lastPage {
-		meta, ok := indexMeta(r.Context(), store)
+		meta, ok := indexMeta(r.Context(), store, "Vendors")
 		if !ok {
 			writeUnavailable(w, r, "vendors", "Vendors unavailable", "vendor_layer_unavailable",
 				"Vendor stock unavailable — the build metadata could not be read.")
@@ -169,7 +169,7 @@ func handleVendors(w http.ResponseWriter, r *http.Request) {
 			"Vendor stock unavailable (vendor_layer_unavailable) — the statement model carries no vendor layer in this build.")
 		return
 	}
-	meta, ok := indexMeta(r.Context(), store)
+	meta, ok := indexMeta(r.Context(), store, "Vendors")
 	if !ok {
 		writeUnavailable(w, r, "vendors", "Vendors unavailable", "vendor_layer_unavailable",
 			"Vendor stock unavailable — the build metadata could not be read.")

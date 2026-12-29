@@ -59,6 +59,8 @@ templ Shell(meta PageMeta) {
 			<meta property="og:type" content="website"/>
 			<meta property="og:site_name" content="Notthott"/>
 			<link rel="stylesheet" href="/static/app.css"/>
+			<link rel="icon" href="/favicon.ico" sizes="any"/>
+			<link rel="icon" href="/static/favicon.svg" type="image/svg+xml"/>
 			@NavChromeStyle()
 			<script src="/static/htmx.min.js" defer></script>
 		</head>
@@ -92,7 +94,6 @@ templ Shell(meta PageMeta) {
 						<a class="navlink-plain" href="/search" style="font-size:12px">Search</a>
 						@ClassesMenu()
 						@DatabaseMenu()
-						<a class="navlink-plain" href="/whats-new" style="font-size:12px">What's new</a>
 						@DataAPIMenu()
 					</div>
 					<details class="build-drawer relative ml-auto">

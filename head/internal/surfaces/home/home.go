@@ -8,6 +8,7 @@ import (
 	"github.com/ianweedlun/notthott/head/internal/oracle2"
 	"github.com/ianweedlun/notthott/head/internal/platform"
 	"github.com/ianweedlun/notthott/head/internal/render"
+	"github.com/ianweedlun/notthott/head/static"
 )
 
 // Querier abstracts home page DB lookups for unit tests.
@@ -157,7 +158,60 @@ func Routes() []platform.Route {
 			Pattern: "/sitemap-pages.xml",
 			Handler: handleSitemapXML,
 		},
+		// F12 honesty stubs: favicon, robots and a sitemap index used to 404.
+		{
+			Method:  http.MethodGet,
+			Pattern: "/favicon.ico",
+			Handler: handleFavicon,
+		},
+		{
+			Method:  http.MethodGet,
+			Pattern: "/robots.txt",
+			Handler: handleRobotsTXT,
+		},
+		{
+			Method:  http.MethodGet,
+			Pattern: "/sitemap.xml",
+			Handler: handleSitemapIndexRedirect,
+		},
 	}
+}
+
+// handleFavicon serves the embedded SVG glyph at the classic /favicon.ico
+// path so browsers stop logging a 404 (dwight F12).
+func handleFavicon(w http.ResponseWriter, r *http.Request) {
+	data, err := static.FS.ReadFile("favicon.svg")
+	if err != nil {
+		http.Error(w, "favicon unavailable", http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "image/svg+xml")
+	w.Header().Set("Cache-Control", "public, max-age=86400")
+	_, _ = w.Write(data)
+}
+
+// handleRobotsTXT allows all crawlers and points them at the sitemap index.
+// The Sitemap directive requires an absolute URL, derived from the request
+// host like /sitemap-pages.xml does.
+func handleRobotsTXT(w http.ResponseWriter, r *http.Request) {
+	scheme := "http"
+	if r.TLS != nil {
+		scheme = "https"
+	} else if proto := r.Header.Get("X-Forwarded-Proto"); proto == "https" || proto == "http" {
+		scheme = proto
+	}
+	host := r.Host
+	if host == "" {
+		host = "localhost"
+	}
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	_, _ = w.Write([]byte("User-agent: *\nAllow: /\n\nSitemap: " + scheme + "://" + host + "/sitemap.xml\n"))
+}
+
+// handleSitemapIndexRedirect points /sitemap.xml at the existing full
+// sitemap-pages.xml (dwight F12) instead of 404ing.
+func handleSitemapIndexRedirect(w http.ResponseWriter, r *http.Request) {
+	http.Redirect(w, r, "/sitemap-pages.xml", http.StatusMovedPermanently)
 }
 
 func handleHome(w http.ResponseWriter, r *http.Request) {

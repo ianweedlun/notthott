@@ -49,6 +49,37 @@ func (pgQuerier) SearchEntities(ctx context.Context, query, kindFilter string, l
 	return oracle2.SearchEntities(ctx, pool, query, kindFilter, limit)
 }
 
+// searchDeadNameKinds are live entity kinds that hold zero name/title
+// statements in the statement model, so they can never match a name query
+// (dwight F4: /search?q=...&kind=<each> returns 0 for every query). The
+// routes and the API keep accepting them; they are only hidden from the
+// advertised kind picker and the live-kinds summary.
+var searchDeadNameKinds = map[string]bool{
+	"item_detail":     true,
+	"item_source":     true,
+	"npc_rare":        true,
+	"npc_spawn":       true,
+	"object_spawn":    true,
+	"quest_relation":  true,
+	"taxi_node":       true,
+	"taxi_path":       true,
+	"trainer_service": true,
+	"zone_level":      true,
+}
+
+// searchPickerKinds filters the live kinds down to the kinds that can actually
+// match a name search (dwight F4): every kind offered by the picker must have
+// at least one name/title statement in the fixture.
+func searchPickerKinds(live []string) []string {
+	out := make([]string, 0, len(live))
+	for _, k := range live {
+		if !searchDeadNameKinds[k] {
+			out = append(out, k)
+		}
+	}
+	return out
+}
+
 // Routes exports the search surface's HTTP routes.
 func Routes() []platform.Route {
 	return []platform.Route{
@@ -97,7 +128,7 @@ func handleSearch(w http.ResponseWriter, r *http.Request) {
 		KindFilter:     res.KindFilter,
 		Limit:          limit,
 		Hits:           res.Hits,
-		LiveKinds:      res.LiveKinds,
+		LiveKinds:      searchPickerKinds(res.LiveKinds),
 		ShortCircuited: res.ShortCircuited,
 	}
 
