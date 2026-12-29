@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+
+	"github.com/ianweedlun/notthott/head/internal/oracle2"
 )
 
 // Headline returns the deterministic main/body projection shared by the JSON
@@ -490,19 +492,93 @@ func itemSourcesHeadline(resp Response) (string, string) {
 	if r, ok := mapSliceLen(resp.Fields["recorded_rows"]); ok {
 		recorded = r
 	}
-	main := fmt.Sprintf("Drop sources for %s: %d designed, %d recorded", itemName, designed, recorded)
-	body := ""
+	droppedBy, soldBy := 0, 0
+	if n, ok := mapSliceLen(resp.Fields["dropped_by_count"]); ok {
+		droppedBy = n
+	}
+	if n, ok := mapSliceLen(resp.Fields["sold_by_count"]); ok {
+		soldBy = n
+	}
+	dropWording := strings.Contains(strings.ToLower(resp.Query), "drop")
+
 	if v != nil && v.Availability == "empty" {
-		body = fmt.Sprintf("No drop source recorded for %s in this build; this is not a claim that the item does not drop.", itemName)
+		main := fmt.Sprintf("Drop sources for %s: %d designed, %d recorded", itemName, designed, recorded)
+		body := fmt.Sprintf("No drop source recorded for %s in this build; this is not a claim that the item does not drop.", itemName)
+		if soldBy > 0 {
+			id := int64(0)
+			if resp.Entity != nil {
+				id = resp.Entity.ID
+			}
+			main = fmt.Sprintf("No drop source recorded for %s; %d vendors sell it", itemName, soldBy)
+			body += fmt.Sprintf(" %d vendor NPC(s) sell %s per the held vendor layers (annot:foreverfraddons item_source.sold_by + world:eglink vendor stock); ask 'who sells item %d?' for the list.", soldBy, itemName, id)
+		}
 		body += gapNote(v)
 		return main, body
 	}
-	body = fmt.Sprintf("%s: %d designed drop source(s), %d recorded sample row(s).", itemName, designed, recorded)
+
+	var main string
+	if dropWording {
+		if droppedBy > 0 {
+			main = fmt.Sprintf("Drop sources for %s: %d drop NPCs (%d designed, %d recorded)", itemName, droppedBy, designed, recorded)
+		} else {
+			main = fmt.Sprintf("Drop sources for %s: %d designed, %d recorded", itemName, designed, recorded)
+		}
+	} else {
+		main = fmt.Sprintf("Sources for %s: %d drop NPCs, %d vendors; %d designed, %d recorded", itemName, droppedBy, soldBy, designed, recorded)
+	}
+
+	parts := make([]string, 0, 4)
+	if droppedBy > 0 {
+		shown := droppedBySampleCap
+		if droppedBy < shown {
+			shown = droppedBy
+		}
+		dropLine := fmt.Sprintf("%d loot-drop NPC(s) recorded in the annot:foreverfraddons community loot table (source: %s)", droppedBy, oracle2.ForeverFraddonsAttribution)
+		if sample := dropSampleText(v, droppedByBodySampleCap); sample != "" {
+			dropLine += fmt.Sprintf("; sample: %s (%d of %d shown; chance is per 10,000 loot-table entries, 0 = rate unknown)", sample, droppedByBodySampleCap, droppedBy)
+		} else {
+			dropLine += fmt.Sprintf("; sample available in the view (%d of %d shown)", shown, droppedBy)
+		}
+		dropLine += ". Community loot-table data: a positive chance_per_10000 is a recorded table value, not an observed drop rate, and chance 0 is labeled rate unknown (never a zero percent)."
+		parts = append(parts, dropLine)
+	}
+	if soldBy > 0 {
+		parts = append(parts, fmt.Sprintf("%d vendor NPC(s) sell it per the held vendor layers (annot:foreverfraddons item_source.sold_by + world:eglink vendor stock).", soldBy))
+	}
+	parts = append(parts, fmt.Sprintf("%s: %d designed drop source(s), %d recorded sample row(s).", itemName, designed, recorded))
+	body := strings.Join(parts, " ")
 	if v != nil && v.Truncated {
 		body += fmt.Sprintf(" Showing first %d rows of %d.", len(v.Rows), derefIntPtr(v.TotalMatch))
 	}
 	body += gapNote(v)
 	return main, body
+}
+
+// dropSampleText formats the view's dropped_by sample rows deterministically
+// for the answer body: "Name (#id) — 12.5% / rate unknown".
+func dropSampleText(v *ViewPayload, limit int) string {
+	if v == nil || limit <= 0 {
+		return ""
+	}
+	out := make([]string, 0, limit)
+	for i, r := range v.DroppedBy {
+		if i >= limit {
+			break
+		}
+		name := fmt.Sprintf("%v", r["name"])
+		id := ""
+		if n, ok := exInt64(r["npc_id"]); ok {
+			id = fmt.Sprintf("#%d", n)
+		}
+		chance := exStr(r["chance_text"])
+		if chance == "" {
+			if raw, ok := exInt64(r["chance_per_10000"]); ok {
+				chance = oracle2.DropChanceText(raw)
+			}
+		}
+		out = append(out, fmt.Sprintf("%s (%s) — %s", name, id, chance))
+	}
+	return strings.Join(out, ", ")
 }
 
 func vendorsHeadline(resp Response) (string, string) {
@@ -512,7 +588,7 @@ func vendorsHeadline(resp Response) (string, string) {
 	case "ambiguous":
 		return "Ambiguous item", "More than one item matches; use the numeric item ID."
 	case "clarify":
-		return "Vendor layer unavailable", "The vendor layer (world:eglink) is not available in this server configuration. Reason: " + resp.Reason + "."
+		return "Vendor layer unavailable", "The vendor layers (annot:foreverfraddons item_source.sold_by + world:eglink vendor stock) are not available in this server configuration. Reason: " + resp.Reason + "."
 	}
 	itemName := "this item"
 	if resp.Entity != nil && resp.Entity.Name != "" {
@@ -522,6 +598,13 @@ func vendorsHeadline(resp Response) (string, string) {
 	if n, ok := mapSliceLen(resp.Fields["sold_by_count"]); ok {
 		count = n
 	}
+	inSoldBy, egObserved := 0, 0
+	if n, ok := mapSliceLen(resp.Fields["in_sold_by_count"]); ok {
+		inSoldBy = n
+	}
+	if n, ok := mapSliceLen(resp.Fields["eg_observed_count"]); ok {
+		egObserved = n
+	}
 	buy := "not recorded"
 	if resp.Fields != nil {
 		if bp, ok := resp.Fields["buy_price"]; ok && bp != nil {
@@ -529,7 +612,8 @@ func vendorsHeadline(resp Response) (string, string) {
 		}
 	}
 	if count == 0 {
-		return fmt.Sprintf("No recorded vendor for %s", itemName), fmt.Sprintf("0 vendors recorded in world:eglink for %s; client ItemSparse BuyPrice is %s.", itemName, buy)
+		return fmt.Sprintf("No recorded vendor for %s", itemName),
+			fmt.Sprintf("0 vendors recorded in the held vendor layers (annot:foreverfraddons item_source.sold_by + world:eglink vendor stock) for %s; client ItemSparse BuyPrice is %s.", itemName, buy)
 	}
 	names := []string{}
 	if v := resp.View; v != nil {
@@ -542,8 +626,16 @@ func vendorsHeadline(resp Response) (string, string) {
 			names = append(names, fmt.Sprintf("%s (#%s)", nm, id))
 		}
 	}
+	sources := make([]string, 0, 2)
+	if inSoldBy > 0 {
+		sources = append(sources, fmt.Sprintf("annot:foreverfraddons item_source.sold_by (%d NPCs; %s)", inSoldBy, oracle2.ForeverFraddonsAttribution))
+	}
+	if egObserved > 0 {
+		sources = append(sources, fmt.Sprintf("world:eglink observed vendor stock (%d NPCs; %s)", egObserved, oracle2.EGLinkAttribution))
+	}
 	main := fmt.Sprintf("%d vendors sell %s", count, itemName)
-	body := fmt.Sprintf("Sold by %s. Source: world:eglink; client ItemSparse BuyPrice %s.", strings.Join(names, ", "), buy)
+	body := fmt.Sprintf("Sold by %s. Sources: %s. Client ItemSparse BuyPrice %s. Held vendor rows are recorded layers, not a complete in-game census of vendors.",
+		strings.Join(names, ", "), strings.Join(sources, " + "), buy)
 	return main, body
 }
 

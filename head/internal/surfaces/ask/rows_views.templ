@@ -82,6 +82,39 @@ templ ItemSourcesView(v *askengine.ViewPayload) {
 						</table>
 					</div>
 				}
+				if len(d.DroppedBy) > 0 {
+					<h3 class="text-sm font-semibold" style="margin:0;text-wrap:balance;">Loot-drop NPCs (annot:foreverfraddons community loot table)</h3>
+					<p class="text-xs text-base-content/75" style="margin:0;">{ d.DroppedByNote }</p>
+					<div class="sources-tablewrap overflow-x-auto max-w-full min-w-0" style="max-width:100%;">
+						<table class="sources-table table table-sm w-full" style="max-width:100%;width:100%;border-collapse:collapse;">
+							<thead>
+								<tr class="border-b border-neutral text-xs font-medium text-base-content/75">
+									<th style="padding:6px 8px;text-align:left;">NPC</th>
+									<th style="padding:6px 8px;text-align:left;">Name</th>
+									<th style="padding:6px 8px;text-align:left;white-space:nowrap;">Chance</th>
+								</tr>
+							</thead>
+							<tbody>
+								for _, row := range d.DroppedBy {
+									<tr data-drop-row="1" class="border-b border-neutral/50 last:border-0">
+										<td class="font-mono text-xs tabular-nums" style="padding:6px 8px;white-space:nowrap;">{ row.NPCIDText }</td>
+										<td style="padding:6px 8px;overflow-wrap:anywhere;">
+											if row.HasLink {
+												@answerBracketLink(row.NameLink)
+											} else {
+												{ row.NameText }
+											}
+										</td>
+										<td class="font-mono text-xs tabular-nums" style="padding:6px 8px;white-space:nowrap;">{ row.ChanceText }</td>
+									</tr>
+								}
+							</tbody>
+						</table>
+					</div>
+					if d.DroppedByAttribution != "" {
+						<p class="text-xs text-base-content/65" style="margin:0;">{ d.DroppedByAttribution }</p>
+					}
+				}
 			}
 			if d.GapsText != "" {
 				<p class="area-gaps text-xs text-base-content/75 max-w-[65ch]" style="max-width:65ch;overflow-wrap:break-word;margin:0;">Gaps: { d.GapsText }.</p>

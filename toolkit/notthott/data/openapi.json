@@ -3395,7 +3395,7 @@
       },
       "AskItemSourcesView": {
         "type": "object",
-        "description": "Typed `item.sources` answer: designed drop sources (world:polestar) and player-recorded samples (world:eglink), capped with the truncation total disclosed; an empty rollup says so instead of claiming the item does not drop.",
+        "description": "Typed `item.sources` answer: designed drop sources (world:polestar), player-recorded samples (world:eglink), and the annot:foreverfraddons community loot-drop table (dropped_by sample rows with per-10,000 chance labels where 0 = rate unknown), capped with the truncation total disclosed; sold_by_total carries the shared held vendor union count; an empty rollup (designed, recorded, dropped_by all zero) says so instead of claiming the item does not drop.",
         "required": [
           "kind",
           "alt",
@@ -3439,6 +3439,30 @@
             "items": {
               "type": "object"
             }
+          },
+          "dropped_by": {
+            "type": "array",
+            "description": "annot:foreverfraddons item_source.dropped_by sample rows (capped); each carries npc_id, name, href, chance_per_10000 and chance_text (rate unknown for 0).",
+            "items": {
+              "type": "object"
+            }
+          },
+          "dropped_by_total": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Full held loot-drop NPC count from item_source.dropped_by (equals the record API fields.dropped_by_total and the page Dropped by row count)."
+          },
+          "dropped_by_attribution": {
+            "type": "string"
+          },
+          "sold_by_total": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Shared held vendor union count (item_source.sold_by + world:eglink vendor stock, same reader/count as the item API sold_by_total)."
           },
           "rows": {
             "type": "array",
@@ -3606,7 +3630,7 @@
       },
       "AskVendorsView": {
         "type": "object",
-        "description": "Typed `vendors.sold_by` answer: recorded vendor NPCs for an item (world:eglink).",
+        "description": "Typed `vendors.sold_by` answer: held vendor NPCs for an item from the shared union of annot:foreverfraddons item_source.sold_by and world:eglink observed vendor stock (rows carry in_sold_by/eg_observed flags and EG observed stock details where present).",
         "required": [
           "kind",
           "alt",

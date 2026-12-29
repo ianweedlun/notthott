@@ -15,13 +15,20 @@ import (
 )
 
 type sectionParityStore struct {
-	Store   // unused Store methods are never called by handleRecord
-	rows    map[string][]oracle2.FieldRow
-	own     map[string][]oracle2.StatementRow
-	sec     []oracle2.StatementRow
-	loot    []oracle2.StatementRow
-	secErr  error
-	lootErr error
+	Store       // unused Store methods are never called by handleRecord
+	rows        map[string][]oracle2.FieldRow
+	own         map[string][]oracle2.StatementRow
+	sec         []oracle2.StatementRow
+	loot        []oracle2.StatementRow
+	vendorStock []oracle2.StatementRow
+	secErr      error
+	lootErr     error
+}
+
+// VendorStockStatementsForItem implements the optional vendor stock extension
+// (world:eglink stock rows for one item) so API sold_by uses the shared union.
+func (s *sectionParityStore) VendorStockStatementsForItem(ctx context.Context, itemID int64) ([]oracle2.StatementRow, error) {
+	return s.vendorStock, nil
 }
 
 func (s *sectionParityStore) BuildInfo(ctx context.Context) (BuildInfo, error) {

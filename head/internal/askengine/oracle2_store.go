@@ -479,6 +479,39 @@ func (s *Oracle2Store) QueryItemSources(ctx context.Context, item *RecordData) (
 	if err != nil {
 		return nil, err
 	}
+	// Shared held vendor union: the same reader the item API/page use, so the
+	// item.sources sold_by count matches the vendors.sold_by answer.
+	if hv, verr := oracle2.QueryHeldVendorsForItem(ctx, s.pool, item.ID); verr == nil && hv != nil {
+		counts.SoldByVendors = len(hv.Rows)
+		if hv.HasSoldBy {
+			ls.add(hv.SoldByLayer, hv.SoldByBuild, hv.SoldBySource)
+		}
+		if hv.EGObservedTotal > 0 {
+			egLayer := hv.EGLayer
+			if egLayer == "" {
+				egLayer = "world:eglink"
+			}
+			ls.add(egLayer, hv.EGBuild, hv.EGSource)
+		}
+	}
+	// Resolve names for the displayed dropped_by sample rows.
+	if len(counts.DroppedBy) > 0 {
+		sampleN := droppedBySampleCap
+		if len(counts.DroppedBy) < sampleN {
+			sampleN = len(counts.DroppedBy)
+		}
+		ids := make([]int64, 0, sampleN)
+		for i := 0; i < sampleN; i++ {
+			ids = append(ids, counts.DroppedBy[i].NPCID)
+		}
+		if names, nerr := pgNPCNamesByIDs(ctx, s.pool, ids); nerr == nil {
+			for i := 0; i < sampleN; i++ {
+				if nm := names[counts.DroppedBy[i].NPCID]; nm != "" {
+					counts.DroppedBy[i].Name = nm
+				}
+			}
+		}
+	}
 	resp := itemSourcesResponse(item, counts)
 	prov := ls.provenance()
 	if len(prov) == 0 {

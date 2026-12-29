@@ -1,12 +1,18 @@
 package askengine
 
-import "fmt"
+import (
+	"fmt"
 
-// heldDropCounts is the item drop-source rollup the held oracle export used to
+	"github.com/ianweedlun/notthott/head/internal/oracle2"
+)
+
+// heldDropCounts is the item source rollup the held oracle export used to
 // serve (oracle_item_sources): designed = the world:polestar design layer,
 // recorded = the world:eglink player-recorded entries. The Go cookbook now
 // emits this rollup into the statement model (kind item_source), so the counts
-// come from PG.
+// come from PG. DroppedBy is the annot:foreverfraddons community loot table
+// (item_source.dropped_by) and SoldByVendors is the shared held vendor union
+// count (same reader as the item API/page).
 type heldDropCounts struct {
 	Designed                 []dropSource
 	Recorded                 []dropSource
@@ -14,6 +20,23 @@ type heldDropCounts struct {
 	RecordedBaseSources      int
 	RecordedItemsWithSamples int
 	Availability             string
+
+	DroppedBy              []heldDropNPC
+	DroppedByDeclaredCount int
+	DroppedByAttribution   string
+	DroppedBySource        string
+	DroppedByBuild         string
+	DroppedBySliceBuild    string
+	DroppedBySourceCommit  string
+
+	SoldByVendors int
+}
+
+// heldDropNPC is one loot-drop NPC entry from item_source.dropped_by.
+type heldDropNPC struct {
+	NPCID          int64
+	Name           string
+	ChancePer10000 int64
 }
 
 type dropSource struct {
@@ -25,7 +48,11 @@ type dropSource struct {
 	Windows    *int64   `json:"windows,omitempty"`
 }
 
-const heldDropCap = 100
+const (
+	heldDropCap            = 100
+	droppedBySampleCap     = 10
+	droppedByBodySampleCap = 5
+)
 
 func (d *heldDropCounts) hasIncompleteDesigned() bool {
 	for _, ds := range d.Designed {
@@ -64,13 +91,16 @@ func itemSourcesResponse(item *RecordData, counts *heldDropCounts) *Response {
 		missing = append(missing, "drop_sources")
 	}
 	fields := map[string]any{
-		"name":                  item.Name,
-		"availability":          counts.Availability,
-		"designed_count":        len(counts.Designed),
-		"recorded_rows":         len(counts.Recorded),
-		"recorded_base_sources": counts.RecordedBaseSources,
-		"designed_with_chance":  counts.DesignedWithChance,
-		"total_rows":            len(counts.Designed) + len(counts.Recorded),
+		"name":                      item.Name,
+		"availability":              counts.Availability,
+		"designed_count":            len(counts.Designed),
+		"recorded_rows":             len(counts.Recorded),
+		"recorded_base_sources":     counts.RecordedBaseSources,
+		"designed_with_chance":      counts.DesignedWithChance,
+		"total_rows":                len(counts.Designed) + len(counts.Recorded),
+		"dropped_by_count":          len(counts.DroppedBy),
+		"dropped_by_declared_count": counts.DroppedByDeclaredCount,
+		"sold_by_count":             counts.SoldByVendors,
 	}
 	status := "answered"
 	reason := ""
@@ -109,9 +139,38 @@ func itemSourcesResponse(item *RecordData, counts *heldDropCounts) *Response {
 		}
 		combined = append(combined, r)
 	}
+
+	// dropped_by sample rows: deterministic NPC-id order, capped for display
+	// with the full count carried in dropped_by_total.
+	droppedByRows := make([]map[string]any, 0, len(counts.DroppedBy))
+	for i, e := range counts.DroppedBy {
+		if i >= droppedBySampleCap {
+			break
+		}
+		name := e.Name
+		if name == "" {
+			name = fmt.Sprintf("NPC %d", e.NPCID)
+		}
+		droppedByRows = append(droppedByRows, map[string]any{
+			"npc_id":           e.NPCID,
+			"name":             name,
+			"href":             fmt.Sprintf("/npcs/%d", e.NPCID),
+			"chance_per_10000": e.ChancePer10000,
+			"chance_text":      oracle2.DropChanceText(e.ChancePer10000),
+		})
+	}
+	droppedByAttr := ""
+	if len(counts.DroppedBy) > 0 {
+		droppedByAttr = counts.DroppedByAttribution
+		if droppedByAttr == "" {
+			droppedByAttr = oracle2.ForeverFraddonsAttribution
+		}
+	}
+
 	total := len(counts.Designed) + len(counts.Recorded)
 	truncated := len(counts.Designed) > heldDropCap || len(counts.Recorded) > heldDropCap
-	alt := fmt.Sprintf("%s: %d designed, %d recorded drop sources", item.Name, len(counts.Designed), len(counts.Recorded))
+	alt := fmt.Sprintf("%s: %d drop NPCs, %d designed, %d recorded drop sources",
+		item.Name, len(counts.DroppedBy), len(counts.Designed), len(counts.Recorded))
 	if counts.Availability == "empty" {
 		alt = fmt.Sprintf("No drop source recorded for %s; this is not a claim that the item does not drop.", item.Name)
 	}
@@ -119,18 +178,22 @@ func itemSourcesResponse(item *RecordData, counts *heldDropCounts) *Response {
 		alt = alt[:240]
 	}
 	view := &ViewPayload{
-		Kind:         "item_sources",
-		Cap:          heldDropCap,
-		Alt:          alt,
-		Item:         &ViewItemRef{ID: item.ID, Name: item.Name},
-		Availability: counts.Availability,
-		Designed:     designedRows,
-		Recorded:     recordedRows,
-		Rows:         combined,
-		TotalMatch:   intPtr(total),
-		Truncated:    truncated,
-		Gaps:         gaps,
-		Provenance:   []string{},
+		Kind:                 "item_sources",
+		Cap:                  heldDropCap,
+		Alt:                  alt,
+		Item:                 &ViewItemRef{ID: item.ID, Name: item.Name},
+		Availability:         counts.Availability,
+		Designed:             designedRows,
+		Recorded:             recordedRows,
+		DroppedBy:            droppedByRows,
+		DroppedByTotal:       intPtr(len(counts.DroppedBy)),
+		DroppedByAttribution: droppedByAttr,
+		SoldByTotal:          intPtr(counts.SoldByVendors),
+		Rows:                 combined,
+		TotalMatch:           intPtr(total),
+		Truncated:            truncated,
+		Gaps:                 gaps,
+		Provenance:           []string{},
 	}
 	normalizeView(view)
 	view.Zone = nil

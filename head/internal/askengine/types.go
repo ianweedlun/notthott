@@ -323,6 +323,13 @@ type ViewPayload struct {
 	Item               *ViewItemRef     `json:"item,omitempty"`
 	Designed           []map[string]any `json:"designed,omitempty"`
 	Recorded           []map[string]any `json:"recorded,omitempty"`
+	// item_sources community loot-drop sample (annot:foreverfraddons
+	// item_source.dropped_by) and the shared held vendor union count
+	// (same count the item API/page report).
+	DroppedBy            []map[string]any `json:"dropped_by,omitempty"`
+	DroppedByTotal       *int             `json:"dropped_by_total,omitempty"`
+	DroppedByAttribution string           `json:"dropped_by_attribution,omitempty"`
+	SoldByTotal          *int             `json:"sold_by_total,omitempty"`
 
 	// area zone/dungeon facts (additive; omitted on plain quest-list area views)
 	ZoneFacts    *ViewAreaZoneFacts    `json:"zone_facts,omitempty"`

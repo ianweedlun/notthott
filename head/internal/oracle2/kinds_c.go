@@ -97,10 +97,13 @@ type DungeonRecord struct {
 	Fields                []FieldRow
 }
 
-// VendorSoldByRow is one vendor selling a queried item.
+// VendorSoldByRow is one vendor selling a queried item in the union of the
+// held vendor layers (item_source sold_by + world:eglink vendor stock).
 type VendorSoldByRow struct {
 	NPCID          int64            `json:"npc_id"`
 	Name           string           `json:"name"`
+	InSoldBy       bool             `json:"in_sold_by"`
+	EGObserved     bool             `json:"eg_observed"`
 	Stack          *int64           `json:"stack,omitempty"`
 	Costs          map[string]int64 `json:"costs,omitempty"`
 	ClientBuyPrice *int64           `json:"client_buy_price,omitempty"`
@@ -281,66 +284,32 @@ func QueryDungeonRecord(ctx context.Context, pool *pgxpool.Pool, mapID int64) (*
 	return rec, nil
 }
 
-// QueryVendorsSoldBy returns all vendors whose stock contains itemID, ordered by npc_id.
+// QueryVendorsSoldBy returns the union of held vendor sources for itemID
+// (annot:foreverfraddons item_source.sold_by NPCs + world:eglink vendor stock
+// rows, exact item_id membership), ordered by npc_id. Rows carry in_sold_by
+// and eg_observed source flags so callers can attribute each vendor.
 func QueryVendorsSoldBy(ctx context.Context, pool *pgxpool.Pool, itemID int64) ([]VendorSoldByRow, error) {
-	// Check if vendor layer is populated at all.
-	var vendorCount int64
-	if err := pool.QueryRow(ctx, `SELECT count(*) FROM public.entities WHERE kind = 'vendor'`).Scan(&vendorCount); err != nil {
-		return nil, fmt.Errorf("check vendor entities: %w", err)
-	}
-	if vendorCount == 0 {
-		return nil, fmt.Errorf("vendor layer empty")
-	}
-
-	rows, err := pool.Query(ctx, `
-SELECT s.entity_id,
-       COALESCE(n.value_json #>> '{}', ''),
-       COALESCE(`+jsonbArrayExpr("s.value_json")+`::text, '[]'),
-       s.layer,
-       COALESCE(s.source, ''),
-       COALESCE(s.target_build, '')
-  FROM public.v_field_provenance s
-  LEFT JOIN public.v_field_provenance n
-    ON n.kind = 'vendor' AND n.entity_id = s.entity_id AND n.property = 'name'
- WHERE s.kind = 'vendor'
-   AND s.property = 'stock'
-   AND `+jsonbArrayExpr("s.value_json")+` @> jsonb_build_array(jsonb_build_object('item_id', $1::bigint))
- ORDER BY (CASE WHEN s.entity_id ~ '^[0-9]+$' THEN s.entity_id::bigint ELSE 0 END) ASC`, itemID)
+	hv, err := QueryHeldVendorsForItem(ctx, pool, itemID)
 	if err != nil {
-		return nil, fmt.Errorf("query vendors sold_by: %w", err)
+		return nil, err
 	}
-	defer rows.Close()
-
-	var out []VendorSoldByRow
-	for rows.Next() {
-		var eid, name, stockJSON, layer, src, build string
-		if err := rows.Scan(&eid, &name, &stockJSON, &layer, &src, &build); err != nil {
-			return nil, fmt.Errorf("scan vendor sold_by: %w", err)
-		}
-		nid, _ := strconv.ParseInt(eid, 10, 64)
-		var stock []VendorStockItem
-		if err := json.Unmarshal([]byte(stockJSON), &stock); err != nil {
-			return nil, fmt.Errorf("decode vendor %s stock: %w", eid, err)
-		}
-		for _, it := range stock {
-			if it.ItemID != itemID {
-				continue
-			}
-			out = append(out, VendorSoldByRow{
-				NPCID:          nid,
-				Name:           name,
-				Stack:          it.Stack,
-				Costs:          it.Costs,
-				ClientBuyPrice: it.ClientBuyPrice,
-				PriceKey5Match: it.PriceKey5Match,
-				Layer:          layer,
-				Source:         src,
-				TargetBuild:    build,
-			})
-			break
-		}
+	out := make([]VendorSoldByRow, 0, len(hv.Rows))
+	for _, r := range hv.Rows {
+		out = append(out, VendorSoldByRow{
+			NPCID:          r.NPCID,
+			Name:           r.Name,
+			InSoldBy:       r.InSoldBy,
+			EGObserved:     r.EGObserved,
+			Stack:          r.Stack,
+			Costs:          r.Costs,
+			ClientBuyPrice: r.ClientBuyPrice,
+			PriceKey5Match: r.PriceKey5Match,
+			Layer:          r.Layer,
+			Source:         r.Source,
+			TargetBuild:    r.TargetBuild,
+		})
 	}
-	return out, rows.Err()
+	return out, nil
 }
 
 var cleanArticleRe = regexp.MustCompile(`^(?i)(?:the|a|an)\s+`)

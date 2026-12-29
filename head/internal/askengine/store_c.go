@@ -125,32 +125,50 @@ func (s *Oracle2Store) queryDungeonLevelC(ctx context.Context, target string) (*
 }
 
 func (s *Oracle2Store) queryVendorsSoldByC(ctx context.Context, item *RecordData) (*Response, error) {
-	rows, err := oracle2.QueryVendorsSoldBy(ctx, s.pool, item.ID)
+	hv, err := oracle2.QueryHeldVendorsForItem(ctx, s.pool, item.ID)
 	if err != nil {
 		if strings.Contains(err.Error(), "vendor layer empty") {
 			return nil, ErrLayerUnavailable
 		}
 		return nil, err
 	}
+	return vendorSoldByResponse(item, hv, s.BuildMeta(ctx)), nil
+}
 
+// vendorSoldByResponse builds the vendors.sold_by answer from the shared held
+// vendor union (annot:foreverfraddons item_source.sold_by + world:eglink
+// vendor stock). Pure so the union/count/provenance behavior is unit-testable
+// without PostgreSQL.
+func vendorSoldByResponse(item *RecordData, hv *oracle2.HeldVendorsForItem, build string) *Response {
+	if item == nil {
+		item = &RecordData{}
+	}
 	var buyPrice any
 	if item.Fields != nil {
 		if bp, ok := item.Fields["buy_price"]; ok {
 			buyPrice = bp
 		}
 	}
-
+	rows := []oracle2.HeldVendorForItemRow{}
+	if hv != nil {
+		rows = hv.Rows
+	}
 	vendorList := make([]map[string]any, 0, len(rows))
+	inSoldBy, egObserved := 0, 0
 	for _, r := range rows {
-		vendorList = append(vendorList, map[string]any{
-			"npc_id":           r.NPCID,
-			"name":             r.Name,
-			"stack":            r.Stack,
-			"costs":            r.Costs,
-			"client_buy_price": r.ClientBuyPrice,
-			"price_key5_match": r.PriceKey5Match,
-			"href":             kindHref("vendor", r.NPCID),
-		})
+		row := r.APIRow()
+		href := "/npcs/" + strconv.FormatInt(r.NPCID, 10)
+		if r.EGObserved {
+			href = kindHref("vendor", r.NPCID)
+		}
+		row["href"] = href
+		vendorList = append(vendorList, row)
+		if r.InSoldBy {
+			inSoldBy++
+		}
+		if r.EGObserved {
+			egObserved++
+		}
 	}
 
 	status := "answered"
@@ -162,13 +180,42 @@ func (s *Oracle2Store) queryVendorsSoldByC(ctx context.Context, item *RecordData
 		missing = []string{"sold_by"}
 	}
 
+	layers := make([]LayerRef, 0, 2)
+	prov := make([]string, 0, 2)
+	addProv := func(layer, b, source string) {
+		if layer == "" {
+			return
+		}
+		layers = append(layers, LayerRef{Layer: layer, Build: b, Source: source})
+		label := layer
+		if b != "" {
+			label += " (" + b + ")"
+		}
+		prov = append(prov, label)
+	}
+	if hv != nil && hv.HasSoldBy {
+		addProv(hv.SoldByLayer, hv.SoldByBuild, hv.SoldBySource)
+	}
+	if egObserved > 0 {
+		egLayer, egBuild, egSource := "world:eglink", "", ""
+		if hv != nil {
+			egBuild = hv.EGBuild
+			egSource = hv.EGSource
+		}
+		addProv(egLayer, egBuild, egSource)
+	}
+
+	capRows := 200
+	if len(rows) > capRows {
+		capRows = len(rows)
+	}
 	view := &ViewPayload{
 		Kind:       "vendors_sold_by",
 		Alt:        fmt.Sprintf("%d vendor(s) sell %s", len(rows), item.Name),
 		TotalMatch: intPtr(len(rows)),
-		Cap:        200,
+		Cap:        capRows,
 		Rows:       vendorList,
-		Provenance: []string{},
+		Provenance: append([]string{}, prov...),
 		Gaps:       []GapEntry{},
 	}
 	normalizeView(view)
@@ -184,13 +231,17 @@ func (s *Oracle2Store) queryVendorsSoldByC(ctx context.Context, item *RecordData
 		Entity:  &Entity{Kind: "item", ID: item.ID, Name: item.Name, Href: kindHref("item", item.ID)},
 		Missing: missing,
 		Fields: map[string]any{
-			"sold_by_count": len(rows),
-			"buy_price":     buyPrice,
-			"vendors":       vendorList,
+			"sold_by_count":     len(rows),
+			"buy_price":         buyPrice,
+			"vendors":           vendorList,
+			"in_sold_by_count":  inSoldBy,
+			"eg_observed_count": egObserved,
 		},
-		View:  view,
-		Build: s.BuildMeta(ctx),
-	}, nil
+		View:       view,
+		Build:      build,
+		Provenance: prov,
+		Layers:     layers,
+	}
 }
 
 func intPtr(v int) *int { return &v }

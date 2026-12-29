@@ -37,6 +37,17 @@ type sectionStatementQuerier interface {
 	SectionStatements(ctx context.Context, kinds, entityIDs []string) ([]oracle2.StatementRow, error)
 }
 
+// sectionVendorStockQuerier is the optional exact item-membership vendor stock
+// read (world:eglink stock rows for one item). Used by the sold_by union so the
+// API/page vendor list matches the ask answer by construction.
+type sectionVendorStockQuerier interface {
+	VendorStockStatementsForItem(ctx context.Context, itemID int64) ([]oracle2.StatementRow, error)
+}
+
+func (l livePGStore) VendorStockStatementsForItem(ctx context.Context, itemID int64) ([]oracle2.StatementRow, error) {
+	return oracle2.VendorStockStatementsForItem(ctx, l.pool, itemID)
+}
+
 // sectionLootQuerier is the optional cross-entity item_source read extension on
 // Store for dungeon matched-boss loot (SQL mirrors dungeons.ItemSourceRows).
 type sectionLootQuerier interface {
@@ -357,60 +368,37 @@ func attachSectionItemSources(ctx context.Context, sq sectionStatementQuerier, i
 	attachSectionItemDroppedBy(ctx, sq, id, stmts, fields)
 }
 
-type sectionSoldByRaw struct {
-	NPCIDs       []int64 `json:"npc_ids"`
-	Count        int     `json:"count"`
-	Attribution  string  `json:"attribution"`
-	Source       string  `json:"source"`
-	TargetBuild  string  `json:"target_build"`
-	SliceBuild   string  `json:"slice_build"`
-	SourceCommit string  `json:"source_commit"`
-}
-
-// attachSectionItemSoldBy exposes the additive annot:foreverfraddons
-// item_source.sold_by vendor list as fields.sold_by [{npc_id, name}] plus
+// attachSectionItemSoldBy exposes the union of the held vendor sources for an
+// item — annot:foreverfraddons item_source.sold_by NPCs plus world:eglink
+// vendor stock rows that stock the item (oracle2.HeldVendorsFromStatements) —
+// as fields.sold_by [{npc_id, name, in_sold_by, eg_observed, ...}] plus
 // sold_by_total. Existing sources/sources_total (designed/recorded/chance) are
-// never touched. Optional: omitted when the item has no sold_by statement.
+// never touched. Optional: omitted when no held vendor row exists.
 func attachSectionItemSoldBy(ctx context.Context, sq sectionStatementQuerier, id string, stmts []oracle2.StatementRow, fields map[string]any) {
-	var sold *sectionSoldByRaw
-	var layer, source, build string
-	for i := range stmts {
-		st := stmts[i]
-		if st.Kind != "item_source" || st.EntityID != id || st.Property != "sold_by" {
-			continue
-		}
-		var v sectionSoldByRaw
-		if err := json.Unmarshal([]byte(st.ValueJSON), &v); err != nil {
-			continue
-		}
-		if len(v.NPCIDs) == 0 {
-			continue
-		}
-		sold = &v
-		layer, source, build = st.Layer, st.Source, st.TargetBuild
-		break
-	}
-	if sold == nil {
+	itemID, err := strconv.ParseInt(id, 10, 64)
+	if err != nil {
 		return
 	}
-	ids := make([]int64, 0, len(sold.NPCIDs))
-	seen := map[int64]bool{}
-	for _, nid := range sold.NPCIDs {
-		if nid <= 0 || seen[nid] {
-			continue
+	var vendorStmts []oracle2.StatementRow
+	if vq, ok := sq.(sectionVendorStockQuerier); ok && sq != nil {
+		got, verr := vq.VendorStockStatementsForItem(ctx, itemID)
+		if verr != nil {
+			return // omit sold_by on optional vendor-stock query error
 		}
-		seen[nid] = true
-		ids = append(ids, nid)
+		vendorStmts = got
 	}
-	sort.Slice(ids, func(i, j int) bool { return ids[i] < ids[j] })
+	pre := oracle2.HeldVendorsFromStatements(itemID, stmts, vendorStmts, nil)
+	if len(pre.Rows) == 0 {
+		return
+	}
 	names := map[int64]string{}
-	if sq != nil && len(ids) > 0 {
-		idStrs := make([]string, 0, len(ids))
-		for _, nid := range ids {
-			idStrs = append(idStrs, strconv.FormatInt(nid, 10))
+	if sq != nil {
+		idStrs := make([]string, 0, len(pre.Rows))
+		for _, r := range pre.Rows {
+			idStrs = append(idStrs, strconv.FormatInt(r.NPCID, 10))
 		}
-		nstmts, err := sq.SectionStatements(ctx, []string{"npc"}, idStrs)
-		if err != nil {
+		nstmts, nerr := sq.SectionStatements(ctx, []string{"npc"}, idStrs)
+		if nerr != nil {
 			return // omit sold_by on optional query error
 		}
 		for _, st := range nstmts {
@@ -423,25 +411,35 @@ func attachSectionItemSoldBy(ctx context.Context, sq sectionStatementQuerier, id
 			}
 		}
 	}
-	rows := make([]map[string]any, 0, len(ids))
-	for _, nid := range ids {
-		name := names[nid]
-		if name == "" {
-			name = fmt.Sprintf("NPC %d", nid)
-		}
-		rows = append(rows, map[string]any{"npc_id": nid, "name": name})
+	hv := oracle2.HeldVendorsFromStatements(itemID, stmts, vendorStmts, names)
+	rows := make([]map[string]any, 0, len(hv.Rows))
+	for _, r := range hv.Rows {
+		rows = append(rows, r.APIRow())
 	}
 	fields["sold_by"] = rows
 	fields["sold_by_total"] = len(rows)
-	fields["sold_by_layer"] = layer
-	fields["sold_by_build"] = build
-	fields["sold_by_source"] = source
-	fields["sold_by_attribution"] = sold.Attribution
-	if sold.SliceBuild != "" {
-		fields["sold_by_slice_build"] = sold.SliceBuild
-	}
-	if sold.SourceCommit != "" {
-		fields["sold_by_source_commit"] = sold.SourceCommit
+	fields["sold_by_in_sold_by_total"] = hv.InSoldByTotal
+	fields["sold_by_eg_observed_total"] = hv.EGObservedTotal
+	if hv.HasSoldBy {
+		fields["sold_by_layer"] = hv.SoldByLayer
+		fields["sold_by_build"] = hv.SoldByBuild
+		fields["sold_by_source"] = hv.SoldBySource
+		attr := hv.SoldByAttribution
+		if attr == "" {
+			attr = oracle2.ForeverFraddonsAttribution
+		}
+		fields["sold_by_attribution"] = attr
+		if hv.SoldBySliceBuild != "" {
+			fields["sold_by_slice_build"] = hv.SoldBySliceBuild
+		}
+		if hv.SoldBySourceCommit != "" {
+			fields["sold_by_source_commit"] = hv.SoldBySourceCommit
+		}
+	} else {
+		fields["sold_by_layer"] = "world:eglink"
+		fields["sold_by_build"] = hv.EGBuild
+		fields["sold_by_source"] = hv.EGSource
+		fields["sold_by_attribution"] = oracle2.EGLinkAttribution
 	}
 }
 
