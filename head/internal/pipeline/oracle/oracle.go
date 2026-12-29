@@ -24,7 +24,7 @@ import (
 )
 
 const (
-	RulesVersion       = "1.5.1"
+	RulesVersion       = "1.6"
 	DefaultTargetBuild = "1.60.1.71619"
 	// DefaultZoneAnchorsPath is the Forever reference zone level anchor JSON
 	// (lives outside git in /home/ian/notthott-data; missing file = empty map).
@@ -913,7 +913,7 @@ func BuildToPG(ctx context.Context, pool *pgxpool.Pool, opts Options) (*BuildRep
 	if err := addItemSourceRollup(b, pData.ItemSources, eData.LootSources); err != nil {
 		return nil, err
 	}
-	if err := addTrainerServices(b, eData.Trainers); err != nil {
+	if err := addTrainerServices(b, eData.Trainers, cData); err != nil {
 		return nil, err
 	}
 	if err := addTaxiGraph(b, cl); err != nil {
@@ -938,6 +938,15 @@ func BuildToPG(ctx context.Context, pool *pgxpool.Pool, opts Options) (*BuildRep
 				return nil, fmt.Errorf("kind %s: %w", ek.name, err)
 			}
 		}
+	}
+
+	// Item-taught availability gate (rules v1.6): runs after every kind
+	// synthesizer so item_source / vendor / quest item_rewards evidence and the
+	// client ItemClass map are all available.
+	var ferr error
+	b.stmts, ferr = filterItemLearnSources(b.stmts, cl)
+	if ferr != nil {
+		return nil, ferr
 	}
 
 	stats, err := oracle2.LoadStatements(ctx, pool, b.stmts, b.quals, targetBuild)

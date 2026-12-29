@@ -593,26 +593,22 @@ func trainerItemSources(fields map[string]any) (names []string, ids []int64) {
 }
 
 func trainersHeadline(resp Response) (string, string) {
-	var scope string
-	if coverage, ok := resp.Fields["trainer_export_scope"].(trainerExportCoverage); ok {
-		scope = coverage.description()
+	spellName := "this spell"
+	if resp.Entity != nil && resp.Entity.Name != "" {
+		spellName = resp.Entity.Name
 	}
 	switch resp.Status {
 	case "not_found":
 		if resp.Reason == "trainer_not_found" && resp.Entity != nil {
-			main := fmt.Sprintf("No recorded trainers for %s in held trainer export", resp.Entity.Name)
-			body := fmt.Sprintf("Spell #%d exists, but no services are recorded for it and no client item-taught learn source (ItemXItemEffect → ItemEffect TriggerType=6, build 1.60.1.71619) is held for it. %s", resp.Entity.ID, scope)
-			return main, strings.TrimSpace(body)
+			main := fmt.Sprintf("No trainers or item learn sources held for %s", resp.Entity.Name)
+			body := fmt.Sprintf("Spell #%d exists, but the synthesized trainer relation has no trainer rows and no source-backed client item-taught learn source is held for it.", resp.Entity.ID)
+			return main, body
 		}
 		return "No such spell", fmt.Sprintf("No spell matches %q.", resp.Query)
 	case "ambiguous":
 		return "Ambiguous spell", "More than one spell matches; use the spell ID or rank."
 	case "clarify":
 		return "Trainer layer unavailable", "The trainer layer is not available in this server configuration. Reason: " + resp.Reason + "."
-	}
-	spellName := "this spell"
-	if resp.Entity != nil && resp.Entity.Name != "" {
-		spellName = resp.Entity.Name
 	}
 	count := 0
 	if n, ok := mapSliceLen(resp.Fields["recorded_count"]); ok {
@@ -623,41 +619,141 @@ func trainersHeadline(resp Response) (string, string) {
 	for i, nm := range itemNames {
 		itemLabels = append(itemLabels, fmt.Sprintf("%s (item %d)", nm, itemIDs[i]))
 	}
-	names := []string{}
+	refBacked := trainerSynthBool(resp.Fields, "reference_backed")
+	refRetrieved := trainerSynthString(resp.Fields, "reference_retrieved_at")
+	refLayer := trainerSynthString(resp.Fields, "reference_layer")
+	observed := trainerSynthInt(resp.Fields, "eg_observed_count")
+	if observed == 0 {
+		if n, ok := mapSliceLen(resp.Fields["eg_observed_count"]); ok {
+			observed = n
+		}
+	}
+	inferred := trainerDerivationCount(resp.Fields, "class_curriculum_inferred")
+	classLabel := trainerClassLabel(resp.Fields)
+
+	examples := []string{}
 	if v := resp.View; v != nil {
 		for i, r := range v.Rows {
 			if i >= 6 {
 				break
 			}
-			names = append(names, fmt.Sprintf("%v (#%v)", r["name"], r["npc_id"]))
+			ex := fmt.Sprintf("%v (#%v", r["name"], r["npc_id"])
+			if zn, ok := r["zone_name"].(string); ok && strings.TrimSpace(zn) != "" {
+				ex += ", " + strings.TrimSpace(zn)
+			}
+			ex += ")"
+			examples = append(examples, ex)
 		}
 	}
+
 	var main string
 	switch {
 	case len(itemLabels) > 0 && count > 0:
-		main = fmt.Sprintf("%s teaches %s; %d recorded trainer(s) also teach it", itemLabels[0], spellName, count)
+		main = fmt.Sprintf("%s teaches %s; %d trainers also teach it", itemLabels[0], spellName, count)
 	case len(itemLabels) > 0:
-		main = fmt.Sprintf("%s teaches %s (client item source)", itemLabels[0], spellName)
+		main = fmt.Sprintf("%s teaches %s (client item source, source-backed)", itemLabels[0], spellName)
+	case count > 0 && refBacked:
+		main = fmt.Sprintf("%d %strainers teach %s", count, classLabel, spellName)
+	case count > 0:
+		main = fmt.Sprintf("%d trainers teach %s", count, spellName)
 	default:
-		main = fmt.Sprintf("%d recorded trainer(s) teach %s", count, spellName)
+		main = fmt.Sprintf("No trainers or item learn sources held for %s", spellName)
 	}
+
 	parts := make([]string, 0, 4)
 	if len(itemLabels) > 0 {
-		parts = append(parts, "Client item learn source (client:ItemXItemEffect+ItemEffect TriggerType=6, build 1.60.1.71619): "+strings.Join(itemLabels, ", ")+".")
+		parts = append(parts, "Source-backed client item learn source (client:ItemXItemEffect+ItemEffect TriggerType=6, build 1.60.1.71619): "+strings.Join(itemLabels, ", ")+".")
 	}
 	if count > 0 {
-		parts = append(parts, fmt.Sprintf("Recorded trainer NPCs (world:eglink trainers.json; partial crowd-sourced slice, not a complete trainer list): %s.", strings.Join(names, ", ")))
+		if refBacked {
+			datePart := ""
+			if refRetrieved != "" {
+				datePart = ", " + refRetrieved
+			}
+			layerPart := "reference:wowhead-forever"
+			if refLayer != "" {
+				layerPart = refLayer
+			}
+			part := fmt.Sprintf("%d cross-checked trainer NPCs (source: Wowhead Forever cross-reference%s; layer %s)", count, datePart, layerPart)
+			if observed > 0 {
+				part += fmt.Sprintf(" + EG recorded corroboration (%d NPCs observed in world:eglink, build 1.60.1.71542)", observed)
+			}
+			part += "."
+			parts = append(parts, part)
+		} else if inferred > 0 || observed > 0 {
+			parts = append(parts, fmt.Sprintf("%d trainer rows: %d observed in world:eglink (build 1.60.1.71542), %d inferred from annot:cjber class curriculum (build 1.60.1.71542; server-derived, low confidence).", count, observed, inferred))
+		} else {
+			parts = append(parts, fmt.Sprintf("%d trainer rows in the synthesized trainer relation.", count))
+		}
+		if len(examples) > 0 {
+			parts = append(parts, "Examples: "+strings.Join(examples, ", ")+".")
+		}
 	} else if len(itemLabels) > 0 {
-		parts = append(parts, "No recorded trainer NPC rows for this spell in the held trainer export.")
+		parts = append(parts, "No trainer rows held for this spell.")
 	}
 	body := strings.Join(parts, " ")
-	if scope != "" {
-		if body != "" {
-			body += " "
-		}
-		body += scope
-	}
 	return main, body
+}
+
+func trainerSynthField(fields map[string]any, key string) any {
+	if fields == nil {
+		return nil
+	}
+	if m, ok := fields["trainer_synthesis"].(map[string]any); ok {
+		if v, ok := m[key]; ok {
+			return v
+		}
+	}
+	return fields[key]
+}
+
+func trainerSynthBool(fields map[string]any, key string) bool {
+	switch v := trainerSynthField(fields, key).(type) {
+	case bool:
+		return v
+	case string:
+		return strings.EqualFold(v, "true")
+	}
+	return false
+}
+
+func trainerSynthString(fields map[string]any, key string) string {
+	if s, ok := trainerSynthField(fields, key).(string); ok {
+		return strings.TrimSpace(s)
+	}
+	return ""
+}
+
+func trainerSynthInt(fields map[string]any, key string) int {
+	switch v := trainerSynthField(fields, key).(type) {
+	case int:
+		return v
+	case int64:
+		return int(v)
+	case float64:
+		return int(v)
+	}
+	return 0
+}
+
+func trainerDerivationCount(fields map[string]any, key string) int {
+	if fields == nil {
+		return 0
+	}
+	switch v := fields["trainer_derivations"].(type) {
+	case map[string]int:
+		return v[key]
+	case map[string]any:
+		switch n := v[key].(type) {
+		case int:
+			return n
+		case int64:
+			return int(n)
+		case float64:
+			return int(n)
+		}
+	}
+	return 0
 }
 
 func reputationHeadline(resp Response) (string, string) {

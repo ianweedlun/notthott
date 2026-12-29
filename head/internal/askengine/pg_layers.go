@@ -888,6 +888,29 @@ SELECT j.el::text, s.layer, COALESCE(s.target_build, ''), COALESCE(s.source, '')
 	return out, ls, rows.Err()
 }
 
+// pgTrainerSynthesisForSpell reads the structured trainer-synthesis metadata
+// statement (trainer_service property "synthesis") for a spell: rule, counts,
+// reference url/retrieved_at, excluded NPCs and conflict_summary.
+func pgTrainerSynthesisForSpell(ctx context.Context, pool *pgxpool.Pool, spellID int64) (map[string]any, *layerSet, error) {
+	ls := newLayerSet()
+	var raw, layer, build, source string
+	err := pool.QueryRow(ctx, `
+SELECT value_json::text, layer, COALESCE(target_build, ''), COALESCE(source, '')
+  FROM public.statements
+ WHERE kind = 'trainer_service' AND property = 'synthesis' AND entity_id = $1
+ ORDER BY rank DESC, guid ASC
+ LIMIT 1`, strconv.FormatInt(spellID, 10)).Scan(&raw, &layer, &build, &source)
+	if err != nil {
+		return nil, ls, nil
+	}
+	var out map[string]any
+	if json.Unmarshal([]byte(raw), &out) != nil {
+		return nil, ls, nil
+	}
+	ls.add(layer, build, source)
+	return out, ls, nil
+}
+
 // pgItemNamesByIDs resolves item entity names (kind item, property name).
 func pgItemNamesByIDs(ctx context.Context, pool *pgxpool.Pool, ids []string) (map[int64]string, error) {
 	out := map[int64]string{}
@@ -1353,6 +1376,14 @@ SELECT count(DISTINCT entity_id), count(DISTINCT value_json #>> '{}')
 	return npcs, kinds, err
 }
 
+type trainerEntrySource struct {
+	Layer       string
+	Build       string
+	Provenance  string
+	URL         string
+	Attribution string
+}
+
 type expandTrainerRow struct {
 	SpellID      int64
 	NPCID        int64
@@ -1368,16 +1399,38 @@ type expandTrainerRow struct {
 	Source       string
 	SpellName    string
 	SpellSubtext string
+	// Entry-level synthesis provenance (rules v1.6 trainer_service relation).
+	Derivation  string
+	EGPObserved bool
+	SourceLayer string
+	SourceBuild string
+	Attribution string
+	ClassName   string
+	Sources     []trainerEntrySource
 }
 
 func parseExpandTrainerElement(raw []byte, spellFallback, npcFallback int64) expandTrainerRow {
 	var e struct {
-		SpellID      *int64           `json:"spell_id"`
-		NPCID        *int64           `json:"npc_id"`
-		RankText     *string          `json:"rank_text"`
-		Level        *int64           `json:"level"`
-		Costs        map[string]int64 `json:"costs"`
-		EntrySources *int64           `json:"entry_sources"`
+		SpellID      *int64         `json:"spell_id"`
+		NPCID        *int64         `json:"npc_id"`
+		RankText     *string        `json:"rank_text"`
+		Level        *int64         `json:"level"`
+		Costs        map[string]any `json:"costs"`
+		CostCopper   *int64         `json:"cost_copper"`
+		EntrySources *int64         `json:"entry_sources"`
+		Derivation   string         `json:"derivation"`
+		EGPObserved  bool           `json:"eg_observed"`
+		SourceLayer  string         `json:"source_layer"`
+		SourceBuild  string         `json:"source_build"`
+		Attribution  string         `json:"attribution"`
+		ClassName    string         `json:"class_name"`
+		Sources      []struct {
+			Layer       string `json:"layer"`
+			Build       string `json:"build"`
+			Provenance  string `json:"provenance"`
+			URL         string `json:"url"`
+			Attribution string `json:"attribution"`
+		} `json:"sources"`
 	}
 	r := expandTrainerRow{SpellID: spellFallback, NPCID: npcFallback}
 	if json.Unmarshal(raw, &e) == nil {
@@ -1392,23 +1445,64 @@ func parseExpandTrainerElement(raw []byte, spellFallback, npcFallback int64) exp
 		}
 		r.Level = e.Level
 		r.EntrySources = e.EntrySources
+		r.Derivation = e.Derivation
+		r.EGPObserved = e.EGPObserved
+		r.SourceLayer = e.SourceLayer
+		r.SourceBuild = e.SourceBuild
+		r.Attribution = e.Attribution
+		r.ClassName = e.ClassName
+		for _, s := range e.Sources {
+			r.Sources = append(r.Sources, trainerEntrySource{
+				Layer: s.Layer, Build: s.Build, Provenance: s.Provenance, URL: s.URL, Attribution: s.Attribution,
+			})
+		}
 		if len(e.Costs) > 0 {
-			r.Costs = e.Costs
-			keys := make([]string, 0, len(e.Costs))
-			for k := range e.Costs {
-				keys = append(keys, k)
+			conv := make(map[string]int64, len(e.Costs))
+			for k, v := range e.Costs {
+				if n, ok := jsonScalarInt64Val(v); ok {
+					conv[k] = n
+				}
 			}
-			sort.Strings(keys)
-			chosen := keys[0]
-			if _, ok := e.Costs["5"]; ok {
-				chosen = "5"
+			if len(conv) > 0 {
+				r.Costs = conv
+				keys := make([]string, 0, len(conv))
+				for k := range conv {
+					keys = append(keys, k)
+				}
+				sort.Strings(keys)
+				chosen := keys[0]
+				if _, ok := conv["5"]; ok {
+					chosen = "5"
+				}
+				v := conv[chosen]
+				r.CostKey = chosen
+				r.CostCopper = &v
 			}
-			v := e.Costs[chosen]
-			r.CostKey = chosen
-			r.CostCopper = &v
+		}
+		if r.CostCopper == nil && e.CostCopper != nil {
+			cp := *e.CostCopper
+			r.CostCopper = &cp
 		}
 	}
 	return r
+}
+
+func jsonScalarInt64Val(v any) (int64, bool) {
+	switch x := v.(type) {
+	case float64:
+		return int64(x), true
+	case int64:
+		return x, true
+	case int:
+		return int64(x), true
+	case json.Number:
+		n, err := x.Int64()
+		return n, err == nil
+	case string:
+		n, err := strconv.ParseInt(strings.TrimSpace(x), 10, 64)
+		return n, err == nil
+	}
+	return 0, false
 }
 
 // pgExpandTrainerByNPC inverts trainer_service (entity_id = spell_id, property

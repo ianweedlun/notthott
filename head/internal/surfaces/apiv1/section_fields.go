@@ -478,11 +478,27 @@ func sectionTrainerCostText(costs map[string]any) string {
 	return strings.Join(parts, " · ")
 }
 
+type sectionTrainerSource struct {
+	Layer       string `json:"layer"`
+	Build       string `json:"build"`
+	Provenance  string `json:"provenance"`
+	URL         string `json:"url"`
+	Attribution string `json:"attribution"`
+}
+
 type sectionTrainerRaw struct {
-	NPCID    int64          `json:"npc_id"`
-	Level    any            `json:"level"`
-	RankText string         `json:"rank_text"`
-	Costs    map[string]any `json:"costs"`
+	NPCID       int64                  `json:"npc_id"`
+	Level       any                    `json:"level"`
+	RankText    string                 `json:"rank_text"`
+	Costs       map[string]any         `json:"costs"`
+	CostCopper  any                    `json:"cost_copper"`
+	Derivation  string                 `json:"derivation"`
+	EGPObserved bool                   `json:"eg_observed"`
+	SourceLayer string                 `json:"source_layer"`
+	SourceBuild string                 `json:"source_build"`
+	Attribution string                 `json:"attribution"`
+	ClassName   string                 `json:"class_name"`
+	Sources     []sectionTrainerSource `json:"sources"`
 }
 
 func sectionTaughtByFromStatements(stmts []oracle2.StatementRow, id string, names map[int64]string) ([]map[string]any, int) {
@@ -539,6 +555,20 @@ func sectionTaughtByFromStatements(stmts []oracle2.StatementRow, id string, name
 		if costs == nil {
 			costs = map[string]any{}
 		}
+		costText := sectionTrainerCostText(t.Costs)
+		if len(costs) == 0 {
+			if copper, ok := sectionCostCopper(t.CostCopper); ok {
+				costText = render.FormatMoney(copper)
+			}
+		}
+		srcLayer := all[i].layer
+		if strings.TrimSpace(t.SourceLayer) != "" {
+			srcLayer = t.SourceLayer
+		}
+		srcBuild := all[i].build
+		if strings.TrimSpace(t.SourceBuild) != "" {
+			srcBuild = t.SourceBuild
+		}
 		row := map[string]any{
 			"npc_id":       t.NPCID,
 			"npc_href":     "/npcs/" + strconv.FormatInt(t.NPCID, 10),
@@ -546,10 +576,42 @@ func sectionTaughtByFromStatements(stmts []oracle2.StatementRow, id string, name
 			"level_text":   lvlTxt,
 			"rank_text":    rankTxt,
 			"costs":        costs,
-			"cost_text":    sectionTrainerCostText(t.Costs),
-			"source_layer": all[i].layer,
-			"source_build": all[i].build,
+			"cost_text":    costText,
+			"source_layer": srcLayer,
+			"source_build": srcBuild,
 			"source":       all[i].source,
+		}
+		if strings.TrimSpace(t.Derivation) != "" {
+			row["derivation"] = t.Derivation
+		}
+		if t.EGPObserved {
+			row["eg_observed"] = true
+		}
+		if strings.TrimSpace(t.Attribution) != "" {
+			row["attribution"] = t.Attribution
+		}
+		if strings.TrimSpace(t.ClassName) != "" {
+			row["class_name"] = t.ClassName
+		}
+		if len(t.Sources) > 0 {
+			sources := make([]map[string]any, 0, len(t.Sources))
+			for _, s := range t.Sources {
+				sm := map[string]any{"layer": s.Layer}
+				if s.Build != "" {
+					sm["build"] = s.Build
+				}
+				if s.Provenance != "" {
+					sm["provenance"] = s.Provenance
+				}
+				if s.URL != "" {
+					sm["url"] = s.URL
+				}
+				if s.Attribution != "" {
+					sm["attribution"] = s.Attribution
+				}
+				sources = append(sources, sm)
+			}
+			row["sources"] = sources
 		}
 		if nm := names[t.NPCID]; nm != "" {
 			row["npc_name"] = nm
@@ -876,6 +938,17 @@ func attachSectionTaughtBy(ctx context.Context, sq sectionStatementQuerier, id s
 	attachSectionTrainerLocations(ctx, sq, taught)
 	fields["taught_by"] = taught
 	fields["taught_by_total"] = total
+	// Structured synthesis metadata (rule, counts, excluded-conflict summary).
+	for _, st := range stmts {
+		if st.Kind != "trainer_service" || st.Property != "synthesis" || st.EntityID != id {
+			continue
+		}
+		var synth map[string]any
+		if json.Unmarshal([]byte(st.ValueJSON), &synth) == nil && len(synth) > 0 {
+			fields["taught_by_synthesis"] = synth
+			break
+		}
+	}
 }
 
 // attachSectionTrainerLocations enriches taught_by rows with held location data
@@ -1089,6 +1162,18 @@ func attachSectionLearnedFrom(ctx context.Context, sq sectionStatementQuerier, i
 	}
 	fields["learned_from_items"] = rows
 	fields["learned_from_items_total"] = len(rows)
+	// Non-primary provenance note for DB2 item-effect edges excluded by the
+	// rules-v1.6 availability gate (never linked in the primary learn block).
+	for _, st := range ownStmts {
+		if st.Kind != "spell" || st.EntityID != id || st.Property != "learned_from_items_unconfirmed" {
+			continue
+		}
+		var note map[string]any
+		if json.Unmarshal([]byte(st.ValueJSON), &note) == nil && len(note) > 0 {
+			fields["learned_from_items_unconfirmed"] = note
+			break
+		}
+	}
 }
 
 func attachSectionLootSources(ctx context.Context, store Store, id string, rows []oracle2.FieldRow, fields map[string]any) {

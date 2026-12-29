@@ -40,7 +40,7 @@ const (
 
 	expandRowCap = 200
 
-	domainMissHeldList = "items, spells, quests, NPCs, objects, item sources, vendor stock, trainer services (703 spells · 15 trainers), item sets, zones, holidays"
+	domainMissHeldList = "items, spells, quests, NPCs, objects, item sources, vendor stock, trainer services, item sets, zones, holidays"
 )
 
 var (

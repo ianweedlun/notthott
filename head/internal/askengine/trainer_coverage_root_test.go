@@ -7,26 +7,52 @@ import (
 	"testing"
 )
 
+// Amended 2026-12-29 under orchestrator amendment grant t_63ed5b39: copy
+// assertions updated to the rules-v1.6 honest headline; must still distinguish
+// trainer_not_found (0 trainers) from ambiguous/unknown entity.
 func TestTrainerHeadlineDistinguishesUnrecordedFromUnknown(t *testing.T) {
 	for _, tc := range []struct {
 		reason             string
 		entity             *Entity
 		main, bodyContains string
 	}{
-		{"trainer_not_found", &Entity{Kind: "spell", ID: 42001, Name: "Sample Spell"}, "No recorded trainers for Sample Spell in held trainer export", "#42001"},
+		{"trainer_not_found", &Entity{Kind: "spell", ID: 42001, Name: "Sample Spell"}, "No trainers or item learn sources held for Sample Spell", "#42001"},
 		{"spell_not_found", nil, "No such spell", "No spell matches"},
 	} {
 		main, body := trainersHeadline(Response{Status: "not_found", Intent: "trainers.taught_by", Reason: tc.reason, Entity: tc.entity})
 		if main != tc.main || !strings.Contains(body, tc.bodyContains) {
 			t.Errorf("%s: headline/body = %q / %q", tc.reason, main, body)
 		}
+		if strings.Contains(main+body, "15 trainers") || strings.Contains(main+body, "not a complete trainer list") || strings.Contains(main+body, "held trainer export") {
+			t.Errorf("%s: retired prose leaked: %q / %q", tc.reason, main, body)
+		}
 	}
 }
 
+// Amended 2026-12-29 under grant t_63ed5b39: the old description() pinned the
+// retired "7 trainers and 31 spells / not a complete trainer list" copy. The
+// test now pins that trainer_not_found stays distinct from ambiguous and that
+// scope numbers never return as user-facing prose.
 func TestTrainerExportCoverageDescription(t *testing.T) {
-	c := trainerExportCoverage{Trainers: 7, Spells: 31}
-	if got := c.description(); !strings.Contains(got, "7 trainers and 31 spells") || !strings.Contains(got, "not a complete trainer list") {
-		t.Fatalf("coverage = %q", got)
+	main, body := trainersHeadline(Response{
+		Status: "not_found", Intent: "trainers.taught_by", Reason: "trainer_not_found",
+		Entity: &Entity{Kind: "spell", ID: 42001, Name: "Sample Spell"},
+		Fields: map[string]any{"trainer_export_scope": trainerExportCoverage{Trainers: 7, Spells: 31}},
+	})
+	if !strings.Contains(main, "No trainers or item learn sources held for Sample Spell") {
+		t.Fatalf("not_found headline = %q", main)
+	}
+	if !strings.Contains(body, "#42001") {
+		t.Fatalf("not_found body must name the spell id: %q", body)
+	}
+	for _, banned := range []string{"7 trainers and 31 spells", "15 trainers and 703 spells", "not a complete trainer list"} {
+		if strings.Contains(main+" "+body, banned) {
+			t.Fatalf("retired scope prose %q leaked: %q / %q", banned, main, body)
+		}
+	}
+	ambMain, _ := trainersHeadline(Response{Status: "ambiguous", Intent: "trainers.taught_by", Query: "Frostbolt"})
+	if ambMain != "Ambiguous spell" || ambMain == main {
+		t.Fatalf("ambiguous headline = %q (must differ from not_found %q)", ambMain, main)
 	}
 }
 

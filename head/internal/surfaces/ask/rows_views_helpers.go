@@ -79,7 +79,8 @@ func trainersTaughtByRows(v *askengine.ViewPayload) []rowsViewRow {
 			row.ZoneLink = viewLinkItem{Href: zh, Spec: tooltipSpecFromHref(zh), Name: row.ZoneText}
 			row.HasZoneLink = true
 		}
-		// Layer/build provenance label when held (never shown empty).
+		// Layer/build provenance label when held (never shown empty), plus the
+		// synthesized trainer-service derivation (rules v1.6).
 		layer := strings.TrimSpace(strOf(r["source_layer"]))
 		build := strings.TrimSpace(strOf(r["source_build"]))
 		switch {
@@ -91,6 +92,16 @@ func trainersTaughtByRows(v *askengine.ViewPayload) []rowsViewRow {
 			row.ProvenanceText = "build " + build
 		default:
 			row.ProvenanceText = strings.TrimSpace(strOf(r["provenance"]))
+		}
+		if deriv := strings.TrimSpace(strOf(r["derivation"])); deriv != "" {
+			if row.ProvenanceText != "" {
+				row.ProvenanceText += " · " + deriv
+			} else {
+				row.ProvenanceText = deriv
+			}
+		}
+		if eg, ok := r["eg_observed"].(bool); ok && eg {
+			row.ProvenanceText += " · EG observed"
 		}
 		out = append(out, row)
 	}
