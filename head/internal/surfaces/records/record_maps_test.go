@@ -432,9 +432,9 @@ func TestQuestLocationsCrossZoneSameZoneRolesAndRepNames(t *testing.T) {
 
 func TestSpellDescriptionLabelAndTrainersSection(t *testing.T) {
 	t.Setenv("NOTTHOTT_MAP_ART_DIR", t.TempDir())
-	// 30 trainers to verify the 25-row cap + exact Showing X of N caption.
+	// 130 trainers to verify the 100-row cap + exact Showing X of N caption.
 	var trainerArr []string
-	for i := 1; i <= 30; i++ {
+	for i := 1; i <= 130; i++ {
 		lvl := 0
 		if i == 2 {
 			lvl = 20
@@ -474,11 +474,11 @@ func TestSpellDescriptionLabelAndTrainersSection(t *testing.T) {
 	if sec.Length() != 1 {
 		t.Fatal("missing Taught by (trainer records) section")
 	}
-	if got := sec.Find("table.trainers-table tbody tr").Length(); got != 25 {
-		t.Errorf("trainer rows shown = %d, want cap 25", got)
+	if got := sec.Find("table.trainers-table tbody tr").Length(); got != 100 {
+		t.Errorf("trainer rows shown = %d, want cap 100", got)
 	}
-	if !strings.Contains(sec.Text(), "Showing 25 of 30") {
-		t.Errorf("missing Showing 25 of 30 caption: %q", sec.Text())
+	if !strings.Contains(sec.Text(), "Showing 100 of 130") {
+		t.Errorf("missing Showing 100 of 130 caption: %q", sec.Text())
 	}
 	if got := strings.TrimSpace(sec.Find("a[href='/npcs/3001']").First().Text()); got != "[Mage Trainer Alpha]" {
 		t.Errorf("trainer link text = %q, want [Mage Trainer Alpha]", got)

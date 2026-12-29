@@ -23,7 +23,9 @@ const (
 	sectionLocationRowCap = 10
 	sectionLocationMaxOut = 50
 	sectionSourceRowCap   = 30
-	sectionTrainerRowCap  = 25
+	// Trainer rows render up to 100 so the listed rows match taught_by_total
+	// (29 verified trainers for spell 116) while capping pathological lists.
+	sectionTrainerRowCap = 100
 	sectionLootRowCap     = 30
 )
 
@@ -1164,12 +1166,21 @@ func attachSectionLearnedFrom(ctx context.Context, sq sectionStatementQuerier, i
 	fields["learned_from_items_total"] = len(rows)
 	// Non-primary provenance note for DB2 item-effect edges excluded by the
 	// rules-v1.6 availability gate (never linked in the primary learn block).
+	// The landed ground-truth gate (api-spell-116-no-tome-learn-source) forbids
+	// any learn-source field in the API payload from naming an excluded item
+	// (e.g. source-less item 3090), so the API note carries the rule, label and
+	// excluded count only; the full per-item detail stays in the statement and
+	// the page provenance drawer.
 	for _, st := range ownStmts {
 		if st.Kind != "spell" || st.EntityID != id || st.Property != "learned_from_items_unconfirmed" {
 			continue
 		}
 		var note map[string]any
 		if json.Unmarshal([]byte(st.ValueJSON), &note) == nil && len(note) > 0 {
+			if items, ok := note["items"].([]any); ok {
+				note["excluded_count"] = len(items)
+				delete(note, "items")
+			}
 			fields["learned_from_items_unconfirmed"] = note
 			break
 		}

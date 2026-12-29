@@ -1,6 +1,7 @@
 package records_test
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
@@ -127,6 +128,40 @@ func TestSpell116LearnedFromClientItemAndTrainerLocations(t *testing.T) {
 	cells := r1.Find("td")
 	if strings.TrimSpace(cells.Eq(6).Text()) != "—" {
 		t.Errorf("row1 coords cell = %q, want — (not held)", strings.TrimSpace(cells.Eq(6).Text()))
+	}
+}
+
+// Regression: spell 116 holds 29 verified trainers (rules v1.6 synthesis); the
+// record page must render all 29 rows so page rows == total == API list, not be
+// clamped by the old 25-row cap.
+func TestSpell116RendersAll29Trainers(t *testing.T) {
+	arr := make([]string, 0, 29)
+	for i := 1; i <= 29; i++ {
+		arr = append(arr, fmt.Sprintf(`{"npc_id":%d,"level":0,"rank_text":"Rank 1","costs":{"6":90},"derivation":"cross_checked_reference","source_layer":"reference:wowhead-forever","source_build":"1.60.1.71619"}`, 4000+i))
+	}
+	q := &fakeExtraQuerier{
+		fields: map[string][]oracle2.FieldRow{
+			"spell:116": {fieldRow("spell", "116", "name", `"Frostbolt"`)},
+		},
+		stmts: []oracle2.StatementRow{{
+			Kind: "trainer_service", EntityID: "116", Property: "trainers",
+			ValueJSON:   "[" + strings.Join(arr, ",") + "]",
+			Rank:        "normal",
+			Layer:       "oracle:synth-trainer",
+			TargetBuild: "1.60.1.71619",
+			Source:      "oracle:synth-trainer trainer-synthesis-v1.6",
+		}},
+	}
+	doc, err := goquery.NewDocumentFromReader(strings.NewReader(getDetailHTML(t, newExtraRouter(q), "/spells/116")))
+	if err != nil {
+		t.Fatalf("parse html: %v", err)
+	}
+	sec := doc.Find("section[data-section='spell-trainers']")
+	if got := sec.Find("table.trainers-table tbody tr").Length(); got != 29 {
+		t.Fatalf("trainer rows = %d, want 29 (all held trainers)", got)
+	}
+	if txt := sec.Text(); !strings.Contains(txt, "Showing 29 of 29") {
+		t.Fatalf("missing Showing 29 of 29 caption: %q", txt)
 	}
 }
 

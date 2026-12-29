@@ -22,7 +22,7 @@ const (
 	defaultRecordMapArtDir = "/home/ian/notthott-maps/zone/art"
 	locationTableCap       = 10
 	itemSourceRowCap       = 30
-	trainerRowCap          = 25
+	trainerRowCap          = 100
 	questMapCap            = 3
 )
 
