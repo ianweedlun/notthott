@@ -70,14 +70,22 @@ templ HomePageWithSummary(meta render.PageMeta, cards []KindCard, summary Intent
 							<h3 class="text-xs font-semibold text-base-content/80 mb-2" style="font-size:12px">{ g.Title }</h3>
 							<div class="intent-grid grid grid-cols-2 sm:grid-cols-4 gap-3">
 								for _, c := range g.Cards {
-									<a class="intent-card card bg-base-200 border border-neutral hover:border-primary/50 transition-colors p-3 no-underline flex flex-col gap-1" href={ templ.SafeURL(c.Href) } data-surface={ c.Href }>
-										<span class="iname font-semibold text-sm text-base-content">{ c.Label }</span>
-										if c.HasCount {
-											<span class="icount text-xs text-base-content/70 tabular-nums" data-count-kind={ c.CountKind }>{ c.CountText }</span>
-										} else {
-											<span class="icount text-xs text-base-content/70">{ c.CountText }</span>
+									<div class="intent-cell flex flex-col">
+										<a class="intent-card card bg-base-200 border border-neutral hover:border-primary/50 transition-colors p-3 no-underline flex flex-col gap-1" href={ templ.SafeURL(c.Href) } data-surface={ c.Href }>
+											<span class="iname font-semibold text-sm text-base-content">{ c.Label }</span>
+											if c.HasCount {
+												<span class="icount text-xs text-base-content/70 tabular-nums" data-count-kind={ c.CountKind }>{ c.CountText }</span>
+											} else {
+												<span class="icount text-xs text-base-content/70">{ c.CountText }</span>
+											}
+										</a>
+										if c.HasScope {
+											<details class="iscope text-xs text-base-content/60 px-3 pt-1" data-scope-kind={ c.CountKind }>
+												<summary class="cursor-pointer select-none">{ c.ScopeSummary }</summary>
+												<p class="mt-1 text-base-content/60">{ c.ScopeBody }</p>
+											</details>
 										}
-									</a>
+									</div>
 								}
 							</div>
 						</div>

@@ -21,6 +21,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"sort"
@@ -268,7 +269,11 @@ SELECT entity_id, property, value_json #>> '{}'
 		return out, nil // fallback names are already populated from measured client data
 	}
 	defer rows.Close()
-	type pair struct{ name string; mask int64; hasMask bool }
+	type pair struct {
+		name    string
+		mask    int64
+		hasMask bool
+	}
 	byTab := map[string]*pair{}
 	for rows.Next() {
 		var id, prop, val string
@@ -471,27 +476,27 @@ func crestAvailable(rec RaceRecord) (int64, bool) {
 
 // FieldVM is one human-labelled statement row with its provenance drawer.
 type FieldVM struct {
-	Property   string
-	Label      string
-	ValueText  string
-	Status     string
-	ProvRow    oracle2.FieldRow
-	Stmts      []oracle2.StatementRow
+	Property  string
+	Label     string
+	ValueText string
+	Status    string
+	ProvRow   oracle2.FieldRow
+	Stmts     []oracle2.StatementRow
 }
 
 // CrestVM describes the crest art slot (image or honest placeholder).
 type CrestVM struct {
-	FDID         int64
-	ImageID      int64
-	ImageAvail   bool
-	Initials     string
+	FDID       int64
+	ImageID    int64
+	ImageAvail bool
+	Initials   string
 }
 
 // RacialCardItem is one racial ability chip on a browse card.
 type RacialCardItem struct {
-	Title   string
-	IconID  int64
-	IconOK  bool
+	Title  string
+	IconID int64
+	IconOK bool
 }
 
 // RaceCardVM is one race card on /races.
@@ -547,6 +552,7 @@ type BrowseViewModel struct {
 	Query           string
 	Faction         string
 	ClassesFilter   string
+	All             bool
 	HasFilters      bool
 	Groups          []FactionGroupVM
 	ShownCount      int
@@ -562,13 +568,16 @@ type BrowseViewModel struct {
 	Matrix          MatrixVM
 	FactionOptions  []SelectOption
 	ClassesOptions  []SelectOption
+	ToggleLabel     string
+	ToggleHref      string
 	Empty           bool
 }
 
 type BrowseFilter struct {
-	Query  string
+	Query   string
 	Faction string
 	Classes string
+	All     bool
 }
 
 func parseBrowseFilter(r *http.Request) (BrowseFilter, error) {
@@ -587,6 +596,14 @@ func parseBrowseFilter(r *http.Request) (BrowseFilter, error) {
 	case "", "held", "none":
 	default:
 		return f, fmt.Errorf("invalid classes filter %q", f.Classes)
+	}
+	switch raw := strings.TrimSpace(q.Get("all")); raw {
+	case "", "0":
+		f.All = false
+	case "1":
+		f.All = true
+	default:
+		return f, fmt.Errorf("invalid all %q", raw)
 	}
 	if raw := strings.TrimSpace(q.Get("page")); raw != "" {
 		if n, err := strconv.Atoi(raw); err != nil || n < 1 {
@@ -611,6 +628,28 @@ func classesOptions() []SelectOption {
 		{Value: "held", Label: "Class rows held (10)"},
 		{Value: "none", Label: "No class rows held (48)"},
 	}
+}
+
+// toggleHref builds the playable/all toggle link, preserving the other browse
+// params (q, faction, classes) so the toggle never drops an active filter.
+func toggleHref(f BrowseFilter, all bool) string {
+	v := url.Values{}
+	if f.Query != "" {
+		v.Set("q", f.Query)
+	}
+	if f.Faction != "" {
+		v.Set("faction", f.Faction)
+	}
+	if f.Classes != "" {
+		v.Set("classes", f.Classes)
+	}
+	if all {
+		v.Set("all", "1")
+	}
+	if len(v) == 0 {
+		return "/races"
+	}
+	return "/races?" + v.Encode()
 }
 
 func monogram(name string) string {
@@ -693,10 +732,17 @@ func buildBrowseVM(recs []RaceRecord, names map[int]string, f BrowseFilter) Brow
 		Query:          f.Query,
 		Faction:        f.Faction,
 		ClassesFilter:  f.Classes,
+		All:            f.All,
 		HasFilters:     f.Query != "" || f.Faction != "" || f.Classes != "",
 		TotalAll:       len(recs),
 		FactionOptions: factionOptions(),
 		ClassesOptions: classesOptions(),
+		ToggleLabel:    "Show all client races",
+		ToggleHref:     toggleHref(f, true),
+	}
+	if f.All {
+		vm.ToggleLabel = "Playable races only"
+		vm.ToggleHref = toggleHref(f, false)
 	}
 	qLower := strings.ToLower(f.Query)
 	groupOrder := []string{"alliance", "horde", "neutral", "other"}
@@ -746,6 +792,12 @@ func buildBrowseVM(recs []RaceRecord, names map[int]string, f BrowseFilter) Brow
 			continue
 		}
 		if f.Classes == "none" && rec.HasClasses {
+			continue
+		}
+		// R12 playable default: without ?all=1 the browse view shows only the
+		// races with held character-creation class rows (the playable races);
+		// all client races stay reachable via the toggle link (?all=1).
+		if !f.All && !rec.HasClasses {
 			continue
 		}
 
@@ -806,11 +858,11 @@ type AbilityDetailVM struct {
 }
 
 type SpellLinkVM struct {
-	ID       string
-	Name     string
-	Href     string
-	IconID   int64
-	IconOK   bool
+	ID     string
+	Name   string
+	Href   string
+	IconID int64
+	IconOK bool
 }
 
 // DetailViewModel is the /races/{id} view model.

@@ -141,7 +141,8 @@ templ BrowsePage(meta render.PageMeta, vm BrowseViewModel) {
 			</section>
 
 			<p class="text-xs text-base-content/80" data-race-shown={ fmt.Sprintf("%d", vm.ShownCount) }>
-				Showing <strong>{ fmt.Sprintf("%d", vm.ShownCount) }</strong> of <strong>{ fmt.Sprintf("%d", vm.TotalAll) }</strong> race cards
+				Showing <strong>{ fmt.Sprintf("%d", vm.ShownCount) }</strong> of <strong>{ fmt.Sprintf("%d", vm.TotalAll) }</strong> race cards — the default view lists the playable races with held character-creation rows
+				<a class="link link-hover" data-races-toggle={ fmt.Sprintf("%t", vm.All) } href={ templ.SafeURL(vm.ToggleHref) }>{ vm.ToggleLabel }</a>
 			</p>
 
 			if vm.Empty {
