@@ -51,10 +51,27 @@ func TestNPCMediaIconRowReflectsShippedSliceA(t *testing.T) {
 	if c.Status != "ok" || c.Disposition != "" {
 		t.Fatalf("npc.media_icon = status=%q disposition=%q, want ok with empty disposition; cell=%+v", c.Status, c.Disposition, c)
 	}
-	for _, want := range []string{"540", "34 portrait", "506 family", "/npcs list tiles", "/api/v1/npcs/{id}", "15,289"} {
+	for _, want := range []string{"540", "34 portrait", "506 family", "/npcs list tiles", "/api/v1/npcs/{id}", "15,289", "hold no icon", "API icon_tier: none", "no placeholder tile rendered"} {
 		if !strings.Contains(c.Evidence, want) {
 			t.Errorf("npc.media_icon evidence missing %q: %s", want, c.Evidence)
 		}
+	}
+	if strings.Contains(c.Evidence, "show an honest no-icon placeholder") {
+		t.Errorf("npc.media_icon evidence still claims a placeholder tile that does not exist: %s", c.Evidence)
+	}
+	def := ""
+	for _, kv := range rep.Definitions {
+		if kv.Key == "Media: icon" {
+			def = kv.Value
+		}
+	}
+	for _, want := range []string{"540 of 15,817", "hold no icon and render no tile"} {
+		if !strings.Contains(def, want) {
+			t.Errorf("Media: icon definition missing %q: %s", want, def)
+		}
+	}
+	if strings.Contains(def, "placeholder") || strings.Contains(def, "15,829") {
+		t.Errorf("Media: icon definition overstates placeholder/denominator: %s", def)
 	}
 	for _, r := range rep.HeldRows {
 		if r.Ref == "npc.media_icon" {

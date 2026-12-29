@@ -61,12 +61,15 @@ class StubFetcher:
 
     def __init__(self, drop_search=(), drop_model=(), drop_not_found_echo=(),
                  drop_tooltip=(), drop_spawn_map=False,
+                 drop_npc_spawn_map=False, drop_npc_icon_tile=False,
                  api_search_kinds=frozenset(SEARCH_API_CONTRACT_KINDS)):
         self.drop_search = set(drop_search)
         self.drop_model = set(drop_model)
         self.drop_not_found_echo = set(drop_not_found_echo)
         self.drop_tooltip = set(drop_tooltip)
         self.drop_spawn_map = drop_spawn_map
+        self.drop_npc_spawn_map = drop_npc_spawn_map
+        self.drop_npc_icon_tile = drop_npc_icon_tile
         self.api_search_kinds = set(api_search_kinds)
 
     def __call__(self, url):
@@ -172,6 +175,15 @@ class StubFetcher:
             if kind == "object" and raw_id != "9001":
                 # First-page object rows are spawn-less (no map data).
                 payload["fields"] = {"locations": []}
+            if kind == "npc" and raw_id != "9001":
+                # Curated first-page NPC rows are spawn-less and icon-less;
+                # 901 carries a held icon surfaced as API media.
+                payload.pop("icon_id", None)
+                payload["fields"] = {"locations": []}
+                if raw_id == "901":
+                    payload["media"] = {
+                        "icon_id": 501, "icon_tier": "family",
+                        "icon_url": "/icons/501.png"}
             if kind == "vendor":
                 payload["stock"] = [{"item_id": 2320, "name": sample_name("item", 0)}]
             elif kind == "trainer":
@@ -187,27 +199,43 @@ class StubFetcher:
                 row = (f'<a href="/objects/9001"><span class="n">'
                        f'{sample_name(kind, 0)}</span></a>')
                 return 200, f"<html><body><ul>{row}</ul></body></html>"
+            if record == "npcs" and query.get("zone"):
+                row = (f'<a href="/npcs/9001"><span class="n">'
+                       f'{sample_name(kind, 0)}</span></a>')
+                return 200, f"<html><body><ul>{row}</ul></body></html>"
             base_id = 201 if record == "factions" else 101
             rows = "".join(
                 f'<a href="/{record}/{base_id + i}">'
                 f'<span class="n">{sample_name(kind, i)}</span></a>'
                 for i in range(3))
-            zone_filter = ('<select name="zone"><option value="">Any</option>'
+            extra = ""
+            if record == "npcs" and not self.drop_npc_icon_tile:
+                extra = ('<li class="row"><span class="tt-icon">'
+                         '<img src="/icons/501.png" alt="icon"></span>'
+                         '<a href="/npcs/901"><span class="n">'
+                         f'{sample_name(kind, 1)}</span></a></li>')
+            zone_filter = ('<select name="zone"><option value=""></option>'
                            '<option value="1">Zone one</option></select>'
-                           if record == "objects" else "")
-            return 200, f"<html><body>{zone_filter}<ul>{rows}</ul></body></html>"
+                           if record in ("objects", "npcs") else "")
+            return 200, f"<html><body>{zone_filter}<ul>{rows}{extra}</ul></body></html>"
         rid = parts[1]
         if record == "objects" and rid == "9001":
             # Spawned object sampled through the browse Zone filter.
             map_markup = "" if self.drop_spawn_map else '<figure class="record-map"></figure>'
             return 200, (f"<html><body><h1>{sample_name(kind, 0)}</h1>"
                          f"{map_markup}</body></html>")
+        if record == "npcs" and rid == "9001":
+            # Spawned NPC sampled through the browse Zone filter.
+            map_markup = "" if self.drop_npc_spawn_map else '<figure class="record-map"></figure>'
+            return 200, (f"<html><body><h1>{sample_name(kind, 0)}</h1>"
+                         f"{map_markup}</body></html>")
         model = "" if kind in self.drop_model else "<model-viewer></model-viewer>"
         tooltip = "" if kind in self.drop_tooltip else '<div class="tooltip-hero"></div>'
-        map_markup = "" if kind == "object" else '<div class="zone-map-frame"></div>'
+        icon = "" if kind == "npc" else '<img src="/icons/501.png" alt="">'
+        map_markup = "" if kind in ("object", "npc") else '<div class="zone-map-frame"></div>'
         body = (
             f"<html><body><h1>{sample_name(kind, 0)}</h1>"
-            f'<img src="/icons/501.png" alt="">'
+            f"{icon}"
             f"{tooltip}"
             f"{map_markup}{model}"
             f"</body></html>")
@@ -317,6 +345,31 @@ class TestLiveGapProbe(unittest.TestCase):
         self.assertEqual(1, report["exit_code"])
         self.assertEqual("MISSING", report["matrix"]["object"]["media_map"]["status"])
         self.assertEqual("OK", report["matrix"]["npc"]["media_map"]["status"])
+
+    def test_npc_map_samples_spawned_npcs_via_zone_filter(self):
+        report = self.run_probe(StubFetcher())
+        cell = report["matrix"]["npc"]["media_map"]
+        self.assertEqual("OK", cell["status"])
+        self.assertIn("zone-filtered", cell["evidence"])
+        self.assertIn("/npcs/9001", cell["evidence"])
+        # A spawned NPC without record-map is still reported MISSING; the
+        # separate object fallback stays green.
+        report = self.run_probe(StubFetcher(drop_npc_spawn_map=True))
+        self.assertEqual(1, report["exit_code"])
+        self.assertEqual("MISSING", report["matrix"]["npc"]["media_map"]["status"])
+        self.assertEqual("OK", report["matrix"]["object"]["media_map"]["status"])
+
+    def test_npc_icon_uses_list_tile_and_api_media(self):
+        report = self.run_probe(StubFetcher())
+        cell = report["matrix"]["npc"]["media_icon"]
+        self.assertEqual("OK", cell["status"])
+        self.assertIn("icon tile on /npcs list", cell["evidence"])
+        self.assertIn("/api/v1/npcs/901", cell["evidence"])
+        self.assertIn("icon_tier=family", cell["evidence"])
+        # Without the list tile and with icon-less sampled rows the cell reads
+        # N-A (not a false OK).
+        report = self.run_probe(StubFetcher(drop_npc_icon_tile=True))
+        self.assertEqual("N-A", report["matrix"]["npc"]["media_icon"]["status"])
 
     def test_empty_not_found_echo_is_missing(self):
         report = self.run_probe(StubFetcher(drop_not_found_echo={"vendor", "trainer"}))
