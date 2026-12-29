@@ -178,11 +178,14 @@ type DiffViewModel struct {
 	RecordEnd      int
 	PrevHref       string
 	NextHref       string
-	Census         oracle2.DiffCensus
-	CensusSummary  string
-	SkippedNames   string
-	Caveats        []string
-	ProvRows       []ProvRow
+	// UnlinkedRowKeys holds "kind\x00id" keys for era-only rows whose record
+	// page is absent from the served store; their ID cell renders as plain text.
+	UnlinkedRowKeys map[string]bool
+	Census          oracle2.DiffCensus
+	CensusSummary   string
+	SkippedNames    string
+	Caveats         []string
+	ProvRows        []ProvRow
 }
 
 func buildMetaFor(ctx context.Context) oracle2.BuildMeta {
@@ -542,6 +545,8 @@ func handleDiffWithKind(w http.ResponseWriter, r *http.Request, kindFromPath boo
 		}
 	}
 
+	vm.UnlinkedRowKeys = unlinkedOnlyEraRows(ctx, vm.Records, vm.RecordSections)
+
 	// Census summary text + skipped names.
 	vm.CensusSummary = fmt.Sprintf("%s shared · %s live-only · %s era-only tables. Shared tables without an ID column on both sides are skipped for per-id counts.",
 		render.FormatInt(int64(census.Shared)), render.FormatInt(int64(census.LiveOnly)), render.FormatInt(int64(census.EraOnly)))
@@ -632,6 +637,85 @@ func breakdownText(row oracle2.DiffFieldBreakdownRow) string {
 
 func entityHref(kind, id string) string {
 	return "/" + kindPlural(kind) + "/" + url.PathEscape(id)
+}
+
+// entityExistenceQuerier is the optional record-lookup capability a diff
+// querier can expose (unit tests); the production path uses the oracle pool.
+type entityExistenceQuerier interface {
+	QueryEntityExists(ctx context.Context, kind, entityID string) (bool, error)
+}
+
+// recordExists reports whether (kind, entityID) resolves in the served Forever
+// statement store. ok is false when no store is wired to this request.
+func recordExists(ctx context.Context, kind, entityID string) (exists bool, ok bool) {
+	if q, isQ := getQuerier(ctx).(entityExistenceQuerier); isQ {
+		if v, err := q.QueryEntityExists(ctx, kind, entityID); err == nil {
+			return v, true
+		}
+		return false, false
+	}
+	if pool := platform.PoolFromContext(ctx); pool != nil {
+		if v, err := oracle2.QueryEntityExists(ctx, pool, kind, entityID); err == nil {
+			return v, true
+		}
+	}
+	return false, false
+}
+
+// onlyEraLinkableFallback is the measured default when no store is wired:
+// item and object era-only ids resolve on the Forever site, spell/quest do not.
+func onlyEraLinkableFallback(kind string) bool {
+	return kind == "item" || kind == "object"
+}
+
+func diffRowKey(kind, id string) string { return kind + "\x00" + id }
+
+// unlinkedOnlyEraRows marks era-only rows whose Forever record page does not
+// exist. The diff artifact compares client exports; era-only entities are not
+// in the Forever statement store, so linking them to /{kind}/{id} 404s.
+func unlinkedOnlyEraRows(ctx context.Context, rows []oracle2.DiffEntityRow, sections []RecordSection) map[string]bool {
+	var out map[string]bool
+	seen := map[string]bool{}
+	check := func(r oracle2.DiffEntityRow) {
+		if r.Verdict != "only_era" {
+			return
+		}
+		key := diffRowKey(r.Kind, r.EntityID)
+		if seen[key] {
+			return
+		}
+		seen[key] = true
+		exists, ok := recordExists(ctx, r.Kind, r.EntityID)
+		if !ok {
+			exists = onlyEraLinkableFallback(r.Kind)
+		}
+		if !exists {
+			if out == nil {
+				out = map[string]bool{}
+			}
+			out[key] = true
+		}
+	}
+	for _, r := range rows {
+		check(r)
+	}
+	for _, sec := range sections {
+		for _, r := range sec.Rows {
+			check(r)
+		}
+	}
+	return out
+}
+
+// RowLinked reports whether this diff row's ID cell may link to its Forever
+// record page. Rows in the served store (both sides, live-only, and the
+// item/object era-only ids that still resolve) stay linked; missing era-only
+// rows render as plain IDs.
+func (vm DiffViewModel) RowLinked(row oracle2.DiffEntityRow) bool {
+	if row.Verdict != "only_era" {
+		return true
+	}
+	return !vm.UnlinkedRowKeys[diffRowKey(row.Kind, row.EntityID)]
 }
 
 func changedFieldsText(fields []string) string {

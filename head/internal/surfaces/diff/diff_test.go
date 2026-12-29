@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/PuerkitoBio/goquery"
+	"github.com/ianweedlun/notthott/head/internal/gatekit"
 	"github.com/ianweedlun/notthott/head/internal/oracle2"
 	"github.com/ianweedlun/notthott/head/internal/platform"
 	"github.com/ianweedlun/notthott/head/internal/semtest"
@@ -147,6 +148,11 @@ func writeDiffArtifact(t *testing.T, liveVersion string) string {
 func newDiffRouter(t *testing.T, servedBuild string) http.Handler {
 	t.Helper()
 	q := metaQuerier{meta: oracle2.BuildMeta{TargetBuild: servedBuild, StatementCount: 348239}}
+	return newDiffRouterWithQuerier(t, q)
+}
+
+func newDiffRouterWithQuerier(t *testing.T, q Querier) http.Handler {
+	t.Helper()
 	mw := func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			next.ServeHTTP(w, r.WithContext(WithQuerier(r.Context(), q)))
@@ -645,4 +651,186 @@ func TestDiffHeldArtifactSemanticParity(t *testing.T) {
 
 func strconvFormat(n int64) string {
 	return strings.ReplaceAll(strings.TrimSpace(renderInt(n)), ",", "")
+}
+
+// diffRecordRows selects the record tables (kind view or per-kind sections):
+// those with Entity ID and Verdict columns.
+func diffRecordRows(doc *goquery.Document) *goquery.Selection {
+	tables := doc.Find("table").FilterFunction(func(_ int, s *goquery.Selection) bool {
+		head := s.Find("thead").Text()
+		return strings.Contains(head, "Entity ID") && strings.Contains(head, "Verdict")
+	})
+	return tables.Find("tbody tr")
+}
+
+func TestDiffOnlyEraIDCellsUnlinkedHermetic(t *testing.T) {
+	path := writeDiffArtifact(t, "1.60.1.71542")
+	setDiffEnv(t, path, "live_vs_era")
+	h := newDiffRouter(t, "1.60.1.71542")
+
+	// Spell only_era row 3 does not exist in Forever: plain ID cell, no link.
+	rec := do(t, h, http.MethodGet, "/diff?kind=spell&verdict=only_era")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET spell only_era status = %d, want 200", rec.Code)
+	}
+	doc := semtest.ParseHTML(t, rec.Body.String())
+	if n := doc.Find(`a[href="/spells/3"]`).Length(); n != 0 {
+		t.Errorf("spell only_era ID cell links to /spells/3 (%d anchors), want none", n)
+	}
+	if n := doc.Find(`a[href^="/spells/"]`).Length(); n != 0 {
+		t.Errorf("spell only_era page has %d /spells/ record links, want 0", n)
+	}
+	rows := diffRecordRows(doc)
+	if rows.Length() != 1 {
+		t.Fatalf("spell only_era rows = %d, want 1", rows.Length())
+	}
+	idCell := rows.First().Find("td").Eq(0)
+	if idCell.Find("a").Length() != 0 {
+		t.Errorf("spell only_era ID cell is an anchor, want plain ID")
+	}
+	if got := strings.TrimSpace(idCell.Text()); got != "3" {
+		t.Errorf("spell only_era ID cell text = %q, want 3", got)
+	}
+
+	// Item and object era-only ids still exist on the Forever site: keep links.
+	irec := do(t, h, http.MethodGet, "/diff?kind=item&verdict=only_era")
+	if irec.Code != http.StatusOK {
+		t.Fatalf("GET item only_era status = %d, want 200", irec.Code)
+	}
+	idoc := semtest.ParseHTML(t, irec.Body.String())
+	if n := idoc.Find(`a[href="/items/40"]`).Length(); n != 1 {
+		t.Errorf("item only_era ID cell link /items/40 count = %d, want 1", n)
+	}
+	orec := do(t, h, http.MethodGet, "/diff?kind=object&verdict=only_era")
+	if orec.Code != http.StatusOK {
+		t.Fatalf("GET object only_era status = %d, want 200", orec.Code)
+	}
+	odoc := semtest.ParseHTML(t, orec.Body.String())
+	if n := odoc.Find(`a[href="/objects/557"]`).Length(); n != 1 {
+		t.Errorf("object only_era ID cell link /objects/557 count = %d, want 1", n)
+	}
+
+	// All-kinds section view applies the same rule to its per-kind rows.
+	arec := do(t, h, http.MethodGet, "/diff")
+	if arec.Code != http.StatusOK {
+		t.Fatalf("GET /diff status = %d, want 200", arec.Code)
+	}
+	adoc := semtest.ParseHTML(t, arec.Body.String())
+	if n := adoc.Find(`a[href="/spells/3"]`).Length(); n != 0 {
+		t.Errorf("/diff section view still links spell only_era row to /spells/3 (%d)", n)
+	}
+	if n := adoc.Find(`a[href="/items/40"]`).Length(); n != 1 {
+		t.Errorf("/diff section view item only_era link /items/40 count = %d, want 1", n)
+	}
+	if n := adoc.Find(`a[href="/objects/557"]`).Length(); n != 1 {
+		t.Errorf("/diff section view object only_era link /objects/557 count = %d, want 1", n)
+	}
+}
+
+type metaQuerierWithExists struct {
+	meta   metaQuerier
+	exists map[string]bool
+	calls  []string
+}
+
+func (m *metaQuerierWithExists) QueryBuildMeta(ctx context.Context) (oracle2.BuildMeta, error) {
+	return m.meta.QueryBuildMeta(ctx)
+}
+
+func (m *metaQuerierWithExists) QueryEntityExists(_ context.Context, kind, entityID string) (bool, error) {
+	key := kind + ":" + entityID
+	m.calls = append(m.calls, key)
+	return m.exists[key], nil
+}
+
+func TestDiffOnlyEraRecordLinkUsesServedStoreHermetic(t *testing.T) {
+	path := writeDiffArtifact(t, "1.60.1.71542")
+	setDiffEnv(t, path, "live_vs_era")
+	q := &metaQuerierWithExists{
+		meta: metaQuerier{meta: oracle2.BuildMeta{TargetBuild: "1.60.1.71542", StatementCount: 348239}},
+		exists: map[string]bool{
+			"item:40":    true,
+			"spell:3":    true,
+			"object:557": false,
+		},
+	}
+	h := newDiffRouterWithQuerier(t, q)
+
+	spellDoc := semtest.ParseHTML(t, do(t, h, http.MethodGet, "/diff?kind=spell&verdict=only_era").Body.String())
+	if n := spellDoc.Find(`a[href="/spells/3"]`).Length(); n != 1 {
+		t.Errorf("store-resident spell only_era row link count = %d, want 1", n)
+	}
+	objDoc := semtest.ParseHTML(t, do(t, h, http.MethodGet, "/diff?kind=object&verdict=only_era").Body.String())
+	if n := objDoc.Find(`a[href="/objects/557"]`).Length(); n != 0 {
+		t.Errorf("absent object only_era row linked despite store miss (%d anchors)", n)
+	}
+	itemDoc := semtest.ParseHTML(t, do(t, h, http.MethodGet, "/diff?kind=item&verdict=only_era").Body.String())
+	if n := itemDoc.Find(`a[href="/items/40"]`).Length(); n != 1 {
+		t.Errorf("store-resident item only_era row link count = %d, want 1", n)
+	}
+	if len(q.calls) == 0 {
+		t.Errorf("existence querier was never consulted for only_era rows")
+	}
+}
+
+func TestDiffOnlyEraLinksLiveGate(t *testing.T) {
+	if gatekit.LiveDSN() == "" {
+		t.Skip("NOTTHOTT_DSN not set; skipping live /diff only_era link gate")
+	}
+	base := gatekit.StartServer(t)
+
+	// RED-5: era-only spell rows must not link to /spells/{id} (404s).
+	code, body := gatekit.RawGet(t, base, "/diff?kind=spell&verdict=only_era")
+	if code != http.StatusOK {
+		t.Fatalf("GET /diff?kind=spell&verdict=only_era status = %d, want 200", code)
+	}
+	doc, err := goquery.NewDocumentFromReader(strings.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := doc.Find(`a[href^="/spells/"]`).Length(); n != 0 {
+		t.Errorf("spell only_era page 1 has %d /spells/ record links, want 0", n)
+	}
+	rows := diffRecordRows(doc)
+	if rows.Length() == 0 {
+		t.Fatalf("spell only_era page 1 rendered no rows")
+	}
+	rows.Each(func(i int, tr *goquery.Selection) {
+		if tr.Find("td").Eq(0).Find("a").Length() != 0 {
+			t.Errorf("spell only_era row %d ID cell links to its record page", i)
+		}
+	})
+
+	// Item and object era-only links still work on the Forever site.
+	code, ibody := gatekit.RawGet(t, base, "/diff?kind=item&verdict=only_era")
+	if code != http.StatusOK {
+		t.Fatalf("GET /diff?kind=item&verdict=only_era status = %d, want 200", code)
+	}
+	idoc, err := goquery.NewDocumentFromReader(strings.NewReader(ibody))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ihref := idoc.Find(`a[href^="/items/"]`).First().AttrOr("href", "")
+	if ihref == "" {
+		t.Fatalf("item only_era page 1 has no record link")
+	}
+	if c, _ := gatekit.RawGet(t, base, ihref); c != http.StatusOK {
+		t.Errorf("item only_era link %s status = %d, want 200", ihref, c)
+	}
+
+	code, obody := gatekit.RawGet(t, base, "/diff?kind=object&verdict=only_era")
+	if code != http.StatusOK {
+		t.Fatalf("GET /diff?kind=object&verdict=only_era status = %d, want 200", code)
+	}
+	odoc, err := goquery.NewDocumentFromReader(strings.NewReader(obody))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ohref := odoc.Find(`a[href^="/objects/"]`).First().AttrOr("href", "")
+	if ohref == "" {
+		t.Fatalf("object only_era page 1 has no record link")
+	}
+	if c, _ := gatekit.RawGet(t, base, ohref); c != http.StatusOK {
+		t.Errorf("object only_era link %s status = %d, want 200", ohref, c)
+	}
 }
