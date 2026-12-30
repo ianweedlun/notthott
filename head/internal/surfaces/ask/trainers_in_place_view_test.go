@@ -28,15 +28,18 @@ func TestTrainersInPlaceViewRenderHermetic(t *testing.T) {
 		Rows: rows, Provenance: []string{"world:polestar (1.60.1.71619)"},
 	}
 
-	tv := expandTableData(v)
-	if len(tv.Headers) != 4 || tv.Headers[0] != "NPC" || tv.Headers[1] != "Label (npc.subname)" || tv.Headers[2] != "Zone" || tv.Headers[3] != "Label source" {
-		t.Fatalf("headers = %v", tv.Headers)
+	e := expandTableData(v)
+	if len(e.Headers) != 3 || e.Headers[0] != "NPC" || e.Headers[1] != "Label (npc.subname)" || e.Headers[2] != "Zone" {
+		t.Fatalf("visible headers = %v, want 3 clean columns (Label source moved to drawer)", e.Headers)
 	}
-	if tv.Kind != "trainers_in_place" || tv.Mode != "trainers_in_place" || !tv.Truncated || tv.Cap != 200 || tv.Total != 502 || len(tv.Rows) != 2 {
-		t.Fatalf("expandTableData vm mismatch: %+v", tv)
+	if len(e.ProvHeaders) != 1 || e.ProvHeaders[0] != "Label source" || len(e.ProvRows) != 2 || e.ProvRows[0][0].Text != "world:polestar (1.60.1.71619)" {
+		t.Fatalf("provenance columns = %v rows=%v", e.ProvHeaders, e.ProvRows)
 	}
-	if tv.Rows[0][0].Href != "/npcs/5513" || tv.Rows[0][0].LinkName != "Test Miner" {
-		t.Fatalf("row link cell = %+v", tv.Rows[0][0])
+	if e.Kind != "trainers_in_place" || e.Mode != "trainers_in_place" || !e.Truncated || e.Cap != 200 || e.Total != 502 || len(e.Rows) != 2 {
+		t.Fatalf("expandTableData vm mismatch: %+v", e)
+	}
+	if e.Rows[0][0].Href != "/npcs/5513" || e.Rows[0][0].LinkName != "Test Miner" {
+		t.Fatalf("row link cell = %+v", e.Rows[0][0])
 	}
 
 	raw := renderAskView(v)
@@ -54,12 +57,19 @@ func TestTrainersInPlaceViewRenderHermetic(t *testing.T) {
 	if !strings.Contains(html, `href="/npcs/5513"`) || !strings.Contains(html, "[Test Miner]") {
 		t.Errorf("expected bracketed record link [Test Miner] to /npcs/5513, got: %s", html[:min(len(html), 600)])
 	}
-	if strings.Count(html, "<th ") != 4 {
-		t.Errorf("expected 4 th cells, got %d", strings.Count(html, "<th "))
+	beforeDetails, afterDetails, _ := strings.Cut(html, "<details")
+	if strings.Count(beforeDetails, "<th ") != 3 {
+		t.Errorf("expected 3 visible th cells before drawer, got %d", strings.Count(beforeDetails, "<th "))
 	}
-	text := strings.Join(regexp.MustCompile(`<[^>]+>`).Split(html, -1), " ")
+	if !strings.Contains(afterDetails, "Label source") || !strings.Contains(afterDetails, "world:polestar (1.60.1.71619)") {
+		t.Errorf("provenance column missing inside drawer: %s", afterDetails[:min(len(afterDetails), 400)])
+	}
+	text := strings.Join(regexp.MustCompile(`<[^>]+>`).Split(beforeDetails, -1), " ")
 	text = strings.Join(strings.Fields(text), " ")
-	if !strings.Contains(text, "Showing first 200 of 502 rows.") {
-		t.Errorf("truncation note missing in rendered text: %s", text[len(text)-160:])
+	if strings.Contains(text, "world:polestar") || strings.Contains(text, "1.60.1") {
+		t.Errorf("provenance leaked outside drawer in text: %s", text)
+	}
+	if !strings.Contains(strings.Join(strings.Fields(strings.Join(regexp.MustCompile(`<[^>]+>`).Split(html, -1), " ")), " "), "Showing first 200 of 502 rows.") {
+		t.Errorf("truncation note missing in rendered text")
 	}
 }

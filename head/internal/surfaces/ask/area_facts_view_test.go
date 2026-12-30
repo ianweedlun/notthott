@@ -41,6 +41,7 @@ func TestAreaFactsViewTemplateRendersFactsAndQuestList(t *testing.T) {
 			View:       view,
 		},
 	}
+	finalizeAskPresentation(&vm)
 	raw, fullDoc, visDoc := renderAskResultForTemplateTest(t, vm)
 	if strings.Contains(raw, "<Mountains>") || !strings.Contains(raw, "Redridge &lt;Mountains&gt;") {
 		t.Errorf("zone name must be HTML-escaped in facts output")
@@ -52,16 +53,28 @@ func TestAreaFactsViewTemplateRendersFactsAndQuestList(t *testing.T) {
 		t.Fatalf("expected 1 [data-area-dungeon-stats]")
 	}
 	ztext := fullDoc.Find(`[data-area-zone-facts="1"]`).Text()
-	for _, want := range []string{"15–25", "warcraft_wiki_curated", "oracle:zone_levels", "36 quests", "118 NPCs", "58 objects"} {
+	for _, want := range []string{"15–25", "36 quests", "118 NPCs", "58 objects"} {
 		if !strings.Contains(ztext, want) {
 			t.Errorf("zone facts text missing %q: %s", want, ztext)
 		}
+	}
+	zvis := visDoc.Find(`[data-area-zone-facts="1"]`).Text()
+	for _, bad := range []string{"oracle:zone_levels", "world:questie", "layer "} {
+		if strings.Contains(zvis, bad) {
+			t.Errorf("zone facts visible text leaked layer token %q: %s", bad, zvis)
+		}
+	}
+	if !strings.Contains(fullDoc.Find("details").Text(), "oracle:zone_levels") || !strings.Contains(fullDoc.Find("details").Text(), "Zone counts layer: world:questie") {
+		t.Errorf("zone facts layers missing from provenance drawer: %s", fullDoc.Find("details").Text())
 	}
 	dtext := fullDoc.Find(`[data-area-dungeon-stats="1"]`).Text()
 	for _, want := range []string{"[Deadmines]", "Encounters: 8", "17–26", "Max players: 5", "0.382", "0.775", "Loot sources total: 25", "7 distinct items", "zone_not_recorded"} {
 		if !strings.Contains(dtext, want) {
 			t.Errorf("dungeon stats text missing %q: %s", want, dtext)
 		}
+	}
+	if dv := visDoc.Find(`[data-area-dungeon-stats="1"]`).Text(); strings.Contains(dv, "ui_map") || strings.Contains(dv, "ui_map") {
+		t.Errorf("dungeon stats visible text leaked ui_map: %s", dv)
 	}
 	if fullDoc.Find(`a[href="/dungeons/36"]`).Length() != 1 {
 		t.Errorf("expected one /dungeons/36 bracket link")

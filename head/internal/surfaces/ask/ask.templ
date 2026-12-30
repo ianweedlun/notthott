@@ -121,7 +121,7 @@ templ AskPage(meta render.PageMeta, vm AskViewModel) {
 				<button type="submit" class="btn btn-sm btn-primary">Ask</button>
 			</form>
 			<div class="flex flex-wrap gap-2 text-xs">
-				<a class="btn btn-xs btn-ghost border border-neutral rounded-full text-xs" href="/ask?q=What+is+the+mana+cost+of+Frostbolt%3F" aria-label="What is the mana cost of Frostbolt?">Frostbolt mana cost</a>
+				<a class="btn btn-xs btn-ghost border border-neutral rounded-full text-xs" href="/ask?q=What+is+the+mana+cost+of+Frostbolt+rank+1%3F" aria-label="What is the mana cost of Frostbolt rank 1?">Frostbolt rank 1 mana cost</a>
 				<a class="btn btn-xs btn-ghost border border-neutral rounded-full text-xs" href="/ask?q=How+much+gold+does+An+Earnest+Proposition+cost%3F" aria-label="How much gold does An Earnest Proposition cost?">An Earnest Proposition cost</a>
 				<a class="btn btn-xs btn-ghost border border-neutral rounded-full text-xs" href="/ask?q=What+are+the+rewards+for+Jitters%27+Growling+Gut%3F" aria-label="What are the rewards for Jitters' Growling Gut?">Jitters rewards</a>
 				<a class="btn btn-xs btn-ghost border border-neutral rounded-full text-xs" href="/ask?q=What+level+is+Westfall%3F" aria-label="What level is Westfall?">Westfall levels</a>
@@ -178,6 +178,8 @@ templ AskResult(vm AskViewModel) {
 				@DungeonEntranceView(vm.Resp.View)
 			} else if vm.Resp.View != nil && vm.Resp.View.Kind == "dungeon_overview" {
 				@DungeonOverviewView(vm.Resp.View)
+			} else if vm.Resp.View != nil && vm.Resp.View.Kind == "map" {
+				@MapLocateView(vm.Resp.View)
 			} else if vm.Resp.View != nil && expandViewKind(vm.Resp.View.Kind) {
 				@ExpandRowsView(vm.Resp.View)
 			} else if rawViewAllowed(vm) {
@@ -319,6 +321,31 @@ templ ExpandRowsView(v *askengine.ViewPayload) {
 						</tbody>
 					</table>
 				</div>
+			}
+			if len(tv.ProvHeaders) > 0 {
+				<details style="margin-top:6px;">
+					<summary class="cursor-pointer text-xs font-medium text-base-content/80" style="cursor:pointer;padding:4px 0;">Row sources</summary>
+					<div class="overflow-x-auto min-w-0" style="max-width:100%;margin-top:6px;">
+						<table class="table table-sm w-full" style="width:100%;border-collapse:collapse;">
+							<thead>
+								<tr class="border-b border-neutral text-xs font-medium text-base-content/75">
+									for _, h := range tv.ProvHeaders {
+										<th style="padding:6px 8px;text-align:left;">{ h }</th>
+									}
+								</tr>
+							</thead>
+							<tbody>
+								for _, row := range tv.ProvRows {
+									<tr class="border-b border-neutral/50 last:border-0">
+										for _, cell := range row {
+											<td class="text-xs font-mono" style="padding:6px 8px;overflow-wrap:anywhere;">{ cell.Text }</td>
+										}
+									</tr>
+								}
+							</tbody>
+						</table>
+					</div>
+				</details>
 			}
 			if tv.Truncated {
 				<p class="text-xs text-base-content/75" style="margin:0;">Showing first { fmt.Sprintf("%d", tv.Cap) } of { fmt.Sprintf("%d", tv.Total) } rows.</p>

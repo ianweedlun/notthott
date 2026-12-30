@@ -216,8 +216,12 @@ func TestCappedLocateHeadlineStatesShownAndTotalHermetic(t *testing.T) {
 	}
 	uncapped := mk(3, 3)
 	umain, _ := Headline(uncapped)
-	if umain != "Scourge Invasion Minion — 3 pin(s) on Eastern Plaguelands (UiMap 1414)" {
-		t.Fatalf("non-capped main format must be unchanged: %q", umain)
+	if umain != "Scourge Invasion Minion — 3 pin(s) in Eastern Plaguelands" {
+		t.Fatalf("non-capped main format must state pins in zone without UiMap jargon: %q", umain)
+	}
+	_, ubody := Headline(uncapped)
+	if strings.Contains(umain, "UiMap") || strings.Contains(umain, "%") || strings.Contains(ubody, "UiMap") || strings.Contains(ubody, "percent") {
+		t.Fatalf("locate headline leaked UiMap/percent jargon: main=%q body=%q", umain, ubody)
 	}
 }
 
