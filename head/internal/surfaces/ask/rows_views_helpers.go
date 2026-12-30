@@ -7,19 +7,21 @@ import (
 	"github.com/ianweedlun/notthott/head/internal/askengine"
 )
 
+// rowsViewRow carries the clean presentation fields for a rows-view table row.
+// Per-row provenance (layer/build/derivation) is deliberately NOT rendered on
+// the row; the answer's "Where this came from" drawer discloses it once.
 type rowsViewRow struct {
-	NPCIDText      string
-	NameText       string
-	NameLink       viewLinkItem
-	HasLink        bool
-	StackText      string
-	ChanceText     string
-	HrefText       string
-	ZoneText       string
-	ZoneLink       viewLinkItem
-	HasZoneLink    bool
-	CoordsText     string
-	ProvenanceText string
+	NPCIDText   string
+	NameText    string
+	NameLink    viewLinkItem
+	HasLink     bool
+	StackText   string
+	ChanceText  string
+	HrefText    string
+	ZoneText    string
+	ZoneLink    viewLinkItem
+	HasZoneLink bool
+	CoordsText  string
 }
 
 // rowsViewNameLink mirrors renderRowsTable's name cell: use the row's href
@@ -79,30 +81,6 @@ func trainersTaughtByRows(v *askengine.ViewPayload) []rowsViewRow {
 		if zh := strings.TrimSpace(strOf(r["zone_href"])); zh != "" {
 			row.ZoneLink = viewLinkItem{Href: zh, Spec: tooltipSpecFromHref(zh), Name: row.ZoneText}
 			row.HasZoneLink = true
-		}
-		// Layer/build provenance label when held (never shown empty), plus the
-		// synthesized trainer-service derivation (rules v1.6).
-		layer := strings.TrimSpace(strOf(r["source_layer"]))
-		build := strings.TrimSpace(strOf(r["source_build"]))
-		switch {
-		case layer != "" && build != "":
-			row.ProvenanceText = layer + " · build " + build
-		case layer != "":
-			row.ProvenanceText = layer
-		case build != "":
-			row.ProvenanceText = "build " + build
-		default:
-			row.ProvenanceText = strings.TrimSpace(strOf(r["provenance"]))
-		}
-		if deriv := strings.TrimSpace(strOf(r["derivation"])); deriv != "" {
-			if row.ProvenanceText != "" {
-				row.ProvenanceText += " · " + deriv
-			} else {
-				row.ProvenanceText = deriv
-			}
-		}
-		if eg, ok := r["eg_observed"].(bool); ok && eg {
-			row.ProvenanceText += " · EG observed"
 		}
 		out = append(out, row)
 	}

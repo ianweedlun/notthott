@@ -45,10 +45,35 @@ func TestTrainersTaughtByViewRendersZoneCoordsAndLayer(t *testing.T) {
 		t.Fatalf("zone link = %d %q", a.Length(), a.Text())
 	}
 	txt := row.Text()
-	for _, want := range []string{"22.8%, 14.5%", "world:eglink · build 1.60.1.71542"} {
-		if !strings.Contains(txt, want) {
-			t.Errorf("row missing %q: %q", want, txt)
+	if !strings.Contains(txt, "22.8%, 14.5%") {
+		t.Errorf("row missing coords: %q", txt)
+	}
+	// Per-row provenance moved off the table row into the answer's
+	// "Where this came from" drawer (equal-or-stricter: row must stay clean).
+	for _, forbidden := range []string{"world:eglink", "1.60.1.71542", "annot:", "per_npc_recorded"} {
+		if strings.Contains(txt, forbidden) {
+			t.Errorf("row still carries per-row provenance %q: %q", forbidden, txt)
 		}
+	}
+	vm := AskViewModel{
+		HasResult: true,
+		Main:      "1 recorded trainer teaches Divine Shield",
+		Body:      "1 recorded trainer row; row provenance moved into the drawer.",
+		Resp: askengine.Response{
+			Status:     "answered",
+			Intent:     "trainers.taught_by",
+			Build:      "1.60.1.71619",
+			Provenance: []string{"world:eglink (1.60.1.71542)", "annot:foreverfraddons (1.60.1.71542)"},
+			View:       v,
+		},
+	}
+	finalizeAskPresentation(&vm)
+	raw, fullDoc, visDoc := renderAskResultForTemplateTest(t, vm)
+	if strings.Contains(visDoc.Text(), "world:eglink · build 1.60.1.71542") {
+		t.Errorf("provenance leaked outside details: %q", visDoc.Text())
+	}
+	if !strings.Contains(fullDoc.Find("details").Text(), "world:eglink · build 1.60.1.71542") {
+		t.Errorf("Where this came from details missing row layer/build provenance: %q", raw)
 	}
 }
 

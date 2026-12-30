@@ -220,12 +220,50 @@ func statusHumanLabel(status string) string {
 }
 
 var (
-	reMoneyEqParen = regexp.MustCompile(`\s*\([^)]*money\s*=\s*-?\d+[^)]*\)`)
-	reProvParen    = regexp.MustCompile(`\s*\([^)]*v_field_provenance[^)]*\)`)
-	reReasonParen  = regexp.MustCompile(`\s*\(reason:\s*[^)]+\)`)
-	reLayerParen   = regexp.MustCompile(`\s*\(layer\s+[^)]*\)`)
-	reUiMapToken   = regexp.MustCompile(`,?\s*UiMap\s+\d+`)
+	reMoneyEqParen         = regexp.MustCompile(`\s*\([^)]*money\s*=\s*-?\d+[^)]*\)`)
+	reProvParen            = regexp.MustCompile(`\s*\([^)]*v_field_provenance[^)]*\)`)
+	reReasonParen          = regexp.MustCompile(`\s*\(reason:\s*[^)]+\)`)
+	reLearnableSourceParen = regexp.MustCompile(`\s*\(learnable skill source: [^)]*\)`)
+	reUiMapToken           = regexp.MustCompile(`,?\s*UiMap\s+\d+`)
 )
+
+// stripLayerParens removes parenthetical clauses that start with "(layer ",
+// honoring nested parentheses (attribution text such as
+// "(GPL-3.0; CC BY-SA 4.0 parts)" nests inside the clause) so no dangling ")"
+// or truncated build number is left behind.
+func stripLayerParens(s string) string {
+	const marker = "(layer "
+	for {
+		idx := strings.Index(s, marker)
+		if idx < 0 {
+			return s
+		}
+		depth := 0
+		end := -1
+		for i := idx; i < len(s); i++ {
+			switch s[i] {
+			case '(':
+				depth++
+			case ')':
+				depth--
+				if depth == 0 {
+					end = i
+				}
+			}
+			if end >= 0 {
+				break
+			}
+		}
+		if end < 0 {
+			return s
+		}
+		start := idx
+		for start > 0 && (s[start-1] == ' ' || s[start-1] == '	') {
+			start--
+		}
+		s = s[:start] + s[end+1:]
+	}
+}
 
 // stripMachineSentences removes whole machine/source sentences by splitting on
 // ". " so decimal build numbers like 1.60.1.71619 are never split mid-version.
@@ -236,6 +274,9 @@ func stripMachineSentences(s string) string {
 		if strings.HasPrefix(trimmed, "Gaps:") ||
 			strings.HasPrefix(trimmed, "Source:") ||
 			strings.HasPrefix(trimmed, "Source layers:") ||
+			strings.HasPrefix(trimmed, "Reason:") ||
+			strings.HasPrefix(trimmed, "Recipe/reagent data:") ||
+			strings.HasPrefix(trimmed, "Skill-line names:") ||
 			strings.HasPrefix(trimmed, "Resolved exact zone name to zone") ||
 			strings.Contains(part, "quest.prereq") ||
 			strings.Contains(part, "breadcrumb: true") ||
@@ -245,6 +286,131 @@ func stripMachineSentences(s string) string {
 		kept = append(kept, part)
 	}
 	return strings.Join(kept, ". ")
+}
+
+// redundantBodyWithView reports whether the engine body only repeats what the
+// typed rows view already lists (example names/samples or a source-layer
+// roster). The HTML answer omits the body (the handler keeps the raw text in
+// the provenance drawer); the JSON API body is never touched.
+func redundantBodyWithView(vm AskViewModel) bool {
+	v := vm.Resp.View
+	if v == nil {
+		return false
+	}
+	switch v.Kind {
+	case "trainers_taught_by", "vendors_sold_by":
+		return len(v.Rows) > 0
+	case "item_sources":
+		return len(v.DroppedBy) > 0
+	}
+	return false
+}
+
+// isAskMachineFieldKey reports aggregate/helper field keys that restate what a
+// typed rows view already shows (counts, layer/build mirrors, flags) or repeat
+// the headline entity name. They render only inside the provenance drawer.
+func isAskMachineFieldKey(k string) bool {
+	switch k {
+	case "availability", "craft_focus", "total_rows", "name", "title", "subtext":
+		return true
+	}
+	for _, p := range []string{
+		"crafted_by", "designed", "dropped_by", "sold_by", "recorded",
+		"recipe_book", "eg_observed", "in_sold_by",
+	} {
+		if k == p || strings.HasPrefix(k, p+"_") {
+			return true
+		}
+	}
+	return false
+}
+
+// filterAskMachinePairs moves machine/aggregate primary pairs into the detail
+// drawer for the HTML view model ONLY (resp.Fields / API JSON untouched).
+// partitionFieldPairs and internalFieldKeys stay untouched.
+func filterAskMachinePairs(primary, detail []FieldPair) ([]FieldPair, []FieldPair) {
+	if len(primary) == 0 {
+		return primary, detail
+	}
+	var kept, moved []FieldPair
+	for _, fp := range primary {
+		mv := strings.TrimSpace(fp.Value)
+		if isAskMachineFieldKey(fp.Key) || mv == "[]" || mv == "{}" {
+			moved = append(moved, fp)
+			continue
+		}
+		kept = append(kept, fp)
+	}
+	if len(moved) == 0 {
+		return primary, detail
+	}
+	return kept, append(append([]FieldPair(nil), detail...), moved...)
+}
+
+// viewRowProvenanceNotes collects the distinct per-row provenance labels a
+// rows view carried (layer · build), derivation rule codes, and EG
+// corroboration so the page discloses them once inside the provenance drawer
+// instead of on every row.
+func viewRowProvenanceNotes(v *askengine.ViewPayload) []string {
+	if v == nil || len(v.Rows) == 0 || v.Kind != "trainers_taught_by" {
+		return nil
+	}
+	var notes []string
+	seen := map[string]bool{}
+	add := func(s string) {
+		s = strings.TrimSpace(s)
+		if s == "" || seen[s] {
+			return
+		}
+		seen[s] = true
+		notes = append(notes, s)
+	}
+	addSource := func(layer, build string) {
+		layer = strings.TrimSpace(layer)
+		build = strings.TrimSpace(build)
+		switch {
+		case layer != "" && build != "":
+			add("Row source: " + layer + " · build " + build)
+		case layer != "":
+			add("Row source: " + layer)
+		case build != "":
+			add("Row source: build " + build)
+		}
+	}
+	egObserved := false
+	for _, r := range v.Rows {
+		addSource(strOf(r["source_layer"]), strOf(r["source_build"]))
+		addSource(strOf(r["statement_layer"]), strOf(r["statement_build"]))
+		for _, m := range viewRowMapSlice(r["sources"]) {
+			addSource(strOf(m["layer"]), strOf(m["build"]))
+		}
+		if deriv := strings.TrimSpace(strOf(r["derivation"])); deriv != "" {
+			add("Row derivation: " + deriv)
+		}
+		if eg, ok := r["eg_observed"].(bool); ok && eg {
+			egObserved = true
+		}
+	}
+	if egObserved {
+		add("Row corroboration: EG observed")
+	}
+	return notes
+}
+
+func viewRowMapSlice(raw any) []map[string]any {
+	switch t := raw.(type) {
+	case []map[string]any:
+		return t
+	case []any:
+		out := make([]map[string]any, 0, len(t))
+		for _, el := range t {
+			if m, ok := el.(map[string]any); ok {
+				out = append(out, m)
+			}
+		}
+		return out
+	}
+	return nil
 }
 
 // filterRedundantPrimaryPairs moves raw unit-less / headline-duplicate fields out
@@ -289,13 +455,17 @@ func cleanDisplayBody(vm AskViewModel) string {
 	if vm.Resp.View != nil && bespokeViewMode(vm.Resp.View.Mode) {
 		return ""
 	}
+	if redundantBodyWithView(vm) {
+		return ""
+	}
 	if vm.Resp.Intent == "spell.attr" && strings.Contains(vm.Main, "Cast time:") {
 		return ""
 	}
 	b = reMoneyEqParen.ReplaceAllString(b, "")
 	b = reProvParen.ReplaceAllString(b, "")
 	b = reReasonParen.ReplaceAllString(b, "")
-	b = reLayerParen.ReplaceAllString(b, "")
+	b = reLearnableSourceParen.ReplaceAllString(b, "")
+	b = stripLayerParens(b)
 	b = stripMachineSentences(b)
 	b = reUiMapToken.ReplaceAllString(b, "")
 	// Strip any remaining clause mentioning the DB view or machine money equation.
