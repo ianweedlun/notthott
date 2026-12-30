@@ -39,6 +39,11 @@ templ WhatsNewStyles() {
 		.wn-sub-list{list-style:disc;padding-left:20px;display:flex;flex-direction:column;gap:4px;font-size:12px}
 		.wn-muted{font-size:12px;color:#a8afb8}
 		.wn-measure{max-width:56ch}
+		@media(max-width:639px){
+			.wn-summary-table th,.wn-summary-table td{padding-left:.3rem;padding-right:.3rem}
+			.wn-summary-table th{white-space:normal;overflow-wrap:anywhere;line-height:1.2}
+			.wn-summary-table td.wn-num{white-space:normal}
+		}
 	</style>
 }
 
@@ -199,66 +204,44 @@ templ Page(meta render.PageMeta, vm ViewModel) {
 				}
 			</form>
 
-			<section aria-label="Headline item diff counts" class="wn-page-stack" style="gap:12px">
-				<div class="wn-headline-grid">
-					for _, h := range vm.Headlines {
-						<div class="wn-card wn-headline" data-headline-verdict={ h.Verdict } data-count={ fmt.Sprintf("%d", h.Count) }>
-							<div class="wn-stat-num" data-stat-value>{ h.CountF }</div>
-							<div class="wn-stat-label">{ h.Label }</div>
-							<div><a class="link link-primary" href={ templ.SafeURL(h.Link) }>{ h.LinkLabel } →</a></div>
-						</div>
-					}
+			<section id="kind-coverage" class="space-y-3 scroll-mt-4" aria-labelledby="kind-coverage-h">
+				<h2 id="kind-coverage-h" class="text-lg font-semibold">Kind coverage</h2>
+				<div class="overflow-x-auto rounded-box border border-neutral bg-base-200">
+					<table class="table table-sm w-full wn-summary-table">
+						<thead>
+							<tr>
+								<th class="text-xs">Kind</th>
+								<th class="text-xs wn-num">New in Forever</th>
+								<th class="text-xs wn-num">Changed vs Classic Era</th>
+								<th class="text-xs wn-num">Only in Classic Era tables</th>
+							</tr>
+						</thead>
+						<tbody>
+							for _, row := range vm.Counts {
+								<tr data-coverage-kind={ row.Kind }>
+									<td class="text-xs font-medium"><a class="link link-hover" href={ templ.SafeURL("/diff?kind=" + row.Kind) }>{ row.Label }</a></td>
+									<td class="text-xs wn-num font-mono" data-cell-verdict="only_live" data-cell-count={ fmt.Sprintf("%d", row.OnlyLive) }>{ render.FormatInt(row.OnlyLive) }</td>
+									<td class="text-xs wn-num font-mono" data-cell-verdict="changed" data-cell-count={ fmt.Sprintf("%d", row.Changed) }>{ render.FormatInt(row.Changed) }</td>
+									<td class="text-xs wn-num font-mono text-base-content/60" data-cell-verdict="only_era" data-cell-count={ fmt.Sprintf("%d", row.OnlyEra) }>{ render.FormatInt(row.OnlyEra) }</td>
+								</tr>
+							}
+						</tbody>
+					</table>
 				</div>
+				<p class="text-xs text-base-content/75 max-w-prose">
+					New in Forever: IDs in Forever's client tables that were not in Classic Era. Changed vs Classic Era: same ID in both, some fields differ. Only in Classic Era tables: IDs from Classic Era's tables not found in Forever's. Some are unused Classic data; others still exist here, so these are not confirmed removals.
+				</p>
 				@provDrawer("Headline SQL & build provenance", []string{
 					"Artifact: " + vm.DiffID + " (schema " + vm.SchemaVersion + ", tool " + vm.ToolVersion + ", sha256 " + vm.DiffSHA + ")",
-					"Policy: " + vm.Policy + " · locale " + vm.Locale + " · verdict labels: only_live = new in Forever, only_era = only in Classic Era",
+					"Policy: " + vm.Policy + " · locale " + vm.Locale + " · verdict labels: only_live = new in Forever, only_era (Classic Era-only) = IDs in Classic Era tables not found in Forever tables, changed = same ID with field differences",
 					"Forever pin: " + vm.LiveV + " · product " + vm.Live.Product + " · build_key " + vm.LiveBuildKey + " · locale " + dashIfEmpty(vm.Live.Locale) + " · " + vm.LiveHotfix,
 					"Era pin: " + vm.EraV + " · product " + vm.Era.Product + " · build_key " + vm.EraBuildKey + " · locale " + dashIfEmpty(vm.Era.Locale) + " · " + vm.EraHotfix,
-					"Headline cards report item-kind counts specifically; all five held kinds are itemized in Kind coverage below.",
+					"The held diff covers " + fmt.Sprintf("%d", len(vm.ArtifactKinds)) + " kinds: " + vm.ArtifactKindsCSV + " (entity verdicts, not single-table DBC row deltas).",
 					"SQL (item only_live): " + vm.Headlines[0].SQL,
 					"SQL (item only_era): " + vm.Headlines[1].SQL,
 					"SQL (item changed): " + vm.Headlines[2].SQL,
 					fmt.Sprintf("Served DB build: %s · diff summary counts equal diff_entity count(*) cross-check: %t", vm.ServedBuildLabel, vm.AllCountsMatch),
 				})
-			</section>
-
-			<section id="kind-coverage" class="space-y-3 scroll-mt-4" aria-labelledby="kind-coverage-h">
-				<details class="wn-prov">
-					<summary class="cursor-pointer">
-						<span id="kind-coverage-h" class="text-lg font-semibold text-base-content">Kind coverage</span>
-					</summary>
-					<div class="space-y-2 mt-2">
-						<p class="text-xs text-base-content/75">
-							The held diff covers { fmt.Sprintf("%d", len(vm.ArtifactKinds)) } kinds: <span class="font-mono">{ vm.ArtifactKindsCSV }</span> (entity verdicts, not single-table DBC row deltas).
-						</p>
-						<div class="overflow-x-auto rounded-box border border-neutral bg-base-200">
-							<table class="table table-sm w-full">
-								<thead>
-									<tr>
-										<th class="text-xs">Kind</th>
-										<th class="text-xs wn-num">New in Forever</th>
-										<th class="text-xs wn-num">Only in Era</th>
-										<th class="text-xs wn-num">Changed</th>
-										<th class="text-xs wn-num">Unchanged</th>
-										<th class="text-xs wn-num">Total</th>
-									</tr>
-								</thead>
-								<tbody>
-									for _, row := range vm.Counts {
-										<tr data-coverage-kind={ row.Kind }>
-											<td class="text-xs font-medium"><a class="link link-hover" href={ templ.SafeURL("/diff?kind=" + row.Kind) }>{ row.Label }</a></td>
-											<td class="text-xs wn-num font-mono" data-cell-verdict="only_live" data-cell-count={ fmt.Sprintf("%d", row.OnlyLive) }>{ render.FormatInt(row.OnlyLive) }</td>
-											<td class="text-xs wn-num font-mono" data-cell-verdict="only_era" data-cell-count={ fmt.Sprintf("%d", row.OnlyEra) }>{ render.FormatInt(row.OnlyEra) }</td>
-											<td class="text-xs wn-num font-mono" data-cell-verdict="changed" data-cell-count={ fmt.Sprintf("%d", row.Changed) }>{ render.FormatInt(row.Changed) }</td>
-											<td class="text-xs wn-num font-mono" data-cell-verdict="unchanged" data-cell-count={ fmt.Sprintf("%d", row.Unchanged) }>{ render.FormatInt(row.Unchanged) }</td>
-											<td class="text-xs wn-num font-mono" data-cell-verdict="total" data-cell-count={ fmt.Sprintf("%d", row.Total) }>{ render.FormatInt(row.Total) }</td>
-										</tr>
-									}
-								</tbody>
-							</table>
-						</div>
-					</div>
-				</details>
 				@provDrawer("Kind coverage SQL & provenance", []string{
 					"SQL: SELECT kind, verdict, count FROM diff_kind_summary ORDER BY kind, verdict",
 					"Cross-check SQL per cell: SELECT count(*) FROM diff_entity WHERE kind = '<kind>' AND verdict = '<verdict>'",
@@ -269,7 +252,7 @@ templ Page(meta render.PageMeta, vm ViewModel) {
 			<section id="new-finds" class="space-y-4 scroll-mt-4" aria-labelledby="new-finds-h">
 				<div class="space-y-1">
 					<h2 id="new-finds-h" class="text-lg font-semibold">New finds</h2>
-					<p class="text-xs text-base-content/75">First { fmt.Sprintf("%d", NewSampleSize) } new per kind; bracketed names open the live record.</p>
+					<p class="text-xs text-base-content/75">First { fmt.Sprintf("%d", NewSampleSize) } new per kind; names open the live record.</p>
 				</div>
 				for _, sec := range vm.NewSections {
 					@kindNewBlock(sec, vm)
@@ -279,7 +262,7 @@ templ Page(meta render.PageMeta, vm ViewModel) {
 			<section id="changed" class="space-y-4 scroll-mt-4" aria-labelledby="changed-h">
 				<div class="space-y-1">
 					<h2 id="changed-h" class="text-lg font-semibold">Changed</h2>
-					<p class="text-xs text-base-content/75">Deterministic sample of up to { fmt.Sprintf("%d", ChangedSampleSize) } changed rows per kind, with field-level diff deep dives.</p>
+					<p class="text-xs text-base-content/75">Sample of up to { fmt.Sprintf("%d", ChangedSampleSize) } changed rows per kind, with field-level diff deep dives.</p>
 				</div>
 				for _, sec := range vm.ChangedSections {
 					@kindChangedBlock(sec, vm)

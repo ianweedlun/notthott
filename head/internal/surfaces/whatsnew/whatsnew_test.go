@@ -204,13 +204,37 @@ func TestWhatsNewPageRendersCountsLinksAndHonestEmpty(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, body=%s", rec.Code, rec.Body.String()[:300])
 	}
-	// Headline cards carry SQL-verifiable item counts.
-	wantHeadline := map[string]string{"only_live": "2", "only_era": "1", "changed": "2"}
-	for verdict, cnt := range wantHeadline {
-		el := doc.Find(`[data-headline-verdict="` + verdict + `"]`)
-		if el.AttrOr("data-count", "") != cnt {
-			t.Errorf("headline %s data-count = %q, want %s", verdict, el.AttrOr("data-count", ""), cnt)
+	// Summary table carries the same SQL-verifiable counts the old KPI cards
+	// showed for items, now for every held kind, in data-cell-count attributes.
+	wantSummary := map[string]map[string]string{
+		"item":   {"only_live": "2", "only_era": "1", "changed": "2"},
+		"spell":  {"only_live": "2", "only_era": "1", "changed": "1"},
+		"quest":  {"only_live": "2", "only_era": "0", "changed": "0"},
+		"npc":    {"only_live": "1", "only_era": "0", "changed": "0"},
+		"object": {"only_live": "0", "only_era": "1", "changed": "0"},
+	}
+	rowsSeen := 0
+	doc.Find(`[data-coverage-kind]`).Each(func(_ int, tr *goquery.Selection) {
+		kind := tr.AttrOr("data-coverage-kind", "")
+		want, ok := wantSummary[kind]
+		if !ok {
+			t.Errorf("unexpected summary row kind %q", kind)
+			return
 		}
+		rowsSeen++
+		for verdict, cnt := range want {
+			td := tr.Find(`td[data-cell-verdict="` + verdict + `"]`)
+			if td.Length() != 1 {
+				t.Errorf("summary row %s missing data-cell-verdict=%s cell", kind, verdict)
+				continue
+			}
+			if got := td.AttrOr("data-cell-count", ""); got != cnt {
+				t.Errorf("summary %s/%s data-cell-count = %q, want %s", kind, verdict, got, cnt)
+			}
+		}
+	})
+	if rowsSeen != len(wantSummary) {
+		t.Errorf("summary table rendered %d kind rows, want %d", rowsSeen, len(wantSummary))
 	}
 	// [Name] bracket record links.
 	foundBracket := false
