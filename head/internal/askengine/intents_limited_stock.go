@@ -104,6 +104,22 @@ func matchLimitedStockQuery(text string) (target string, explicitItem bool, ok b
 	return "", false, false
 }
 
+// limitedStockNumericTarget reports whether the captured item target names an
+// item by bare integer ID ("100" or "#100"). Numeric targets must resolve via
+// exact item ID lookup — never substring name search, whose digit queries hit
+// many item names.
+func limitedStockNumericTarget(target string) (int64, bool) {
+	s := strings.TrimPrefix(strings.TrimSpace(target), "#")
+	if !isAllDigits(s) {
+		return 0, false
+	}
+	id, err := strconv.ParseInt(s, 10, 64)
+	if err != nil {
+		return 0, false
+	}
+	return id, true
+}
+
 // limitedStockPreDispatch routes the anchored restock / limited-stock
 // phrasings. Runs early in dispatch. It intercepts ONLY when the target
 // resolves to a held item; every unresolved / ambiguous / non-item target
@@ -116,20 +132,37 @@ func limitedStockPreDispatch(ctx context.Context, store Store, text string) (*Re
 	if !ok {
 		return nil, false
 	}
+	numericID, isNumeric := limitedStockNumericTarget(target)
 	// The bare "is <id> limited stock" form is ambiguous when the numeric id
 	// is also a held NPC (NPC and item ids share the number space): prefer the
 	// NPC reading and fall through so "is <npc> limited stock" never misfires.
 	// The explicit "is item <id> limited stock" form keeps its item meaning.
-	if !explicitItem && isAllDigits(target) {
-		if id, perr := strconv.ParseInt(target, 10, 64); perr == nil && id > 0 {
-			if npc, nerr := store.GetRecord(ctx, "npc", id); nerr == nil && npc != nil {
-				return nil, false
-			}
+	if !explicitItem && isNumeric && numericID > 0 {
+		if npc, nerr := store.GetRecord(ctx, "npc", numericID); nerr == nil && npc != nil {
+			return nil, false
 		}
 	}
-	rec, fail := resolveItemSourcesTarget(ctx, store, target)
-	if fail != nil || rec == nil {
-		return nil, false
+	var rec *RecordData
+	if isNumeric {
+		// Numeric targets always resolve by exact integer item ID. Never hand
+		// a bare digit string to substring name search: digit strings match
+		// many item names and an ambiguous multi-hit name lookup would mask
+		// the exact ID (and a non-held numeric ID must fall through without
+		// any name search at all).
+		if numericID <= 0 {
+			return nil, false
+		}
+		r, err := store.GetRecord(ctx, "item", numericID)
+		if err != nil || r == nil || (r.Kind != "" && r.Kind != "item") {
+			return nil, false
+		}
+		rec = r
+	} else {
+		var fail *Response
+		rec, fail = resolveItemSourcesTarget(ctx, store, target)
+		if fail != nil || rec == nil {
+			return nil, false
+		}
 	}
 	q, ok := store.(limitedStockItemStore)
 	if !ok {
