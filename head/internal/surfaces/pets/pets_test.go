@@ -28,7 +28,9 @@ func (f fakeQuerier) Family(_ context.Context, id string) (*FamilyRecord, error)
 	}
 	return nil, nil
 }
-func (f fakeQuerier) Statements(context.Context, string) ([]oracle2.StatementRow, error) { return nil, nil }
+func (f fakeQuerier) Statements(context.Context, string) ([]oracle2.StatementRow, error) {
+	return nil, nil
+}
 
 func fr(eid, prop, val string) oracle2.FieldRow {
 	return oracle2.FieldRow{
@@ -64,6 +66,18 @@ func serveTest(t *testing.T, q fakeQuerier, target string) (*httptest.ResponseRe
 	return rec, doc
 }
 
+// outsideDetailsText returns the visible main text with every <details> drawer
+// (and scripts/styles) removed, mirroring the progressive-disclosure contract.
+func outsideDetailsText(t *testing.T, body string) string {
+	t.Helper()
+	doc, err := goquery.NewDocumentFromReader(strings.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc.Find("script, style, noscript, template, details, svg").Remove()
+	return doc.Find("main").Text()
+}
+
 func TestPetsBrowseCardsDietIconsAndJoinOmission(t *testing.T) {
 	q := sampleQuerier(t)
 	rec, doc := serveTest(t, q, "/pets")
@@ -88,6 +102,30 @@ func TestPetsBrowseCardsDietIconsAndJoinOmission(t *testing.T) {
 	if got := wolf.Find("a").First().Text(); got != "[Wolf]" {
 		t.Fatalf("link text = %q, want [Wolf]", got)
 	}
+	// Machine codes move into a per-card <details> drawer; the raw strings stay
+	// in the served HTML, and the count/join notes move into one page drawer.
+	body := rec.Body.String()
+	if outside := outsideDetailsText(t, body); strings.Contains(outside, "Skill line") || strings.Contains(outside, "Diet mask source") {
+		t.Errorf("machine codes visible outside <details>: %q", outside)
+	}
+	if outside := outsideDetailsText(t, body); strings.Contains(outside, "1.60.") {
+		t.Errorf("build string visible outside <details>")
+	}
+	if got := strings.Count(body, "Skill line"); got != 2 {
+		t.Errorf("raw Skill line occurrences = %d, want 2 (both kept inside <details>)", got)
+	}
+	if got := strings.Count(body, "Diet mask source"); got != 2 {
+		t.Errorf("raw Diet mask source occurrences = %d, want 2 (both kept inside <details>)", got)
+	}
+	if got := doc.Find("[data-family-card] > details").Length(); got != 2 {
+		t.Errorf("per-card data notes details = %d, want 2", got)
+	}
+	if got := doc.Find("[data-npc-family-note='omitted-no-join']").Closest("details").Length(); got != 1 {
+		t.Errorf("NPC family-join note must live inside the counting <details>")
+	}
+	if !strings.Contains(body, "1.60.1.71619") {
+		t.Error("build pin dropped from raw HTML")
+	}
 
 	_, fdoc := serveTest(t, q, "/pets?food=zero")
 	if got := fdoc.Find("[data-family-card]").Length(); got != 1 {
@@ -109,6 +147,16 @@ func TestPetsDetailJSONLabelsAnd404(t *testing.T) {
 	}
 	if doc.Find(`[data-creatures-by-family="omitted"]`).Length() != 1 {
 		t.Fatalf("expected omitted creatures-by-family note on detail")
+	}
+	if got := doc.Find("#fields").Closest("details").Length(); got != 1 {
+		t.Errorf("#fields statement table must live inside a closed <details> drawer")
+	}
+	dbody := rec.Body.String()
+	if outside := outsideDetailsText(t, dbody); strings.Contains(outside, "1.60.") || strings.Contains(outside, "Primary skill line ID") {
+		t.Errorf("raw statement rows/build visible outside <details>: %q", outside)
+	}
+	if !strings.Contains(dbody, "Primary skill line ID") || !strings.Contains(dbody, "Diet food mask") {
+		t.Error("statement rows dropped from raw HTML inside <details>")
 	}
 	doc.Find("th").Each(func(_ int, s *goquery.Selection) {
 		if strings.Contains(s.Text(), "_") {

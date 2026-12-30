@@ -430,17 +430,21 @@ type FieldVM struct {
 
 // DetailViewModel is the /mounts/{id} view model.
 type DetailViewModel struct {
-	ID             string
-	DisplayName    string
-	NameEmpty      bool
-	IconID         int64
-	IconAvailable  bool
-	SpeedText      string
-	MountTypeID    string
-	SourceSpellID  string
-	Fields         []FieldVM
-	TargetBuild    string
-	StatementCount int64
+	ID               string
+	DisplayName      string
+	NameEmpty        bool
+	IconID           int64
+	IconAvailable    bool
+	SpeedText        string
+	MountTypeID      string
+	SourceSpellID    string
+	SourceSpellHref  string
+	SourceSpellLabel string
+	SourceText       string
+	SourceTextEmpty  bool
+	Fields           []FieldVM
+	TargetBuild      string
+	StatementCount   int64
 }
 
 func parseBrowseFilter(r *http.Request) (BrowseFilter, error) {
@@ -692,16 +696,26 @@ func handleDetail(w http.ResponseWriter, r *http.Request) {
 func buildDetailVM(rec *MountRecord, meta oracle2.BuildMeta, stmts []oracle2.StatementRow, icons map[string]int64) DetailViewModel {
 	iconID := icons[rec.SourceSpellID]
 	vm := DetailViewModel{
-		ID:             rec.ID,
-		DisplayName:    displayName(rec.Name),
-		NameEmpty:      rec.Name == "",
-		IconID:         iconID,
-		IconAvailable:  iconSidecarPresent(iconID),
-		SpeedText:      speedText(rec.MountTypeID),
-		MountTypeID:    rec.MountTypeID,
-		SourceSpellID:  rec.SourceSpellID,
-		TargetBuild:    meta.TargetBuild,
-		StatementCount: meta.StatementCount,
+		ID:              rec.ID,
+		DisplayName:     displayName(rec.Name),
+		NameEmpty:       rec.Name == "",
+		IconID:          iconID,
+		IconAvailable:   iconSidecarPresent(iconID),
+		SpeedText:       speedText(rec.MountTypeID),
+		MountTypeID:     rec.MountTypeID,
+		SourceSpellID:   rec.SourceSpellID,
+		SourceText:      rec.SourceText,
+		SourceTextEmpty: rec.SourceText == "",
+		TargetBuild:     meta.TargetBuild,
+		StatementCount:  meta.StatementCount,
+	}
+	if rec.SourceSpellID != "" && rec.SourceSpellID != "0" {
+		vm.SourceSpellHref = "/spells/" + rec.SourceSpellID
+		if rec.Name != "" {
+			vm.SourceSpellLabel = render.BracketName(rec.Name)
+		} else {
+			vm.SourceSpellLabel = render.BracketName("Spell " + rec.SourceSpellID + " (name not available)")
+		}
 	}
 	stmtsByProp := make(map[string][]oracle2.StatementRow)
 	for _, st := range stmts {

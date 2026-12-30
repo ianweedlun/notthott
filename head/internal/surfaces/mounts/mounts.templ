@@ -17,78 +17,109 @@ templ BrowsePage(meta render.PageMeta, vm BrowseViewModel) {
 			</div>
 			<h1 class="text-2xl font-semibold tracking-tight">Mounts</h1>
 			<p class="text-sm text-base-content/80">
-				{ fmt.Sprintf("%d mounts · %d with icons · %d with derived speed · %d without a client name", vm.TotalAll, vm.IconCount, vm.SpeedCount, vm.NameEmptyCount) }
+				{ fmt.Sprintf("%d mounts · %d with icons", vm.TotalAll, vm.IconCount) }
 			</p>
-			<p class="rmeta text-xs text-base-content/70">
-				Speed is derived from the mount type through the client capability chain (build 1.60.1.71619) and is not a stored statement; expand a mount for its statement rows and provenance drawers.
-			</p>
-			<p class="rmeta text-xs text-base-content/70">
-				Source text is empty in the client export for every mount ({ fmt.Sprintf("%d", vm.SourceEmptyCount) } of { fmt.Sprintf("%d", vm.TotalAll) }) — no acquisition text is stored in this build.
-			</p>
-			<form
-				class="bfilters flex flex-wrap items-end gap-3 p-4 rounded-box bg-base-200 border border-neutral"
-				method="get"
-				action="/mounts"
-			>
-				<label class="flex flex-col gap-1 text-xs text-base-content/70">
-					<span>Name</span>
-					<input
-						type="text"
-						name="q"
-						placeholder="Name…"
-						value={ vm.Query }
-						class="input input-xs input-bordered bg-base-100 border-neutral w-44 text-base-content text-xs"
-					/>
-				</label>
-				<label class="flex flex-col gap-1 text-xs text-base-content/70">
-					<span>Speed</span>
-					<select name="speed" class="select select-xs select-bordered bg-base-100 border-neutral text-base-content text-xs">
-						for _, opt := range vm.SpeedOptions {
-							<option value={ opt.Value } selected?={ vm.Speed == opt.Value }>{ opt.Label }</option>
-						}
-					</select>
-				</label>
-				<button type="submit" class="bf-btn btn btn-xs btn-primary text-xs">Filter</button>
-				if vm.HasFilters {
-					<a class="bf-clear link link-hover text-xs text-base-content/70 pb-1" href="/mounts">Clear filters</a>
-				}
-			</form>
+			<details class="rounded-box bg-base-200 border border-neutral px-4 py-2 text-xs text-base-content/70">
+				<summary class="cursor-pointer">About speed and source data</summary>
+				<div class="space-y-2 mt-2">
+					<p>
+						Speed is derived from the mount type through the client capability chain (build 1.60.1.71619) and is not a stored statement; expand a mount for its statement rows and provenance drawers.
+						{ fmt.Sprintf("%d", vm.SpeedCount) } of { fmt.Sprintf("%d", vm.TotalAll) } mounts resolve a derived speed; { fmt.Sprintf("%d", vm.NameEmptyCount) } hold no client name.
+					</p>
+					<p>
+						Source text is empty in the client export for every mount ({ fmt.Sprintf("%d", vm.SourceEmptyCount) } of { fmt.Sprintf("%d", vm.TotalAll) }) — no acquisition text is stored in this build.
+					</p>
+					<p>
+						Results are capped at { fmt.Sprintf("%d", vm.PageSize) } per page.
+					</p>
+				</div>
+			</details>
+			<details class="rounded-box bg-base-200 border border-neutral px-4 py-2 text-xs text-base-content/70">
+				<summary class="cursor-pointer">Filter mounts</summary>
+				<form
+					class="bfilters flex flex-wrap items-end gap-3 mt-3"
+					method="get"
+					action="/mounts"
+				>
+					<label class="flex flex-col gap-1 text-xs text-base-content/70">
+						<span>Name</span>
+						<input
+							type="text"
+							name="q"
+							placeholder="Name…"
+							value={ vm.Query }
+							class="input input-xs input-bordered bg-base-100 border-neutral w-44 text-base-content text-xs"
+						/>
+					</label>
+					<label class="flex flex-col gap-1 text-xs text-base-content/70">
+						<span>Speed</span>
+						<select name="speed" class="select select-xs select-bordered bg-base-100 border-neutral text-base-content text-xs">
+							for _, opt := range vm.SpeedOptions {
+								<option value={ opt.Value } selected?={ vm.Speed == opt.Value }>{ opt.Label }</option>
+							}
+						</select>
+					</label>
+					<button type="submit" class="bf-btn btn btn-xs btn-primary text-xs">Filter</button>
+					if vm.HasFilters {
+						<a class="bf-clear link link-hover text-xs text-base-content/70 pb-1" href="/mounts">Clear filters</a>
+					}
+				</form>
+			</details>
 			if len(vm.Items) > 0 {
 				<p class="rmeta text-xs text-base-content/75">
-					Showing <strong>{ fmt.Sprintf("%d–%d", vm.Start, vm.End) }</strong> of <strong>{ render.FormatInt(vm.Total) }</strong> results
-					if vm.Total > int64(vm.PageSize) {
-						<span> (capped at { fmt.Sprintf("%d", vm.PageSize) } per page)</span>
+					Showing <strong>{ fmt.Sprintf("%d–%d", vm.Start, vm.End) }</strong>
+					if vm.HasFilters {
+						<span> of <strong>{ render.FormatInt(vm.Total) }</strong></span>
 					}
 				</p>
-				<ul class="results divide-y divide-neutral rounded-box bg-base-200 border border-neutral" role="list">
-					for _, item := range vm.Items {
-						<li
-							class="mount-row px-4 py-2.5 flex items-center gap-3 hover:bg-base-300/40 transition-colors"
-							data-mount-id={ item.ID }
-							data-speed={ item.SpeedText }
-							data-source-text={ item.SourceText }
-							data-icon-fdid={ fmt.Sprintf("%d", item.IconID) }
-						>
-							@mountIcon(item)
-							<span class="min-w-0 flex-1 flex flex-wrap items-baseline gap-x-2">
-								<a
-									class="link link-hover font-medium text-base-content"
-									href={ templ.SafeURL(item.Href) }
-									data-notthott={ "mount:" + item.ID }
-								>{ render.BracketName(item.DisplayName) }</a>
-								if item.SpeedText != "" {
-									<span class="mount-speed text-xs text-base-content/75 tabular-nums">Speed { item.SpeedText }</span>
-								} else {
-									<span class="mount-speed text-xs text-base-content/60">Speed not derived</span>
-								}
-								if !item.SourceEmpty {
-									<span class="mount-source text-xs text-base-content/70">{ item.SourceText }</span>
-								}
-							</span>
-							<span class="id font-mono text-xs text-base-content/60 shrink-0 tabular-nums" aria-hidden="true">#{ item.ID }</span>
-						</li>
-					}
-				</ul>
+				<div class="overflow-x-auto rounded-box bg-base-200 border border-neutral p-2">
+					<table class="table table-sm results w-full">
+						<thead>
+							<tr class="text-xs text-base-content/70 border-neutral">
+								<th scope="col">Mount</th>
+								<th scope="col" style="text-align: right;">Speed</th>
+								<th scope="col" style="text-align: right;">ID</th>
+							</tr>
+						</thead>
+						<tbody class="divide-y divide-neutral">
+							for _, item := range vm.Items {
+								<tr
+									class="mount-row hover:bg-base-300/40 transition-colors"
+									data-mount-id={ item.ID }
+									data-speed={ item.SpeedText }
+									data-source-text={ item.SourceText }
+									data-icon-fdid={ fmt.Sprintf("%d", item.IconID) }
+								>
+									<td class="py-2">
+										<div class="flex items-center gap-3 min-w-0">
+											@mountIcon(item)
+											<span class="min-w-0 flex flex-wrap items-baseline gap-x-2">
+												<a
+													class="link link-hover font-medium text-base-content"
+													href={ templ.SafeURL(item.Href) }
+													data-notthott={ "mount:" + item.ID }
+												>{ render.BracketName(item.DisplayName) }</a>
+												if !item.SourceEmpty {
+													<span class="mount-source text-xs text-base-content/70">{ item.SourceText }</span>
+												}
+											</span>
+										</div>
+									</td>
+									<td class="text-xs text-base-content/80 tabular-nums" style="text-align: right;">
+										if item.SpeedText != "" {
+											<span class="mount-speed">{ item.SpeedText }</span>
+										} else {
+											<span class="mount-speed text-base-content/60">not derived</span>
+										}
+									</td>
+									<td class="font-mono text-xs text-base-content/60 tabular-nums" style="text-align: right;">
+										<span class="id" aria-hidden="true">#{ item.ID }</span>
+									</td>
+								</tr>
+							}
+						</tbody>
+					</table>
+				</div>
 			} else if vm.HasFilters {
 				<p class="rmeta text-xs text-base-content/75"><strong>0</strong> results matching these filters</p>
 				<p class="empty-note text-sm text-base-content/70">
@@ -106,9 +137,8 @@ templ BrowsePage(meta render.PageMeta, vm BrowseViewModel) {
 						<a class="btn btn-xs btn-outline border-neutral text-xs" rel="prev" href={ templ.SafeURL(vm.PrevHref) }>‹ Previous</a>
 					}
 					if vm.NextHref != "" {
-						<a class="btn btn-xs btn-outline border-neutral text-xs" rel="next" href={ templ.SafeURL(vm.NextHref) }>Next ›</a>
+						<a class="btn btn-xs btn-outline border-neutral text-xs" rel="next" href={ templ.SafeURL(vm.NextHref) }>Next›</a>
 					}
-					<span class="pmeta text-base-content/70 font-mono">Page { fmt.Sprintf("%d", vm.Page) }</span>
 				</nav>
 			}
 			<script src="/embed/tooltips.js" defer></script>
@@ -148,62 +178,83 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 			</div>
 			<div class="flex items-start gap-3">
 				@heroIcon(vm)
-				<div class="space-y-1 min-w-0">
+				<div class="space-y-1.5 min-w-0">
 					<h1 class="text-2xl font-semibold tracking-tight">{ vm.DisplayName }</h1>
-					<p class="text-sm text-base-content/80">
-						Mount #{ vm.ID }
+					<p class="text-sm text-base-content/80 flex flex-wrap items-center gap-x-2 gap-y-1">
+						<span>Mount #{ vm.ID }</span>
+						<span aria-hidden="true">·</span>
 						if vm.SpeedText != "" {
-							<span> · Speed { vm.SpeedText }</span>
+							<span class="badge badge-sm badge-ghost font-mono tabular-nums">Speed { vm.SpeedText }</span>
 						} else {
-							<span> · Speed not derived</span>
+							<span class="text-base-content/70">Speed not derived</span>
+						}
+						if vm.SourceSpellHref != "" {
+							<span aria-hidden="true">·</span>
+							<span>
+								Source spell
+								<a
+									class="link link-hover"
+									href={ templ.SafeURL(vm.SourceSpellHref) }
+									data-notthott={ "spell:" + vm.SourceSpellID }
+								>{ vm.SourceSpellLabel }</a>
+							</span>
 						}
 					</p>
+					if vm.SourceTextEmpty {
+						<p class="rmeta text-xs text-base-content/70">No acquisition text is stored in this build.</p>
+					} else if vm.SourceText != "" {
+						<p class="text-sm text-base-content/80">{ vm.SourceText }</p>
+					}
+				</div>
+			</div>
+			<details class="rounded-box bg-base-200 border border-neutral px-4 py-2">
+				<summary class="cursor-pointer text-lg font-semibold">Fields &amp; provenance</summary>
+				<div class="space-y-3 mt-3">
 					<p class="rmeta text-xs text-base-content/70">
 						Speed is derived from the mount type (client 1.60.1.71619): mount type { vm.MountTypeID } → capability → speed aura (60% or 100%). It is not a stored statement and the raw statements stay below.
 					</p>
+					<section class="space-y-3" id="fields">
+						if len(vm.Fields) == 0 {
+							<p class="empty-note text-sm text-base-content/70">No statement rows are recorded for this mount in the pinned export.</p>
+						} else {
+							<div class="overflow-x-auto rounded-box bg-base-200 border border-neutral">
+								<table class="table table-zebra w-full text-sm">
+									<thead>
+										<tr>
+											<th scope="col">Property</th>
+											<th scope="col">Value</th>
+											<th scope="col">Status</th>
+										</tr>
+									</thead>
+									<tbody>
+										for _, f := range vm.Fields {
+											@render.ProvenanceDrawer(f.ProvRow, f.Stmts)
+											<tr data-field={ f.Property }>
+												<td class="font-mono text-xs">{ f.Label }</td>
+												<td class="text-sm">
+													if f.Href != "" {
+														<a
+															class="link link-hover font-medium text-base-content"
+															href={ templ.SafeURL(f.Href) }
+															data-notthott={ f.DataNotthott }
+														>{ f.LinkText }</a>
+													} else {
+														{ f.ValueText }
+													}
+												</td>
+												<td><span class="badge badge-xs badge-ghost font-mono text-xs">{ f.Status }</span></td>
+											</tr>
+										}
+									</tbody>
+								</table>
+							</div>
+							<p class="text-xs text-base-content/65">
+								Expand a row for details.
+							</p>
+						}
+					</section>
 				</div>
-			</div>
-			<section class="space-y-3" id="fields">
-				<h2 class="text-lg font-semibold">Fields &amp; provenance</h2>
-				if len(vm.Fields) == 0 {
-					<p class="empty-note text-sm text-base-content/70">No statement rows are recorded for this mount in the pinned export.</p>
-				} else {
-					<div class="overflow-x-auto rounded-box bg-base-200 border border-neutral">
-						<table class="table table-zebra w-full text-sm">
-							<thead>
-								<tr>
-									<th scope="col">Property</th>
-									<th scope="col">Value</th>
-									<th scope="col">Status</th>
-									</tr>
-							</thead>
-							<tbody>
-								for _, f := range vm.Fields {
-									@render.ProvenanceDrawer(f.ProvRow, f.Stmts)
-									<tr data-field={ f.Property }>
-										<td class="font-mono text-xs">{ f.Label }</td>
-										<td class="text-sm">
-											if f.Href != "" {
-												<a
-													class="link link-hover font-medium text-base-content"
-													href={ templ.SafeURL(f.Href) }
-													data-notthott={ f.DataNotthott }
-												>{ f.LinkText }</a>
-											} else {
-												{ f.ValueText }
-											}
-										</td>
-										<td><span class="badge badge-xs badge-ghost font-mono text-xs">{ f.Status }</span></td>
-									</tr>
-								}
-							</tbody>
-						</table>
-					</div>
-					<p class="text-xs text-base-content/65">
-						Expand a row for details.
-					</p>
-				}
-			</section>
+			</details>
 			<div class="flex flex-wrap items-center gap-3 text-sm">
 				<a class="btn btn-xs btn-outline border-neutral text-xs" href="/mounts">All mounts</a>
 			</div>

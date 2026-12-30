@@ -261,7 +261,7 @@ func TestBrowsePageHouseConventions(t *testing.T) {
 	if h1 := strings.TrimSpace(doc.Find("h1").Text()); h1 != "Mounts" {
 		t.Errorf("h1 = %q, want Mounts", h1)
 	}
-	if rows := doc.Find("li.mount-row").Length(); rows != 50 {
+	if rows := doc.Find("tr.mount-row").Length(); rows != 50 {
 		t.Fatalf("page 1 row count = %d, want 50", rows)
 	}
 	if !strings.Contains(body, "55 mounts · ") {
@@ -270,10 +270,48 @@ func TestBrowsePageHouseConventions(t *testing.T) {
 	if !strings.Contains(body, "Source text is empty in the client export for every mount") {
 		t.Error("missing honest source-text-empty note")
 	}
+	// Clean aligned table: 3 header columns, 3 cells per data row, headers present.
+	if ths := doc.Find("table thead th").Length(); ths != 3 {
+		t.Errorf("table header column count = %d, want 3", ths)
+	}
+	if heads := doc.Find("table thead th"); heads.Length() == 3 {
+		for i, want := range []string{"Mount", "Speed", "ID"} {
+			if got := strings.TrimSpace(heads.Eq(i).Text()); got != want {
+				t.Errorf("header %d = %q, want %q", i, got, want)
+			}
+		}
+	}
+	doc.Find("tr.mount-row").Each(func(i int, tr *goquery.Selection) {
+		if tds := tr.Find("td").Length(); tds != 3 {
+			t.Errorf("row %d cell count = %d, want 3", i, tds)
+		}
+	})
+	// Caveats live inside closed <details>: no build pin or derivation prose outside.
+	if visible := visibleMainText(t, body); strings.Contains(visible, "1.60.") {
+		t.Errorf("build string visible outside <details>: %q", visible[:minInt(len(visible), 160)])
+	}
+	if visible := visibleMainText(t, body); strings.Contains(visible, "Speed is derived from the mount type") {
+		t.Errorf("derivation prose visible outside <details>")
+	}
+	if !strings.Contains(body, "1.60.1.71619") {
+		t.Error("build pin dropped from raw HTML (must stay inside <details>)")
+	}
+	// Filter contract stays inside the form (now disclosed in <details>).
+	speedOpts := []string{}
+	doc.Find("form.bfilters select[name='speed'] option").Each(func(_ int, s *goquery.Selection) {
+		v, _ := s.Attr("value")
+		speedOpts = append(speedOpts, v)
+	})
+	if got := strings.Join(speedOpts, ","); got != ",60,100" {
+		t.Errorf("speed option values = %q, want ,60,100", got)
+	}
+	if doc.Find("form.bfilters input[name='q']").Length() != 1 {
+		t.Error("name filter input missing from form")
+	}
 	if got := strings.Count(body, `<script src="/embed/tooltips.js" defer></script>`); got != 1 {
 		t.Errorf("tooltips script count = %d, want 1", got)
 	}
-	row := doc.Find("li.mount-row[data-mount-id='6']")
+	row := doc.Find("tr.mount-row[data-mount-id='6']")
 	if row.Length() != 1 {
 		t.Fatal("mount row 6 not found on page 1")
 	}
@@ -292,8 +330,8 @@ func TestBrowsePageHouseConventions(t *testing.T) {
 	} else if alt, _ := img.Attr("alt"); alt != "Brown Horse" {
 		t.Errorf("mount 6 icon alt = %q", alt)
 	}
-	if sp := strings.TrimSpace(row.Find(".mount-speed").Text()); sp != "Speed +60%" {
-		t.Errorf("mount 6 speed = %q, want Speed +60%%", sp)
+	if sp := strings.TrimSpace(row.Find(".mount-speed").Text()); sp != "+60%" {
+		t.Errorf("mount 6 speed = %q, want +60%%", sp)
 	}
 	if src, _ := row.Attr("data-source-text"); src != "" {
 		t.Errorf("mount 6 data-source-text = %q, want empty raw source text", src)
@@ -302,7 +340,7 @@ func TestBrowsePageHouseConventions(t *testing.T) {
 		t.Error("empty source text must not render a fabricated source span")
 	}
 	// Generated rows have no icon statement -> honest placeholder with no <img>.
-	gen := doc.Find("li.mount-row[data-mount-id='100']")
+	gen := doc.Find("tr.mount-row[data-mount-id='100']")
 	if gen.Find("img").Length() != 0 {
 		t.Error("mount row without icon statement must not emit <img>")
 	}
@@ -323,10 +361,10 @@ func TestBrowsePaginationFiltersAndHonestEmpty(t *testing.T) {
 		t.Fatalf("page 2 status = %d", rec.Code)
 	}
 	doc := semtest.ParseHTML(t, rec.Body.String())
-	if rows := doc.Find("li.mount-row").Length(); rows != 5 {
+	if rows := doc.Find("tr.mount-row").Length(); rows != 5 {
 		t.Fatalf("page 2 row count = %d, want 5", rows)
 	}
-	noname := doc.Find("li.mount-row[data-mount-id='3112']")
+	noname := doc.Find("tr.mount-row[data-mount-id='3112']")
 	if noname.Length() != 1 {
 		t.Fatal("mount 3112 not on page 2")
 	}
@@ -339,12 +377,12 @@ func TestBrowsePaginationFiltersAndHonestEmpty(t *testing.T) {
 	if ph := noname.Find("[data-icon-state='placeholder']"); ph.Length() != 1 {
 		t.Errorf("mount 3112 placeholder count = %d, want 1", ph.Length())
 	}
-	dual := doc.Find("li.mount-row[data-mount-id='3130']")
+	dual := doc.Find("tr.mount-row[data-mount-id='3130']")
 	if dual.Length() != 1 {
 		t.Fatal("mount 3130 not on page 2")
 	}
-	if sp := strings.TrimSpace(dual.Find(".mount-speed").Text()); sp != "Speed +100% (or +60%)" {
-		t.Errorf("mount 3130 speed = %q, want Speed +100%% (or +60%%)", sp)
+	if sp := strings.TrimSpace(dual.Find(".mount-speed").Text()); sp != "+100% (or +60%)" {
+		t.Errorf("mount 3130 speed = %q, want +100%% (or +60%%)", sp)
 	}
 	if dual.Find("img").Length() != 0 {
 		t.Error("mount 3130 references a missing sidecar FDID -> placeholder expected, no <img>")
@@ -362,19 +400,19 @@ func TestBrowsePaginationFiltersAndHonestEmpty(t *testing.T) {
 		t.Fatalf("q filter status = %d", rec.Code)
 	}
 	doc = semtest.ParseHTML(t, rec.Body.String())
-	if rows := doc.Find("li.mount-row").Length(); rows != 1 {
+	if rows := doc.Find("tr.mount-row").Length(); rows != 1 {
 		t.Errorf("q=brown rows = %d, want 1", rows)
 	}
-	if doc.Find("li.mount-row[data-mount-id='6']").Length() != 1 {
+	if doc.Find("tr.mount-row[data-mount-id='6']").Length() != 1 {
 		t.Error("q=brown should match mount 6")
 	}
 	// Speed filter.
 	rec = doBrowse(t, "/mounts?speed=100", q)
 	doc = semtest.ParseHTML(t, rec.Body.String())
-	if rows := doc.Find("li.mount-row").Length(); rows != 1 {
+	if rows := doc.Find("tr.mount-row").Length(); rows != 1 {
 		t.Errorf("speed=100 rows = %d, want 1 (only the dual-speed mount 3130)", rows)
 	}
-	if doc.Find("li.mount-row[data-mount-id='3130']").Length() != 1 {
+	if doc.Find("tr.mount-row[data-mount-id='3130']").Length() != 1 {
 		t.Error("speed=100 should match mount 3130")
 	}
 	// No match.
@@ -398,7 +436,7 @@ func TestBrowsePaginationFiltersAndHonestEmpty(t *testing.T) {
 		t.Fatalf("page=99 status = %d, want 404", rec.Code)
 	}
 	body99 := rec.Body.String()
-	if !strings.Contains(body99, "Out of range") || strings.Contains(body99, "li.mount-row") {
+	if !strings.Contains(body99, "Out of range") || strings.Contains(body99, "tr.mount-row") {
 		t.Errorf("out-of-range page not honest: %s", body99[:minInt(len(body99), 300)])
 	}
 	// Empty store.
@@ -435,6 +473,29 @@ func TestDetailPageRendersAllStatementsWithDrawers(t *testing.T) {
 	}
 	if img := doc.Find("img[src='/icons/132261.png']"); img.Length() != 1 {
 		t.Errorf("hero icon count = %d, want 1", img.Length())
+	}
+	// Summary strip at top carries the source-spell link without fabricating data.
+	if link := doc.Find("h1").Parent().Find("a[href='/spells/458']"); link.Length() != 1 {
+		t.Errorf("summary source spell link count = %d, want 1", link.Length())
+	} else if got := strings.TrimSpace(link.Text()); got != "[Brown Horse]" {
+		t.Errorf("summary source spell link text = %q, want [Brown Horse]", got)
+	}
+	// Raw Fields & provenance table lives inside a closed <details> drawer.
+	if got := doc.Find("details tr[data-field]").Length(); got != 9 {
+		t.Errorf("field rows inside <details> = %d, want 9", got)
+	}
+	vis := visibleMainText(t, body)
+	if strings.Contains(vis, "1.60.") {
+		t.Errorf("build string visible outside <details>")
+	}
+	if strings.Contains(vis, "empty — no description") || strings.Contains(vis, "Mount type") {
+		t.Errorf("raw field statuses visible outside <details>")
+	}
+	if !strings.Contains(vis, "No acquisition text is stored in this build.") {
+		t.Errorf("honest no-acquisition note missing from summary; visible=%q", vis[:minInt(len(vis), 160)])
+	}
+	if !strings.Contains(body, "1.60.1.71619") || !strings.Contains(body, "empty — no description in client") {
+		t.Error("caveat/field strings dropped from raw HTML inside <details>")
 	}
 	rows := doc.Find("tr[data-field]")
 	if rows.Length() != 9 {
@@ -516,6 +577,14 @@ func TestDetailEmptyNameAndNotFound(t *testing.T) {
 	}
 	if doc.Find("img").Length() != 0 {
 		t.Error("empty-name mount without icon FDID must not render <img>")
+	}
+	if link := doc.Find("h1").Parent().Find("a[href='/spells/1292482']"); link.Length() != 1 {
+		t.Errorf("empty-name summary spell link count = %d, want 1", link.Length())
+	} else if got := strings.TrimSpace(link.Text()); got != "[Spell 1292482 (name not available)]" {
+		t.Errorf("empty-name summary spell link text = %q", got)
+	}
+	if vis := visibleMainText(t, body); strings.Contains(vis, "1.60.") {
+		t.Error("empty-name detail build string visible outside <details>")
 	}
 	if nameRow := doc.Find("tr[data-field='name']"); !strings.Contains(nameRow.Find("td").Eq(1).Text(), "empty — no SpellName row") {
 		t.Errorf("empty-name row value = %q", nameRow.Find("td").Eq(1).Text())
