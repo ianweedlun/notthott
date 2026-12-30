@@ -72,6 +72,9 @@ type OverviewViewModel struct {
 	End            int
 	PrevHref       string
 	NextHref       string
+	ShowAll        bool
+	ShowAllHref    string
+	PlayableHref   string
 }
 
 type FieldVM struct {
@@ -186,8 +189,19 @@ func reputationLastPage(total int64, pageSize int) int {
 	return int((total + int64(pageSize) - 1) / int64(pageSize))
 }
 
-func overviewHref(f oracle2.ReputationOverviewFilter, page int) string {
+func overviewShowAll(r *http.Request) bool {
+	switch strings.ToLower(strings.TrimSpace(r.URL.Query().Get("all"))) {
+	case "1", "true":
+		return true
+	}
+	return false
+}
+
+func overviewHref(f oracle2.ReputationOverviewFilter, page int, showAll bool) string {
 	v := url.Values{}
+	if showAll {
+		v.Set("all", "1")
+	}
 	if f.Query != "" {
 		v.Set("q", f.Query)
 	}
@@ -201,25 +215,53 @@ func overviewHref(f oracle2.ReputationOverviewFilter, page int) string {
 	return "/reputation?" + v.Encode()
 }
 
+// overviewViewHref builds the view-toggle link (default curated view vs the
+// full raw Show-all view), keeping the active name/expansion filters and
+// omitting the page parameter on page 1 so the plain toggle stays
+// /reputation?all=1.
+func overviewViewHref(f oracle2.ReputationOverviewFilter, showAll bool) string {
+	v := url.Values{}
+	if showAll {
+		v.Set("all", "1")
+	}
+	if f.Query != "" {
+		v.Set("q", f.Query)
+	}
+	if f.Expansion != "" {
+		v.Set("expansion", f.Expansion)
+	}
+	if len(v) == 0 {
+		return "/reputation"
+	}
+	return "/reputation?" + v.Encode()
+}
+
 func handleOverview(w http.ResponseWriter, r *http.Request) {
 	filter, err := parseOverviewFilter(r)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
+	showAll := overviewShowAll(r)
 	requestedPage := filter.Page
 	queryFilter := filter
 	if platform.PageOffsetOverflows(requestedPage, filter.PageSize) {
 		queryFilter.Page = 1
 	}
 	var (
-		meta oracle2.BuildMeta
-		res  oracle2.ReputationOverview
+		meta      oracle2.BuildMeta
+		res       oracle2.ReputationOverview
+		viewTotal int64
 	)
 	if q, ok := getQuerier(r.Context()); ok {
 		meta, err = q.QueryBuildMeta(r.Context())
 		if err == nil {
-			res, err = q.QueryReputationOverview(r.Context(), queryFilter)
+			if cq, ok := q.(curatedOverviewQuerier); ok && !showAll {
+				res, viewTotal, err = cq.QueryCuratedReputationOverview(r.Context(), queryFilter)
+			} else {
+				res, err = q.QueryReputationOverview(r.Context(), queryFilter)
+				viewTotal = res.TotalFactions
+			}
 		}
 	} else {
 		pool := platform.PoolFromContext(r.Context())
@@ -229,7 +271,12 @@ func handleOverview(w http.ResponseWriter, r *http.Request) {
 		}
 		meta, err = oracle2.QueryBuildMeta(r.Context(), pool)
 		if err == nil {
-			res, err = oracle2.QueryReputationOverview(r.Context(), pool, queryFilter)
+			if showAll {
+				res, err = oracle2.QueryReputationOverview(r.Context(), pool, queryFilter)
+				viewTotal = res.TotalFactions
+			} else {
+				res, viewTotal, err = queryCuratedReputationOverview(r.Context(), pool, queryFilter)
+			}
 		}
 	}
 	if err != nil {
@@ -238,19 +285,20 @@ func handleOverview(w http.ResponseWriter, r *http.Request) {
 	}
 	// Out-of-range pages get the honest 404 out-of-range state instead of the
 	// ordinary zero-results empty state (which would falsely claim the export
-	// holds no factions).
-	lastPage := reputationLastPage(res.TotalFactions, res.PageSize)
+	// holds no factions). The last page follows the active view: the curated
+	// default list by default, the full raw list under ?all=1.
+	lastPage := reputationLastPage(viewTotal, res.PageSize)
 	if requestedPage > lastPage {
 		hasFilters := filter.Query != "" || filter.Expansion != ""
-		validHref := overviewHref(filter, lastPage)
+		validHref := overviewHref(filter, lastPage, showAll)
 		pageMeta := render.PageMeta{Title: "Reputation", Build: meta.TargetBuild, StatementCount: meta.StatementCount}
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.WriteHeader(http.StatusNotFound)
 		if r.Header.Get("HX-Request") == "true" {
-			_ = OutOfRangeResults(requestedPage, lastPage, validHref, res.TotalFactions > 0, hasFilters).Render(r.Context(), w)
+			_ = OutOfRangeResults(requestedPage, lastPage, validHref, viewTotal > 0, hasFilters).Render(r.Context(), w)
 			return
 		}
-		_ = OutOfRangePage(pageMeta, requestedPage, lastPage, validHref, res.TotalFactions > 0, hasFilters).Render(r.Context(), w)
+		_ = OutOfRangePage(pageMeta, requestedPage, lastPage, validHref, viewTotal > 0, hasFilters).Render(r.Context(), w)
 		return
 	}
 	controls, hasFilters := buildControls(res, filter)
@@ -282,16 +330,19 @@ func handleOverview(w http.ResponseWriter, r *http.Request) {
 	}
 	var prevHref, nextHref string
 	if res.Page > 1 {
-		prevHref = overviewHref(filter, res.Page-1)
+		prevHref = overviewHref(filter, res.Page-1, showAll)
 	}
-	if int64(res.Page*res.PageSize) < res.TotalFactions {
-		nextHref = overviewHref(filter, res.Page+1)
+	if int64(res.Page*res.PageSize) < viewTotal {
+		nextHref = overviewHref(filter, res.Page+1, showAll)
 	}
 	vm := OverviewViewModel{
 		Controls: controls, HasFilters: hasFilters, Items: items,
 		Total: res.TotalFactions, TotalRepQuests: res.TotalRepQuests,
 		Page: res.Page, PageSize: res.PageSize, Start: start, End: end,
 		PrevHref: prevHref, NextHref: nextHref,
+		ShowAll:      showAll,
+		ShowAllHref:  overviewViewHref(filter, true),
+		PlayableHref: overviewViewHref(filter, false),
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	if r.Header.Get("HX-Request") == "true" {
