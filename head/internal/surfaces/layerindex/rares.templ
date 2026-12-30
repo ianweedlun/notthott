@@ -8,6 +8,7 @@ import (
 
 templ RareIndexPage(vm RareIndexVM) {
 	@render.Shell(vm.Meta) {
+		@layerIndexStyle()
 		<div class="wrap-detail space-y-6">
 			<div class="breadcrumbs text-xs text-base-content/70">
 				<ul>
@@ -66,22 +67,22 @@ templ RareBrowseResults(vm RareIndexVM) {
 	<div id="browse-results" class="space-y-4">
 		if len(vm.Rows) > 0 {
 			<div class="sources-tablewrap" style="overflow-x:auto; max-width:100%;">
-				<table class="sources-table rare-index-table" data-rare-index>
+				<table class="sources-table rare-index-table li-table" data-rare-index>
 					<thead>
 						<tr>
-							<th>Name</th>
-							<th>Level</th>
-							<th>Zone</th>
-							<th>Spawn points</th>
+							<th class="li-name">Name</th>
+							<th class="li-num">Level</th>
+							<th class="hidden md:table-cell">Zone</th>
+							<th class="li-num">Spawn points</th>
 						</tr>
 					</thead>
 					<tbody>
 						for _, row := range vm.Rows {
 							<tr data-rare-row={ fmt.Sprintf("%d", row.ID) }>
-								<td>@render.RecordLink(row.Href, row.Name, nil) <span class="muted text-xs">(#{ fmt.Sprintf("%d", row.ID) })</span></td>
-								<td>{ row.LevelText }</td>
-								<td>{ row.ZoneText }</td>
-								<td>{ row.SpawnText }</td>
+								<td class="li-name">@render.RecordLink(row.Href, row.Name, nil) <span class="muted text-xs">(#{ fmt.Sprintf("%d", row.ID) })</span></td>
+								<td class="li-num">{ row.LevelText }</td>
+								<td class="hidden md:table-cell">{ row.ZoneText }</td>
+								<td class="li-num">{ row.SpawnText }</td>
 							</tr>
 						}
 					</tbody>

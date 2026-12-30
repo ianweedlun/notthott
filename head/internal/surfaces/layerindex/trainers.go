@@ -366,6 +366,9 @@ func handleTrainers(w http.ResponseWriter, r *http.Request) {
 			{"Tier", "EG = recorded in world:eglink; cjber = annot:cjber tier only; EG+cjber = present in both layers."},
 		},
 		lead, attr, total, page, pageSize)
+	// Narrow viewports keep Trainer, Class and Tier; the secondary columns stay
+	// in the DOM for tests and desktop users without squeezing the name column.
+	vm.CellClasses = []string{"li-nowrap", "li-num hidden md:table-cell", "li-num hidden md:table-cell", "li-date hidden md:table-cell", "li-nowrap"}
 	vm.Meta = meta
 	vm.Query = q
 	vm.Tier = tier
