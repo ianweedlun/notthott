@@ -343,6 +343,21 @@ func TestTrainersUnionIndexColumnsAndTiers(t *testing.T) {
 	if strings.Count(body, "[Khelden Bremen]") != 1 {
 		t.Errorf("linked name [Khelden Bremen] rendered %d times, want 1", strings.Count(body, "[Khelden Bremen]"))
 	}
+
+	// Provenance/attribution moved into the collapsed counting drawer: zero
+	// layer/licence strings visible outside <details>, all preserved inside.
+	visible := textOutsideDetails(t, body)
+	for _, banned := range []string{"world:", "annot:", "Data from", "CC BY"} {
+		if strings.Contains(visible, banned) {
+			t.Errorf("/trainers still renders %q outside <details>: %s", banned, visible)
+		}
+	}
+	drawer := detailsDrawerText(t, doc, "How this is counted")
+	for _, want := range []string{"Data from", "CC BY 4.0", "world:eglink", "annot:cjber", "Pinned build 1.60.1.71619."} {
+		if !strings.Contains(drawer, want) {
+			t.Errorf("/trainers counting drawer missing %q", want)
+		}
+	}
 }
 
 func TestVendorsIndexNonRegression(t *testing.T) {
@@ -363,7 +378,7 @@ func TestVendorsIndexNonRegression(t *testing.T) {
 	doc.Find("table.sources-table thead th").Each(func(_ int, s *goquery.Selection) {
 		headers = append(headers, strings.TrimSpace(s.Text()))
 	})
-	wantHeaders := []string{"Vendor", "Stock entries", "Distinct items", "Visits / players", "Last seen", "world:eglink"}
+	wantHeaders := []string{"Vendor", "Items", "Visits / players", "Last seen"}
 	if strings.Join(headers, "|") != strings.Join(wantHeaders, "|") {
 		t.Errorf("/vendors headers changed: %v want %v", headers, wantHeaders)
 	}
@@ -376,23 +391,92 @@ func TestVendorsIndexNonRegression(t *testing.T) {
 	if len(cells) != len(headers) {
 		t.Errorf("/vendors cells = %d, want %d headers", len(cells), len(headers))
 	}
-	if got := strings.Join(cells, "|"); got != "[Susan](#10)|4|3|5 / 2|2026-12-19|world:eglink" {
+	if got := strings.Join(cells, "|"); got != "[Susan](#10)|3|5 / 2|2026-12-19" {
 		t.Errorf("/vendors cell output changed: %q", got)
+	}
+	// One clean numeric Items count (distinct items, right-aligned) replaces the
+	// two identical visible count columns; the tertiary column hides on mobile.
+	rowCells := rows.Eq(0).Find("td")
+	if cls, _ := rowCells.Eq(1).Attr("class"); !strings.Contains(cls, "li-num") {
+		t.Errorf("/vendors Items cell class = %q, want li-num", cls)
+	}
+	if cls, _ := rowCells.Eq(2).Attr("class"); !strings.Contains(cls, "hidden") || !strings.Contains(cls, "md:table-cell") {
+		t.Errorf("/vendors Visits cell class = %q, want hidden md:table-cell", cls)
+	}
+	if cls, _ := rowCells.Eq(3).Attr("class"); !strings.Contains(cls, "li-date") {
+		t.Errorf("/vendors Last seen cell class = %q, want li-date nowrap", cls)
+	}
+	if thCls, _ := doc.Find("table.sources-table thead th").Eq(2).Attr("class"); !strings.Contains(thCls, "hidden") || !strings.Contains(thCls, "md:table-cell") {
+		t.Errorf("/vendors Visits header class = %q, want hidden md:table-cell", thCls)
 	}
 	// Shared helper signature/output guard: direct appendVendorRows call.
 	vm := IndexVM{}
 	appendVendorRows(&vm, store.vendorRows)
-	if len(vm.Rows) != 1 || strings.Join(vm.Rows[0].Cells, "|") != "4|3|5 / 2|2026-12-19|world:eglink" || vm.Rows[0].Href != "/vendors/10" {
+	if len(vm.Rows) != 1 || strings.Join(vm.Rows[0].Cells, "|") != "3|5 / 2|2026-12-19" ||
+		strings.Join(vm.Rows[0].DetailCells, "|") != "4|3" || vm.Rows[0].Href != "/vendors/10" {
 		t.Errorf("appendVendorRows output changed: %+v", vm.Rows)
 	}
 	lead := doc.Find("p.sources-lead").Text()
-	if lead != "1 vendors recorded by players through EG Link (build 1.60.1.71619; a sparse sample, not a complete vendor census)." {
+	if lead != "1 vendors recorded by players; a sparse sample, not a complete vendor census." {
 		t.Errorf("/vendors lead changed: %q", lead)
 	}
-	reading := semtest.MeasureHTML(rec.Body.String()).Reading
+	// Provenance/attribution/layer/build strings live only inside the one
+	// collapsed counting drawer, and the per-vendor stock-entry vs distinct-item
+	// values stay in the served HTML there.
+	body := rec.Body.String()
+	visible := textOutsideDetails(t, body)
+	for _, banned := range []string{"world:", "annot:", "Data from", "CC BY", "1.60"} {
+		if strings.Contains(visible, banned) {
+			t.Errorf("/vendors still renders %q outside <details>: %s", banned, visible)
+		}
+	}
+	drawer := detailsDrawerText(t, doc, "How this is counted")
+	for _, want := range []string{
+		"Data from Efficient Games", "licensed under CC BY 4.0", "world:eglink",
+		"Pinned build 1.60.1.71619.", "Stock entries", "Distinct items",
+	} {
+		if !strings.Contains(drawer, want) {
+			t.Errorf("/vendors counting drawer missing %q", want)
+		}
+	}
+	detailRows := doc.Find("details.li-details table.li-detail-table tbody tr")
+	if detailRows.Length() != 1 {
+		t.Fatalf("/vendors drawer detail rows = %d, want 1", detailRows.Length())
+	}
+	var detailCells []string
+	detailRows.Eq(0).Find("td").Each(func(_ int, s *goquery.Selection) { detailCells = append(detailCells, strings.TrimSpace(s.Text())) })
+	if got := strings.Join(detailCells, "|"); got != "Susan|4|3" {
+		t.Errorf("/vendors drawer detail cells = %q, want Susan|4|3", got)
+	}
+	reading := semtest.MeasureHTML(body).Reading
 	// +3 words vs the pre-bfilters 145 baseline: Name label, Filter button, and the
 	// house counter "results" suffix (matches /dungeons "Showing 1–N of M results").
 	if reading > 200 {
 		t.Errorf("/vendors reading words = %d, budget max 200", reading)
 	}
+}
+
+// textOutsideDetails returns the visible text of body with <details>, <script>
+// and <style> subtrees removed, matching the outside-drawer provenance audit.
+func textOutsideDetails(t *testing.T, body string) string {
+	t.Helper()
+	doc, err := goquery.NewDocumentFromReader(strings.NewReader(body))
+	if err != nil {
+		t.Fatalf("parse html with goquery: %v", err)
+	}
+	doc.Find("details, script, style").Remove()
+	return doc.Find("body").First().Text()
+}
+
+// detailsDrawerText returns the text of the collapsed <details> whose summary
+// matches summaryText (empty when absent).
+func detailsDrawerText(t *testing.T, doc *goquery.Document, summaryText string) string {
+	t.Helper()
+	var out string
+	doc.Find("details").Each(func(_ int, s *goquery.Selection) {
+		if strings.TrimSpace(s.Find("summary").First().Text()) == summaryText {
+			out = s.Text()
+		}
+	})
+	return out
 }

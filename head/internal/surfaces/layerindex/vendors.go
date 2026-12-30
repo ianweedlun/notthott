@@ -94,16 +94,20 @@ SELECT e.id,
 
 func appendVendorRows(vm *IndexVM, rows []oracle2.VendorIndexRow) {
 	for _, r := range rows {
+		entries := render.FormatInt(r.EntriesCount)
+		distinct := render.FormatInt(r.DistinctItems)
 		vm.Rows = append(vm.Rows, IndexRow{
 			ID:   r.NPCID,
 			Href: "/vendors/" + strconv.FormatInt(r.NPCID, 10),
 			Name: nameOr(derefString(r.Name), r.NPCID),
 			Cells: []string{
-				render.FormatInt(r.EntriesCount),
-				render.FormatInt(r.DistinctItems),
+				distinct,
 				optInt64(r.Visits) + " / " + optInt64(r.Sources),
 				orDash(derefString(r.LastSeen)),
-				"world:eglink",
+			},
+			DetailCells: []string{
+				entries,
+				distinct,
 			},
 		})
 	}
@@ -176,15 +180,17 @@ func handleVendors(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	vm := newVM("vendors", "Vendors", "Vendor",
-		[]string{"Stock entries", "Distinct items", "Visits / players", "Last seen", "world:eglink"},
+		[]string{"Items", "Visits / players", "Last seen"},
 		[][]string{
 			{"vendor", "One row in the statement model's vendor kind (world:eglink)."},
-			{"stock entries / distinct items", "Per-vendor recorded entry and distinct-item counts."},
+			{"stock entries / distinct items", "Per-vendor recorded entry and distinct-item counts; the Items column shows the distinct-item count and this drawer lists both."},
 			{"visits / players", "Per-record visit and player-source counts."},
 			{"completeness", "A sparse sample, not a complete vendor census; the client export has no NPC vendor stock table in this export's census."},
 		},
-		fmt.Sprintf("%s vendors recorded by players through EG Link (build %s; a sparse sample, not a complete vendor census).", render.FormatInt(total), orDash(meta.Build)),
+		fmt.Sprintf("%s vendors recorded by players; a sparse sample, not a complete vendor census.", render.FormatInt(total)),
 		vendorsAttribution(), total, page, pageSize)
+	vm.CellClasses = []string{"li-num", "li-num hidden md:table-cell", "li-date"}
+	vm.DetailHeaders = []string{"Stock entries", "Distinct items"}
 	vm.Meta = meta
 	vm.Query = q
 	vm.HasFilters = q != ""
