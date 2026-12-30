@@ -97,16 +97,19 @@ func TestCuratedPrimariesAndScopeChips(t *testing.T) {
 	}
 	body := rec.Body.String()
 
-	// Every curated primary replaces the raw figure on its card.
+	// Every card shows the linked destination index total (fresh-eyes P0-7),
+	// which is the same raw public.entities count as the destination page's
+	// "Showing … of N results" line; the curated in-game population is
+	// disclosed in the Counts & scope drawer, not shown as the card figure.
 	wantPrimary := map[string]string{
-		"zone":    "45",
-		"faction": "73",
-		"item":    "26,169",
-		"spell":   "32,099",
-		"title":   "40",
-		"mount":   "139",
-		"holiday": "15",
-		"dungeon": "47",
+		"zone":    "1,460",
+		"faction": "253",
+		"item":    "32,104",
+		"spell":   "33,200",
+		"title":   "41",
+		"mount":   "144",
+		"holiday": "23",
+		"dungeon": "48",
 	}
 	for kind, want := range wantPrimary {
 		sel := doc.Find(`.icount[data-count-kind="` + kind + `"]`)
@@ -275,17 +278,18 @@ func TestCuratedFallbackWithoutCuratedQuerier(t *testing.T) {
 }
 
 func TestApplyCardCountRules(t *testing.T) {
-	// Curated kind: primary = curated, scope chip composed from both figures.
+	// Curated kind: primary is the destination total (fresh-eyes P0-7), and
+	// the scope chip discloses the curated in-game population beside it.
 	ic := IntentCard{}
 	applyCardCount(&ic, "zone", map[string]int64{"zone": 1460}, map[string]int64{"zone": 45})
-	if ic.CountText != "45" || !ic.HasCount || ic.CountKind != "zone" {
+	if ic.CountText != "1,460" || !ic.HasCount || ic.CountKind != "zone" {
 		t.Fatalf("curated card = %+v", ic)
 	}
 	if !ic.HasScope || ic.ScopeSummary != "scope" || ic.ScopeBody != "45 world zones · 1,460 client areas · excludes capital cities and instanced battlegrounds" {
 		t.Fatalf("curated scope chip = %+v", ic)
 	}
 
-	// Missing curated entry falls back to the raw count with no chip.
+	// Missing curated entry keeps the destination total with no chip.
 	ic2 := IntentCard{}
 	applyCardCount(&ic2, "zone", map[string]int64{"zone": 1460}, nil)
 	if ic2.CountText != "1,460" || ic2.HasScope {
