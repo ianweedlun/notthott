@@ -397,6 +397,7 @@ func attachSectionItemSoldBy(ctx context.Context, sq sectionStatementQuerier, id
 		return
 	}
 	names := map[int64]string{}
+	limited := map[int64]oracle2.HeldLimitedStockEntry{}
 	if sq != nil {
 		idStrs := make([]string, 0, len(pre.Rows))
 		for _, r := range pre.Rows {
@@ -415,8 +416,11 @@ func attachSectionItemSoldBy(ctx context.Context, sq sectionStatementQuerier, id
 				}
 			}
 		}
+		// Optional per-row base stock / restock annotations from held
+		// npc.limited_stock statements (zero extra queries: same npc rows).
+		limited = oracle2.LimitedStockForItemFromStatements(itemID, nstmts)
 	}
-	hv := oracle2.HeldVendorsFromStatements(itemID, stmts, vendorStmts, names)
+	hv := oracle2.HeldVendorsFromStatementsWithLimitedStock(itemID, stmts, vendorStmts, limited, names)
 	rows := make([]map[string]any, 0, len(hv.Rows))
 	for _, r := range hv.Rows {
 		rows = append(rows, r.APIRow())

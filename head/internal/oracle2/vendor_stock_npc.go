@@ -37,6 +37,12 @@ type VendorStockForNPCRow struct {
 	EntrySources   *int64
 	CostCopper     *int64
 	CostText       string
+	// StockMax and RestockSeconds are present ONLY when the NPC has a held
+	// annot:foreverfraddons npc.limited_stock entry for this item: base stock
+	// capacity and base restock interval from server config (never live
+	// remaining stock or a live countdown timer).
+	StockMax       *int64
+	RestockSeconds *int64
 	Layer          string
 	Build          string
 	Source         string
@@ -91,6 +97,12 @@ func (r VendorStockForNPCRow) APIRow() map[string]any {
 	if r.CostCopper != nil {
 		row["cost_copper"] = *r.CostCopper
 		row["cost_text"] = r.CostText
+	}
+	if r.StockMax != nil {
+		row["stock_max"] = *r.StockMax
+	}
+	if r.RestockSeconds != nil {
+		row["restock_seconds"] = *r.RestockSeconds
 	}
 	return row
 }
@@ -217,6 +229,14 @@ func FormatCopperGSC(copper int64) string {
 // non-nil, supplies resolved item names; missing names fall back to the EG
 // stock row name, then "Item <id>".
 func VendorStockForNPCFromStatements(npcID int64, soldByStmts, vendorStockStmts []StatementRow, itemNames map[int64]string) VendorStockForNPC {
+	return VendorStockForNPCFromStatementsWithLimitedStock(npcID, soldByStmts, vendorStockStmts, nil, itemNames)
+}
+
+// VendorStockForNPCFromStatementsWithLimitedStock is
+// VendorStockForNPCFromStatements plus optional npc.limited_stock annotations
+// keyed by item_id for this NPC. Non-limited rows never carry
+// stock_max/restock_seconds; the union item set and counts are unchanged.
+func VendorStockForNPCFromStatementsWithLimitedStock(npcID int64, soldByStmts, vendorStockStmts []StatementRow, limitedStock map[int64]HeldLimitedStockEntry, itemNames map[int64]string) VendorStockForNPC {
 	out := VendorStockForNPC{NPCID: npcID}
 	if npcID <= 0 {
 		out.Rows = []VendorStockForNPCRow{}
@@ -340,6 +360,11 @@ func VendorStockForNPCFromStatements(npcID int64, soldByStmts, vendorStockStmts 
 			r.Layer = out.EGLayerName()
 			r.Build = out.EGBuild
 			r.Source = out.EGSource
+		}
+		if e, ok := limitedStock[r.ItemID]; ok {
+			mx, rs := e.MaxCount, e.RestockSeconds
+			r.StockMax = &mx
+			r.RestockSeconds = &rs
 		}
 		if name := strings.TrimSpace(itemNames[r.ItemID]); name != "" {
 			r.Name = name
@@ -485,14 +510,18 @@ func QueryVendorStockForNPC(ctx context.Context, pool *pgxpool.Pool, npcID int64
 	if err != nil {
 		return nil, err
 	}
-	res := VendorStockForNPCFromStatements(npcID, soldStmts, vendorStmts, nil)
+	limited, lerr := QueryLimitedStockForNPC(ctx, pool, npcID)
+	if lerr != nil {
+		limited = nil
+	}
+	res := VendorStockForNPCFromStatementsWithLimitedStock(npcID, soldStmts, vendorStmts, limited, nil)
 	if len(res.Rows) > 0 {
 		ids := make([]int64, 0, len(res.Rows))
 		for _, r := range res.Rows {
 			ids = append(ids, r.ItemID)
 		}
 		if names, nerr := heldItemNames(ctx, pool, ids); nerr == nil {
-			res = VendorStockForNPCFromStatements(npcID, soldStmts, vendorStmts, names)
+			res = VendorStockForNPCFromStatementsWithLimitedStock(npcID, soldStmts, vendorStmts, limited, names)
 		}
 	}
 	return &res, nil

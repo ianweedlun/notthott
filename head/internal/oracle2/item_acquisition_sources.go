@@ -39,6 +39,12 @@ type HeldVendorForItemRow struct {
 	ClientBuyPrice *int64
 	PriceKey5Match *bool
 	EntrySources   *int64
+	// StockMax and RestockSeconds are present ONLY when the vendor NPC has a
+	// held annot:foreverfraddons npc.limited_stock entry for this item: base
+	// stock capacity and base restock interval from server config (never live
+	// remaining stock or a live countdown timer).
+	StockMax       *int64
+	RestockSeconds *int64
 	Layer          string
 	Source         string
 	TargetBuild    string
@@ -70,6 +76,12 @@ func (r HeldVendorForItemRow) APIRow() map[string]any {
 		if r.EntrySources != nil {
 			row["entry_sources"] = *r.EntrySources
 		}
+	}
+	if r.StockMax != nil {
+		row["stock_max"] = *r.StockMax
+	}
+	if r.RestockSeconds != nil {
+		row["restock_seconds"] = *r.RestockSeconds
 	}
 	return row
 }
@@ -139,6 +151,14 @@ func decodeStatementJSON(raw string, out any) bool {
 // (in_sold_by / eg_observed). names, when non-nil, supplies resolved NPC names;
 // missing names fall back to "NPC <id>".
 func HeldVendorsFromStatements(itemID int64, itemSourceStmts, vendorStockStmts []StatementRow, names map[int64]string) HeldVendorsForItem {
+	return HeldVendorsFromStatementsWithLimitedStock(itemID, itemSourceStmts, vendorStockStmts, nil, names)
+}
+
+// HeldVendorsFromStatementsWithLimitedStock is HeldVendorsFromStatements plus
+// the optional npc.limited_stock annotations keyed by npc_id for this item.
+// Rows not in limitedStock never carry stock_max/restock_seconds; the union
+// membership and counts are unchanged.
+func HeldVendorsFromStatementsWithLimitedStock(itemID int64, itemSourceStmts, vendorStockStmts []StatementRow, limitedStock map[int64]HeldLimitedStockEntry, names map[int64]string) HeldVendorsForItem {
 	out := HeldVendorsForItem{ItemID: itemID}
 	idStr := strconv.FormatInt(itemID, 10)
 
@@ -241,6 +261,11 @@ func HeldVendorsFromStatements(itemID int64, itemSourceStmts, vendorStockStmts [
 		}
 		if a.row.EGObserved {
 			out.EGObservedTotal++
+		}
+		if e, ok := limitedStock[a.row.NPCID]; ok {
+			mx, rs := e.MaxCount, e.RestockSeconds
+			a.row.StockMax = &mx
+			a.row.RestockSeconds = &rs
 		}
 		name := ""
 		if names != nil {
@@ -475,9 +500,17 @@ func QueryHeldVendorsForItem(ctx context.Context, pool *pgxpool.Pool, itemID int
 		}
 	}
 	if len(res.Rows) > 0 {
-		if names, nerr := heldVendorNames(ctx, pool, res.NPCIDs()); nerr == nil {
-			res = HeldVendorsFromStatements(itemID, soldStmts, vendorStmts, names)
+		limited := map[int64]HeldLimitedStockEntry{}
+		if ls, lerr := QueryLimitedStockForItem(ctx, pool, itemID); lerr == nil && ls != nil {
+			for _, e := range ls.Entries {
+				limited[e.NPCID] = HeldLimitedStockEntry{ItemID: itemID, MaxCount: e.MaxCount, RestockSeconds: e.RestockSeconds}
+			}
 		}
+		var names map[int64]string
+		if nn, nerr := heldVendorNames(ctx, pool, res.NPCIDs()); nerr == nil {
+			names = nn
+		}
+		res = HeldVendorsFromStatementsWithLimitedStock(itemID, soldStmts, vendorStmts, limited, names)
 	}
 	return &res, nil
 }

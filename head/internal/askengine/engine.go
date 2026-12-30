@@ -219,6 +219,14 @@ func dispatch(ctx context.Context, store Store, text string, sess *SessionState)
 		return *r
 	}
 
+	// 6-ls. Item limited-stock restock-interval questions ("what is the
+	// restock interval for item <id>?", "is item <id> limited stock?", "is
+	// <item> limited stock?"). Narrow and collision-free; unresolved /
+	// non-item targets fall through unchanged.
+	if r, ok := limitedStockPreDispatch(ctx, store, text); ok {
+		return *r
+	}
+
 	// 6. NPC loot-drop natural phrasings ("what does <NPC> drop?", "what drops
 	// from <NPC>?", "loot from <NPC>?"): NPC-target-only, runs BEFORE item
 	// drop sources so "what drops from <NPC>?" is not swallowed by

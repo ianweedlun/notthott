@@ -282,10 +282,18 @@ type ItemSourcesVM struct {
 // absent from the pinned slice, so attribution is slice-level only.
 const ForeverFraddonsAttribution = "Data from foreverfraddons/forever-db (GPL-3.0; CC BY-SA 4.0 parts)"
 
+// ItemSoldByRowVM is one vendor NPC row in the Sold by section. Note carries
+// the optional base-stock / base-restock annotation for limited-stock items
+// (empty for non-limited vendors).
+type ItemSoldByRowVM struct {
+	LinkedEntity
+	Note string
+}
+
 // ItemSoldByVM lists the vendor NPCs that sell an item from the additive
 // annot:foreverfraddons item_source.sold_by statement.
 type ItemSoldByVM struct {
-	Rows        []LinkedEntity
+	Rows        []ItemSoldByRowVM
 	Total       int
 	Layer       string
 	Build       string
@@ -1452,19 +1460,35 @@ func buildItemSoldBy(
 	if ensureNames != nil {
 		_ = ensureNames(ctx, refs)
 	}
+	npcIDStrs := make([]string, 0, len(pre.Rows))
+	for _, r := range pre.Rows {
+		npcIDStrs = append(npcIDStrs, strconv.FormatInt(r.NPCID, 10))
+	}
+	// Optional per-row base stock / restock annotations from held
+	// npc.limited_stock statements for these vendor NPCs.
+	limited := map[int64]oracle2.HeldLimitedStockEntry{}
+	if npcStmts, qerr := stmtSrc.QueryStatementsByKinds(ctx, []string{"npc"}, npcIDStrs); qerr == nil {
+		limited = oracle2.LimitedStockForItemFromStatements(itemID, npcStmts)
+	}
 	names := make(map[int64]string, len(pre.Rows))
 	for _, r := range pre.Rows {
 		ns := strconv.FormatInt(r.NPCID, 10)
 		names[r.NPCID] = lookupEntityName(allNames, "npc", ns, "NPC")
 	}
-	hv := oracle2.HeldVendorsFromStatements(itemID, stmts, vendorStmts, names)
-	rows := make([]LinkedEntity, 0, len(hv.Rows))
+	hv := oracle2.HeldVendorsFromStatementsWithLimitedStock(itemID, stmts, vendorStmts, limited, names)
+	rows := make([]ItemSoldByRowVM, 0, len(hv.Rows))
 	for _, r := range hv.Rows {
 		ns := strconv.FormatInt(r.NPCID, 10)
-		rows = append(rows, LinkedEntity{
-			Href: "/npcs/" + ns,
-			Name: r.Name,
-		})
+		row := ItemSoldByRowVM{
+			LinkedEntity: LinkedEntity{
+				Href: "/npcs/" + ns,
+				Name: r.Name,
+			},
+		}
+		if r.StockMax != nil && r.RestockSeconds != nil {
+			row.Note = oracle2.LimitedStockConfigLabel(*r.StockMax, *r.RestockSeconds)
+		}
+		rows = append(rows, row)
 	}
 	vm := &ItemSoldByVM{
 		Rows:  rows,

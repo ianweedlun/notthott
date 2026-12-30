@@ -287,6 +287,9 @@ templ ItemSoldBySection(s ItemSoldByVM) {
 				for _, r := range s.Rows {
 					<li class="text-sm">
 						@detailRecordLink(r.Href, r.Name, r.Quality)
+						if r.Note != "" {
+							<span class="ml-2 text-xs text-base-content/70" data-sold-by-note="1">{ r.Note }</span>
+						}
 					</li>
 				}
 			</ul>
@@ -662,7 +665,12 @@ templ NPCVendorStockSection(s NPCVendorStockVM) {
 				<tbody>
 					for _, r := range s.Rows {
 						<tr class="border-neutral align-top" data-vendor-stock-row="1" data-item-id={ fmt.Sprintf("%d", r.ItemID) } data-source={ r.SourceKey }>
-							<td>@detailRecordLink(r.ItemLink.Href, r.ItemLink.Name, r.ItemLink.Quality)</td>
+							<td>
+								@detailRecordLink(r.ItemLink.Href, r.ItemLink.Name, r.ItemLink.Quality)
+								if r.LimitedStockNote != "" {
+									<span class="block text-xs text-base-content/70" data-limited-stock-note="1">{ r.LimitedStockNote }</span>
+								}
+							</td>
 							<td class="font-mono text-xs" data-source-flag={ r.SourceKey }>{ r.SourceKey }</td>
 							<td class="tabular-nums">{ r.StackText }</td>
 							<td class="tabular-nums">{ r.CostText }</td>
