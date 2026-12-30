@@ -39,7 +39,9 @@ func decFreshEyesRecs() []EventRecord {
 //     on the placeholder)
 //   - colour legend maps swatch -> event link, start chips carry a tinted band,
 //     continuation lanes are soft 5px event-tinted strips (never #4c8fc4 blue)
-//   - mobile CSS hides the 7-column grid below 640px while keeping it in the DOM
+//   - mobile CSS keeps the grid + legend visible but hides the in-cell chip text
+//     labels below 640px (colored bands + bar links remain) so labels never wrap
+//     mid-word; the full-width month list below carries the readable names
 func TestEventsCalendarFreshEyesReadabilityAndPlainCopy(t *testing.T) {
 	now := time.Date(2026, 12, 30, 12, 0, 0, 0, time.UTC)
 	recs := decFreshEyesRecs()
@@ -50,14 +52,15 @@ func TestEventsCalendarFreshEyesReadabilityAndPlainCopy(t *testing.T) {
 	doc := semtest.ParseHTML(t, html)
 
 	vis := visibleTextOutsideDetails(t, html)
-	for _, banned := range []string{"held", "name not available", "Flags:", "1.60."} {
+	for _, banned := range []string{"held", "name not available", "Flags:", "1.60.", "unnamed"} {
 		if strings.Contains(strings.ToLower(vis), strings.ToLower(banned)) {
 			t.Errorf("visible /events text outside <details> contains %q: %q", banned, vis)
 		}
 	}
 	for _, want := range []string{
-		"Colored bands show the days an event runs; labels mark start dates. Events with no known start dates are listed below.",
-		"Unnamed holiday (no name in game data)",
+		"Colored bands show the days an event runs; labels mark start dates (hidden on narrow screens — see the Events in this month list below). Events with no known start dates are listed below.",
+		"[Darkmoon Faire]",
+		"[Feast of Winter Veil]",
 	} {
 		if !strings.Contains(vis, want) {
 			t.Errorf("visible /events text missing %q", want)
@@ -99,8 +102,8 @@ func TestEventsCalendarFreshEyesReadabilityAndPlainCopy(t *testing.T) {
 	}
 	chips.Each(func(_ int, s *goquery.Selection) {
 		style, _ := s.Attr("style")
-		if !strings.Contains(style, "border-left:3px solid #") || !strings.Contains(style, "background:rgba(") {
-			t.Errorf("start chip style = %q, want tinted left border + soft background", style)
+		if !strings.Contains(style, "border:1px solid #") || !strings.Contains(style, "background:rgba(") {
+			t.Errorf("start chip style = %q, want tinted full border + soft background", style)
 		}
 	})
 	bars := doc.Find("#event-calendar span.cal-bar")
@@ -120,39 +123,53 @@ func TestEventsCalendarFreshEyesReadabilityAndPlainCopy(t *testing.T) {
 		}
 	})
 
-	// Unnamed month-agenda rows never show a bare "Running now" label.
-	unnamedSeen := false
-	for _, me := range monthEvents {
-		row := doc.Find("#events-in-month li.month-event-row[data-event-id='" + me.ID + "']")
-		if row.Length() != 1 {
-			t.Errorf("month row for %s count = %d, want 1", me.ID, row.Length())
-			continue
-		}
-		if style, _ := row.Attr("style"); !strings.Contains(style, "font-size:14px") {
-			t.Errorf("month row %s style = %q, want 14px mobile-readable type", me.ID, style)
-		}
-		if link := row.Find("a[href='/events/" + me.ID + "']"); link.Length() != 1 {
-			t.Errorf("month row %s missing link", me.ID)
-		} else if got := strings.TrimSpace(link.Text()); got != me.Label {
-			t.Errorf("month row %s label = %q, want %q", me.ID, got, me.Label)
-		}
-		if me.Unnamed {
-			unnamedSeen = true
-			if row.Find(".month-event-now-label").Length() != 0 {
-				t.Errorf("unnamed row %s must not show a bare Running now label", me.ID)
-			}
-		}
+	// Unnamed record 193 never appears on the grid, legend, or month agenda; it
+	// is listed only inside the closed unlisted-records drawer.
+	if monthEventFor(bvm.Calendar, "193") != nil {
+		t.Error("unnamed record 193 must not appear in MonthEvents")
 	}
-	if !unnamedSeen {
-		t.Error("December fixture should include an unnamed holiday row")
+	if n := doc.Find("#events-in-month li.month-event-row[data-event-id='193']").Length(); n != 0 {
+		t.Errorf("unnamed record 193 month-agenda rows = %d, want 0", n)
+	}
+	if n := doc.Find("#event-calendar td.cal-day .cal-event[data-cal-event='193']").Length(); n != 0 {
+		t.Errorf("unnamed record 193 calendar-grid entries = %d, want 0", n)
+	}
+	unlisted := doc.Find("details.cal-unlisted")
+	if unlisted.Length() != 1 || unlisted.AttrOr("open", "") != "" {
+		t.Fatal("unlisted internal records drawer missing or open by default")
+	}
+	if rows := unlisted.Find("li.unlisted-row").Length(); rows != 1 {
+		t.Errorf("unlisted rows = %d, want 1", rows)
+	}
+	row193 := unlisted.Find("li.unlisted-row[data-event-id='193']")
+	if row193.Length() != 1 || row193.Find("a[href='/events/193']").Length() != 1 {
+		t.Fatal("unlisted row for 193 missing link")
+	}
+	if span := strings.TrimSpace(row193.Find(".unlisted-span").Text()); span != "Dec 1, 2026 – Jan 1, 2027 (31 days, no client title)" {
+		t.Errorf("unlisted 193 span = %q", span)
 	}
 
-	// Mobile: hide the dense grid + legend under 640px, keep the table in DOM.
+	// Mobile: keep the calendar grid + legend visible; hide the in-cell chip
+	// text labels below 640px (day numbers, soft bands and bar links remain) so
+	// a ~51px cell never splits [Call to Arms: Darkspear Islands] mid-word. The
+	// full-width month list below carries the readable names.
 	if !strings.Contains(html, "@media (max-width: 639px)") {
 		t.Error("component <style> missing the <640px media query")
 	}
-	if !strings.Contains(html, ".events-calendar-wrap, .events-cal-legend { display: none; }") {
-		t.Error("component <style> missing the mobile hide rule for grid + legend")
+	if !strings.Contains(html, ".events-calendar .cal-chip, .events-calendar .cal-chip-meta { display: none !important; }") {
+		t.Error("component <style> must hide in-cell chip text labels below 640px")
+	}
+	if strings.Contains(html, "overflow-wrap:anywhere;word-break:break-word") {
+		t.Error("visible calendar chip styles must not use overflow-wrap:anywhere (mid-word breaking)")
+	}
+	if !strings.Contains(html, "overflow-wrap:break-word;word-break:normal;font-size:12px;line-height:1.25") {
+		t.Error("calendar chip style missing overflow-wrap:break-word;word-break:normal")
+	}
+	if got := doc.Find("#events-in-month li.month-event-row a").First().AttrOr("style", ""); got != "overflow-wrap:break-word;word-break:normal" {
+		t.Errorf("month-event-row link style = %q, want overflow-wrap:break-word;word-break:normal", got)
+	}
+	if strings.Contains(html, ".events-calendar-wrap, .events-cal-legend { display: none; }") {
+		t.Error("component <style> must not hide the calendar grid + legend on mobile")
 	}
 	if n := doc.Find("#event-calendar table.events-calendar").Length(); n != 1 {
 		t.Errorf("events-calendar table in DOM = %d, want 1 (hidden via CSS only)", n)
@@ -190,12 +207,12 @@ func TestEventsCalendarOtherMonthsClean(t *testing.T) {
 		bvm.Calendar = buildCalendarVM(recs, filter, now)
 		html := renderBrowseVM(t, bvm)
 		vis := visibleTextOutsideDetails(t, html)
-		for _, banned := range []string{"held", "name not available", "Flags:", "1.60."} {
+		for _, banned := range []string{"held", "name not available", "Flags:", "1.60.", "unnamed"} {
 			if strings.Contains(strings.ToLower(vis), strings.ToLower(banned)) {
 				t.Errorf("%04d-%02d visible text outside <details> contains %q", ym[0], ym[1], banned)
 			}
 		}
-		if !strings.Contains(vis, "Colored bands show the days an event runs; labels mark start dates. Events with no known start dates are listed below.") {
+		if !strings.Contains(vis, "Colored bands show the days an event runs; labels mark start dates (hidden on narrow screens — see the Events in this month list below). Events with no known start dates are listed below.") {
 			t.Errorf("%04d-%02d missing plain calendar caption", ym[0], ym[1])
 		}
 		doc := semtest.ParseHTML(t, html)

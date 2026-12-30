@@ -128,6 +128,164 @@ func holidayScheduleSummary(raws []uint64, present bool) (string, int) {
 	return strings.Join(labels[:shown], "; "), len(labels) - shown
 }
 
+// eventLoopParams reports the looping recurrence of a client Holiday row.
+// Measured against the pinned 1.60.1.71619 export (and the 71542 export):
+// Looping=1 rows are exactly {1840, 1841, 1842}, the same set carrying
+// Duration_1 > 0. The client calendar labels each occurrence on its START and
+// END day (Blizzard_Calendar.lua ShouldDisplayEventOnCalendar hides ONGOING
+// days); the December 2026 client screenshot matches anchor + k*step with
+// span = Duration_0 (168h = 7 days) and step = Duration_0 + Duration_1
+// (168 + 336 = 504h = 21 days). Duration_1 is the gap after an occurrence,
+// not the cycle length.
+func eventLoopParams(rec EventRecord) (spanHours, stepHours int64, ok bool) {
+	looping, lok := holidayIntField(rec, "looping")
+	if !lok || looping == 0 {
+		return 0, 0, false
+	}
+	d0, ok0 := holidayIntField(rec, "duration")
+	d1, ok1 := holidayIntField(rec, "duration_1")
+	if !ok0 || !ok1 || d0 <= 0 || d1 <= 0 {
+		return 0, 0, false
+	}
+	return d0, d0 + d1, true
+}
+
+// holidayIntField reads an integer-valued statement property off a record.
+func holidayIntField(rec EventRecord, prop string) (int64, bool) {
+	for _, r := range rec.Fields {
+		if r.Property != prop {
+			continue
+		}
+		if v, ok := jsonInt(r.ValueJSON); ok {
+			return v, true
+		}
+	}
+	return 0, false
+}
+
+func monthDayLabel(t time.Time) string {
+	return fmt.Sprintf("%s %d", time.Month(t.Month()).String()[:3], t.Day())
+}
+
+// occurrenceRangeLabel renders one expanded looping occurrence, e.g.
+// "Dec 1, 08:00 – Dec 8, 08:00". Years are added when the end crosses a year.
+func occurrenceRangeLabel(st, end time.Time) string {
+	if st.Year() == end.Year() {
+		return fmt.Sprintf("%s %d, %02d:%02d – %s %d, %02d:%02d",
+			time.Month(st.Month()).String()[:3], st.Day(), st.Hour(), st.Minute(),
+			time.Month(end.Month()).String()[:3], end.Day(), end.Hour(), end.Minute())
+	}
+	return fmt.Sprintf("%s %d, %d, %02d:%02d – %s %d, %d, %02d:%02d",
+		time.Month(st.Month()).String()[:3], st.Day(), st.Year(), st.Hour(), st.Minute(),
+		time.Month(end.Month()).String()[:3], end.Day(), end.Year(), end.Hour(), end.Minute())
+}
+
+// unlistedHolidaySpan explains an internal no-title Holiday row in plain
+// English for the closed "Unlisted internal calendar records" drawer, paired
+// with raw client field lines that stay inside a nested <details>. It never
+// invents a date for sentinel placeholders.
+func unlistedHolidaySpan(rec EventRecord) (string, []string) {
+	raws, present := eventDates(rec)
+	durHours := eventDurationHours(rec)
+	durLbl := durationSpanLabel(durHours)
+
+	var rawLines []string
+	rawLines = append(rawLines, holidayScheduleDetailLines(raws, present)...)
+	rawLines = append(rawLines, fmt.Sprintf("Holidays.Duration_0: %d hours", durHours))
+	if rec.FlagsSet {
+		rawLines = append(rawLines, "Flags: "+decodeHolidayFlags(rec.Flags))
+	}
+
+	var first *DecodedHolidayDate
+	sentinels := 0
+	if present {
+		for _, r := range raws {
+			if r == 0 || r > math.MaxUint32 {
+				continue
+			}
+			raw := uint32(r)
+			if d, ok := DecodeHolidayDate(raw); ok {
+				if first == nil {
+					dd := d
+					first = &dd
+				}
+			} else if IsHolidayDateSentinel(raw) {
+				sentinels++
+			}
+		}
+	}
+	if first == nil {
+		if sentinels > 0 {
+			return unnamedNoDateNote, rawLines
+		}
+		return "No calendar dates in client data", rawLines
+	}
+	baseYear := 2000
+	if !first.Recurring {
+		baseYear = first.Year
+	}
+	st := time.Date(baseYear, time.Month(first.Month), first.Day, first.Hour, first.Minute, 0, 0, time.UTC)
+	if durHours <= 0 {
+		if first.Recurring {
+			return fmt.Sprintf("%s each year (no duration, no client title)", monthDayLabel(st)), rawLines
+		}
+		return fmt.Sprintf("%s, %d (no duration, no client title)", monthDayLabel(st), baseYear), rawLines
+	}
+	end := st.Add(time.Duration(durHours) * time.Hour)
+	if first.Recurring {
+		if monthDayLabel(st) == monthDayLabel(end) {
+			return fmt.Sprintf("%s each year (%s, no client title)", monthDayLabel(st), durLbl), rawLines
+		}
+		return fmt.Sprintf("%s – %s each year (%s, no client title)", monthDayLabel(st), monthDayLabel(end), durLbl), rawLines
+	}
+	if st.Year() == end.Year() {
+		if monthDayLabel(st) == monthDayLabel(end) {
+			return fmt.Sprintf("%s, %d (%s, no client title)", monthDayLabel(st), st.Year(), durLbl), rawLines
+		}
+		return fmt.Sprintf("%s – %s, %d (%s, no client title)", monthDayLabel(st), monthDayLabel(end), st.Year(), durLbl), rawLines
+	}
+	return fmt.Sprintf("%s, %d – %s, %d (%s, no client title)", monthDayLabel(st), st.Year(), monthDayLabel(end), end.Year(), durLbl), rawLines
+}
+
+const (
+	stranglethornSentinelNote = "Weekly tournament — exact recurring dates are not listed in the client calendar table"
+	genericSentinelNote       = "Exact recurring dates are not listed in the client calendar table"
+	unnamedNoDateNote         = "No calendar date in client data"
+)
+
+// eventSentinelOnly reports a Holiday row whose only nonzero date slots are
+// client sentinel placeholders (month=16/day=64): no real date is decodable.
+func eventSentinelOnly(rec EventRecord) bool {
+	dates, present := eventDates(rec)
+	if !present {
+		return false
+	}
+	anySentinel := false
+	for _, r := range dates {
+		if r == 0 || r > math.MaxUint32 {
+			continue
+		}
+		raw := uint32(r)
+		if _, ok := DecodeHolidayDate(raw); ok {
+			return false
+		}
+		if IsHolidayDateSentinel(raw) {
+			anySentinel = true
+		}
+	}
+	return anySentinel
+}
+
+// sentinelEventNote is the plain player-facing explanation for a named event
+// whose client date slot is only a sentinel placeholder (never a fabricated
+// recurring day).
+func sentinelEventNote(rec EventRecord) string {
+	if rec.ID == "301" {
+		return stranglethornSentinelNote
+	}
+	return genericSentinelNote
+}
+
 // holidayScheduleDetailLines pairs every decoded schedule date with its raw integer.
 func holidayScheduleDetailLines(raws []uint64, present bool) []string {
 	if !present {

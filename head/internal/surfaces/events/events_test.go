@@ -121,6 +121,7 @@ func sampleEvents() []EventRecord {
 		Fields: []oracle2.FieldRow{
 			fieldRow("301", "duration", `2`),
 			fieldRow("301", "flags", `3`),
+			fieldRow("301", "dates", `[536855424]`),
 			fieldRow("301", "name", `"Stranglethorn Fishing Extravaganza"`),
 		},
 	}
@@ -327,24 +328,33 @@ func TestBrowseCalendarMonthGridAndNav(t *testing.T) {
 		t.Errorf("Today link href = %q, want /events?year=...&month=...", got)
 	}
 
-	// August 2026: recurring Aug 7 events; the 61-day unnamed event spans
-	// 2026-08-07..2026-10-06, so its continuation bar appears on Aug 8.
+	// August 2026: recurring Aug 7 events are the no-title rows; they are kept
+	// out of the visible grid and listed only in the closed unlisted drawer.
 	rec = doBrowse(t, "/events?month=2026-08", q)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("GET /events?month=2026-08 status = %d", rec.Code)
 	}
 	doc = semtest.ParseHTML(t, rec.Body.String())
 	cal = doc.Find("#event-calendar")
-	day7 := cal.Find("td.cal-day[data-date='2026-08-07']")
-	if day7.Find("a.cal-chip[href='/events/1879']").Length() != 1 {
-		t.Errorf("Aug 7 calendar chip for event 1879 missing")
+	if n := cal.Find("td.cal-day a.cal-chip[href='/events/1879']").Length(); n != 0 {
+		t.Errorf("Aug 7 calendar chip for unnamed 1879 = %d, want 0 (hidden from grid)", n)
 	}
-	if meta := strings.TrimSpace(day7.Find("[data-cal-event='1879'] .cal-chip-meta").Text()); meta != "61 days" {
-		t.Errorf("Aug 7 event 1879 meta = %q, want 61 days (exact duration math)", meta)
+	if n := cal.Find("td.cal-day[data-date='2026-08-08'] span.cal-bar").Length(); n != 0 {
+		t.Errorf("Aug 8 continuation bars = %d, want 0 (unnamed 1879 not on grid)", n)
 	}
-	day8 := cal.Find("td.cal-day[data-date='2026-08-08']")
-	if day8.Find("span.cal-bar").Length() == 0 {
-		t.Errorf("Aug 8 continuation bar for the 61-day event missing")
+	if n := cal.Find("td.cal-day .cal-event[data-cal-event='1879']").Length(); n != 0 {
+		t.Errorf("Aug calendar grid places unnamed 1879 in %d cells", n)
+	}
+	unlisted := doc.Find("details.cal-unlisted")
+	if unlisted.Length() != 1 || unlisted.AttrOr("open", "") != "" {
+		t.Fatalf("unlisted records drawer missing or open by default")
+	}
+	row1879 := unlisted.Find("li.unlisted-row[data-event-id='1879']")
+	if row1879.Length() != 1 || row1879.Find("a[href='/events/1879']").Length() != 1 {
+		t.Fatal("unlisted drawer missing 1879 row/link")
+	}
+	if span := strings.TrimSpace(row1879.Find(".unlisted-span").Text()); span != "Aug 7 – Oct 7 each year (61 days, no client title)" {
+		t.Errorf("unlisted 1879 span = %q", span)
 	}
 	// All 23 rows stay in HTML inside the closed full-list drawer.
 	if rows := doc.Find("details.cal-all-events tr.event-row").Length(); rows != 23 {

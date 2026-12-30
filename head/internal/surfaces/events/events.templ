@@ -74,11 +74,14 @@ templ BrowsePage(meta render.PageMeta, vm BrowseViewModel) {
 					.events-calendar .cal-daynum { margin-bottom: 3px; }
 					.events-calendar .cal-event { margin-top: 4px; }
 					.events-calendar .cal-chip { min-width: 0; }
-					.events-calendar .cal-chip-meta { margin: 1px 0 0 6px; }
+					.events-calendar .cal-chip-meta { margin: 1px 0 0 6px; overflow-wrap: break-word; word-break: normal; }
 					.events-calendar .cal-bar-link { display: block; padding: 3px 0 1px; }
 					@media (max-width: 639px) {
-						.events-calendar-wrap, .events-cal-legend { display: none; }
-						#events-in-month { margin-top: 0 !important; }
+						.events-calendar .cal-day { min-height: 52px; }
+						.events-calendar-wrap { padding: 2px !important; }
+						.events-calendar .cal-chip, .events-calendar .cal-chip-meta { display: none !important; }
+						.events-cal-legend { gap: 4px 10px; }
+						#events-in-month { margin-top: 8px !important; }
 						.month-event-row { font-size: 14px !important; }
 					}
 				</style>
@@ -123,14 +126,14 @@ templ BrowsePage(meta render.PageMeta, vm BrowseViewModel) {
 																<a
 																	class="cal-chip link link-hover text-xs font-medium text-base-content"
 																	href={ templ.SafeURL(chip.Href) }
-																	title={ chip.VisibleName }
-																	aria-label={ chip.VisibleName }
+																	title={ chip.Title }
+																	aria-label={ chip.Title }
 																	data-notthott={ "holiday:" + chip.ID }
 																	style={ calChipStyle(chip.ColorIndex) }
-																>{ chip.VisibleName }</a>
-																if chip.Meta != "" {
-																	<div class="cal-chip-meta text-xs text-base-content/60 tabular-nums" style="font-size:12px;line-height:1.2;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{ chip.Meta }</div>
-																}
+																	>{ chip.VisibleName }</a>
+																	if chip.Meta != "" {
+																		<div class="cal-chip-meta text-xs text-base-content/60 tabular-nums" style="font-size:12px;line-height:1.2;overflow-wrap:break-word;word-break:normal">{ chip.Meta }</div>
+																	}
 															} else {
 																<a class="cal-bar-link" href={ templ.SafeURL(chip.Href) } title={ chip.Label } aria-label={ chip.Label }>
 																	<span class="cal-bar" role="img" aria-label={ chip.Label } style={ calBandStyle(chip.ColorIndex) }></span>
@@ -163,7 +166,7 @@ templ BrowsePage(meta render.PageMeta, vm BrowseViewModel) {
 						<p class="text-xs text-base-content/70">No events with known start dates fall in { vm.Calendar.Title }.</p>
 					}
 					<p class="text-xs text-base-content/70" style="max-width:75ch">
-						Colored bands show the days an event runs; labels mark start dates. Events with no known start dates are listed below.
+						Colored bands show the days an event runs; labels mark start dates (hidden on narrow screens — see the Events in this month list below). Events with no known start dates are listed below.
 					</p>
 					if len(vm.Calendar.MonthEvents) > 0 {
 						<section id="events-in-month" aria-label="Events in this month" class="space-y-1" style="margin-top:8px">
@@ -172,7 +175,7 @@ templ BrowsePage(meta render.PageMeta, vm BrowseViewModel) {
 								for _, me := range vm.Calendar.MonthEvents {
 									<li class="month-event-row flex flex-wrap items-baseline gap-2" data-event-id={ me.ID } style="padding:4px 0;font-size:14px;border-bottom:1px solid #23262c">
 										<span class="month-event-range font-mono text-base-content/70 tabular-nums whitespace-nowrap" style="font-size:14px">{ me.RangeTxt }</span>
-										<a class="link link-hover font-medium text-base-content" href={ templ.SafeURL(me.Href) } data-notthott={ "holiday:" + me.ID } style="overflow-wrap:anywhere">{ me.Label }</a>
+										<a class="link link-hover font-medium text-base-content" href={ templ.SafeURL(me.Href) } data-notthott={ "holiday:" + me.ID } style="overflow-wrap:break-word;word-break:normal">{ me.Label }</a>
 										if me.RunningNow && !me.Unnamed {
 											<span class="month-event-now" style="display:inline-block;width:6px;height:6px;border-radius:50%;background:#5eb98a" aria-hidden="true"></span>
 											<span class="month-event-now-label text-base-content/70" style="font-size:14px">Running now</span>
@@ -183,6 +186,28 @@ templ BrowsePage(meta render.PageMeta, vm BrowseViewModel) {
 						</section>
 					}
 				</section>
+				if len(vm.Unlisted) > 0 {
+					<details class="cal-unlisted prov-drawer" style="border-top:1px solid #23262c;padding:8px 0">
+						<summary class="cursor-pointer select-none text-xs font-medium text-base-content/80">Unlisted internal calendar records ({ fmt.Sprintf("%d", len(vm.Unlisted)) })</summary>
+						<p class="text-xs text-base-content/70" style="max-width:75ch;margin-top:4px">These client calendar rows carry no event title in the game data, so they are kept out of the calendar grid and listed here for reference.</p>
+						<ul class="mt-2" role="list">
+							for _, u := range vm.Unlisted {
+								<li class="unlisted-row text-xs" data-event-id={ u.ID } style="padding:4px 0;border-bottom:1px solid #23262c">
+									<a class="link link-hover font-medium text-base-content" href={ templ.SafeURL(u.Href) } data-notthott={ "holiday:" + u.ID }>Event #{ u.ID }</a>
+									<span class="unlisted-span text-base-content/75" style="margin-left:0.5rem">{ u.Span }</span>
+									if len(u.RawLines) > 0 {
+										<details class="unlisted-raw text-xs" style="margin-top:2px">
+											<summary class="cursor-pointer select-none text-xs text-base-content/60">Client fields</summary>
+											for _, line := range u.RawLines {
+												<div class="font-mono text-xs" style="overflow-wrap:anywhere">{ line }</div>
+											}
+										</details>
+									}
+								</li>
+							}
+						</ul>
+					</details>
+				}
 				if len(vm.Unscheduled) > 0 {
 					<details class="cal-unscheduled prov-drawer" style="border-top:1px solid #23262c;padding:8px 0">
 						<summary class="cursor-pointer select-none text-xs font-medium text-base-content/80">Events with no known dates ({ fmt.Sprintf("%d", len(vm.Unscheduled)) })</summary>
@@ -192,6 +217,9 @@ templ BrowsePage(meta render.PageMeta, vm BrowseViewModel) {
 								<li class="unscheduled-row text-xs" data-event-id={ item.ID } style="padding:2px 0">
 									<a class="link link-hover font-medium text-base-content" href={ templ.SafeURL(item.Href) } data-notthott={ "holiday:" + item.ID }>{ render.BracketName(item.DisplayName) }</a>
 									<span class="id font-mono text-xs text-base-content/60 tabular-nums" style="margin-left:0.6rem" aria-hidden="true">#{ item.ID }</span>
+									if item.Note != "" {
+										<div class="unscheduled-note text-base-content/70" style="font-size:13px;margin-top:2px">{ item.Note }</div>
+									}
 								</li>
 							}
 						</ul>
@@ -299,7 +327,19 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 						{ holidayDateVisibleDisclosure } Source layer client · build { holidayClientBuild }. Decoded values are paired with their raw integers below; packed arrays stay in provenance.
 					</p>
 				</details>
-				if len(vm.ScheduleLines) > 0 {
+				if vm.SentinelNote != "" {
+					<p class="sentinel-note text-sm text-base-content/80" style="max-width:75ch">{ vm.SentinelNote }</p>
+					if len(vm.ScheduleLines) > 0 {
+						<details class="prov-drawer text-xs rounded-box bg-base-200 border border-neutral p-3" style="overflow-wrap:anywhere">
+							<summary class="cursor-pointer select-none text-xs font-medium text-base-content/80">Raw client schedule values</summary>
+							<ul class="mt-2" role="list">
+								for _, line := range vm.ScheduleLines {
+									<li class="schedule-date-line py-0.5 text-xs tabular-nums break-words">{ line }</li>
+								}
+							</ul>
+						</details>
+					}
+				} else if len(vm.ScheduleLines) > 0 {
 					<ul class="divide-y divide-neutral rounded-box bg-base-200 border border-neutral px-4 py-1" role="list">
 						for _, line := range vm.ScheduleLines {
 							<li class="schedule-date-line py-1.5 text-sm tabular-nums break-words">{ line }</li>

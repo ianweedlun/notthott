@@ -296,7 +296,7 @@ func calSwatchStyle(i int) string {
 
 func calChipStyle(i int) string {
 	t := calTintAt(i)
-	return "display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;line-height:1.25;padding:1px 5px;border-radius:3px;border-left:3px solid " + t.Accent + ";background:" + t.Soft
+	return "display:block;max-width:100%;white-space:normal;overflow-wrap:break-word;word-break:normal;font-size:12px;line-height:1.25;padding:1px 5px;border-radius:3px;border:1px solid " + t.Accent + ";background:" + t.Soft
 }
 
 func calBandStyle(i int) string {
@@ -421,8 +421,19 @@ type BrowseViewModel struct {
 	PrevHref         string
 	NextHref         string
 	Calendar         CalendarMonthVM
+	Unlisted         []UnlistedHolidayVM
 	UnscheduledCount int
 	Unscheduled      []EventVM
+}
+
+// UnlistedHolidayVM is one client Holiday row with no title string (empty
+// name / HolidayNameID=0). Rendered only inside one closed <details> drawer so
+// it never adds a fake unnamed band to the visible calendar.
+type UnlistedHolidayVM struct {
+	ID       string
+	Href     string
+	Span     string
+	RawLines []string
 }
 
 // EventVM is one world-event row on the browse index.
@@ -438,6 +449,7 @@ type EventVM struct {
 	ScheduleMore    int
 	ScheduleLead    string
 	ScheduleExtra   int
+	Note            string
 }
 
 // CalendarChip is one event marker on a calendar day cell.
@@ -448,7 +460,10 @@ type CalendarChip struct {
 	// VisibleName is the player-facing label rendered in the cell (never the
 	// raw placeholder); Label is the continuation-band aria/title text.
 	VisibleName string
-	Unnamed     bool
+	// Title is the hover tooltip / aria label: the plain bracket name, or the
+	// bracket name plus the exact occurrence range for expanded looping events.
+	Title      string
+	Unnamed    bool
 	ColorIndex  int
 	Meta        string
 	StartsHere  bool
@@ -539,6 +554,7 @@ type DetailViewModel struct {
 	DurationTxt    string
 	FlagsTxt       string
 	ScheduleLines  []string
+	SentinelNote   string
 	Fields         []FieldVM
 	TargetBuild    string
 	StatementCount int64
@@ -736,10 +752,29 @@ func buildBrowseVM(recs []EventRecord, f BrowseFilter) BrowseViewModel {
 		vm.End = endIdx
 	}
 	vm.Calendar = buildCalendarVM(pageRecs, f, time.Now().UTC())
+	for _, rec := range pageRecs {
+		if rec.Name != "" {
+			continue
+		}
+		span, rawLines := unlistedHolidaySpan(rec)
+		vm.Unlisted = append(vm.Unlisted, UnlistedHolidayVM{
+			ID:       rec.ID,
+			Href:     "/events/" + rec.ID,
+			Span:     span,
+			RawLines: rawLines,
+		})
+	}
 	for i, rec := range pageRecs {
+		if rec.Name == "" {
+			continue
+		}
 		if !eventHasHeldDates(rec) {
 			vm.UnscheduledCount++
-			vm.Unscheduled = append(vm.Unscheduled, vm.Items[i])
+			item := vm.Items[i]
+			if eventSentinelOnly(rec) {
+				item.Note = sentinelEventNote(rec)
+			}
+			vm.Unscheduled = append(vm.Unscheduled, item)
 		}
 	}
 	if vm.Page > 1 {
@@ -811,17 +846,113 @@ func chipMeta(st time.Time, durHours int) string {
 }
 
 type calendarDayAcc struct {
-	started bool
-	meta    string
-	covered bool
+	started    bool
+	meta       string
+	looping    bool
+	rangeLabel string
+	covered    bool
+}
+
+type calendarSpan struct {
+	start, end time.Time
+	durHours   int64
+	looping    bool
+}
+
+// eventSpansForMonth returns the concrete occurrences of one record that
+// intersect the viewed month. Literal client dates are used as-is; looping
+// Holidays rows (measured: Looping=1 ⇒ Duration_1>0, IDs 1840–1842) expand from
+// each concrete Date_* anchor by step = Duration_0 + Duration_1 hours with a
+// Duration_0-hour span. No date or interval is ever invented: a row that is
+// not flagged looping or lacks both durations stays literal.
+func eventSpansForMonth(rec EventRecord, year, month int, monthStart, monthEnd time.Time) []calendarSpan {
+	dates, present := eventDates(rec)
+	if !present {
+		return nil
+	}
+	durHours := eventDurationHours(rec)
+	var spans []calendarSpan
+	seen := map[int64]bool{}
+	add := func(sp calendarSpan) {
+		if sp.start.Before(monthEnd) && sp.end.After(monthStart) {
+			if !seen[sp.start.Unix()] {
+				seen[sp.start.Unix()] = true
+				spans = append(spans, sp)
+			}
+		}
+	}
+	if spanHours, stepHours, looping := eventLoopParams(rec); looping {
+		spanDur := time.Duration(spanHours) * time.Hour
+		stepDur := time.Duration(stepHours) * time.Hour
+		for _, r := range dates {
+			if r == 0 || r > math.MaxUint32 {
+				continue
+			}
+			d, ok := DecodeHolidayDate(uint32(r))
+			if !ok || d.Recurring || d.Year == 0 {
+				continue
+			}
+			anchor := time.Date(d.Year, time.Month(d.Month), d.Day, d.Hour, d.Minute, 0, 0, time.UTC)
+			lo := monthStart.Add(-spanDur)
+			kStart := floorDivInt64(int64(lo.Sub(anchor)), int64(stepDur))
+			for k, guard := kStart, 0; guard < 1000; k, guard = k+1, guard+1 {
+				st := anchor.Add(time.Duration(k) * stepDur)
+				if !st.Before(monthEnd) {
+					break
+				}
+				add(calendarSpan{start: st, end: st.Add(spanDur), durHours: spanHours, looping: true})
+			}
+		}
+		sort.Slice(spans, func(i, j int) bool { return spans[i].start.Before(spans[j].start) })
+		return spans
+	}
+	for _, r := range dates {
+		if r == 0 || r > math.MaxUint32 {
+			continue
+		}
+		d, ok := DecodeHolidayDate(uint32(r))
+		if !ok {
+			continue
+		}
+		candidateYears := []int{d.Year}
+		if d.Recurring {
+			candidateYears = []int{year - 1, year}
+		}
+		for _, cy := range candidateYears {
+			st := time.Date(cy, time.Month(d.Month), d.Day, d.Hour, d.Minute, 0, 0, time.UTC)
+			if st.Month() != time.Month(d.Month) || st.Day() != d.Day {
+				continue // e.g. Feb 29 in a non-leap year
+			}
+			if durHours <= 0 {
+				if !st.Before(monthStart) && st.Before(monthEnd) {
+					add(calendarSpan{start: st, end: st.Add(time.Hour), durHours: 0})
+				}
+				continue
+			}
+			add(calendarSpan{start: st, end: st.Add(time.Duration(durHours) * time.Hour), durHours: int64(durHours)})
+		}
+	}
+	sort.Slice(spans, func(i, j int) bool { return spans[i].start.Before(spans[j].start) })
+	return spans
+}
+
+func floorDivInt64(a, b int64) int64 {
+	q := a / b
+	if a%b != 0 && (a < 0) != (b < 0) {
+		q--
+	}
+	return q
 }
 
 // buildCalendarVM lays out one month of day cells (Sunday-first, matching the
-// client calendar convention) and marks, for each filtered event, the days its
-// HELD client start date (Holidays.Date_*, decoded by DecodeHolidayDate) plus
-// held duration (Holidays.Duration, hours) covers. A chip links the event on
-// its start day; continuation days carry a linked text-free bar. No schedule
-// date is ever fabricated.
+// client calendar convention) and marks, for each named filtered event, the
+// days its client start date (Holidays.Date_*, decoded by DecodeHolidayDate)
+// plus held duration (Holidays.Duration, hours) covers. Looping named events
+// (Call to Arms weeklies) expand their recurrence across the month. Rows with
+// no client title string are kept out of the visible grid (they live in one
+// closed "Unlisted internal calendar records" drawer). A chip links the event
+// on its start day; continuation days carry a linked text-free bar. No
+// schedule date is ever fabricated.
 //
 // `now` is injected so "today" highlighting and the Running-now marker are
 // deterministic in tests and always derive from the server UTC date.
@@ -835,6 +966,7 @@ func buildCalendarVM(recs []EventRecord, f BrowseFilter, now time.Time) Calendar
 		month = int(now.Month())
 	}
 	monthStart := time.Date(year, time.Month(month), 1, 0, 0, 0, 0, time.UTC)
+	monthEnd := monthStart.AddDate(0, 1, 0)
 	daysInMonth := monthStart.AddDate(0, 1, -1).Day()
 	isCurrentMonth := year == now.Year() && month == int(now.Month())
 	todayDay := 0
@@ -868,60 +1000,68 @@ func buildCalendarVM(recs []EventRecord, f BrowseFilter, now time.Time) Calendar
 		return a
 	}
 
+	type monthRange struct {
+		minDay, maxDay int
+		runningNow     bool
+	}
+	rangesByID := map[string][]*monthRange{}
+
 	for _, rec := range recs {
-		dates, present := eventDates(rec)
-		if !present {
-			continue
+		if rec.Name == "" {
+			continue // no-title rows are listed only in the unlisted-records drawer
 		}
-		durHours := eventDurationHours(rec)
-		for _, r := range dates {
-			if r == 0 || r > math.MaxUint32 {
-				continue
-			}
-			d, ok := DecodeHolidayDate(uint32(r))
-			if !ok {
-				continue
-			}
-			candidateYears := []int{d.Year}
-			if d.Recurring {
-				candidateYears = []int{year - 1, year}
-			}
-			for _, cy := range candidateYears {
-				st := time.Date(cy, time.Month(d.Month), d.Day, d.Hour, d.Minute, 0, 0, time.UTC)
-				if st.Month() != time.Month(d.Month) || st.Day() != d.Day {
-					continue // e.g. Feb 29 in a non-leap year
+		spans := eventSpansForMonth(rec, year, month, monthStart, monthEnd)
+		for _, sp := range spans {
+			rg := &monthRange{minDay: daysInMonth + 1, maxDay: 0}
+			coveredAny := false
+			for day := 1; day <= daysInMonth; day++ {
+				dayStart := time.Date(year, time.Month(month), day, 0, 0, 0, 0, time.UTC)
+				dayEnd := dayStart.AddDate(0, 0, 1)
+				startsHere := !sp.start.Before(dayStart) && sp.start.Before(dayEnd)
+				covers := startsHere
+				if sp.durHours > 0 {
+					covers = sp.start.Before(dayEnd) && sp.end.After(dayStart)
 				}
-				for day := 1; day <= daysInMonth; day++ {
-					dayStart := time.Date(year, time.Month(month), day, 0, 0, 0, 0, time.UTC)
-					dayEnd := dayStart.AddDate(0, 0, 1)
-					startsHere := !st.Before(dayStart) && st.Before(dayEnd)
-					var covers bool
-					if durHours <= 0 {
-						covers = startsHere
+				if !covers && !startsHere {
+					continue
+				}
+				coveredAny = true
+				a := acc(day, rec.ID)
+				a.covered = true
+				if startsHere {
+					a.started = true
+					if sp.looping {
+						a.looping = true
+						a.rangeLabel = occurrenceRangeLabel(sp.start, sp.end)
 					} else {
-						end := st.Add(time.Duration(durHours) * time.Hour)
-						covers = st.Before(dayEnd) && end.After(dayStart)
-					}
-					if !covers && !startsHere {
-						continue
-					}
-					a := acc(day, rec.ID)
-					a.covered = true
-					if startsHere {
-						a.started = true
-						a.meta = chipMeta(st, durHours)
+						a.meta = chipMeta(sp.start, int(sp.durHours))
 					}
 				}
+				if day < rg.minDay {
+					rg.minDay = day
+				}
+				if day > rg.maxDay {
+					rg.maxDay = day
+				}
+				if day == todayDay {
+					rg.runningNow = true
+				}
+			}
+			if coveredAny {
+				rangesByID[rec.ID] = append(rangesByID[rec.ID], rg)
 			}
 		}
 	}
 
-	// Deterministic soft colour per event present in the viewed month, in recs
-	// order (max 4 tints, cycled). The same index drives the start chip, the
-	// continuation bands and the legend swatch.
+	// Deterministic soft colour per named event present in the viewed month, in
+	// recs order (max 4 tints, cycled). The same index drives the start chip,
+	// the continuation bands and the legend swatch.
 	colorByID := map[string]int{}
 	nextColor := 0
 	for _, rec := range recs {
+		if rec.Name == "" {
+			continue
+		}
 		for day := 1; day <= daysInMonth; day++ {
 			if accByDay[day][rec.ID] != nil {
 				colorByID[rec.ID] = nextColor
@@ -931,14 +1071,6 @@ func buildCalendarVM(recs []EventRecord, f BrowseFilter, now time.Time) Calendar
 		}
 	}
 
-	// Per-event day range clipped to the viewed month (for the linear summary)
-	// and whether the event's held span covers today.
-	type monthRange struct {
-		minDay, maxDay int
-		runningNow     bool
-	}
-	ranges := map[string]*monthRange{}
-
 	days := make([]CalendarDay, daysInMonth)
 	for day := 1; day <= daysInMonth; day++ {
 		cd := CalendarDay{
@@ -947,65 +1079,69 @@ func buildCalendarVM(recs []EventRecord, f BrowseFilter, now time.Time) Calendar
 			IsToday: day == todayDay,
 		}
 		for _, rec := range recs {
+			if rec.Name == "" {
+				continue
+			}
 			a := accByDay[day][rec.ID]
 			if a == nil {
 				continue
 			}
 			runningNow := day == todayDay
+			visible := eventCellName(rec.Name)
 			chip := CalendarChip{
 				ID:          rec.ID,
 				Href:        "/events/" + rec.ID,
 				DisplayName: displayName(rec.Name),
-				VisibleName: eventCellName(rec.Name),
-				Unnamed:     rec.Name == "",
+				VisibleName: visible,
+				Title:       visible,
 				ColorIndex:  colorByID[rec.ID],
 				StartsHere:  a.started,
 				RunningNow:  runningNow,
 			}
 			vm.HasChips = true
 			if a.started {
-				chip.Meta = a.meta
+				if a.looping {
+					chip.Meta = a.rangeLabel
+					chip.Title = visible + " — " + a.rangeLabel
+				} else {
+					chip.Meta = a.meta
+				}
 			} else {
-				chip.Label = eventCellName(rec.Name) + " continues"
+				chip.Label = visible + " continues"
 			}
 			cd.Chips = append(cd.Chips, chip)
-			rg := ranges[rec.ID]
-			if rg == nil {
-				rg = &monthRange{minDay: day, maxDay: day}
-				ranges[rec.ID] = rg
-			}
-			if day < rg.minDay {
-				rg.minDay = day
-			}
-			if day > rg.maxDay {
-				rg.maxDay = day
-			}
-			if runningNow {
-				rg.runningNow = true
-			}
 		}
 		days[day-1] = cd
 	}
 
 	abbr := time.Month(month).String()[:3]
 	for _, rec := range recs {
-		rg := ranges[rec.ID]
-		if rg == nil {
+		if rec.Name == "" {
 			continue
 		}
-		rangeTxt := fmt.Sprintf("%s %d", abbr, rg.minDay)
-		if rg.maxDay != rg.minDay {
-			rangeTxt = fmt.Sprintf("%s %d–%d", abbr, rg.minDay, rg.maxDay)
+		rgs := rangesByID[rec.ID]
+		if len(rgs) == 0 {
+			continue
+		}
+		var parts []string
+		runningNow := false
+		for _, rg := range rgs {
+			part := fmt.Sprintf("%s %d", abbr, rg.minDay)
+			if rg.maxDay != rg.minDay {
+				part = fmt.Sprintf("%s %d–%d", abbr, rg.minDay, rg.maxDay)
+			}
+			parts = append(parts, part)
+			runningNow = runningNow || rg.runningNow
 		}
 		vm.MonthEvents = append(vm.MonthEvents, MonthEventVM{
 			ID:          rec.ID,
 			Href:        "/events/" + rec.ID,
 			DisplayName: displayName(rec.Name),
 			Label:       eventVisibleName(rec.Name),
-			Unnamed:     rec.Name == "",
+			Unnamed:     false,
 			ColorIndex:  colorByID[rec.ID],
-			RangeTxt:    rangeTxt,
-			RunningNow:  rg.runningNow,
+			RangeTxt:    strings.Join(parts, ", "),
+			RunningNow:  runningNow,
 		})
 	}
 
@@ -1116,6 +1252,13 @@ func buildDetailVM(rec *EventRecord, meta oracle2.BuildMeta, stmts []oracle2.Sta
 		ScheduleLines:  holidayScheduleDetailLines(eventDates(*rec)),
 		TargetBuild:    meta.TargetBuild,
 		StatementCount: meta.StatementCount,
+	}
+	if eventSentinelOnly(*rec) {
+		if rec.Name == "" {
+			vm.SentinelNote = unnamedNoDateNote
+		} else {
+			vm.SentinelNote = sentinelEventNote(*rec)
+		}
 	}
 	if rec.DurationSet {
 		vm.DurationTxt = "Duration " + rec.Duration
