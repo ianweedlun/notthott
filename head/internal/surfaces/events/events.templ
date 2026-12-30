@@ -74,11 +74,12 @@ templ BrowsePage(meta render.PageMeta, vm BrowseViewModel) {
 					.events-calendar .cal-daynum { margin-bottom: 3px; }
 					.events-calendar .cal-event { margin-top: 4px; }
 					.events-calendar .cal-chip { min-width: 0; }
-					.events-calendar .cal-chip-meta { margin: 1px 0 0 6px; overflow-wrap: anywhere; word-break: break-word; }
+					.events-calendar .cal-chip-meta { margin: 1px 0 0 6px; overflow-wrap: break-word; word-break: normal; }
 					.events-calendar .cal-bar-link { display: block; padding: 3px 0 1px; }
 					@media (max-width: 639px) {
 						.events-calendar .cal-day { min-height: 52px; }
 						.events-calendar-wrap { padding: 2px !important; }
+						.events-calendar .cal-chip, .events-calendar .cal-chip-meta { display: none !important; }
 						.events-cal-legend { gap: 4px 10px; }
 						#events-in-month { margin-top: 8px !important; }
 						.month-event-row { font-size: 14px !important; }
@@ -131,7 +132,7 @@ templ BrowsePage(meta render.PageMeta, vm BrowseViewModel) {
 																	style={ calChipStyle(chip.ColorIndex) }
 																	>{ chip.VisibleName }</a>
 																	if chip.Meta != "" {
-																		<div class="cal-chip-meta text-xs text-base-content/60 tabular-nums" style="font-size:12px;line-height:1.2;overflow-wrap:anywhere;word-break:break-word">{ chip.Meta }</div>
+																		<div class="cal-chip-meta text-xs text-base-content/60 tabular-nums" style="font-size:12px;line-height:1.2;overflow-wrap:break-word;word-break:normal">{ chip.Meta }</div>
 																	}
 															} else {
 																<a class="cal-bar-link" href={ templ.SafeURL(chip.Href) } title={ chip.Label } aria-label={ chip.Label }>
@@ -165,7 +166,7 @@ templ BrowsePage(meta render.PageMeta, vm BrowseViewModel) {
 						<p class="text-xs text-base-content/70">No events with known start dates fall in { vm.Calendar.Title }.</p>
 					}
 					<p class="text-xs text-base-content/70" style="max-width:75ch">
-						Colored bands show the days an event runs; labels mark start dates. Events with no known start dates are listed below.
+						Colored bands show the days an event runs; labels mark start dates (hidden on narrow screens — see the Events in this month list below). Events with no known start dates are listed below.
 					</p>
 					if len(vm.Calendar.MonthEvents) > 0 {
 						<section id="events-in-month" aria-label="Events in this month" class="space-y-1" style="margin-top:8px">
@@ -174,7 +175,7 @@ templ BrowsePage(meta render.PageMeta, vm BrowseViewModel) {
 								for _, me := range vm.Calendar.MonthEvents {
 									<li class="month-event-row flex flex-wrap items-baseline gap-2" data-event-id={ me.ID } style="padding:4px 0;font-size:14px;border-bottom:1px solid #23262c">
 										<span class="month-event-range font-mono text-base-content/70 tabular-nums whitespace-nowrap" style="font-size:14px">{ me.RangeTxt }</span>
-										<a class="link link-hover font-medium text-base-content" href={ templ.SafeURL(me.Href) } data-notthott={ "holiday:" + me.ID } style="overflow-wrap:anywhere">{ me.Label }</a>
+										<a class="link link-hover font-medium text-base-content" href={ templ.SafeURL(me.Href) } data-notthott={ "holiday:" + me.ID } style="overflow-wrap:break-word;word-break:normal">{ me.Label }</a>
 										if me.RunningNow && !me.Unnamed {
 											<span class="month-event-now" style="display:inline-block;width:6px;height:6px;border-radius:50%;background:#5eb98a" aria-hidden="true"></span>
 											<span class="month-event-now-label text-base-content/70" style="font-size:14px">Running now</span>

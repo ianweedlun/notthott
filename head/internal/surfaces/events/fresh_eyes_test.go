@@ -39,7 +39,9 @@ func decFreshEyesRecs() []EventRecord {
 //     on the placeholder)
 //   - colour legend maps swatch -> event link, start chips carry a tinted band,
 //     continuation lanes are soft 5px event-tinted strips (never #4c8fc4 blue)
-//   - mobile CSS hides the 7-column grid below 640px while keeping it in the DOM
+//   - mobile CSS keeps the grid + legend visible but hides the in-cell chip text
+//     labels below 640px (colored bands + bar links remain) so labels never wrap
+//     mid-word; the full-width month list below carries the readable names
 func TestEventsCalendarFreshEyesReadabilityAndPlainCopy(t *testing.T) {
 	now := time.Date(2026, 12, 30, 12, 0, 0, 0, time.UTC)
 	recs := decFreshEyesRecs()
@@ -56,7 +58,7 @@ func TestEventsCalendarFreshEyesReadabilityAndPlainCopy(t *testing.T) {
 		}
 	}
 	for _, want := range []string{
-		"Colored bands show the days an event runs; labels mark start dates. Events with no known start dates are listed below.",
+		"Colored bands show the days an event runs; labels mark start dates (hidden on narrow screens — see the Events in this month list below). Events with no known start dates are listed below.",
 		"[Darkmoon Faire]",
 		"[Feast of Winter Veil]",
 	} {
@@ -147,11 +149,24 @@ func TestEventsCalendarFreshEyesReadabilityAndPlainCopy(t *testing.T) {
 		t.Errorf("unlisted 193 span = %q", span)
 	}
 
-	// Mobile: keep the calendar grid + legend visible so event chips stay
-	// readable at 390/360px; chips wrap (overflow-wrap:anywhere) instead of
-	// being hidden behind a display:none rule.
+	// Mobile: keep the calendar grid + legend visible; hide the in-cell chip
+	// text labels below 640px (day numbers, soft bands and bar links remain) so
+	// a ~51px cell never splits [Call to Arms: Darkspear Islands] mid-word. The
+	// full-width month list below carries the readable names.
 	if !strings.Contains(html, "@media (max-width: 639px)") {
 		t.Error("component <style> missing the <640px media query")
+	}
+	if !strings.Contains(html, ".events-calendar .cal-chip, .events-calendar .cal-chip-meta { display: none !important; }") {
+		t.Error("component <style> must hide in-cell chip text labels below 640px")
+	}
+	if strings.Contains(html, "overflow-wrap:anywhere;word-break:break-word") {
+		t.Error("visible calendar chip styles must not use overflow-wrap:anywhere (mid-word breaking)")
+	}
+	if !strings.Contains(html, "overflow-wrap:break-word;word-break:normal;font-size:12px;line-height:1.25") {
+		t.Error("calendar chip style missing overflow-wrap:break-word;word-break:normal")
+	}
+	if got := doc.Find("#events-in-month li.month-event-row a").First().AttrOr("style", ""); got != "overflow-wrap:break-word;word-break:normal" {
+		t.Errorf("month-event-row link style = %q, want overflow-wrap:break-word;word-break:normal", got)
 	}
 	if strings.Contains(html, ".events-calendar-wrap, .events-cal-legend { display: none; }") {
 		t.Error("component <style> must not hide the calendar grid + legend on mobile")
@@ -197,7 +212,7 @@ func TestEventsCalendarOtherMonthsClean(t *testing.T) {
 				t.Errorf("%04d-%02d visible text outside <details> contains %q", ym[0], ym[1], banned)
 			}
 		}
-		if !strings.Contains(vis, "Colored bands show the days an event runs; labels mark start dates. Events with no known start dates are listed below.") {
+		if !strings.Contains(vis, "Colored bands show the days an event runs; labels mark start dates (hidden on narrow screens — see the Events in this month list below). Events with no known start dates are listed below.") {
 			t.Errorf("%04d-%02d missing plain calendar caption", ym[0], ym[1])
 		}
 		doc := semtest.ParseHTML(t, html)

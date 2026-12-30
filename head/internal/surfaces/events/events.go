@@ -296,7 +296,7 @@ func calSwatchStyle(i int) string {
 
 func calChipStyle(i int) string {
 	t := calTintAt(i)
-	return "display:block;max-width:100%;white-space:normal;overflow-wrap:anywhere;word-break:break-word;font-size:12px;line-height:1.25;padding:1px 5px;border-radius:3px;border:1px solid " + t.Accent + ";background:" + t.Soft
+	return "display:block;max-width:100%;white-space:normal;overflow-wrap:break-word;word-break:normal;font-size:12px;line-height:1.25;padding:1px 5px;border-radius:3px;border:1px solid " + t.Accent + ";background:" + t.Soft
 }
 
 func calBandStyle(i int) string {
