@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -404,7 +405,58 @@ SELECT DISTINCT (z.value_json #>> '{}')::int AS zone_id,
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("iterate zone names: %w", err)
 	}
+
+	// Fallback: zone ids that appear only on NPC/item facets are absent from the
+	// quest-derived map above. Fill missing positive ids from the PG zone entity
+	// name property (kind='zone', property='name'). Existing quest-derived labels
+	// are never overwritten, and a fallback failure must not fail the caller.
+	fbRows, fbErr := pool.Query(ctx, `
+SELECT entity_id::bigint AS zone_id,
+       value_json #>> '{}' AS zone_name
+  FROM public.v_field_provenance
+ WHERE kind = 'zone' AND property = 'name'
+   AND entity_id ~ '^[0-9]+$'
+   AND COALESCE(value_json #>> '{}', '') <> ''`)
+	if fbErr != nil {
+		log.Printf("oracle2: QueryZoneNames fallback zone query failed: %v", fbErr)
+		return out, nil
+	}
+	fallback := make(map[int]string)
+	scanFailed := false
+	for fbRows.Next() {
+		var zid int
+		var zname string
+		if scanErr := fbRows.Scan(&zid, &zname); scanErr != nil {
+			log.Printf("oracle2: QueryZoneNames fallback zone scan failed: %v", scanErr)
+			scanFailed = true
+			break
+		}
+		fallback[zid] = zname
+	}
+	if iterErr := fbRows.Err(); iterErr != nil {
+		log.Printf("oracle2: QueryZoneNames fallback zone iteration failed: %v", iterErr)
+		scanFailed = true
+	}
+	fbRows.Close()
+	if !scanFailed {
+		mergeMissingZoneNames(out, fallback)
+	}
 	return out, nil
+}
+
+// mergeMissingZoneNames fills dst with zone names from rows only for positive
+// ids not already present in dst; existing quest-derived labels are preserved
+// byte-identical, and ids <= 0 or empty names are skipped.
+func mergeMissingZoneNames(dst map[int]string, rows map[int]string) {
+	for zid, zname := range rows {
+		if zid <= 0 || zname == "" {
+			continue
+		}
+		if _, exists := dst[zid]; exists {
+			continue
+		}
+		dst[zid] = zname
+	}
 }
 
 // BrowseFilter holds parsed URL filter parameters for record browse pages.
