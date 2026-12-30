@@ -19,9 +19,10 @@ import (
 //
 // D4 (binding): exact ID or exact full-name resolution only for new-intent
 // arguments — never first-ID, never fuzzy/substring substitution.
-// D5 (binding): npc.drops matches "what can <NPC> drop?" ONLY, so the frozen row
-// "what does Jitters drop?" (ask-eval-02.csv:121 -> item.fact/item_not_found)
-// is never intercepted.
+// D5 (amended Wave-2 Slice 9): npc.drops handles "what can <NPC> drop?" plus
+// the natural loot phrasings "what does <NPC> drop?", "what drops from <NPC>?"
+// and "loot from <NPC>?", routed NPC-target-only (item targets fall through to
+// item.sources untouched).
 
 const (
 	intentProfTrainer     = "trainer.profession_in_zone"
@@ -620,43 +621,21 @@ func handleExpandNPCDrops(ctx context.Context, store Store, npcTarget string) Re
 	if pool == nil {
 		return Response{Status: "not_found", Intent: intent, Reason: "npc_drop_sources_not_recorded", Entity: &npcEnt}
 	}
-	rowsData, npcSources, ls, err := pgExpandDropsByNPC(ctx, pool, rec.ID)
+	res, err := oracle2.QueryNPCLootForNPC(ctx, pool, rec.ID)
 	if err != nil {
 		return Response{Status: "error", Intent: intent, Reason: "drop_query_failed"}
 	}
-	if len(rowsData) == 0 {
-		return Response{
-			Status: "not_found", Intent: intent, Reason: "npc_drop_sources_not_recorded",
-			Entity: &npcEnt,
-			Fields: map[string]any{"item_source_npcs_held": npcSources},
-		}
+	if res == nil || len(res.Rows) == 0 {
+		return npcDropSourcesNotRecordedResponse(npcEnt, pgCountHeldItemSourceNPCs(ctx, pool))
 	}
-	designedN := 0
-	allRows := make([]map[string]any, 0, len(rowsData))
-	for _, r := range rowsData {
-		if r.Origin == "designed" {
-			designedN++
-		}
-		allRows = append(allRows, map[string]any{
-			"id": r.ItemID, "item_id": r.ItemID, "name": r.Name, "href": kindHref("item", r.ItemID),
-			"source_kind": "npc", "source_origin": r.Origin, "origin": r.Origin,
-			"chance": r.Chance, "layer": r.Layer, "build": r.Build,
-			"provenance": layerLabel(r.Layer, r.Build),
-		})
-	}
-	total := len(allRows)
-	alt := fmt.Sprintf("Item-source rows naming NPC #%d (%s): %d rows (%d designed, %d recorded) from item_source (%s).",
-		rec.ID, rec.Name, total, designedN, total-designedN, firstLayerBuild(ls))
-	view := &ViewPayload{
-		Kind: viewKindNPCDrops, Mode: "npc_drops",
-		Alt: clampExpandAlt(alt), TotalMatch: intPtr(total), Cap: expandRowCap, Truncated: total > expandRowCap,
-		Provenance: ls.provenance(), Gaps: []GapEntry{}, Rows: capExpandMaps(allRows),
-	}
+	return NPCLootForNPCResponse(rec, res, pgCountHeldItemSourceNPCs(ctx, pool), "")
+}
+
+func npcDropSourcesNotRecordedResponse(npcEnt Entity, npcSources int) Response {
 	return Response{
-		Status: "answered", Intent: intent,
+		Status: "not_found", Intent: intentNPCDrops, Reason: "npc_drop_sources_not_recorded",
 		Entity: &npcEnt,
-		Fields: map[string]any{"total_matching": total, "designed_count": designedN, "item_source_npcs_held": npcSources},
-		View:   view, Provenance: ls.provenance(), Layers: ls.refs(),
+		Fields: map[string]any{"item_source_npcs_held": npcSources},
 	}
 }
 
@@ -961,8 +940,8 @@ func expandHeadline(resp Response) (string, string) {
 			body := alt + attr + " Held vendor stock is the union of annot:foreverfraddons item_source.sold_by (recorded vendor-stock annotation) and world:eglink observed vendor stock (in_vend / eg_observed per row); recorded layers, not a complete live in-game census."
 			return main, body
 		case viewKindNPCDrops:
-			main := fmt.Sprintf("%s: %d item-source rows naming this NPC", entityName(resp, "NPC"), derefIntPtr(v.TotalMatch))
-			body := alt + " Chance is shown on designed rows where held; recorded rows are separate item_source entries."
+			main := fmt.Sprintf("%s: %d held loot-drop items", entityName(resp, "NPC"), derefIntPtr(v.TotalMatch))
+			body := alt + " Loot is the union of annot:foreverfraddons item_source.dropped_by (recorded loot-drop table; chance_per_10000, 'rate unknown' when 0, never 0%) and held designed/recorded item_source rows naming this NPC (designed acquisition, not mob drop rolls; designed-only rows carry 'no held drop rate')."
 			return main, body
 		case viewKindItemPrice:
 			main := alt

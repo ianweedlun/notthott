@@ -211,6 +211,15 @@ func dispatch(ctx context.Context, store Store, text string, sess *SessionState)
 		}
 	}
 
+	// 6. NPC loot-drop natural phrasings ("what does <NPC> drop?", "what drops
+	// from <NPC>?", "loot from <NPC>?"): NPC-target-only, runs BEFORE item
+	// drop sources so "what drops from <NPC>?" is not swallowed by
+	// itemSourcesPatterns and item targets ("what drops item 100?") still fall
+	// through to item.sources untouched.
+	if r, ok := npcLootPreDispatch(ctx, store, text); ok {
+		return *r
+	}
+
 	// 6. Item drop sources
 	for _, pat := range itemSourcesPatterns {
 		if m := pat.FindStringSubmatch(text); m != nil {

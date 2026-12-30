@@ -455,6 +455,9 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 			if vm.NPCVendorStock != nil {
 				@NPCVendorStockSection(*vm.NPCVendorStock)
 			}
+			if vm.NPCLoot != nil {
+				@NPCLootSection(*vm.NPCLoot)
+			}
 			if vm.NPCQuests != nil {
 				@W7NPCQuestsSection(*vm.NPCQuests)
 			}

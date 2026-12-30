@@ -1335,26 +1335,25 @@ func expandTableData(v *askengine.ViewPayload) expandTableVM {
 			})
 		}
 	case "npc_drops":
-		tv.Headers = []string{"Item", "Source entry", "Chance (designed)", "Source"}
+		tv.Headers = []string{"Item", "Source entries", "Rate", "Source"}
 		for _, r := range v.Rows {
-			chance := "not recorded on designed rows"
-			if r["source_origin"] == "designed" {
-				chance = "not recorded"
-				switch c := r["chance"].(type) {
-				case *float64:
-					if c != nil {
-						chance = strconv.FormatFloat(*c, 'f', -1, 64) + "%"
-					}
-				case float64:
-					chance = strconv.FormatFloat(c, 'f', -1, 64) + "%"
-				}
-			} else if r["source_origin"] == "recorded" {
-				chance = "recorded entry (no designed chance)"
+			sourceEntry := strOf(r["source_origin"])
+			inDrop, _ := r["in_dropped_by"].(bool)
+			designed, _ := r["designed"].(bool)
+			switch {
+			case inDrop && designed:
+				sourceEntry = "dropped_by + designed"
+			case inDrop:
+				sourceEntry = "dropped_by"
+			}
+			rate := strOf(r["rate"])
+			if rate == "" {
+				rate = "not recorded"
 			}
 			tv.Rows = append(tv.Rows, []expandCell{
 				{Href: strOf(r["href"]), LinkName: strOf(r["name"]), Text: "#" + expandI64Text(r["item_id"])},
-				{Text: strOf(r["source_origin"])},
-				{Text: chance},
+				{Text: sourceEntry},
+				{Text: rate},
 				{Text: strOf(r["provenance"])},
 			})
 		}

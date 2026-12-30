@@ -10803,6 +10803,116 @@
                         "type": "string"
                       }
                     }
+                  },
+                  "loot": {
+                    "type": "array",
+                    "description": "Additive NPC Loot list: union of the held loot-drop layers (annot:foreverfraddons item_source.dropped_by recorded loot-drop table + held designed/recorded item_source rows naming the NPC), one row per item sorted by item_id ascending with in_dropped_by/loot_recorded and designed source flags. chance_per_10000 is the raw per-10,000 rate and appears only on dropped_by rows (0 = rate unknown, never \"0%\"); designed-only rows omit it and carry rate \"no held drop rate\" (designed acquisition, not mob drop rolls). Omitted when the NPC holds no union rows.",
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "item_id",
+                        "id",
+                        "name",
+                        "href",
+                        "in_dropped_by",
+                        "loot_recorded",
+                        "designed",
+                        "rate"
+                      ],
+                      "properties": {
+                        "item_id": {
+                          "type": "integer"
+                        },
+                        "id": {
+                          "type": "integer"
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "href": {
+                          "type": "string"
+                        },
+                        "in_dropped_by": {
+                          "type": "boolean"
+                        },
+                        "loot_recorded": {
+                          "type": "boolean"
+                        },
+                        "designed": {
+                          "type": "boolean"
+                        },
+                        "rate": {
+                          "type": "string"
+                        },
+                        "chance_per_10000": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "designed_chance": {
+                          "type": "number"
+                        },
+                        "chance": {
+                          "type": "number"
+                        },
+                        "source_kind": {
+                          "type": "string"
+                        },
+                        "source_origin": {
+                          "type": "string"
+                        },
+                        "origin": {
+                          "type": "string"
+                        },
+                        "layer": {
+                          "type": "string"
+                        },
+                        "build": {
+                          "type": "string"
+                        },
+                        "provenance": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  },
+                  "loot_total": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "Union loot item count; equals len(loot) and the rendered HTML Loot table row count. Present only alongside loot."
+                  },
+                  "loot_dropped_by_total": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "Count of union rows with in_dropped_by true."
+                  },
+                  "loot_designed_total": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "Count of union rows with designed true."
+                  },
+                  "loot_provenance": {
+                    "type": "object",
+                    "description": "Provenance for the additive NPC Loot block (contributing layers, attribution, target build, sources, honest provenance note).",
+                    "properties": {
+                      "layers": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "attribution": {
+                        "type": "string"
+                      },
+                      "source": {
+                        "type": "string"
+                      },
+                      "target_build": {
+                        "type": "string"
+                      },
+                      "note": {
+                        "type": "string"
+                      }
+                    }
                   }
                 }
               },
