@@ -60,22 +60,13 @@ templ BrowsePage(meta render.PageMeta, vm BrowseViewModel) {
 				<div class="space-y-2">
 					<h1 class="text-2xl font-semibold tracking-tight">Races</h1>
 					<p class="text-sm text-base-content/80 max-w-3xl">
-						Playable race-class availability, racial abilities and client lore from the Forever game client (build { meta.Build }), grouped by the client side flag.
+						Playable race-class availability, racial abilities and client lore from the Forever game client, grouped by the client side flag.
 					</p>
 				</div>
 				<div class="flex items-center gap-3 text-sm">
 					<a class="btn btn-xs btn-outline text-xs" href="/pets">Pet families</a>
 				</div>
 			</div>
-
-			<section class="space-y-2 rounded border border-neutral bg-base-200 p-3 text-xs text-base-content/80" aria-label="Data coverage and gaps">
-				<p class="rp-measure">
-					<strong>{ fmt.Sprintf("%d", vm.TotalAll) }</strong> client races:
-					{ fmt.Sprintf("%d", vm.AllianceAll) } Alliance (code 0), { fmt.Sprintf("%d", vm.HordeAll) } Horde (code 1), { fmt.Sprintf("%d", vm.NeutralAll) } neutral/NPC (code 2).
-					Character-creation class rows are held for { fmt.Sprintf("%d", vm.WithClassesAll) } races (absent on { fmt.Sprintf("%d", vm.TotalAll - vm.WithClassesAll) }), and racial rows for { fmt.Sprintf("%d", vm.WithRacialAll) }.
-					Crest art PNGs are not yet extracted to the sidecar ({ fmt.Sprintf("%d", vm.CrestFDIDHeld) } crest IDs held), so initials placeholders stand in until the art card lands.
-				</p>
-			</section>
 
 			<form class="bfilters flex flex-wrap items-end gap-3 p-3 rounded bg-base-200 border border-neutral" method="get" action="/races">
 				<label class="flex flex-col gap-1 text-xs text-base-content/80">
@@ -162,6 +153,51 @@ templ BrowsePage(meta render.PageMeta, vm BrowseViewModel) {
 					</section>
 				}
 			}
+
+			if !vm.Empty {
+				<details class="race-lore rounded border border-neutral bg-base-200 p-3 text-xs text-base-content/80" aria-label="Race lore and data notes">
+					<summary class="cursor-pointer select-none text-sm font-medium">Race lore &amp; data notes</summary>
+					<div class="mt-3 space-y-4">
+						<section class="space-y-2 rounded border border-neutral bg-base-100 p-3 text-xs text-base-content/80" aria-label="Data coverage and gaps">
+							<p class="rp-measure">
+								<strong>{ fmt.Sprintf("%d", vm.TotalAll) }</strong> client races:
+								{ fmt.Sprintf("%d", vm.AllianceAll) } Alliance (code 0), { fmt.Sprintf("%d", vm.HordeAll) } Horde (code 1), { fmt.Sprintf("%d", vm.NeutralAll) } neutral/NPC (code 2).
+								Character-creation class rows are held for { fmt.Sprintf("%d", vm.WithClassesAll) } races (absent on { fmt.Sprintf("%d", vm.TotalAll - vm.WithClassesAll) }), and racial rows for { fmt.Sprintf("%d", vm.WithRacialAll) }.
+								Crest art PNGs are not yet extracted to the sidecar ({ fmt.Sprintf("%d", vm.CrestFDIDHeld) } crest IDs held), so initials placeholders stand in until the art card lands.
+							</p>
+						</section>
+						<div class="space-y-3">
+							for _, g := range vm.Groups {
+								for _, card := range g.Cards {
+									<div class="space-y-1" data-race-lore={ card.ID }>
+										<h3 class="text-sm font-semibold">
+											{ card.DisplayName }
+											<span class="text-xs font-normal text-base-content/70">· { card.FactionLabel }</span>
+										</h3>
+										if card.LoreEmpty {
+											<p class="italic text-base-content/70">No lore text held for this race (explicit empty string in client).</p>
+										} else {
+											<p class="text-sm text-base-content/85">@render.ClientText(card.LoreText)</p>
+										}
+										if card.HasLoreProv {
+											<div class="mt-1 rounded bg-base-300/60 border border-neutral p-2 font-mono text-xs text-base-content/85 space-y-1" data-field="lore_description">
+												<div class="flex flex-wrap gap-x-4 gap-y-1">
+													<span><span class="text-base-content/60">rank:</span> { card.LoreProv.Rank }</span>
+													<span><span class="text-base-content/60">layer:</span> { card.LoreProv.Layer }</span>
+													<span><span class="text-base-content/60">source:</span> { card.LoreProv.Source }</span>
+													<span><span class="text-base-content/60">build:</span> { card.LoreProv.TargetBuild }</span>
+													<span><span class="text-base-content/60">statements:</span> { fmt.Sprintf("%d", card.LoreProv.StatementCount) }</span>
+												</div>
+												<div><span class="text-base-content/60">raw:</span> <code>{ card.LoreProv.ValueJSON }</code></div>
+											</div>
+										}
+									</div>
+								}
+							}
+						</div>
+					</div>
+				</details>
+			}
 			<script src="/embed/tooltips.js" defer></script>
 		</div>
 	}
@@ -187,19 +223,6 @@ templ raceCard(card RaceCardVM) {
 					</li>
 				}
 			</ul>
-		}
-		<details class="rc-lore rounded border border-neutral bg-base-100 p-2 text-xs">
-			<summary class="cursor-pointer select-none text-base-content/80 font-medium">Lore</summary>
-			<div class="mt-2 text-sm text-base-content/85">
-				if card.LoreEmpty {
-					<p class="italic text-base-content/70">No lore text held for this race (explicit empty string in client).</p>
-				} else {
-					<p>@render.ClientText(card.LoreText)</p>
-				}
-			</div>
-		</details>
-		if card.HasLoreProv {
-			@render.ProvenanceDrawer(card.LoreProv, nil)
 		}
 	</article>
 }

@@ -21,10 +21,7 @@ templ BrowsePage(meta render.PageMeta, vm BrowseViewModel) {
 			</div>
 			<h1 class="text-2xl font-semibold tracking-tight">Titles</h1>
 			<p class="text-sm text-base-content/80">
-				{ fmt.Sprintf("%d titles from the client CharTitles table (build 1.60.1.71619)", vm.TotalAll) }
-			</p>
-			<p class="rmeta text-xs text-base-content/70">
-				The "%s" placeholder is shown as the client stores it inside a monospace span — no character name is invented. How-to-earn is not recorded: CharTitles in this build holds no quest or unlock column, so no quest link can be shown.
+				{ fmt.Sprintf("%d titles from the client CharTitles table", vm.TotalAll) }
 			</p>
 			<form
 				class="bfilters flex flex-wrap items-end gap-3 p-4 rounded-box bg-base-200 border border-neutral"
@@ -53,23 +50,46 @@ templ BrowsePage(meta render.PageMeta, vm BrowseViewModel) {
 						<span> (capped at { fmt.Sprintf("%d", vm.PageSize) } per page)</span>
 					}
 				</p>
-				<ul class="results divide-y divide-neutral rounded-box bg-base-200 border border-neutral" role="list">
-					for _, item := range vm.Items {
-						<li class="title-row px-4 py-2.5 flex items-center gap-3 hover:bg-base-300/40 transition-colors" data-title-id={ item.ID }>
-							<span class="min-w-0 flex-1 flex flex-wrap items-baseline gap-x-2">
-								<a
-									class="link link-hover font-medium text-base-content"
-									href={ templ.SafeURL(item.Href) }
-									data-notthott={ "title:" + item.ID }
-								>
-									@TitleBracket(item.Name)
-								</a>
-								<span class="how-earn text-xs text-base-content/70">{ howToEarnNotHeld }</span>
-							</span>
-							<span class="id font-mono text-xs text-base-content/60 shrink-0 tabular-nums" aria-hidden="true">#{ item.ID }</span>
-						</li>
-					}
-				</ul>
+				<div class="overflow-x-auto rounded-box bg-base-200 border border-neutral" style="padding:0.5rem">
+					<table class="table table-zebra w-full text-sm">
+						<thead>
+							<tr>
+								<th scope="col">Title</th>
+								<th scope="col" style="text-align:right; width:5rem">ID</th>
+							</tr>
+						</thead>
+						<tbody>
+							for _, item := range vm.Items {
+								<tr class="title-row hover:bg-base-300/40 transition-colors" data-title-id={ item.ID }>
+									<td>
+										<a
+											class="link link-hover font-medium text-base-content"
+											href={ templ.SafeURL(item.Href) }
+											data-notthott={ "title:" + item.ID }
+										>
+											@TitleBracket(item.Name)
+										</a>
+									</td>
+									<td style="text-align:right">
+										<span class="id font-mono text-xs text-base-content/60 tabular-nums">#{ item.ID }</span>
+									</td>
+								</tr>
+							}
+						</tbody>
+					</table>
+				</div>
+				<p class="rmeta text-xs text-base-content/70">How-to-earn is not recorded in this build — see Notes &amp; provenance below.</p>
+				<details class="prov-drawer text-xs">
+					<summary class="cursor-pointer select-none text-xs font-medium">Notes &amp; provenance</summary>
+					<div class="mt-2 text-xs text-left space-y-2">
+						<p class="rmeta text-xs text-base-content/70">
+							The "%s" placeholder is shown as the client stores it inside a monospace span — no character name is invented. How-to-earn is not recorded: CharTitles in this build holds no quest or unlock column, so no quest link can be shown. Client build 1.60.1.71619.
+						</p>
+						<p class="rmeta text-xs text-base-content/70">
+							How to earn: not recorded for every title on this page (CharTitles holds no quest or unlock column in this build).
+						</p>
+					</div>
+				</details>
 			} else if vm.HasFilters {
 				<p class="rmeta text-xs text-base-content/75"><strong>0</strong> results matching these filters</p>
 				<p class="empty-note text-sm text-base-content/70">
@@ -121,12 +141,12 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 					}
 				</p>
 			</div>
-			<section class="card bg-base-200 border border-neutral">
-				<div class="card-body p-4 space-y-2">
-					<h2 class="text-lg font-semibold">How to earn</h2>
+			<details class="prov-drawer text-xs">
+				<summary class="cursor-pointer select-none text-sm font-medium">How to earn — not recorded</summary>
+				<div class="mt-2">
 					<p class="text-sm text-base-content/75">{ vm.HowToEarnGap }</p>
 				</div>
-			</section>
+			</details>
 			<section class="space-y-3" id="fields">
 				<h2 class="text-lg font-semibold">Fields &amp; provenance</h2>
 				if len(vm.Fields) == 0 {
@@ -143,6 +163,7 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 							</thead>
 							<tbody>
 								for _, f := range vm.Fields {
+									@render.ProvenanceDrawer(f.ProvRow, f.Stmts)
 									<tr data-field={ f.Property }>
 										<td class="font-mono text-xs">{ f.Label }</td>
 										<td class="text-sm">
@@ -153,7 +174,6 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 											}
 										</td>
 										<td><span class="badge badge-xs badge-ghost font-mono text-xs">{ f.Status }</span></td>
-										<td>@render.ProvenanceDrawer(f.ProvRow, f.Stmts)</td>
 									</tr>
 								}
 							</tbody>
