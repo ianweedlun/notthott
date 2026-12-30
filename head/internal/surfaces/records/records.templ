@@ -20,6 +20,41 @@ func heroName(vm DetailViewModel) string {
 
 templ BrowsePage(meta render.PageMeta, vm BrowseViewModel) {
 	@render.Shell(meta) {
+		<style>
+/* Records-only browse polish (NA-1): primary/More filter grid + reference tables. */
+.browse-filters-primary { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.75rem; align-items: end; }
+.browse-filters-more { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.75rem; align-items: end; padding-top: 0.75rem; }
+@media (min-width: 768px) {
+	.browse-filters-primary, .browse-filters-more { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+.browse-filter-field { display: flex; flex-direction: column; gap: 0.25rem; min-width: 0; font-size: 0.75rem; color: #9aa0a8; }
+.browse-filter-field select, .browse-filter-field input { width: 100%; min-width: 0; }
+.browse-filter-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5rem; min-width: 0; }
+.browse-filter-actions { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; }
+.browse-more-filters { border-top: 1px solid #23262c; padding-top: 0.5rem; }
+.browse-table-wrap { overflow-x: auto; padding: 0.5rem; }
+.browse-table { width: 100%; border-collapse: collapse; font-size: 0.8125rem; }
+.browse-table td.bt-dashcell::after { content: "\2014"; color: #9aa0a8; }
+.browse-table th { text-align: left; font-size: 0.75rem; font-weight: 600; color: #9aa0a8; padding: 0.5rem 0.75rem; border-bottom: 1px solid #23262c; white-space: nowrap; }
+.browse-table td { padding: 0.5rem 0.75rem; vertical-align: top; border-top: 1px solid #23262c; color: #e8e9ec; overflow-wrap: anywhere; }
+.browse-table tbody tr:first-child td { border-top: 0; }
+.browse-table tbody tr:hover { background-color: #1b1e23; }
+.browse-table .bt-name { min-width: 0; }
+.browse-table .bt-item-line { display: inline-flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; min-width: 0; }
+.browse-table .bt-num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.browse-table .bt-muted { color: #9aa0a8; }
+.browse-table .bt-id { color: #9aa0a8; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.75rem; white-space: nowrap; }
+.browse-table .bt-lvl { width: 4rem; }
+.browse-table .bt-side { width: 5.5rem; }
+.browse-table .bt-slot { width: 8.5rem; }
+.browse-table .bt-zone { width: 10rem; color: #9aa0a8; }
+.browse-table .diff-fields-details { display: inline-block; margin-left: 0.25rem; }
+@media (max-width: 639px) {
+	.browse-table .bt-optional { display: none; }
+	.browse-table .bt-zone { width: 6.5rem; }
+	.browse-table th, .browse-table td { padding: 0.5rem; }
+}
+		</style>
 		<div class="wrap-wide space-y-5">
 			<div class="breadcrumbs text-xs text-base-content/70">
 				<ul>
@@ -28,48 +63,81 @@ templ BrowsePage(meta render.PageMeta, vm BrowseViewModel) {
 				</ul>
 			</div>
 			<h1 class="text-2xl font-semibold tracking-tight">{ vm.Meta.Label }</h1>
-			<form
-				class="bfilters flex flex-wrap items-end gap-3 p-4 rounded-box bg-base-200 border border-neutral"
-				method="get"
-				action={ templ.SafeURL("/" + vm.Meta.Plural) }
-				hx-get={ "/" + vm.Meta.Plural }
-				hx-target="#browse-results"
-				hx-push-url="true"
-			>
-				for _, ctrl := range vm.Controls {
-					<label class="flex flex-col gap-1 text-xs text-base-content/70">
-						<span>{ ctrl.Label }</span>
-						if ctrl.Type == "select" {
-							<select name={ ctrl.Param } class="select select-xs select-bordered bg-base-100 border-neutral text-base-content text-xs">
-								<option value="">{ filterEmptyLabel(ctrl) }</option>
-								for _, opt := range ctrl.Options {
-									<option value={ opt.Value } selected?={ ctrl.Value == opt.Value }>{ opt.Label }</option>
-								}
-							</select>
-						} else if ctrl.Type == "number" {
-							<input
-								type="number"
-								name={ ctrl.Param }
-								inputmode="numeric"
-								value={ ctrl.Value }
-								class="input input-xs input-bordered bg-base-100 border-neutral w-28 text-base-content text-xs"
-							/>
-						} else {
-							<input
-								type="text"
-								name={ ctrl.Param }
-								placeholder="Name…"
-								value={ ctrl.Value }
-								class="input input-xs input-bordered bg-base-100 border-neutral w-44 text-base-content text-xs"
-							/>
+			if vm.Meta.Kind == "item" || vm.Meta.Kind == "quest" {
+				<form
+					class="bfilters browse-filters flex flex-col gap-3 p-4 rounded-box bg-base-200 border border-neutral"
+					method="get"
+					action={ templ.SafeURL("/" + vm.Meta.Plural) }
+					hx-get={ "/" + vm.Meta.Plural }
+					hx-target="#browse-results"
+					hx-push-url="true"
+				>
+					<div class="browse-filters-primary">
+						for _, f := range vm.PrimaryFields {
+							@browseFilterField(vm.Meta.Kind, f)
 						}
-					</label>
-				}
-				<button type="submit" class="bf-btn btn btn-xs btn-primary text-xs">Filter</button>
-				if vm.HasFilters {
-					<a class="bf-clear link link-hover text-xs text-base-content/70 pb-1" href={ templ.SafeURL("/" + vm.Meta.Plural) }>Clear filters</a>
-				}
-			</form>
+						<div class="browse-filter-actions">
+							<button type="submit" class="bf-btn btn btn-xs btn-primary text-xs">Filter</button>
+							if vm.HasFilters {
+								<a class="bf-clear link link-hover text-xs text-base-content/70" href={ templ.SafeURL("/" + vm.Meta.Plural) }>Clear filters</a>
+							}
+						</div>
+					</div>
+					if len(vm.MoreFields) > 0 {
+						<details class="browse-more-filters text-xs">
+							<summary class="cursor-pointer select-none text-xs text-base-content/80">More filters</summary>
+							<div class="browse-filters-more">
+								for _, f := range vm.MoreFields {
+									@browseFilterField(vm.Meta.Kind, f)
+								}
+							</div>
+						</details>
+					}
+				</form>
+			} else {
+				<form
+					class="bfilters flex flex-wrap items-end gap-3 p-4 rounded-box bg-base-200 border border-neutral"
+					method="get"
+					action={ templ.SafeURL("/" + vm.Meta.Plural) }
+					hx-get={ "/" + vm.Meta.Plural }
+					hx-target="#browse-results"
+					hx-push-url="true"
+				>
+					for _, ctrl := range vm.Controls {
+						<label class="flex flex-col gap-1 text-xs text-base-content/70">
+							<span>{ ctrl.Label }</span>
+							if ctrl.Type == "select" {
+								<select name={ ctrl.Param } class="select select-xs select-bordered bg-base-100 border-neutral text-base-content text-xs">
+									<option value="">{ filterEmptyLabel(ctrl) }</option>
+									for _, opt := range ctrl.Options {
+										<option value={ opt.Value } selected?={ ctrl.Value == opt.Value }>{ opt.Label }</option>
+									}
+								</select>
+							} else if ctrl.Type == "number" {
+								<input
+									type="number"
+									name={ ctrl.Param }
+									inputmode="numeric"
+									value={ ctrl.Value }
+									class="input input-xs input-bordered bg-base-100 border-neutral w-28 text-base-content text-xs"
+								/>
+							} else {
+								<input
+									type="text"
+									name={ ctrl.Param }
+									placeholder="Name…"
+									value={ ctrl.Value }
+									class="input input-xs input-bordered bg-base-100 border-neutral w-44 text-base-content text-xs"
+								/>
+							}
+						</label>
+					}
+					<button type="submit" class="bf-btn btn btn-xs btn-primary text-xs">Filter</button>
+					if vm.HasFilters {
+						<a class="bf-clear link link-hover text-xs text-base-content/70 pb-1" href={ templ.SafeURL("/" + vm.Meta.Plural) }>Clear filters</a>
+					}
+				</form>
+			}
 			if len(vm.Notes) > 0 {
 				<details class="bfilter-notes text-xs text-base-content/70">
 					<summary class="cursor-pointer select-none text-xs">Filter notes</summary>
@@ -85,6 +153,132 @@ templ BrowsePage(meta render.PageMeta, vm BrowseViewModel) {
 	}
 }
 
+templ browseFilterField(kind string, f BrowseFilterField) {
+	if len(f.Controls) == 2 {
+		<div class="browse-filter-pair">
+			for _, ctrl := range f.Controls {
+				@browseFilterSingle(kind, ctrl, true)
+			}
+		</div>
+	} else if len(f.Controls) == 1 {
+		@browseFilterSingle(kind, f.Controls[0], false)
+	}
+}
+
+templ browseFilterSingle(kind string, ctrl FilterControl, paired bool) {
+	<label class="browse-filter-field" for={ "bf-" + ctrl.Param }>
+		<span class="browse-filter-label">{ browseFilterLabel(kind, ctrl, paired) }</span>
+		if ctrl.Type == "select" {
+			<select id={ "bf-" + ctrl.Param } name={ ctrl.Param } class="select select-xs select-bordered bg-base-100 border-neutral text-base-content text-xs">
+				<option value="">{ filterEmptyLabel(ctrl) }</option>
+				for _, opt := range ctrl.Options {
+					<option value={ opt.Value } selected?={ ctrl.Value == opt.Value }>{ opt.Label }</option>
+				}
+			</select>
+		} else if ctrl.Type == "number" {
+			<input
+				id={ "bf-" + ctrl.Param }
+				type="number"
+				name={ ctrl.Param }
+				inputmode="numeric"
+				value={ ctrl.Value }
+				aria-label={ ctrl.Label }
+				class="input input-xs input-bordered bg-base-100 border-neutral text-base-content text-xs"
+			/>
+		} else {
+			<input
+				id={ "bf-" + ctrl.Param }
+				type="text"
+				name={ ctrl.Param }
+				placeholder="Name…"
+				value={ ctrl.Value }
+				aria-label={ ctrl.Label }
+				class="input input-xs input-bordered bg-base-100 border-neutral text-base-content text-xs"
+			/>
+		}
+	</label>
+}
+
+templ browseDiffBadge(item BrowseItem) {
+	if item.DiffBadge != nil {
+		if item.DiffBadge.ShowBadge {
+			<span class={ item.DiffBadge.BadgeClass } title={ item.DiffBadge.Title }>{ item.DiffBadge.Label }</span>
+			if item.DiffBadge.FieldsSummary != "" {
+				<details class="diff-fields-details text-xs text-base-content/75">
+					<summary class="cursor-pointer select-none text-xs">fields</summary>
+					<span class="diff-changed-fields text-xs text-base-content/75" title={ item.DiffBadge.FullFields }>{ item.DiffBadge.FieldsSummary }</span>
+				</details>
+			}
+		} else if item.DiffBadge.ShowNoVerdict {
+			<span class="diff-no-verdict text-xs text-base-content/60" title={ item.DiffBadge.Title }>{ item.DiffBadge.NoVerdictText }</span>
+		}
+	}
+}
+
+templ browseItemsTable(vm BrowseViewModel) {
+	<div class="browse-table-wrap rounded-box bg-base-200 border border-neutral">
+		<table class="browse-table items-table" data-browse-table="item">
+			<thead>
+				<tr>
+					<th scope="col">Item</th>
+					<th scope="col" class="bt-num bt-lvl">iLvl</th>
+					<th scope="col" class="bt-slot bt-optional">Slot</th>
+					<th scope="col" class="bt-num bt-id bt-optional">ID</th>
+				</tr>
+			</thead>
+			<tbody>
+				for _, item := range vm.Items {
+					<tr class="browse-row" { ItemDiffRowAttrs(vm.Meta.Kind, item.DiffVerdict)... }>
+						<td class="bt-name">
+							<span class="bt-item-line">
+								@BrowseIcon(vm, item)
+								@render.RecordLink(item.Href, item.Name, item.Quality)
+								@browseDiffBadge(item)
+							</span>
+						</td>
+						<td class={ "bt-num bt-lvl tabular-nums " + browseDashClass(item.LevelText) }>{ item.LevelText }</td>
+						<td class={ "bt-slot bt-optional bt-muted " + browseDashClass(item.SlotText) }>{ item.SlotText }</td>
+						<td class="bt-num bt-id bt-optional" aria-hidden="true">#{ item.ID }</td>
+					</tr>
+				}
+			</tbody>
+		</table>
+	</div>
+}
+
+templ browseQuestsTable(vm BrowseViewModel) {
+	<div class="browse-table-wrap rounded-box bg-base-200 border border-neutral">
+		<table class="browse-table quests-table" data-browse-table="quest">
+			<thead>
+				<tr>
+					<th scope="col">Quest</th>
+					<th scope="col" class="bt-num bt-lvl">Lvl</th>
+					<th scope="col" class="bt-side bt-optional">Side</th>
+					<th scope="col" class="bt-zone">Zone</th>
+					<th scope="col" class="bt-num bt-id bt-optional">ID</th>
+				</tr>
+			</thead>
+			<tbody>
+				for _, item := range vm.Items {
+					<tr class="browse-row" { ItemDiffRowAttrs(vm.Meta.Kind, item.DiffVerdict)... }>
+						<td class="bt-name">
+							<span class="bt-item-line">
+								@BrowseIcon(vm, item)
+								@render.RecordLink(item.Href, item.Name, item.Quality)
+								@browseDiffBadge(item)
+							</span>
+						</td>
+						<td class={ "bt-num bt-lvl tabular-nums " + browseDashClass(item.LevelText) }>{ item.LevelText }</td>
+						<td class={ "bt-side bt-optional bt-muted " + browseDashClass(item.SideText) }>{ item.SideText }</td>
+						<td class={ "bt-zone bt-muted " + browseDashClass(item.ZoneText) }>{ item.ZoneText }</td>
+						<td class="bt-num bt-id bt-optional" aria-hidden="true">#{ item.ID }</td>
+					</tr>
+				}
+			</tbody>
+		</table>
+	</div>
+}
+
 templ BrowseResults(vm BrowseViewModel) {
 	<div id="browse-results" class="space-y-4">
 		if vm.DiffPinNote != "" {
@@ -97,31 +291,37 @@ templ BrowseResults(vm BrowseViewModel) {
 					<span> (capped at { fmt.Sprintf("%d", vm.PageSize) } per page)</span>
 				}
 			</p>
-			<ul class="results divide-y divide-neutral rounded-box bg-base-200 border border-neutral" role="list">
-				for _, item := range vm.Items {
-					<li class="px-4 py-2.5 flex items-center gap-3 hover:bg-base-300/40 transition-colors" { ItemDiffRowAttrs(vm.Meta.Kind, item.DiffVerdict)... }>
-						@BrowseIcon(vm, item)
-						<span class="badge badge-xs badge-outline font-mono text-xs shrink-0">{ vm.Meta.Upper }</span>
-						<span class="min-w-0 flex-1 flex flex-wrap items-baseline gap-x-2">
-							@render.RecordLink(item.Href, item.Name, item.Quality)
-							if item.Detail != "" {
-								<span class="bdet text-xs text-base-content/70">{ item.Detail }</span>
-							}
-							if item.DiffBadge != nil {
-								if item.DiffBadge.ShowBadge {
-									<span class={ item.DiffBadge.BadgeClass } title={ item.DiffBadge.Title }>{ item.DiffBadge.Label }</span>
-									if item.DiffBadge.FieldsSummary != "" {
-										<span class="diff-changed-fields text-xs text-base-content/75" title={ item.DiffBadge.FullFields }>{ item.DiffBadge.FieldsSummary }</span>
-									}
-								} else if item.DiffBadge.ShowNoVerdict {
-									<span class="diff-no-verdict text-xs text-base-content/60" title={ item.DiffBadge.Title }>{ item.DiffBadge.NoVerdictText }</span>
+			if vm.Meta.Kind == "item" {
+				@browseItemsTable(vm)
+			} else if vm.Meta.Kind == "quest" {
+				@browseQuestsTable(vm)
+			} else {
+				<ul class="results divide-y divide-neutral rounded-box bg-base-200 border border-neutral" role="list">
+					for _, item := range vm.Items {
+						<li class="px-4 py-2.5 flex items-center gap-3 hover:bg-base-300/40 transition-colors" { ItemDiffRowAttrs(vm.Meta.Kind, item.DiffVerdict)... }>
+							@BrowseIcon(vm, item)
+							<span class="badge badge-xs badge-outline font-mono text-xs shrink-0">{ vm.Meta.Upper }</span>
+							<span class="min-w-0 flex-1 flex flex-wrap items-baseline gap-x-2">
+								@render.RecordLink(item.Href, item.Name, item.Quality)
+								if item.Detail != "" {
+									<span class="bdet text-xs text-base-content/70">{ item.Detail }</span>
 								}
-							}
-						</span>
-						<span class="id font-mono text-xs text-base-content/60 shrink-0 tabular-nums" aria-hidden="true">#{ item.ID }</span>
-					</li>
-				}
-			</ul>
+								if item.DiffBadge != nil {
+									if item.DiffBadge.ShowBadge {
+										<span class={ item.DiffBadge.BadgeClass } title={ item.DiffBadge.Title }>{ item.DiffBadge.Label }</span>
+										if item.DiffBadge.FieldsSummary != "" {
+											<span class="diff-changed-fields text-xs text-base-content/75" title={ item.DiffBadge.FullFields }>{ item.DiffBadge.FieldsSummary }</span>
+										}
+									} else if item.DiffBadge.ShowNoVerdict {
+										<span class="diff-no-verdict text-xs text-base-content/60" title={ item.DiffBadge.Title }>{ item.DiffBadge.NoVerdictText }</span>
+									}
+								}
+							</span>
+							<span class="id font-mono text-xs text-base-content/60 shrink-0 tabular-nums" aria-hidden="true">#{ item.ID }</span>
+						</li>
+					}
+				</ul>
+			}
 		} else if vm.HasFilters {
 			<p class="rmeta text-xs text-base-content/75"><strong>0</strong> results matching these filters</p>
 			<p class="empty-note text-sm text-base-content/70">

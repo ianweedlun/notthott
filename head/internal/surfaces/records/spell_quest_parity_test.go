@@ -277,19 +277,19 @@ func TestSpellQuestSliceKindDiffBadgesAndDetailHermetic(t *testing.T) {
 			t.Fatalf("GET %s status %d", tc.path, code)
 		}
 		var gotSeq []string
-		doc.Find("ul.results li").Each(func(_ int, s *goquery.Selection) {
+		doc.Find(browseRowSelector).Each(func(_ int, s *goquery.Selection) {
 			v, _ := s.Attr("data-diff-verdict")
 			gotSeq = append(gotSeq, v)
 		})
 		if strings.Join(gotSeq, ",") != tc.wantSeq {
 			t.Errorf("%s verdict seq = %s, want %s", tc.path, strings.Join(gotSeq, ","), tc.wantSeq)
 		}
-		if got := doc.Find("ul.results .diff-verdict-badge").Length(); got != tc.wantNew+tc.wantChg {
+		if got := doc.Find(browseRowsWith(".diff-verdict-badge")).Length(); got != tc.wantNew+tc.wantChg {
 			t.Errorf("%s badge count = %d, want %d", tc.path, got, tc.wantNew+tc.wantChg)
 		}
 		// unchanged / only_era and no_verdict rows carry ZERO badges and ZERO no-verdict notes.
 		for _, v := range []string{"unchanged", "no_verdict"} {
-			if n := doc.Find(fmt.Sprintf(`ul.results li[data-diff-verdict="%s"] .diff-verdict-badge, ul.results li[data-diff-verdict="%s"] .diff-no-verdict`, v, v)).Length(); n != 0 {
+			if n := doc.Find(browseRowsForVerdictWith(v, ".diff-verdict-badge") + ", " + browseRowsForVerdictWith(v, ".diff-no-verdict")).Length(); n != 0 {
 				t.Errorf("%s %s row has %d badge/note nodes, want 0", tc.path, v, n)
 			}
 		}

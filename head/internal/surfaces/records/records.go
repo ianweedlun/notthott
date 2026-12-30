@@ -102,6 +102,20 @@ type BrowseItem struct {
 	IconTier    string // npc: "portrait" | "family" (empty for non-npc / no held icon)
 	DiffVerdict string
 	DiffBadge   *ItemDiffBadgeVM
+	// Structured cell text for the /items and /quests reference tables. A
+	// missing value renders as an em dash; the sentence Detail string is kept
+	// for the list-style kinds (spells, NPCs, objects).
+	LevelText string
+	SlotText  string
+	SideText  string
+	ZoneText  string
+}
+
+// BrowseFilterField is one grid cell in the primary or "More filters" filter
+// area: a single control, or a min/max pair rendered side by side with each
+// input explicitly labeled.
+type BrowseFilterField struct {
+	Controls []FilterControl
 }
 
 // BrowseViewModel holds all data needed to render a browse page or htmx results fragment.
@@ -119,6 +133,11 @@ type BrowseViewModel struct {
 	PrevHref    string
 	NextHref    string
 	DiffPinNote string
+	// PrimaryFields / MoreFields are the Wowhead-style primary grid + More
+	// filters split for /items and /quests (nil for the other browse kinds,
+	// which keep rendering the flat Controls list).
+	PrimaryFields []BrowseFilterField
+	MoreFields    []BrowseFilterField
 }
 
 func parseBrowseFilter(kind string, r *http.Request) (oracle2.BrowseFilter, error) {
@@ -306,6 +325,13 @@ func buildControls(kind string, opts oracle2.BrowseOptions, f oracle2.BrowseFilt
 		if len(opts.Sides) > 0 || opts.HasNullSide {
 			var sel []oracle2.SelectOption
 			for _, sid := range opts.Sides {
+				if sid == 0 {
+					// Value stays "0"; the browse Side column renders em-dash for
+					// the default both-factions case and the "Both factions"
+					// explanation lives once in the Filter notes drawer.
+					sel = append(sel, oracle2.SelectOption{Value: "0", Label: "Both"})
+					continue
+				}
 				if lbl, ok := render.DecodeQuestSide(sid); ok {
 					sel = append(sel, oracle2.SelectOption{Value: strconv.Itoa(sid), Label: lbl})
 				}
@@ -330,6 +356,7 @@ func buildControls(kind string, opts oracle2.BrowseOptions, f oracle2.BrowseFilt
 			FilterControl{Param: "class", Label: "Class quest", Type: "select", Value: QuestClassName(f.ClassBit), EmptyLabel: "All classes (any)", Options: QuestClassSelectOptions()},
 		)
 		notes = append(notes, "Quest levels above 60 count as 60 in a level band.")
+		notes = append(notes, "“Both factions” quests show an em dash in the Side column.")
 
 	case "npc":
 		if len(opts.Zones) > 0 || opts.HasNullZone {
@@ -464,6 +491,92 @@ func browsePageHrefWithClass(plural string, f oracle2.BrowseFilter, ex extraBrow
 	}
 	u.RawQuery = q.Encode()
 	return u.String()
+}
+
+// browseDashClass marks an empty structured table cell; CSS renders the em
+// dash placeholder for default/missing values (kept out of the text copy so
+// repeated default placeholders are not read out as prose).
+func browseDashClass(s string) string {
+	if strings.TrimSpace(s) == "" {
+		return "bt-dashcell"
+	}
+	return ""
+}
+
+// browseFilterLabel returns the visible label for a filter control. Paired
+// min/max inputs get compact, explicit labels; single controls keep the
+// builder's label unchanged.
+func browseFilterLabel(kind string, ctrl FilterControl, paired bool) string {
+	if !paired {
+		return ctrl.Label
+	}
+	switch ctrl.Param {
+	case "level_min":
+		if kind == "quest" {
+			return "Quest level ≥"
+		}
+		return "Item level ≥"
+	case "level_max":
+		if kind == "quest" {
+			return "Quest level ≤"
+		}
+		return "Item level ≤"
+	case "required_level_min":
+		return "Req. level ≥"
+	case "required_level_max":
+		return "Req. level ≤"
+	}
+	return ctrl.Label
+}
+
+// splitBrowseFilterFields splits the assembled browse controls into the
+// Wowhead-style primary filter grid and the "More filters" disclosure cells.
+// A two-param cell renders a labeled min/max pair; any control the explicit
+// layout did not name is appended to More filters so no control is ever lost.
+func splitBrowseFilterFields(kind string, controls []FilterControl) (primary, more []BrowseFilterField) {
+	byParam := make(map[string]FilterControl, len(controls))
+	for _, c := range controls {
+		byParam[c.Param] = c
+	}
+	used := map[string]bool{}
+	add := func(dst *[]BrowseFilterField, params ...string) {
+		var f BrowseFilterField
+		for _, p := range params {
+			if c, ok := byParam[p]; ok && !used[p] {
+				f.Controls = append(f.Controls, c)
+				used[p] = true
+			}
+		}
+		if len(f.Controls) > 0 {
+			*dst = append(*dst, f)
+		}
+	}
+	switch kind {
+	case "item":
+		for _, p := range []string{"q", "quality", "slot"} {
+			add(&primary, p)
+		}
+		add(&primary, "level_min", "level_max")
+		for _, p := range []string{"class", "subclass"} {
+			add(&more, p)
+		}
+		add(&more, "required_level_min", "required_level_max")
+		add(&more, "stat")
+	case "quest":
+		for _, p := range []string{"q", "side", "class"} {
+			add(&primary, p)
+		}
+		add(&primary, "level_min", "level_max")
+		add(&more, "zone")
+	default:
+		return nil, nil
+	}
+	for _, c := range controls {
+		if !used[c.Param] {
+			add(&more, c.Param)
+		}
+	}
+	return primary, more
 }
 
 func formatBrowseDetail(kind string, row oracle2.BrowseRow, zoneNames map[int]string) string {
@@ -730,6 +843,31 @@ func handleBrowse(kind string) http.HandlerFunc {
 				Detail:  formatBrowseDetail(kind, row, opts.ZoneNames),
 				IconID:  row.IconID,
 			}
+			switch kind {
+			case "item":
+				if row.Level != nil {
+					item.LevelText = strconv.Itoa(*row.Level)
+				}
+				if row.Slot != nil {
+					item.SlotText = render.DecodeInventoryType(*row.Slot)
+				}
+			case "quest":
+				if row.Level != nil {
+					item.LevelText = strconv.Itoa(*row.Level)
+				}
+				if row.Side != nil && *row.Side != 0 {
+					if lbl, ok := render.DecodeQuestSide(*row.Side); ok {
+						item.SideText = lbl
+					}
+				}
+				if row.ZoneID != nil && *row.ZoneID != 0 {
+					if zn := opts.ZoneNames[*row.ZoneID]; zn != "" {
+						item.ZoneText = zn
+					} else {
+						item.ZoneText = fmt.Sprintf("Zone %d", *row.ZoneID)
+					}
+				}
+			}
 			if kind == "npc" {
 				// Slice A: the generated artifact holds the NPC's held portrait/family
 				// FDID; rows without one keep IconID 0 and render no tile (OD-3).
@@ -791,6 +929,9 @@ func handleBrowse(kind string) http.HandlerFunc {
 			PrevHref:    prevHref,
 			NextHref:    nextHref,
 			DiffPinNote: diffPinNote,
+		}
+		if kind == "item" || kind == "quest" {
+			vm.PrimaryFields, vm.MoreFields = splitBrowseFilterFields(kind, controls)
 		}
 
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")

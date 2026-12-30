@@ -266,7 +266,7 @@ func TestQuestClassLiveHTMLDetailAndLinks(t *testing.T) {
 	client := &http.Client{Timeout: 10 * time.Second}
 	doc := gatekit.GetHTML(t, base, "/quests?class=Mage")
 	links := 0
-	doc.Find(`ul.results a[href^="/quests/"]`).EachWithBreak(func(_ int, s *goquery.Selection) bool {
+	doc.Find(browseRowsWith(`a[href^="/quests/"]`)).EachWithBreak(func(_ int, s *goquery.Selection) bool {
 		href := s.AttrOr("href", "")
 		resp, err := client.Get(base + href)
 		if err != nil {

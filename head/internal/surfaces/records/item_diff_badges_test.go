@@ -242,22 +242,22 @@ func TestItemDiffHTMLBrowseBadgesAndNoVerdict(t *testing.T) {
 	if code != http.StatusOK {
 		t.Fatalf("GET /items status = %d, want 200", code)
 	}
-	if got := doc.Find("ul.results li").Length(); got != 6 {
+	if got := doc.Find(browseRowSelector).Length(); got != 6 {
 		t.Fatalf("browse rows = %d, want 6", got)
 	}
 	// Badge label rendered once per only_live row; decoy diff_table ignored.
 	if got := strings.Count(raw, "New in Forever"); got != 1 {
 		t.Errorf("raw HTML count of 'New in Forever' = %d, want 1", got)
 	}
-	badges := doc.Find("ul.results .diff-verdict-badge")
+	badges := doc.Find(browseRowsWith(".diff-verdict-badge"))
 	if badges.Length() != 3 {
 		t.Fatalf("badge count = %d, want 3 (1 New + 2 Changed)", badges.Length())
 	}
-	if got := doc.Find("ul.results .diff-no-verdict").Length(); got != 1 {
+	if got := doc.Find(browseRowsWith(".diff-no-verdict")).Length(); got != 1 {
 		t.Errorf("no-verdict count = %d, want 1 (item 106 only)", got)
 	}
 	wantVerdicts := []string{"new_in_forever", "changed", "changed", "unchanged", "unchanged", "no_verdict"}
-	doc.Find("ul.results li").Each(func(i int, s *goquery.Selection) {
+	doc.Find(browseRowSelector).Each(func(i int, s *goquery.Selection) {
 		got, ok := s.Attr("data-diff-verdict")
 		if !ok || got != wantVerdicts[i] {
 			t.Errorf("row %d data-diff-verdict = %q (%v), want %q", i, got, ok, wantVerdicts[i])
@@ -265,7 +265,7 @@ func TestItemDiffHTMLBrowseBadgesAndNoVerdict(t *testing.T) {
 	})
 
 	// only_live tooltip names both pins and diff id, with no date or Speculation.
-	nw := doc.Find(`li[data-diff-verdict="new_in_forever"] .diff-verdict-badge`)
+	nw := doc.Find(browseRowsForVerdictWith("new_in_forever", ".diff-verdict-badge"))
 	title, _ := nw.Attr("title")
 	for _, want := range []string{testLivePin, testEraPin, "diff-fixture-71619"} {
 		if !strings.Contains(title, want) {
@@ -277,7 +277,7 @@ func TestItemDiffHTMLBrowseBadgesAndNoVerdict(t *testing.T) {
 	}
 
 	// Changed item 103 shows concise capped fields on row, full list in title.
-	row103 := doc.Find(`li[data-diff-verdict="changed"]`).Eq(1)
+	row103 := doc.Find(browseRowsForVerdict("changed")).Eq(1)
 	fs := row103.Find(".diff-changed-fields")
 	if strings.TrimSpace(fs.Text()) != "class, item_level, name +2 more" {
 		t.Errorf("concise fields = %q, want capped 'class, item_level, name +2 more'", fs.Text())
@@ -290,7 +290,7 @@ func TestItemDiffHTMLBrowseBadgesAndNoVerdict(t *testing.T) {
 	}
 	// unchanged row 104 and only_era row 105 carry no badges and no notes.
 	for _, id := range []string{"104", "105"} {
-		row := doc.Find(`ul.results li[data-diff-verdict="unchanged"]`).Eq(map[string]int{"104": 0, "105": 1}[id])
+		row := doc.Find(browseRowsForVerdict("unchanged")).Eq(map[string]int{"104": 0, "105": 1}[id])
 		if row.Find(".diff-verdict-badge, .diff-no-verdict").Length() != 0 {
 			t.Errorf("row %s unexpectedly rendered badge or note", id)
 		}
@@ -402,7 +402,7 @@ func TestItemDiffAPIFieldsAndSequenceParity(t *testing.T) {
 	}
 	_, _, doc := itemDiffHTMLGet(t, "/items", testLivePin)
 	var htmlVerdicts []string
-	doc.Find("ul.results li").Each(func(_ int, s *goquery.Selection) {
+	doc.Find(browseRowSelector).Each(func(_ int, s *goquery.Selection) {
 		v, _ := s.Attr("data-diff-verdict")
 		htmlVerdicts = append(htmlVerdicts, v)
 	})
