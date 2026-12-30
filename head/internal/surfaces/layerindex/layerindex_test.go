@@ -382,14 +382,21 @@ func TestTrainersUnionIndexColumnsAndTiers(t *testing.T) {
 			t.Errorf("/trainers counting drawer missing %q", want)
 		}
 	}
-	detailRows := doc.Find("details.li-details table.li-detail-table tbody tr")
-	if detailRows.Length() != 3 {
-		t.Fatalf("/trainers drawer detail rows = %d, want 3", detailRows.Length())
+	detailItems := doc.Find("details.li-details .li-detail-list .li-detail-item")
+	if detailItems.Length() != 3 {
+		t.Fatalf("/trainers drawer detail items = %d, want 3", detailItems.Length())
+	}
+	firstItem := detailItems.Eq(0)
+	if got := strings.TrimSpace(firstItem.Find(".li-detail-name").Text()); got != "Khelden Bremen" {
+		t.Errorf("/trainers drawer detail item 0 name = %q, want Khelden Bremen", got)
 	}
 	var detailRow0 []string
-	detailRows.Eq(0).Find("td").Each(func(_ int, s *goquery.Selection) { detailRow0 = append(detailRow0, strings.TrimSpace(s.Text())) })
-	if got := strings.Join(detailRow0, "|"); got != "Khelden Bremen|—|cjber" {
-		t.Errorf("/trainers drawer detail row 0 = %q, want Khelden Bremen|—|cjber", got)
+	firstItem.Find("dl.li-kv dt, dl.li-kv dd").Each(func(_ int, s *goquery.Selection) { detailRow0 = append(detailRow0, strings.TrimSpace(s.Text())) })
+	if got := strings.Join(detailRow0, "|"); got != "EG services|—|Tier|cjber" {
+		t.Errorf("/trainers drawer detail item 0 pairs = %q, want EG services|—|Tier|cjber", got)
+	}
+	if n := doc.Find("details.li-details table.li-detail-table").Length(); n != 0 {
+		t.Errorf("/trainers drawer still renders %d multi-column li-detail-table(s)", n)
 	}
 }
 
@@ -463,14 +470,21 @@ func TestVendorsIndexNonRegression(t *testing.T) {
 			t.Errorf("/vendors counting drawer missing %q", want)
 		}
 	}
-	detailRows := doc.Find("details.li-details table.li-detail-table tbody tr")
-	if detailRows.Length() != 1 {
-		t.Fatalf("/vendors drawer detail rows = %d, want 1", detailRows.Length())
+	detailItems := doc.Find("details.li-details .li-detail-list .li-detail-item")
+	if detailItems.Length() != 1 {
+		t.Fatalf("/vendors drawer detail items = %d, want 1", detailItems.Length())
+	}
+	firstItem := detailItems.Eq(0)
+	if got := strings.TrimSpace(firstItem.Find(".li-detail-name").Text()); got != "Susan" {
+		t.Errorf("/vendors drawer detail item 0 name = %q, want Susan", got)
 	}
 	var detailCells []string
-	detailRows.Eq(0).Find("td").Each(func(_ int, s *goquery.Selection) { detailCells = append(detailCells, strings.TrimSpace(s.Text())) })
-	if got := strings.Join(detailCells, "|"); got != "Susan|4|3|5 / 2|2026-12-19" {
-		t.Errorf("/vendors drawer detail cells = %q, want Susan|4|3|5 / 2|2026-12-19", got)
+	firstItem.Find("dl.li-kv dt, dl.li-kv dd").Each(func(_ int, s *goquery.Selection) { detailCells = append(detailCells, strings.TrimSpace(s.Text())) })
+	if got := strings.Join(detailCells, "|"); got != "Stock entries|4|Distinct items|3|Seen (sessions / players)|5 / 2|Last seen|2026-12-19" {
+		t.Errorf("/vendors drawer detail pairs = %q, want Stock entries|4|Distinct items|3|Seen (sessions / players)|5 / 2|Last seen|2026-12-19", got)
+	}
+	if n := doc.Find("details.li-details table.li-detail-table").Length(); n != 0 {
+		t.Errorf("/vendors drawer still renders %d multi-column li-detail-table(s)", n)
 	}
 	reading := semtest.MeasureHTML(body).Reading
 	// +3 words vs the pre-bfilters 145 baseline: Name label, Filter button, and the

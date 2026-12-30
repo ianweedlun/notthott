@@ -59,7 +59,13 @@ templ layerIndexStyle() {
 		.li-details .provt { width: 100%; border-collapse: collapse; margin-top: 8px; }
 		.li-details .provt th, .li-details .provt td { text-align: left; vertical-align: top; padding: 4px 10px 4px 0; border-bottom: 1px solid #23262c; overflow-wrap: anywhere; }
 		.li-details .provt th { font-weight: 600; color: #b0b6be; white-space: nowrap; }
-		.li-details .provt .li-num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+		.li-details .li-detail-list { margin-top: 8px; display: grid; gap: 10px; }
+		.li-details .li-detail-item { border-bottom: 1px solid #23262c; padding-bottom: 8px; min-width: 0; }
+		.li-details .li-detail-item:last-child { border-bottom: 0; padding-bottom: 0; }
+		.li-details .li-detail-name { font-size: 13px; font-weight: 600; line-height: 1.4; color: #e8e9ec; overflow-wrap: anywhere; }
+		.li-details .li-kv { display: grid; grid-template-columns: minmax(90px, 40%) minmax(0, 1fr); column-gap: 10px; row-gap: 2px; margin: 4px 0 0; }
+		.li-details .li-kv dt { font-size: 12px; font-weight: 600; line-height: 1.4; color: #b0b6be; overflow-wrap: anywhere; }
+		.li-details .li-kv dd { font-size: 12px; line-height: 1.4; color: #e8e9ec; margin: 0; text-align: left; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; min-width: 0; }
 		@media (max-width: 767px) {
 			.li-table th, .li-table td { padding: 7px 6px; }
 			.li-table .muted { margin-left: 4px; }
@@ -161,26 +167,23 @@ templ LayerPage(vm IndexVM) {
 						<p class="text-xs text-base-content/70">Pinned build { vm.Meta.Build }.</p>
 					}
 					if len(vm.DetailHeaders) > 0 && len(vm.Rows) > 0 {
-						<table class="provt text-xs li-detail-table">
-							<thead>
-								<tr>
-									<th>{ vm.NameHeader }</th>
-									for _, h := range vm.DetailHeaders {
-										<th class="li-num">{ h }</th>
-									}
-								</tr>
-							</thead>
-							<tbody>
-								for _, row := range vm.Rows {
-									<tr>
-										<td>{ row.Name }</td>
-										for _, c := range row.DetailCells {
-											<td class="li-num">{ c }</td>
+						<div class="li-detail-list">
+							for _, row := range vm.Rows {
+								<div class="li-detail-item">
+									<div class="li-detail-name">{ row.Name }</div>
+									<dl class="li-kv">
+										for i, h := range vm.DetailHeaders {
+											<dt>{ h }</dt>
+											if i < len(row.DetailCells) {
+												<dd>{ row.DetailCells[i] }</dd>
+											} else {
+												<dd>—</dd>
+											}
 										}
-									</tr>
-								}
-							</tbody>
-						</table>
+									</dl>
+								</div>
+							}
+						</div>
 					}
 				</details>
 				}
