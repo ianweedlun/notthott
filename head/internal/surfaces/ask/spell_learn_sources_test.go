@@ -31,12 +31,28 @@ func TestTrainersTaughtByViewRendersZoneCoordsAndLayer(t *testing.T) {
 		t.Fatal(err)
 	}
 	th := doc.Find("th")
-	if th.Length() != 2 || strings.TrimSpace(th.Eq(0).Text()) != "NPC" || strings.TrimSpace(th.Eq(1).Text()) != "Name" {
-		t.Fatalf("headers changed: %d", th.Length())
+	if th.Length() != 3 || strings.TrimSpace(th.Eq(0).Text()) != "NPC" || strings.TrimSpace(th.Eq(1).Text()) != "Name" || strings.TrimSpace(th.Eq(2).Text()) != "Location" {
+		t.Fatalf("headers changed: %d %q %q %q", th.Length(), strings.TrimSpace(th.Eq(0).Text()), strings.TrimSpace(th.Eq(1).Text()), strings.TrimSpace(th.Eq(2).Text()))
 	}
 	row := doc.Find("tr[data-rows-view-row='1']")
 	if row.Length() != 1 {
 		t.Fatalf("rows = %d", row.Length())
+	}
+	// Compact single-line layout: id, name, location are three separate cells
+	// and the location cell carries no nested block element that would stack
+	// zone/coords onto a second line.
+	tds := row.Find("td")
+	if tds.Length() != 3 {
+		t.Fatalf("trainer row cells = %d, want 3 (NPC, Name, Location)", tds.Length())
+	}
+	if n := row.Find("td div").Length(); n != 0 {
+		t.Errorf("trainer row cell contains a block <div> (%d); location must stay inline in its own column", n)
+	}
+	if tds.Eq(0).Text() == "" || !strings.Contains(tds.Eq(0).Text(), "3047") {
+		t.Errorf("npc id cell = %q, want muted #3047", tds.Eq(0).Text())
+	}
+	if loc := tds.Eq(2).Text(); !strings.Contains(loc, "[Orgrimmar]") || !strings.Contains(loc, "22.8%, 14.5%") {
+		t.Errorf("location cell = %q, want zone link + coords on one line", loc)
 	}
 	if a := row.Find("a[href='/npcs/3047']"); a.Length() != 1 || strings.TrimSpace(a.Text()) != "[Archmage Shymm]" {
 		t.Fatalf("npc link = %d %q", a.Length(), a.Text())
