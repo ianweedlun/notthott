@@ -73,15 +73,21 @@ func searchResultWord(n int) string {
 	return "results"
 }
 
-templ searchRecordLink(href string, name string, qualityID *int, kind string) {
+templ searchRecordLink(href string, name string, qualityID *int, kind string, rankLabel string) {
 	if spec := tooltipSpecFromHref(href); spec != "" {
 		if style := searchLinkStyle(kind, qualityID); style != "" {
-			<a class="link link-hover font-medium" style={ style } href={ templ.SafeURL(href) } data-notthott={ spec }>{ render.BracketName(searchDisplayRecordName(name)) }</a>
+			<a class="link link-hover font-medium" style={ style } href={ templ.SafeURL(href) } data-notthott={ spec }>{ render.BracketName(searchDisplayRecordName(searchCleanName(name))) }</a>
 		} else {
-			<a class="link link-hover font-medium text-base-content" href={ templ.SafeURL(href) } data-notthott={ spec }>{ render.BracketName(searchDisplayRecordName(name)) }</a>
+			<a class="link link-hover font-medium text-base-content" href={ templ.SafeURL(href) } data-notthott={ spec }>{ render.BracketName(searchDisplayRecordName(searchCleanName(name))) }</a>
 		}
 	} else {
-		@render.RecordLink(href, name, qualityID)
+		@render.RecordLink(href, searchCleanName(name), qualityID)
+	}
+	if searchIsDeprecatedName(name) {
+		<span class="text-xs text-base-content/60">(deprecated)</span>
+	}
+	if rankLabel != "" {
+		<span class="text-xs font-mono text-base-content/60">{ rankLabel }</span>
 	}
 }
 
@@ -186,9 +192,15 @@ templ SearchResults(vm SearchViewModel) {
 									<div class="flex items-center gap-2">
 										@searchRowIcon(h.IconID)
 										if h.Href != "" {
-											@searchRecordLink(h.Href, h.Name, h.Quality, h.Kind)
+											@searchRecordLink(h.Href, h.Name, h.Quality, h.Kind, vm.spellRankLabel(h.Kind, h.ID))
 										} else {
-											<span>{ h.Name }</span>
+											<span>{ searchDisplayRecordName(searchCleanName(h.Name)) }</span>
+											if searchIsDeprecatedName(h.Name) {
+												<span class="text-xs text-base-content/60">(deprecated)</span>
+											}
+											if rankLabel := vm.spellRankLabel(h.Kind, h.ID); rankLabel != "" {
+												<span class="text-xs font-mono text-base-content/60">{ rankLabel }</span>
+											}
 										}
 									</div>
 								</td>
