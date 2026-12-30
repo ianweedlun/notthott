@@ -228,10 +228,15 @@ func BuildToPG(ctx context.Context, pool *pgxpool.Pool, opts Options) (*BuildRep
 	if err != nil {
 		return nil, fmt.Errorf("load client SkillLine names: %w", err)
 	}
+	ffSkillAbilities, err := loadClientSkillAbilities(opts.ClientDB)
+	if err != nil {
+		return nil, fmt.Errorf("load client SkillLineAbility thresholds: %w", err)
+	}
 	ffRecipes, err := decodeForeverFraddonsRecipes(ffDB, ffSkillLineNames)
 	if err != nil {
 		return nil, fmt.Errorf("load foreverfraddons recipe layer: %w", err)
 	}
+	ffRecipes.SkillAbilities = ffSkillAbilities
 	ffRecipeTeaches, err := decodeForeverFraddonsRecipeTeaches(ffDB)
 	if err != nil {
 		return nil, fmt.Errorf("load foreverfraddons recipe.teaches layer: %w", err)

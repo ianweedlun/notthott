@@ -341,6 +341,7 @@ type ItemCraftedByRecipeVM struct {
 	LearnableSkillSource string
 	YellowSkill          int64
 	GreySkill            int64
+	SkillThresholdSource string
 	TrainerNPCs          []LinkedEntity
 	RecipeItems          []LinkedEntity
 	Reagents             []ItemCraftedByReagentVM
@@ -1654,6 +1655,7 @@ func buildItemCraftedBy(
 				LearnableSkillSource: rec.LearnableSkillSource,
 				YellowSkill:          rec.YellowSkill,
 				GreySkill:            rec.GreySkill,
+				SkillThresholdSource: rec.SkillThresholdSource,
 				TrainerNPCs:          make([]LinkedEntity, 0, len(rec.TrainerNPCIDs)),
 				RecipeItems:          make([]LinkedEntity, 0, len(rec.RecipeItemIDs)),
 				Reagents:             make([]ItemCraftedByReagentVM, 0, len(rec.Reagents)),

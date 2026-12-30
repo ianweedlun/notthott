@@ -599,6 +599,7 @@ func (s *Oracle2Store) QueryItemSources(ctx context.Context, item *RecordData) (
 				"learnable_skill":        rec.LearnableSkill,
 				"yellow_skill":           rec.YellowSkill,
 				"grey_skill":             rec.GreySkill,
+				"skill_threshold_source": rec.SkillThresholdSource,
 				"learnable_skill_source": rec.LearnableSkillSource,
 				"trainer_npcs":           trainers,
 				"recipe_items":           recipeItems,

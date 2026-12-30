@@ -13,6 +13,12 @@ import (
 // item_source.crafted_by recipe payload. One parser so the record API, the
 // HTML record page, and the ask engine report the exact same recipe set.
 
+// ForeverSkillThresholdSource is the provenance label for the client-verified
+// yellow/grey skill-up breakpoints on item_source.crafted_by recipes. Values
+// come from the first-party client SkillLineAbility table (TrivialSkillLineRankLow
+// = yellow, TrivialSkillLineRankHigh = grey) on the pinned build.
+const ForeverSkillThresholdSource = "client SkillLineAbility (1.60.1.71619)"
+
 // HeldCraftedByReagent is one exact reagent entry ({item_id, count}).
 type HeldCraftedByReagent struct {
 	ItemID int64 `json:"item_id"`
@@ -27,6 +33,7 @@ type HeldCraftedByRecipe struct {
 	LearnableSkill       int64                  `json:"learnable_skill"`
 	YellowSkill          int64                  `json:"yellow_skill"`
 	GreySkill            int64                  `json:"grey_skill"`
+	SkillThresholdSource string                 `json:"skill_threshold_source"`
 	LearnableSkillSource string                 `json:"learnable_skill_source"`
 	TrainerNPCIDs        []int64                `json:"trainer_npc_ids"`
 	RecipeItemIDs        []int64                `json:"recipe_item_ids"`
