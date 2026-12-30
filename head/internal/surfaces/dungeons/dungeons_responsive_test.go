@@ -85,3 +85,48 @@ func TestDetailLootTableNarrowScreenClasses(t *testing.T) {
 		t.Error("detail page must not use break-all on loot cells")
 	}
 }
+
+// TestDetailFieldsTableNarrowScreenFit guards the R3-fix1 regression: at 360px
+// the Fields table inside the Data & provenance drawer measured 317px wide
+// inside its 302px parent. The table must enforce fixed layout + anywhere
+// wrapping + tighter padding below 640px while keeping every field row.
+func TestDetailFieldsTableNarrowScreenFit(t *testing.T) {
+	vm := DetailViewModel{
+		ID:            "36",
+		Name:          "Deadmines",
+		TargetBuild:   "1.60.1.71619",
+		JSONHref:      "/api/v1/dungeons/36",
+		FieldsHeading: "Fields & provenance",
+		Fields: []FieldVM{
+			{Property: "dungeon_zones", Label: "Dungeon zones", Text: "1 dungeon zone", Status: "present"},
+			{Property: "group_finder_activities", Label: "Group-finder activities", Text: "1 group-finder activity", Status: "present"},
+			{Property: "entrance", Label: "Entrance", Text: "(38.2, 77.5) on UiMap 1436", Status: "present"},
+		},
+	}
+	var buf bytes.Buffer
+	if err := DetailPage(render.PageMeta{Title: "Deadmines", Build: "1.60.1.71619"}, vm).Render(context.Background(), &buf); err != nil {
+		t.Fatalf("render DetailPage: %v", err)
+	}
+	body := buf.String()
+	for _, want := range []string{
+		`class="table table-zebra w-full text-sm dungeons-fields-table"`,
+		`table.dungeons-fields-table th, table.dungeons-fields-table td { overflow-wrap: anywhere; word-break: break-word; }`,
+		`table.dungeons-fields-table { table-layout: fixed; width: 100%; }`,
+		`table.dungeons-fields-table thead th { white-space: normal; }`,
+		`table.dungeons-fields-table th, table.dungeons-fields-table td { padding: 4px 5px; font-size: 12px; vertical-align: top; }`,
+		`table.dungeons-fields-table td .badge { white-space: normal; padding-left: 4px; padding-right: 4px; }`,
+		`@media (max-width: 639px)`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("detail page missing %q", want)
+		}
+	}
+	if got := strings.Count(body, "<tr data-field="); got != len(vm.Fields) {
+		t.Errorf("tr[data-field] rows = %d, want %d", got, len(vm.Fields))
+	}
+	for _, bad := range []string{"break-all", "ml-1.5"} {
+		if strings.Contains(body, bad) {
+			t.Errorf("detail page must not contain %q", bad)
+		}
+	}
+}

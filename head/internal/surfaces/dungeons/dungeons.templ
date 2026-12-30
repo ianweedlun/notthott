@@ -197,6 +197,20 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
   table.dungeons-loot-table .dungeons-loot-item { display: inline; }
   table.dungeons-loot-table .dungeons-loot-item img { margin-right: 0.5rem; vertical-align: middle; }
 }
+/* Narrow screens: the Fields table inside the Data & provenance drawer shrinks
+   to its 302px parent at 360px instead of scrolling horizontally: fixed table
+   layout + anywhere wrapping keeps long snake_case property names and values
+   inside their cells, with tighter padding and a 12px cell font. */
+table.dungeons-fields-table th, table.dungeons-fields-table td { overflow-wrap: anywhere; word-break: break-word; }
+@media (max-width: 639px) {
+  table.dungeons-fields-table { table-layout: fixed; width: 100%; }
+  table.dungeons-fields-table thead th { white-space: normal; }
+  table.dungeons-fields-table th, table.dungeons-fields-table td { padding: 4px 5px; font-size: 12px; vertical-align: top; }
+  table.dungeons-fields-table th:nth-child(1), table.dungeons-fields-table td:nth-child(1) { width: 34%; }
+  table.dungeons-fields-table th:nth-child(2), table.dungeons-fields-table td:nth-child(2) { width: 40%; }
+  table.dungeons-fields-table th:nth-child(3), table.dungeons-fields-table td:nth-child(3) { width: 26%; }
+  table.dungeons-fields-table td .badge { white-space: normal; padding-left: 4px; padding-right: 4px; }
+}
 		</style>
 		<div class="wrap-detail space-y-6">
 			<div class="breadcrumbs text-xs text-base-content/70">
@@ -468,7 +482,7 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 							<p class="empty-note text-sm text-base-content/70">No field statements are recorded for this dungeon.</p>
 						} else {
 							<div class="overflow-x-auto">
-								<table class="table table-zebra w-full text-sm">
+								<table class="table table-zebra w-full text-sm dungeons-fields-table">
 									<thead>
 										<tr>
 											<th>Property</th>
