@@ -66,6 +66,22 @@ templ BrowsePage(meta render.PageMeta, vm BrowseViewModel) {
 						<span> (capped at { fmt.Sprintf("%d", vm.PageSize) } per page)</span>
 					}
 				</p>
+				<style>
+					.events-cal-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; margin-top: 8px; padding: 0; list-style: none; }
+					.events-cal-legend li { display: flex; align-items: center; gap: 6px; }
+					.events-calendar, .events-calendar tr, .events-calendar td, .events-calendar th { font-size: 12px; }
+					.events-calendar .cal-day { min-height: 66px; }
+					.events-calendar .cal-daynum { margin-bottom: 3px; }
+					.events-calendar .cal-event { margin-top: 4px; }
+					.events-calendar .cal-chip { min-width: 0; }
+					.events-calendar .cal-chip-meta { margin: 1px 0 0 6px; }
+					.events-calendar .cal-bar-link { display: block; padding: 3px 0 1px; }
+					@media (max-width: 639px) {
+						.events-calendar-wrap, .events-cal-legend { display: none; }
+						#events-in-month { margin-top: 0 !important; }
+						.month-event-row { font-size: 14px !important; }
+					}
+				</style>
 				<section id="event-calendar" aria-label="Event calendar" class="space-y-2">
 					<div class="flex flex-wrap items-center gap-3">
 						<nav class="flex flex-wrap items-center gap-3" aria-label="Calendar month">
@@ -75,7 +91,7 @@ templ BrowsePage(meta render.PageMeta, vm BrowseViewModel) {
 							<a class="link link-hover text-xs text-base-content/75" href={ templ.SafeURL(vm.Calendar.TodayHref) }>Today</a>
 						</nav>
 					</div>
-					<div class="rounded-box bg-base-200 border border-neutral" style="padding:4px">
+					<div class="events-calendar-wrap rounded-box bg-base-200 border border-neutral" style="padding:4px">
 						<table class="table table-xs cal-table events-calendar w-full" style="table-layout:fixed;width:100%">
 							<thead>
 								<tr class="text-base-content/70 border-neutral">
@@ -107,17 +123,17 @@ templ BrowsePage(meta render.PageMeta, vm BrowseViewModel) {
 																<a
 																	class="cal-chip link link-hover text-xs font-medium text-base-content"
 																	href={ templ.SafeURL(chip.Href) }
-																	title={ chip.DisplayName }
-																	aria-label={ chip.DisplayName }
+																	title={ chip.VisibleName }
+																	aria-label={ chip.VisibleName }
 																	data-notthott={ "holiday:" + chip.ID }
-																	style="display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px"
-																>{ render.BracketName(chip.DisplayName) }</a>
+																	style={ calChipStyle(chip.ColorIndex) }
+																>{ chip.VisibleName }</a>
 																if chip.Meta != "" {
 																	<div class="cal-chip-meta text-xs text-base-content/60 tabular-nums" style="font-size:12px;line-height:1.2;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{ chip.Meta }</div>
 																}
 															} else {
-																<a class="cal-bar-link" href={ templ.SafeURL(chip.Href) } title={ chip.Label } aria-label={ chip.Label } style="display:block;padding:2px 0">
-																	<span class="cal-bar" role="img" aria-label={ chip.Label } style="display:block;height:3px;border-radius:2px;background:#4c8fc4"></span>
+																<a class="cal-bar-link" href={ templ.SafeURL(chip.Href) } title={ chip.Label } aria-label={ chip.Label }>
+																	<span class="cal-bar" role="img" aria-label={ chip.Label } style={ calBandStyle(chip.ColorIndex) }></span>
 																</a>
 															}
 															if chip.RunningNow {
@@ -132,27 +148,34 @@ templ BrowsePage(meta render.PageMeta, vm BrowseViewModel) {
 								}
 							</tbody>
 						</table>
-					</div>
+				</div>
+					if len(vm.Calendar.MonthEvents) > 0 {
+						<ul class="events-cal-legend" aria-label="Event colours in this month">
+							for _, me := range vm.Calendar.MonthEvents {
+								<li class="cal-legend-item" data-event-id={ me.ID } style="font-size:13px">
+									<span class="cal-swatch" aria-hidden="true" style={ calSwatchStyle(me.ColorIndex) }></span>
+									<a class="link link-hover text-base-content" href={ templ.SafeURL(me.Href) } data-notthott={ "holiday:" + me.ID }>{ me.Label }</a>
+								</li>
+							}
+						</ul>
+					}
 					if !vm.Calendar.HasChips {
-						<p class="text-xs text-base-content/70">No held client schedule dates fall in { vm.Calendar.Title }.</p>
+						<p class="text-xs text-base-content/70">No events with known start dates fall in { vm.Calendar.Title }.</p>
 					}
 					<p class="text-xs text-base-content/70" style="max-width:75ch">
-						Chips mark held client schedule start dates; a bar links the event across the days its recorded duration covers. Months with no held dates stay empty — nothing is invented.
-						if vm.UnscheduledCount > 0 {
-							<span> { fmt.Sprintf("%d", vm.UnscheduledCount) } events carry no held schedule dates and are listed below under Unscheduled / no held dates.</span>
-						}
+						Colored bands show the days an event runs; labels mark start dates. Events with no known start dates are listed below.
 					</p>
 					if len(vm.Calendar.MonthEvents) > 0 {
 						<section id="events-in-month" aria-label="Events in this month" class="space-y-1" style="margin-top:8px">
 							<h2 class="text-sm font-semibold tracking-tight">Events in { vm.Calendar.Title }</h2>
 							<ul class="rounded-box bg-base-200 border border-neutral" role="list" style="padding:4px 12px;margin-top:4px">
 								for _, me := range vm.Calendar.MonthEvents {
-									<li class="month-event-row flex flex-wrap items-baseline gap-2 text-xs" data-event-id={ me.ID } style="padding:3px 0;font-size:12px;border-bottom:1px solid #23262c">
-										<span class="month-event-range font-mono text-base-content/70 tabular-nums whitespace-nowrap" style="font-size:12px">{ me.RangeTxt }</span>
-										<a class="link link-hover font-medium text-base-content" href={ templ.SafeURL(me.Href) } data-notthott={ "holiday:" + me.ID }>{ render.BracketName(me.DisplayName) }</a>
-										if me.RunningNow {
+									<li class="month-event-row flex flex-wrap items-baseline gap-2" data-event-id={ me.ID } style="padding:4px 0;font-size:14px;border-bottom:1px solid #23262c">
+										<span class="month-event-range font-mono text-base-content/70 tabular-nums whitespace-nowrap" style="font-size:14px">{ me.RangeTxt }</span>
+										<a class="link link-hover font-medium text-base-content" href={ templ.SafeURL(me.Href) } data-notthott={ "holiday:" + me.ID } style="overflow-wrap:anywhere">{ me.Label }</a>
+										if me.RunningNow && !me.Unnamed {
 											<span class="month-event-now" style="display:inline-block;width:6px;height:6px;border-radius:50%;background:#5eb98a" aria-hidden="true"></span>
-											<span class="month-event-now-label text-xs text-base-content/70" style="font-size:12px">Running now</span>
+											<span class="month-event-now-label text-base-content/70" style="font-size:14px">Running now</span>
 										}
 									</li>
 								}
@@ -162,8 +185,8 @@ templ BrowsePage(meta render.PageMeta, vm BrowseViewModel) {
 				</section>
 				if len(vm.Unscheduled) > 0 {
 					<details class="cal-unscheduled prov-drawer" style="border-top:1px solid #23262c;padding:8px 0">
-						<summary class="cursor-pointer select-none text-xs font-medium text-base-content/80">Unscheduled / no held dates ({ fmt.Sprintf("%d", len(vm.Unscheduled)) })</summary>
-						<p class="text-xs text-base-content/70" style="max-width:75ch;margin-top:4px">These events carry no decodable client schedule date. They are never placed on a calendar day — nothing is invented.</p>
+						<summary class="cursor-pointer select-none text-xs font-medium text-base-content/80">Events with no known dates ({ fmt.Sprintf("%d", len(vm.Unscheduled)) })</summary>
+						<p class="text-xs text-base-content/70" style="max-width:75ch;margin-top:4px">These events carry no known start date in the game data. They are never placed on a calendar day — nothing is invented.</p>
 						<ul class="mt-2" role="list">
 							for _, item := range vm.Unscheduled {
 								<li class="unscheduled-row text-xs" data-event-id={ item.ID } style="padding:2px 0">
