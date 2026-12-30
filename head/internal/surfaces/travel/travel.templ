@@ -2,6 +2,7 @@ package travel
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/ianweedlun/notthott/head/internal/render"
 )
@@ -17,10 +18,7 @@ templ BrowsePage(meta render.PageMeta, vm BrowseViewModel) {
 			</div>
 			<h1 class="text-2xl font-semibold tracking-tight">Flight points</h1>
 			<p class="travel-summary text-sm text-base-content/90" data-flight-points={ fmt.Sprintf("%d", vm.TotalAll) } data-flight-paths={ fmt.Sprintf("%d", vm.TotalPaths) }>
-				<strong>{ fmt.Sprintf("%d", vm.TotalAll) }</strong> flight points · <strong>{ fmt.Sprintf("%d", vm.TotalPaths) }</strong> directed flight paths
-			</p>
-			<p class="text-xs text-base-content/80">
-				Outgoing and incoming count directed paths per endpoint; cost is the lowest–highest outgoing fare in copper.
+				<strong>{ fmt.Sprintf("%d", vm.TotalAll) }</strong> flight points · <strong>{ fmt.Sprintf("%d", vm.TotalPaths) }</strong> flight routes — ticket prices shown in silver and gold.
 			</p>
 			<form
 				class="bfilters flex flex-wrap items-end gap-3 p-4 rounded-box bg-base-200 border border-neutral"
@@ -51,7 +49,7 @@ templ BrowsePage(meta render.PageMeta, vm BrowseViewModel) {
 				}
 			</form>
 			if !vm.HasFilters {
-				@measuredFlightSummarySection(vm.MeasuredSummary)
+				@measuredFlightSummarySection(vm.MeasuredSummary, vm.FlightPicker)
 			}
 			<section id="flight-points" aria-labelledby="flight-points-title" class="space-y-2 pt-4 border-t border-neutral">
 				<h2 id="flight-points-title" class="text-lg font-semibold">Flight points &amp; routes</h2>
@@ -65,9 +63,9 @@ templ BrowsePage(meta render.PageMeta, vm BrowseViewModel) {
 								<tr>
 									<th scope="col">Flight point</th>
 									<th scope="col">Continent</th>
-									<th scope="col" class="text-right">Outgoing</th>
-									<th scope="col" class="text-right">Incoming</th>
-									<th scope="col" class="text-right">Min–max copper</th>
+									<th scope="col" class="text-right">Outbound</th>
+									<th scope="col" class="text-right">Inbound</th>
+									<th scope="col" class="text-right">Ticket price</th>
 								</tr>
 							</thead>
 							<tbody>
@@ -348,13 +346,55 @@ templ OutOfRangePage(meta render.PageMeta, page int, lastPage int, validHref str
 		</div>
 	}
 }
-templ measuredFlightSummarySection(vm IndexFlightSummaryVM) {
+templ flightDurationPicker(vm FlightPickerVM) {
+	<form class="flight-picker flex flex-wrap items-end gap-3 p-3 rounded-box bg-base-100/60 border border-neutral" method="get" action="/travel" data-flight-picker="1" aria-label="Find a measured flight duration">
+		<label class="flex flex-col gap-1 text-xs text-base-content/80">
+			<span>Origin</span>
+			<select name="from" class="select select-xs select-bordered bg-base-100 border-neutral text-xs text-base-content">
+				<option value="">Choose origin</option>
+				for _, o := range vm.Options {
+					<option value={ o.Value } label={ o.Label } selected?={ vm.From != "" && o.Value == vm.From }></option>
+				}
+				if vm.From != "" && !vm.FromKnown {
+					<option value={ vm.From } label={ pickerSelectedLabel(vm.FromLabel, vm.From) } selected></option>
+				}
+			</select>
+		</label>
+		<label class="flex flex-col gap-1 text-xs text-base-content/80">
+			<span>Destination</span>
+			<select name="to" class="select select-xs select-bordered bg-base-100 border-neutral text-xs text-base-content">
+				<option value="">Choose destination</option>
+				for _, o := range vm.Options {
+					<option value={ o.Value } label={ o.Label } selected?={ vm.To != "" && o.Value == vm.To }></option>
+				}
+				if vm.To != "" && !vm.ToKnown {
+					<option value={ vm.To } label={ pickerSelectedLabel(vm.ToLabel, vm.To) } selected></option>
+				}
+			</select>
+		</label>
+		<button type="submit" class="btn btn-xs btn-primary text-xs">Find flight time</button>
+	</form>
+	if vm.Status == flightPickerStatusOK {
+		<p class="flight-duration-result text-sm text-base-content/90" role="status" data-from-node={ vm.From } data-to-node={ vm.To } data-seconds={ vm.Seconds }>
+			Direct measured flight: { vm.FromName } → { vm.ToName } · <strong class="flight-duration-text">{ vm.Duration }</strong>
+		</p>
+	} else if vm.Status == flightPickerStatusNone {
+		<p class="flight-duration-result flight-duration-none text-sm text-base-content/85" role="status">No direct measured flight between these endpoints.</p>
+	} else if vm.Status == flightPickerStatusChooseBoth {
+		<p class="flight-duration-result flight-duration-missing text-sm text-base-content/85" role="status">Choose both an origin and a destination.</p>
+	} else if vm.Status == flightPickerStatusUnavailable {
+		<p class="flight-duration-result flight-duration-unavailable text-sm text-base-content/85" role="status">Measured flight times are not available right now.</p>
+	}
+}
+
+templ measuredFlightSummarySection(vm IndexFlightSummaryVM, picker FlightPickerVM) {
 	<section id="measured-flight-summary" aria-labelledby="measured-flight-summary-title" class="space-y-3 rounded-box bg-base-200 border border-neutral p-4">
 		<h2 id="measured-flight-summary-title" class="text-lg font-semibold">Measured flight durations</h2>
 		if vm.Available {
 			<p class="text-sm text-base-content/90">
 				<strong class="measured-route-count" data-route-count={ vm.RouteCountText }>{ vm.RouteCountText }</strong> measured flight routes with community-measured direct durations.
 			</p>
+			@flightDurationPicker(picker)
 			<div class="overflow-x-auto">
 				<table class="measured-summary-table table table-zebra w-full text-sm">
 					<thead>
@@ -409,5 +449,9 @@ templ travelProvenance(vm BrowseViewModel) {
 		<div>source: client:TaxiNodes.Name_lang, client:TaxiNodes.ContinentID, client:TaxiNodes.Pos_0, client:TaxiNodes.Pos_1</div>
 		<div>source: client:TaxiPath.FromTaxiNode, client:TaxiPath.ToTaxiNode, client:TaxiPath.Cost, client:TaxiPathNode</div>
 		<div>TaxiPath endpoint 0 is an unassigned client sentinel with no flight point record; it is shown as plain text and never linked.</div>
+		<div>Routes out and routes in count directed paths per endpoint; ticket price is the lowest–highest outgoing fare, shown in gold, silver and copper.</div>
+		if len(vm.PlaceholderNames) > 0 {
+			<div>placeholder taxi-node names (raw client strings): { strings.Join(vm.PlaceholderNames, "; ") }</div>
+		}
 	</div>
 }

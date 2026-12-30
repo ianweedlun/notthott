@@ -209,8 +209,84 @@ templ ClassPage(meta render.PageMeta, vm ClassViewModel) {
 			</div>
 			<script src="/embed/tooltips.js" defer></script>
 			<script src="/static/talents.js" defer></script>
+			@talentOrderLiveSync()
 		</div>
 	}
+}
+
+// talentOrderLiveSync keeps the Talent Order panel in sync with planner changes
+// without a page reload: after any data-rank mutation it re-renders the panel
+// from the server's own ?b= URL (same SSR builder a reload uses), so the live
+// text always matches a freshly loaded URL.
+templ talentOrderLiveSync() {
+	<script>
+(function () {
+  try {
+    var orderSel = '[data-talent-order="v1"]';
+    var depth = document.querySelector('[data-talent-depth]');
+    if (!depth || !document.querySelector(orderSel)) return;
+    if (window.__notthottTalentOrderSync) return;
+    window.__notthottTalentOrderSync = true;
+
+    function currentOrderKey() {
+      var pairs = [];
+      var cells = document.querySelectorAll('article.talent-cell[data-talent-id]');
+      for (var i = 0; i < cells.length; i++) {
+        var r = parseInt(cells[i].getAttribute('data-rank') || '0', 10) || 0;
+        if (r > 0) pairs.push(cells[i].getAttribute('data-talent-id') + ':' + r);
+      }
+      pairs.sort(function (a, b) {
+        var ai = parseInt(a, 10), bi = parseInt(b, 10);
+        if (ai !== bi) return ai - bi;
+        return a < b ? -1 : a > b ? 1 : 0;
+      });
+      return pairs.join(',');
+    }
+    function currentURL() { return window.location.pathname + window.location.search; }
+
+    var lastURL = currentURL();
+    var lastKey = currentOrderKey();
+    var seq = 0;
+    var timer = null;
+
+    function applyOrder(html, url, key, mySeq) {
+      if (mySeq !== seq) return;
+      var doc;
+      try { doc = new DOMParser().parseFromString(html, 'text/html'); } catch (e) { return; }
+      var fresh = doc.querySelector(orderSel);
+      var mine = document.querySelector(orderSel);
+      if (!fresh || !mine) return;
+      mine.replaceWith(document.importNode(fresh, true));
+      var freshDepth = doc.querySelector('[data-talent-depth]');
+      var myDepth = document.querySelector('[data-talent-depth]');
+      if (freshDepth && myDepth && freshDepth.className) myDepth.className = freshDepth.className;
+      lastURL = url;
+      lastKey = key;
+    }
+
+    function refresh() {
+      timer = null;
+      var url = currentURL();
+      var key = currentOrderKey();
+      if (url === lastURL && key === lastKey) return;
+      var mySeq = ++seq;
+      fetch(url, { credentials: 'same-origin', headers: { 'Accept': 'text/html' } })
+        .then(function (res) { return res.ok ? res.text() : null; })
+        .then(function (html) { if (html) applyOrder(html, url, key, mySeq); })
+        .catch(function () {});
+    }
+
+    function schedule() {
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(refresh, 60);
+    }
+
+    var obs = new MutationObserver(function () { schedule(); });
+    obs.observe(document.body, { subtree: true, attributes: true, attributeFilter: ['data-rank'] });
+    window.addEventListener('popstate', schedule);
+  } catch (e) {}
+})();
+	</script>
 }
 
 templ TreePanelCard(vm TreeViewModel) {
