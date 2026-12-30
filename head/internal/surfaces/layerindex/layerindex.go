@@ -32,6 +32,11 @@ type IndexRow struct {
 	Href  string
 	Name  string
 	Cells []string
+	// DetailCells carries secondary per-row values rendered only inside the
+	// page's collapsed counting/provenance <details> drawer (for vendors:
+	// Stock entries and Distinct items), keeping the visible table one clean
+	// numeric column while the full values stay in the served HTML.
+	DetailCells []string
 }
 
 // FilterOption is one option in a bfilters select, backed by real rows.
@@ -42,11 +47,17 @@ type FilterOption struct {
 
 // IndexVM is the data for one layer index page.
 type IndexVM struct {
-	Kind            string // "vendors" | "trainers"
-	Meta            render.PageMeta
-	Title           string
-	NameHeader      string
-	Headers         []string
+	Kind       string // "vendors" | "trainers"
+	Meta       render.PageMeta
+	Title      string
+	NameHeader string
+	Headers    []string
+	// CellClasses aligns with Headers: each visible <th>/<td> at index i gets
+	// CellClasses[i] (numeric right alignment, nowrap dates, responsive hide).
+	CellClasses []string
+	// DetailHeaders heads the per-row secondary table rendered inside the
+	// collapsed counting drawer; empty means no secondary table.
+	DetailHeaders   []string
 	Notes           [][]string
 	Lead            string
 	Attribution     string
@@ -215,6 +226,15 @@ func orDash(s string) string {
 		return "—"
 	}
 	return s
+}
+
+// indexCellClass returns the optional per-column CSS class for the header/cell
+// at index i, or "" when none is configured.
+func indexCellClass(vm IndexVM, i int) string {
+	if i >= 0 && i < len(vm.CellClasses) {
+		return vm.CellClasses[i]
+	}
+	return ""
 }
 
 func newVM(kind, title, nameHeader string, headers []string, notes [][]string, lead, attribution string, total int64, page, pageSize int) IndexVM {

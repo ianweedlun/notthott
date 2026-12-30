@@ -364,7 +364,7 @@ func TestSpellQuestSliceParityLiveAPIGate(t *testing.T) {
 				t.Fatal(err)
 			}
 			var htmlVerdicts []string
-			hdoc.Find("ul.results li").Each(func(_ int, s *goquery.Selection) {
+			hdoc.Find("ul.results li, table.browse-table > tbody > tr").Each(func(_ int, s *goquery.Selection) {
 				v, _ := s.Attr("data-diff-verdict")
 				htmlVerdicts = append(htmlVerdicts, v)
 			})
@@ -383,7 +383,7 @@ func TestSpellQuestSliceParityLiveAPIGate(t *testing.T) {
 					t.Errorf("%s page %d id %s verdict API=%q HTML=%q want=%q", cfg.plural, page, eid, gotV, htmlVerdicts[i], want)
 				}
 				// Verify badge label text matches verdict semantics.
-				li := hdoc.Find("ul.results li").Eq(i)
+				li := hdoc.Find("ul.results li, table.browse-table > tbody > tr").Eq(i)
 				btxt := strings.TrimSpace(li.Find(".diff-verdict-badge").Text())
 				if want == records.ItemVerdictNew && btxt != "New in Forever" {
 					t.Errorf("%s %s new badge label = %q", cfg.plural, eid, btxt)
