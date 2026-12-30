@@ -417,6 +417,46 @@ templ QuestStarterItemsSection(s QuestStarterItemsVM) {
 	</section>
 }
 
+templ QuestObjectStartersSection(s QuestObjectStartersVM) {
+	<section data-section="quest-object-starters" aria-label="Object starters" class="space-y-3 rounded-box bg-base-200 border border-neutral p-4">
+		<div class="flex flex-wrap items-baseline justify-between gap-2">
+			<h2 class="text-xs font-mono uppercase tracking-wider text-base-content/70">Object starters</h2>
+			<span class="font-mono text-xs text-base-content/60">{ fmt.Sprintf("%d object(s)", s.Total) } · { s.Layer } · build { s.Build }</span>
+		</div>
+		<p class="text-xs text-base-content/70" data-quest-object-starters-note="1">Gameobject quest starters from foreverfraddons qg object refs (books, posters, chests and similar); listed separately from NPC givers.</p>
+		<ul class="object-starters-list space-y-1">
+			for _, r := range s.Rows {
+				<li class="text-sm" data-object-starter-row="1">
+					@detailRecordLink(r.Href, r.Name, r.Quality)
+				</li>
+			}
+		</ul>
+		if s.Attribution != "" {
+			<p class="text-xs text-base-content/65" data-quest-object-starters-attribution="1">{ s.Attribution }</p>
+		}
+	</section>
+}
+
+templ ObjectStarterExtraQuestsSection(s ObjectStarterExtraQuestsVM) {
+	<section data-section="object-starter-quests-extra" aria-label="Additional object-started quests" class="space-y-3 rounded-box bg-base-200 border border-neutral p-4">
+		<div class="flex flex-wrap items-baseline justify-between gap-2">
+			<h2 class="text-xs font-mono uppercase tracking-wider text-base-content/70">Additional object-started quests</h2>
+			<span class="font-mono text-xs text-base-content/60">{ fmt.Sprintf("%d quest(s)", s.Total) } · { s.Layer } · build { s.Build }</span>
+		</div>
+		<p class="text-xs text-base-content/70" data-object-starter-extra-note="1">Quests recorded in the reverse foreverfraddons quest.object_givers index that are not already in this object's existing quest_ids list.</p>
+		<ul class="object-starter-quests-list space-y-1">
+			for _, r := range s.Rows {
+				<li class="text-sm" data-object-starter-quest-row="1">
+					@detailRecordLink(r.Href, r.Name, r.Quality)
+				</li>
+			}
+		</ul>
+		if s.Attribution != "" {
+			<p class="text-xs text-base-content/65" data-object-starter-extra-attribution="1">{ s.Attribution }</p>
+		}
+	</section>
+}
+
 templ SpellTrainersSection(t SpellTrainersVM) {
 	<section data-section="spell-trainers" aria-label="Taught by (trainer records)" class="space-y-3 rounded-box bg-base-200 border border-neutral p-4">
 		if len(t.LearnedFrom) > 0 {

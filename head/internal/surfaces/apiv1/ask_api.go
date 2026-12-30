@@ -421,7 +421,7 @@ func buildAskEnvelope(ctx context.Context, query string, resp askengine.Response
 		"vendors.sold_by", "trainers.taught_by", "reputation",
 		"trainer.profession_in_zone", "trainers.in_place", "trainer.spells_taught_by", "vendors.stock_by_npc",
 		"npc.drops", "item.price", "item.teaches", "npc.service_flag", "npc.services", "unheld_domain",
-		"item.craft_breakpoints", "item.limited_stock",
+		"item.craft_breakpoints", "item.limited_stock", "object.quests",
 		"profession.rank_trainers",
 		"compare.quests", "compare.npcs", "compare.sets", "compare.zones", "holiday.schedule":
 		env.Main, env.Body = askengine.Headline(resp)

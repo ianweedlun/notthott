@@ -416,6 +416,9 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 			if vm.QuestStarterItems != nil {
 				@QuestStarterItemsSection(*vm.QuestStarterItems)
 			}
+			if vm.QuestObjectStarters != nil {
+				@QuestObjectStartersSection(*vm.QuestObjectStarters)
+			}
 			if vm.Vendor != nil {
 				@VendorExtrasSections(*vm.Vendor)
 			}
@@ -457,6 +460,9 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 			}
 			if vm.NPCLoot != nil {
 				@NPCLootSection(*vm.NPCLoot)
+			}
+			if vm.ObjectStarterExtraQuests != nil {
+				@ObjectStarterExtraQuestsSection(*vm.ObjectStarterExtraQuests)
 			}
 			if vm.NPCQuests != nil {
 				@W7NPCQuestsSection(*vm.NPCQuests)

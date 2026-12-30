@@ -137,6 +137,9 @@ func attachSectionFields(ctx context.Context, store Store, kind, id string, ownS
 			attachSectionNpcVendorStock(ctx, store, id, fields)
 			attachSectionNpcLoot(ctx, store, id, fields)
 		}
+		if kind == "object" {
+			attachSectionObjectStarterQuests(ctx, store, id, fields)
+		}
 	case "item":
 		attachSectionItemSources(ctx, sq, id, ownStmts, fields)
 		attachSectionItemTeaches(ctx, sq, store, id, fields)
@@ -148,6 +151,7 @@ func attachSectionFields(ctx context.Context, store Store, kind, id string, ownS
 	case "quest":
 		attachSectionQuestMapPins(ctx, sq, rows, fields)
 		attachSectionQuestStarterItems(ctx, sq, id, ownStmts, fields)
+		attachSectionQuestObjectGivers(ctx, sq, id, ownStmts, fields)
 	}
 }
 

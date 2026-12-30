@@ -322,6 +322,15 @@ The v1.6 trainer-service precedence row is amended (v1.6 History text preserved)
   item `sold_by` and NPC `vendor_stock` rows, the item Sold by / NPC Sells notes, and Ask
   `item.limited_stock`; never overrides existing `npc`/`item_source`/`vendor` fields or counts.
   No precedence or food-chain rule changed.
+- **Additive-only property 2026-12-29 (no rules_version bump, Slice 12):** `quest.object_givers`
+  from `annot:foreverfraddons` `tbl='qg'` `'o'` refs (same pinned slice `4d1999f`, sha256
+  `03146a90…`, same slice attribution; `'c'` NPC refs counted and NOT imported): ONE statement per
+  held `quest` entity carrying `object_ids` sorted unique object ids, `count`, `derivation:
+  "server_qg_object_refs"`, and provenance; join-gated to held `quest` and `object` entities
+  (skipped pairs logged). Feeds quest API/HTML `Object starters`, non-duplicating object page
+  `Additional object-started quests` (read-time union with `object.quest_ids`, delta only), and Ask
+  `object.quests`; never overrides existing `quest.givers`/`object.quest_ids` fields or counts.
+  No precedence or food-chain rule changed.
 
 ## History
 
