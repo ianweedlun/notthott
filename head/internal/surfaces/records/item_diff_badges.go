@@ -158,7 +158,8 @@ func parseChangedFieldNames(raw string) []string {
 // diffFieldLabel maps raw diff field names to player-readable labels. Known
 // fields get a curated label; anything else falls back to underscores→spaces.
 func diffFieldLabel(name string) string {
-	switch strings.TrimSpace(name) {
+	trimmed := strings.TrimSpace(name)
+	switch trimmed {
 	case "damage_range":
 		return "damage range"
 	case "spell_power_coefficient":
@@ -177,8 +178,16 @@ func diffFieldLabel(name string) string {
 		return "spell level"
 	case "base_level":
 		return "base level"
+	case "subclass":
+		return "item type"
+	case "rank":
+		return "spell tier"
+	case "unique_bit_flag":
+		return "unique flag"
+	case "class", "quality", "name":
+		return trimmed
 	}
-	return strings.ReplaceAll(strings.TrimSpace(name), "_", " ")
+	return strings.Join(strings.Fields(strings.ReplaceAll(trimmed, "_", " ")), " ")
 }
 
 func humanFieldsText(names []string) string {

@@ -862,7 +862,7 @@ templ vendorFieldsDrawer(vm DetailViewModel) {
 templ diffBadgeInline(b *ItemDiffBadgeVM) {
 	if b != nil {
 		if b.FieldsSummary != "" {
-			<span class={ b.BadgeClass } title={ b.Title }>{ detailDiffBadgeLabel(b) }</span><span class="diff-changed-fields text-xs text-base-content/80" title={ b.FullFields }>{ diffBadgeFieldsText(b) }</span>
+			<span><span class={ b.BadgeClass } title={ b.Title }>{ detailDiffBadgeLabel(b) }</span><span class="diff-changed-fields text-xs text-base-content/80" title={ b.FullFields }>{ diffBadgeFieldsText(b) }</span></span>
 		} else {
 			<span class={ b.BadgeClass } title={ b.Title }>{ detailDiffBadgeLabel(b) }</span>
 		}
