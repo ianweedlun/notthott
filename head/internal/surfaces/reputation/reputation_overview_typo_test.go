@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/PuerkitoBio/goquery"
 	"github.com/ianweedlun/notthott/head/internal/oracle2"
 	"github.com/ianweedlun/notthott/head/internal/semtest"
 )
@@ -64,9 +65,30 @@ func TestReputationOverviewTextContentUnchanged(t *testing.T) {
 
 	doc := semtest.ParseHTML(t, rec.Body.String())
 	mainText := normalizeWS(doc.Find("main").Text())
-	wantMain := "HomeReputationReputation120 factions · 700 quests carry a reputation-reward list.Name Filter Showing 1–1 of 120 resultsFACTION [Stormwind]700 rep quests #72Next › Page 1"
+	wantMain := "HomeReputationReputation120 factions · 700 quests carry a reputation-reward list.Name Filter Showing 1–1 of 120 resultsFactionQuestsConflicts [Stormwind]#727000Next › Page 1"
 	if mainText != wantMain {
 		t.Errorf("main normalized text = %q, want %q", mainText, wantMain)
+	}
+	var headers []string
+	doc.Find("table thead th").Each(func(_ int, s *goquery.Selection) {
+		headers = append(headers, strings.TrimSpace(s.Text()))
+	})
+	if strings.Join(headers, "|") != "Faction|Quests|Conflicts" {
+		t.Errorf("overview table headers = %v, want [Faction Quests Conflicts]", headers)
+	}
+	rows := doc.Find("table tbody tr")
+	if rows.Length() != 1 {
+		t.Fatalf("overview table rows = %d, want 1", rows.Length())
+	}
+	cells := rows.First().Find("td")
+	if cells.Length() != 3 {
+		t.Fatalf("overview row cells = %d, want 3", cells.Length())
+	}
+	if got := strings.TrimSpace(cells.Eq(1).Text()); got != "700" {
+		t.Errorf("overview row Quests cell = %q, want %q", got, "700")
+	}
+	if got := strings.TrimSpace(cells.Eq(2).Text()); got != "0" {
+		t.Errorf("overview row Conflicts cell = %q, want %q for zero conflicts", got, "0")
 	}
 
 	if doc.Find(`main a[href="/factions/72"]`).Length() != 1 {

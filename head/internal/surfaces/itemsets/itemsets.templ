@@ -54,7 +54,11 @@ templ BrowsePage(meta render.PageMeta, vm BrowseViewModel) {
 					<a class="bf-clear link link-hover text-xs text-base-content/70 pb-1" href="/item-sets">Clear filters</a>
 				}
 			</form>
-			<p class="text-xs text-base-content/70">The class filter matches item sets with at least one member item whose recorded class restriction (allowable_class) is that class.</p>
+			<details class="text-xs text-base-content/70 rounded-box bg-base-200 border border-neutral px-4 py-2">
+				<summary class="cursor-pointer">Filter notes</summary>
+				<p class="mt-2">The class filter matches item sets with at least one member item whose recorded class restriction (allowable_class) is that class.</p>
+				<p class="mt-1">Required skill shows a dash when the set has no recorded skill requirement (skill value 0 or absent).</p>
+			</details>
 			@BrowseResults(vm)
 		</div>
 	}
@@ -66,24 +70,37 @@ templ BrowseResults(vm BrowseViewModel) {
 			<p class="rmeta text-xs text-base-content/75">
 				Showing <strong>{ fmt.Sprintf("%d–%d", vm.Start, vm.End) }</strong> of <strong>{ render.FormatInt(vm.Total) }</strong> results
 			</p>
-			<ul class="results divide-y divide-neutral rounded-box bg-base-200 border border-neutral" role="list">
-				for _, item := range vm.Items {
-					<li class="px-4 py-2.5 flex items-center gap-3 hover:bg-base-300/40 transition-colors">
-						@render.IconTile(iconIDValue(item.IconID), item.Name)
-						<span class="badge badge-xs badge-outline font-mono text-xs shrink-0">ITEM SET</span>
-						if item.SetDiffBadge != "" {
-							<span class={ item.SetDiffBadgeCSS } data-set-diff={ item.SetDiffStatus }>{ item.SetDiffBadge }</span>
+			<div class="overflow-x-auto rounded-box bg-base-200 border border-neutral p-4">
+				<table class="table table-sm">
+					<thead>
+						<tr class="text-xs text-base-content/70 border-neutral">
+							<th scope="col">Item set</th>
+							<th scope="col" style="text-align: right;">Pieces</th>
+							<th scope="col" style="text-align: right;">Required skill</th>
+						</tr>
+					</thead>
+					<tbody>
+						for _, item := range vm.Items {
+							<tr class="border-neutral align-top hover:bg-base-300/40 transition-colors">
+								<td>
+									<div class="flex items-center gap-3 min-w-0">
+										@render.IconTile(iconIDValue(item.IconID), item.Name)
+										<span class="min-w-0 flex flex-wrap items-baseline gap-x-2">
+											@render.RecordLink(item.Href, item.Name, nil)
+											if item.SetDiffBadge != "" {
+												<span class={ item.SetDiffBadgeCSS } data-set-diff={ item.SetDiffStatus }>{ item.SetDiffBadge }</span>
+											}
+											<span class="id font-mono text-xs text-base-content/60 shrink-0 tabular-nums" aria-hidden="true">#{ item.ID }</span>
+										</span>
+									</div>
+								</td>
+								<td class="tabular-nums" style="text-align: right;">{ item.PiecesText }</td>
+								<td class="tabular-nums" style="text-align: right;">{ item.SkillText }</td>
+							</tr>
 						}
-						<span class="min-w-0 flex-1 flex flex-wrap items-baseline gap-x-2">
-							@render.RecordLink(item.Href, item.Name, nil)
-							if item.Detail != "" {
-								<span class="bdet text-xs text-base-content/70">{ item.Detail }</span>
-							}
-						</span>
-						<span class="id font-mono text-xs text-base-content/60 shrink-0 tabular-nums" aria-hidden="true">#{ item.ID }</span>
-					</li>
-				}
-			</ul>
+					</tbody>
+				</table>
+			</div>
 		} else if vm.HasFilters {
 			<p class="rmeta text-xs text-base-content/75"><strong>0</strong> results matching these filters</p>
 			<p class="empty-note text-sm text-base-content/70">

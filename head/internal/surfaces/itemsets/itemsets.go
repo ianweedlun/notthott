@@ -141,8 +141,8 @@ type BrowseItem struct {
 	ID              string
 	Name            string
 	Href            string
-	Detail          string
-	Members         int64
+	PiecesText      string
+	SkillText       string
 	IconID          *int64
 	SetDiffStatus   string
 	SetDiffBadge    string
@@ -287,23 +287,20 @@ func buildBrowseVM(res oracle2.ItemSetBrowseResult, f oracle2.ItemSetBrowseFilte
 	controls = append(controls, classSelectControl(classSlug))
 	items := make([]BrowseItem, 0, len(res.Rows))
 	for _, row := range res.Rows {
-		detail := ""
-		if row.MemberCount > 0 {
-			detail = render.FormatInt(row.MemberCount) + " member(s)"
-		}
-		if row.RequiredSkill != nil {
-			if detail != "" {
-				detail += " · "
-			}
-			detail += "skill " + strconv.FormatInt(*row.RequiredSkill, 10)
+		// Columnar cells: the piece count and required-skill value each get
+		// their own numeric column; an absent or zero required skill is an
+		// empty dash instead of a repeated "skill 0" suffix on every row.
+		skillText := "–"
+		if row.RequiredSkill != nil && *row.RequiredSkill > 0 {
+			skillText = strconv.FormatInt(*row.RequiredSkill, 10)
 		}
 		bi := BrowseItem{
-			ID:      row.ID,
-			Name:    row.Name,
-			Href:    "/item-sets/" + url.PathEscape(row.ID),
-			Detail:  detail,
-			Members: row.MemberCount,
-			IconID:  row.IconID,
+			ID:         row.ID,
+			Name:       row.Name,
+			Href:       "/item-sets/" + url.PathEscape(row.ID),
+			PiecesText: render.FormatInt(row.MemberCount),
+			SkillText:  skillText,
+			IconID:     row.IconID,
 		}
 		if sid, err := strconv.ParseInt(row.ID, 10, 64); err == nil {
 			if info, ok := LookupSetClassicDiff(sid); ok {

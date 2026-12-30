@@ -170,9 +170,9 @@ type SetDiffDetailVM struct {
 func setDiffBadge(status string) (label, class string) {
 	switch status {
 	case setDiffNewInForever:
-		return "New in Forever", "badge badge-xs badge-success text-xs set-diff-badge shrink-0"
+		return "New in Forever", "badge badge-xs badge-success text-xs set-diff-badge shrink-0 whitespace-nowrap"
 	case setDiffChangedClassic:
-		return "Changed vs Classic", "badge badge-xs badge-warning text-xs set-diff-badge shrink-0"
+		return "Changed vs Classic", "badge badge-xs badge-warning text-xs set-diff-badge shrink-0 whitespace-nowrap"
 	default:
 		return "", ""
 	}
