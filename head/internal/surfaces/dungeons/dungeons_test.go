@@ -132,9 +132,9 @@ func newDetailReq(t *testing.T, target string, q Querier) *httptest.ResponseReco
 func TestBrowsePageHouseConventions(t *testing.T) {
 	q := &stubQuerier{
 		meta:  oracle2.BuildMeta{TargetBuild: "1.60.1.71619", StatementCount: 573612},
-		rows:  []oracle2.DungeonBrowseRow{{ID: "728", Name: "Uldaman", InstanceType: "5", EncounterCount: int64Ptr(2), ZoneName: "Uldaman"}},
+		rows:  []oracle2.DungeonBrowseRow{{ID: "728", Name: "Uldaman", InstanceType: "dungeon", EncounterCount: int64Ptr(2), ZoneName: "Uldaman"}},
 		total: 1,
-		types: []string{"5"},
+		types: []string{"dungeon"},
 	}
 	req := httptest.NewRequest(http.MethodGet, "/dungeons", nil)
 	req = req.WithContext(WithQuerier(req.Context(), q))
@@ -153,7 +153,41 @@ func TestBrowsePageHouseConventions(t *testing.T) {
 	if !strings.Contains(body, "/dungeons/728") {
 		t.Error("browse page does not link the record detail URL")
 	}
-	semtest.AssertRawContainsAll(t, body, "Uldaman", "2 encounter(s)")
+	doc := semtest.ParseHTML(t, body)
+	visible := doc.Find("main").Clone()
+	visible.Find("script, style, noscript").Remove()
+	if strings.Contains(visible.Text(), "(s)") {
+		t.Error("browse page still renders raw '(s)' pluralization")
+	}
+	headers := doc.Find("table.results thead th")
+	if headers.Length() != 4 {
+		t.Fatalf("browse table header count = %d, want 4", headers.Length())
+	}
+	for i, want := range []string{"Dungeon", "Type", "Encounters", "Zone"} {
+		if got := strings.TrimSpace(headers.Eq(i).Text()); got != want {
+			t.Errorf("header %d = %q, want %q", i, got, want)
+		}
+	}
+	rows := doc.Find("table.results tbody tr")
+	if rows.Length() != 1 {
+		t.Fatalf("browse rows = %d, want 1", rows.Length())
+	}
+	cells := rows.Eq(0).Find("td")
+	if cells.Length() != 4 {
+		t.Fatalf("browse row cells = %d, want 4", cells.Length())
+	}
+	if got := strings.TrimSpace(cells.Eq(0).Text()); !strings.Contains(got, "[Uldaman]") || !strings.Contains(got, "#728") {
+		t.Errorf("dungeon cell = %q, want [Uldaman] + #728", got)
+	}
+	if got := strings.TrimSpace(cells.Eq(1).Text()); got != "Dungeon" {
+		t.Errorf("type cell = %q, want Dungeon", got)
+	}
+	if got := strings.TrimSpace(cells.Eq(2).Text()); got != "2" {
+		t.Errorf("encounters cell = %q, want 2", got)
+	}
+	if got := strings.TrimSpace(cells.Eq(3).Text()); got != "–" {
+		t.Errorf("zone cell = %q, want dash placeholder when zone name equals dungeon name", got)
+	}
 }
 
 func TestBrowseOutOfRangeReturnsHonest404(t *testing.T) {

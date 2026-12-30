@@ -85,8 +85,14 @@ func TestEntranceMapArtBranchPixelPin(t *testing.T) {
 	if math.Abs(cy/668-0.775) > 1e-9 {
 		t.Errorf("cy/ArtH = %v, want 0.775 (cy=%v)", cy/668, cy)
 	}
-	if !strings.Contains(sec.Text(), "Entrance: Deadmines (annot:cjber)") {
-		t.Errorf("svg title missing pin title: %s", sec.Text())
+	if got := strings.TrimSpace(sec.Find("svg title").Text()); got != "Entrance: Deadmines" {
+		t.Errorf("svg title = %q, want clean Entrance: Deadmines", got)
+	}
+	if !strings.Contains(sec.Text(), "Entrance: Deadmines") || strings.Contains(sec.Text(), "Entrance: Deadmines (annot:cjber)") {
+		t.Errorf("svg title must render the clean pin title without layer provenance")
+	}
+	if !strings.Contains(sec.Text(), "annot:cjber") {
+		t.Error("entrance map provenance must keep annot:cjber inside a details drawer")
 	}
 	caption := sec.Find("figcaption").Text()
 	for _, want := range []string{"annot:cjber", "1.60.1.71542", "1436", "zone_not_recorded"} {
@@ -100,10 +106,16 @@ func TestEntranceMapArtBranchPixelPin(t *testing.T) {
 	if id, _ := next.Attr("aria-labelledby"); id != "entrance-map-heading" {
 		t.Errorf("section after getting-there = %q, want entrance-map-heading", id)
 	}
-	wantGT := "Entrance map: [Westfall] (38.2, 77.5) on UiMap 1436 — derived from entrance UiMap (annot:cjber, build 1.60.1.71542); zone not recorded in client dungeon data."
+	wantVisible := "Entrance map: [Westfall] (38.2, 77.5) on UiMap 1436 — zone not recorded in client dungeon data."
+	wantProv := "derived from entrance UiMap (annot:cjber, build 1.60.1.71542); zone not recorded in client dungeon data."
 	gtText := sectionText(t, body, "getting-there-heading")
-	if !strings.Contains(gtText, wantGT) || !strings.Contains(gtText, "zone_not_recorded") {
+	if !strings.Contains(gtText, wantVisible) || !strings.Contains(gtText, wantProv) || !strings.Contains(gtText, "zone_not_recorded") {
 		t.Errorf("Getting there text changed: %s", gtText)
+	}
+	gtVisible := gt.Clone()
+	gtVisible.Find("details").Remove()
+	if strings.Contains(gtVisible.Text(), "annot:cjber") || strings.Contains(gtVisible.Text(), "1.60.1") {
+		t.Errorf("Getting there visible text still carries provenance outside <details>: %s", gtVisible.Text())
 	}
 	if strings.TrimSpace(strings.Join(strings.Fields(gt.Find("h2").Text()), " ")) != "Getting there" {
 		t.Errorf("Getting there heading changed: %q", gt.Find("h2").Text())

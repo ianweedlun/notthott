@@ -28,20 +28,37 @@ func TestZonesBrowseRowsDropRawStateCode(t *testing.T) {
 		t.Fatalf("GET /zones status = %d, want 200", rec.Code)
 	}
 	doc := semtest.ParseHTML(t, rec.Body.String())
-	rows := doc.Find("ul.results > li")
+	rows := doc.Find("table.results tbody tr")
 	if rows.Length() != 3 {
 		t.Fatalf("/zones rows = %d, want 3", rows.Length())
 	}
-	rows.Each(func(i int, li *goquery.Selection) {
-		text := li.Text()
+	headers := doc.Find("table.results thead th")
+	if headers.Length() != 3 {
+		t.Fatalf("/zones table header count = %d, want 3 (Zone, Level, ID)", headers.Length())
+	}
+	for i, want := range []string{"Zone", "Level", "ID"} {
+		if got := strings.TrimSpace(headers.Eq(i).Text()); got != want {
+			t.Errorf("header %d = %q, want %q", i, got, want)
+		}
+	}
+	if strings.Contains(rec.Body.String(), ">ZONE</span>") {
+		t.Error("browse rows still render the ZONE pill")
+	}
+	rows.Each(func(i int, tr *goquery.Selection) {
+		text := tr.Text()
 		for _, bad := range []string{"state ok", "state no_uimap", "state quest_sort", "no_uimap", "quest_sort"} {
 			if strings.Contains(text, bad) {
 				t.Errorf("row %d still renders raw state %q: %q", i, bad, text)
 			}
 		}
 	})
-	// Level detail still renders for map-backed rows.
-	if first := strings.TrimSpace(rows.Eq(0).Text()); !strings.Contains(first, "Level 45") {
-		t.Errorf("row 0 dropped level detail: %q", first)
+	// Level column: clean numeric value for recorded ranges; em dash otherwise.
+	if got := strings.TrimSpace(rows.Eq(0).Find("td").Eq(1).Text()); got != "45" {
+		t.Errorf("row 0 level cell = %q, want 45", got)
+	}
+	for _, i := range []int{1, 2} {
+		if got := strings.TrimSpace(rows.Eq(i).Find("td").Eq(1).Text()); got != "–" {
+			t.Errorf("row %d missing level cell = %q, want dash placeholder", i, got)
+		}
 	}
 }

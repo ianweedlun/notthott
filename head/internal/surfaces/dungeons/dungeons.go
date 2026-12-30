@@ -95,14 +95,15 @@ type FilterControl struct {
 }
 
 type BrowseItem struct {
-	ID         string
-	Name       string
-	Href       string
-	Detail     string
-	Type       string
-	Encounters int64
-	ZoneID     *int64
-	ZoneName   string
+	ID            string
+	Name          string
+	Href          string
+	Detail        string
+	Type          string
+	Encounters    int64
+	HasEncounters bool
+	ZoneID        *int64
+	ZoneName      string
 }
 
 type BrowseViewModel struct {
@@ -137,7 +138,9 @@ type EncounterVM struct {
 }
 
 // EntranceVM models the "Getting there" block without inventing coordinates or
-// blending client zone statements with derived entrance-map labels.
+// blending client zone statements with derived entrance-map labels. ProvNote
+// carries the provenance sentence (layer + build) kept inside a <details>
+// drawer; the visible Suffix/PlainText stays clean prose.
 type EntranceVM struct {
 	Kind      string // "client" | "client_zone_only" | "derived" | "coords_only" | "none"
 	HasLink   bool
@@ -146,6 +149,7 @@ type EntranceVM struct {
 	Prefix    string
 	Suffix    string
 	PlainText string
+	ProvNote  string
 }
 
 type DetailViewModel struct {
@@ -247,25 +251,15 @@ func buildBrowseVM(res oracle2.DungeonBrowseResult, f oracle2.DungeonBrowseFilte
 	controls, hasFilters := buildControls(res, f)
 	items := make([]BrowseItem, 0, len(res.Rows))
 	for _, row := range res.Rows {
-		bits := make([]string, 0, 3)
-		if row.InstanceType != "" {
-			bits = append(bits, row.InstanceType)
-		}
-		if row.EncounterCount != nil {
-			bits = append(bits, render.FormatInt(*row.EncounterCount)+" encounter(s)")
-		}
-		if row.ZoneName != "" {
-			bits = append(bits, row.ZoneName)
-		}
 		items = append(items, BrowseItem{
-			ID:         row.ID,
-			Name:       row.Name,
-			Href:       "/dungeons/" + url.PathEscape(row.ID),
-			Detail:     strings.Join(bits, " · "),
-			Type:       row.InstanceType,
-			Encounters: derefInt64(row.EncounterCount),
-			ZoneID:     row.ZoneID,
-			ZoneName:   row.ZoneName,
+			ID:            row.ID,
+			Name:          row.Name,
+			Href:          "/dungeons/" + url.PathEscape(row.ID),
+			Type:          row.InstanceType,
+			Encounters:    derefInt64(row.EncounterCount),
+			HasEncounters: row.EncounterCount != nil,
+			ZoneID:        row.ZoneID,
+			ZoneName:      row.ZoneName,
 		})
 	}
 	start, end := int64(0), int64(0)
@@ -292,6 +286,54 @@ func derefInt64(p *int64) int64 {
 		return 0
 	}
 	return *p
+}
+
+// dungeonTypeLabel humanizes the raw instance_type statement value for display.
+// Filter option values keep the raw value (filter contract).
+func dungeonTypeLabel(raw string) string {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case "":
+		return ""
+	case "dungeon":
+		return "Dungeon"
+	case "raid":
+		return "Raid"
+	}
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return ""
+	}
+	return strings.ToUpper(trimmed[:1]) + trimmed[1:]
+}
+
+// encounterCountText renders a proper singular/plural count (never "encounter(s)").
+func encounterCountText(n int) string {
+	if n == 1 {
+		return "1 encounter"
+	}
+	return render.FormatInt(int64(n)) + " encounters"
+}
+
+// maxPlayersText renders a proper singular/plural group-size count.
+func maxPlayersText(raw string) string {
+	n, err := strconv.ParseInt(strings.TrimSpace(raw), 10, 64)
+	if err != nil {
+		return raw + " players"
+	}
+	if n == 1 {
+		return "1 player"
+	}
+	return render.FormatInt(n) + " players"
+}
+
+// dungeonBrowseZoneCell returns the zone label only when it differs from the
+// dungeon name (no repeated identical words in a row); otherwise an em dash.
+func dungeonBrowseZoneCell(item BrowseItem) string {
+	name := strings.TrimSpace(item.ZoneName)
+	if name == "" || strings.EqualFold(name, strings.TrimSpace(item.Name)) {
+		return ""
+	}
+	return name
 }
 
 func handleBrowse(w http.ResponseWriter, r *http.Request) {
@@ -443,14 +485,15 @@ func buildEntranceVM(rec *oracle2.DungeonRecord, derivedZoneID int64, derivedZon
 	}
 	if rec.Entrance != nil {
 		coords := fmt.Sprintf("(%s, %s) on UiMap %s", formatMapPercent(rec.Entrance.X), formatMapPercent(rec.Entrance.Y), strconv.FormatInt(rec.Entrance.UIMap, 10))
+		cleanSuffix := " " + coords + " — zone not recorded in client dungeon data."
 		if derivedZoneID > 0 && derivedZoneName != "" {
 			return EntranceVM{
 				Kind: "derived", HasLink: true,
 				ZoneHref: "/zones/" + strconv.FormatInt(derivedZoneID, 10), ZoneName: derivedZoneName,
-				Prefix: "Entrance map: ", Suffix: " " + coords + " — " + derivedNote,
+				Prefix: "Entrance map: ", Suffix: cleanSuffix, ProvNote: derivedNote,
 			}
 		}
-		return EntranceVM{Kind: "coords_only", PlainText: "Entrance map: " + coords + " — " + derivedNote}
+		return EntranceVM{Kind: "coords_only", PlainText: "Entrance map: " + strings.TrimSpace(cleanSuffix), ProvNote: derivedNote}
 	}
 	return EntranceVM{Kind: "none", PlainText: "No entrance or zone recorded in this build."}
 }
@@ -506,7 +549,7 @@ func buildDetailVM(rec *oracle2.DungeonRecord, meta oracle2.BuildMeta, stmts []o
 			bits = append(bits, "max level "+strconv.FormatInt(*a.MaxLevelSuggestion, 10))
 		}
 		if a.MaxPlayers != nil {
-			bits = append(bits, render.FormatInt(*a.MaxPlayers)+" player(s)")
+			bits = append(bits, render.FormatInt(*a.MaxPlayers)+" "+pluralNoun(int(*a.MaxPlayers), "player", "players"))
 		}
 		vm.Activities = append(vm.Activities, fmt.Sprintf("activity %d: %s", a.ID, strings.Join(bits, " · ")))
 	}

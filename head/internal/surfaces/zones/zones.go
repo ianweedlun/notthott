@@ -275,6 +275,7 @@ type DetailViewModel struct {
 	Name              string
 	State             string
 	UIMapText         string
+	UIMapName         string
 	LevelText         string
 	LevelNote         string
 	TargetBuild       string
@@ -313,6 +314,10 @@ type DetailViewModel struct {
 	Fields            []FieldVM
 	JSONHref          string
 	FieldsHeading     string
+	// ContentEmpty is true when the zone holds no held-layer content rows
+	// (dungeons, quests, NPCs, objects); the template then folds the zero-count
+	// content sections into one closed <details> drawer.
+	ContentEmpty bool
 }
 
 func parseBrowseFilter(r *http.Request) (oracle2.ZoneBrowseFilter, error) {
@@ -771,6 +776,7 @@ func buildDetailVM(det *oracle2.ZoneDetail, meta oracle2.BuildMeta, npcs, object
 		TargetBuild: meta.TargetBuild,
 		JSONHref:    "/api/v1/zones/" + det.ID,
 	}
+	vm.UIMapName = det.UIMapName
 	if det.UIMapID != nil {
 		vm.UIMapText = "UiMap " + strconv.FormatInt(*det.UIMapID, 10)
 		if det.UIMapName != "" {
@@ -925,6 +931,8 @@ func buildDetailVM(det *oracle2.ZoneDetail, meta oracle2.BuildMeta, npcs, object
 		vm.Quests = append(vm.Quests, QuestVM{Href: "/quests/" + qd.ID, Title: title, LevelTxt: lv})
 	}
 	vm.QuestChecklist, vm.QuestCheckTotal = zoneQCheckItems(vm.Quests)
+	vm.ContentEmpty = len(vm.Dungeons) == 0 && len(vm.DerivedDungeons) == 0 &&
+		len(vm.Quests) == 0 && len(vm.NPCs) == 0 && len(vm.Objects) == 0
 
 	// Fields table (generic loop over every v_field_provenance row, never drop one).
 	stmtsByProp := make(map[string][]oracle2.StatementRow)

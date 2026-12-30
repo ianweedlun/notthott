@@ -101,9 +101,19 @@ func TestDetailGettingThereDerivedCopy(t *testing.T) {
 	}
 	body := newDetailReq(t, "/dungeons/36", q).Body.String()
 	gt := sectionText(t, body, "getting-there-heading")
-	want := "Entrance map: [Westfall] (38.2, 77.5) on UiMap 1436 — derived from entrance UiMap (annot:cjber, build 1.60.1.71542); zone not recorded in client dungeon data."
-	if !strings.Contains(gt, want) {
-		t.Errorf("Getting there text mismatch:\n got: %s\nwant substring: %s", gt, want)
+	wantVisible := "Entrance map: [Westfall] (38.2, 77.5) on UiMap 1436 — zone not recorded in client dungeon data."
+	wantProv := "derived from entrance UiMap (annot:cjber, build 1.60.1.71542); zone not recorded in client dungeon data."
+	if !strings.Contains(gt, wantVisible) {
+		t.Errorf("Getting there visible text mismatch:\n got: %s\nwant substring: %s", gt, wantVisible)
+	}
+	if !strings.Contains(gt, wantProv) {
+		t.Errorf("Getting there provenance detail missing:\n got: %s\nwant substring: %s", gt, wantProv)
+	}
+	gtSecAll := semtest.ParseHTML(t, body).Find(`section[aria-labelledby="getting-there-heading"]`)
+	gtVisible := gtSecAll.Clone()
+	gtVisible.Find("details").Remove()
+	if strings.Contains(gtVisible.Text(), "annot:cjber") || strings.Contains(gtVisible.Text(), "1.60.1") {
+		t.Errorf("Getting there visible text still carries provenance outside <details>: %s", gtVisible.Text())
 	}
 	if strings.Contains(gt, "Entrance: [Westfall]") {
 		t.Error("derived case must never use bare 'Entrance: [Westfall]' label")
@@ -111,7 +121,7 @@ func TestDetailGettingThereDerivedCopy(t *testing.T) {
 	if !strings.Contains(gt, "zone_not_recorded") {
 		t.Error("zone_not_recorded token must remain visible on page")
 	}
-	if !strings.Contains(gt, "1.60.1.71542") || !strings.Contains(body, "1.60.1.71619") {
+	if !strings.Contains(body, "1.60.1.71542") || !strings.Contains(body, "1.60.1.71619") {
 		t.Error("entrance build 1.60.1.71542 and client build 1.60.1.71619 must both appear, distinct")
 	}
 	doc := semtest.ParseHTML(t, body)

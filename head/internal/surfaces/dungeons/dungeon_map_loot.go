@@ -183,7 +183,7 @@ func buildEntranceMapVM(rec *oracle2.DungeonRecord, artDir string) EntranceMapVM
 		Layer:    layer,
 		Build:    build,
 		ZoneGap:  zoneGap,
-		PinTitle: fmt.Sprintf("Entrance: %s (%s)", rec.Name, layer),
+		PinTitle: fmt.Sprintf("Entrance: %s", rec.Name),
 	}
 	if rec.Entrance == nil || rec.Entrance.UIMap <= 0 {
 		return vm
@@ -405,6 +405,38 @@ func buildLootRows(collected []collectedLoot, bossNames map[int64]string, meta [
 		})
 	}
 	return rows
+}
+
+// lootBasisShort renders the concise basis word for a loot row cell; the layer
+// half of "designed · world:polestar" moves to the section's provenance drawer.
+func lootBasisShort(basis string) string {
+	if i := strings.Index(basis, " · "); i >= 0 {
+		return strings.TrimSpace(basis[:i])
+	}
+	return strings.TrimSpace(basis)
+}
+
+// lootBasisCounts aggregates the distinct full basis/layer strings in the
+// rendered loot rows (deterministic sorted order) for the provenance drawer.
+func lootBasisCounts(rows []LootRowVM) []string {
+	counts := map[string]int{}
+	for _, r := range rows {
+		b := strings.TrimSpace(r.Basis)
+		if b == "" {
+			continue
+		}
+		counts[b]++
+	}
+	keys := make([]string, 0, len(counts))
+	for k := range counts {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	out := make([]string, 0, len(keys))
+	for _, k := range keys {
+		out = append(out, fmt.Sprintf("%s — %d %s", k, counts[k], pluralNoun(counts[k], "row", "rows")))
+	}
+	return out
 }
 
 func loadDungeonLoot(ctx context.Context, q Querier, rec *oracle2.DungeonRecord) ([]LootRowVM, int, error) {
