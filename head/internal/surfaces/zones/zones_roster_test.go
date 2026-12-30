@@ -188,7 +188,7 @@ func TestZoneDetailRosterEmptyHonestNote(t *testing.T) {
 }
 
 func TestZoneDetailDerivedDungeonsOnlyWhenClientListEmpty(t *testing.T) {
-	const absenceNote = "No dungeon page records this zone in the client Map table"
+	const absenceNote = "No dungeons recorded in this zone yet."
 
 	// 1. No client dungeons statement + repeated dungeon pins + vendor pin:
 	// derived entry appears once per unique dungeon ID, labelled with derived
@@ -219,7 +219,7 @@ func TestZoneDetailDerivedDungeonsOnlyWhenClientListEmpty(t *testing.T) {
 		if links.Length() != 1 || strings.TrimSpace(links.First().Text()) != "[Deadmines]" {
 			t.Fatalf("derived [Deadmines] dungeon links = %d, want 1 unique [Deadmines]", links.Length())
 		}
-		if !strings.Contains(sec.Text(), "(entrance on this UiMap, derived)") || !strings.Contains(sec.Text(), "annot:cjber") {
+		if !strings.Contains(sec.Text(), "(entrance on this map, derived)") || !strings.Contains(sec.Text(), "annot:cjber") {
 			t.Error("derived dungeon entry missing derived label or annot:cjber provenance")
 		}
 		if sec.Find(`a[href="/vendors/55"]`).Length() != 0 {

@@ -11,11 +11,11 @@ import (
 func zoneStateOptionLabel(st string) string {
 	switch st {
 	case "ok":
-		return "Zone with map assigned"
+		return "Area with a map"
 	case "no_uimap":
-		return "Zone without map assigned (no UiMap)"
+		return "Area without a map"
 	case "quest_sort":
-		return "QuestSort category (not a map zone)"
+		return "Quest category (not a map zone)"
 	default:
 		human := strings.ReplaceAll(st, "_", " ")
 		if human == "" {

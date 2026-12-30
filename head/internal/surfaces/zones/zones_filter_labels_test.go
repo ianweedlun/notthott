@@ -9,15 +9,19 @@ import (
 
 func TestZoneStateOptionLabel(t *testing.T) {
 	cases := map[string]string{
-		"ok":         "Zone with map assigned",
-		"no_uimap":   "Zone without map assigned (no UiMap)",
-		"quest_sort": "QuestSort category (not a map zone)",
+		"ok":         "Area with a map",
+		"no_uimap":   "Area without a map",
+		"quest_sort": "Quest category (not a map zone)",
 		"foo_bar":    "Foo bar",
 	}
 	for in, want := range cases {
 		if got := zoneStateOptionLabel(in); got != want {
 			t.Errorf("zoneStateOptionLabel(%q) = %q, want %q", in, got, want)
 		}
+	}
+	// Ignore UiMap-code wording must stay out of the player-facing option label.
+	if lbl := zoneStateOptionLabel("no_uimap"); strings.Contains(strings.ToLower(lbl), "uimap") {
+		t.Errorf("zoneStateOptionLabel(no_uimap) leaks UiMap jargon: %q", lbl)
 	}
 	for _, raw := range []string{"no_uimap", "quest_sort"} {
 		if strings.Contains(zoneStateOptionLabel(raw), "_") {
@@ -79,9 +83,9 @@ func TestBuildControlsFilterLabels(t *testing.T) {
 		t.Fatalf("state control metadata changed: %+v", stateCtrl)
 	}
 	wantStates := []oracle2.SelectOption{
-		{Value: "ok", Label: "Zone with map assigned"},
-		{Value: "no_uimap", Label: "Zone without map assigned (no UiMap)"},
-		{Value: "quest_sort", Label: "QuestSort category (not a map zone)"},
+		{Value: "ok", Label: "Area with a map"},
+		{Value: "no_uimap", Label: "Area without a map"},
+		{Value: "quest_sort", Label: "Quest category (not a map zone)"},
 	}
 	if len(stateCtrl.Options) != len(wantStates) {
 		t.Fatalf("state options len = %d, want %d", len(stateCtrl.Options), len(wantStates))

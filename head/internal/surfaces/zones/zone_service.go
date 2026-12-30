@@ -19,6 +19,46 @@ const (
 	zoneSvcDefaultSubLayer = "world:polestar"
 )
 
+// zoneMainZoneExclusions mirrors the measured exclusion list in
+// internal/surfaces/home/curated.go (zoneWorldExclusions): 3 instanced
+// battlegrounds + 6 capital cities separate the 45 world zones a player sees on
+// the map from the 54 root + named + UiMap-assigned client areas. Kept in sync
+// so the /zones subtitle total matches the home Zones card figure.
+var zoneMainZoneExclusions = []string{
+	"Alterac Valley",
+	"Arathi Basin",
+	"Warsong Gulch",
+	"Darnassus",
+	"Ironforge",
+	"Orgrimmar",
+	"Stormwind City",
+	"Thunder Bluff",
+	"Undercity",
+}
+
+// zoneMainZoneCountSQL counts the curated main world zones (root areas
+// parent_area_id = 0, named, with a UiMap assignment, minus exclusions) from
+// the statement store. Read-only; recomputed per request (no memo cache).
+const zoneMainZoneCountSQL = `
+SELECT count(*) FROM (
+  SELECT s.entity_id,
+    MIN(s.value_json #>> '{}') FILTER (WHERE s.property = 'name') AS name,
+    MIN(s.value_json #>> '{}') FILTER (WHERE s.property = 'parent_area_id') AS parent,
+    MIN(s.value_json #>> '{}') FILTER (WHERE s.property = 'uimap_id') AS uimap
+  FROM public.statements s
+  WHERE s.kind = 'zone' AND s.property IN ('name', 'parent_area_id', 'uimap_id')
+  GROUP BY s.entity_id) z
+WHERE COALESCE(z.name, '') <> '' AND z.parent = '0' AND COALESCE(z.uimap, '') <> ''
+  AND z.name <> ALL($1::text[])`
+
+func queryZoneMainZoneCount(ctx context.Context, pool *pgxpool.Pool) (int64, error) {
+	var n int64
+	if err := pool.QueryRow(ctx, zoneMainZoneCountSQL, zoneMainZoneExclusions).Scan(&n); err != nil {
+		return 0, fmt.Errorf("query zone main count: %w", err)
+	}
+	return n, nil
+}
+
 // zoneSvcRow is one raw candidate row joining an npc subname statement to one
 // world:questie npc_spawn point entry.
 type zoneSvcRow struct {

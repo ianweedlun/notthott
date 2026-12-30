@@ -72,7 +72,7 @@ func TestDetailLootTableNarrowScreenClasses(t *testing.T) {
 	body := buf.String()
 	for _, want := range []string{
 		`class="table table-zebra w-full text-sm dungeons-loot-table"`,
-		`<th class="dungeons-loot-basis-col">Basis / layer</th>`,
+		`<th class="dungeons-loot-basis-col">Source</th>`,
 		`class="text-xs text-base-content/80 dungeons-loot-basis-col"`,
 		`table.dungeons-loot-table .dungeons-loot-basis-col { display: none; }`,
 		`table.dungeons-loot-table th, table.dungeons-loot-table td { white-space: normal; overflow-wrap: break-word;`,
