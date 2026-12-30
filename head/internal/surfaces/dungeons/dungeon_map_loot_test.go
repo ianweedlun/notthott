@@ -106,7 +106,7 @@ func TestEntranceMapArtBranchPixelPin(t *testing.T) {
 	if id, _ := next.Attr("aria-labelledby"); id != "entrance-map-heading" {
 		t.Errorf("section after getting-there = %q, want entrance-map-heading", id)
 	}
-	wantVisible := "Entrance map: [Westfall] (38.2, 77.5) on UiMap 1436 — zone not recorded in client dungeon data."
+	wantVisible := "Entrance: [Westfall] (38.2, 77.5)"
 	wantProv := "derived from entrance UiMap (annot:cjber, build 1.60.1.71542); zone not recorded in client dungeon data."
 	gtText := sectionText(t, body, "getting-there-heading")
 	if !strings.Contains(gtText, wantVisible) || !strings.Contains(gtText, wantProv) || !strings.Contains(gtText, "zone_not_recorded") {
@@ -116,6 +116,9 @@ func TestEntranceMapArtBranchPixelPin(t *testing.T) {
 	gtVisible.Find("details").Remove()
 	if strings.Contains(gtVisible.Text(), "annot:cjber") || strings.Contains(gtVisible.Text(), "1.60.1") {
 		t.Errorf("Getting there visible text still carries provenance outside <details>: %s", gtVisible.Text())
+	}
+	if strings.Contains(gtVisible.Text(), "UiMap") || strings.Contains(gtVisible.Text(), "zone_not_recorded") || strings.Contains(gtVisible.Text(), "gaps:") {
+		t.Errorf("Getting there visible text leaks UiMap/gap tokens outside <details>: %s", gtVisible.Text())
 	}
 	if strings.TrimSpace(strings.Join(strings.Fields(gt.Find("h2").Text()), " ")) != "Getting there" {
 		t.Errorf("Getting there heading changed: %q", gt.Find("h2").Text())

@@ -416,6 +416,19 @@ func lootBasisShort(basis string) string {
 	return strings.TrimSpace(basis)
 }
 
+// lootBasisLabel renders the player-facing Source cell text. Community drop
+// tables ("designed" from Polestar, "recorded" from EG Link) both read as a
+// recorded drop table; the raw basis/layer strings stay in the provenance
+// drawer.
+func lootBasisLabel(basis string) string {
+	switch strings.ToLower(lootBasisShort(basis)) {
+	case "designed", "recorded":
+		return "Recorded drop table"
+	default:
+		return lootBasisShort(basis)
+	}
+}
+
 // lootBasisCounts aggregates the distinct full basis/layer strings in the
 // rendered loot rows (deterministic sorted order) for the provenance drawer.
 func lootBasisCounts(rows []LootRowVM) []string {

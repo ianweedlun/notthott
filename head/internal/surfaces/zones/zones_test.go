@@ -24,9 +24,15 @@ import (
 )
 
 type stubZonesQuerier struct {
-	meta  oracle2.BuildMeta
-	rows  []oracle2.ZoneBrowseRow
-	total int64
+	meta      oracle2.BuildMeta
+	rows      []oracle2.ZoneBrowseRow
+	total     int64
+	mainZones int64
+	opts      *oracle2.ZoneBrowseOptions
+}
+
+func (s *stubZonesQuerier) QueryZoneMainCount(context.Context) (int64, error) {
+	return s.mainZones, nil
 }
 
 func (s *stubZonesQuerier) QueryBuildMeta(context.Context) (oracle2.BuildMeta, error) {
@@ -34,6 +40,9 @@ func (s *stubZonesQuerier) QueryBuildMeta(context.Context) (oracle2.BuildMeta, e
 }
 
 func (s *stubZonesQuerier) QueryZoneBrowseOptions(context.Context) (oracle2.ZoneBrowseOptions, error) {
+	if s.opts != nil {
+		return *s.opts, nil
+	}
 	return oracle2.ZoneBrowseOptions{States: []string{"normal"}}, nil
 }
 

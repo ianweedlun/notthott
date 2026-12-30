@@ -17,6 +17,9 @@ templ BrowsePage(meta render.PageMeta, vm BrowseViewModel) {
 				</ul>
 			</div>
 			<h1 class="text-2xl font-semibold tracking-tight">Zones</h1>
+			if !vm.HasFilters && vm.Total > 0 {
+				<p class="text-sm text-base-content/75" data-zone-browse-summary>{ zoneBrowseSubtitle(vm) }</p>
+			}
 			<form
 				class="bfilters flex flex-wrap items-end gap-3 p-4 rounded-box bg-base-200 border border-neutral"
 				method="get"
@@ -622,13 +625,10 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 						<span class="text-base-content/50" aria-hidden="true"> · </span>
 					}
 					<span class="level-range">{ vm.LevelText }</span>
-					if vm.LevelNote != "" {
-						<span class="text-xs text-base-content/65"> ({ vm.LevelNote })</span>
-					}
-				</p>
-			</div>
+			</p>
+		</div>
 
-			@ZoneMap(vm)
+		@ZoneMap(vm)
 			<script src="/static/zonemap.js" defer></script>
 			if vm.PinNote != "" && !vm.SpawnLayerEnabled {
 				<details class="prov-drawer rounded-box bg-base-200 border border-neutral p-3 text-xs">
@@ -666,45 +666,9 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 				@zoneContentSections(vm)
 			}
 
-			<section aria-label="Record fields" class="space-y-2">
-				<h2 class="text-xs font-mono uppercase tracking-wider text-base-content/70">{ vm.FieldsHeading }</h2>
-				<div class="overflow-x-auto rounded-box bg-base-200 border border-neutral">
-					<table class="table table-sm">
-						<thead>
-							<tr class="text-xs text-base-content/70 border-neutral">
-								<th class="w-40">Field</th>
-								<th>Value</th>
-															</tr>
-						</thead>
-						<tbody>
-							for _, f := range vm.Fields {
-								if f.HasProv {
-									@render.ProvenanceDrawer(f.ProvRow, f.Statements)
-								}
-								<tr class="border-neutral align-top" data-field={ f.Property }>
-									<th class="font-medium text-xs text-base-content/80">{ f.Label }</th>
-									<td class="text-sm">
-										<div class="max-w-[65ch] whitespace-normal break-words">
-											if f.Status == "missing" {
-												<span class="missing italic text-warning text-xs">not in export</span>
-											} else if f.Status == "empty" {
-												<span class="empty text-base-content/65 text-xs">empty — present, no text</span>
-											} else {
-												{ f.Text }
-											}
-										</div>
-									</td>
-
-								</tr>
-							}
-						</tbody>
-					</table>
-				</div>
-			</section>
-
 			<details class="prov-drawer rounded-box bg-base-200 border border-neutral p-3 text-xs">
 				<summary class="cursor-pointer font-medium text-base-content/80">Data &amp; provenance</summary>
-				<div class="mt-2 space-y-1 text-base-content/75">
+				<div class="mt-2 space-y-2 text-base-content/75">
 					if vm.TargetBuild != "" {
 						<p>Build { vm.TargetBuild }</p>
 					}
@@ -714,6 +678,44 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 					if vm.UIMapText != "" {
 						<p>{ vm.UIMapText }</p>
 					}
+					if vm.LevelNote != "" {
+						<p>Level: { vm.LevelText } ({ vm.LevelNote })</p>
+					}
+					<section aria-label="Record fields" class="space-y-2">
+						<h2 class="text-xs font-mono uppercase tracking-wider text-base-content/70">{ vm.FieldsHeading }</h2>
+						<div class="overflow-x-auto rounded-box bg-base-200 border border-neutral">
+							<table class="table table-sm">
+								<thead>
+									<tr class="text-xs text-base-content/70 border-neutral">
+										<th class="w-40">Field</th>
+										<th>Value</th>
+									</tr>
+								</thead>
+								<tbody>
+									for _, f := range vm.Fields {
+										if f.HasProv {
+											@render.ProvenanceDrawer(f.ProvRow, f.Statements)
+										}
+										<tr class="border-neutral align-top" data-field={ f.Property }>
+											<th class="font-medium text-xs text-base-content/80">{ f.Label }</th>
+											<td class="text-sm">
+												<div class="max-w-[65ch] whitespace-normal break-words">
+													if f.Status == "missing" {
+														<span class="missing italic text-warning text-xs">not in export</span>
+													} else if f.Status == "empty" {
+														<span class="empty text-base-content/65 text-xs">empty — present, no text</span>
+													} else {
+														{ f.Text }
+													}
+												</div>
+											</td>
+
+										</tr>
+									}
+								</tbody>
+							</table>
+						</div>
+					</section>
 				</div>
 			</details>
 
@@ -729,13 +731,13 @@ templ zoneContentSections(vm DetailViewModel) {
 	<section aria-label="Dungeons in this zone" class="space-y-2">
 		<h2 class="text-xs font-mono uppercase tracking-wider text-base-content/70">Dungeons in this zone</h2>
 		if vm.DungeonEmpty {
-			<p class="empty-note text-sm text-base-content/70">No dungeon page records this zone in the client Map table (<a class="link link-primary" href="/dungeons">browse all dungeons</a>).</p>
+			<p class="empty-note text-sm text-base-content/70" style="text-wrap: pretty;">No dungeons recorded in this zone yet. (<a class="link link-primary" href="/dungeons">browse all dungeons</a>)</p>
 			if len(vm.DerivedDungeons) > 0 {
 				<ul class="space-y-1 text-sm" aria-label="Derived entrance dungeons">
 					for _, d := range vm.DerivedDungeons {
 						<li>
 							@render.RecordLink(d.Href, d.Name, nil)
-							<span class="text-xs text-base-content/70 ml-1">(entrance on this UiMap, derived)</span>
+							<span class="text-xs text-base-content/70 ml-1">(entrance on this map, derived)</span>
 							<details class="prov-drawer text-xs inline-block align-baseline">
 								<summary class="cursor-pointer font-medium text-base-content/70">Derived entrance source</summary>
 								<p class="mt-1 font-mono">annot:cjber</p>

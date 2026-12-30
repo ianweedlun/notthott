@@ -185,12 +185,17 @@ type BrowseViewModel struct {
 	HasFilters bool
 	Items      []BrowseItem
 	Total      int64
-	Page       int
-	PageSize   int
-	Start      int
-	End        int
-	PrevHref   string
-	NextHref   string
+	// MainZoneCount is the computed curated world-zone count (root, named,
+	// UiMap-assigned areas minus capital cities and instanced battlegrounds —
+	// the same rule the home Zones card uses). 0 means unknown; the subtitle
+	// then omits the "including N main zones" clause rather than inventing one.
+	MainZoneCount int64
+	Page          int
+	PageSize      int
+	Start         int
+	End           int
+	PrevHref      string
+	NextHref      string
 }
 
 type PinVM struct {
@@ -407,6 +412,17 @@ func browseHref(f oracle2.ZoneBrowseFilter, page int) string {
 	return "/zones?" + v.Encode()
 }
 
+// zoneBrowseSubtitle is the plain-English totals line under the /zones heading.
+// Both numbers come from the VM (Total = counted rows; MainZoneCount = computed
+// curated world-zone count) — nothing is hardcoded.
+func zoneBrowseSubtitle(vm BrowseViewModel) string {
+	base := render.FormatInt(vm.Total) + " map areas and sub-areas"
+	if vm.MainZoneCount > 0 {
+		base += " including " + render.FormatInt(vm.MainZoneCount) + " main zones"
+	}
+	return base + " — use the filters below to narrow down."
+}
+
 func levelRangeText(min, max *int64) string {
 	if min == nil && max == nil {
 		return ""
@@ -441,21 +457,22 @@ func handleBrowse(w http.ResponseWriter, r *http.Request) {
 	if platform.PageOffsetOverflows(requestedPage, filter.PageSize) {
 		queryFilter.Page = 1
 	}
+	pool := platform.PoolFromContext(r.Context())
+	stub, hasStub := getQuerier(r.Context())
 	var (
 		meta oracle2.BuildMeta
 		opts oracle2.ZoneBrowseOptions
 		res  oracle2.ZoneBrowseResult
 	)
-	if q, ok := getQuerier(r.Context()); ok {
-		meta, err = q.QueryBuildMeta(r.Context())
+	if hasStub {
+		meta, err = stub.QueryBuildMeta(r.Context())
 		if err == nil {
-			opts, err = q.QueryZoneBrowseOptions(r.Context())
+			opts, err = stub.QueryZoneBrowseOptions(r.Context())
 		}
 		if err == nil {
-			res, err = q.QueryZonesBrowse(r.Context(), queryFilter)
+			res, err = stub.QueryZonesBrowse(r.Context(), queryFilter)
 		}
 	} else {
-		pool := platform.PoolFromContext(r.Context())
 		if pool == nil {
 			http.Error(w, "database pool not configured", http.StatusServiceUnavailable)
 			return
@@ -526,6 +543,22 @@ func handleBrowse(w http.ResponseWriter, r *http.Request) {
 		Controls: controls, HasFilters: hasFilters, Items: items,
 		Total: res.Total, Page: res.Page, PageSize: res.PageSize,
 		Start: start, End: end, PrevHref: prevHref, NextHref: nextHref,
+	}
+	// Computed main-zone total for the index subtitle (same curated rule as the
+	// home Zones card). Best-effort: on error the subtitle omits the clause
+	// instead of printing a fabricated or zero count.
+	if hasStub {
+		if c, ok := stub.(interface {
+			QueryZoneMainCount(context.Context) (int64, error)
+		}); ok {
+			if n, merr := c.QueryZoneMainCount(r.Context()); merr == nil && n > 0 {
+				vm.MainZoneCount = n
+			}
+		}
+	} else if pool != nil {
+		if n, merr := queryZoneMainZoneCount(r.Context(), pool); merr == nil && n > 0 {
+			vm.MainZoneCount = n
+		}
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	if r.Header.Get("HX-Request") == "true" {
