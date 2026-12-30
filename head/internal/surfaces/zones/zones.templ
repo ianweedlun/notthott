@@ -56,26 +56,45 @@ templ BrowsePage(meta render.PageMeta, vm BrowseViewModel) {
 	}
 }
 
+// zoneBrowseLevelCell renders the level column value without the repeated
+// "Level " prefix (the column header already says Level); missing ranges render
+// an explicit em dash so no cell is blank.
+func zoneBrowseLevelCell(item BrowseItem) string {
+	if lv := strings.TrimSpace(item.LevelTxt); lv != "" {
+		return strings.TrimSpace(strings.TrimPrefix(lv, "Level "))
+	}
+	if d := strings.TrimSpace(item.Detail); d != "" {
+		return d
+	}
+	return "–"
+}
+
 templ BrowseResults(vm BrowseViewModel) {
 	<div id="browse-results" class="space-y-4">
 		if len(vm.Items) > 0 {
 			<p class="rmeta text-xs text-base-content/75">
 				Showing <strong>{ fmt.Sprintf("%d–%d", vm.Start, vm.End) }</strong> of <strong>{ render.FormatInt(vm.Total) }</strong> results
 			</p>
-			<ul class="results divide-y divide-neutral rounded-box bg-base-200 border border-neutral" role="list">
-				for _, item := range vm.Items {
-					<li class="px-4 py-2.5 flex items-center gap-3 hover:bg-base-300/40 transition-colors">
-						<span class="badge badge-xs badge-outline font-mono text-xs shrink-0">ZONE</span>
-						<span class="min-w-0 flex-1 flex flex-wrap items-baseline gap-x-2">
-							@render.RecordLink(item.Href, item.Name, nil)
-							if item.Detail != "" {
-								<span class="bdet text-xs text-base-content/70">{ item.Detail }</span>
-							}
-						</span>
-						<span class="id font-mono text-xs text-base-content/60 shrink-0 tabular-nums" aria-hidden="true">#{ item.ID }</span>
-					</li>
-				}
-			</ul>
+			<div class="overflow-x-auto rounded-box bg-base-200 border border-neutral p-2">
+				<table class="table table-sm results w-full">
+					<thead>
+						<tr class="text-xs text-base-content/70 border-neutral">
+							<th scope="col" class="text-left">Zone</th>
+							<th scope="col" class="text-right w-24">Level</th>
+							<th scope="col" class="text-right w-20">ID</th>
+						</tr>
+					</thead>
+					<tbody class="divide-y divide-neutral">
+						for _, item := range vm.Items {
+							<tr class="hover:bg-base-300/40 transition-colors">
+								<td class="py-2.5">@render.RecordLink(item.Href, item.Name, nil)</td>
+								<td class="text-right font-mono text-xs tabular-nums text-base-content/80 whitespace-nowrap">{ zoneBrowseLevelCell(item) }</td>
+								<td class="text-right font-mono text-xs text-base-content/60 tabular-nums" aria-hidden="true">#{ item.ID }</td>
+							</tr>
+						}
+					</tbody>
+				</table>
+			</div>
 		} else if vm.HasFilters {
 			<p class="rmeta text-xs text-base-content/75"><strong>0</strong> results matching these filters</p>
 			<p class="empty-note text-sm text-base-content/70">
@@ -272,7 +291,10 @@ templ zoneRareSection(vm DetailViewModel) {
 	if vm.RareOverlayOn {
 		<section data-section="zone-rare-pins" class="space-y-2" aria-label="Listed rare NPCs on this zone">
 			<h2 class="text-xs font-mono uppercase tracking-wider text-base-content/70">Listed rare NPCs ({ fmt.Sprintf("%d", len(vm.RarePins)) })</h2>
-			<p class="rmeta text-xs text-base-content/75" style="text-wrap: pretty;">{ vm.RareLayerNote }</p>
+			<details class="prov-drawer text-xs">
+				<summary class="cursor-pointer font-medium text-base-content/70">Rare pin source</summary>
+				<p class="mt-1 rmeta text-xs text-base-content/75" style="text-wrap: pretty;">{ vm.RareLayerNote }</p>
+			</details>
 			if len(vm.RarePins) > 0 {
 				<ul class="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-xs">
 					for _, p := range vm.RarePins {
@@ -291,7 +313,10 @@ templ zoneServiceSection(vm DetailViewModel) {
 	if vm.MapLayers == "services" {
 		<section data-section="zone-service-pins" class="space-y-2" aria-label="Service NPCs on this zone">
 			<h2 class="text-xs font-mono uppercase tracking-wider text-base-content/70">Service NPCs</h2>
-			<p class="rmeta text-xs text-base-content/75" style="text-wrap: pretty;">{ vm.ServiceProvText }</p>
+			<details class="prov-drawer text-xs">
+				<summary class="cursor-pointer font-medium text-base-content/70">Service pin source</summary>
+				<p class="mt-1 rmeta text-xs text-base-content/75" style="text-wrap: pretty;">{ vm.ServiceProvText }</p>
+			</details>
 			if len(vm.ServicePins) > 0 {
 				<p class="text-xs text-base-content/75">
 					{ fmt.Sprintf("Showing %d of %d service NPCs with verified positions on this zone (1 point per NPC)", len(vm.ServicePins), vm.ServiceTotal) }
@@ -322,7 +347,10 @@ templ zoneServiceSection(vm DetailViewModel) {
 					</table>
 				</div>
 			} else {
-				<p class="empty-note text-xs text-base-content/70">0 service NPCs with world:questie positions on this zone</p>
+				<details class="prov-drawer text-xs">
+					<summary class="cursor-pointer font-medium text-base-content/70">Service pin source</summary>
+					<p class="mt-1 empty-note text-xs text-base-content/70">0 service NPCs with world:questie positions on this zone</p>
+				</details>
 			}
 		</section>
 	}
@@ -435,7 +463,13 @@ templ zoneSpawnControls(vm DetailViewModel) {
 			<button type="submit" class="bf-btn btn btn-xs btn-primary text-xs">Apply</button>
 		</form>
 		if vm.SpawnLayerCaption != "" {
-			<p class="rmeta text-xs text-base-content/75" style="text-wrap: pretty;">{ vm.SpawnLayerCaption }</p>
+			<details class="prov-drawer rounded-box bg-base-200 border border-neutral p-3 text-xs">
+				<summary class="cursor-pointer font-medium text-base-content/75">Map layers &amp; pins</summary>
+				<p class="mt-1 rmeta text-xs text-base-content/75" style="text-wrap: pretty;">{ vm.SpawnLayerCaption }</p>
+				if vm.PinNote != "" {
+					<p class="mt-1 rmeta text-xs text-base-content/75" style="text-wrap: pretty;">{ vm.PinNote }</p>
+				}
+			</details>
 		}
 		if vm.MapLayers != "services" {
 		<section data-section="zone-spawn-pins" class="space-y-2" aria-label="Plotted zone spawn pins">
@@ -522,11 +556,17 @@ templ ZoneMap(vm DetailViewModel) {
 				</svg>
 			</div>
 			@zonePinNotices(vm)
-			<figcaption class="text-xs text-base-content/70">
-				Map art: { vm.Name } — client sidecar (display-only)
-				if vm.TargetBuild != "" {
-					<span> · build { vm.TargetBuild }</span>
-				}
+			<figcaption class="text-xs text-base-content/70 space-y-1">
+				<div>Map: { vm.Name }</div>
+				<details class="prov-drawer text-xs">
+					<summary class="cursor-pointer font-medium text-base-content/70">Map art provenance</summary>
+					<p class="mt-1">
+						Map art: { vm.Name } — client sidecar (display-only)
+						if vm.TargetBuild != "" {
+							<span> · build { vm.TargetBuild }</span>
+						}
+					</p>
+				</details>
 			</figcaption>
 		</figure>
 	} else {
@@ -548,7 +588,7 @@ templ ZoneMap(vm DetailViewModel) {
 			</div>
 			@zonePinNotices(vm)
 			<figcaption class="text-xs text-base-content/70">
-				Map art unavailable — schematic grid (no sidecar art for this UiMap).
+				<div>Map: { vm.Name } (schematic grid — sidecar art unavailable)</div>
 			</figcaption>
 		</figure>
 	}
@@ -568,12 +608,6 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 			<div class="space-y-2">
 				<div class="flex flex-wrap items-center gap-2 text-xs">
 					<span class="badge badge-sm badge-outline font-mono">ZONE #{ vm.ID }</span>
-					if vm.State != "" {
-						<span class="badge badge-sm badge-ghost font-mono">state { vm.State }</span>
-					}
-					if vm.TargetBuild != "" {
-						<span class="font-mono text-xs text-base-content/65">Build { vm.TargetBuild }</span>
-					}
 				</div>
 				<h1 class="text-2xl font-semibold tracking-tight">
 					if vm.Name != "" {
@@ -583,10 +617,11 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 					}
 				</h1>
 			 <p class="text-sm text-base-content/80">
-					if vm.UIMapText != "" {
-						<span>{ vm.UIMapText }</span>
+					if vm.UIMapName != "" {
+						<span>{ vm.UIMapName }</span>
+						<span class="text-base-content/50" aria-hidden="true"> · </span>
 					}
-					· <span class="level-range">{ vm.LevelText }</span>
+					<span class="level-range">{ vm.LevelText }</span>
 					if vm.LevelNote != "" {
 						<span class="text-xs text-base-content/65"> ({ vm.LevelNote })</span>
 					}
@@ -595,8 +630,11 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 
 			@ZoneMap(vm)
 			<script src="/static/zonemap.js" defer></script>
-			if vm.PinNote != "" {
-				<p class="rmeta text-xs text-base-content/70" style="text-wrap: pretty;">{ vm.PinNote }</p>
+			if vm.PinNote != "" && !vm.SpawnLayerEnabled {
+				<details class="prov-drawer rounded-box bg-base-200 border border-neutral p-3 text-xs">
+					<summary class="cursor-pointer font-medium text-base-content/75">Map pin source</summary>
+					<p class="mt-1 rmeta text-xs text-base-content/75" style="text-wrap: pretty;">{ vm.PinNote }</p>
+				</details>
 			}
 			<div class="flex flex-wrap items-center gap-3 text-xs">
 				<a href={ templ.SafeURL(vm.RareToggleHref) } class="rare-layer-toggle link link-hover text-xs text-base-content/80">
@@ -617,92 +655,16 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 			@zoneServiceSection(vm)
 			@zoneRareSection(vm)
 
-			<section aria-label="Dungeons in this zone" class="space-y-2">
-				<h2 class="text-xs font-mono uppercase tracking-wider text-base-content/70">Dungeons in this zone</h2>
-				if vm.DungeonEmpty {
-					<p class="empty-note text-sm text-base-content/70">No dungeon page records this zone in the client Map table (<a class="link link-primary" href="/dungeons">browse all dungeons</a>).</p>
-					if len(vm.DerivedDungeons) > 0 {
-						<ul class="space-y-1 text-sm" aria-label="Derived entrance dungeons">
-							for _, d := range vm.DerivedDungeons {
-								<li>
-									@render.RecordLink(d.Href, d.Name, nil)
-									<span class="text-xs text-base-content/70 ml-1">(entrance on this UiMap, derived)</span>
-									<span class="text-xs font-mono text-base-content/65 ml-1">annot:cjber</span>
-								</li>
-							}
-						</ul>
-					}
-				} else {
-					<ul class="space-y-1 text-sm">
-						for _, d := range vm.Dungeons {
-							<li>
-								@render.RecordLink(d.Href, d.Name, nil)
-								if d.InstanceType != "" {
-									<span class="text-xs text-base-content/70 ml-1">({ d.InstanceType })</span>
-								}
-							</li>
-						}
-					</ul>
-				}
-			</section>
-
-			<section aria-label="Quests in this zone" class="space-y-2">
-				<h2 class="text-xs font-mono uppercase tracking-wider text-base-content/70">Quests in this zone ({ fmt.Sprintf("%d", len(vm.Quests)) })</h2>
-				if vm.QuestEmpty {
-					<p class="empty-note text-sm text-base-content/70">No quests recorded in this zone.</p>
-				} else {
-					<ul class="space-y-1 text-sm columns-1 sm:columns-2">
-						for _, q := range vm.Quests {
-							<li class="break-inside-avoid">
-								@zoneRecordLink(q.Href, q.Title)
-								if q.LevelTxt != "" {
-									<span class="text-xs text-base-content/65 ml-1">{ q.LevelTxt }</span>
-								}
-							</li>
-						}
-					</ul>
-				}
-			</section>
-
-			@zoneQuestChecklist(vm)
-
-			<details class="rounded-box bg-base-200 border border-neutral p-3 text-sm space-y-2">
-				<summary class="cursor-pointer font-medium">NPCs in this zone ({ fmt.Sprintf("%d", len(vm.NPCs)) })</summary>
-				if len(vm.NPCs) == 0 {
-					<p class="empty-note text-xs text-base-content/70">No NPCs recorded in this zone — no NPC zone statements in { vm.RosterSource }.</p>
-				} else {
-					<p class="text-xs font-mono text-base-content/65">Source: { vm.RosterSource }</p>
-					<ul class="space-y-1 text-sm columns-1 sm:columns-2" aria-label="NPC roster">
-						for _, n := range vm.NPCs {
-							<li class="break-inside-avoid">
-								@zoneRecordLink(n.Href, n.Name)
-								if n.MetaTxt != "" {
-									<span class="text-xs text-base-content/65 ml-1">{ n.MetaTxt }</span>
-								}
-							</li>
-						}
-					</ul>
-				}
-			</details>
-
-			<details class="rounded-box bg-base-200 border border-neutral p-3 text-sm space-y-2">
-				<summary class="cursor-pointer font-medium">Objects in this zone ({ fmt.Sprintf("%d", len(vm.Objects)) })</summary>
-				if len(vm.Objects) == 0 {
-					<p class="empty-note text-xs text-base-content/70">No objects recorded in this zone — no object zone statements in { vm.RosterSource }.</p>
-				} else {
-					<p class="text-xs font-mono text-base-content/65">Source: { vm.RosterSource }</p>
-					<ul class="space-y-1 text-sm columns-1 sm:columns-2" aria-label="Object roster">
-						for _, o := range vm.Objects {
-							<li class="break-inside-avoid">
-								@zoneRecordLink(o.Href, o.Name)
-								if o.MetaTxt != "" {
-									<span class="text-xs text-base-content/65 ml-1">{ o.MetaTxt }</span>
-								}
-							</li>
-						}
-					</ul>
-				}
-			</details>
+			if vm.ContentEmpty {
+				<details class="text-sm space-y-2">
+					<summary class="cursor-pointer font-medium">Zone content in held layers</summary>
+					<div class="space-y-4 pt-2">
+						@zoneContentSections(vm)
+					</div>
+				</details>
+			} else {
+				@zoneContentSections(vm)
+			}
 
 			<section aria-label="Record fields" class="space-y-2">
 				<h2 class="text-xs font-mono uppercase tracking-wider text-base-content/70">{ vm.FieldsHeading }</h2>
@@ -740,12 +702,119 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 				</div>
 			</section>
 
+			<details class="prov-drawer rounded-box bg-base-200 border border-neutral p-3 text-xs">
+				<summary class="cursor-pointer font-medium text-base-content/80">Data &amp; provenance</summary>
+				<div class="mt-2 space-y-1 text-base-content/75">
+					if vm.TargetBuild != "" {
+						<p>Build { vm.TargetBuild }</p>
+					}
+					if vm.State != "" {
+						<p>state { vm.State }</p>
+					}
+					if vm.UIMapText != "" {
+						<p>{ vm.UIMapText }</p>
+					}
+				</div>
+			</details>
+
 			<p class="text-xs">
 				<a class="link link-primary font-mono" href={ templ.SafeURL(vm.JSONHref) }>JSON</a>
 			</p>
 		</div>
 		<script src="/embed/tooltips.js" defer></script>
 	}
+}
+
+templ zoneContentSections(vm DetailViewModel) {
+	<section aria-label="Dungeons in this zone" class="space-y-2">
+		<h2 class="text-xs font-mono uppercase tracking-wider text-base-content/70">Dungeons in this zone</h2>
+		if vm.DungeonEmpty {
+			<p class="empty-note text-sm text-base-content/70">No dungeon page records this zone in the client Map table (<a class="link link-primary" href="/dungeons">browse all dungeons</a>).</p>
+			if len(vm.DerivedDungeons) > 0 {
+				<ul class="space-y-1 text-sm" aria-label="Derived entrance dungeons">
+					for _, d := range vm.DerivedDungeons {
+						<li>
+							@render.RecordLink(d.Href, d.Name, nil)
+							<span class="text-xs text-base-content/70 ml-1">(entrance on this UiMap, derived)</span>
+							<details class="prov-drawer text-xs inline-block align-baseline">
+								<summary class="cursor-pointer font-medium text-base-content/70">Derived entrance source</summary>
+								<p class="mt-1 font-mono">annot:cjber</p>
+							</details>
+						</li>
+					}
+				</ul>
+			}
+		} else {
+			<ul class="space-y-1 text-sm">
+				for _, d := range vm.Dungeons {
+					<li>
+						@render.RecordLink(d.Href, d.Name, nil)
+						if d.InstanceType != "" {
+							<span class="text-xs text-base-content/70 ml-1">({ d.InstanceType })</span>
+						}
+					</li>
+				}
+			</ul>
+		}
+	</section>
+
+	<section aria-label="Quests in this zone" class="space-y-2">
+		<h2 class="text-xs font-mono uppercase tracking-wider text-base-content/70">Quests in this zone ({ fmt.Sprintf("%d", len(vm.Quests)) })</h2>
+		if vm.QuestEmpty {
+			<p class="empty-note text-sm text-base-content/70">No quests recorded in this zone.</p>
+		} else {
+			<ul class="space-y-1 text-sm columns-1 sm:columns-2">
+				for _, q := range vm.Quests {
+					<li class="break-inside-avoid">
+						@zoneRecordLink(q.Href, q.Title)
+						if q.LevelTxt != "" {
+							<span class="text-xs text-base-content/65 ml-1">{ q.LevelTxt }</span>
+						}
+					</li>
+				}
+			</ul>
+		}
+	</section>
+
+	@zoneQuestChecklist(vm)
+
+	<details class="rounded-box bg-base-200 border border-neutral p-3 text-sm space-y-2">
+		<summary class="cursor-pointer font-medium">NPCs in this zone ({ fmt.Sprintf("%d", len(vm.NPCs)) })</summary>
+		if len(vm.NPCs) == 0 {
+			<p class="empty-note text-xs text-base-content/70">No NPCs recorded in this zone — no NPC zone statements in { vm.RosterSource }.</p>
+		} else {
+			<p class="text-xs font-mono text-base-content/65">Source: { vm.RosterSource }</p>
+			<ul class="space-y-1 text-sm columns-1 sm:columns-2" aria-label="NPC roster">
+				for _, n := range vm.NPCs {
+					<li class="break-inside-avoid">
+						@zoneRecordLink(n.Href, n.Name)
+						if n.MetaTxt != "" {
+							<span class="text-xs text-base-content/65 ml-1">{ n.MetaTxt }</span>
+						}
+					</li>
+				}
+			</ul>
+		}
+	</details>
+
+	<details class="rounded-box bg-base-200 border border-neutral p-3 text-sm space-y-2">
+		<summary class="cursor-pointer font-medium">Objects in this zone ({ fmt.Sprintf("%d", len(vm.Objects)) })</summary>
+		if len(vm.Objects) == 0 {
+			<p class="empty-note text-xs text-base-content/70">No objects recorded in this zone — no object zone statements in { vm.RosterSource }.</p>
+		} else {
+			<p class="text-xs font-mono text-base-content/65">Source: { vm.RosterSource }</p>
+			<ul class="space-y-1 text-sm columns-1 sm:columns-2" aria-label="Object roster">
+				for _, o := range vm.Objects {
+					<li class="break-inside-avoid">
+						@zoneRecordLink(o.Href, o.Name)
+						if o.MetaTxt != "" {
+							<span class="text-xs text-base-content/65 ml-1">{ o.MetaTxt }</span>
+						}
+					</li>
+				}
+			</ul>
+		}
+	</details>
 }
 
 templ NotFoundPage(meta render.PageMeta, id string) {

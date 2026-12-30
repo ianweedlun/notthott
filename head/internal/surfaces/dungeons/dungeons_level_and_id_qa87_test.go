@@ -71,10 +71,14 @@ func TestQADungeon87HeroLevelLabelBranches(t *testing.T) {
 			}
 			heroP := lr.Parent()
 			heroText := heroP.Text()
-			if strings.Contains(heroText, "Level up to ·") || strings.Contains(heroText, "max  player") || strings.Contains(heroText, "max player(s)") {
+			if strings.Contains(heroText, "Level up to ·") || strings.Contains(heroText, "max  player") || strings.Contains(heroText, "max player") || strings.Contains(heroText, "player(s)") {
 				t.Errorf("hero text has dangling level or group-size text: %q", heroText)
 			}
-			hasGroupSize := strings.Contains(heroText, "max "+strconv.FormatInt(derefInt64(tc.maxP), 10)+" player(s)")
+			wantSize := "max " + strconv.FormatInt(derefInt64(tc.maxP), 10) + " players"
+			if derefInt64(tc.maxP) == 1 {
+				wantSize = "max 1 player"
+			}
+			hasGroupSize := strings.Contains(heroText, wantSize)
 			if hasGroupSize != tc.wantGroupSize {
 				t.Errorf("group size present = %v, want %v (hero: %q)", hasGroupSize, tc.wantGroupSize, heroText)
 			}
@@ -179,11 +183,11 @@ func TestQADungeon87LivePreview(t *testing.T) {
 		} else if !strings.Contains(txt, "Level range not recorded") {
 			t.Errorf("/dungeons/%s both-null label = %q, want Level range not recorded", lr.id, txt)
 		}
-		if lr.maxP == nil && strings.Contains(heroTxt, "player(s)") {
-			t.Errorf("/dungeons/%s renders player(s) with null max_players: %q", lr.id, heroTxt)
+		if lr.maxP == nil && strings.Contains(heroTxt, "player") {
+			t.Errorf("/dungeons/%s renders player count with null max_players: %q", lr.id, heroTxt)
 		}
-		if strings.Contains(heroTxt, "max player(s)") || strings.Contains(heroTxt, "max  player(s)") {
-			t.Errorf("/dungeons/%s renders dangling max player(s): %q", lr.id, heroTxt)
+		if strings.Contains(heroTxt, "max player") || strings.Contains(heroTxt, "max  player") || strings.Contains(heroTxt, "player(s)") {
+			t.Errorf("/dungeons/%s renders dangling max player text: %q", lr.id, heroTxt)
 		}
 	}
 

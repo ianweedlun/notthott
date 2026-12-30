@@ -8,6 +8,15 @@ import (
 
 templ BrowsePage(meta render.PageMeta, vm BrowseViewModel) {
 	@render.Shell(meta) {
+		<style>
+/* Narrow screens: the secondary Zone column is hidden below 640px so the
+   remaining Dungeon / Type / Encounters columns fit without horizontal
+   clipping. Desktop (>=640px) keeps the column, wrapping at word boundaries. */
+@media (max-width: 639px) {
+  table.results .dungeons-zone-col { display: none; }
+}
+table.results .dungeons-zone-col { overflow-wrap: break-word; }
+		</style>
 		<div class="wrap-wide space-y-5">
 			<div class="breadcrumbs text-xs text-base-content/70">
 				<ul>
@@ -61,20 +70,53 @@ templ BrowseResults(vm BrowseViewModel) {
 			<p class="rmeta text-xs text-base-content/75">
 				Showing <strong>{ fmt.Sprintf("%d–%d", vm.Start, vm.End) }</strong> of <strong>{ render.FormatInt(vm.Total) }</strong> results
 			</p>
-			<ul class="results divide-y divide-neutral rounded-box bg-base-200 border border-neutral" role="list">
-				for _, item := range vm.Items {
-					<li class="px-4 py-2.5 flex items-center gap-3 hover:bg-base-300/40 transition-colors">
-						<span class="badge badge-xs badge-outline font-mono text-xs shrink-0">DUNGEON</span>
-						<span class="min-w-0 flex-1 flex flex-wrap items-baseline gap-x-2">
-							@render.RecordLink(item.Href, item.Name, nil)
-							if item.Detail != "" {
-								<span class="bdet text-xs text-base-content/70">{ item.Detail }</span>
-							}
-						</span>
-						<span class="id font-mono text-xs text-base-content/60 shrink-0 tabular-nums" aria-hidden="true">#{ item.ID }</span>
-					</li>
-				}
-			</ul>
+			<div class="overflow-x-auto rounded-box bg-base-200 border border-neutral p-2">
+				<table class="table table-sm results w-full">
+					<thead>
+						<tr class="text-xs text-base-content/70 border-neutral">
+							<th scope="col" class="text-left">Dungeon</th>
+							<th scope="col" class="text-left w-28">Type</th>
+							<th scope="col" class="text-right w-28">Encounters</th>
+							<th scope="col" class="text-left dungeons-zone-col">Zone</th>
+						</tr>
+					</thead>
+					<tbody class="divide-y divide-neutral">
+						for _, item := range vm.Items {
+							<tr class="hover:bg-base-300/40 transition-colors">
+								<td class="py-2.5">
+									@render.RecordLink(item.Href, item.Name, nil)
+									<span class="id font-mono text-xs text-base-content/55 ml-1.5 tabular-nums" aria-hidden="true">#{ item.ID }</span>
+								</td>
+								<td class="text-xs text-base-content/80">
+									if t := dungeonTypeLabel(item.Type); t != "" {
+										{ t }
+									} else {
+										<span>–</span>
+									}
+								</td>
+								<td class="text-right font-mono text-xs tabular-nums text-base-content/80">
+									if item.HasEncounters {
+										{ fmt.Sprintf("%d", item.Encounters) }
+									} else {
+										<span>–</span>
+									}
+								</td>
+								<td class="text-xs text-base-content/75 dungeons-zone-col">
+									if z := dungeonBrowseZoneCell(item); z != "" {
+										if item.ZoneID != nil && *item.ZoneID > 0 {
+											<a class="link link-hover text-base-content" href={ templ.SafeURL("/zones/" + fmt.Sprintf("%d", *item.ZoneID)) }>{ render.BracketName(z) }</a>
+										} else {
+											{ z }
+										}
+									} else {
+										<span>–</span>
+									}
+								</td>
+							</tr>
+						}
+					</tbody>
+				</table>
+			</div>
 		} else if vm.HasFilters {
 			<p class="rmeta text-xs text-base-content/75"><strong>0</strong> results matching these filters</p>
 			<p class="empty-note text-sm text-base-content/70">
@@ -142,6 +184,17 @@ templ OutOfRangeResults(page int, lastPage int, validHref string, hasRecords boo
 
 templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 	@render.Shell(meta) {
+		<style>
+/* Narrow screens: let loot-table headers and cells wrap at word boundaries and
+   hide the secondary Basis / layer column (its counts stay in the provenance
+   drawer below) so the table fits the viewport instead of clipping. */
+@media (max-width: 639px) {
+  table.dungeons-loot-table th, table.dungeons-loot-table td { white-space: normal; overflow-wrap: break-word; padding-left: 0.5rem; padding-right: 0.5rem; }
+  table.dungeons-loot-table .dungeons-loot-basis-col { display: none; }
+  table.dungeons-loot-table .dungeons-loot-item { display: inline; }
+  table.dungeons-loot-table .dungeons-loot-item img { margin-right: 0.5rem; vertical-align: middle; }
+}
+		</style>
 		<div class="wrap-detail space-y-6">
 			<div class="breadcrumbs text-xs text-base-content/70">
 				<ul>
@@ -154,12 +207,6 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 			<div class="space-y-2">
 				<div class="flex flex-wrap items-center gap-2 text-xs">
 					<span class="badge badge-sm badge-outline font-mono">DUNGEON #{ vm.ID }</span>
-					if vm.InstanceType != "" {
-						<span class="badge badge-sm badge-ghost font-mono">{ vm.InstanceType }</span>
-					}
-					if vm.TargetBuild != "" {
-						<span class="font-mono text-xs text-base-content/65">Build { vm.TargetBuild }</span>
-					}
 				</div>
 				<h1 class="text-2xl font-semibold tracking-tight">
 					if vm.Name != "" {
@@ -168,10 +215,10 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 						Dungeon #{ vm.ID }
 					}
 				</h1>
-				<p class="text-sm text-base-content/80">
+				<p class="fact-strip flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-base-content/80">
 					if vm.ZoneName != "" {
-						<span>{ vm.ZoneName }</span>
-						·
+						<span class="font-medium">{ vm.ZoneName }</span>
+						<span class="text-base-content/50" aria-hidden="true">·</span>
 					}
 					if vm.MinLevel != "" && vm.MaxLevel != "" && vm.MinLevel == vm.MaxLevel {
 						<span class="level-range">Level { vm.MinLevel }</span>
@@ -185,7 +232,13 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 						<span class="level-range">Level range not recorded</span>
 					}
 					if vm.MaxPlayers != "" && vm.MaxPlayers != "0" {
-						<span>· max { vm.MaxPlayers } player(s)</span>
+						<span>· max { maxPlayersText(vm.MaxPlayers) }</span>
+					}
+					if lbl := dungeonTypeLabel(vm.InstanceType); lbl != "" {
+						<span>· { lbl }</span>
+					}
+					if len(vm.Encounters) > 0 {
+						<span>· { encounterCountText(len(vm.Encounters)) }</span>
 					}
 				</p>
 			</div>
@@ -226,17 +279,19 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 												}
 											} else {
 												<span class="text-base-content/60">—</span>
-												<span class="block text-xs text-base-content/60">no exact-name NPC match</span>
 											}
-										</td>
-									</tr>
-								}
-							</tbody>
-						</table>
-					</div>
-					<p class="text-xs text-base-content/70">Matched boss links use derived_name_match (exact-name match against world NPC names, not an identity claim); unmatched encounters have no NPC link.</p>
-				}
-			</section>
+											</td>
+											</tr>
+											}
+											</tbody>
+											</table>
+											</div>
+											<details class="prov-drawer rounded-box bg-base-200 border border-neutral p-3 text-xs">
+											<summary class="cursor-pointer font-medium text-base-content/80">Boss matching notes</summary>
+											<p class="mt-2 text-xs text-base-content/70">Matched boss links use derived_name_match (exact-name match against world NPC names, not an identity claim); unmatched encounters have no NPC link and show — (no exact-name NPC match).</p>
+											</details>
+											}
+											</section>
 
 			<section class="space-y-2" aria-labelledby="getting-there-heading">
 				<h2 id="getting-there-heading" class="text-lg font-semibold">Getting there</h2>
@@ -244,6 +299,12 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 					<p class="text-sm"><span>{ vm.Entrance.Prefix }</span>@render.RecordLink(vm.Entrance.ZoneHref, vm.Entrance.ZoneName, nil)<span>{ vm.Entrance.Suffix }</span></p>
 				} else {
 					<p class="text-sm">{ vm.Entrance.PlainText }</p>
+				}
+				if vm.Entrance.ProvNote != "" {
+					<details class="prov-drawer text-xs">
+						<summary class="cursor-pointer font-medium text-base-content/70">Entrance source</summary>
+						<p class="mt-1 text-xs text-base-content/70">{ vm.Entrance.ProvNote }</p>
+					</details>
 				}
 				if vm.Entrance.Kind == "derived" || vm.Entrance.Kind == "coords_only" || vm.Entrance.Kind == "none" {
 					<p class="text-xs text-base-content/70">gaps: zone_not_recorded</p>
@@ -263,13 +324,19 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 								</svg>
 							</div>
 							<figcaption class="text-xs text-base-content/70">
-								{ vm.EntranceMap.CaptionPrefix } · UiMap { fmt.Sprint(vm.EntranceMap.UIMap) } · { vm.EntranceMap.Layer }
-								if vm.EntranceMap.Build != "" {
-									<span> · build { vm.EntranceMap.Build }</span>
-								}
-								if vm.EntranceMap.ZoneGap {
-									<span> · derived entrance source (gaps: zone_not_recorded)</span>
-								}
+								<div>{ vm.EntranceMap.CaptionPrefix } · UiMap { fmt.Sprint(vm.EntranceMap.UIMap) }</div>
+								<details class="prov-drawer text-xs">
+									<summary class="cursor-pointer font-medium text-base-content/70">Map source</summary>
+									<p class="mt-1">
+										{ vm.EntranceMap.CaptionPrefix } · UiMap { fmt.Sprint(vm.EntranceMap.UIMap) } · { vm.EntranceMap.Layer }
+										if vm.EntranceMap.Build != "" {
+											<span> · build { vm.EntranceMap.Build }</span>
+										}
+										if vm.EntranceMap.ZoneGap {
+											<span> · derived entrance source (gaps: zone_not_recorded)</span>
+										}
+									</p>
+								</details>
 							</figcaption>
 						</figure>
 					} else {
@@ -281,13 +348,19 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 								</svg>
 							</div>
 							<figcaption class="text-xs text-base-content/70">
-								{ vm.EntranceMap.CaptionPrefix } · UiMap { fmt.Sprint(vm.EntranceMap.UIMap) } · { vm.EntranceMap.Layer }
-								if vm.EntranceMap.Build != "" {
-									<span> · build { vm.EntranceMap.Build }</span>
-								}
-								if vm.EntranceMap.ZoneGap {
-									<span> · derived entrance source (gaps: zone_not_recorded)</span>
-								}
+								<div>{ vm.EntranceMap.CaptionPrefix } · UiMap { fmt.Sprint(vm.EntranceMap.UIMap) }</div>
+								<details class="prov-drawer text-xs">
+									<summary class="cursor-pointer font-medium text-base-content/70">Map source</summary>
+									<p class="mt-1">
+										{ vm.EntranceMap.CaptionPrefix } · UiMap { fmt.Sprint(vm.EntranceMap.UIMap) } · { vm.EntranceMap.Layer }
+										if vm.EntranceMap.Build != "" {
+											<span> · build { vm.EntranceMap.Build }</span>
+										}
+										if vm.EntranceMap.ZoneGap {
+											<span> · derived entrance source (gaps: zone_not_recorded)</span>
+										}
+									</p>
+								</details>
 							</figcaption>
 						</figure>
 					}
@@ -303,20 +376,20 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 				} else {
 					<p class="rmeta text-xs text-base-content/75">Showing { fmt.Sprint(vm.LootShown) } of { fmt.Sprint(vm.LootTotal) } item-source links</p>
 					<div class="overflow-x-auto">
-						<table class="table table-zebra w-full text-sm">
+						<table class="table table-zebra w-full text-sm dungeons-loot-table">
 							<thead>
 								<tr>
 									<th>Item</th>
 									<th>Boss source</th>
 									<th>Chance</th>
-									<th>Basis / layer</th>
+									<th class="dungeons-loot-basis-col">Basis / layer</th>
 								</tr>
 							</thead>
 							<tbody>
 								for _, row := range vm.LootRows {
 									<tr>
 										<td>
-											<span class="inline-flex items-center gap-2">
+											<span class="inline-flex items-center gap-2 dungeons-loot-item">
 												if row.IconID > 0 {
 													<img src={ fmt.Sprintf("/icons/%d.png", row.IconID) } alt="" class="w-5 h-5 rounded shrink-0" loading="lazy"/>
 												}
@@ -342,14 +415,22 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 												@render.RecordLink(fmt.Sprintf("/npcs/%d", row.BossNPCID), row.BossName, nil)
 											}
 										</td>
-										<td class="font-mono">{ row.ChanceText }</td>
-										<td class="text-xs text-base-content/80">{ row.Basis }</td>
+										<td class="text-right font-mono">{ row.ChanceText }</td>
+										<td class="text-xs text-base-content/80 dungeons-loot-basis-col">{ lootBasisShort(row.Basis) }</td>
 									</tr>
 								}
 							</tbody>
 						</table>
 					</div>
-					<p class="text-xs text-base-content/70">Community item-source records (world:polestar, world:eglink), not Forever-addon observed drop rates and not client-confirmed Forever loot.</p>
+					<details class="prov-drawer rounded-box bg-base-200 border border-neutral p-3 text-xs">
+						<summary class="cursor-pointer font-medium text-base-content/80">Data &amp; loot source notes</summary>
+						<div class="mt-2 space-y-1 text-xs text-base-content/70">
+							<p>Community item-source records (world:polestar, world:eglink), not Forever-addon observed drop rates and not client-confirmed Forever loot.</p>
+							for _, b := range lootBasisCounts(vm.LootRows) {
+								<p class="font-mono">{ b }</p>
+							}
+						</div>
+					</details>
 				}
 			</section>
 
@@ -400,6 +481,18 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 							</p>
 				}
 			</section>
+
+			<details class="prov-drawer rounded-box bg-base-200 border border-neutral p-3 text-xs">
+				<summary class="cursor-pointer font-medium text-base-content/80">Data &amp; provenance</summary>
+				<div class="mt-2 space-y-1 text-base-content/75">
+					if vm.TargetBuild != "" {
+						<p>Build { vm.TargetBuild }</p>
+					}
+					if vm.StatementCount > 0 {
+						<p>Statements: { fmt.Sprint(vm.StatementCount) }</p>
+					}
+				</div>
+			</details>
 
 			<div class="flex flex-wrap items-center gap-3 text-sm">
 				<a class="btn btn-xs btn-outline border-neutral text-xs" href={ templ.SafeURL(vm.JSONHref) }>JSON</a>
