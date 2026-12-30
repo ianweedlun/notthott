@@ -1303,11 +1303,12 @@ func buildSpellTrainers(
 		if strings.TrimSpace(rankTxt) == "" {
 			rankTxt = "—"
 		}
+		// Cost key pref label ("6: ...") is only a fallback when the row has no
+		// synthesized cost_copper — prefer the resolved copper value so trainer
+		// rows format consistently (90 -> "90c", 100 -> "1s").
 		costTxt := formatTrainerCostMap(t.Costs)
-		if len(t.Costs) == 0 {
-			if copper, ok := costCopperVal(t.CostCopper); ok {
-				costTxt = render.FormatMoney(copper)
-			}
+		if copper, ok := costCopperVal(t.CostCopper); ok {
+			costTxt = render.FormatMoney(copper)
 		}
 		layerLbl := all[i].layer
 		if strings.TrimSpace(t.SourceLayer) != "" {

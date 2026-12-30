@@ -16,7 +16,10 @@ templ QuestStepsSection(s QuestStepsVM) {
 				<div class="font-medium text-base-content">Pick up</div>
 				if len(s.Givers) > 0 {
 					<div class="mt-0.5 flex flex-wrap items-baseline gap-x-3 gap-y-1 text-base-content/90">
-						for _, g := range s.Givers {
+						for i, g := range s.Givers {
+							if i > 0 {
+								{ " " }
+							}
 							@questStepEndpoint(g)
 						}
 					</div>
@@ -51,7 +54,10 @@ templ QuestStepsSection(s QuestStepsVM) {
 				<div class="font-medium text-base-content">Turn in</div>
 				if len(s.Finishers) > 0 {
 					<div class="mt-0.5 flex flex-wrap items-baseline gap-x-3 gap-y-1 text-base-content/90">
-						for _, f := range s.Finishers {
+						for i, f := range s.Finishers {
+							if i > 0 {
+								{ " " }
+							}
 							@questStepEndpoint(f)
 						}
 					</div>
@@ -110,10 +116,16 @@ templ QuestChainSection(c QuestChainVM) {
 					<div data-chain-group={ g.Key } class="space-y-1">
 						<p class="text-xs font-medium text-base-content/80">{ g.Label }</p>
 						<div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-							for _, q := range g.Items {
+							for i, q := range g.Items {
+								if i > 0 {
+									{ " " }
+								}
 								<span>@detailRecordLink(q.Href, q.Title, nil)</span>
 							}
-							for _, mid := range g.MissingIDs {
+							for i, mid := range g.MissingIDs {
+								if i > 0 || len(g.Items) > 0 {
+									{ " " }
+								}
 								<span class="text-xs text-base-content/60">{ fmt.Sprintf("Quest #%d", mid) }</span>
 							}
 						</div>

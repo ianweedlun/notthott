@@ -363,9 +363,13 @@ func TestPolishItem10001EmptyPanelsModelAndProvenance(t *testing.T) {
 	if strings.Contains(outside, "No item-source rows recorded") {
 		t.Errorf("/items/10001 empty Sources note visible outside <details>")
 	}
-	// 3D model empty state: one quiet line outside <details>, developer essay inside.
-	if !strings.Contains(outside, "No model in this client export") {
-		t.Errorf("/items/10001 missing quiet model empty line")
+	// 3D model empty state: status line and developer explanation both collapsed
+	// inside <details>; nothing about the model floats outside <details>.
+	if strings.Contains(outside, "No model in this client export") {
+		t.Errorf("/items/10001 model empty status visible outside <details>: %s", outside)
+	}
+	if !strings.Contains(inside, "No model in this client export") || !strings.Contains(inside, "Model coverage") {
+		t.Errorf("/items/10001 model empty status missing inside <details>")
 	}
 	if strings.Contains(outside, "install-wide check pending") || strings.Contains(outside, "1,473 exported") {
 		t.Errorf("/items/10001 model developer explanation visible outside <details>: %s", outside)

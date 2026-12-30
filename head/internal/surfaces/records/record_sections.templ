@@ -28,7 +28,7 @@ templ recordMapPins(m RecordMapVM) {
 // RecordMapFigure renders a bounded map figure. The width cap keeps the SVG
 // viewBox and pin percentage coordinates scaling together (no height crop).
 templ RecordMapFigure(m RecordMapVM) {
-	<figure class="record-map space-y-2" style="max-width:560px;">
+	<figure class="record-map space-y-2 mx-auto" style="max-width:560px;">
 		if m.HasArt {
 			<div class="rounded-box overflow-hidden border border-neutral bg-[#181c20]" style={ fmt.Sprintf("position:relative;aspect-ratio:%d / %d;", m.ArtW, m.ArtH) }>
 				<img src={ templ.SafeURL(m.ArtURL) } alt={ "Map of " + m.ZoneName } style="position:absolute;inset:0;width:100%;height:100%;" loading="lazy" decoding="async"/>
@@ -62,7 +62,10 @@ templ RecordMapFigure(m RecordMapVM) {
 			}
 			if len(m.PinLinks) > 0 {
 				<div class="flex flex-wrap items-center gap-x-3 gap-y-1">
-					for _, pl := range m.PinLinks {
+					for i, pl := range m.PinLinks {
+						if i > 0 {
+							{ " " }
+						}
 						<span class="inline-flex items-baseline gap-1">
 							@detailRecordLink(pl.Href, pl.Name, pl.Quality)
 							if pl.Suffix != "" {
@@ -210,7 +213,10 @@ templ QuestLocationsSection(q QuestLocationsVM) {
 		if len(q.Unplotted) > 0 {
 			<p class="text-xs text-base-content/75 flex flex-wrap items-baseline gap-x-2">
 				<span>No verified world:questie point for:</span>
-				for _, u := range q.Unplotted {
+				for i, u := range q.Unplotted {
+					if i > 0 {
+						{ " " }
+					}
 					@detailRecordLink(u.Href, u.Name, u.Quality)
 				}
 			</p>
@@ -521,7 +527,8 @@ templ ItemCraftedBySection(s ItemCraftedByVM) {
 				<div class="crafted-by-recipe space-y-2" data-craft-recipe="1">
 					<p class="text-sm">
 						@detailRecordLink(r.RecipeSpell.Href, r.RecipeSpell.Name, r.RecipeSpell.Quality)
-						<span class="text-xs text-base-content/70"> recipe spell #{ r.RecipeSpellID }</span>
+						{ " " }
+						<span class="text-xs text-base-content/70">recipe spell #{ r.RecipeSpellID }</span>
 					</p>
 					<p class="text-xs text-base-content/80">
 						<span class="font-medium">{ r.SkillLineLabel }</span>
@@ -548,16 +555,24 @@ templ ItemCraftedBySection(s ItemCraftedByVM) {
 					if len(r.TrainerNPCs) > 0 {
 						<p class="text-xs text-base-content/80">
 							<span class="font-medium">Trainers:</span>
-							for _, n := range r.TrainerNPCs {
-								<span class="mr-1">@detailRecordLink(n.Href, n.Name, n.Quality)</span>
+							{ " " }
+							for i, n := range r.TrainerNPCs {
+								if i > 0 {
+									{ ", " }
+								}
+								@detailRecordLink(n.Href, n.Name, n.Quality)
 							}
 						</p>
 					}
 					if len(r.RecipeItems) > 0 {
 						<p class="text-xs text-base-content/80">
 							<span class="font-medium">Recipe book:</span>
-							for _, it := range r.RecipeItems {
-								<span class="mr-1">@detailRecordLink(it.Href, it.Name, it.Quality)</span>
+							{ " " }
+							for i, it := range r.RecipeItems {
+								if i > 0 {
+									{ ", " }
+								}
+								@detailRecordLink(it.Href, it.Name, it.Quality)
 							}
 						</p>
 					}
@@ -964,43 +979,47 @@ templ spellRankClassicProvenance(r SpellRankFamily) {
 
 templ SpellRankClassicSection(r SpellRankFamily) {
 	<section data-section="spell-ranks" aria-labelledby="spell-ranks-heading" class="space-y-3 rounded-box bg-base-200 border border-neutral p-4" data-rank-verdict={ r.Verdict }>
+		<style>
+.spell-ranks-table th, .spell-ranks-table td { padding-inline: 0.2rem; }
+@media (min-width: 640px) { .spell-ranks-table th, .spell-ranks-table td { padding-inline: 0.75rem; } }
+		</style>
 		<div class="flex flex-wrap items-baseline justify-between gap-2">
 			<h2 id="spell-ranks-heading" class="text-xs font-mono uppercase tracking-wider text-base-content/70">All ranks vs Classic</h2>
 		</div>
 		<p class="text-xs text-base-content/85 rank-diff-summary max-w-[65ch]" data-rank-diff-summary={ r.Verdict }>{ r.Summary }</p>
 		<div class="overflow-x-auto rounded-box bg-base-100 border border-neutral">
-			<table class="spell-ranks-table table table-sm">
+			<table class="spell-ranks-table table table-sm w-full">
 				<thead>
 					<tr class="text-xs text-base-content/70 border-neutral">
-						<th>Rank</th>
-						<th>Level</th>
-						<th>Forever</th>
-						<th>Classic Era</th>
-						<th>Coefficient</th>
-						<th>Classic coefficient</th>
+						<th class="whitespace-nowrap">Rank</th>
+						<th class="whitespace-nowrap">Lvl</th>
+						<th class="whitespace-nowrap">Forever</th>
+						<th class="whitespace-nowrap">Classic</th>
+						<th class="whitespace-nowrap">Coeff.</th>
+						<th style="white-space:normal">Classic coeff.</th>
 					</tr>
 				</thead>
 				<tbody>
 					for _, row := range r.Rows {
 						<tr class="border-neutral align-top" data-rank-row={ fmt.Sprintf("%d", row.Rank) } data-spell-id={ fmt.Sprintf("%d", row.SpellID) } data-rank-verdict={ row.Verdict }>
-							<td>@detailRecordLink(row.Href, row.RankText, nil)</td>
-							<td class="tabular-nums">{ row.LevelText }</td>
-							<td class="tabular-nums">
+							<td class="whitespace-nowrap">@detailRecordLink(row.Href, row.RankText, nil)</td>
+							<td class="tabular-nums whitespace-nowrap">{ row.LevelText }</td>
+							<td class="tabular-nums whitespace-nowrap">
 								if row.Forever != nil {
 									{ row.Forever.Text }
 								} else {
 									<span>—</span>
 								}
 							</td>
-							<td class="tabular-nums">
+							<td class="tabular-nums whitespace-nowrap">
 								if row.Classic != nil {
 									{ row.Classic.Text }
 								} else {
 									<span>—</span>
 								}
 							</td>
-							<td class="tabular-nums">{ row.CoefficientText }</td>
-							<td class="tabular-nums">{ row.ClassicCoefficientText }</td>
+							<td class="tabular-nums whitespace-nowrap">{ row.CoefficientText }</td>
+							<td class="tabular-nums whitespace-nowrap">{ row.ClassicCoefficientText }</td>
 						</tr>
 					}
 				</tbody>
@@ -1039,8 +1058,10 @@ templ ItemTeachesSection(t ItemTeachesResult) {
 				<li class="space-y-1" data-teaches-spell={ fmt.Sprintf("%d", sp.SpellID) }>
 					<p class="text-sm">
 						<span class="text-base-content/80">Teaches</span>
+						{ " " }
 						@detailRecordLink(sp.Href, sp.Name, nil)
 						if sp.RankText != "" {
+							{ " " }
 							<span class="text-xs text-base-content/70">{ sp.RankText }</span>
 						}
 					</p>

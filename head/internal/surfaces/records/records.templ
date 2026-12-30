@@ -70,8 +70,15 @@ templ BrowsePage(meta render.PageMeta, vm BrowseViewModel) {
 					<a class="bf-clear link link-hover text-xs text-base-content/70 pb-1" href={ templ.SafeURL("/" + vm.Meta.Plural) }>Clear filters</a>
 				}
 			</form>
-			for _, note := range vm.Notes {
-				<p class="rmeta text-xs text-base-content/70">{ note }</p>
+			if len(vm.Notes) > 0 {
+				<details class="bfilter-notes text-xs text-base-content/70">
+					<summary class="cursor-pointer select-none text-xs">Filter notes</summary>
+					<div class="space-y-1 pt-1">
+						for _, note := range vm.Notes {
+							<p class="rmeta text-xs text-base-content/70">{ note }</p>
+						}
+					</div>
+				</details>
 			}
 			@BrowseResults(vm)
 		</div>
@@ -196,6 +203,12 @@ templ recordVersionChip(layerBuild, siteBuild string) {
 
 templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 	@render.Shell(meta) {
+		<style>
+/* Records-only: release the shell's viewport min-height stretch on tall
+   captures so detail pages never leave a dead void between content and the
+   footer (shell.templ is outside the records/ allowlist). */
+@media (min-height: 1200px) { body:has(.wrap-detail) { min-height: 0; } }
+		</style>
 		<div class="wrap-detail space-y-6">
 			if vm.Meta.Kind == "item" || vm.Meta.Kind == "spell" || vm.Meta.Kind == "quest" {
 				if vm.DiffPinNote != "" {
@@ -420,8 +433,8 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 			<div class="flex justify-end">
 				<a class="link link-primary font-mono" href={ templ.SafeURL("/api/v1/" + vm.Meta.Plural + "/" + fmt.Sprintf("%s", vm.ID)) }>JSON</a>
 			</div>
-			<script src="/embed/tooltips.js" defer></script>
 		</div>
+		<script src="/embed/tooltips.js" defer></script>
 	}
 }
 
@@ -562,8 +575,11 @@ templ recordHiddenFields(fields []DetailField) {
 							} else if f.Status == "empty" {
 								<span class="empty">empty — present, no text</span>
 							} else if len(f.Links) > 0 {
-								for _, lnk := range f.Links {
-									<span class="mr-1">{ lnk.Name }</span>
+								for i, lnk := range f.Links {
+									if i > 0 {
+										{ " " }
+									}
+									<span>{ lnk.Name }</span>
 								}
 							} else {
 								<span class="break-words">{ f.Text }</span>
@@ -672,19 +688,24 @@ templ ModelViewerSection(m *models.RecordModelView) {
 			<script type="module" src="/static/model-viewer.js"></script>
 		</section>
 	} else {
-		<section aria-label="3D model" class="model-section model-unavailable space-y-1" data-model-status={ m.ManifestStatus }>
-			if m.State == "not-in-client-export" {
-				<p class="state-title text-xs text-base-content/75">Not in this client build · <a class="link link-primary" href="/models/coverage">Model coverage</a></p>
-			} else if m.State == "export-failed" {
-				<p class="state-title text-xs text-base-content/75">Model export failed · <a class="link link-primary" href="/models/coverage">Model coverage</a></p>
-			} else {
-				<p class="state-title text-xs text-base-content/75">No model in this client export · <a class="link link-primary" href="/models/coverage">Model coverage</a></p>
-			}
-			if render.HasPageProvCollector(ctx) {
-				{{ render.CollectPageProvExtra(ctx, "model-empty-state", ModelEmptyProvenance(m)) }}
-			} else {
-				@ModelEmptyProvenance(m)
-			}
+		<section aria-label="3D model" class="model-section model-unavailable text-xs" data-model-status={ m.ManifestStatus }>
+			<details class="model-unavailable-details text-xs">
+				<summary class="cursor-pointer select-none text-xs text-base-content/70">3D model</summary>
+				<div class="space-y-1 pt-1">
+					if m.State == "not-in-client-export" {
+						<p class="state-title text-xs text-base-content/75">Not in this client build · <a class="link link-primary" href="/models/coverage">Model coverage</a></p>
+					} else if m.State == "export-failed" {
+						<p class="state-title text-xs text-base-content/75">Model export failed · <a class="link link-primary" href="/models/coverage">Model coverage</a></p>
+					} else {
+						<p class="state-title text-xs text-base-content/75">No model in this client export · <a class="link link-primary" href="/models/coverage">Model coverage</a></p>
+					}
+					if render.HasPageProvCollector(ctx) {
+						{{ render.CollectPageProvExtra(ctx, "model-empty-state", ModelEmptyProvenance(m)) }}
+					} else {
+						@ModelEmptyProvenance(m)
+					}
+				</div>
+			</details>
 		</section>
 	}
 }
@@ -708,13 +729,17 @@ templ ChainQuestChecklistSection(vm ChainQCheckVM) {
 				<tbody>
 					for _, item := range vm.Items {
 						<tr data-chain-check-row={ item.ID }>
-							<td class="w-10"><input type="checkbox" data-chain-quest-check={ item.ID } id={ "cqc-" + item.ID } disabled/></td>
-							<td>
-								if spec := dataNotthottForHref(item.Href); spec != "" {
-									<a href={ item.Href } data-notthott={ spec } class="link link-hover">[{ item.Title }]</a>
-								} else {
-									<a href={ item.Href } class="link link-hover">[{ item.Title }]</a>
-								}
+							<td colspan="2">
+								<div class="flex items-start gap-2">
+									<input type="checkbox" class="shrink-0" data-chain-quest-check={ item.ID } id={ "cqc-" + item.ID } disabled/>
+									<span class="min-w-0 break-words">
+										if spec := dataNotthottForHref(item.Href); spec != "" {
+											<a href={ item.Href } data-notthott={ spec } class="link link-hover">[{ item.Title }]</a>
+										} else {
+											<a href={ item.Href } class="link link-hover">[{ item.Title }]</a>
+										}
+									</span>
+								</div>
 							</td>
 						</tr>
 					}
