@@ -52,17 +52,31 @@ func searchDisplayRecordName(name string) string {
 	return name
 }
 
-func searchLinkStyle(qualityID *int) string {
-	if qualityID == nil {
-		return ""
+// searchLinkStyle returns the house name-color grammar for a search row:
+// item quality color when the row carries a quality_id, spell-blue for spell
+// rows, and "" (default foreground) otherwise. Quality tokens come from
+// render.QualityColor (WCAG AA-safe variants).
+func searchLinkStyle(kind string, qualityID *int) string {
+	if qualityID != nil {
+		return fmt.Sprintf("color: %s;", render.QualityColor(*qualityID))
 	}
-	return fmt.Sprintf("color: %s;", render.QualityColor(*qualityID))
+	if kind == "spell" {
+		return "color: #8fb3e8;"
+	}
+	return ""
 }
 
-templ searchRecordLink(href string, name string, qualityID *int) {
+func searchResultWord(n int) string {
+	if n == 1 {
+		return "result"
+	}
+	return "results"
+}
+
+templ searchRecordLink(href string, name string, qualityID *int, kind string) {
 	if spec := tooltipSpecFromHref(href); spec != "" {
-		if qualityID != nil {
-			<a class="link link-hover font-medium" style={ searchLinkStyle(qualityID) } href={ templ.SafeURL(href) } data-notthott={ spec }>{ render.BracketName(searchDisplayRecordName(name)) }</a>
+		if style := searchLinkStyle(kind, qualityID); style != "" {
+			<a class="link link-hover font-medium" style={ style } href={ templ.SafeURL(href) } data-notthott={ spec }>{ render.BracketName(searchDisplayRecordName(name)) }</a>
 		} else {
 			<a class="link link-hover font-medium text-base-content" href={ templ.SafeURL(href) } data-notthott={ spec }>{ render.BracketName(searchDisplayRecordName(name)) }</a>
 		}
@@ -71,18 +85,16 @@ templ searchRecordLink(href string, name string, qualityID *int) {
 	}
 }
 
-func tierLabel(tier int) string {
-	switch tier {
-	case 4:
-		return "exact ID"
-	case 3:
-		return "exact name"
-	case 2:
-		return "prefix"
-	case 1:
-		return "match"
-	default:
-		return "record"
+// searchRowIcon renders a 20px icon tile: the 20px icon <img> only when
+// iconID > 0, otherwise a neutral tile fallback (never an empty src or broken
+// image).
+templ searchRowIcon(iconID int64) {
+	if iconID > 0 {
+		<span class="inline-flex items-center justify-center rounded shrink-0" style="width:20px;height:20px;overflow:hidden;background:#23262c;" aria-hidden="true">
+			<img src={ fmt.Sprintf("/icons/%d.png", iconID) } alt="" loading="lazy" style="display:block;width:20px;height:20px;max-width:none;object-fit:cover;border-radius:4px;"/>
+		</span>
+	} else {
+		<span class="inline-flex items-center justify-center rounded shrink-0" style="width:20px;height:20px;background:#23262c;border:1px solid #2e3239;border-radius:4px;box-sizing:border-box;" aria-hidden="true"></span>
 	}
 }
 
@@ -92,13 +104,15 @@ templ SearchPage(meta render.PageMeta, vm SearchViewModel) {
 		<div class="max-w-4xl mx-auto space-y-6">
 			<header class="space-y-2">
 				<h1 class="text-2xl font-semibold tracking-tight">Search</h1>
-				<p class="text-sm text-base-content/75" style="max-width:62ch;">
-					Lookup by exact ID, name prefix, substring, or typo-tolerant trigram match across live statement-model kinds
-					if len(vm.LiveKinds) > 0 {
-						<span> ({ searchLiveKindsSummary(vm.LiveKinds) })</span>
-					}
-					.
+				<p class="text-sm text-base-content/75" style="max-width:62ch;text-wrap:balance;">
+					Search items, spells, quests, NPCs and more by name or ID.
 				</p>
+				if len(vm.LiveKinds) > 0 {
+					<details class="text-xs text-base-content/60">
+						<summary class="cursor-pointer select-none">Searchable kinds</summary>
+						<p class="mt-1">Also covers { searchLiveKindsSummary(vm.LiveKinds) }.</p>
+					</details>
+				}
 			</header>
 			<form
 				class="bfilters flex flex-wrap items-center gap-2 bg-base-200 border border-neutral rounded-box p-3"
@@ -154,7 +168,7 @@ templ SearchResults(vm SearchViewModel) {
 	} else {
 		<div class="space-y-2">
 			<div class="text-xs font-mono text-base-content/70">
-				Showing { fmt.Sprintf("%d", len(vm.Hits)) } result(s) for <strong>{ vm.Query }</strong>
+				{ fmt.Sprintf("Showing %d %s for", len(vm.Hits), searchResultWord(len(vm.Hits))) } <strong>“{ vm.Query }”</strong>
 			</div>
 			<div class="overflow-x-auto rounded-box border border-neutral bg-base-200">
 				<table class="table table-sm w-full">
@@ -163,7 +177,6 @@ templ SearchResults(vm SearchViewModel) {
 							<th>Record</th>
 							<th>Kind</th>
 							<th>ID</th>
-							<th>Match</th>
 						</tr>
 					</thead>
 					<tbody>
@@ -171,19 +184,16 @@ templ SearchResults(vm SearchViewModel) {
 							<tr class="border-b border-neutral/50 last:border-0">
 								<td>
 									<div class="flex items-center gap-2">
-										if h.IconID > 0 {
-											@render.IconTile(h.IconID, h.Name)
-										}
+										@searchRowIcon(h.IconID)
 										if h.Href != "" {
-											@searchRecordLink(h.Href, h.Name, h.Quality)
+											@searchRecordLink(h.Href, h.Name, h.Quality, h.Kind)
 										} else {
 											<span>{ h.Name }</span>
 										}
 									</div>
 								</td>
 								<td><span class="badge badge-sm badge-ghost font-mono text-xs">{ searchKindBadgeLabel(h.Kind) }</span></td>
-								<td class="font-mono text-xs tabular-nums">{ h.ID }</td>
-								<td><span class="badge badge-sm badge-outline font-mono text-xs">{ tierLabel(h.Tier) }</span></td>
+								<td class="font-mono text-xs tabular-nums text-base-content/70">#{ h.ID }</td>
 							</tr>
 						}
 					</tbody>

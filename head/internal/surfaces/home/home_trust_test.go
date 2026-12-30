@@ -65,12 +65,15 @@ func TestHomeTrustCopy(t *testing.T) {
 		t.Errorf("p.home-trust class %q must not contain 11px", cls)
 	}
 
-	// Position: immediately after p.srchint and before section.kinds.
+	// Position: srchint + home-trust now live inside the collapsed Data scope
+	// details below the browse grid (presentation polish C — quiet hero copy),
+	// keeping the exact strings in the HTML while out of the visible hero.
 	srchintIdx := strings.Index(body, `class="srchint`)
 	trustIdx := strings.Index(body, `class="home-trust`)
 	kindsIdx := strings.Index(body, `<section class="kinds`)
-	if srchintIdx < 0 || trustIdx < 0 || kindsIdx < 0 || !(srchintIdx < trustIdx && trustIdx < kindsIdx) {
-		t.Errorf("p.home-trust position order invalid: srchint=%d trust=%d kinds=%d", srchintIdx, trustIdx, kindsIdx)
+	dataScopeIdx := strings.Index(body, `class="data-scope`)
+	if srchintIdx < 0 || trustIdx < 0 || kindsIdx < 0 || dataScopeIdx < 0 || !(kindsIdx < dataScopeIdx && dataScopeIdx < srchintIdx && srchintIdx < trustIdx) {
+		t.Errorf("p.home-trust position order invalid: kinds=%d data-scope=%d srchint=%d trust=%d", kindsIdx, dataScopeIdx, srchintIdx, trustIdx)
 	}
 
 	// Global text-[11px] count unchanged vs baseline without p.home-trust.
