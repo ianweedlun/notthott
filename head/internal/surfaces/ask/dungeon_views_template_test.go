@@ -119,7 +119,7 @@ func TestDungeonEntranceViewTemplateConvertedAndParity(t *testing.T) {
 	vm := AskViewModel{
 		HasResult: true,
 		Query:     "Where is the entrance to Deadmines?",
-		Main:      "Deadmines entrance: 38.2, 77.5 (percent) on ui_map 1436",
+		Main:      "Deadmines entrance: 38.2, 77.5",
 		Resp: askengine.Response{
 			Status:     "answered",
 			Intent:     "dungeon.entrance",
@@ -143,7 +143,7 @@ func TestDungeonEntranceViewTemplateConvertedAndParity(t *testing.T) {
 	if fullDoc.Find(`[data-dung-view="dungeon_entrance"]`).Length() != 1 {
 		t.Fatalf("expected exactly 1 [data-dung-view='dungeon_entrance'] root, got %d", fullDoc.Find(`[data-dung-view="dungeon_entrance"]`).Length())
 	}
-	rows := visDoc.Find(`[data-dung-view="dungeon_entrance"] [data-dung-view-row="1"]`)
+	rows := fullDoc.Find(`[data-dung-view="dungeon_entrance"] [data-dung-view-row="1"]`)
 	if rows.Length() != len(view.Rows) {
 		t.Fatalf("expected %d [data-dung-view-row='1'], got %d", len(view.Rows), rows.Length())
 	}
@@ -153,8 +153,8 @@ func TestDungeonEntranceViewTemplateConvertedAndParity(t *testing.T) {
 	if fullDoc.Find(`img[src="/map-art/1436.png"]`).Length() != 1 {
 		t.Errorf("expected /map-art/1436.png map image in art branch")
 	}
-	if fullDoc.Find(`img[src="/map-art/1436.png"]`).AttrOr("alt", "") != "Map of UiMap 1436" {
-		t.Errorf("expected alt 'Map of UiMap 1436', got %q", fullDoc.Find(`img[src="/map-art/1436.png"]`).AttrOr("alt", ""))
+	if fullDoc.Find(`img[src="/map-art/1436.png"]`).AttrOr("alt", "") != "Dungeon entrance map" {
+		t.Errorf("expected alt 'Dungeon entrance map', got %q", fullDoc.Find(`img[src="/map-art/1436.png"]`).AttrOr("alt", ""))
 	}
 	if got := fullDoc.Find(`svg`).AttrOr("viewBox", ""); got != "0 0 200 100" {
 		t.Errorf("expected overlay svg viewBox 0 0 200 100 from decoded art, got %q", got)
@@ -163,9 +163,20 @@ func TestDungeonEntranceViewTemplateConvertedAndParity(t *testing.T) {
 		t.Errorf("expected svg aria-label from view alt")
 	}
 	text := visDoc.Text()
-	for _, want := range []string{"1436", "38.2", "77.5", "not recorded (zone_not_recorded)", "Gaps: zone not recorded."} {
+	for _, want := range []string{"38.2", "77.5", "Coordinates:", "Zone not recorded in our data.", "Gaps: zone not recorded."} {
 		if !strings.Contains(text, want) {
 			t.Errorf("entrance view text missing %q: %s", want, text)
+		}
+	}
+	for _, bad := range []string{"UiMap", "ui_map", "1.60.", "percent", "1436"} {
+		if strings.Contains(text, bad) {
+			t.Errorf("entrance visible text leaked technical token %q: %s", bad, text)
+		}
+	}
+	detailsText := fullDoc.Find("details").Text()
+	for _, want := range []string{"UiMap 1436", "Client sidecar map art", "1.60.1.71619"} {
+		if !strings.Contains(detailsText, want) {
+			t.Errorf("entrance map-data drawer missing %q: %s", want, detailsText)
 		}
 	}
 	if strings.Contains(text, "Entrance source:") || strings.Contains(text, "tweaks-forever") {
@@ -174,14 +185,14 @@ func TestDungeonEntranceViewTemplateConvertedAndParity(t *testing.T) {
 	if fullDoc.Find(`table`).Length() != 1 {
 		t.Errorf("expected entrance table, got %d", fullDoc.Find(`table`).Length())
 	}
-	visDoc.Find("th").Each(func(_ int, s *goquery.Selection) {
+	fullDoc.Find("details th").Each(func(_ int, s *goquery.Selection) {
 		if strings.Contains(s.Text(), "_") {
-			t.Errorf("snake_case <th> outside <details>: %q", s.Text())
+			t.Errorf("snake_case <th> in details: %q", s.Text())
 		}
 	})
 	assertRowsViewHeadingHierarchy(t, fullDoc)
 
-	// Schematic branch (no sidecar art on disk): grid lines + honest caption.
+	// Schematic branch (no sidecar art on disk): grid lines + honest caption in drawer.
 	t.Setenv("NOTTHOTT_MAP_ART_DIR", t.TempDir())
 	vmNoArt := vm
 	sView := &askengine.ViewPayload{
@@ -192,12 +203,15 @@ func TestDungeonEntranceViewTemplateConvertedAndParity(t *testing.T) {
 		},
 	}
 	vmNoArt.Resp.View = sView
-	raw2, full2, _ := renderAskResultForTemplateTest(t, vmNoArt)
+	raw2, full2, vis2 := renderAskResultForTemplateTest(t, vmNoArt)
 	if strings.Contains(raw2, "/map-art/") {
 		t.Errorf("schematic branch must not link map art: %s", raw2)
 	}
 	if !strings.Contains(raw2, "Map art unavailable for UiMap 1436 — schematic grid, not client art.") {
 		t.Errorf("missing schematic caption: %s", raw2)
+	}
+	if strings.Contains(vis2.Text(), "UiMap") || strings.Contains(vis2.Text(), "schematic") {
+		t.Errorf("schematic caption leaked outside details: %s", vis2.Text())
 	}
 	if full2.Find(`svg line`).Length() != 10 {
 		t.Errorf("expected 10 schematic grid lines, got %d", full2.Find(`svg line`).Length())
@@ -260,11 +274,16 @@ func TestDungeonOverviewViewTemplateConvertedAndParity(t *testing.T) {
 	for _, want := range []string{
 		"Deadmines", "dungeon", "Levels 17–26", "8 encounters",
 		"7 derived boss matches, 1 without NPC match", "5 players",
-		"Zone: not recorded (zone_not_recorded)", "Entrance UiMap 1436 (0.382, 0.775)",
+		"Zone: not recorded (zone_not_recorded)", "Entrance: 38.2, 77.5",
 		"Gaps: zone not recorded.",
 	} {
 		if !strings.Contains(text, want) {
 			t.Errorf("overview view text missing %q: %s", want, text)
+		}
+	}
+	for _, bad := range []string{"UiMap", "ui_map", "entrance_ui_map", "1.60."} {
+		if strings.Contains(text, bad) {
+			t.Errorf("overview visible text leaked technical token %q: %s", bad, text)
 		}
 	}
 	if strings.Contains(text, "Provenance pins:") || strings.Contains(text, "tweaks-forever") {

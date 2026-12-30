@@ -380,10 +380,10 @@ func dungeonTopicHeadline(resp Response) (string, string) {
 		uiMap := valStr(resp.Fields, "ui_map")
 		xp := valStr(resp.Fields, "x_percent")
 		yp := valStr(resp.Fields, "y_percent")
-		main := fmt.Sprintf("%s entrance: %s, %s (percent) on ui_map %s", name, xp, yp, uiMap)
-		body := "Coordinates labelled percent; entrance layer pinned separately from client facts."
+		main := fmt.Sprintf("%s entrance: %s, %s (map %s)", name, xp, yp, uiMap)
+		body := "Entrance coordinates on the zone map."
 		if resp.Fields["zone_status"] == "zone_not_recorded" {
-			body = "Zone not recorded in our data (zone_not_recorded; zone_name null)."
+			body = "Zone not recorded in our data."
 		}
 		return main, body
 
@@ -397,7 +397,7 @@ func dungeonTopicHeadline(resp Response) (string, string) {
 		main := fmt.Sprintf("%s (%s): level %s–%s, %s encounters", name, valStr(resp.Fields, "instance_type"), valStr(resp.Fields, "min_level"), valStr(resp.Fields, "max_level_suggestion"), valStr(resp.Fields, "encounter_count"))
 		body := fmt.Sprintf("%s derived boss matches, %s without NPC match.", valStr(resp.Fields, "derived_match_count"), valStr(resp.Fields, "no_npc_match_count"))
 		if resp.Fields["zone_status"] == "zone_not_recorded" {
-			body = fmt.Sprintf("%s derived, %s unmatched; zone_not_recorded.", valStr(resp.Fields, "derived_match_count"), valStr(resp.Fields, "no_npc_match_count"))
+			body = fmt.Sprintf("%s derived boss matches, %s without NPC match; zone not recorded.", valStr(resp.Fields, "derived_match_count"), valStr(resp.Fields, "no_npc_match_count"))
 		}
 		return main, body
 	}

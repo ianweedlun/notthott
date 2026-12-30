@@ -255,11 +255,12 @@ func renderTravelFlightView(v *askengine.ViewPayload) string {
 		toHref = fmt.Sprintf("/travel/nodes/%d", *v.ToNodeID)
 	}
 	return `<div class="travel-flight-view space-y-2" style="min-width:0;">` +
-		`<div class="text-sm"><span class="badge badge-sm badge-outline font-mono text-xs">` + esc(v.Layer) + `</span> ` +
-		`<span class="text-base-content/80">Measured flight time (direct, not estimated)</span></div>` +
+		`<div class="text-sm">Measured flight time (direct, not estimated)</div>` +
 		`<div class="text-sm">` + recLink(fromHref, v.FromName) + ` → ` + recLink(toHref, v.ToName) + `</div>` +
+		`<details style="margin-top:6px;"><summary class="cursor-pointer text-xs font-medium text-base-content/80" style="cursor:pointer;padding:4px 0;">Flight time source</summary>` +
+		`<div class="text-sm" style="margin-top:6px;"><span class="badge badge-sm badge-outline font-mono text-xs">` + esc(v.Layer) + `</span></div>` +
 		`<div class="text-xs text-base-content/70">Source: InFlight pin ` + esc(v.SourceCommit) + ` · license ` + esc(v.License) + ` · layer ` + esc(v.Layer) + `</div>` +
-		`</div>`
+		`</details></div>`
 }
 
 func renderAreaView(v *askengine.ViewPayload) string {
@@ -475,6 +476,208 @@ func renderMapPinGroup(lay askengine.ViewMapLayer, px, py, u float64) string {
 	return fmt.Sprintf(`%s<title>%s</title>%s%s`, group, html.EscapeString(title), mapArtPinShape(lay, px, py, u), closeTag)
 }
 
+// ---------------------------------------------------------------------------
+// Typed map view model (map_view.templ). Plain data only; templ owns markup.
+
+type mapLocatePinVM struct {
+	IsLink      bool
+	Href        string
+	Title       string
+	IsPolygon   bool
+	Points      string
+	CX          string
+	CY          string
+	R           string
+	Fill        string
+	StrokeWidth string
+}
+
+type mapLocateRowVM struct {
+	HasLink bool
+	Link    viewLinkItem
+	Label   string
+	Coords  string
+}
+type mapLocateVM struct {
+	HasData     bool
+	CaptionPre  string
+	FocusHasLink bool
+	FocusLink   viewLinkItem
+	FocusText   string
+	ZoneHasLink bool
+	ZoneLink    viewLinkItem
+	ZoneText    string
+	AriaLabel   string
+	HasArt      bool
+	ImageSrc    string
+	ImageAlt    string
+	ArtWidth    int
+	ArtHeight   int
+	Grid        []dungeonSVGLine
+	Pins        []mapLocatePinVM
+	Rows        []mapLocateRowVM
+	GapsText    string
+}
+
+func mapHrefForKind(kind string, id int64) string {
+	switch kind {
+	case "npc":
+		if id > 0 {
+			return fmt.Sprintf("/npcs/%d", id)
+		}
+	case "object":
+		if id > 0 {
+			return fmt.Sprintf("/objects/%d", id)
+		}
+	case "quest":
+		if id > 0 {
+			return fmt.Sprintf("/quests/%d", id)
+		}
+	case "zone":
+		if id > 0 {
+			return fmt.Sprintf("/zones/%d", id)
+		}
+	}
+	return ""
+}
+
+func mapPinVMForLayer(lay askengine.ViewMapLayer, px, py, u float64) mapLocatePinVM {
+	role := "pin"
+	if len(lay.Roles) > 0 {
+		role = lay.Roles[0]
+	}
+	p := mapLocatePinVM{Fill: "#2fbf71", StrokeWidth: fmt.Sprintf("%.2f", 0.5*u)}
+	switch lay.Entity.Kind {
+	case "npc", "object":
+		p.IsLink = true
+		p.Href = mapHrefForKind(lay.Entity.Kind, lay.Entity.ID)
+	default:
+		p.Href = mapHrefForKind(lay.Entity.Kind, lay.Entity.ID)
+		p.IsLink = p.Href != ""
+	}
+	title := lay.Label
+	if title == "" {
+		title = lay.Entity.Kind + " pin"
+	}
+	p.Title = title
+	switch {
+	case lay.Kind == "flight":
+		p.IsPolygon = true
+		p.Points = fmt.Sprintf("%.2f,%.2f %.2f,%.2f %.2f,%.2f %.2f,%.2f",
+			px, py-2.4*u, px+2.4*u, py, px, py+2.4*u, px-2.4*u, py)
+		p.Fill = "#7cc7ff"
+	case role == "finisher":
+		p.IsPolygon = true
+		p.Points = fmt.Sprintf("%.2f,%.2f %.2f,%.2f %.2f,%.2f %.2f,%.2f",
+			px, py-2.4*u, px+2.4*u, py, px, py+2.4*u, px-2.4*u, py)
+		p.Fill = "#f2c14e"
+	case role == "target":
+		p.IsPolygon = true
+		p.Points = fmt.Sprintf("%.2f,%.2f %.2f,%.2f %.2f,%.2f",
+			px, py-2.6*u, px+2.4*u, py+2*u, px-2.4*u, py+2*u)
+		p.Fill = "#e06c75"
+	default:
+		p.CX = fmt.Sprintf("%.2f", px)
+		p.CY = fmt.Sprintf("%.2f", py)
+		p.R = fmt.Sprintf("%.2f", 2*u)
+	}
+	return p
+}
+
+func mapLocateViewData(v *askengine.ViewPayload) mapLocateVM {
+	var d mapLocateVM
+	if v == nil {
+		return d
+	}
+	d.GapsText = areaGapsText(v.Gaps)
+	if v.Zone != nil {
+		d.ZoneHasLink = v.Zone.ID > 0
+		d.ZoneLink = viewLinkItem{Href: fmt.Sprintf("/zones/%d", v.Zone.ID), Spec: tooltipSpecFromHref(fmt.Sprintf("/zones/%d", v.Zone.ID)), Name: v.Zone.Name}
+		d.ZoneText = v.Zone.Name
+	}
+	focusKind := ""
+	var focusID int64
+	focusLabel := ""
+	if v.Focus != nil {
+		focusKind = v.Focus.Entity.Kind
+		focusID = v.Focus.Entity.ID
+		focusLabel = v.Focus.Label
+	} else if len(v.Rows) > 0 {
+		focusKind = strOf(v.Rows[0]["kind"])
+		focusID, _ = intOf(v.Rows[0]["id"])
+		focusLabel = strOf(v.Rows[0]["label"])
+	}
+	d.FocusText = focusLabel
+	if href := mapHrefForKind(focusKind, focusID); href != "" {
+		d.FocusHasLink = true
+		d.FocusLink = viewLinkItem{Href: href, Spec: tooltipSpecFromHref(href), Name: focusLabel}
+	}
+	if d.ZoneText == "" {
+		d.ZoneText = "this zone"
+	}
+	if focusKind == "zone" || focusLabel == "" || focusLabel == d.ZoneText {
+		d.CaptionPre = "Map of "
+		d.AriaLabel = "Map of " + d.ZoneText
+	} else {
+		d.CaptionPre = "Location of "
+		d.AriaLabel = "Location of " + focusLabel + " in " + d.ZoneText
+	}
+	if focusKind == "zone" || focusLabel == "" || focusLabel == d.ZoneText {
+		d.FocusHasLink = false
+		d.FocusText = ""
+	}
+	for _, r := range v.Rows {
+		kind := strOf(r["kind"])
+		id, _ := intOf(r["id"])
+		label := strOf(r["label"])
+		href := mapHrefForKind(kind, id)
+		x, _ := floatOf(r["x"])
+		y, _ := floatOf(r["y"])
+		row := mapLocateRowVM{Label: label, Coords: fmt.Sprintf("%.1f, %.1f", x, y)}
+		if href != "" {
+			row.HasLink = true
+			row.Link = viewLinkItem{Href: href, Spec: tooltipSpecFromHref(href), Name: label}
+		}
+		d.Rows = append(d.Rows, row)
+	}
+	if v.Zone == nil || len(v.Layers) == 0 {
+		d.HasData = false
+		return d
+	}
+	d.HasData = true
+	uimap := int64(0)
+	if v.Zone.UIMapID != nil {
+		uimap = *v.Zone.UIMapID
+	}
+	if art, hasArt := findSidecarArt(uimap); hasArt {
+		d.HasArt = true
+		d.ImageSrc = fmt.Sprintf("/map-art/%d.png", uimap)
+		d.ImageAlt = "Map of " + v.Zone.Name
+		d.ArtWidth = art.Width
+		d.ArtHeight = art.Height
+		for _, lay := range v.Layers {
+			for _, pt := range lay.Points {
+				if !inZonePct(pt.X, pt.Y) {
+					continue
+				}
+				px, py := art.px(pt.X), art.py(pt.Y)
+				d.Pins = append(d.Pins, mapPinVMForLayer(lay, px, py, float64(art.Width)/100.0))
+			}
+		}
+	} else {
+		d.Grid = dungeonSchematicGridLines()
+		for _, lay := range v.Layers {
+			for _, pt := range lay.Points {
+				if !inZonePct(pt.X, pt.Y) {
+					continue
+				}
+				d.Pins = append(d.Pins, mapPinVMForLayer(lay, pt.X, pt.Y, 1.0))
+			}
+		}
+	}
+	return d
+}
+
 func renderRouteView(v *askengine.ViewPayload) string {
 	if v.UIMap == nil {
 		return gapsHTML(v.Gaps)
@@ -526,10 +729,10 @@ func renderRouteView(v *askengine.ViewPayload) string {
 			html.EscapeString(v.To.Name), tx, ty-2.8*u, tx+2.8*u, ty, tx, ty+2.8*u, tx-2.8*u, ty)
 	}
 	if hasArt {
-		fmt.Fprintf(&b, `</svg></figure><p class="route-cap">Client sidecar map art, UiMap %d (build %s); route line and endpoints in UiMap percent.</p></div>`,
+		fmt.Fprintf(&b, `</svg></figure><details style="margin-top:6px;"><summary class="cursor-pointer text-xs font-medium text-base-content/80" style="cursor:pointer;padding:4px 0;">Map source</summary><p class="route-cap" style="margin:6px 0 0;">Client sidecar map art, UiMap %d (build %s); route line and endpoints in UiMap percent.</p></details></div>`,
 			v.UIMap.ID, clientMapBuild)
 	} else {
-		fmt.Fprintf(&b, `</svg></div><p class="route-cap">Map art unavailable for UiMap %d — schematic grid, not client art. Route line and endpoints are client taxi data in UiMap percent.</p></div>`,
+		fmt.Fprintf(&b, `</svg></div><details style="margin-top:6px;"><summary class="cursor-pointer text-xs font-medium text-base-content/80" style="cursor:pointer;padding:4px 0;">Map source</summary><p class="route-cap" style="margin:6px 0 0;">Map art unavailable for UiMap %d — schematic grid, not client art. Route line and endpoints are client taxi data in UiMap percent.</p></details></div>`,
 			v.UIMap.ID)
 	}
 	if len(v.Rows) > 0 {
@@ -702,7 +905,6 @@ func renderRareView(v *askengine.ViewPayload) string {
 	if v.RareBuild != "" {
 		srcLine += " · build " + v.RareBuild
 	}
-	fmt.Fprintf(&b, `<p class="rare-source">%s</p>`, html.EscapeString(srcLine))
 	b.WriteString(`<div class="rare-map" style="border:1px solid #2e3239;border-radius:8px;overflow:hidden;background:#181c20;"><svg class="rare-svg" viewBox="0 0 1002 668" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Rare NPC pins" style="width:100%;height:auto;display:block;">`)
 	fmt.Fprintf(&b, `<rect x="0" y="0" width="%d" height="%d" fill="#181c20"/>`, W, H)
 	b.WriteString(svgGrid(W, H))
@@ -748,9 +950,15 @@ func renderRareView(v *askengine.ViewPayload) string {
 		}
 		b.WriteString(`</ul>`)
 		sort.Strings(chips)
+		b.WriteString(`<details style="margin-top:6px;"><summary class="cursor-pointer text-xs font-medium text-base-content/80" style="cursor:pointer;padding:4px 0;">Rare data source</summary>`)
+		fmt.Fprintf(&b, `<p class="rare-source" style="margin:6px 0 0;">%s</p>`, html.EscapeString(srcLine))
 		if len(chips) > 0 {
 			b.WriteString(`<p class="text-xs font-mono text-base-content/60" style="margin:6px 0 0;">Sources: ` + html.EscapeString(strings.Join(chips, ", ")) + `</p>`)
 		}
+		b.WriteString(`</details>`)
+	} else {
+		b.WriteString(`<details style="margin-top:6px;"><summary class="cursor-pointer text-xs font-medium text-base-content/80" style="cursor:pointer;padding:4px 0;">Rare data source</summary>`)
+		fmt.Fprintf(&b, `<p class="rare-source" style="margin:6px 0 0;">%s</p></details>`, html.EscapeString(srcLine))
 	}
 	if v.Note != "" {
 		fmt.Fprintf(&b, `<p class="rare-note">%s</p>`, html.EscapeString(v.Note))
@@ -1215,10 +1423,64 @@ type expandTableVM struct {
 	Mode           string
 	Headers        []string
 	Rows           [][]expandCell
+	ProvHeaders    []string
+	ProvRows       [][]expandCell
 	Total          int
 	Cap            int
 	Truncated      bool
 	ProvenanceText string
+}
+
+// separateProvenanceColumns moves layer/source provenance columns out of the
+// visible rows table into a closed drawer table (raw values stay in HTML).
+func (tv *expandTableVM) separateProvenanceColumns() {
+	if len(tv.Headers) == 0 || len(tv.Rows) == 0 {
+		return
+	}
+	provIdx := map[int]bool{}
+	for i, h := range tv.Headers {
+		lh := strings.ToLower(strings.TrimSpace(h))
+		if lh == "source" || lh == "label source" {
+			provIdx[i] = true
+		}
+	}
+	if len(provIdx) == 0 {
+		return
+	}
+	visIdx := make([]int, 0, len(tv.Headers))
+	provCols := make([]int, 0, len(provIdx))
+	origHeaders := tv.Headers
+	for i, h := range origHeaders {
+		if provIdx[i] {
+			provCols = append(provCols, i)
+			tv.ProvHeaders = append(tv.ProvHeaders, h)
+		} else {
+			visIdx = append(visIdx, i)
+		}
+	}
+	visRows := make([][]expandCell, 0, len(tv.Rows))
+	provRows := make([][]expandCell, 0, len(tv.Rows))
+	for _, r := range tv.Rows {
+		var vr, pr []expandCell
+		for _, i := range visIdx {
+			if i < len(r) {
+				vr = append(vr, r[i])
+			}
+		}
+		for _, i := range provCols {
+			if i < len(r) {
+				pr = append(pr, r[i])
+			}
+		}
+		visRows = append(visRows, vr)
+		provRows = append(provRows, pr)
+	}
+	tv.Headers = make([]string, 0, len(visIdx))
+	for _, i := range visIdx {
+		tv.Headers = append(tv.Headers, origHeaders[i])
+	}
+	tv.Rows = visRows
+	tv.ProvRows = provRows
 }
 
 func renderExpandRowsHTML(v *askengine.ViewPayload) string {
@@ -1417,5 +1679,6 @@ func expandTableData(v *askengine.ViewPayload) expandTableVM {
 			})
 		}
 	}
+	tv.separateProvenanceColumns()
 	return tv
 }

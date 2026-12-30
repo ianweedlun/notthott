@@ -437,9 +437,6 @@ func wave2GiversHeadline(resp Response) (string, string) {
 	} else {
 		main = fmt.Sprintf("%s (#%d) starts from %s", title, qid, joinGiverLabels(labels, "or"))
 	}
-	body := fmt.Sprintf("%s (quest #%d) has %d held giver link(s): %s. Givers come from the quest's held givers field unioned with held foreverfraddons filler links (annot:foreverfraddons NPC giver fill and object starters).", title, qid, len(labels), strings.Join(labels, ", "))
-	if len(resp.Provenance) > 0 {
-		body += " Source: " + strings.Join(resp.Provenance, ", ") + "."
-	}
+	body := fmt.Sprintf("%s (quest #%d) has %d held giver link(s): %s. Givers come from the quest's held givers field unioned with held community filler links (NPC giver fill and object starters).", title, qid, len(labels), strings.Join(labels, ", "))
 	return main, body
 }
