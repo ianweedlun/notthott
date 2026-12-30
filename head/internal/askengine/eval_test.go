@@ -222,16 +222,102 @@ func TestAskEvalAll302RoutingOffline(t *testing.T) {
 				}
 			}
 		}
+		// Quest giver rows: seed a synthetic quest for CSV rows that route to
+		// quest.givers (and for pre-supersession legacy rows whose query is an
+		// explicit "quest"-token giver phrasing still pinned to quest.fact —
+		// the pending orchestrator CSV supersession moves those to quest.givers).
+		legacyGiverRow := row.Intent == "quest.fact" && row.EntityKind == "quest" &&
+			row.Field == "title" && matchQuestGiversExplicitQuery(row.Query)
+		if row.EntityKind == "quest" && row.EntityID != "" && (row.Intent == questGiversIntent || legacyGiverRow) {
+			if qid, qerr := strconv.ParseInt(strings.TrimSpace(row.EntityID), 10, 64); qerr == nil && qid > 0 {
+				title := fmt.Sprintf("Synthetic Offline Quest %d", qid)
+				if row.Field == "title" && strings.TrimSpace(row.ExpectedValue) != "" {
+					title = row.ExpectedValue
+				}
+				giverCount := 1
+				if row.Field == "giver_total" {
+					if n, aerr := strconv.Atoi(strings.TrimSpace(row.ExpectedValue)); aerr == nil && n >= 0 {
+						giverCount = n
+					}
+				}
+				givers := make([]any, 0, giverCount)
+				for i := 0; i < giverCount; i++ {
+					gid := int64(900000 + len(st.records["npc"]) + 1)
+					nm := fmt.Sprintf("Synthetic Offline Giver %d", gid)
+					st.records["npc"][gid] = &RecordData{
+						Kind: "npc", ID: gid, Name: nm, Build: st.build,
+						Fields: map[string]any{"name": nm},
+					}
+					givers = append(givers, map[string]any{"id": gid, "kind": "npc"})
+				}
+				st.records["quest"][qid] = &RecordData{
+					Kind: "quest", ID: qid, Name: title, Build: st.build,
+					Fields: map[string]any{"title": title, "givers": givers},
+				}
+			}
+		}
 		total++
 		resp := Ask(ctx, st, row.Query, nil)
-		if resp.Intent == row.Intent {
+		wantIntent := row.Intent
+		if legacyGiverRow {
+			wantIntent = questGiversIntent
+		}
+		if resp.Intent == wantIntent {
+			if legacyGiverRow || row.Intent == questGiversIntent {
+				if fails := checkGiverOfflineRow(row, resp); len(fails) > 0 {
+					t.Errorf("%s:%d %q: %s", row.File, row.RowNum, row.Query, strings.Join(fails, "; "))
+					continue
+				}
+			}
 			matched++
 		} else {
 			t.Errorf("%s:%d %q: expected intent %q, got %q (status=%q reason=%q)",
-				row.File, row.RowNum, row.Query, row.Intent, resp.Intent, resp.Status, resp.Reason)
+				row.File, row.RowNum, row.Query, wantIntent, resp.Intent, resp.Status, resp.Reason)
 		}
 	}
 	t.Logf("ASK EVAL OFFLINE ROUTING: matched=%d/%d (across all %d CSV rows)", matched, total, len(rows))
+}
+
+// checkGiverOfflineRow verifies status/entity/field/missing expectations for a
+// quest.givers CSV row against the synthetic offline store answer (equal-or-
+// stricter than the previous intent-only offline routing check).
+func checkGiverOfflineRow(row evalRow, resp Response) []string {
+	var fails []string
+	if row.ExpectedStatus != "" && resp.Status != row.ExpectedStatus {
+		fails = append(fails, fmt.Sprintf("status: want %q got %q (reason=%q)", row.ExpectedStatus, resp.Status, resp.Reason))
+	}
+	wantID := strings.TrimSpace(row.EntityID)
+	if wantID != "" {
+		gotID := ""
+		if resp.Entity != nil {
+			gotID = strconv.FormatInt(resp.Entity.ID, 10)
+		}
+		if gotID != wantID {
+			fails = append(fails, fmt.Sprintf("entity_id: want %q got %q", wantID, gotID))
+		}
+	}
+	if row.Field != "" && row.ExpectedValue != "" {
+		var actual any
+		if resp.Fields != nil {
+			actual = resp.Fields[row.Field]
+		}
+		if fmt.Sprintf("%v", actual) != row.ExpectedValue {
+			fails = append(fails, fmt.Sprintf("field %q: want %q got %v", row.Field, row.ExpectedValue, actual))
+		}
+	}
+	if row.ExpectedMissing != "" {
+		got := ""
+		if len(resp.Missing) > 0 {
+			got = strings.Join(resp.Missing, ";")
+		}
+		if got != row.ExpectedMissing {
+			fails = append(fails, fmt.Sprintf("missing: want %q got %q", row.ExpectedMissing, got))
+		}
+	}
+	if row.ExpectedReason != "" && resp.Reason != row.ExpectedReason {
+		fails = append(fails, fmt.Sprintf("reason: want %q got %q", row.ExpectedReason, resp.Reason))
+	}
+	return fails
 }
 
 func intPtrStr(p *int) string {

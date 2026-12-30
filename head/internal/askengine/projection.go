@@ -90,6 +90,8 @@ func Headline(resp Response) (string, string) {
 		}
 	case questTurnInIntent:
 		return wave2TurnInHeadline(resp)
+	case questGiversIntent:
+		return wave2GiversHeadline(resp)
 	case "item.fact":
 		if m, b, ok := wave3ItemMaskHeadline(resp); ok {
 			return m, b

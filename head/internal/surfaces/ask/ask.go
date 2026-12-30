@@ -217,6 +217,66 @@ func fieldRefIDs(v any) ([]int64, string) {
 	return ids, kindHint
 }
 
+// giverFieldLinks converts a givers field (list of {"id","kind","name"} maps)
+// into linked chips using each entry's own kind and resolved name. Entries
+// without a committed name fall back to a record lookup, then "<kind> #id".
+func giverFieldLinks(ctx context.Context, store askengine.Store, v any) []FieldLink {
+	var list []any
+	switch x := v.(type) {
+	case []any:
+		list = x
+	case []map[string]any:
+		for _, m := range x {
+			list = append(list, m)
+		}
+	default:
+		return nil
+	}
+	out := make([]FieldLink, 0, len(list))
+	for i, el := range list {
+		if i >= 12 {
+			break
+		}
+		m, ok := el.(map[string]any)
+		if !ok {
+			continue
+		}
+		var id int64
+		switch n := m["id"].(type) {
+		case int64:
+			id = n
+		case float64:
+			id = int64(n)
+		case int:
+			id = int64(n)
+		}
+		if id <= 0 {
+			continue
+		}
+		kind := ""
+		if s, ok := m["kind"].(string); ok {
+			kind = strings.TrimSpace(s)
+		}
+		if kind == "" {
+			kind = "npc"
+		}
+		name := ""
+		if s, ok := m["name"].(string); ok {
+			name = strings.TrimSpace(s)
+		}
+		if name == "" && store != nil {
+			if rec, err := store.GetRecord(ctx, kind, id); err == nil && rec != nil && strings.TrimSpace(rec.Name) != "" {
+				name = strings.TrimSpace(rec.Name)
+			}
+		}
+		if name == "" {
+			name = fmt.Sprintf("%s #%d", kind, id)
+		}
+		out = append(out, FieldLink{Href: recordHrefForKind(kind, id), Name: name})
+	}
+	return out
+}
+
 func recordHrefForKind(kind string, id int64) string {
 	switch kind {
 	case "npc":
@@ -309,7 +369,23 @@ func handleAsk(w http.ResponseWriter, r *http.Request) {
 					}
 					continue
 				}
-				if k == "givers" || k == "finishers" {
+				if k == "givers" {
+					// Per-element kind: quest.givers entries carry real
+					// {"id","kind","name"} (npc/item/object); legacy quest.fact
+					// givers entries fall back to record lookup then "<kind> #id".
+					if links := giverFieldLinks(ctx, store, resp.Fields[k]); len(links) > 0 {
+						linkKeys[k] = true
+						vm.LinkGroups = append(vm.LinkGroups, FieldLinkGroup{Label: k, Links: links})
+						continue
+					}
+				}
+				if strings.HasPrefix(k, "giver_") {
+					// Helper totals (giver_total, giver_npc_total, ...) stay in
+					// the provenance drawer, never as primary fact rows.
+					linkKeys[k] = true
+					continue
+				}
+				if k == "finishers" {
 					if ids, kindHint := fieldRefIDs(resp.Fields[k]); len(ids) > 0 {
 						linkKeys[k] = true
 						lg := FieldLinkGroup{Label: k}
