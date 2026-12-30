@@ -7,15 +7,19 @@ import (
 )
 
 templ TalentDepthPanel(vm ClassViewModel) {
-	<div class="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start" data-talent-depth="v1">
-		<section class="rounded-box bg-base-200 border border-neutral p-4 space-y-3 min-w-0" data-talent-order="v1" aria-label="Talent Order">
-			<div class="flex flex-wrap items-center justify-between gap-2">
-				<h2 class="text-base font-semibold tracking-tight">Talent Order</h2>
+	<div class={ talentDepthLayoutClass(len(vm.TalentOrder)) } data-talent-depth="v1">
+		if len(vm.TalentOrder) == 0 {
+			<section class="flex flex-wrap items-center gap-x-3 gap-y-1 min-w-0 text-xs" data-talent-order="v1" aria-label="Talent Order">
+				<h2 class="text-xs font-semibold tracking-tight">Talent Order</h2>
 				<span class="font-mono text-xs text-base-content/80" data-talent-order-count>{ fmt.Sprintf("%d / %d pts", len(vm.TalentOrder), plannerTotalCap) }</span>
-			</div>
-			if len(vm.TalentOrder) == 0 {
 				<p class="text-xs text-base-content/75" data-talent-order-empty>No points allocated yet — choose talents above to generate a talent order.</p>
-			} else {
+			</section>
+		} else {
+			<section class="rounded-box bg-base-200 border border-neutral p-4 space-y-3 min-w-0" data-talent-order="v1" aria-label="Talent Order">
+				<div class="flex flex-wrap items-center justify-between gap-2">
+					<h2 class="text-base font-semibold tracking-tight">Talent Order</h2>
+					<span class="font-mono text-xs text-base-content/80" data-talent-order-count>{ fmt.Sprintf("%d / %d pts", len(vm.TalentOrder), plannerTotalCap) }</span>
+				</div>
 				<ol class="divide-y divide-neutral/70 rounded-box bg-base-100/60 border border-neutral/80 text-xs" style="padding:8px;" data-talent-order-list>
 					for _, step := range vm.TalentOrder {
 						<li class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 min-w-0" style="padding:10px 14px;line-height:1.5;" data-order-step={ fmt.Sprintf("%d", step.PointIndex) } data-order-level={ fmt.Sprintf("%d", step.Level) } data-talent-id={ step.TalentID }>
@@ -32,29 +36,35 @@ templ TalentDepthPanel(vm ClassViewModel) {
 						</li>
 					}
 				</ol>
-			}
-		</section>
+			</section>
+		}
 		<section class="rounded-box bg-base-200 border border-neutral p-4 space-y-3 min-w-0" data-trainable-ranks="v1" aria-label="Highest Trainable Ranks">
-			<div class="flex flex-wrap items-center justify-between gap-2">
-				<h2 class="text-base font-semibold tracking-tight">Highest Trainable Ranks</h2>
-				<span class="font-mono text-xs text-base-content/80" data-trainable-ranks-count>{ fmt.Sprintf("%d spells", len(vm.TrainableRanks)) }</span>
-			</div>
 			if len(vm.TrainableRanks) == 0 {
+				<div class="flex flex-wrap items-center justify-between gap-2">
+					<h2 class="text-base font-semibold tracking-tight">Highest Trainable Ranks</h2>
+					<span class="font-mono text-xs text-base-content/80" data-trainable-ranks-count>{ fmt.Sprintf("%d spells", len(vm.TrainableRanks)) }</span>
+				</div>
 				<p class="text-xs text-base-content/75" data-trainable-ranks-empty>{ fmt.Sprintf("No class trainer records are recorded for %s in this build.", vm.ClassName) }</p>
 			} else {
-				<ul class="divide-y divide-neutral/70 rounded-box bg-base-100/60 border border-neutral/80 text-xs" style="padding:8px;" data-trainable-ranks-list role="list">
-					for _, row := range vm.TrainableRanks {
-						<li class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 min-w-0" style="padding:10px 14px;line-height:1.5;" data-trainable-spell-id={ row.SpellID } data-train-level={ fmt.Sprintf("%d", row.Level) } data-rank-text={ row.RankText }>
-							<span class="min-w-0">
-								<a class="link link-hover text-xs font-medium break-words" href={ templ.SafeURL(row.Href) } data-notthott={ "spell:" + row.SpellID }>{ render.BracketName(row.SpellName) }</a>
-							</span>
-							<span class="flex items-center gap-3 font-mono text-xs text-base-content/80 shrink-0">
-								<span>{ trainableLevelLabel(row.Level) }</span>
-								<span class="text-base-content/70">{ trainableRankLabel(row.RankText) }</span>
-							</span>
-						</li>
-					}
-				</ul>
+				<details class="text-xs" data-trainable-ranks-details>
+					<summary class="flex flex-wrap items-center justify-between gap-2 cursor-pointer">
+						<h2 class="text-base font-semibold tracking-tight">Highest Trainable Ranks</h2>{ " " }
+						<span class="font-mono text-xs text-base-content/80" data-trainable-ranks-count>{ fmt.Sprintf("(%d spells)", len(vm.TrainableRanks)) }</span>
+					</summary>
+					<ul class="divide-y divide-neutral/70 rounded-box bg-base-100/60 border border-neutral/80 text-xs mt-3" style="padding:8px;" data-trainable-ranks-list role="list">
+						for _, row := range vm.TrainableRanks {
+							<li class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 min-w-0" style="padding:10px 14px;line-height:1.5;" data-trainable-spell-id={ row.SpellID } data-train-level={ fmt.Sprintf("%d", row.Level) } data-rank-text={ row.RankText }>
+								<span class="min-w-0">
+									<a class="link link-hover text-xs font-medium break-words" href={ templ.SafeURL(row.Href) } data-notthott={ "spell:" + row.SpellID }>{ render.BracketName(row.SpellName) }</a>
+								</span>
+								<span class="flex items-center gap-3 font-mono text-xs text-base-content/80 shrink-0">
+									<span>{ trainableLevelLabel(row.Level) }</span>
+									<span class="text-base-content/70">{ trainableRankLabel(row.RankText) }</span>
+								</span>
+							</li>
+						}
+					</ul>
+				</details>
 			}
 		</section>
 	</div>
