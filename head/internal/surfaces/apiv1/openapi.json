@@ -10698,6 +10698,111 @@
                         "type": "string"
                       }
                     }
+                  },
+                  "vendor_stock": {
+                    "type": "array",
+                    "description": "Additive NPC Sells list: union of the held vendor-stock layers (annot:foreverfraddons item_source.sold_by recorded vendor-stock annotation + world:eglink observed vendor stock), one row per item sorted by item_id ascending with in_vend and eg_observed source flags. EG observed details (stack/cost/client_buy_price/entry_sources) appear only on eg_observed rows; cost_copper/cost_text are omitted when no cost is recorded (never a fabricated free 0). Omitted when the NPC holds no union rows.",
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "item_id",
+                        "id",
+                        "name",
+                        "href",
+                        "in_vend",
+                        "eg_observed"
+                      ],
+                      "properties": {
+                        "item_id": {
+                          "type": "integer"
+                        },
+                        "id": {
+                          "type": "integer"
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "href": {
+                          "type": "string"
+                        },
+                        "in_vend": {
+                          "type": "boolean"
+                        },
+                        "eg_observed": {
+                          "type": "boolean"
+                        },
+                        "cost_copper": {
+                          "type": "integer"
+                        },
+                        "cost_text": {
+                          "type": "string"
+                        },
+                        "stack": {
+                          "type": "integer"
+                        },
+                        "client_buy_price": {
+                          "type": "integer"
+                        },
+                        "entry_sources": {
+                          "type": "integer"
+                        },
+                        "price_key5_match": {
+                          "type": "boolean"
+                        },
+                        "costs": {
+                          "type": "object",
+                          "additionalProperties": true
+                        },
+                        "layer": {
+                          "type": "string"
+                        },
+                        "build": {
+                          "type": "string"
+                        },
+                        "provenance": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  },
+                  "vendor_stock_total": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "Union item count; equals len(vendor_stock) and the rendered HTML Sells table row count. Present only alongside vendor_stock."
+                  },
+                  "vendor_stock_vend_total": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "Count of union rows with in_vend true."
+                  },
+                  "vendor_stock_eg_observed_total": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "Count of union rows with eg_observed true."
+                  },
+                  "vendor_stock_provenance": {
+                    "type": "object",
+                    "description": "Provenance for the additive NPC Sells block (contributing layers, attribution, target build, sources, honest provenance note).",
+                    "properties": {
+                      "layers": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "attribution": {
+                        "type": "string"
+                      },
+                      "source": {
+                        "type": "string"
+                      },
+                      "target_build": {
+                        "type": "string"
+                      },
+                      "note": {
+                        "type": "string"
+                      }
+                    }
                   }
                 }
               },

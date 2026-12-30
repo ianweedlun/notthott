@@ -910,6 +910,10 @@ type DetailViewModel struct {
 	// listed as profession-rank trainers in annot:foreverfraddons
 	// skill_line.rank_trainers statements.
 	NPCProfessionRanks *NPCProfessionRanksVM
+	// NPCVendorStock is the additive Sells block for NPCs holding union
+	// vendor-stock rows (annot:foreverfraddons item_source.sold_by +
+	// world:eglink observed vendor stock).
+	NPCVendorStock *NPCVendorStockVM
 
 	DiffVerdict   string
 	ItemDiffBadge *ItemDiffBadgeVM
@@ -1880,6 +1884,7 @@ func handleDetail(kind string) http.HandlerFunc {
 			attachNpcRareDisplay(r.Context(), &vm, rawID, stmts, stmtSrc, meta.TargetBuild)
 			attachNPCServicesDisplay(&vm, rawID, stmts)
 			attachNPCProfessionRanksDisplay(r.Context(), &vm, rawID, stmtSrc)
+			attachNPCVendorStockDisplay(r.Context(), &vm, rawID, stmtSrc)
 		}
 		if kind == "quest" {
 			byProp := make(map[string]oracle2.FieldRow, len(fieldRows))
