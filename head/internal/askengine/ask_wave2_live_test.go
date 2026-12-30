@@ -82,7 +82,7 @@ func TestAskWave2LivePG(t *testing.T) {
 		{"mana cost of Frostbolt", "spell.fact", "ambiguous", "", "", 0, 116, "", "", nil},
 		{"level range for Uldaman", "dungeon.level", "answered", "", "dungeon", 70, 0, "max_players", "5", nil},
 		{"what level is NPC Jitters?", "npc.fact", "answered", "", "npc", 288, 0, "level", "25", nil},
-		{"who gives quest 5?", "quest.fact", "answered", "", "quest", 5, 0, "title", "Jitters' Growling Gut", nil},
+		{"who gives quest 5?", "quest.givers", "answered", "", "quest", 5, 0, "giver_total", "1", []string{"Pick up Jitters' Growling Gut from Jitters (#288)"}},
 		{"How do I get Sun Shades?", "item.fact", "not_found", "item_not_found", "", 0, 0, "", "", nil},
 	}
 	for _, c := range cases {

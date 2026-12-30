@@ -246,6 +246,15 @@ func dispatch(ctx context.Context, store Store, text string, sess *SessionState)
 		return *r
 	}
 
+	// 6-qg. Quest giver / pickup phrasings ("who gives quest <x>?", "where do I
+	// pick up quest <x>?", "where can I get quest <x>?"): explicit quest-token
+	// patterns must run BEFORE itemSourcesPatterns so "where can I get quest
+	// 10?" never misroutes to item.sources; bare phrasings only intercept when
+	// the target resolves to a held quest. Turn-in phrasings stay quest.turn_in.
+	if r, ok := wave2QuestGiversPreDispatch(ctx, store, text); ok {
+		return *r
+	}
+
 	// 6. Item drop sources
 	for _, pat := range itemSourcesPatterns {
 		if m := pat.FindStringSubmatch(text); m != nil {

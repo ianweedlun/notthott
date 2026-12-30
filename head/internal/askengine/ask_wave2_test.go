@@ -416,13 +416,16 @@ func TestAskWave2GoldenFriendPrompts(t *testing.T) {
 				t.Errorf("finishers field missing Chef Grual name: %+v", r.Fields)
 			}
 		}},
-		{name: "Who gives quest 5 NPC names in summary", q: "Who gives quest 5?", intent: "quest.fact", status: "answered", entKind: "quest", entID: 5, field: "title", fieldVal: "Jitters' Growling Gut", newPrompt: false, check: func(t *testing.T, r Response) {
+		{name: "Who gives quest 5 NPC names in summary", q: "Who gives quest 5?", intent: questGiversIntent, status: "answered", entKind: "quest", entID: 5, field: "title", fieldVal: "Jitters' Growling Gut", mainHas: []string{"Pick up Jitters' Growling Gut from Jitters (#288)"}, newPrompt: false, check: func(t *testing.T, r Response) {
 			arr, ok := r.Fields["givers"].([]any)
 			if !ok || len(arr) == 0 {
 				t.Fatalf("givers missing: %+v", r.Fields)
 			}
 			if m, _ := arr[0].(map[string]any); m["name"] != "Jitters" {
 				t.Errorf("givers ref missing NPC name: %+v", arr[0])
+			}
+			if r.Fields["giver_total"] != 1 || r.Fields["giver_npc_total"] != 1 || r.Fields["giver_item_total"] != 0 {
+				t.Errorf("giver totals wrong: %+v", r.Fields)
 			}
 		}},
 		{name: "Chain for quest 12", q: "Chain for quest 12", intent: "chain", status: "answered", entKind: "quest", entID: 12, newPrompt: true, check: func(t *testing.T, r Response) {
@@ -453,7 +456,7 @@ func TestAskWave2GoldenFriendPrompts(t *testing.T) {
 		{name: "control What level is NPC Jitters", q: "What level is NPC Jitters?", intent: "npc.fact", status: "answered", entKind: "npc", entID: 288, field: "level", fieldVal: "25", newPrompt: false},
 		{name: "control prereqs for quest 135", q: "prereqs for quest 135", intent: "quest.fact", status: "answered", entKind: "quest", entID: 135, newPrompt: false},
 		{name: "control chain for quest 135 frozen CSV pin", q: "chain for quest 135", intent: "quest.fact", status: "answered", entKind: "quest", entID: 135, newPrompt: false},
-		{name: "control who gives quest 5 pinned", q: "who gives quest 5?", intent: "quest.fact", status: "answered", entKind: "quest", entID: 5, field: "title", fieldVal: "Jitters' Growling Gut", newPrompt: false},
+		{name: "control who gives quest 5 pinned", q: "who gives quest 5?", intent: questGiversIntent, status: "answered", entKind: "quest", entID: 5, field: "giver_total", fieldVal: "1", mainHas: []string{"Pick up Jitters' Growling Gut from Jitters (#288)"}, newPrompt: false},
 		{name: "control Hydraxian Waterlords reputation", q: "What rewards does Hydraxian Waterlords give?", intent: "reputation", status: "answered", newPrompt: false},
 		{name: "control How do I get Sun Shades", q: "How do I get Sun Shades?", intent: "item.fact", status: "not_found", reason: "item_not_found", newPrompt: false},
 		{name: "control What does spell 2 do dollar desc", q: "What does spell 2 do?", intent: "spell.fact", status: "answered", entKind: "spell", entID: 2, newPrompt: false, check: func(t *testing.T, r Response) {

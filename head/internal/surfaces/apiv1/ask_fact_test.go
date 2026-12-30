@@ -39,6 +39,16 @@ func newAskFactFixtureStore() *fixtureStore {
 			},
 		},
 	}
+	d.npcs[288] = &fixtureRecord{
+		kind: "npc",
+		id:   288,
+		name: "Jitters",
+		fields: map[string]any{
+			"name":      "Jitters",
+			"level":     []any{float64(25), float64(25)},
+			"zone_name": "Duskwood",
+		},
+	}
 	d.npcs[272] = &fixtureRecord{
 		kind: "npc",
 		id:   272,
@@ -79,11 +89,11 @@ func TestAskFactProjectionQuestNPCObject(t *testing.T) {
 		{
 			name:       "quest 5 giver",
 			query:      "who gives quest 5",
-			wantIntent: "quest.fact",
+			wantIntent: "quest.givers",
 			wantStatus: "answered",
-			wantMain:   []string{"Jitters' Growling Gut", "npc #288"},
-			wantBody:   []string{"Jitters' Growling Gut", "quest 5"},
-			wantTrace:  []string{"quest · 5", "fields · givers, title"},
+			wantMain:   []string{"Pick up Jitters' Growling Gut from Jitters (#288)"},
+			wantBody:   []string{"Jitters' Growling Gut", "quest #5", "Jitters (#288)"},
+			wantTrace:  []string{"quest · 5", "build · "},
 		},
 		{
 			name:       "quest 93 summary",
