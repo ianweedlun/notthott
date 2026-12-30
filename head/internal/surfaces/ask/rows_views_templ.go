@@ -617,7 +617,7 @@ func TrainersTaughtByView(v *askengine.ViewPayload) templ.Component {
 		if v != nil {
 			d := trainersTaughtByData(v)
 			if len(d.Rows) > 0 {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 60, "<div class=\"sources-tablewrap overflow-x-auto max-w-full min-w-0\" style=\"max-width:100%;\"><table class=\"sources-table table table-sm w-full\" style=\"max-width:100%;width:100%;border-collapse:collapse;\"><thead><tr class=\"border-b border-neutral text-xs font-medium text-base-content/75\"><th style=\"padding:6px 8px;text-align:left;width:1%;white-space:nowrap;\">NPC</th><th style=\"padding:6px 8px;text-align:left;width:1%;white-space:nowrap;\">Name</th><th style=\"padding:6px 8px;text-align:left;\">Location</th></tr></thead> <tbody>")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 60, "<div class=\"sources-tablewrap overflow-x-auto max-w-full min-w-0\" style=\"max-width:100%;\"><table class=\"sources-table table table-sm\" style=\"max-width:100%;width:auto;border-collapse:collapse;\"><thead><tr class=\"border-b border-neutral text-xs font-medium text-base-content/75\"><th style=\"padding:6px 8px;text-align:left;white-space:nowrap;\">NPC</th><th style=\"padding:6px 8px;text-align:left;white-space:nowrap;\">Name</th><th style=\"padding:6px 8px;text-align:left;white-space:nowrap;\">Location</th></tr></thead> <tbody>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}

@@ -34,6 +34,37 @@ func TestTrainersTaughtByViewRendersZoneCoordsAndLayer(t *testing.T) {
 	if th.Length() != 3 || strings.TrimSpace(th.Eq(0).Text()) != "NPC" || strings.TrimSpace(th.Eq(1).Text()) != "Name" || strings.TrimSpace(th.Eq(2).Text()) != "Location" {
 		t.Fatalf("headers changed: %d %q %q %q", th.Length(), strings.TrimSpace(th.Eq(0).Text()), strings.TrimSpace(th.Eq(1).Text()), strings.TrimSpace(th.Eq(2).Text()))
 	}
+	// Natural column sizing: the trainer table must hug its content (width:auto)
+	// instead of stretching to 100% with narrow id/name percentages, which left
+	// the Location cell absorbing most of the width as empty void at 1440.
+	tbl := doc.Find("table").First()
+	if tbl.Length() != 1 {
+		t.Fatalf("trainer table missing")
+	}
+	tableAutoWidth := false
+	for _, decl := range strings.Split(tbl.AttrOr("style", ""), ";") {
+		decl = strings.TrimSpace(decl)
+		if decl == "width:auto" {
+			tableAutoWidth = true
+		}
+		if decl == "width:100%" {
+			t.Errorf("trainer table style has width:100%%; it must hug content (width:auto) to avoid empty-void cells")
+		}
+	}
+	if !tableAutoWidth {
+		t.Errorf("trainer table style = %q, want width:auto", tbl.AttrOr("style", ""))
+	}
+	if cls := tbl.AttrOr("class", ""); strings.Contains(" "+cls+" ", " w-full ") {
+		t.Errorf("trainer table class = %q; w-full forces 100%% width and re-creates the empty-void cell", cls)
+	}
+	doc.Find("th, td").Each(func(i int, s *goquery.Selection) {
+		for _, decl := range strings.Split(s.AttrOr("style", ""), ";") {
+			decl = strings.TrimSpace(decl)
+			if decl == "width:1%" || decl == "width:100%" {
+				t.Errorf("cell %d style decl %q; fixed percentage width stretches another column's empty void", i, decl)
+			}
+		}
+	})
 	row := doc.Find("tr[data-rows-view-row='1']")
 	if row.Length() != 1 {
 		t.Fatalf("rows = %d", row.Length())
