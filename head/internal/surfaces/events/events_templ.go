@@ -251,7 +251,7 @@ func BrowsePage(meta render.PageMeta, vm BrowseViewModel) templ.Component {
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 19, "\">Today</a></nav></div><div class=\"rounded-box bg-base-200 border border-neutral\" style=\"padding:2px\"><table class=\"table table-xs cal-table events-calendar w-full\" style=\"table-layout:fixed;width:100%\"><thead><tr class=\"text-base-content/70 border-neutral\">")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 19, "\">Today</a></nav></div><div class=\"rounded-box bg-base-200 border border-neutral\" style=\"padding:4px\"><table class=\"table table-xs cal-table events-calendar w-full\" style=\"table-layout:fixed;width:100%\"><thead><tr class=\"text-base-content/70 border-neutral\">")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
@@ -626,25 +626,25 @@ func BrowsePage(meta render.PageMeta, vm BrowseViewModel) templ.Component {
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
-					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 59, "</h2><ul class=\"divide-y divide-neutral rounded-box bg-base-200 border border-neutral px-3 py-1\" role=\"list\">")
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 59, "</h2><ul class=\"rounded-box bg-base-200 border border-neutral\" role=\"list\" style=\"padding:4px 12px;margin-top:4px\">")
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
 					for _, me := range vm.Calendar.MonthEvents {
-						templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 60, "<li class=\"month-event-row py-1 flex flex-wrap items-baseline gap-2 text-xs\" data-event-id=\"")
+						templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 60, "<li class=\"month-event-row flex flex-wrap items-baseline gap-2 text-xs\" data-event-id=\"")
 						if templ_7745c5c3_Err != nil {
 							return templ_7745c5c3_Err
 						}
 						var templ_7745c5c3_Var36 string
 						templ_7745c5c3_Var36, templ_7745c5c3_Err = templruntime.NewAttributeExpression(me.ID).Resolve(ctx)
 						if templ_7745c5c3_Err != nil {
-							return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/events/events.templ`, Line: 150, Col: 107}
+							return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/events/events.templ`, Line: 150, Col: 102}
 						}
 						_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var36)
 						if templ_7745c5c3_Err != nil {
 							return templ_7745c5c3_Err
 						}
-						templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 61, "\"><span class=\"month-event-range font-mono text-base-content/70 tabular-nums whitespace-nowrap\" style=\"font-size:12px\">")
+						templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 61, "\" style=\"padding:3px 0;font-size:12px;border-bottom:1px solid #23262c\"><span class=\"month-event-range font-mono text-base-content/70 tabular-nums whitespace-nowrap\" style=\"font-size:12px\">")
 						if templ_7745c5c3_Err != nil {
 							return templ_7745c5c3_Err
 						}
@@ -734,7 +734,7 @@ func BrowsePage(meta render.PageMeta, vm BrowseViewModel) templ.Component {
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
-					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 71, ")</summary><p class=\"text-xs text-base-content/70\" style=\"max-width:75ch;margin-top:4px\">These events carry no decodable client schedule date. They are never placed on a calendar day — nothing is invented.</p><ul class=\"mt-2 space-y-1\" role=\"list\">")
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 71, ")</summary><p class=\"text-xs text-base-content/70\" style=\"max-width:75ch;margin-top:4px\">These events carry no decodable client schedule date. They are never placed on a calendar day — nothing is invented.</p><ul class=\"mt-2\" role=\"list\">")
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
@@ -752,7 +752,7 @@ func BrowsePage(meta render.PageMeta, vm BrowseViewModel) templ.Component {
 						if templ_7745c5c3_Err != nil {
 							return templ_7745c5c3_Err
 						}
-						templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 73, "\"><a class=\"link link-hover font-medium text-base-content\" href=\"")
+						templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 73, "\" style=\"padding:2px 0\"><a class=\"link link-hover font-medium text-base-content\" href=\"")
 						if templ_7745c5c3_Err != nil {
 							return templ_7745c5c3_Err
 						}
