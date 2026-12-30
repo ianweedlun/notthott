@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/PuerkitoBio/goquery"
 	"github.com/go-chi/chi/v5"
@@ -272,8 +273,24 @@ func TestBrowseCalendarMonthGridAndNav(t *testing.T) {
 	if cal.Length() != 1 {
 		t.Fatal("calendar section missing")
 	}
-	if wd := cal.Find("thead th").Length(); wd != 7 {
-		t.Errorf("calendar weekday columns = %d, want 7", wd)
+	if wd := cal.Find("thead th[scope='col']"); wd.Length() != 7 {
+		t.Errorf("calendar weekday columns = %d, want 7", wd.Length())
+	} else {
+		wantWD := []string{"Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"}
+		wd.Each(func(i int, s *goquery.Selection) {
+			if got := strings.TrimSpace(s.Text()); got != wantWD[i] {
+				t.Errorf("weekday header %d = %q, want %q", i, got, wantWD[i])
+			}
+		})
+	}
+	// Sunday-first grid: July 1 2026 is a Wednesday (column index 3) and every
+	// week row has exactly seven <td> cells.
+	firstWeek := cal.Find("tbody tr").First().Find("td")
+	if firstWeek.Length() != 7 {
+		t.Errorf("first week cells = %d, want 7", firstWeek.Length())
+	}
+	if dayISO, _ := firstWeek.Eq(3).Attr("data-date"); dayISO != "2026-07-01" {
+		t.Errorf("July 1 2026 cell data-date at column 3 = %q, want 2026-07-01", dayISO)
 	}
 	if days := cal.Find("td.cal-day").Length(); days != 31 {
 		t.Errorf("July 2026 day cells = %d, want 31", days)
@@ -296,12 +313,18 @@ func TestBrowseCalendarMonthGridAndNav(t *testing.T) {
 	if bars := cal.Find("td.cal-day[data-date='2026-07-05'] span.cal-bar").Length(); bars != 0 {
 		t.Errorf("Jul 5 continuation bars = %d, want 0 (18h ends at midnight)", bars)
 	}
-	// Nav links: previous June 2026, next August 2026.
-	if got, _ := cal.Find("a[rel='prev']").Attr("href"); got != "/events?month=2026-06" {
-		t.Errorf("prev month href = %q, want /events?month=2026-06", got)
+	// Nav links: previous June 2026, next August 2026, explicit year/month params.
+	if got, _ := cal.Find("a[rel='prev']").Attr("href"); got != "/events?year=2026&month=6" {
+		t.Errorf("prev month href = %q, want /events?year=2026&month=6", got)
 	}
-	if got, _ := cal.Find("a[rel='next']").Attr("href"); got != "/events?month=2026-08" {
-		t.Errorf("next month href = %q, want /events?month=2026-08", got)
+	if got, _ := cal.Find("a[rel='next']").Attr("href"); got != "/events?year=2026&month=8" {
+		t.Errorf("next month href = %q, want /events?year=2026&month=8", got)
+	}
+	if got := strings.TrimSpace(cal.Find("nav[aria-label='Calendar month'] a.link").Text()); got != "Today" {
+		t.Errorf("Today link text = %q, want Today", got)
+	}
+	if got, _ := cal.Find("nav[aria-label='Calendar month'] a.link").Attr("href"); !strings.HasPrefix(got, "/events?year=") || !strings.Contains(got, "&month=") {
+		t.Errorf("Today link href = %q, want /events?year=...&month=...", got)
 	}
 
 	// August 2026: recurring Aug 7 events; the 61-day unnamed event spans
@@ -332,11 +355,28 @@ func TestBrowseCalendarMonthGridAndNav(t *testing.T) {
 		t.Error("all-events drawer must be closed by default")
 	}
 
-	// Invalid month params are rejected like invalid page params.
-	for _, target := range []string{"/events?month=2026-13", "/events?month=abc", "/events?month=2026-7"} {
+	// Invalid calendar params fall back to the current server month (never an
+	// error, never a panic).
+	now := time.Now().UTC()
+	wantCurrent := fmt.Sprintf("%s %d", time.Month(int(now.Month())).String(), now.Year())
+	for _, target := range []string{
+		"/events?month=2026-13",
+		"/events?month=abc",
+		"/events?month=2026-7",
+		"/events?month=0",
+		"/events?month=13",
+		"/events?year=abc&month=5",
+		"/events?year=2026&month=0",
+		"/events?year=2026&month=99",
+	} {
 		rec = doBrowse(t, target, q)
-		if rec.Code != http.StatusBadRequest {
-			t.Errorf("%s status = %d, want 400", target, rec.Code)
+		if rec.Code != http.StatusOK {
+			t.Errorf("%s status = %d, want 200 (graceful fallback)", target, rec.Code)
+			continue
+		}
+		doc = semtest.ParseHTML(t, rec.Body.String())
+		if title := strings.TrimSpace(doc.Find("#event-calendar h2").First().Text()); title != wantCurrent {
+			t.Errorf("%s calendar title = %q, want fallback %q", target, title, wantCurrent)
 		}
 	}
 }
