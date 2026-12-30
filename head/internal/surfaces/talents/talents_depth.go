@@ -69,6 +69,17 @@ type TrainableRanksQuerier interface {
 	ClassTrainableRanks(ctx context.Context, className string) ([]TrainableRankRecord, TrainableRanksProvenance, error)
 }
 
+// talentDepthLayoutClass returns the wrapper layout for the depth panels. With
+// no allocated points both panels are single-line collapsed rows, so they
+// stack in one compact column; once a talent order exists the panels sit side
+// by side on desktop as before.
+func talentDepthLayoutClass(orderCount int) string {
+	if orderCount == 0 {
+		return "space-y-2 min-w-0"
+	}
+	return "grid grid-cols-1 lg:grid-cols-2 gap-4 items-start"
+}
+
 // buildTalentOrder simulates spending the validated targetRanks one point at a
 // time from an empty plannerModel using canAdd legality. At each step it picks
 // the next legal candidate in deterministic order:
