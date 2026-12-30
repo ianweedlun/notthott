@@ -942,6 +942,31 @@ func classSlugOf(className string) string {
 	return s
 }
 
+// treeAnchorSlug returns the in-page anchor id for a tree header on the class
+// calculator page ("Arcane" -> "tree-arcane"). It is deterministic so the
+// quick-jump nav and the tree header anchors always agree.
+func treeAnchorSlug(tabName string) string {
+	var b strings.Builder
+	b.WriteString("tree-")
+	lastDash := true
+	for _, r := range strings.ToLower(strings.TrimSpace(tabName)) {
+		if (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') {
+			b.WriteRune(r)
+			lastDash = false
+			continue
+		}
+		if !lastDash {
+			b.WriteByte('-')
+			lastDash = true
+		}
+	}
+	out := strings.TrimRight(b.String(), "-")
+	if out == "tree" {
+		return "tree-tab"
+	}
+	return out
+}
+
 func colIndexOf(col int) int {
 	if col < 0 || col > 3 {
 		return 0
