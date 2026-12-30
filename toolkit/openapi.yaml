@@ -2080,6 +2080,7 @@ components:
             - $ref: '#/components/schemas/AskItemSetView'
             - $ref: '#/components/schemas/AskVendorsView'
             - $ref: '#/components/schemas/AskTrainersView'
+            - $ref: '#/components/schemas/AskProfessionRankTrainersView'
             - $ref: '#/components/schemas/AskDiffView'
             - type: 'null'
         session_mode:
@@ -2479,6 +2480,40 @@ components:
         kind:
           type: string
           enum: [trainers_taught_by]
+        alt:
+          type: string
+          maxLength: 240
+        rows:
+          type: array
+          items:
+            type: object
+        total_matching:
+          type: [integer, 'null']
+        cap:
+          type: integer
+        truncated:
+          type: boolean
+        gaps:
+          type: array
+          items:
+            type: object
+            required: [code]
+        provenance:
+          type: array
+          items:
+            type: string
+    AskProfessionRankTrainersView:
+      type: object
+      description: >-
+        Typed `profession.rank_trainers` answer: recorded trainer NPCs for one
+        profession rank from the held annot:foreverfraddons
+        skill_line.rank_trainers lists (server and recorded list data, not a
+        complete player-observed census).
+      required: [kind, alt, rows, total_matching, cap, truncated, gaps, provenance]
+      properties:
+        kind:
+          type: string
+          enum: [profession_rank_trainers]
         alt:
           type: string
           maxLength: 240
@@ -4227,6 +4262,49 @@ components:
                     attribution:
                       type: string
                     target_build:
+                      type: string
+                profession_ranks_taught:
+                  type: array
+                  description: >-
+                    Additive NPC profession-rank training list from the held
+                    annot:foreverfraddons skill_line.rank_trainers statements
+                    (held profession-rank trainer lists — server and recorded list
+                    data, not a complete player-observed census): skill line id,
+                    skill line name, rank step (1-4) and rank label, sorted by
+                    (skill_line, step). Omitted when the NPC holds no held entries
+                    (matching sibling optional section behavior).
+                  items:
+                    type: object
+                    required: [skill_line, skill_line_name, step, rank_label]
+                    properties:
+                      skill_line:
+                        type: integer
+                      skill_line_name:
+                        type: string
+                      step:
+                        type: integer
+                        minimum: 1
+                        maximum: 4
+                      rank_label:
+                        type: string
+                        enum: [Apprentice, Journeyman, Expert, Artisan]
+                profession_ranks_taught_total:
+                  type: integer
+                  minimum: 0
+                  description: Number of recorded profession-rank training entries; equals len(profession_ranks_taught) and the rendered HTML Profession training entry count. Present only alongside profession_ranks_taught.
+                profession_ranks_provenance:
+                  type: object
+                  description: Provenance for the additive NPC Profession training block (source layer, attribution, pinned target build, prank source, honest provenance note).
+                  properties:
+                    layer:
+                      type: string
+                    attribution:
+                      type: string
+                    target_build:
+                      type: string
+                    source:
+                      type: string
+                    note:
                       type: string
     ObjectRecord:
       allOf:

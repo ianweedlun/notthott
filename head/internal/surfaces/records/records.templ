@@ -449,6 +449,9 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 			if vm.NPCServices != nil {
 				@NPCServicesSection(*vm.NPCServices)
 			}
+			if vm.NPCProfessionRanks != nil {
+				@NPCProfessionRanksSection(*vm.NPCProfessionRanks)
+			}
 			if vm.NPCQuests != nil {
 				@W7NPCQuestsSection(*vm.NPCQuests)
 			}

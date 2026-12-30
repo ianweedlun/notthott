@@ -388,6 +388,7 @@ func buildApp() *cli.Command {
 							&cli.StringFlag{Name: "eglink-dir", Value: eglink.DefaultSrcDir, Usage: "Pinned EG Link snapshot directory"},
 							&cli.StringFlag{Name: "cjber-dir", Value: cjber.DefaultSrcDir, Usage: "Pinned CJBEr clones directory"},
 							&cli.StringFlag{Name: "foreverfraddons-db", Value: oracle.DefaultForeverFraddonsDB, Usage: "Pinned foreverfraddons/forever-db trainer sqlite (sha256-pinned)"},
+							&cli.StringFlag{Name: "foreverfraddons-prank", Value: oracle.DefaultForeverFraddonsPrank, Usage: "Pinned foreverfraddons/forever-db prank profession-rank trainer JSON (sha256-pinned)"},
 							&cli.StringFlag{Name: "rare-artifact", Value: oracle.DefaultRareArtifact, Usage: "Pinned ForeverDB rare annotation artifact (forever.json.gz)"},
 							&cli.StringFlag{Name: "target-build", Value: oracle.DefaultTargetBuild, Usage: "Target build recorded on statements"},
 							&cli.StringFlag{Name: "retrieved-at", Usage: "RFC3339 UTC timestamp"},
@@ -400,16 +401,17 @@ func buildApp() *cli.Command {
 							}
 							defer pool.Close()
 							rep, err := oracle.BuildToPG(ctx, pool, oracle.Options{
-								ClientDB:          cmd.String("client"),
-								QuestieDir:        cmd.String("questie-dir"),
-								PolestarDir:       cmd.String("polestar-dir"),
-								EGLinkDir:         cmd.String("eglink-dir"),
-								CJBErDir:          cmd.String("cjber-dir"),
-								ForeverFraddonsDB: cmd.String("foreverfraddons-db"),
-								RareArtifact:      cmd.String("rare-artifact"),
-								TargetBuild:       cmd.String("target-build"),
-								RetrievedAt:       cmd.String("retrieved-at"),
-								ZoneAnchorsPath:   cmd.String("zone-anchors"),
+								ClientDB:             cmd.String("client"),
+								QuestieDir:           cmd.String("questie-dir"),
+								PolestarDir:          cmd.String("polestar-dir"),
+								EGLinkDir:            cmd.String("eglink-dir"),
+								CJBErDir:             cmd.String("cjber-dir"),
+								ForeverFraddonsDB:    cmd.String("foreverfraddons-db"),
+								ForeverFraddonsPrank: cmd.String("foreverfraddons-prank"),
+								RareArtifact:         cmd.String("rare-artifact"),
+								TargetBuild:          cmd.String("target-build"),
+								RetrievedAt:          cmd.String("retrieved-at"),
+								ZoneAnchorsPath:      cmd.String("zone-anchors"),
 							})
 							if err != nil {
 								return err

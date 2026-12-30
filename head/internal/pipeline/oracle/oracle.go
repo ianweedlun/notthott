@@ -39,10 +39,14 @@ type Options struct {
 	EGLinkDir         string
 	CJBErDir          string
 	ForeverFraddonsDB string
-	RareArtifact      string
-	TargetBuild       string
-	RetrievedAt       string
-	ZoneAnchorsPath   string
+	// ForeverFraddonsPrank is the sha256-pinned prank profession-rank trainer
+	// JSON slice; empty uses DefaultForeverFraddonsPrank (missing file = no
+	// statements, present-but-mismatched fails closed).
+	ForeverFraddonsPrank string
+	RareArtifact         string
+	TargetBuild          string
+	RetrievedAt          string
+	ZoneAnchorsPath      string
 }
 
 // BuildReport summarizes a full Go oracle build + PG load.
@@ -235,6 +239,10 @@ func BuildToPG(ctx context.Context, pool *pgxpool.Pool, opts Options) (*BuildRep
 	ffServices, err := decodeForeverFraddonsServices(ffDB)
 	if err != nil {
 		return nil, fmt.Errorf("load foreverfraddons service_flags layer: %w", err)
+	}
+	ffPrank, err := loadPinnedForeverFraddonsPrank(opts.ForeverFraddonsPrank)
+	if err != nil {
+		return nil, fmt.Errorf("load foreverfraddons prank layer: %w", err)
 	}
 	ffClientTeachPairs, err := loadClientItemTeachPairs(opts.ClientDB)
 	if err != nil {
@@ -969,6 +977,11 @@ func BuildToPG(ctx context.Context, pool *pgxpool.Pool, opts Options) (*BuildRep
 	// Additive npc.service_flags (server npcflag-derived service flags) joined
 	// to the npc entities synthesized in step 2 above.
 	if _, err := addForeverFraddonsServices(b, ffServices); err != nil {
+		return nil, err
+	}
+	// Additive skill_line.rank_trainers (profession-rank trainer lists) gated on
+	// client SkillLine names and held npc entities.
+	if _, err := addForeverFraddonsPrank(b, ffPrank, ffSkillLineNames); err != nil {
 		return nil, err
 	}
 

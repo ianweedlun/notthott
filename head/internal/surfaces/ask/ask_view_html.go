@@ -1190,7 +1190,7 @@ func renderZoneNPCsViewHTML(v *askengine.ViewPayload) string {
 
 func expandViewKind(kind string) bool {
 	switch kind {
-	case "trainer_profession_in_zone", "trainers_in_place", "trainer_spells_taught_by", "vendor_stock_by_npc", "npc_drops", "item_price", "compare_records", "holiday_schedule":
+	case "trainer_profession_in_zone", "trainers_in_place", "trainer_spells_taught_by", "vendor_stock_by_npc", "npc_drops", "item_price", "compare_records", "holiday_schedule", "profession_rank_trainers":
 		return true
 	}
 	return false
@@ -1405,6 +1405,16 @@ func expandTableData(v *askengine.ViewPayload) expandTableVM {
 				{Text: strOf(r["label"])},
 				{Text: expandNilOrText(r["left_text"], "not recorded")},
 				{Text: expandNilOrText(r["right_text"], "not recorded")},
+			})
+		}
+	case "profession_rank_trainers":
+		tv.Headers = []string{"NPC", "Skill line", "Rank", "Source"}
+		for _, r := range v.Rows {
+			tv.Rows = append(tv.Rows, []expandCell{
+				{Href: strOf(r["href"]), LinkName: strOf(r["name"]), Text: "#" + expandI64Text(r["npc_id"])},
+				{Text: strOf(r["skill_line_name"])},
+				{Text: strOf(r["rank_label"])},
+				{Text: strOf(r["provenance"])},
 			})
 		}
 	}
