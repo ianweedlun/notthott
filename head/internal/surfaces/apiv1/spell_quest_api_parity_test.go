@@ -358,7 +358,17 @@ func TestSpellQuestSliceParityLiveAPIGate(t *testing.T) {
 			if aj["diff_build_pair"] == nil {
 				t.Errorf("/api/v1/%s missing diff_build_pair", cfg.plural)
 			}
-			_, hraw := gatekit.RawGet(t, base, fmt.Sprintf("/%s?page=%d", cfg.plural, page))
+			// Default /spells HTML is the curated player-facing view (internal
+			// and template rows hidden, duplicate names collapsed), while the
+			// API and the raw listing stay unfiltered. Compare the raw HTML
+			// view (?all=1) against the raw API so exact row-by-row
+			// HTML↔API parity is still asserted on the full unfiltered set.
+			// /quests has no curated view; its default HTML is already raw.
+			htmlTarget := fmt.Sprintf("/%s?page=%d", cfg.plural, page)
+			if cfg.kind == "spell" {
+				htmlTarget = fmt.Sprintf("/%s?all=1&page=%d", cfg.plural, page)
+			}
+			_, hraw := gatekit.RawGet(t, base, htmlTarget)
 			hdoc, err := goquery.NewDocumentFromReader(strings.NewReader(hraw))
 			if err != nil {
 				t.Fatal(err)
@@ -412,6 +422,76 @@ func TestSpellQuestSliceParityLiveAPIGate(t *testing.T) {
 			t.Errorf("%s sampled pages missing new or unchanged verdicts (new=%v unch=%v)", cfg.plural, sawNew, sawUnch)
 		}
 		t.Logf("/%s checked %d browse rows HTML==API==diff_entity (new & unchanged present)", cfg.plural, checkedRows)
+	}
+
+	// 3b. Default /spells HTML (no ?all=1) is the curated player-facing view:
+	// page 1 must be clean, deduped player spell names, and must differ from
+	// the raw unfiltered page 1.
+	spellDefaultNames := func(raw string) (names, hrefs []string) {
+		doc, err := goquery.NewDocumentFromReader(strings.NewReader(raw))
+		if err != nil {
+			t.Fatal(err)
+		}
+		doc.Find("ul.results li, table.browse-table > tbody > tr").Each(func(_ int, s *goquery.Selection) {
+			if s.Is("tr") && s.Find("td a[href]").Length() == 0 {
+				return
+			}
+			var name string
+			s.Find("a").EachWithBreak(func(_ int, a *goquery.Selection) bool {
+				if txt := strings.TrimSpace(a.Text()); txt != "" {
+					name = txt
+					if h, ok := a.Attr("href"); ok {
+						hrefs = append(hrefs, h)
+					}
+					return false
+				}
+				return true
+			})
+			name = strings.TrimSuffix(strings.TrimPrefix(name, "["), "]")
+			names = append(names, name)
+		})
+		return names, hrefs
+	}
+	_, defSpellsRaw := gatekit.RawGet(t, base, "/spells")
+	_, rawSpellsRaw := gatekit.RawGet(t, base, "/spells?all=1")
+	defSpellNames, defSpellHrefs := spellDefaultNames(defSpellsRaw)
+	_, rawSpellHrefs := spellDefaultNames(rawSpellsRaw)
+	if len(defSpellNames) < 40 {
+		t.Errorf("default /spells page 1 parsed %d rows, want >= 40", len(defSpellNames))
+	}
+	curatedJunkRe := regexp.MustCompile(`(?i)(test|placeholder|\[ph|dnt|unused|deprecated|do not translate|on map dungeon)`)
+	curatedVersionRe := regexp.MustCompile(`^[0-9]+\.[0-9]`)
+	curatedDiceRe := regexp.MustCompile(`^[0-9]+d[0-9]+`)
+	curatedNegPctRe := regexp.MustCompile(`^-[0-9.]+%`)
+	seenCurated := map[string]bool{}
+	for i, name := range defSpellNames {
+		lower := strings.ToLower(strings.TrimSpace(name))
+		if name == "" {
+			t.Errorf("default /spells page 1 row %d: empty name", i)
+			continue
+		}
+		alnum := 0
+		for _, r := range name {
+			if (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') {
+				alnum++
+			}
+		}
+		if alnum < 2 {
+			t.Errorf("default /spells page 1 row %d: name with <2 alphanumerics %q", i, name)
+		}
+		if curatedJunkRe.MatchString(name) || curatedVersionRe.MatchString(name) ||
+			strings.Contains(name, "1.60.0") || strings.Contains(name, "1.50 Sound") ||
+			curatedDiceRe.MatchString(name) || curatedNegPctRe.MatchString(lower) ||
+			strings.HasPrefix(lower, "ab ") || strings.HasPrefix(lower, "ab_") || strings.HasPrefix(lower, "about to") {
+			t.Errorf("default /spells page 1 row %d: dev/junk name leaked into curated view: %q", i, name)
+		}
+		if seenCurated[lower] {
+			t.Errorf("default /spells page 1 row %d: duplicate curated name %q", i, name)
+		}
+		seenCurated[lower] = true
+	}
+	if len(defSpellHrefs) == len(rawSpellHrefs) && len(defSpellHrefs) > 0 && strings.Join(defSpellHrefs, ",") == strings.Join(rawSpellHrefs, ",") {
+		t.Errorf("default /spells page 1 hrefs equal raw ?all=1 page 1 hrefs; curated default filter is not applied")
 	}
 
 	// 4. Detail API & HTML badges match for only_live / changed / unchanged.
