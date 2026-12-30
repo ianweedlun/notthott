@@ -109,6 +109,8 @@ type BrowseItem struct {
 	SlotText  string
 	SideText  string
 	ZoneText  string
+	// Structured cell text for the /npcs and /spells reference tables.
+	SubnameText string
 }
 
 // BrowseFilterField is one grid cell in the primary or "More filters" filter
@@ -875,8 +877,28 @@ func handleBrowse(kind string) http.HandlerFunc {
 					item.IconID = ic.FDID
 					item.IconTier = ic.Tier
 				}
+				if row.Level != nil {
+					item.LevelText = strconv.Itoa(*row.Level)
+				}
+				item.SubnameText = row.Subname
+				if row.ZoneID != nil && *row.ZoneID != 0 {
+					if zn := opts.ZoneNames[*row.ZoneID]; zn != "" {
+						item.ZoneText = zn
+					} else {
+						item.ZoneText = fmt.Sprintf("Zone %d", *row.ZoneID)
+					}
+				}
 			}
 			items = append(items, item)
+		}
+		// W2-1 browse tables: NPC levels are array-shaped in the oracle
+		// (QueryBrowseRecords leaves Level nil) and spell levels live in the
+		// pinned client SpellLevels table — fill both before rendering.
+		if kind == "npc" {
+			fillNPCBrowseLevels(r.Context(), pool, items)
+		}
+		if kind == "spell" {
+			fillSpellBrowseLevels(r.Context(), items)
 		}
 
 		start, end := 0, 0

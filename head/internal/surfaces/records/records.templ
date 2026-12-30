@@ -279,6 +279,68 @@ templ browseQuestsTable(vm BrowseViewModel) {
 	</div>
 }
 
+templ browseNPCsTable(vm BrowseViewModel) {
+	<div class="browse-table-wrap rounded-box bg-base-200 border border-neutral">
+		<table class="browse-table npcs-table" data-browse-table="npc">
+			<thead>
+				<tr>
+					<th scope="col">NPC</th>
+					<th scope="col" class="bt-num bt-lvl">Level</th>
+					<th scope="col" class="bt-optional">Title</th>
+					<th scope="col" class="bt-zone">Zone</th>
+					<th scope="col" class="bt-num bt-id bt-optional">ID</th>
+				</tr>
+			</thead>
+			<tbody>
+				for _, item := range vm.Items {
+					<tr class="browse-row" { ItemDiffRowAttrs(vm.Meta.Kind, item.DiffVerdict)... }>
+						<td class="bt-name">
+							<span class="bt-item-line">
+								@BrowseIcon(vm, item)
+								@render.RecordLink(item.Href, item.Name, item.Quality)
+								@browseDiffBadge(item)
+							</span>
+						</td>
+						<td class={ "bt-num bt-lvl bt-muted " + browseDashClass(item.LevelText) }>{ item.LevelText }</td>
+						<td class={ "bt-optional bt-muted " + browseDashClass(item.SubnameText) }>{ item.SubnameText }</td>
+						<td class={ "bt-zone bt-muted " + browseDashClass(item.ZoneText) }>{ item.ZoneText }</td>
+						<td class="bt-num bt-id bt-optional" aria-hidden="true">#{ item.ID }</td>
+					</tr>
+				}
+			</tbody>
+		</table>
+	</div>
+}
+
+templ browseSpellsTable(vm BrowseViewModel) {
+	<div class="browse-table-wrap rounded-box bg-base-200 border border-neutral">
+		<table class="browse-table spells-table" data-browse-table="spell">
+			<thead>
+				<tr>
+					<th scope="col">Spell</th>
+					<th scope="col" class="bt-num bt-lvl">Level</th>
+					<th scope="col" class="bt-num bt-id">ID</th>
+				</tr>
+			</thead>
+			<tbody>
+				for _, item := range vm.Items {
+					<tr class="browse-row" { ItemDiffRowAttrs(vm.Meta.Kind, item.DiffVerdict)... }>
+						<td class="bt-name">
+							<span class="bt-item-line">
+								@BrowseIcon(vm, item)
+								@render.RecordLink(item.Href, item.Name, item.Quality)
+								@browseDiffBadge(item)
+							</span>
+						</td>
+						<td class={ "bt-num bt-lvl bt-muted " + browseDashClass(item.LevelText) }>{ item.LevelText }</td>
+						<td class="bt-num bt-id" aria-hidden="true">#{ item.ID }</td>
+					</tr>
+				}
+			</tbody>
+		</table>
+	</div>
+}
+
 templ BrowseResults(vm BrowseViewModel) {
 	<div id="browse-results" class="space-y-4">
 		if vm.DiffPinNote != "" {
@@ -295,6 +357,10 @@ templ BrowseResults(vm BrowseViewModel) {
 				@browseItemsTable(vm)
 			} else if vm.Meta.Kind == "quest" {
 				@browseQuestsTable(vm)
+			} else if vm.Meta.Kind == "npc" {
+				@browseNPCsTable(vm)
+			} else if vm.Meta.Kind == "spell" {
+				@browseSpellsTable(vm)
 			} else {
 				<ul class="results divide-y divide-neutral rounded-box bg-base-200 border border-neutral" role="list">
 					for _, item := range vm.Items {
@@ -408,6 +474,16 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
    captures so detail pages never leave a dead void between content and the
    footer (shell.templ is outside the records/ allowlist). */
 @media (min-height: 1200px) { body:has(.wrap-detail) { min-height: 0; } }
+/* Wave-2 W2-1: detail section quick-jump strip, compact quick facts, Fields drawer. */
+.detail-section-nav { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; font-size: 0.75rem; }
+.detail-section-nav a { display: inline-block; padding: 4px 10px; border: 1px solid #23262c; border-radius: 0.375rem; background: #14161a; color: var(--color-primary); text-decoration: none; font-size: 0.75rem; line-height: 1.2; }
+.detail-section-nav a:hover { border-color: #3a4249; }
+.detail-quick-facts { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.25rem 0.75rem; font-size: 0.8125rem; color: #e8e9ec; }
+.detail-quick-facts .qf-label { color: #9aa0a8; font-size: 0.75rem; }
+.record-fields-drawer { border: 1px solid #23262c; border-radius: 0.5rem; background: #14161a; padding: 0.5rem 0.75rem; }
+.record-fields-drawer > summary { cursor: pointer; font-size: 0.8125rem; font-weight: 600; color: #9aa0a8; }
+.record-fields-drawer[open] > summary { margin-bottom: 0.5rem; }
+.quest-endpoints { font-size: 0.875rem; }
 		</style>
 		<div class="wrap-detail space-y-6">
 			if vm.Meta.Kind == "item" || vm.Meta.Kind == "spell" || vm.Meta.Kind == "quest" {
@@ -507,8 +583,8 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 							</div>
 						}
 						if vm.RankFamily != nil && vm.RankFamily.Compared > 0 {
-							<p class="classic-comparison text-xs text-base-content/80" data-classic-comparison={ vm.RankFamily.Verdict }>
-								<span class="font-semibold">Classic Era comparison:</span> { vm.RankFamily.Summary } <a class="link link-primary" href="#spell-ranks">All ranks vs Classic</a>
+							<p class="classic-comparison text-xs text-base-content/80">
+								<span class="font-semibold">Classic Era comparison:</span> <a class="link link-primary" href="#spell-ranks">All ranks vs Classic</a>
 							</p>
 						}
 					</div>
@@ -546,14 +622,57 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 
 			if vm.Meta.Kind == "quest" {
 				if obj := questObjectiveText(vm.Fields); obj != "" {
-					<section aria-label="Objective" class="quest-objective max-w-prose space-y-1" data-quest-objective="1">
+					<section id="quest-objective" aria-label="Objective" class="quest-objective max-w-prose space-y-1" data-quest-objective="1">
 						<h2 class="text-xs font-mono uppercase tracking-wider text-base-content/70">Objective</h2>
 						<p class="text-sm text-base-content/90 whitespace-pre-line break-words">@render.ClientText(obj)</p>
 					</section>
 				}
 			}
 
-			if vm.Meta.Kind == "item" {
+			@detailSectionNav(vm)
+
+			if vm.Meta.Kind == "quest" {
+				@questEndpointStrip(vm.Fields)
+				if vm.QuestRewards != nil {
+					@W7QuestRewardsSection(*vm.QuestRewards)
+				}
+				if vm.QuestLocations != nil {
+					@QuestLocationsSection(*vm.QuestLocations)
+				}
+				if vm.QuestSteps != nil {
+					@QuestStepsSection(*vm.QuestSteps)
+				}
+				if vm.QuestChain != nil {
+					@QuestChainSection(*vm.QuestChain)
+					@ChainQuestChecklistSection(chainQCheckBuildVM(vm.ID, vm.Name, *vm.QuestChain))
+				}
+				if vm.QuestStarterItems != nil {
+					@QuestStarterItemsSection(*vm.QuestStarterItems)
+				}
+				if vm.QuestObjectStarters != nil {
+					@QuestObjectStartersSection(*vm.QuestObjectStarters)
+				}
+				if vm.ObjectStarterExtraQuests != nil {
+					@ObjectStarterExtraQuestsSection(*vm.ObjectStarterExtraQuests)
+				}
+				if vm.Vendor != nil {
+					@VendorExtrasSections(*vm.Vendor)
+				}
+				if vm.Trainers != nil {
+					@SpellTrainersSection(*vm.Trainers)
+					@SpellRecipeBooksSection(*vm.Trainers)
+				}
+				if vm.TrainerMap != nil {
+					@SpellTrainerMapSection(*vm.TrainerMap)
+				}
+				if vm.NPCQuests != nil {
+					@W7NPCQuestsSection(*vm.NPCQuests)
+				}
+				if vm.Model != nil {
+					@ModelViewerSection(vm.Model)
+				}
+				@detailFieldsDrawer(vm)
+			} else if vm.Meta.Kind == "item" {
 				if vm.ItemTeaches != nil {
 					@ItemTeachesSection(*vm.ItemTeaches)
 				}
@@ -566,75 +685,234 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 				if vm.ItemDroppedBy != nil {
 					@ItemDroppedBySection(*vm.ItemDroppedBy)
 				}
-			}
-			@DetailFieldsSection(vm)
-			if vm.RankFamily != nil {
-				@SpellRankClassicSection(*vm.RankFamily)
-			}
-			if vm.Locations != nil {
-				@LocationsSection(*vm.Locations)
-			}
-			if vm.QuestLocations != nil {
-				@QuestLocationsSection(*vm.QuestLocations)
-			}
-			if vm.QuestSteps != nil {
-				@QuestStepsSection(*vm.QuestSteps)
-			}
-			if vm.QuestChain != nil {
-				@QuestChainSection(*vm.QuestChain)
-				@ChainQuestChecklistSection(chainQCheckBuildVM(vm.ID, vm.Name, *vm.QuestChain))
-			}
-			if vm.QuestStarterItems != nil {
-				@QuestStarterItemsSection(*vm.QuestStarterItems)
-			}
-			if vm.QuestObjectStarters != nil {
-				@QuestObjectStartersSection(*vm.QuestObjectStarters)
-			}
-			if vm.Vendor != nil {
-				@VendorExtrasSections(*vm.Vendor)
-			}
-			if vm.ItemSources != nil {
-				@ItemSourcesSection(*vm.ItemSources)
-			}
-			if vm.ItemSourceMap != nil {
-				@ItemSourceMapSection(*vm.ItemSourceMap)
-			}
-			if vm.Trainers != nil {
-				@SpellTrainersSection(*vm.Trainers)
-				@SpellRecipeBooksSection(*vm.Trainers)
-			}
-			if vm.TrainerMap != nil {
-				@SpellTrainerMapSection(*vm.TrainerMap)
-			}
-			if vm.Model != nil {
-				@ModelViewerSection(vm.Model)
-			}
-			if vm.QuestRewards != nil {
-				@W7QuestRewardsSection(*vm.QuestRewards)
-			}
-			if vm.NPCServices != nil {
-				@NPCServicesSection(*vm.NPCServices)
-			}
-			if vm.NPCProfessionRanks != nil {
-				@NPCProfessionRanksSection(*vm.NPCProfessionRanks)
-			}
-			if vm.NPCVendorStock != nil {
-				@NPCVendorStockSection(*vm.NPCVendorStock)
-			}
-			if vm.NPCLoot != nil {
-				@NPCLootSection(*vm.NPCLoot)
-			}
-			if vm.ObjectStarterExtraQuests != nil {
-				@ObjectStarterExtraQuestsSection(*vm.ObjectStarterExtraQuests)
-			}
-			if vm.NPCQuests != nil {
-				@W7NPCQuestsSection(*vm.NPCQuests)
+				if vm.ItemSources != nil {
+					@ItemSourcesSection(*vm.ItemSources)
+				}
+				if vm.ItemSourceMap != nil {
+					@ItemSourceMapSection(*vm.ItemSourceMap)
+				}
+				if vm.Vendor != nil {
+					@VendorExtrasSections(*vm.Vendor)
+				}
+				if vm.Model != nil {
+					@ModelViewerSection(vm.Model)
+				}
+				@detailFieldsDrawer(vm)
+			} else if vm.Meta.Kind == "npc" {
+				@npcQuickFacts(vm.Fields)
+				if vm.NPCQuests != nil {
+					@W7NPCQuestsSection(*vm.NPCQuests)
+				}
+				if vm.NPCServices != nil {
+					@NPCServicesSection(*vm.NPCServices)
+				}
+				if vm.NPCProfessionRanks != nil {
+					@NPCProfessionRanksSection(*vm.NPCProfessionRanks)
+				}
+				if vm.NPCVendorStock != nil {
+					@NPCVendorStockSection(*vm.NPCVendorStock)
+				}
+				if vm.NPCLoot != nil {
+					@NPCLootSection(*vm.NPCLoot)
+				}
+				if vm.Locations != nil {
+					@LocationsSection(*vm.Locations)
+				}
+				if vm.Model != nil {
+					@ModelViewerSection(vm.Model)
+				}
+				@detailFieldsDrawer(vm)
+			} else if vm.Meta.Kind == "spell" {
+				@spellQuickFacts(vm.Fields)
+				if vm.RankFamily != nil {
+					@SpellRankClassicSection(*vm.RankFamily)
+				}
+				if vm.Trainers != nil && len(vm.Trainers.Rows) > 0 {
+					@SpellTaughtBySection(*vm.Trainers, vm.TrainerMap)
+					@SpellRecipeBooksSection(*vm.Trainers)
+				} else if vm.Trainers != nil {
+					@SpellTrainersSection(*vm.Trainers)
+					if vm.TrainerMap != nil {
+						@SpellTrainerMapSection(*vm.TrainerMap)
+					}
+					@SpellRecipeBooksSection(*vm.Trainers)
+				} else if vm.TrainerMap != nil {
+					@SpellTrainerMapSection(*vm.TrainerMap)
+				}
+				if vm.ItemSources != nil {
+					@ItemSourcesSection(*vm.ItemSources)
+				}
+				if vm.ItemSourceMap != nil {
+					@ItemSourceMapSection(*vm.ItemSourceMap)
+				}
+				if vm.Vendor != nil {
+					@VendorExtrasSections(*vm.Vendor)
+				}
+				if vm.Model != nil {
+					@ModelViewerSection(vm.Model)
+				}
+				@detailFieldsDrawer(vm)
+			} else {
+				@DetailFieldsSection(vm)
+				if vm.RankFamily != nil {
+					@SpellRankClassicSection(*vm.RankFamily)
+				}
+				if vm.Locations != nil {
+					@LocationsSection(*vm.Locations)
+				}
+				if vm.QuestLocations != nil {
+					@QuestLocationsSection(*vm.QuestLocations)
+				}
+				if vm.QuestSteps != nil {
+					@QuestStepsSection(*vm.QuestSteps)
+				}
+				if vm.QuestChain != nil {
+					@QuestChainSection(*vm.QuestChain)
+					@ChainQuestChecklistSection(chainQCheckBuildVM(vm.ID, vm.Name, *vm.QuestChain))
+				}
+				if vm.QuestStarterItems != nil {
+					@QuestStarterItemsSection(*vm.QuestStarterItems)
+				}
+				if vm.QuestObjectStarters != nil {
+					@QuestObjectStartersSection(*vm.QuestObjectStarters)
+				}
+				if vm.Vendor != nil {
+					@VendorExtrasSections(*vm.Vendor)
+				}
+				if vm.ItemSources != nil {
+					@ItemSourcesSection(*vm.ItemSources)
+				}
+				if vm.ItemSourceMap != nil {
+					@ItemSourceMapSection(*vm.ItemSourceMap)
+				}
+				if vm.Trainers != nil {
+					@SpellTrainersSection(*vm.Trainers)
+					@SpellRecipeBooksSection(*vm.Trainers)
+				}
+				if vm.TrainerMap != nil {
+					@SpellTrainerMapSection(*vm.TrainerMap)
+				}
+				if vm.Model != nil {
+					@ModelViewerSection(vm.Model)
+				}
+				if vm.QuestRewards != nil {
+					@W7QuestRewardsSection(*vm.QuestRewards)
+				}
+				if vm.NPCServices != nil {
+					@NPCServicesSection(*vm.NPCServices)
+				}
+				if vm.NPCProfessionRanks != nil {
+					@NPCProfessionRanksSection(*vm.NPCProfessionRanks)
+				}
+				if vm.NPCVendorStock != nil {
+					@NPCVendorStockSection(*vm.NPCVendorStock)
+				}
+				if vm.NPCLoot != nil {
+					@NPCLootSection(*vm.NPCLoot)
+				}
+				if vm.ObjectStarterExtraQuests != nil {
+					@ObjectStarterExtraQuestsSection(*vm.ObjectStarterExtraQuests)
+				}
+				if vm.NPCQuests != nil {
+					@W7NPCQuestsSection(*vm.NPCQuests)
+				}
 			}
 			<div class="flex justify-end">
 				<a class="link link-primary font-mono" href={ templ.SafeURL("/api/v1/" + vm.Meta.Plural + "/" + fmt.Sprintf("%s", vm.ID)) }>JSON</a>
 			</div>
 		</div>
 		<script src="/embed/tooltips.js" defer></script>
+	}
+}
+
+templ detailSectionNav(vm DetailViewModel) {
+	if anchors := detailSectionAnchors(vm); len(anchors) > 0 {
+		<nav aria-label="Page sections" class="detail-section-nav">
+			for i, a := range anchors {
+				if i > 0 {
+					{ " " }
+				}
+				<a href={ templ.SafeURL(a.Href) }>{ a.Label }</a>
+			}
+		</nav>
+	}
+}
+
+templ detailFieldsDrawer(vm DetailViewModel) {
+	<details id="record-fields" class="record-fields-drawer">
+		<summary>Fields</summary>
+		@DetailFieldsSection(vm)
+	</details>
+}
+
+templ questEndpointStrip(fields []DetailField) {
+	if eps := questEndpointFields(fields); len(eps) > 0 {
+		<div class="quest-endpoints flex flex-wrap items-baseline gap-x-4 gap-y-1" data-quest-endpoints="1">
+			for i, f := range eps {
+				if i > 0 {
+					<span aria-hidden="true" class="text-base-content/50">{ " · " }</span>
+				}
+				<span class="flex flex-wrap items-baseline gap-x-1.5">
+					<span class="text-xs font-mono uppercase tracking-wider text-base-content/70">{ f.Label }</span>
+					{ " " }
+					for j, lnk := range f.Links {
+						if j > 0 {
+							{ " " }
+						}
+						<span>
+							if lnk.Href != "" {
+								{ lnk.Prefix }@detailRecordLink(lnk.Href, lnk.Name, lnk.Quality){ lnk.Suffix }
+							} else {
+								{ lnk.Name }
+							}
+						</span>
+					}
+				</span>
+			}
+		</div>
+	}
+}
+
+templ detailQuickFactItem(f DetailField) {
+	<span class="qf-item">
+		<span class="qf-label">{ f.Label }</span>
+		{ " " }
+		if len(f.Links) > 0 {
+			for i, lnk := range f.Links {
+				if i > 0 {
+					{ " " }
+				}
+				<span>@detailRecordLink(lnk.Href, lnk.Name, lnk.Quality)</span>
+			}
+		} else {
+			<span>{ fieldVisibleText(f) }</span>
+		}
+	</span>
+}
+
+templ npcQuickFacts(fields []DetailField) {
+	if qs := npcQuickFactFields(fields); len(qs) > 0 {
+		<div class="detail-quick-facts" data-quick-facts="npc">
+			for i, f := range qs {
+				if i > 0 {
+					<span aria-hidden="true" class="text-base-content/50">{ " · " }</span>
+				}
+				@detailQuickFactItem(f)
+			}
+		</div>
+	}
+}
+
+templ spellQuickFacts(fields []DetailField) {
+	if qs := spellQuickFactFields(fields); len(qs) > 0 {
+		<div class="detail-quick-facts" data-quick-facts="spell">
+			for i, f := range qs {
+				if i > 0 {
+					<span aria-hidden="true" class="text-base-content/50">{ " · " }</span>
+				}
+				@detailQuickFactItem(f)
+			}
+		</div>
 	}
 }
 
