@@ -506,8 +506,11 @@ func TestSpellDescriptionLabelAndTrainersSection(t *testing.T) {
 
 	// Honest empty state on spell with 0 trainer_service rows (no empty table).
 	doc2 := semtest.ParseHTML(t, getDetailHTML(t, h, "/spells/11"))
-	if !strings.Contains(doc2.Text(), "No trainer_service rows recorded for this spell.") {
-		t.Errorf("spell 11 missing exact honest empty trainer note")
+	if !strings.Contains(doc2.Text(), "Not taught by trainers") {
+		t.Errorf("spell 11 missing honest empty trainer note")
+	}
+	if strings.Contains(doc2.Text(), "No trainer_service rows") {
+		t.Errorf("spell 11 still leaks trainer_service schema wording")
 	}
 	if doc2.Find("table.trainers-table").Length() != 0 {
 		t.Errorf("empty trainers state must not render an empty Taught by table")
@@ -579,13 +582,21 @@ func TestVendorH1StockTableAndPositionsMatchInput(t *testing.T) {
 	if !strings.Contains(doc.Find("footer div[data-field='stock']").Text(), `"item_id":2129`) {
 		t.Errorf("provenance drawer raw JSON for stock missing")
 	}
-	// Positions rendered as linked zone + zone-percent coords, NPC page link present.
+	// Positions rendered as plain zone text + plain coords; the summary above
+	// STOCK carries the zone link so the page href multiset stays exact while
+	// the map caption link inside the locations section stays intact.
 	posSec := doc.Find("section[data-section='vendor-positions']")
-	if got := strings.TrimSpace(posSec.Find("ul a[href='/zones/12']").Text()); got != "[Elwynn Forest]" {
-		t.Errorf("positions zone link = %q, want [Elwynn Forest]", got)
+	if got := strings.TrimSpace(posSec.Find("li span").First().Text()); got != "[Elwynn Forest]" {
+		t.Errorf("positions zone label = %q, want [Elwynn Forest]", got)
 	}
-	if !strings.Contains(posSec.Text(), "47.74%") || !strings.Contains(posSec.Text(), "41.55%") {
-		t.Errorf("positions must convert map_x/map_y fractions to zone %%, got %q", posSec.Text())
+	if got := strings.TrimSpace(posSec.Find("figure a[href='/zones/12']").Text()); got != "[Elwynn Forest]" {
+		t.Errorf("map caption zone link = %q, want [Elwynn Forest]", got)
+	}
+	if !strings.Contains(posSec.Text(), "47.7, 41.5") || strings.Contains(posSec.Text(), "%") {
+		t.Errorf("positions must render plain zone coords without %%, got %q", posSec.Text())
+	}
+	if summary := doc.Find("[data-vendor-summary]"); summary.Length() != 1 || !strings.Contains(summary.Text(), "47.7, 41.5") || !strings.Contains(summary.Text(), "[Elwynn Forest]") {
+		t.Errorf("vendor summary missing plain zone/coords: %q", summary.Text())
 	}
 	if got := strings.TrimSpace(posSec.Find("a[href='/npcs/1213']").First().Text()); got != "[Godric Rothgar]" {
 		t.Errorf("NPC page link = %q, want [Godric Rothgar]", got)
@@ -635,11 +646,12 @@ func TestItemSourcesArraysObjectNullChanceCapAndKindLookup(t *testing.T) {
 	if got := strings.TrimSpace(sec.Find("a[href='/objects/2847']").Text()); got != "[Copper Vein]" {
 		t.Errorf("object source link = %q, want [Copper Vein] (kind='object' lookup)", got)
 	}
-	// Null chance rows render 'not recorded', never 0%; numeric renders %.
+	// Null chance rows render the plain 'unknown' label, never 0% or the raw
+	// schema placeholder; numeric renders %.
 	var nullRows, pctRows int
 	rows.Each(func(_ int, s *goquery.Selection) {
 		ch := strings.TrimSpace(s.Find("td.chance").Text())
-		if ch == "not recorded" {
+		if ch == "unknown" {
 			nullRows++
 		} else if strings.HasSuffix(ch, "%") {
 			pctRows++
@@ -651,14 +663,25 @@ func TestItemSourcesArraysObjectNullChanceCapAndKindLookup(t *testing.T) {
 	if strings.Contains(sec.Text(), "0%") {
 		t.Errorf("null chance rendered as 0%% — forbidden")
 	}
+	tableText := sec.Find("table.sources-table").Text()
+	if !strings.Contains(tableText, "Recorded drop table") {
+		t.Errorf("visible Basis column missing clean 'Recorded drop table' label: %q", tableText)
+	}
+	if strings.Contains(tableText, "designed") || strings.Contains(tableText, "world:") || strings.Contains(tableText, "annot:") {
+		t.Errorf("visible sources table leaks raw basis/layer tokens: %q", tableText)
+	}
+	if strings.Contains(sec.Find("thead").Text(), "Source layer") {
+		t.Errorf("visible sources table still has a Source layer column")
+	}
+	provAll := doc.Find("footer details.prov-drawer").Text() + " " + sec.Find("details.record-section-prov").Text()
 	for _, b := range []string{"designed", "recorded", "chance"} {
-		if !strings.Contains(sec.Text(), b) {
-			t.Errorf("missing basis %s", b)
+		if !strings.Contains(provAll, b) {
+			t.Errorf("provenance drawer missing raw basis %s", b)
 		}
 	}
 	for _, l := range []string{"world:polestar", "world:eglink"} {
-		if !strings.Contains(sec.Text(), l) {
-			t.Errorf("missing source layer %s", l)
+		if !strings.Contains(provAll, l) {
+			t.Errorf("provenance drawer missing source layer %s", l)
 		}
 	}
 

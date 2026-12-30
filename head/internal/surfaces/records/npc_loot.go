@@ -63,7 +63,7 @@ func NPCLootForResult(res *oracle2.NPCLootForNPC) *NPCLootVM {
 			LootRecorded: r.InDroppedBy,
 			Designed:     r.Designed,
 			SourceKey:    r.OriginKey(),
-			RateText:     r.RateText,
+			RateText:     npcLootRateLabel(r.RateText),
 			Layer:        r.Layer,
 		})
 	}

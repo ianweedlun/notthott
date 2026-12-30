@@ -295,7 +295,7 @@ func TestPolishSpell116TrainersTableAndRawJSON(t *testing.T) {
 			t.Errorf("/spells/116 trainers-table header missing %q", want)
 		}
 	}
-	if !strings.Contains(outside, "26 recorded trainers") {
+	if !strings.Contains(outside, "26 trainers known") || strings.Contains(outside, "26 recorded trainers") {
 		t.Errorf("/spells/116 missing short human count line: %s", outside)
 	}
 	// Per-row source layers stay in the provenance drawer (details text).
@@ -522,8 +522,11 @@ func TestPolishNPC4306LootCollapse(t *testing.T) {
 	if !strings.Contains(inside, "Source: dropped_by") {
 		t.Errorf("/npcs/4306 uniform loot source label missing from provenance drawer")
 	}
-	if !strings.Contains(raw, `data-loot-rate="rate unknown"`) || strings.Contains(raw, `data-loot-rate="0%"`) {
-		t.Errorf("/npcs/4306 rate unknown / never 0%% contract broken")
+	if !strings.Contains(raw, `data-loot-rate="drop rate unknown"`) || strings.Contains(raw, `data-loot-rate="0%"`) {
+		t.Errorf("/npcs/4306 drop rate unknown / never 0%% contract broken")
+	}
+	if strings.Contains(outside, "no held") || strings.Contains(outside, "held drop rate") {
+		t.Errorf("/npcs/4306 'held' rate wording visible outside <details>: %s", outside)
 	}
 	// Missing subname row hidden, not dropped from DOM.
 	if strings.Contains(outside, "not in export") {
@@ -715,7 +718,7 @@ func TestPolishSpell116TrainersCountLabelCap(t *testing.T) {
 	for i := 0; i < 26; i++ {
 		vm2.Rows = append(vm2.Rows, SpellTrainerRowVM{})
 	}
-	if got := trainerCountLabel(vm2); got != "26 recorded trainers" {
+	if got := trainerCountLabel(vm2); got != "26 trainers known" {
 		t.Errorf("trainerCountLabel full = %q", got)
 	}
 }

@@ -174,8 +174,8 @@ func TestSpell116RendersAll29Trainers(t *testing.T) {
 	if got := sec.Find("table.trainers-table tbody tr").Length(); got != 29 {
 		t.Fatalf("trainer rows = %d, want 29 (all held trainers)", got)
 	}
-	if txt := sec.Text(); !strings.Contains(txt, "29 recorded trainers") {
-		t.Fatalf("missing 29 recorded trainers count line: %q", txt)
+	if txt := sec.Find(".flex.flex-wrap.items-baseline.justify-between").First().Text(); !strings.Contains(txt, "29 trainers known") || strings.Contains(txt, "recorded trainers") {
+		t.Fatalf("missing 29 trainers known count line: %q", txt)
 	}
 }
 

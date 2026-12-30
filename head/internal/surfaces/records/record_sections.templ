@@ -264,6 +264,18 @@ templ vendorStockProvenance(v VendorExtrasVM) {
 	</div>
 }
 
+templ VendorHeaderSummary(v VendorExtrasVM) {
+	if len(v.Positions) > 0 {
+		<div class="vendor-summary flex flex-wrap items-baseline gap-x-2 text-sm" data-vendor-summary="1">
+			<span class="text-xs text-base-content/70">Vendor in</span>
+			@detailRecordLink(v.Positions[0].ZoneLink.Href, v.Positions[0].ZoneLink.Name, v.Positions[0].ZoneLink.Quality)
+			if v.Positions[0].Coords != "" {
+				<span class="text-xs tabular-nums text-base-content/70">{ v.Positions[0].Coords }</span>
+			}
+		</div>
+	}
+}
+
 templ VendorExtrasSections(v VendorExtrasVM) {
 	if v.StockTotal > 0 || len(v.Stock) > 0 {
 		<section data-section="vendor-stock" aria-label="Stock" class="space-y-3 rounded-box bg-base-200 border border-neutral p-4">
@@ -286,7 +298,12 @@ templ VendorExtrasSections(v VendorExtrasVM) {
 					<tbody>
 						for _, row := range v.Stock {
 							<tr class="border-neutral align-top" data-stock-price={ fmt.Sprintf("%d", row.PriceCopper) }>
-								<td>@detailRecordLink(row.ItemLink.Href, row.ItemLink.Name, row.ItemLink.Quality)</td>
+								<td class="flex items-center gap-2">
+									if row.IconID > 0 {
+										@render.IconTile(row.IconID, row.ItemLink.Name)
+									}
+									<span>@detailRecordLink(row.ItemLink.Href, row.ItemLink.Name, row.ItemLink.Quality)</span>
+								</td>
 								<td class="tabular-nums">{ row.StackText }</td>
 								if v.HasLimitColumn {
 									<td class="tabular-nums">{ row.LimitText }</td>
@@ -324,7 +341,7 @@ templ VendorExtrasSections(v VendorExtrasVM) {
 				<ul class="space-y-1 text-xs text-base-content/90">
 					for _, p := range v.Positions {
 						<li class="flex flex-wrap items-baseline gap-x-2">
-							@detailRecordLink(p.ZoneLink.Href, p.ZoneLink.Name, p.ZoneLink.Quality)
+							<span class="font-medium text-base-content">{ render.BracketName(recordDisplayName(p.ZoneLink.Name)) }</span>
 							<span class="tabular-nums text-base-content/70">{ p.Coords }</span>
 						</li>
 					}
@@ -348,14 +365,32 @@ templ VendorExtrasSections(v VendorExtrasVM) {
 }
 
 templ itemSourcesProvenance(s ItemSourcesVM) {
-	<p class="text-xs text-base-content/70">
-		<span>{ fmt.Sprintf("Showing %d of %d", len(s.Rows), s.Total) }</span>
-		if s.LayerBuildsText != "" {
-			<span class="font-mono text-xs">{ s.LayerBuildsText }</span>
-		} else {
-			<span class="font-mono text-xs">{ s.LayersText } · build { s.Build }</span>
+	<div class="text-xs space-y-1">
+		<p class="text-xs text-base-content/70">
+			<span>{ fmt.Sprintf("Showing %d of %d", len(s.Rows), s.Total) }</span>
+			if s.LayerBuildsText != "" {
+				<span class="font-mono text-xs">{ s.LayerBuildsText }</span>
+			} else {
+				<span class="font-mono text-xs">{ s.LayersText } · build { s.Build }</span>
+			}
+		</p>
+		if len(s.Rows) > 0 {
+			<ul class="space-y-0.5 font-mono text-xs text-base-content/75" data-item-source-raw-rows="1">
+				for _, r := range s.Rows {
+					<li>
+						if r.SourceText != "" {
+							<span>{ r.SourceText }</span>
+						} else {
+							<span>{ r.SourceName }</span>
+						}
+						<span> · { r.Basis }</span>
+						<span> · { r.ChanceText }</span>
+						<span> · { r.Layer }</span>
+					</li>
+				}
+			</ul>
 		}
-	</p>
+	</div>
 }
 
 templ itemSourcesEmptyNote() {
@@ -386,7 +421,6 @@ templ ItemSourcesSection(s ItemSourcesVM) {
 							<th>Source</th>
 							<th>Basis</th>
 							<th>Chance</th>
-							<th>Source layer</th>
 						</tr>
 					</thead>
 					<tbody>
@@ -399,9 +433,8 @@ templ ItemSourcesSection(s ItemSourcesVM) {
 										{ r.SourceText }
 									}
 								</td>
-								<td class="text-xs">{ r.Basis }</td>
-								<td class="chance tabular-nums text-xs">{ r.ChanceText }</td>
-								<td class="font-mono text-xs">{ r.Layer }</td>
+								<td class="text-xs">{ itemSourceBasisLabel(r.Basis) }</td>
+								<td class="chance tabular-nums text-xs">{ itemSourceChanceLabel(r.ChanceText) }</td>
 							</tr>
 						}
 					</tbody>
@@ -812,7 +845,7 @@ templ spellTaughtByHead(t SpellTrainersVM) {
 
 templ spellTrainersTableBlock(t SpellTrainersVM) {
 	if len(t.Rows) == 0 {
-		<p class="text-xs text-base-content/75">No trainer_service rows recorded for this spell.</p>
+		<p class="text-xs text-base-content/75">Not taught by trainers</p>
 	} else {
 		<div class="overflow-x-auto rounded-box bg-base-100 border border-neutral">
 			<table class="trainers-table table table-sm">
@@ -927,6 +960,9 @@ templ SpellRecipeBooksSection(t SpellTrainersVM) {
 
 templ sourceMapProvenance(s ItemSourceMapVM) {
 	<div class="text-xs space-y-1">
+		if s.CaptionProv != "" {
+			<p class="text-xs text-base-content/70">{ s.CaptionProv }</p>
+		}
 		if s.Build != "" {
 			<div class="font-mono">world:questie · build { s.Build }</div>
 		}
@@ -1255,7 +1291,7 @@ templ NPCLootTable(s NPCLootVM, rows []NPCLootRowVM, showSource bool) {
 					if showSource {
 						<td class="font-mono text-xs" data-source-flag={ r.SourceKey }>{ r.SourceKey }</td>
 					}
-					<td class="tabular-nums" data-loot-rate={ r.RateText }>{ r.RateText }</td>
+					<td class="tabular-nums" data-loot-rate={ npcLootRateLabel(r.RateText) }>{ npcLootRateLabel(r.RateText) }</td>
 				</tr>
 			}
 		</tbody>

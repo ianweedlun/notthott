@@ -411,8 +411,8 @@ func TestOfflineDetailPagesProvenanceEscapesAndEmptyMissing(t *testing.T) {
 	if !strings.Contains(body, "/api/v1/items/10057") {
 		t.Errorf("GET /items/10057 missing JSON link /api/v1/items/10057")
 	}
-	if !strings.Contains(body, ">JSON<") {
-		t.Errorf("GET /items/10057 missing JSON link label")
+	if !strings.Contains(body, ">Raw data (JSON)<") {
+		t.Errorf("GET /items/10057 missing Raw data (JSON) link label")
 	}
 	if strings.Contains(body, "conflict_value=") {
 		t.Errorf("GET /items/10057 still contains misleading conflict_value= label")

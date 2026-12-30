@@ -219,7 +219,38 @@ func trainerCountLabel(t SpellTrainersVM) string {
 	if t.Total > len(t.Rows) {
 		return fmt.Sprintf("Showing %d of %d trainers", len(t.Rows), t.Total)
 	}
-	return fmt.Sprintf("%d recorded trainers", len(t.Rows))
+	return fmt.Sprintf("%d trainers known", len(t.Rows))
+}
+
+// itemSourceBasisLabel maps raw item_source basis values to the plain label
+// shown outside the provenance drawer. Unknown values fall through unchanged.
+func itemSourceBasisLabel(raw string) string {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case "designed":
+		return "Recorded drop table"
+	}
+	return raw
+}
+
+// itemSourceChanceLabel maps the raw unmeasured chance placeholder to one
+// consistent player-facing label. Raw values stay inside the provenance drawer.
+func itemSourceChanceLabel(raw string) string {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case "not recorded", "rate unknown", "no held drop rate":
+		return "unknown"
+	}
+	return raw
+}
+
+// npcLootRateLabel rewrites the internal "held" rate wording (and the
+// dropped_by-only placeholder) to one plain label so no "no held drop rate"
+// string leaks outside the provenance drawer on NPC pages.
+func npcLootRateLabel(raw string) string {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case "no held drop rate", "rate unknown":
+		return "drop rate unknown"
+	}
+	return raw
 }
 
 // uniformSourceKey reports whether every row shares the same source key, and
