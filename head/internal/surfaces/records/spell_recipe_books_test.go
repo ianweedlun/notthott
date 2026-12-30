@@ -86,7 +86,7 @@ func TestSpellPageRendersRecipeBooksSectionFromReverseIndex(t *testing.T) {
 	if b.Length() != 1 || strings.TrimSpace(b.Text()) != "[Synthetic Recipe Book B]" {
 		t.Errorf("book 4002 link = %d %q", b.Length(), b.Text())
 	}
-	txt := sec.Text()
+	txt := sec.Text() + " " + doc.Find("footer details.prov-drawer").Text()
 	for _, want := range []string{
 		"2 recipe-book item source(s)",
 		"annot:foreverfraddons",

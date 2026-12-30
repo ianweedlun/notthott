@@ -99,7 +99,7 @@ func TestQA91RecordHeroLabelsLayerAndSiteBuildChip(t *testing.T) {
 func TestQA91QuestTypeRowHumanised(t *testing.T) {
 	router := qa91Router()
 	cases := map[string]string{
-		"/quests/176": "Elite (1)",
+		"/quests/176": "Elite",
 		"/quests/62":  "Type 0 (label not recorded)",
 	}
 	for path, want := range cases {

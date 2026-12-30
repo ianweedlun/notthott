@@ -208,6 +208,7 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 			if vm.Meta.Kind == "spell" && vm.SpellExtra != nil {
 				{{ collectSpellClientProv(ctx, vm.SpellExtra) }}
 			}
+			{{ collectRecordVersionChip(ctx, vm, meta.Build) }}
 			<div class="breadcrumbs text-xs text-base-content/70">
 				<ul>
 					<li><a href="/">Home</a></li>
@@ -238,14 +239,10 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 						if vm.ReqLevel != "" {
 							<div class="text-xs text-warning">Requires Level { vm.ReqLevel }</div>
 						}
-						<div class="pt-2 border-t border-neutral/60 font-mono text-xs text-base-content/60">
-							<span>statement view</span>
-						</div>
 					</div>
 					<div class="space-y-2 text-xs text-base-content/75">
 						<div class="flex flex-wrap items-center gap-2">
 							<span class="badge badge-sm badge-outline font-mono">{ vm.Meta.Upper } #{ vm.ID }</span>
-							@recordVersionChip(vm.TargetBuild, versionSiteBuild(meta.Build, vm.SiteBuild))
 						</div>
 						if vm.ItemDiffBadge != nil {
 							if vm.ItemDiffBadge.ShowBadge {
@@ -259,7 +256,6 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 								<p class="diff-no-verdict text-xs text-base-content/70" title={ vm.ItemDiffBadge.Title }>{ vm.ItemDiffBadge.NoVerdictText }</p>
 							}
 						}
-						<p>Expand a row for details and conflicts.</p>
 					</div>
 				</div>
 			} else if vm.Meta.Kind == "spell" {
@@ -278,14 +274,10 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 						if len(spellHeroLines(vm)) == 0 {
 							<div class="empty-note text-xs text-base-content/70">empty — present, no text</div>
 						}
-						<div class="pt-2 border-t border-neutral/60 font-mono text-xs text-base-content/60">
-							<span>statement view</span>
-						</div>
 					</div>
 					<div class="space-y-2 text-xs text-base-content/75">
 						<div class="flex flex-wrap items-center gap-2 text-xs">
 							<span class="badge badge-sm badge-outline font-mono">{ vm.Meta.Upper } #{ vm.ID }</span>
-							@recordVersionChip(vm.TargetBuild, versionSiteBuild(meta.Build, vm.SiteBuild))
 						</div>
 						if vm.ItemDiffBadge != nil || vm.DiffVerdict != "" {
 							<div class="kind-diff-badges flex flex-wrap items-center gap-2 text-xs" data-diff-verdict={ vm.DiffVerdict }>
@@ -300,9 +292,6 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 									}
 								}
 							</div>
-						}
-						if vm.SummaryLine != "" {
-							<p class="text-sm text-base-content/80">{ vm.SummaryLine }</p>
 						}
 						if vm.RankFamily != nil && vm.RankFamily.Compared > 0 {
 							<p class="classic-comparison text-xs text-base-content/80" data-classic-comparison={ vm.RankFamily.Verdict }>
@@ -319,7 +308,6 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 					<div class="space-y-2">
 						<div class="flex flex-wrap items-center gap-2 text-xs">
 							<span class="badge badge-sm badge-outline font-mono">{ vm.Meta.Upper } #{ vm.ID }</span>
-							@recordVersionChip(vm.TargetBuild, versionSiteBuild(meta.Build, vm.SiteBuild))
 						</div>
 						<h1 class="text-2xl font-semibold tracking-tight">{ heroName(vm) }</h1>
 						if (vm.Meta.Kind == "spell" || vm.Meta.Kind == "quest") && (vm.ItemDiffBadge != nil || vm.DiffVerdict != "") {
@@ -336,67 +324,37 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 								}
 							</div>
 						}
-						if vm.SummaryLine != "" {
+						if vm.Meta.Kind == "quest" && vm.SummaryLine != "" {
 							<p class="text-sm text-base-content/80">{ vm.SummaryLine }</p>
 						}
 					</div>
 				</div>
 			}
 
-			<section aria-label="Record fields" class="space-y-2">
-				<h2 class="text-xs font-mono uppercase tracking-wider text-base-content/70">Fields &amp; provenance</h2>
-				<div class="overflow-x-auto rounded-box bg-base-200 border border-neutral">
-					<table class="table table-sm">
-						<thead>
-							<tr class="text-xs text-base-content/70 border-neutral">
-								<th class="w-40">Field</th>
-								<th>Value</th>
-								</tr>
-						</thead>
-						<tbody>
-							for _, f := range vm.Fields {
-								if f.HasProv {
-									@render.ProvenanceDrawer(f.ProvRow, f.Statements)
-								}
-								<tr class="border-neutral align-top" data-field={ f.Property }>
-									<th class="font-medium text-xs text-base-content/80">{ f.Label }</th>
-									<td class="text-sm tabular-nums">
-										<div class="max-w-[65ch] whitespace-normal break-words">
-											if f.Status == "missing" {
-												<span class="missing italic text-warning text-xs">not in export</span>
-											} else if f.Status == "empty" {
-												<span class="empty text-base-content/65 text-xs">empty — present, no text</span>
-											} else if len(f.Links) > 0 {
-												<ul class="space-y-1">
-													for _, lnk := range f.Links {
-														<li>
-															if lnk.Href != "" {
-																{ lnk.Prefix }@detailRecordLink(lnk.Href, lnk.Name, lnk.Quality)
-															} else {
-																{ lnk.Name }
-															}
-															if lnk.Suffix != "" {
-																<span class="text-xs text-base-content/70 ml-1">{ lnk.Suffix }</span>
-															}
-														</li>
-													}
-												</ul>
-											} else if f.ClientText {
-												@render.ClientText(f.Text)
-											} else {
-												{ f.Text }
-											}
-										</div>
-									</td>
-								</tr>
-							}
-						</tbody>
-					</table>
-				</div>
-			</section>
-			if vm.ItemTeaches != nil {
-				@ItemTeachesSection(*vm.ItemTeaches)
+			if vm.Meta.Kind == "quest" {
+				if obj := questObjectiveText(vm.Fields); obj != "" {
+					<section aria-label="Objective" class="quest-objective max-w-prose space-y-1" data-quest-objective="1">
+						<h2 class="text-xs font-mono uppercase tracking-wider text-base-content/70">Objective</h2>
+						<p class="text-sm text-base-content/90 whitespace-pre-line break-words">@render.ClientText(obj)</p>
+					</section>
+				}
 			}
+
+			if vm.Meta.Kind == "item" {
+				if vm.ItemTeaches != nil {
+					@ItemTeachesSection(*vm.ItemTeaches)
+				}
+				if vm.ItemCraftedBy != nil {
+					@ItemCraftedBySection(*vm.ItemCraftedBy)
+				}
+				if vm.ItemSoldBy != nil {
+					@ItemSoldBySection(*vm.ItemSoldBy)
+				}
+				if vm.ItemDroppedBy != nil {
+					@ItemDroppedBySection(*vm.ItemDroppedBy)
+				}
+			}
+			@DetailFieldsSection(vm)
 			if vm.RankFamily != nil {
 				@SpellRankClassicSection(*vm.RankFamily)
 			}
@@ -421,15 +379,6 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 			}
 			if vm.Vendor != nil {
 				@VendorExtrasSections(*vm.Vendor)
-			}
-			if vm.ItemSoldBy != nil {
-				@ItemSoldBySection(*vm.ItemSoldBy)
-			}
-			if vm.ItemDroppedBy != nil {
-				@ItemDroppedBySection(*vm.ItemDroppedBy)
-			}
-			if vm.ItemCraftedBy != nil {
-				@ItemCraftedBySection(*vm.ItemCraftedBy)
 			}
 			if vm.ItemSources != nil {
 				@ItemSourcesSection(*vm.ItemSources)
@@ -517,6 +466,140 @@ templ detailRecordLink(href string, name string, qualityID *int) {
 	}
 }
 
+func visibleDetailFields(kind string, fields []DetailField) []DetailField {
+	v, _ := classifyDetailFields(kind, fields)
+	return v
+}
+
+func hiddenDetailFields(kind string, fields []DetailField) []DetailField {
+	_, h := classifyDetailFields(kind, fields)
+	return h
+}
+
+func collectRecordVersionChip(ctx context.Context, vm DetailViewModel, metaBuild string) {
+	site := versionSiteBuild(metaBuild, vm.SiteBuild)
+	if len(recordVersionLabels(vm.TargetBuild, site)) == 0 {
+		return
+	}
+	render.CollectPageProvExtra(ctx, "record-version-chip", recordVersionChip(vm.TargetBuild, site))
+}
+
+templ DetailFieldsSection(vm DetailViewModel) {
+	<section aria-label="Record fields" class="space-y-2">
+		<h2 class="text-xs font-mono uppercase tracking-wider text-base-content/70">Fields</h2>
+		<div class="overflow-x-auto rounded-box bg-base-200 border border-neutral">
+			<table class="table table-sm">
+				<thead>
+					<tr class="text-xs text-base-content/70 border-neutral">
+						<th class="w-40">Field</th>
+						<th>Value</th>
+					</tr>
+				</thead>
+				<tbody>
+					for _, f := range visibleDetailFields(vm.Meta.Kind, vm.Fields) {
+						if f.HasProv {
+							@render.ProvenanceDrawer(f.ProvRow, f.Statements)
+						}
+						<tr class="border-neutral align-top" data-field={ f.Property }>
+							<th class="font-medium text-xs text-base-content/80">{ f.Label }</th>
+							<td class="text-sm tabular-nums">
+								<div class="max-w-[65ch] whitespace-normal break-words">
+									if f.Status == "missing" {
+										<span class="missing italic text-warning text-xs">not in export</span>
+									} else if f.Status == "empty" {
+										<span class="empty text-base-content/65 text-xs">empty — present, no text</span>
+									} else if len(f.Links) > 0 {
+										<ul class="space-y-1">
+											for _, lnk := range f.Links {
+												<li>
+													if lnk.Href != "" {
+														{ lnk.Prefix }@detailRecordLink(lnk.Href, lnk.Name, lnk.Quality)
+													} else {
+														{ lnk.Name }
+													}
+													if lnk.Suffix != "" {
+														<span class="text-xs text-base-content/70 ml-1">{ lnk.Suffix }</span>
+													}
+												</li>
+											}
+										</ul>
+									} else if f.ClientText {
+										@render.ClientText(fieldVisibleText(f))
+									} else {
+										{ fieldVisibleText(f) }
+									}
+								</div>
+							</td>
+						</tr>
+					}
+				</tbody>
+			</table>
+		</div>
+	</section>
+	if len(hiddenDetailFields(vm.Meta.Kind, vm.Fields)) > 0 {
+		if render.HasPageProvCollector(ctx) {
+			{{ render.CollectPageProvExtra(ctx, "record-hidden-fields", recordHiddenFields(hiddenDetailFields(vm.Meta.Kind, vm.Fields))) }}
+		} else {
+			@recordHiddenFields(hiddenDetailFields(vm.Meta.Kind, vm.Fields))
+		}
+	}
+}
+
+templ recordHiddenFields(fields []DetailField) {
+	<div class="record-hidden-fields space-y-1" data-record-hidden-fields="1">
+		<div class="font-medium">All fields</div>
+		<table class="table table-sm">
+			<tbody>
+				for _, f := range fields {
+					if f.HasProv {
+						@render.ProvenanceDrawer(f.ProvRow, f.Statements)
+					}
+					<tr class="border-neutral align-top" data-field={ f.Property }>
+						<th class="font-medium text-xs">{ f.Label }</th>
+						<td class="text-xs">
+							if f.Status == "missing" {
+								<span class="missing italic">not in export</span>
+							} else if f.Status == "empty" {
+								<span class="empty">empty — present, no text</span>
+							} else if len(f.Links) > 0 {
+								for _, lnk := range f.Links {
+									<span class="mr-1">{ lnk.Name }</span>
+								}
+							} else {
+								<span class="break-words">{ f.Text }</span>
+							}
+						</td>
+					</tr>
+				}
+			</tbody>
+		</table>
+	</div>
+}
+
+templ ModelEmptyProvenance(m *models.RecordModelView) {
+	<div class="model-empty-provenance text-xs text-base-content/70 space-y-1">
+		if m.State == "not-in-client-export" {
+			<p>
+				This record is not in the client Creature export (status <code>not-in-client-export</code> — install-wide check pending;
+				no <code>CLIENT-DISCOVERY-2.md</code> row yet). Manifest: { m.ManifestCountsSummary } · asset { m.AssetBuildPin }.
+			</p>
+		} else if m.State == "export-failed" {
+			<p>
+				FileDataID <span class="font-mono">{ fmt.Sprintf("%d", m.FDID) }</span> is recorded as <code>export-failed</code>
+				({ m.FailureClass }) in the { m.AssetBuildPin } manifest; no model file is served.
+				Manifest: { m.ManifestCountsSummary }.
+			</p>
+		} else {
+			<p>
+				No exported model for this record in the { m.AssetBuildPin } sidecar subset
+				(status <code>no-model-in-export</code> — install-wide check pending; no <code>CLIENT-DISCOVERY-2.md</code> row yet,
+				so this is an export-level verdict, not a client-capability proof).
+				Manifest: { m.ManifestCountsSummary }.
+			</p>
+		}
+	</div>
+}
+
 templ ModelViewerSection(m *models.RecordModelView) {
 	if m.State == "exported" {
 		<section
@@ -589,34 +672,19 @@ templ ModelViewerSection(m *models.RecordModelView) {
 			<script type="module" src="/static/model-viewer.js"></script>
 		</section>
 	} else {
-		<section aria-label="3D model" class="model-section space-y-2 rounded-box bg-base-200 border border-neutral p-4">
-			<h2 class="text-xs font-mono uppercase tracking-wider text-base-content/70">3D model</h2>
-			<div class="model-empty space-y-1 text-xs text-base-content/80">
-				if m.State == "not-in-client-export" {
-					<p class="state-title font-semibold text-base-content">Not in this client build</p>
-					<p>
-						This record is not in the client Creature export (status <code>not-in-client-export</code> — install-wide check pending;
-						no <code>CLIENT-DISCOVERY-2.md</code> row yet). Manifest: { m.ManifestCountsSummary } · asset { m.AssetBuildPin }.
-						<a class="link link-primary" href="/models/coverage">Model coverage</a>
-					</p>
-				} else if m.State == "export-failed" {
-					<p class="state-title font-semibold text-base-content">Model export failed</p>
-					<p>
-						FileDataID <span class="font-mono">{ fmt.Sprintf("%d", m.FDID) }</span> is recorded as <code>export-failed</code>
-						({ m.FailureClass }) in the { m.AssetBuildPin } manifest; no model file is served.
-						Manifest: { m.ManifestCountsSummary }.
-						<a class="link link-primary" href="/models/coverage">Model coverage</a>
-					</p>
-				} else {
-					<p class="state-title font-semibold text-base-content">No model in this client export</p>
-					<p class="max-w-[65ch]">No exported model for this record in the { m.AssetBuildPin } sidecar subset
-						(status <code>no-model-in-export</code> — install-wide check pending; no <code>CLIENT-DISCOVERY-2.md</code> row yet,
-						so this is an export-level verdict, not a client-capability proof).
-						Manifest: { m.ManifestCountsSummary }.
-						<a class="link link-primary" href="/models/coverage">Model coverage</a>
-					</p>
-				}
-			</div>
+		<section aria-label="3D model" class="model-section model-unavailable space-y-1" data-model-status={ m.ManifestStatus }>
+			if m.State == "not-in-client-export" {
+				<p class="state-title text-xs text-base-content/75">Not in this client build · <a class="link link-primary" href="/models/coverage">Model coverage</a></p>
+			} else if m.State == "export-failed" {
+				<p class="state-title text-xs text-base-content/75">Model export failed · <a class="link link-primary" href="/models/coverage">Model coverage</a></p>
+			} else {
+				<p class="state-title text-xs text-base-content/75">No model in this client export · <a class="link link-primary" href="/models/coverage">Model coverage</a></p>
+			}
+			if render.HasPageProvCollector(ctx) {
+				{{ render.CollectPageProvExtra(ctx, "model-empty-state", ModelEmptyProvenance(m)) }}
+			} else {
+				@ModelEmptyProvenance(m)
+			}
 		</section>
 	}
 }

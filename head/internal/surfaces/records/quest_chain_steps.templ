@@ -10,9 +10,6 @@ templ QuestStepsSection(s QuestStepsVM) {
 	<section data-section="quest-steps" aria-labelledby="quest-steps-heading" class="space-y-3 rounded-box bg-base-200 border border-neutral p-4">
 		<div class="flex flex-wrap items-baseline justify-between gap-2">
 			<h2 id="quest-steps-heading" class="text-xs font-mono uppercase tracking-wider text-base-content/70">Quest steps</h2>
-			if s.LayerNote != "" {
-				<span class="font-mono text-xs text-base-content/60">{ s.LayerNote }</span>
-			}
 		</div>
 		<ol class="list-decimal pl-5 space-y-3 text-sm">
 			<li data-step="pickup">
@@ -46,9 +43,6 @@ templ QuestStepsSection(s QuestStepsVM) {
 							</li>
 						}
 					</ul>
-					if s.ObjectiveLayer != "" {
-						<p class="mt-1 text-xs text-base-content/65">Layer: { s.ObjectiveLayer }</p>
-					}
 				} else if s.ObjectiveText == "" {
 					<p class="mt-0.5 text-xs text-base-content/75">not recorded</p>
 				}
@@ -66,7 +60,28 @@ templ QuestStepsSection(s QuestStepsVM) {
 				}
 			</li>
 		</ol>
+		if s.LayerNote != "" || s.ObjectiveLayer != "" {
+			if sectionProvenanceInline(ctx) {
+				<details class="record-section-prov text-xs">
+					<summary>Sources &amp; provenance</summary>
+					@questStepsProvenance(s)
+				</details>
+			} else {
+				{{ render.CollectPageProvExtra(ctx, "quest-steps-prov", questStepsProvenance(s)) }}
+			}
+		}
 	</section>
+}
+
+templ questStepsProvenance(s QuestStepsVM) {
+	<div class="text-xs space-y-1">
+		if s.LayerNote != "" {
+			<div class="font-mono text-xs">{ s.LayerNote }</div>
+		}
+		if s.ObjectiveLayer != "" {
+			<p class="text-xs text-base-content/65">Layer: { s.ObjectiveLayer }</p>
+		}
+	</div>
 }
 
 templ questStepEndpoint(step QuestStepNPC) {
@@ -82,9 +97,6 @@ templ QuestChainSection(c QuestChainVM) {
 	<section data-section="quest-chain" aria-labelledby="quest-chain-heading" class="space-y-3 rounded-box bg-base-200 border border-neutral p-4">
 		<div class="flex flex-wrap items-baseline justify-between gap-2">
 			<h2 id="quest-chain-heading" class="text-xs font-mono uppercase tracking-wider text-base-content/70">Quest chain</h2>
-			if c.LayerNote != "" {
-				<span class="font-mono text-xs text-base-content/60">{ c.LayerNote }</span>
-			}
 		</div>
 		if !c.HasLinks {
 			if c.LookupFailed {
@@ -112,5 +124,19 @@ templ QuestChainSection(c QuestChainVM) {
 				}
 			</div>
 		}
+		if c.LayerNote != "" {
+			if sectionProvenanceInline(ctx) {
+				<details class="record-section-prov text-xs">
+					<summary>Sources &amp; provenance</summary>
+					@questChainProvenance(c)
+				</details>
+			} else {
+				{{ render.CollectPageProvExtra(ctx, "quest-chain-prov", questChainProvenance(c)) }}
+			}
+		}
 	</section>
+}
+
+templ questChainProvenance(c QuestChainVM) {
+	<div class="font-mono text-xs">{ c.LayerNote }</div>
 }

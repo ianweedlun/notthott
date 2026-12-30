@@ -178,8 +178,9 @@ func TestQuestStepsAndChainHTMLSections(t *testing.T) {
 	if steps.Find(`a[href="/items/777777"]`).Length() != 0 {
 		t.Errorf("unverified item 777777 must not be linked")
 	}
-	if txt := steps.Text(); !strings.Contains(txt, "world:polestar") || !strings.Contains(txt, "world:questie") {
-		t.Errorf("steps section missing source layers in text: %q", txt)
+	provSteps := steps.Text() + " " + doc.Find("footer details.prov-drawer").Text()
+	if !strings.Contains(provSteps, "world:polestar") || !strings.Contains(provSteps, "world:questie") {
+		t.Errorf("steps provenance missing source layers: %q", provSteps)
 	}
 
 	chain := doc.Find(`section[data-section="quest-chain"]`)
