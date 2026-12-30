@@ -79,6 +79,12 @@ func (p pgStatementQuerier) ItemLearnEdges(ctx context.Context) (map[int64][]ora
 	return oracle2.SpellLearnByItem(ctx, p.pool), nil
 }
 
+// ItemRecipeTeachMap implements the optional ItemRecipeTeachesQuerier: the
+// additive annot:foreverfraddons item.recipe_teaches index.
+func (p pgStatementQuerier) ItemRecipeTeachMap(ctx context.Context) (map[int64]oracle2.HeldRecipeTeach, error) {
+	return oracle2.RecipeTeachesByItem(ctx, p.pool), nil
+}
+
 // MapPinVM is one plotted marker at 0-100 zone-percent coordinates. Pins never
 // draw text inside <svg> so Method M map_label_words stays 0.
 type MapPinVM struct {

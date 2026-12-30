@@ -55,6 +55,57 @@ type FieldLinkGroup struct {
 	Links []FieldLink
 }
 
+// taughtFieldLinks converts item.teaches field rows (teaches_items /
+// teaches_spells) into linked chips rather than raw JSON braces. items=true
+// means each row names a recipe-book item (/items/<id>); otherwise a taught
+// spell (/spells/<id>).
+func teachFieldLinks(v any, items bool) []FieldLink {
+	var rows []map[string]any
+	switch t := v.(type) {
+	case []map[string]any:
+		rows = t
+	case []any:
+		for _, el := range t {
+			if m, ok := el.(map[string]any); ok {
+				rows = append(rows, m)
+			}
+		}
+	}
+	out := make([]FieldLink, 0, len(rows))
+	for _, m := range rows {
+		id := int64(0)
+		keys := []string{"spell_id"}
+		prefix := "/spells/%d"
+		if items {
+			keys = []string{"item_id"}
+			prefix = "/items/%d"
+		}
+		for _, k := range keys {
+			switch t := m[k].(type) {
+			case int64:
+				id = t
+			case int:
+				id = int64(t)
+			case float64:
+				id = int64(t)
+			}
+		}
+		if id <= 0 {
+			continue
+		}
+		href := strings.TrimSpace(fmt.Sprintf("%v", m["href"]))
+		if href == "" || href == "<nil>" {
+			href = fmt.Sprintf(prefix, id)
+		}
+		name := strings.TrimSpace(fmt.Sprintf("%v", m["name"]))
+		if name == "" || name == "<nil>" {
+			name = fmt.Sprintf("Record #%d", id)
+		}
+		out = append(out, FieldLink{Href: href, Name: name})
+	}
+	return out
+}
+
 // learnedFromItemLinks converts learned_from_items field rows (client
 // item-taught spell sources) into item links (/items/<id>) with the item name.
 func learnedFromItemLinks(v any) []FieldLink {
@@ -261,6 +312,13 @@ func handleAsk(w http.ResponseWriter, r *http.Request) {
 						vm.LinkGroups = append(vm.LinkGroups, lg)
 						continue
 					}
+				}
+				if k == "teaches_items" || k == "teaches_spells" {
+					linkKeys[k] = true
+					if links := teachFieldLinks(resp.Fields[k], k == "teaches_items"); len(links) > 0 {
+						vm.LinkGroups = append(vm.LinkGroups, FieldLinkGroup{Label: k, Links: links})
+					}
+					continue
 				}
 			}
 			fieldsForDisplay := resp.Fields

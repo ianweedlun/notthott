@@ -29,6 +29,7 @@ const (
 	intentVendorStock     = "vendors.stock_by_npc"
 	intentNPCDrops        = "npc.drops"
 	intentItemPrice       = "item.price"
+	intentItemTeaches     = "item.teaches"
 	intentUnheldDomain    = "unheld_domain"
 
 	viewKindProfTrainer     = "trainer_profession_in_zone"
@@ -68,13 +69,16 @@ var (
 	expandPriceOfRe          = regexp.MustCompile(`(?i)^what\s+(?:is\s+the\s+)?(?:sell\s+)?price\s+of\s+(.+?)\s*[?.!]*$`)
 	expandWhatCostRe         = regexp.MustCompile(`(?i)^what\s+does\s+((?:item\s+#?\d+)|.+?)\s+cost\s*[?.!]*$`)
 
-	expandBCraftRe       = regexp.MustCompile(`(?i)^what\s+profession\s+(?:makes?|crafts?|creates?)\s+(.+?)\s*[?.!]*$`)
-	expandBItemSpellRe   = regexp.MustCompile(`(?i)^what\s+item\s+teaches?\s+(.+?)\s*[?.!]*$`)
-	expandBRepRequiredRe = regexp.MustCompile(`(?i)^what\s+reputation\s+is\s+required\s+(?:for|to\s+buy)\s+(.+?)\s*[?.!]*$`)
-	expandBRepNeedRe     = regexp.MustCompile(`(?i)^what\s+reputation\s+do\s+i\s+need\s+(?:for|to\s+buy)\s+(.+?)\s*[?.!]*$`)
-	expandBDungeonLootRe = regexp.MustCompile(`(?i)^what\s+loot\s+drops\s+in\s+(.+?)\s*[?.!]*$`)
-	expandBProfServiceRe = regexp.MustCompile(`(?i)^what\s+trainer\s+service\s+(?:teaches?|covers?)\s+(.+?)\s*[?.!]*$`)
-	expandBLearnLevelRe  = regexp.MustCompile(`(?i)^what\s+level\s+do\s+i\s+learn\s+(.+?)\s*[?.!]*$`)
+	expandBCraftRe     = regexp.MustCompile(`(?i)^what\s+profession\s+(?:makes?|crafts?|creates?)\s+(.+?)\s*[?.!]*$`)
+	expandBItemSpellRe = regexp.MustCompile(`(?i)^(?:what|which)\s+items?\s+teach(?:es)?\s+(.+?)\s*[?.!]*$`)
+	// "what does item <name or id> teach?" — anchored to the literal word item
+	// so it never shadows the trainer forms ("what does <NPC> teach?").
+	expandItemWhatTeachesRe = regexp.MustCompile(`(?i)^what\s+does\s+item\s+#?(.+?)\s+teach\s*[?.!]*$`)
+	expandBRepRequiredRe    = regexp.MustCompile(`(?i)^what\s+reputation\s+is\s+required\s+(?:for|to\s+buy)\s+(.+?)\s*[?.!]*$`)
+	expandBRepNeedRe        = regexp.MustCompile(`(?i)^what\s+reputation\s+do\s+i\s+need\s+(?:for|to\s+buy)\s+(.+?)\s*[?.!]*$`)
+	expandBDungeonLootRe    = regexp.MustCompile(`(?i)^what\s+loot\s+drops\s+in\s+(.+?)\s*[?.!]*$`)
+	expandBProfServiceRe    = regexp.MustCompile(`(?i)^what\s+trainer\s+service\s+(?:teaches?|covers?)\s+(.+?)\s*[?.!]*$`)
+	expandBLearnLevelRe     = regexp.MustCompile(`(?i)^what\s+level\s+do\s+i\s+learn\s+(.+?)\s*[?.!]*$`)
 
 	expandZoneIDTargetRe    = regexp.MustCompile(`(?i)^(?:zone\s+)?#?(\d+)$`)
 	expandExplicitItemCueRe = regexp.MustCompile(`(?i)^(?:item\s+#?\d+|#?\d+)$`)
@@ -91,7 +95,7 @@ func expandAllPatterns() []*regexp.Regexp {
 		expandVendorSellRe, expandVendorCountRe, expandVendorIDRe,
 		expandNPCDropsCanRe,
 		expandPriceHowMuchRe, expandPriceSellForRe, expandPriceHowMuchItemRe, expandPriceOfRe, expandWhatCostRe,
-		expandBCraftRe, expandBItemSpellRe, expandBRepRequiredRe, expandBRepNeedRe,
+		expandBCraftRe, expandBItemSpellRe, expandItemWhatTeachesRe, expandBRepRequiredRe, expandBRepNeedRe,
 		expandBDungeonLootRe, expandBProfServiceRe, expandBLearnLevelRe,
 	}
 }
@@ -106,6 +110,11 @@ type expandRule struct {
 // Ordered rules: training cost precedes item price so "how much does training X
 // cost?" never falls into item.price or questCostPatterns.
 var expandRules = []expandRule{
+	// Item-teaches rules run first: "what item teaches X" / "what does item Y
+	// teach" must never fall into the unheld domain or the NPC trainer form
+	// ("what does <NPC> teach?").
+	{kind: "item_teaches_spell", intent: intentItemTeaches, re: expandBItemSpellRe},
+	{kind: "item_what_teaches", intent: intentItemTeaches, re: expandItemWhatTeachesRe},
 	{kind: "profession", intent: intentProfTrainer, re: expandProfWhoRe},
 	{kind: "profession", intent: intentProfTrainer, re: expandProfWhereRe},
 	{kind: "profession", intent: intentProfTrainer, re: expandBareProfTrainerRe},
@@ -125,7 +134,6 @@ var expandRules = []expandRule{
 	{kind: "item_price", intent: intentItemPrice, re: expandWhatCostRe},
 
 	{kind: "unheld", intent: intentUnheldDomain, reason: "no_recipe_data", re: expandBCraftRe},
-	{kind: "unheld", intent: intentUnheldDomain, reason: "no_item_teaches_spell_data", re: expandBItemSpellRe},
 	{kind: "unheld", intent: intentUnheldDomain, reason: "no_item_rep_requirement_data", re: expandBRepRequiredRe},
 	{kind: "unheld", intent: intentUnheldDomain, reason: "no_item_rep_requirement_data", re: expandBRepNeedRe},
 	{kind: "unheld", intent: intentUnheldDomain, reason: "no_dungeon_loot_data", re: expandBDungeonLootRe},
@@ -156,6 +164,10 @@ func expandPreDispatch(ctx context.Context, store Store, text string) (*Response
 	}
 	var resp Response
 	switch rule.kind {
+	case "item_teaches_spell":
+		resp = handleExpandItemTeachesSpell(ctx, store, m[1])
+	case "item_what_teaches":
+		resp = handleExpandItemWhatTeaches(ctx, store, m[1])
 	case "profession":
 		resp = handleExpandProfessionTrainer(ctx, store, m[1], m[2])
 	case "trainers_in_place":

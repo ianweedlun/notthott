@@ -1521,10 +1521,21 @@ func (l livePGStore) SectionItemLearnEdges(ctx context.Context) map[int64][]orac
 	return oracle2.SpellLearnByItem(ctx, l.pool)
 }
 
+// sectionItemRecipeTeachQuerier is the optional live-store extension exposing
+// the additive annot:foreverfraddons item.recipe_teaches index.
+type sectionItemRecipeTeachQuerier interface {
+	SectionItemRecipeTeaches(ctx context.Context) map[int64]oracle2.HeldRecipeTeach
+}
+
+func (l livePGStore) SectionItemRecipeTeaches(ctx context.Context) map[int64]oracle2.HeldRecipeTeach {
+	return oracle2.RecipeTeachesByItem(ctx, l.pool)
+}
+
 // attachSectionItemTeaches adds the additive item Teaches block (page + API
-// parity with records.ItemTeachesResult) ONLY for source-backed items whose
-// teach-spell edge survived the availability gate. Zero-source DB2 links (item
-// 3090) have no kept edge, so no field is added.
+// parity with records.ItemTeachesResult) for items that hold at least one
+// merged teach edge: kept learned_from_items edges OR client-corroborated
+// annot:foreverfraddons recipe-book teaching links. Zero-source DB2 links (item
+// 3090) hold neither, so no field is added.
 func attachSectionItemTeaches(ctx context.Context, sq sectionStatementQuerier, store Store, id string, fields map[string]any) {
 	emit := func(res *records.ItemTeachesResult) {
 		if res == nil || res.Total == 0 {
@@ -1544,19 +1555,25 @@ func attachSectionItemTeaches(ctx context.Context, sq sectionStatementQuerier, s
 		emit(inj)
 		return
 	}
-	eq, ok := store.(sectionItemLearnQuerier)
-	if !ok {
-		return
-	}
 	iid, err := strconv.ParseInt(strings.TrimSpace(id), 10, 64)
 	if err != nil || iid <= 0 {
 		return
 	}
-	edges := eq.SectionItemLearnEdges(ctx)[iid]
-	if len(edges) == 0 {
+	var edges []oracle2.SpellLearnEdge
+	if eq, ok := store.(sectionItemLearnQuerier); ok {
+		edges = eq.SectionItemLearnEdges(ctx)[iid]
+	}
+	var recipe *oracle2.HeldRecipeTeach
+	if rq, ok := store.(sectionItemRecipeTeachQuerier); ok {
+		if rt, okRT := rq.SectionItemRecipeTeaches(ctx)[iid]; okRT {
+			r := rt
+			recipe = &r
+		}
+	}
+	if len(edges) == 0 && (recipe == nil || len(recipe.SpellIDs) == 0) {
 		return
 	}
-	ids := make([]string, 0, len(edges))
+	ids := make([]string, 0, len(edges)+4)
 	seen := map[int64]bool{}
 	for _, e := range edges {
 		if e.SpellID > 0 && !seen[e.SpellID] {
@@ -1564,11 +1581,19 @@ func attachSectionItemTeaches(ctx context.Context, sq sectionStatementQuerier, s
 			ids = append(ids, strconv.FormatInt(e.SpellID, 10))
 		}
 	}
+	if recipe != nil {
+		for _, sid := range recipe.SpellIDs {
+			if sid > 0 && !seen[sid] {
+				seen[sid] = true
+				ids = append(ids, strconv.FormatInt(sid, 10))
+			}
+		}
+	}
 	var spellStmts []oracle2.StatementRow
 	if sq != nil && len(ids) > 0 {
 		spellStmts, _ = sq.SectionStatements(ctx, []string{"spell"}, ids)
 	}
-	emit(records.BuildItemTeaches(edges, spellStmts))
+	emit(records.BuildItemTeachesMerged(edges, recipe, spellStmts))
 }
 
 // attachSectionLearnedFrom exposes tier-0 client item-taught learn sources
