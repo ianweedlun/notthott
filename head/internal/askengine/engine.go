@@ -227,6 +227,16 @@ func dispatch(ctx context.Context, store Store, text string, sess *SessionState)
 		return *r
 	}
 
+	// 6-oq. Object quest-starter questions ("what quests does object <x>
+	// start?", "which quests start from object <x>?", "quests started by
+	// object <x>"): resolves an object target and answers from the shared
+	// object.quest_ids ∪ reverse quest.object_givers union. Runs before the
+	// NPC quest-giver phrasings so object targets never misroute to
+	// npc.quests_given; unresolved/non-object targets fall through unchanged.
+	if r, ok := objectQuestsPreDispatch(ctx, store, text); ok {
+		return *r
+	}
+
 	// 6. NPC loot-drop natural phrasings ("what does <NPC> drop?", "what drops
 	// from <NPC>?", "loot from <NPC>?"): NPC-target-only, runs BEFORE item
 	// drop sources so "what drops from <NPC>?" is not swallowed by

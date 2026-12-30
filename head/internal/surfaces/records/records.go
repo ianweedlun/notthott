@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -900,7 +901,15 @@ type DetailViewModel struct {
 	QuestSteps        *QuestStepsVM
 	QuestChain        *QuestChainVM
 	QuestStarterItems *QuestStarterItemsVM
-	QuestRewards      *W7QuestRewardsVM
+	// QuestObjectStarters is the additive Object starters block for quests
+	// carrying an annot:foreverfraddons quest.object_givers statement (gameobject
+	// quest starters, separate from NPC givers).
+	QuestObjectStarters *QuestObjectStartersVM
+	// ObjectStarterExtraQuests is the additive Additional object-started quests
+	// block for objects whose reverse quest.object_givers index adds quests not
+	// already in the object's existing quest_ids field.
+	ObjectStarterExtraQuests *ObjectStarterExtraQuestsVM
+	QuestRewards             *W7QuestRewardsVM
 	// NPCQuests is the additive quest giver/turn-in list for NPC records.
 	NPCQuests *W7NPCQuestsVM
 	// NPCServices is the additive server npcflag-derived Services block for
@@ -1057,6 +1066,13 @@ func collectLinkedRefs(kind string, byProp map[string]oracle2.FieldRow) []oracle
 				}
 			}
 		}
+		if r, ok := byProp["object_givers"]; ok {
+			if parsed, ok := oracle2.ParseObjectGiversValue(r.ValueJSON); ok {
+				for _, oid := range parsed.ObjectIDs {
+					refs = append(refs, oracle2.EntityRef{Kind: "object", ID: strconv.FormatInt(oid, 10)})
+				}
+			}
+		}
 		for _, prop := range []string{"giver_npcs", "finisher_npcs"} {
 			if r, ok := byProp[prop]; ok {
 				if ids, ok := decodeJSONArray[int64](r.ValueJSON); ok {
@@ -1165,6 +1181,7 @@ var propertyLabels = map[string]string{
 	"giver_npcs":         "Giver NPCs",
 	"finisher_npcs":      "Finisher NPCs",
 	"starter_items":      "Starter items",
+	"object_givers":      "Object starters",
 	"prereq":             "Prerequisites",
 	"item_rewards":       "Item rewards",
 	"money":              "Money reward",
@@ -1221,7 +1238,7 @@ func labelForProperty(kind, prop string) string {
 
 var preferredPropOrder = map[string][]string{
 	"item":   {"name", "quality", "item_level", "required_level", "inventory_type", "buy_price", "sell_price", "icon_id"},
-	"quest":  {"title", "level", "min_level", "side", "zone", "zone_name", "type", "classes", "races", "objective_text", "description", "typed_objectives", "givers", "finishers", "giver_npcs", "finisher_npcs", "starter_items", "prereq", "item_rewards", "money", "reputation_rewards"},
+	"quest":  {"title", "level", "min_level", "side", "zone", "zone_name", "type", "classes", "races", "objective_text", "description", "typed_objectives", "givers", "finishers", "giver_npcs", "finisher_npcs", "starter_items", "object_givers", "prereq", "item_rewards", "money", "reputation_rewards"},
 	"npc":    {"name", "subname", "level", "zone"},
 	"object": {"name", "type", "zone", "quest_ids", "quest_links"},
 	"spell":  {"name", "description", "icon_id", "power_cost", "subtext", "aura_description"},
@@ -1552,6 +1569,26 @@ func buildDetailViewModel(kind, id string, fieldRows []oracle2.FieldRow, stmts [
 					})
 				}
 				return makeField(prop, lbl, "", "present", false, links)
+			}
+		case "object_givers":
+			if kind == "quest" {
+				if parsed, ok := oracle2.ParseObjectGiversValue(r.ValueJSON); ok {
+					ids := append([]int64(nil), parsed.ObjectIDs...)
+					sort.Slice(ids, func(i, j int) bool { return ids[i] < ids[j] })
+					links := make([]LinkedEntity, 0, len(ids))
+					for _, oid := range ids {
+						os := strconv.FormatInt(oid, 10)
+						nm := names[oracle2.EntityRef{Kind: "object", ID: os}]
+						if nm == "" {
+							nm = "Object " + os
+						}
+						links = append(links, LinkedEntity{
+							Href: "/objects/" + os,
+							Name: nm,
+						})
+					}
+					return makeField(prop, lbl, "", "present", false, links)
+				}
 			}
 		case "giver_npcs", "finisher_npcs":
 			if ids, ok := decodeJSONArray[int64](r.ValueJSON); ok {

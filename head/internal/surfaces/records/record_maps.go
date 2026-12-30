@@ -1987,6 +1987,9 @@ func attachDetailExtras(
 			return err
 		}
 		vm.Locations = locs
+		if oid, oerr := strconv.ParseInt(strings.TrimSpace(vm.ID), 10, 64); oerr == nil && oid > 0 {
+			vm.ObjectStarterExtraQuests = buildObjectStarterExtraQuests(ctx, oid, stmtSrc, allNames, ensureNames)
+		}
 	case "quest":
 		ql, err := buildQuestLocations(ctx, byProp, allNames, ensureNames, stmtSrc, build)
 		if err != nil {
@@ -1994,6 +1997,7 @@ func attachDetailExtras(
 		}
 		vm.QuestLocations = ql
 		vm.QuestStarterItems = buildQuestStarterItems(ctx, byProp, allNames, ensureNames)
+		vm.QuestObjectStarters = buildQuestObjectStarters(ctx, byProp, allNames, ensureNames)
 	case "vendor":
 		vx, err := buildVendorExtras(ctx, vm.ID, byProp, allNames, ensureNames, stmtSrc, build)
 		if err != nil {

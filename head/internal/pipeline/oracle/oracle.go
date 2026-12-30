@@ -249,6 +249,10 @@ func BuildToPG(ctx context.Context, pool *pgxpool.Pool, opts Options) (*BuildRep
 	if err != nil {
 		return nil, fmt.Errorf("load foreverfraddons limited_stock layer: %w", err)
 	}
+	ffQG, err := decodeForeverFraddonsQG(ffDB)
+	if err != nil {
+		return nil, fmt.Errorf("load foreverfraddons object_givers layer: %w", err)
+	}
 	ffPrank, err := loadPinnedForeverFraddonsPrank(opts.ForeverFraddonsPrank)
 	if err != nil {
 		return nil, fmt.Errorf("load foreverfraddons prank layer: %w", err)
@@ -991,6 +995,11 @@ func BuildToPG(ctx context.Context, pool *pgxpool.Pool, opts Options) (*BuildRep
 	// Additive npc.limited_stock (server npc_vendor base stock capacity and
 	// base restock interval) joined to held npc/item entities.
 	if _, err := addForeverFraddonsVlim(b, ffVlim); err != nil {
+		return nil, err
+	}
+	// Additive quest.object_givers (qg 'o' object-starter refs) joined to held
+	// quest/object entities; 'c' NPC refs are counted and ignored.
+	if _, err := addForeverFraddonsObjectGivers(b, ffQG); err != nil {
 		return nil, err
 	}
 	// Additive skill_line.rank_trainers (profession-rank trainer lists) gated on

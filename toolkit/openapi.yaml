@@ -4092,6 +4092,51 @@ components:
                   type: [string, 'null']
                 zone_name_source:
                   type: [string, 'null']
+                object_givers:
+                  type: array
+                  description: >-
+                    Additive quest Object starters list: gameobjects that start
+                    the quest from annot:foreverfraddons quest.object_givers
+                    (foreverfraddons/forever-db qg 'o' refs), one row per object
+                    sorted by object_id ascending with object_id/id/name/href.
+                    Omitted when the quest holds no object starter; fields.givers
+                    and fields.giver_npcs are never modified.
+                  items:
+                    type: object
+                    required: [object_id, id, name, href]
+                    properties:
+                      object_id:
+                        type: integer
+                      id:
+                        type: integer
+                      name:
+                        type: string
+                      href:
+                        type: string
+                object_givers_total:
+                  type: integer
+                  minimum: 0
+                  description: Object starter count; equals len(object_givers) and the rendered HTML Object starters block row count. Present only alongside object_givers.
+                object_givers_provenance:
+                  type: object
+                  description: Provenance for the additive quest Object starters block (layer, attribution, source, target build, slice build, source commit, derivation, honest note).
+                  properties:
+                    layer:
+                      type: string
+                    attribution:
+                      type: string
+                    source:
+                      type: string
+                    target_build:
+                      type: string
+                    slice_build:
+                      type: string
+                    source_commit:
+                      type: string
+                    derivation:
+                      type: string
+                    note:
+                      type: string
                 rewards:
                   description: >-
                     Typed reward items on a v2 world DB; null with
@@ -4490,6 +4535,31 @@ components:
                   type: [string, 'null']
                 zone_name_source:
                   type: [string, 'null']
+                object_starter_quests_extra:
+                  type: array
+                  description: >-
+                    Additive net-new object-started quest links: quests in the
+                    reverse annot:foreverfraddons quest.object_givers index that
+                    are NOT already in the object's existing quest_ids field, one
+                    row per quest sorted by quest_id ascending with
+                    quest_id/id/name/href. Existing quest_ids/quest_links fields
+                    and counts stay unchanged. Omitted when the delta is empty.
+                  items:
+                    type: object
+                    required: [quest_id, id, name, href]
+                    properties:
+                      quest_id:
+                        type: integer
+                      id:
+                        type: integer
+                      name:
+                        type: string
+                      href:
+                        type: string
+                object_starter_quests_extra_total:
+                  type: integer
+                  minimum: 0
+                  description: Net-new object-starter quest count; equals len(object_starter_quests_extra) and the rendered HTML Additional object-started quests block row count. Present only alongside object_starter_quests_extra.
     DungeonEncounter:
       type: object
       required: [id, name, boss_npc, match]
