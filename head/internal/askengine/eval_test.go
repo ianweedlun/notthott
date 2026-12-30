@@ -222,13 +222,11 @@ func TestAskEvalAll302RoutingOffline(t *testing.T) {
 				}
 			}
 		}
-		// Quest giver rows: seed a synthetic quest for CSV rows that route to
-		// quest.givers (and for pre-supersession legacy rows whose query is an
-		// explicit "quest"-token giver phrasing still pinned to quest.fact —
-		// the pending orchestrator CSV supersession moves those to quest.givers).
-		legacyGiverRow := row.Intent == "quest.fact" && row.EntityKind == "quest" &&
-			row.Field == "title" && matchQuestGiversExplicitQuery(row.Query)
-		if row.EntityKind == "quest" && row.EntityID != "" && (row.Intent == questGiversIntent || legacyGiverRow) {
+		// quest.givers CSV rows: the offline store holds no world data, so seed
+		// a synthetic quest (plus synthetic NPC givers sized so giver_total
+		// naturally equals the CSV expectation) to exercise the real
+		// quest.givers routing and answer path instead of skipping the row.
+		if row.Intent == questGiversIntent && row.EntityKind == "quest" && row.EntityID != "" {
 			if qid, qerr := strconv.ParseInt(strings.TrimSpace(row.EntityID), 10, 64); qerr == nil && qid > 0 {
 				title := fmt.Sprintf("Synthetic Offline Quest %d", qid)
 				if row.Field == "title" && strings.TrimSpace(row.ExpectedValue) != "" {
@@ -258,12 +256,8 @@ func TestAskEvalAll302RoutingOffline(t *testing.T) {
 		}
 		total++
 		resp := Ask(ctx, st, row.Query, nil)
-		wantIntent := row.Intent
-		if legacyGiverRow {
-			wantIntent = questGiversIntent
-		}
-		if resp.Intent == wantIntent {
-			if legacyGiverRow || row.Intent == questGiversIntent {
+		if resp.Intent == row.Intent {
+			if row.Intent == questGiversIntent {
 				if fails := checkGiverOfflineRow(row, resp); len(fails) > 0 {
 					t.Errorf("%s:%d %q: %s", row.File, row.RowNum, row.Query, strings.Join(fails, "; "))
 					continue
@@ -272,7 +266,7 @@ func TestAskEvalAll302RoutingOffline(t *testing.T) {
 			matched++
 		} else {
 			t.Errorf("%s:%d %q: expected intent %q, got %q (status=%q reason=%q)",
-				row.File, row.RowNum, row.Query, wantIntent, resp.Intent, resp.Status, resp.Reason)
+				row.File, row.RowNum, row.Query, row.Intent, resp.Intent, resp.Status, resp.Reason)
 		}
 	}
 	t.Logf("ASK EVAL OFFLINE ROUTING: matched=%d/%d (across all %d CSV rows)", matched, total, len(rows))
