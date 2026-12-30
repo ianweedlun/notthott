@@ -7,7 +7,7 @@ import (
 )
 
 templ W7QuestRewardsSection(s W7QuestRewardsVM) {
-	<section data-section="quest-rewards" aria-labelledby="quest-rewards-heading" class="space-y-3 rounded-box bg-base-200 border border-neutral p-4">
+	<section id="quest-rewards" data-section="quest-rewards" aria-labelledby="quest-rewards-heading" class="space-y-3 rounded-box bg-base-200 border border-neutral p-4">
 		<h2 id="quest-rewards-heading" class="text-xs font-mono uppercase tracking-wider text-base-content/70">Rewards</h2>
 		if !s.HasAnyContent {
 			<p class="text-sm text-base-content/75">No structured rewards recorded.</p>
@@ -104,7 +104,7 @@ templ npcQuestsEmptyNote() {
 templ W7NPCQuestsSection(s W7NPCQuestsVM) {
 	if len(s.Given) == 0 && len(s.Finished) == 0 && s.Caption == "" {
 		if sectionProvenanceInline(ctx) {
-			<section data-section="npc-quests" aria-labelledby="npc-quests-heading" class="space-y-3 rounded-box bg-base-200 border border-neutral p-4">
+			<section id="npc-quests" data-section="npc-quests" aria-labelledby="npc-quests-heading" class="space-y-3 rounded-box bg-base-200 border border-neutral p-4">
 				<h2 id="npc-quests-heading" class="text-xs font-mono uppercase tracking-wider text-base-content/70">Quests given &amp; turn-ins</h2>
 				<div class="space-y-4 text-sm">
 					<div data-npc-quests-group="given" class="space-y-1">
@@ -121,7 +121,7 @@ templ W7NPCQuestsSection(s W7NPCQuestsVM) {
 			{{ render.CollectPageProvExtra(ctx, "npc-quests-empty", npcQuestsEmptyNote()) }}
 		}
 	} else {
-	<section data-section="npc-quests" aria-labelledby="npc-quests-heading" class="space-y-3 rounded-box bg-base-200 border border-neutral p-4">
+	<section id="npc-quests" data-section="npc-quests" aria-labelledby="npc-quests-heading" class="space-y-3 rounded-box bg-base-200 border border-neutral p-4">
 		<h2 id="npc-quests-heading" class="text-xs font-mono uppercase tracking-wider text-base-content/70">Quests given &amp; turn-ins</h2>
 		<div class="space-y-4 text-sm">
 			<div data-npc-quests-group="given" class="space-y-1">

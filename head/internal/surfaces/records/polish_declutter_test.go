@@ -172,15 +172,24 @@ func TestPolishItem728RawJSONAndProvenanceDrawer(t *testing.T) {
 	if strings.Contains(outside, `"spell_ids"`) {
 		t.Errorf("/items/728 raw JSON visible outside <details>")
 	}
-	// Clean display formatting outside <details>.
-	if !strings.Contains(outside, "Common") || strings.Contains(outside, "Common (1)") {
-		t.Errorf("/items/728 quality display not cleaned: %s", outside)
+	// Clean display formatting: Wave-2 W2-1 moved the generic Fields table
+	// into the closed Fields drawer, so the cleaned field values render inside
+	// <details> while the hero keeps its TypeLine; the raw enum-code forms stay
+	// banned everywhere.
+	allText := outside + " " + inside
+	for _, banned := range []string{"Common (1)", "0 (no minimum level)", "Non-equippable (0)"} {
+		if strings.Contains(allText, banned) {
+			t.Errorf("/items/728 raw enum form %q still rendered: %s", banned, allText)
+		}
 	}
-	if !strings.Contains(outside, "None") || strings.Contains(outside, "0 (no minimum level)") {
-		t.Errorf("/items/728 required level 0 not shown as None: %s", outside)
+	if !strings.Contains(inside, "Common") {
+		t.Errorf("/items/728 quality display not cleaned inside Fields drawer: %s", inside)
 	}
-	if !strings.Contains(outside, "Non-equippable") || strings.Contains(outside, "Non-equippable (0)") {
-		t.Errorf("/items/728 inventory enum code not stripped: %s", outside)
+	if !strings.Contains(inside, "None") {
+		t.Errorf("/items/728 required level 0 not shown as None inside Fields drawer: %s", inside)
+	}
+	if !strings.Contains(inside, "Non-equippable") || !strings.Contains(outside, "Non-equippable") {
+		t.Errorf("/items/728 inventory display missing (drawer=%v hero=%v)", strings.Contains(inside, "Non-equippable"), strings.Contains(outside, "Non-equippable"))
 	}
 	// Hero-restating / ID rows moved out of the visible Fields table.
 	for _, prop := range []string{"name", "icon_id"} {
@@ -386,9 +395,10 @@ func TestPolishItem10001EmptyPanelsModelAndProvenance(t *testing.T) {
 	if craftIdx < 0 || fieldsIdx < 0 || craftIdx > fieldsIdx {
 		t.Errorf("/items/10001 Crafted by should render above Fields (craft=%d fields=%d)", craftIdx, fieldsIdx)
 	}
-	// Every row outside <details> still shows clean values.
-	if !strings.Contains(outside, "Uncommon") || !strings.Contains(outside, "Robe") {
-		t.Errorf("/items/10001 clean field values missing: %s", outside)
+	// Clean field values live in the Fields drawer (W2-1) while the hero keeps
+	// its TypeLine outside <details>.
+	if !strings.Contains(inside, "Uncommon") || !strings.Contains(outside, "Robe") {
+		t.Errorf("/items/10001 clean field values missing (drawer=%v hero=%v)", strings.Contains(inside, "Uncommon"), strings.Contains(outside, "Robe"))
 	}
 	_ = outsideHTML
 }
@@ -569,8 +579,17 @@ func TestPolishQuest10ObjectiveLeadAndMapWidth(t *testing.T) {
 			t.Errorf("/quests/10 %s row still visible outside <details>", prop)
 		}
 	}
-	if !strings.Contains(outsideHTML, `data-field="zone"`) {
-		t.Errorf("/quests/10 single Zone link row missing outside <details>")
+	// Wave-2 W2-1: the generic Fields table (including the single Zone link
+	// row) now lives inside the closed Fields drawer; the row and its zone link
+	// must stay in the served HTML, inside <details>.
+	if !strings.Contains(raw, `data-field="zone"`) {
+		t.Errorf("/quests/10 Zone link field row missing from served HTML")
+	}
+	if !strings.Contains(raw, `href="/zones/440"`) {
+		t.Errorf("/quests/10 Zone link /zones/440 missing from served HTML")
+	}
+	if strings.Contains(outsideHTML, `data-field="zone"`) {
+		t.Errorf("/quests/10 Fields row still rendered outside <details> (want inside Fields drawer)")
 	}
 	// Map constrained by width (never height crop) and keeps /map-art/ URL.
 	if !strings.Contains(raw, `style="max-width:560px;"`) {

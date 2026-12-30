@@ -179,10 +179,14 @@ func TestNA1ItemBrowseReferenceTableAndFilters(t *testing.T) {
 	if strings.Join(qLabels, ",") != "Any,Common,Uncommon,Rare,Epic" {
 		t.Errorf("quality option labels = %v", qLabels)
 	}
-	// Non-table kinds keep the list markup.
+	// Wave-2 W2-1: /npcs upgraded to the aligned reference table like /items
+	// and /quests; the old list markup is gone.
 	_, npcDoc := na1Get(t, "/npcs")
-	if npcDoc.Find("ul.results > li").Length() == 0 {
-		t.Errorf("/npcs lost its list rows")
+	if got := npcDoc.Find("ul.results > li").Length(); got != 0 {
+		t.Errorf("/npcs still renders ul.results rows (%d)", got)
+	}
+	if got := npcDoc.Find("table.browse-table[data-browse-table='npc'] > tbody > tr").Length(); got == 0 {
+		t.Errorf("/npcs missing browse-table rows (got %d)", got)
 	}
 }
 

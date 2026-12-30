@@ -32,7 +32,7 @@ func QuestStepsSection(s QuestStepsVM) templ.Component {
 		}
 		ctx = templ.InitializeContext(ctx)
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 1, "<section data-section=\"quest-steps\" aria-labelledby=\"quest-steps-heading\" class=\"space-y-3 rounded-box bg-base-200 border border-neutral p-4\"><div class=\"flex flex-wrap items-baseline justify-between gap-2\"><h2 id=\"quest-steps-heading\" class=\"text-xs font-mono uppercase tracking-wider text-base-content/70\">Quest steps</h2></div><ol class=\"list-decimal pl-5 space-y-3 text-sm\"><li data-step=\"pickup\"><div class=\"font-medium text-base-content\">Pick up</div>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 1, "<section id=\"quest-steps\" data-section=\"quest-steps\" aria-labelledby=\"quest-steps-heading\" class=\"space-y-3 rounded-box bg-base-200 border border-neutral p-4\"><div class=\"flex flex-wrap items-baseline justify-between gap-2\"><h2 id=\"quest-steps-heading\" class=\"text-xs font-mono uppercase tracking-wider text-base-content/70\">Quest steps</h2></div><ol class=\"list-decimal pl-5 space-y-3 text-sm\"><li data-step=\"pickup\"><div class=\"font-medium text-base-content\">Pick up</div>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -372,7 +372,7 @@ func QuestChainSection(c QuestChainVM) templ.Component {
 		}
 		ctx = templ.InitializeContext(ctx)
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 35, "<section data-section=\"quest-chain\" aria-labelledby=\"quest-chain-heading\" class=\"space-y-3 rounded-box bg-base-200 border border-neutral p-4\"><div class=\"flex flex-wrap items-baseline justify-between gap-2\"><h2 id=\"quest-chain-heading\" class=\"text-xs font-mono uppercase tracking-wider text-base-content/70\">Quest chain</h2></div>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 35, "<section id=\"quest-chain\" data-section=\"quest-chain\" aria-labelledby=\"quest-chain-heading\" class=\"space-y-3 rounded-box bg-base-200 border border-neutral p-4\"><div class=\"flex flex-wrap items-baseline justify-between gap-2\"><h2 id=\"quest-chain-heading\" class=\"text-xs font-mono uppercase tracking-wider text-base-content/70\">Quest chain</h2></div>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
