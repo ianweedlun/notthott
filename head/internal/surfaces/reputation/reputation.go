@@ -51,11 +51,13 @@ type FilterControl struct {
 }
 
 type FactionItemVM struct {
-	ID        string
-	Name      string
-	Href      string
-	Detail    string
-	Expansion string
+	ID               string
+	Name             string
+	Href             string
+	QuestsText       string
+	ConflictsText    string
+	InternalTemplate bool
+	Expansion        string
 }
 
 type OverviewViewModel struct {
@@ -255,23 +257,22 @@ func handleOverview(w http.ResponseWriter, r *http.Request) {
 	items := make([]FactionItemVM, 0, len(res.Factions))
 	for _, f := range res.Factions {
 		id := strconv.FormatInt(f.ID, 10)
-		bits := []string{fmt.Sprintf("%d rep quests", f.RepQuestCount)}
-		if f.ConflictQuestCount > 0 {
-			bits = append(bits, fmt.Sprintf("%d conflicts", f.ConflictQuestCount))
-		}
-		if f.InternalTemplate {
-			bits = append(bits, "internal/template")
-		}
+		// Columnar cells: the reputation-quest count and conflict count each
+		// get their own numeric column instead of repeating "N rep quests" /
+		// "N conflicts" prose per row.
+		conflictsText := render.FormatInt(f.ConflictQuestCount)
 		ex := ""
 		if f.Expansion != nil {
 			ex = strconv.FormatInt(*f.Expansion, 10)
 		}
 		items = append(items, FactionItemVM{
-			ID:        id,
-			Name:      f.Name,
-			Href:      "/factions/" + id,
-			Detail:    strings.Join(bits, " · "),
-			Expansion: ex,
+			ID:               id,
+			Name:             f.Name,
+			Href:             "/factions/" + id,
+			QuestsText:       render.FormatInt(f.RepQuestCount),
+			ConflictsText:    conflictsText,
+			InternalTemplate: f.InternalTemplate,
+			Expansion:        ex,
 		})
 	}
 	start, end := 0, 0

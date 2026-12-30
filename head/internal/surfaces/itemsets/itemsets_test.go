@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/PuerkitoBio/goquery"
 	"github.com/go-chi/chi/v5"
 	"github.com/ianweedlun/notthott/head/internal/oracle2"
 	"github.com/ianweedlun/notthott/head/internal/semtest"
@@ -123,7 +124,35 @@ func TestBrowsePageHouseConventions(t *testing.T) {
 	if body := rec.Body.String(); !strings.Contains(body, "/item-sets/1001") {
 		t.Error("browse page does not link the record detail URL")
 	}
-	semtest.AssertRawContainsAll(t, rec.Body.String(), "Duskweave", "2 member(s)")
+	semtest.AssertRawContainsAll(t, rec.Body.String(), "Duskweave", "allowable_class")
+	var headers []string
+	doc.Find("table thead th").Each(func(_ int, s *goquery.Selection) {
+		headers = append(headers, strings.TrimSpace(s.Text()))
+	})
+	if strings.Join(headers, "|") != "Item set|Pieces|Required skill" {
+		t.Errorf("browse table headers = %v, want [Item set Pieces Required skill]", headers)
+	}
+	rows := doc.Find("table tbody tr")
+	if rows.Length() != 1 {
+		t.Fatalf("browse table rows = %d, want 1", rows.Length())
+	}
+	cells := rows.First().Find("td")
+	if cells.Length() != 3 {
+		t.Fatalf("browse row cells = %d, want 3", cells.Length())
+	}
+	if got := strings.TrimSpace(cells.Eq(1).Text()); got != "2" {
+		t.Errorf("browse row Pieces cell = %q, want %q", got, "2")
+	}
+	if got := strings.TrimSpace(cells.Eq(2).Text()); got != "–" {
+		t.Errorf("browse row Required skill cell = %q, want %q for nil skill", got, "–")
+	}
+	doc.Find("script, style").Remove()
+	visible := doc.Text()
+	for _, banned := range []string{"ITEM SET", "member(s)", "(s)", "skill 0"} {
+		if strings.Contains(visible, banned) {
+			t.Errorf("browse page still renders %q outside the columnar table contract", banned)
+		}
+	}
 	if doc.Find("img[src='/icons/132724.png']").Length() == 0 {
 		t.Error("browse row does not render the item-set icon image")
 	}
