@@ -26,13 +26,51 @@ var (
 	browseGateTotalRe      = regexp.MustCompile(`of\s+([0-9,]+)\s+results`)
 )
 
+// Browse result rows come in two DOM shapes: legacy list rows
+// (<ul class="results"><li>) and aligned reference-table rows
+// (<table class="browse-table|results|table-sm"><tbody><tr>). Table candidates
+// are filtered to rows carrying a linked record cell so header/helper rows are
+// never counted as entities.
+const browseGateRowSelector = "ul.results > li, table.browse-table > tbody > tr, table.results > tbody > tr, table.table-sm > tbody > tr"
+
 func browseGateRows(doc *goquery.Document) []browseGateRow {
 	var out []browseGateRow
-	doc.Find("ul.results > li").Each(func(_ int, li *goquery.Selection) {
-		name := strings.TrimSpace(li.Find("a").First().Text())
+	rows := doc.Find(browseGateRowSelector).FilterFunction(func(_ int, s *goquery.Selection) bool {
+		if !s.Is("tr") {
+			return true
+		}
+		return s.Find("td a[href]").Length() >= 1
+	})
+	rows.Each(func(_ int, rowSel *goquery.Selection) {
+		isTableRow := rowSel.Is("tr")
+		name := strings.TrimSpace(rowSel.Find("a").First().Text())
+		if isTableRow {
+			// First anchor with visible text (skips any icon-only anchor).
+			rowSel.Find("a").EachWithBreak(func(_ int, a *goquery.Selection) bool {
+				if txt := strings.TrimSpace(a.Text()); txt != "" {
+					name = txt
+					return false
+				}
+				return true
+			})
+		}
 		name = strings.TrimPrefix(name, "[")
 		name = strings.TrimSuffix(name, "]")
-		detail := strings.TrimSpace(li.Find(".bdet").Text())
+		detail := strings.TrimSpace(rowSel.Find(".bdet").Text())
+		if detail == "" && isTableRow {
+			// Table rows have no .bdet line: the detail is the meta columns
+			// after the name cell (index 0 is the linked name + badge).
+			var cells []string
+			rowSel.Find("td").Each(func(i int, td *goquery.Selection) {
+				if i == 0 {
+					return
+				}
+				if txt := strings.TrimSpace(td.Text()); txt != "" {
+					cells = append(cells, txt)
+				}
+			})
+			detail = strings.TrimSpace(strings.Join(cells, " "))
+		}
 		out = append(out, browseGateRow{Name: name, Detail: detail})
 	})
 	return out
