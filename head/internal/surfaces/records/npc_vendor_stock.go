@@ -22,7 +22,12 @@ type NPCVendorStockRowVM struct {
 	SourceKey  string
 	StackText  string
 	CostText   string
-	Layer      string
+	// StockMax/RestockSeconds are set only for limited-stock items: base stock
+	// capacity and base restock interval from server config.
+	StockMax         *int64
+	RestockSeconds   *int64
+	LimitedStockNote string
+	Layer            string
 }
 
 type NPCVendorStockVM struct {
@@ -73,15 +78,22 @@ func NPCVendorStockForResult(res *oracle2.VendorStockForNPC) *NPCVendorStockVM {
 		if r.CostCopper != nil {
 			costText = r.CostText
 		}
+		note := ""
+		if r.StockMax != nil && r.RestockSeconds != nil {
+			note = oracle2.LimitedStockConfigLabel(*r.StockMax, *r.RestockSeconds)
+		}
 		vm.Rows = append(vm.Rows, NPCVendorStockRowVM{
-			ItemID:     r.ItemID,
-			ItemLink:   LinkedEntity{Href: fmt.Sprintf("/items/%d", r.ItemID), Name: r.Name},
-			InVend:     r.InVend,
-			EGObserved: r.EGObserved,
-			SourceKey:  sourceKey,
-			StackText:  stackText,
-			CostText:   costText,
-			Layer:      r.Layer,
+			ItemID:           r.ItemID,
+			ItemLink:         LinkedEntity{Href: fmt.Sprintf("/items/%d", r.ItemID), Name: r.Name},
+			InVend:           r.InVend,
+			EGObserved:       r.EGObserved,
+			SourceKey:        sourceKey,
+			StackText:        stackText,
+			CostText:         costText,
+			StockMax:         r.StockMax,
+			RestockSeconds:   r.RestockSeconds,
+			LimitedStockNote: note,
+			Layer:            r.Layer,
 		})
 	}
 	return vm

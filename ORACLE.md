@@ -311,6 +311,17 @@ The v1.6 trainer-service precedence row is amended (v1.6 History text preserved)
   sqlite (build `1.60.1.71619`) with `skill_threshold_source = "client SkillLineAbility (1.60.1.71619)"`;
   measured 2,249/2,249 emitted recipes resolve and match (`learnable_skill` and all other recipe
   fields unchanged; `MinSkillLineRank` never used). No precedence or food-chain rule changed.
+- **Additive-only property 2026-12-29 (no rules_version bump, Slice 11):** `npc.limited_stock`
+  from `annot:foreverfraddons` `tbl='vlim'` (same pinned slice `4d1999f`, sha256 `03146a90…`,
+  same slice attribution): ONE statement per held `npc` entity carrying `entries`
+  `{item_id, max_count, restock_seconds}` sorted by `item_id`, `count`, and
+  `derivation: "server_npc_vendor"`. `max_count` is the base stock capacity and
+  `restock_seconds` is the base restock interval from server `npc_vendor` config (`maxcount` /
+  `incrtime`) — never live remaining stock, live countdown timer, or player-observed; unknown
+  NPCs/items are skipped and logged. Feeds read-only `stock_max`/`restock_seconds` annotations on
+  item `sold_by` and NPC `vendor_stock` rows, the item Sold by / NPC Sells notes, and Ask
+  `item.limited_stock`; never overrides existing `npc`/`item_source`/`vendor` fields or counts.
+  No precedence or food-chain rule changed.
 
 ## History
 

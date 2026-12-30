@@ -44,6 +44,8 @@ func Headline(resp Response) (string, string) {
 		return itemTeachesHeadline(resp)
 	case "item.craft_breakpoints":
 		return itemCraftBreakpointsHeadline(resp)
+	case "item.limited_stock":
+		return itemLimitedStockHeadline(resp)
 	case intentProfessionRankTrainers:
 		return professionRankTrainersHeadline(resp)
 	case intentNPCServicesFlag:
