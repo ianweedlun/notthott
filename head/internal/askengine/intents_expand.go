@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/ianweedlun/notthott/head/internal/oracle2"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -596,47 +597,11 @@ func handleExpandVendorStock(ctx context.Context, store Store, npcTarget string)
 	if pool == nil {
 		return Response{Status: "not_found", Intent: intent, Reason: "vendor_stock_not_recorded", Entity: &npcEnt}
 	}
-	data, err := pgExpandVendorStockByNPC(ctx, pool, rec.ID)
+	res, err := oracle2.QueryVendorStockForNPC(ctx, pool, rec.ID)
 	if err != nil {
 		return Response{Status: "error", Intent: intent, Reason: "vendor_query_failed"}
 	}
-	if !data.HasVendor || len(data.Rows) == 0 {
-		return Response{
-			Status: "not_found", Intent: intent, Reason: "vendor_stock_not_recorded",
-			Entity: &npcEnt, Provenance: data.Layers.provenance(), Layers: data.Layers.refs(),
-		}
-	}
-	status := "answered"
-	if data.MissingEntrySources > 0 {
-		status = "partial"
-	}
-	layer, build := "", ""
-	for _, r := range data.Rows {
-		layer, _ = r["layer"].(string)
-		build, _ = r["build"].(string)
-		if layer != "" {
-			break
-		}
-	}
-	alt := fmt.Sprintf("%s (#%d) sells %d items recorded in vendor stock (%s %s).", rec.Name, rec.ID, data.Total, layer, build)
-	view := &ViewPayload{
-		Kind: viewKindVendorStock, Mode: "vendor_stock",
-		Alt: clampExpandAlt(alt), TotalMatch: intPtr(data.Total), Cap: expandRowCap, Truncated: data.Total > expandRowCap,
-		Provenance: data.Layers.provenance(), Gaps: []GapEntry{}, Rows: capExpandMaps(data.Rows),
-	}
-	fields := map[string]any{"total_matching": data.Total, "missing_entry_sources_count": data.MissingEntrySources}
-	if data.DistinctItems != nil {
-		fields["distinct_items"] = *data.DistinctItems
-	}
-	if data.EntriesCount != nil {
-		fields["entries_count"] = *data.EntriesCount
-	}
-	return Response{
-		Status: status, Intent: intent,
-		Entity: &npcEnt,
-		Fields: fields,
-		View:   view, Provenance: data.Layers.provenance(), Layers: data.Layers.refs(),
-	}
+	return VendorStockForNPCResponse(rec, res, "")
 }
 
 // ---------------------------------------------------------------- 4. npc drops
@@ -911,7 +876,7 @@ func expandHeadline(resp Response) (string, string) {
 			if resp.Entity != nil {
 				label = fmt.Sprintf("%s (#%d)", resp.Entity.Name, resp.Entity.ID)
 			}
-			body := fmt.Sprintf("%s: no vendor stock rows held for this NPC in the held vendor layers — vendor stock is not recorded for this NPC among the 68 held vendor NPCs. Held stock rows are a recorded layer, not a live in-game census.", label)
+			body := fmt.Sprintf("%s: no vendor-stock rows held for this NPC in either held vendor layer (annot:foreverfraddons item_source.sold_by recorded vendor stock and world:eglink observed vendor stock). Held vendor stock rows are recorded layers, not a live in-game census.", label)
 			return "No vendor stock rows held for this NPC", body
 		case "npc_drop_sources_not_recorded":
 			label := "this NPC"
@@ -986,8 +951,14 @@ func expandHeadline(resp Response) (string, string) {
 			body += " Costs are raw trainer-service standing-keyed values in copper."
 			return main, body
 		case viewKindVendorStock:
-			main := fmt.Sprintf("%s: %d items in held vendor stock", entityName(resp, "NPC"), derefIntPtr(v.TotalMatch))
-			body := alt + " Held vendor stock is a recorded layer with entry_sources shown per row, not a live census."
+			main := fmt.Sprintf("%d held vendor-stock items for %s", derefIntPtr(v.TotalMatch), entityName(resp, "NPC"))
+			attr := ""
+			if pm, ok := f["vendor_stock_provenance"].(map[string]any); ok {
+				if a, _ := pm["attribution"].(string); strings.TrimSpace(a) != "" {
+					attr = " Sources: " + a
+				}
+			}
+			body := alt + attr + " Held vendor stock is the union of annot:foreverfraddons item_source.sold_by (recorded vendor-stock annotation) and world:eglink observed vendor stock (in_vend / eg_observed per row); recorded layers, not a complete live in-game census."
 			return main, body
 		case viewKindNPCDrops:
 			main := fmt.Sprintf("%s: %d item-source rows naming this NPC", entityName(resp, "NPC"), derefIntPtr(v.TotalMatch))
