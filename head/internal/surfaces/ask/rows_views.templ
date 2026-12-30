@@ -83,7 +83,7 @@ templ ItemSourcesView(v *askengine.ViewPayload) {
 					</div>
 				}
 				if len(d.DroppedBy) > 0 {
-					<h3 class="text-sm font-semibold" style="margin:0;text-wrap:balance;">Loot-drop NPCs (annot:foreverfraddons community loot table)</h3>
+					<h3 class="text-sm font-semibold" style="margin:0;text-wrap:balance;">Loot-drop NPCs</h3>
 					<p class="text-xs text-base-content/75" style="margin:0;">{ d.DroppedByNote }</p>
 					<div class="sources-tablewrap overflow-x-auto max-w-full min-w-0" style="max-width:100%;">
 						<table class="sources-table table table-sm w-full" style="max-width:100%;width:100%;border-collapse:collapse;">
@@ -112,7 +112,10 @@ templ ItemSourcesView(v *askengine.ViewPayload) {
 						</table>
 					</div>
 					if d.DroppedByAttribution != "" {
-						<p class="text-xs text-base-content/65" style="margin:0;">{ d.DroppedByAttribution }</p>
+						<details class="text-xs text-base-content/70" style="margin:0;">
+							<summary class="cursor-pointer text-xs text-base-content/75" style="cursor:pointer;">Loot table source</summary>
+							<p style="margin:6px 0 0;">{ d.DroppedByAttribution }</p>
+						</details>
 					}
 				}
 			}
@@ -143,31 +146,32 @@ templ VendorsSoldByView(v *askengine.ViewPayload) {
 								<tr data-rows-view-row="1" class="border-b border-neutral/50 last:border-0">
 									<td class="font-mono text-xs tabular-nums" style="padding:6px 8px;white-space:nowrap;">{ row.NPCIDText }</td>
 									<td style="padding:6px 8px;overflow-wrap:anywhere;">
-										if row.HasLink {
-											@answerBracketLink(row.NameLink)
-										} else {
-											{ row.NameText }
-										}
-										if row.ZoneText != "" || row.CoordsText != "" || row.ProvenanceText != "" {
-											<div class="text-xs text-base-content/70" style="margin-top:2px;">
+									if row.HasLink {
+										@answerBracketLink(row.NameLink)
+									} else {
+										{ row.NameText }
+									}
+									if row.ZoneText != "" || row.CoordsText != "" {
+										<div class="text-xs text-base-content/70" style="margin-top:2px;">
+											if row.ZoneText != "" {
+												if row.HasZoneLink {
+													@answerBracketLink(row.ZoneLink)
+												} else {
+													{ row.ZoneText }
+												}
+											}
+											if row.CoordsText != "" {
 												if row.ZoneText != "" {
-													if row.HasZoneLink {
-														@answerBracketLink(row.ZoneLink)
-													} else {
-														{ row.ZoneText }
-													}
-												}
-												if row.CoordsText != "" {
 													<span> · { row.CoordsText }</span>
+												} else {
+													<span>{ row.CoordsText }</span>
 												}
-												if row.ProvenanceText != "" {
-													<span> · { row.ProvenanceText }</span>
-												}
-											</div>
-										}
-									</td>
-									<td class="font-mono text-xs tabular-nums" style="padding:6px 8px;white-space:nowrap;">{ row.StackText }</td>
-									<td class="text-xs" style="padding:6px 8px;overflow-wrap:anywhere;">{ row.HrefText }</td>
+											}
+										</div>
+									}
+								</td>
+								<td class="font-mono text-xs tabular-nums" style="padding:6px 8px;white-space:nowrap;">{ row.StackText }</td>
+								<td class="text-xs" style="padding:6px 8px;overflow-wrap:anywhere;">{ row.HrefText }</td>
 								</tr>
 							}
 						</tbody>
@@ -197,14 +201,14 @@ templ TrainersTaughtByView(v *askengine.ViewPayload) {
 						<tbody>
 							for _, row := range d.Rows {
 								<tr data-rows-view-row="1" class="border-b border-neutral/50 last:border-0">
-									<td class="font-mono text-xs tabular-nums" style="padding:6px 8px;white-space:nowrap;">{ row.NPCIDText }</td>
+									<td class="font-mono text-xs tabular-nums text-base-content/55" style="padding:6px 8px;white-space:nowrap;">#{ row.NPCIDText }</td>
 									<td style="padding:6px 8px;overflow-wrap:anywhere;">
 										if row.HasLink {
 											@answerBracketLink(row.NameLink)
 										} else {
 											{ row.NameText }
 										}
-										if row.ZoneText != "" || row.CoordsText != "" || row.ProvenanceText != "" {
+										if row.ZoneText != "" || row.CoordsText != "" {
 											<div class="text-xs text-base-content/70" style="margin-top:2px;">
 												if row.ZoneText != "" {
 													if row.HasZoneLink {
@@ -214,10 +218,11 @@ templ TrainersTaughtByView(v *askengine.ViewPayload) {
 													}
 												}
 												if row.CoordsText != "" {
-													<span> · { row.CoordsText }</span>
-												}
-												if row.ProvenanceText != "" {
-													<span> · { row.ProvenanceText }</span>
+													if row.ZoneText != "" {
+														<span> · { row.CoordsText }</span>
+													} else {
+														<span>{ row.CoordsText }</span>
+													}
 												}
 											</div>
 										}

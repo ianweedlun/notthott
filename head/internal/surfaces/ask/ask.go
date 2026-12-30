@@ -164,6 +164,10 @@ type AskViewModel struct {
 	Main             string
 	Body             string
 	ViewHTML         string
+	// ProvenanceNotes carries raw attribution/body text and per-row layer
+	// labels that the HTML view suppresses from the readable answer and
+	// discloses once inside the "Where this came from" drawer.
+	ProvenanceNotes []string
 }
 
 func bespokeViewMode(mode string) bool {
@@ -245,6 +249,21 @@ func formatFieldVal(v any) string {
 		return ""
 	}
 	return string(b)
+}
+
+// finalizeAskPresentation applies HTML-only presentation cleanups to a
+// populated view model: machine/aggregate primary field pairs move into the
+// provenance drawer, and suppressed body / per-row provenance labels are
+// collected once for the same drawer. resp.Fields and resp.Body (the JSON API
+// surface) are never mutated.
+func finalizeAskPresentation(vm *AskViewModel) {
+	vm.FieldPairs, vm.DetailFieldPairs = filterAskMachinePairs(vm.FieldPairs, vm.DetailFieldPairs)
+	if redundantBodyWithView(*vm) {
+		if b := strings.TrimSpace(vm.Body); b != "" {
+			vm.ProvenanceNotes = append(vm.ProvenanceNotes, b)
+		}
+	}
+	vm.ProvenanceNotes = append(vm.ProvenanceNotes, viewRowProvenanceNotes(vm.Resp.View)...)
 }
 
 func handleAsk(w http.ResponseWriter, r *http.Request) {
@@ -352,6 +371,7 @@ func handleAsk(w http.ResponseWriter, r *http.Request) {
 			}
 			vm.FieldPairs, vm.DetailFieldPairs = filterRedundantPrimaryPairs(resp.Intent, vm.FieldPairs, vm.DetailFieldPairs)
 		}
+		finalizeAskPresentation(&vm)
 		if buildMeta.TargetBuild == "" {
 			buildMeta.TargetBuild = resp.Build
 		}
