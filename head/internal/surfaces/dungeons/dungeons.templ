@@ -8,6 +8,15 @@ import (
 
 templ BrowsePage(meta render.PageMeta, vm BrowseViewModel) {
 	@render.Shell(meta) {
+		<style>
+/* Narrow screens: the secondary Zone column is hidden below 640px so the
+   remaining Dungeon / Type / Encounters columns fit without horizontal
+   clipping. Desktop (>=640px) keeps the column, wrapping at word boundaries. */
+@media (max-width: 639px) {
+  table.results .dungeons-zone-col { display: none; }
+}
+table.results .dungeons-zone-col { overflow-wrap: break-word; }
+		</style>
 		<div class="wrap-wide space-y-5">
 			<div class="breadcrumbs text-xs text-base-content/70">
 				<ul>
@@ -68,7 +77,7 @@ templ BrowseResults(vm BrowseViewModel) {
 							<th scope="col" class="text-left">Dungeon</th>
 							<th scope="col" class="text-left w-28">Type</th>
 							<th scope="col" class="text-right w-28">Encounters</th>
-							<th scope="col" class="text-left">Zone</th>
+							<th scope="col" class="text-left dungeons-zone-col">Zone</th>
 						</tr>
 					</thead>
 					<tbody class="divide-y divide-neutral">
@@ -92,7 +101,7 @@ templ BrowseResults(vm BrowseViewModel) {
 										<span>–</span>
 									}
 								</td>
-								<td class="text-xs text-base-content/75">
+								<td class="text-xs text-base-content/75 dungeons-zone-col">
 									if z := dungeonBrowseZoneCell(item); z != "" {
 										if item.ZoneID != nil && *item.ZoneID > 0 {
 											<a class="link link-hover text-base-content" href={ templ.SafeURL("/zones/" + fmt.Sprintf("%d", *item.ZoneID)) }>{ render.BracketName(z) }</a>
@@ -175,6 +184,17 @@ templ OutOfRangeResults(page int, lastPage int, validHref string, hasRecords boo
 
 templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 	@render.Shell(meta) {
+		<style>
+/* Narrow screens: let loot-table headers and cells wrap at word boundaries and
+   hide the secondary Basis / layer column (its counts stay in the provenance
+   drawer below) so the table fits the viewport instead of clipping. */
+@media (max-width: 639px) {
+  table.dungeons-loot-table th, table.dungeons-loot-table td { white-space: normal; overflow-wrap: break-word; padding-left: 0.5rem; padding-right: 0.5rem; }
+  table.dungeons-loot-table .dungeons-loot-basis-col { display: none; }
+  table.dungeons-loot-table .dungeons-loot-item { display: inline; }
+  table.dungeons-loot-table .dungeons-loot-item img { margin-right: 0.5rem; vertical-align: middle; }
+}
+		</style>
 		<div class="wrap-detail space-y-6">
 			<div class="breadcrumbs text-xs text-base-content/70">
 				<ul>
@@ -356,20 +376,20 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 				} else {
 					<p class="rmeta text-xs text-base-content/75">Showing { fmt.Sprint(vm.LootShown) } of { fmt.Sprint(vm.LootTotal) } item-source links</p>
 					<div class="overflow-x-auto">
-						<table class="table table-zebra w-full text-sm">
+						<table class="table table-zebra w-full text-sm dungeons-loot-table">
 							<thead>
 								<tr>
 									<th>Item</th>
 									<th>Boss source</th>
 									<th>Chance</th>
-									<th>Basis / layer</th>
+									<th class="dungeons-loot-basis-col">Basis / layer</th>
 								</tr>
 							</thead>
 							<tbody>
 								for _, row := range vm.LootRows {
 									<tr>
 										<td>
-											<span class="inline-flex items-center gap-2">
+											<span class="inline-flex items-center gap-2 dungeons-loot-item">
 												if row.IconID > 0 {
 													<img src={ fmt.Sprintf("/icons/%d.png", row.IconID) } alt="" class="w-5 h-5 rounded shrink-0" loading="lazy"/>
 												}
@@ -396,7 +416,7 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 											}
 										</td>
 										<td class="text-right font-mono">{ row.ChanceText }</td>
-										<td class="text-xs text-base-content/80">{ lootBasisShort(row.Basis) }</td>
+										<td class="text-xs text-base-content/80 dungeons-loot-basis-col">{ lootBasisShort(row.Basis) }</td>
 									</tr>
 								}
 							</tbody>
