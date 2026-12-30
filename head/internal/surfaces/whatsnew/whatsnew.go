@@ -269,6 +269,30 @@ type EntityVM struct {
 	ChangedCount  int
 }
 
+// displayEntityName turns a served-DB name into a player-facing label that
+// never leaks a placeholder token. The raw "DEPRECATED" marker (or a name
+// carrying it) becomes a plain deprecated label; an empty name becomes
+// "Unnamed record". The served name itself is never rewritten in the data layer.
+func displayEntityName(kind, name string) string {
+	trimmed := strings.TrimSpace(name)
+	if trimmed == "" {
+		return "Unnamed record"
+	}
+	if strings.Contains(strings.ToUpper(trimmed), "DEPRECATED") {
+		if kind == "item" {
+			return "Deprecated item (no clean name)"
+		}
+		return "Deprecated record (no clean name)"
+	}
+	return trimmed
+}
+
+// DisplayName is the player-facing label rendered on the page (never a raw
+// "DEPRECATED" or "(name not held in served DB)" token).
+func (e EntityVM) DisplayName() string {
+	return displayEntityName(e.Kind, e.Name)
+}
+
 // KindSectionVM is one kind's block inside New finds or Changed.
 type KindSectionVM struct {
 	Kind           string
@@ -613,7 +637,7 @@ func handleWhatsNew(w http.ResponseWriter, r *http.Request) {
 
 	meta := render.PageMeta{
 		Title:          "What's new in Forever",
-		Description:    "SQL-verifiable new, era-only and changed entity counts from the held Forever vs Era diff, with new finds and changed deep dives.",
+		Description:    "Compare the game data tables between Forever and Classic Era: new, changed and Classic Era-only counts, with examples and links to the diff browser.",
 		Build:          servedBuild,
 		StatementCount: buildMeta.StatementCount,
 	}

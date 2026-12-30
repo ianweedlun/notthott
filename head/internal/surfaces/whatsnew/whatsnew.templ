@@ -30,6 +30,10 @@ templ WhatsNewStyles() {
 		@media(min-width:1024px){.wn-two-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 		.wn-prov{background:#101216;border:1px solid #2e3239;border-radius:8px;padding:8px 12px;font-size:12px}
 		.wn-prov summary{font-size:12px;font-weight:600;color:#c8cdd4;cursor:pointer}
+		.wn-changed-details{background:transparent;border:0;border-radius:0;padding:0}
+		.wn-changed-details>summary{color:#e5e7eb;border:1px solid #3a3f4a;border-radius:8px;padding:9px 12px;font-size:13px;font-weight:600}
+		.wn-changed-details>summary .wn-changed-label{color:#e5e7eb;font-weight:600}
+		.wn-changed-details>summary .wn-changed-count{color:#c8cdd4}
 		.wn-prov-body{margin-top:8px;display:flex;flex-direction:column;gap:6px;font-family:ui-monospace,Menlo,monospace;font-size:12px;color:#c8cdd4;overflow-wrap:anywhere}
 		.wn-icon-img{width:24px;height:24px;border-radius:4px;border:1px solid #3a3f4a;background:#181a1f;display:inline-flex;align-items:center;justify-content:center;flex:none;overflow:hidden}
 		.wn-icon-ph{width:24px;height:24px;border-radius:4px;border:1px dashed #5b6270;background:#181a1f;color:#9aa1ac;font-size:12px;display:inline-flex;align-items:center;justify-content:center;flex:none}
@@ -101,10 +105,10 @@ templ kindNewBlock(sec KindSectionVM, vm ViewModel) {
 					<li class="wn-entity wn-new-row" data-kind={ row.Kind } data-entity-id={ row.ID } data-verdict={ row.Verdict }>
 						@iconSlot(row)
 						if row.HasName {
-							@render.RecordLink(row.Href, row.Name, row.Quality)
+							@render.RecordLink(row.Href, row.DisplayName(), row.Quality)
 							<span class="font-mono text-xs text-base-content/60 shrink-0">#{ row.ID }</span>
 						} else {
-							<span class="text-xs text-base-content/80">#{ row.ID } (name not held in served DB)</span>
+							<span class="text-xs text-base-content/80">#{ row.ID } — Unnamed record</span>
 							<a class="text-xs link link-hover text-base-content/70 shrink-0" href={ templ.SafeURL(row.DiffHref) }>Diff row</a>
 						}
 					</li>
@@ -123,10 +127,10 @@ templ kindNewBlock(sec KindSectionVM, vm ViewModel) {
 
 templ kindChangedBlock(sec KindSectionVM, vm ViewModel) {
 	<div class="wn-kind-block" data-section="changed" data-kind={ sec.Kind }>
-		<details class="wn-prov">
-			<summary class="cursor-pointer">
-				<span class="text-base font-semibold text-base-content">{ sec.Label }</span>
-				<span class="text-xs font-mono font-normal text-base-content/75" data-kind-changed={ fmt.Sprintf("%d", sec.Total) }>({ sec.TotalF } changed)</span>
+		<details class="wn-prov wn-changed-details">
+			<summary class="cursor-pointer" style="color:#e5e7eb;border:1px solid #3a3f4a;border-radius:8px;padding:9px 12px;">
+				<span class="text-base font-semibold wn-changed-label" style="color:#e5e7eb">{ sec.Label }</span>
+				<span class="text-xs font-mono font-normal wn-changed-count" style="color:#c8cdd4" data-kind-changed={ fmt.Sprintf("%d", sec.Total) }>({ sec.TotalF } changed)</span>
 			</summary>
 			<div class="mt-2 space-y-2">
 				<div class="flex flex-wrap gap-3 text-xs">
@@ -141,9 +145,9 @@ templ kindChangedBlock(sec KindSectionVM, vm ViewModel) {
 							<li class="wn-entity wn-changed-row" data-kind={ row.Kind } data-entity-id={ row.ID } data-verdict={ row.Verdict }>
 								@iconSlot(row)
 								if row.HasName {
-									@render.RecordLink(row.Href, row.Name, row.Quality)
+									@render.RecordLink(row.Href, row.DisplayName(), row.Quality)
 								} else {
-									<span class="text-xs text-base-content/80">#{ row.ID } — name not held in served DB</span>
+									<span class="text-xs text-base-content/80">#{ row.ID } — Unnamed record</span>
 								}
 								<a class="wn-diff-link text-xs link link-hover text-base-content/85 font-mono" data-diff-kind={ row.Kind } data-diff-id={ row.ID } href={ templ.SafeURL(row.DiffHref) } title={ fmt.Sprintf("%d fields changed", row.ChangedCount) }>Inspect diff</a>
 							</li>
@@ -175,7 +179,7 @@ templ Page(meta render.PageMeta, vm ViewModel) {
 			<header class="space-y-3">
 				<h1 class="text-2xl font-semibold tracking-tight">What's new in Forever</h1>
 				<p class="text-sm text-base-content/85 max-w-prose">
-					Measured entity changes between WoW Forever and Classic Era — deterministic diff counts, not editorial patch notes.
+					This compares the game data tables between Forever and Classic Era — it is not a gameplay patch-notes list.
 				</p>
 				<nav class="wn-anchor-nav" aria-label="What's new sections">
 					<a class="link link-primary font-medium" href="#new-finds">New finds</a>
@@ -185,13 +189,13 @@ templ Page(meta render.PageMeta, vm ViewModel) {
 					<a class="link link-primary font-medium" href="#buffs-nerfs">Latest buffs and nerfs</a>
 				</nav>
 				if vm.Stale {
-					<p class="text-xs text-warning">Pin note: the served build ({ vm.ServedBuildLabel }) differs from the diff's Forever pin ({ vm.LiveV }); counts describe the held diff artifact, not the newer served build.</p>
+					<p class="text-xs text-warning">Note: this comparison was measured on an older game build than the one currently served; the counts describe the saved comparison file, not the newer build.</p>
 				}
 			</header>
 
 			<form class="bfilters wn-bfilters" method="get" action="/whats-new">
 				<label class="flex flex-col gap-1 text-xs text-base-content/70">
-					<span>Entity kind</span>
+					<span>Record kind</span>
 					<select name="kind" class="select select-xs select-bordered bg-base-100 border-neutral text-base-content text-xs">
 						for _, opt := range vm.FilterOptions {
 							<option value={ opt.Value } selected?={ opt.Selected }>{ opt.Label }</option>
@@ -229,7 +233,8 @@ templ Page(meta render.PageMeta, vm ViewModel) {
 					</table>
 				</div>
 				<p class="text-xs text-base-content/75 max-w-prose">
-					New in Forever: IDs in Forever's client tables that were not in Classic Era. Changed vs Classic Era: same ID in both, some fields differ. Only in Classic Era tables: IDs from Classic Era's tables not found in Forever's. Some are unused Classic data; others still exist here, so these are not confirmed removals.
+					New in Forever = in Forever's tables but not Classic Era's · Changed = same ID with different values · Only in Classic Era = in Classic Era's tables but not Forever's.
+					Some Classic Era-only records are unused data; others still exist in Forever, so these are not confirmed removals.
 				</p>
 				@provDrawer("Headline SQL & build provenance", []string{
 					"Artifact: " + vm.DiffID + " (schema " + vm.SchemaVersion + ", tool " + vm.ToolVersion + ", sha256 " + vm.DiffSHA + ")",
@@ -262,7 +267,7 @@ templ Page(meta render.PageMeta, vm ViewModel) {
 			<section id="changed" class="space-y-4 scroll-mt-4" aria-labelledby="changed-h">
 				<div class="space-y-1">
 					<h2 id="changed-h" class="text-lg font-semibold">Changed</h2>
-					<p class="text-xs text-base-content/75">Sample of up to { fmt.Sprintf("%d", ChangedSampleSize) } changed rows per kind, with field-level diff deep dives.</p>
+					<p class="text-xs text-base-content/75">Sample of up to { fmt.Sprintf("%d", ChangedSampleSize) } changed rows per kind; each row opens its side-by-side comparison.</p>
 				</div>
 				for _, sec := range vm.ChangedSections {
 					@kindChangedBlock(sec, vm)
@@ -273,7 +278,7 @@ templ Page(meta render.PageMeta, vm ViewModel) {
 				<section id="build-changelog" class="wn-card" aria-labelledby="build-changelog-h">
 					<details>
 						<summary class="cursor-pointer text-base font-semibold"><span id="build-changelog-h">Build changelog</span></summary>
-						<p class="wn-muted wn-measure" style="margin-top:6px">Client build-to-build deltas and field changes in the diff browser and open JSON API.</p>
+						<p class="wn-muted wn-measure" style="margin-top:6px">Compare numbers between specific game builds in the diff browser.</p>
 						<ul class="wn-sub-list" style="margin-top:8px">
 							<li><a class="link link-primary" href="/diff?mode=build">Build changelog</a></li>
 							<li><a class="link link-primary" href="/diff">Diff browser</a></li>
@@ -288,7 +293,7 @@ templ Page(meta render.PageMeta, vm ViewModel) {
 					<details>
 						<summary class="cursor-pointer text-base font-semibold"><span id="buffs-nerfs-h">Latest buffs and nerfs</span></summary>
 						<p class="wn-muted wn-measure" style="margin-top:6px">
-							Editorial buff/nerf rankings are not a held layer. The measured equivalent is every changed spell's field deltas in Forever — SQL-verifiable, with no hand-picked winners.
+							We don't publish editorial buff/nerf rankings. You can see every changed spell's before-and-after values in the diff browser.
 						</p>
 						<ul class="wn-sub-list" style="margin-top:8px">
 							<li><a class="link link-primary" href="/diff?kind=spell&amp;verdict=changed">Changed spells in the diff browser</a></li>

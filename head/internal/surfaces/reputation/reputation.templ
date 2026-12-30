@@ -20,6 +20,9 @@ templ OverviewPage(meta render.PageMeta, vm OverviewViewModel) {
 			<p class="rmeta text-xs text-base-content/75" style="text-wrap: pretty;" data-rep-overview-pretty="1">
 				<strong>{ render.FormatInt(vm.Total) }</strong> factions · <strong>{ render.FormatInt(vm.TotalRepQuests) }</strong> quests carry a reputation-reward list.
 			</p>
+			<p class="rmeta text-xs text-base-content/75" style="text-wrap: pretty;" data-rep-conflicts-note="1">
+				Conflicting rows = quest reward rows where data sources disagree (layer details in provenance drawer).
+			</p>
 			<form
 				class="bfilters flex flex-wrap items-end gap-3 p-4 rounded-box bg-base-200 border border-neutral"
 				method="get"
@@ -71,7 +74,7 @@ templ OverviewResults(vm OverviewViewModel) {
 						<tr class="text-xs text-base-content/70 border-neutral">
 							<th scope="col">Faction</th>
 							<th scope="col" style="text-align: right;">Quests</th>
-							<th scope="col" style="text-align: right;">Conflicts</th>
+							<th scope="col" style="text-align: right;">Conflicting rows</th>
 						</tr>
 					</thead>
 					<tbody>
