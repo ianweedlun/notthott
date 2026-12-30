@@ -232,6 +232,10 @@ func BuildToPG(ctx context.Context, pool *pgxpool.Pool, opts Options) (*BuildRep
 	if err != nil {
 		return nil, fmt.Errorf("load foreverfraddons recipe.teaches layer: %w", err)
 	}
+	ffServices, err := decodeForeverFraddonsServices(ffDB)
+	if err != nil {
+		return nil, fmt.Errorf("load foreverfraddons service_flags layer: %w", err)
+	}
 	ffClientTeachPairs, err := loadClientItemTeachPairs(opts.ClientDB)
 	if err != nil {
 		return nil, fmt.Errorf("load client ItemEffect TriggerType=6 teach pairs: %w", err)
@@ -960,6 +964,11 @@ func BuildToPG(ctx context.Context, pool *pgxpool.Pool, opts Options) (*BuildRep
 		return nil, err
 	}
 	if _, err := addForeverFraddonsRecipes(b, ffRecipes); err != nil {
+		return nil, err
+	}
+	// Additive npc.service_flags (server npcflag-derived service flags) joined
+	// to the npc entities synthesized in step 2 above.
+	if _, err := addForeverFraddonsServices(b, ffServices); err != nil {
 		return nil, err
 	}
 

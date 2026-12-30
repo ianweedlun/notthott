@@ -901,7 +901,11 @@ type DetailViewModel struct {
 	QuestChain        *QuestChainVM
 	QuestStarterItems *QuestStarterItemsVM
 	QuestRewards      *W7QuestRewardsVM
-	NPCQuests         *W7NPCQuestsVM
+	// NPCQuests is the additive quest giver/turn-in list for NPC records.
+	NPCQuests *W7NPCQuestsVM
+	// NPCServices is the additive server npcflag-derived Services block for
+	// NPCs carrying an annot:foreverfraddons npc.service_flags statement.
+	NPCServices *NPCServicesVM
 
 	DiffVerdict   string
 	ItemDiffBadge *ItemDiffBadgeVM
@@ -1159,6 +1163,7 @@ var propertyLabels = map[string]string{
 	"subtext":            "Subtext",
 	"stock":              "Stock",
 	"positions":          "Positions",
+	"service_flags":      "Service flags",
 	"learned_from_items": "Learned from",
 	"power_cost":         "Power cost",
 	"aura_description":   "Aura description",
@@ -1647,6 +1652,16 @@ func buildDetailViewModel(kind, id string, fieldRows []oracle2.FieldRow, stmts [
 				}
 				return makeField(prop, lbl, "", "present", false, links)
 			}
+		case "service_flags":
+			if kind == "npc" {
+				if svc, ok := oracle2.ParseNPCServicesValue(r.ValueJSON); ok {
+					labels := make([]string, 0, len(svc.Services))
+					for _, code := range svc.Services {
+						labels = append(labels, oracle2.NPCServiceLabel(code))
+					}
+					return makeField(prop, lbl, strings.Join(labels, ", ")+" — server-derived npcflag flags, not player-observed", "present", false, nil)
+				}
+			}
 		case "stock":
 			if kind == "vendor" {
 				if arr, ok := decodeJSONArray[json.RawMessage](r.ValueJSON); ok {
@@ -1859,6 +1874,7 @@ func handleDetail(kind string) http.HandlerFunc {
 		}
 		if kind == "npc" {
 			attachNpcRareDisplay(r.Context(), &vm, rawID, stmts, stmtSrc, meta.TargetBuild)
+			attachNPCServicesDisplay(&vm, rawID, stmts)
 		}
 		if kind == "quest" {
 			byProp := make(map[string]oracle2.FieldRow, len(fieldRows))

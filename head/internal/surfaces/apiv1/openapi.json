@@ -10533,6 +10533,48 @@
                       "finished_total",
                       "layers"
                     ]
+                  },
+                  "services": {
+                    "type": "array",
+                    "description": "Additive NPC Services list from the held annot:foreverfraddons npc.service_flags statement (server npcflag-derived flags, never player-observed): machine service codes with human view labels, sorted by code ascending. Omitted when the NPC holds no service_flags row (matching sibling optional section behavior).",
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "label"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "label": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  },
+                  "services_total": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "Number of recorded service flags; equals len(services) and the rendered HTML Services entry count. Present only alongside services."
+                  },
+                  "service_provenance": {
+                    "type": "object",
+                    "description": "Provenance for the additive NPC Services block (source layer, derivation server_npcflag, slice attribution, pinned target build).",
+                    "properties": {
+                      "layer": {
+                        "type": "string"
+                      },
+                      "derivation": {
+                        "type": "string"
+                      },
+                      "attribution": {
+                        "type": "string"
+                      },
+                      "target_build": {
+                        "type": "string"
+                      }
+                    }
                   }
                 }
               },
