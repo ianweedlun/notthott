@@ -8,11 +8,15 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// Front-page counts honesty (OD-1=B, OD-2=A, ruling 2026-12-29): the primary
-// number on each curated home card is the in-game population a player actually
-// encounters; the raw client row count is disclosed inside a closed scope
-// <details> chip beside it. The raw `/api/v1` surfaces keep raw truth — this
-// curation is presentation-layer only and computed from existing statements.
+// Front-page counts honesty (fresh-eyes P0-7, 2026-12-30, superseding the
+// OD-1=B primary display): the number on each home card equals the total the
+// linked destination page reports (the same raw public.entities count behind
+// its "Showing … of N results" line), so a card can never disagree with the
+// page its href opens. The curated in-game population (OD-1=B / OD-2=A,
+// 2026-12-29) is still measured and disclosed inside the closed "Counts &
+// scope" drawer, not displayed as the card figure. The raw `/api/v1` surfaces
+// keep raw truth — this curation is presentation-layer only and computed from
+// existing statements.
 
 // zoneWorldExclusions is the measured exclusion list that separates the 45
 // world zones a player sees on the map from other root client areas with a

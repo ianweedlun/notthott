@@ -11,7 +11,7 @@ templ CorrectionsPage(meta render.PageMeta, params CorrectionParams) {
 		<div class="wrap-wide space-y-5">
 			<div class="breadcrumbs text-xs text-base-content/70">
 				<ul>
-					<li>Admin</li>
+					<li><a href="/">Home</a></li>
 					<li>Corrections</li>
 				</ul>
 			</div>
@@ -43,19 +43,22 @@ templ CorrectionsPage(meta render.PageMeta, params CorrectionParams) {
 						<form method="post" action="/corrections" class="space-y-3">
 							<div class="grid gap-3 sm:grid-cols-2">
 								<label class="flex flex-col gap-1 text-xs">
-									<span class="text-base-content/70">Record</span>
+									<span class="text-base-content/70">Which entry?</span>
 									<select id="f-kind" name="kind" class="select select-xs select-bordered bg-base-100 border-neutral text-xs">
 										<option value="item" selected?={ params.Kind == "item" }>Item</option>
 										<option value="spell" selected?={ params.Kind == "spell" }>Spell</option>
 									</select>
+									<span class="text-base-content/60">Item or spell.</span>
 								</label>
 								<label class="flex flex-col gap-1 text-xs">
-									<span class="text-base-content/70">Record ID</span>
+									<span class="text-base-content/70">ID or link</span>
 									<input id="f-id" name="id" type="number" min="1" required value={ params.ID } class="input input-xs input-bordered bg-base-100 border-neutral text-xs"/>
+									<span class="text-base-content/60">The number from the page URL.</span>
 								</label>
 								<label class="flex flex-col gap-1 text-xs">
-									<span class="text-base-content/70">Field</span>
+									<span class="text-base-content/70">What needs fixing?</span>
 									<input id="f-field" name="field" required value={ params.Field } placeholder="item: description / spell: description" class="input input-xs input-bordered bg-base-100 border-neutral text-xs"/>
+									<span class="text-base-content/60">The field name to correct, e.g. description or name.</span>
 								</label>
 								<label class="flex flex-col gap-1 text-xs">
 									<span class="text-base-content/70">Current value <span class="text-base-content/50">optional</span></span>
