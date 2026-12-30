@@ -101,7 +101,7 @@ func TestDetailGettingThereDerivedCopy(t *testing.T) {
 	}
 	body := newDetailReq(t, "/dungeons/36", q).Body.String()
 	gt := sectionText(t, body, "getting-there-heading")
-	wantVisible := "Entrance map: [Westfall] (38.2, 77.5) on UiMap 1436 — zone not recorded in client dungeon data."
+	wantVisible := "Entrance: [Westfall] (38.2, 77.5)"
 	wantProv := "derived from entrance UiMap (annot:cjber, build 1.60.1.71542); zone not recorded in client dungeon data."
 	if !strings.Contains(gt, wantVisible) {
 		t.Errorf("Getting there visible text mismatch:\n got: %s\nwant substring: %s", gt, wantVisible)
@@ -112,14 +112,18 @@ func TestDetailGettingThereDerivedCopy(t *testing.T) {
 	gtSecAll := semtest.ParseHTML(t, body).Find(`section[aria-labelledby="getting-there-heading"]`)
 	gtVisible := gtSecAll.Clone()
 	gtVisible.Find("details").Remove()
-	if strings.Contains(gtVisible.Text(), "annot:cjber") || strings.Contains(gtVisible.Text(), "1.60.1") {
-		t.Errorf("Getting there visible text still carries provenance outside <details>: %s", gtVisible.Text())
+	gtVisibleText := gtVisible.Text()
+	if strings.Contains(gtVisibleText, "annot:cjber") || strings.Contains(gtVisibleText, "1.60.1") {
+		t.Errorf("Getting there visible text still carries provenance outside <details>: %s", gtVisibleText)
 	}
-	if strings.Contains(gt, "Entrance: [Westfall]") {
-		t.Error("derived case must never use bare 'Entrance: [Westfall]' label")
+	if strings.Contains(gtVisibleText, "UiMap") || strings.Contains(gtVisibleText, "zone_not_recorded") || strings.Contains(gtVisibleText, "gaps:") {
+		t.Errorf("Getting there visible text still leaks UiMap/gap tokens outside <details>: %s", gtVisibleText)
 	}
-	if !strings.Contains(gt, "zone_not_recorded") {
-		t.Error("zone_not_recorded token must remain visible on page")
+	if !strings.Contains(gt, "Entrance: [Westfall] (38.2, 77.5)") {
+		t.Error("derived case must use the clean 'Entrance: [Westfall] (38.2, 77.5)' line")
+	}
+	if !strings.Contains(gt, "on UiMap 1436") || !strings.Contains(gt, "gaps: zone_not_recorded") {
+		t.Errorf("UiMap id and gap token must remain inside the provenance drawer: %s", gt)
 	}
 	if !strings.Contains(body, "1.60.1.71542") || !strings.Contains(body, "1.60.1.71619") {
 		t.Error("entrance build 1.60.1.71542 and client build 1.60.1.71619 must both appear, distinct")
@@ -145,8 +149,16 @@ func TestDetailGettingThereDerivedNonUniqueNoZoneLink(t *testing.T) {
 		t.Error("non-unique derived match must not render a zone link")
 	}
 	gt := sectionText(t, body, "getting-there-heading")
-	if !strings.Contains(gt, "(38.2, 77.5) on UiMap 1436") || !strings.Contains(gt, "zone_not_recorded") {
-		t.Errorf("coords + UiMap + zone_not_recorded expected without link, got: %s", gt)
+	if !strings.Contains(gt, "Entrance: (38.2, 77.5)") {
+		t.Errorf("clean coords-only visible line missing, got: %s", gt)
+	}
+	if !strings.Contains(gt, "on UiMap 1436") || !strings.Contains(gt, "gaps: zone_not_recorded") {
+		t.Errorf("coords + UiMap + gap token expected inside details without link, got: %s", gt)
+	}
+	gtVisible := gtSec.Clone()
+	gtVisible.Find("details").Remove()
+	if strings.Contains(gtVisible.Text(), "UiMap") || strings.Contains(gtVisible.Text(), "zone_not_recorded") || strings.Contains(gtVisible.Text(), "gaps:") {
+		t.Errorf("coords-only visible text leaks UiMap/gap tokens outside details: %s", gtVisible.Text())
 	}
 }
 
@@ -169,9 +181,17 @@ func TestDetailGettingThereClientZoneWins(t *testing.T) {
 		t.Errorf("client zone statement present: ZoneByUIMap should not be called, calls=%v", q.uimapCalls)
 	}
 	gt := sectionText(t, body, "getting-there-heading")
-	want := "Entrance: [Uldaman] (35.2, 10.3) on UiMap 1418 — zone from client dungeon data"
+	want := "Entrance: [Uldaman] (35.2, 10.3)"
 	if !strings.Contains(gt, want) {
 		t.Errorf("client Getting there mismatch:\n got: %s\nwant: %s", gt, want)
+	}
+	gtVisible := semtest.ParseHTML(t, body).Find(`section[aria-labelledby="getting-there-heading"]`).Clone()
+	gtVisible.Find("details").Remove()
+	if strings.Contains(gtVisible.Text(), "UiMap") || strings.Contains(gtVisible.Text(), "zone from client dungeon data") {
+		t.Errorf("client visible Getting there leaks UiMap/zone provenance outside details: %s", gtVisible.Text())
+	}
+	if !strings.Contains(gt, "on UiMap 1418") || !strings.Contains(gt, "zone from client dungeon data") {
+		t.Errorf("client UiMap/provenance note missing inside details: %s", gt)
 	}
 	if strings.Contains(gt, "Entrance map:") || strings.Contains(gt, "derived from entrance UiMap") {
 		t.Errorf("client case leaked derived label: %s", gt)
@@ -211,7 +231,18 @@ func TestDetailGettingThereClientZoneWithoutEntrance(t *testing.T) {
 	q := &stubQuerier{meta: oracle2.BuildMeta{TargetBuild: "1.60.1.71619"}, rec: r}
 	body := newDetailReq(t, "/dungeons/36", q).Body.String()
 	gt := sectionText(t, body, "getting-there-heading")
-	if !strings.Contains(gt, "zone from client dungeon data") || strings.Contains(gt, "on UiMap") {
-		t.Errorf("client zone without entrance must link client zone without inventing coords/UiMap: %s", gt)
+	if !strings.Contains(gt, "Zone: [Eastern Plaguelands]") {
+		t.Errorf("client zone-only visible line missing: %s", gt)
+	}
+	if !strings.Contains(gt, "zone from client dungeon data (no entrance coordinates recorded in this build).") {
+		t.Errorf("client zone-only provenance note missing inside details: %s", gt)
+	}
+	if strings.Contains(gt, "on UiMap") {
+		t.Errorf("client zone without entrance must not invent coords/UiMap: %s", gt)
+	}
+	gtVisible := semtest.ParseHTML(t, body).Find(`section[aria-labelledby="getting-there-heading"]`).Clone()
+	gtVisible.Find("details").Remove()
+	if strings.Contains(gtVisible.Text(), "zone from client dungeon data") {
+		t.Errorf("client zone-only visible line leaks provenance outside details: %s", gtVisible.Text())
 	}
 }

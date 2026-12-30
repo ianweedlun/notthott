@@ -478,7 +478,7 @@ func TestCalendarMonthSummaryAndUnscheduledDrawer(t *testing.T) {
 	if got := strings.TrimSpace(row1879.Find(".month-event-range").Text()); got != "Aug 7–31" {
 		t.Errorf("event 1879 range = %q, want Aug 7–31", got)
 	}
-	if link := row1879.Find("a[href='/events/1879']"); link.Length() != 1 || strings.TrimSpace(link.Text()) != "[(name not available)]" {
+	if link := row1879.Find("a[href='/events/1879']"); link.Length() != 1 || strings.TrimSpace(link.Text()) != "Unnamed holiday (no name in game data)" {
 		t.Errorf("event 1879 month summary link = %d %q", link.Length(), link.Text())
 	}
 	if summary.Find("a[href='/events/62']").Length() != 0 {
@@ -508,8 +508,8 @@ func TestCalendarMonthSummaryAndUnscheduledDrawer(t *testing.T) {
 	if uns.Find("a[href='/events/301']").Length() != 1 {
 		t.Error("unscheduled drawer missing event 301 link")
 	}
-	if txt := strings.TrimSpace(uns.Find("summary").Text()); !strings.Contains(txt, "Unscheduled / no held dates") {
-		t.Errorf("unscheduled summary = %q", txt)
+	if txt := strings.TrimSpace(uns.Find("summary").Text()); !strings.HasPrefix(txt, "Events with no known dates") || strings.Contains(strings.ToLower(txt), "held") {
+		t.Errorf("unscheduled summary = %q, want 'Events with no known dates' with no held jargon", txt)
 	}
 	for _, id := range []string{"301", "400", "401", "415"} {
 		if n := doc.Find("td.cal-day .cal-event[data-cal-event='" + id + "']").Length(); n != 0 {

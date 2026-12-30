@@ -219,7 +219,7 @@ func TestAskExcellencePageScriptChipsSuggestionsAndHeadings(t *testing.T) {
 		t.Errorf("old cryptic demo chips still present")
 	}
 	for _, wantQ := range []string{
-		"What is the mana cost of Frostbolt?",
+		"What is the mana cost of Frostbolt rank 1?",
 		"How much gold does An Earnest Proposition cost?",
 		"What are the rewards for Jitters' Growling Gut?",
 		"What level is Westfall?",
@@ -229,6 +229,9 @@ func TestAskExcellencePageScriptChipsSuggestionsAndHeadings(t *testing.T) {
 		if !strings.Contains(out, wantQ) {
 			t.Errorf("missing demo chip question %q", wantQ)
 		}
+	}
+	if strings.Contains(out, ">Frostbolt mana cost<") {
+		t.Errorf("ambiguous Frostbolt mana cost chip label still present")
 	}
 	doc, err := goquery.NewDocumentFromReader(strings.NewReader(out))
 	if err != nil {

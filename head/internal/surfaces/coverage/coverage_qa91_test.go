@@ -61,7 +61,7 @@ func TestNPCMediaIconRowReflectsShippedSliceA(t *testing.T) {
 	}
 	def := ""
 	for _, kv := range rep.Definitions {
-		if kv.Key == "Media: icon" {
+		if kv.Key == "Icon" {
 			def = kv.Value
 		}
 	}

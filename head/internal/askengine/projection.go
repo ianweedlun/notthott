@@ -266,35 +266,24 @@ func locateHeadline(resp Response) (string, string) {
 		focusID = v.Focus.Entity.ID
 	}
 	zoneName := "this zone"
-	uimap := int64(0)
 	if v.Zone != nil {
 		if v.Zone.Name != "" {
 			zoneName = v.Zone.Name
 		}
-		if v.Zone.UIMapID != nil {
-			uimap = *v.Zone.UIMapID
-		}
 	}
 	shown, pins := 0, 0
-	layerBits := []string{}
 	for _, l := range v.Layers {
 		shown += l.Shown
 		pins += l.Total
-		src := l.Provenance
-		if src == "" {
-			src = "not recorded"
-		}
-		layerBits = append(layerBits, fmt.Sprintf("%s: %d of %d pins (%s, %s)", l.Label, l.Shown, l.Total, src, l.Precision))
 	}
-	main := fmt.Sprintf("%s — %d pin(s) on %s (UiMap %d)", focusLabel, pins, zoneName, uimap)
+	main := fmt.Sprintf("%s — %d pin(s) in %s", focusLabel, pins, zoneName)
 	if shown < pins {
-		main = fmt.Sprintf("%s — %d of %d pins on %s (UiMap %d)", focusLabel, shown, pins, zoneName, uimap)
+		main = fmt.Sprintf("%s — %d of %d pins in %s", focusLabel, shown, pins, zoneName)
 	}
-	body := fmt.Sprintf("%s %d (%s) located on %s, UiMap %d: %s.", strings.Title(focusKind), focusID, focusLabel, zoneName, uimap, strings.Join(layerBits, "; "))
+	body := fmt.Sprintf("%s %d (%s) located in %s. Coordinates are map coordinates (x, y), not yards.", strings.Title(focusKind), focusID, focusLabel, zoneName)
 	if focusKind == "quest" {
-		body = fmt.Sprintf("Quest %s (#%d): %s on %s, UiMap %d.", focusLabel, focusID, strings.Join(layerBits, "; "), zoneName, uimap)
+		body = fmt.Sprintf("Quest %s (#%d) located in %s. Coordinates are map coordinates (x, y), not yards.", focusLabel, focusID, zoneName)
 	}
-	body += " Coordinates are zone percent, not yards."
 	if v.Note != "" {
 		body += " " + v.Note
 	}

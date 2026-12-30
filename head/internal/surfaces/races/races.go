@@ -622,11 +622,11 @@ func factionOptions() []SelectOption {
 	}
 }
 
-func classesOptions() []SelectOption {
+func classesOptions(withClasses, withoutClasses int) []SelectOption {
 	return []SelectOption{
 		{Value: "", Label: "Any class availability"},
-		{Value: "held", Label: "Class rows held (10)"},
-		{Value: "none", Label: "No class rows held (48)"},
+		{Value: "held", Label: fmt.Sprintf("Has class data (%d)", withClasses)},
+		{Value: "none", Label: fmt.Sprintf("No class data (%d)", withoutClasses)},
 	}
 }
 
@@ -746,9 +746,9 @@ func raceFilterDescription(vm BrowseViewModel) string {
 	}
 	switch vm.ClassesFilter {
 	case "held":
-		parts = append(parts, "races with held class rows")
+		parts = append(parts, "races with class data")
 	case "none":
-		parts = append(parts, "races with no held class rows")
+		parts = append(parts, "races without class data")
 	}
 	return strings.Join(parts, " and ")
 }
@@ -763,9 +763,9 @@ func raceCaptionClause(vm BrowseViewModel) string {
 		return "filtered by " + raceFilterDescription(vm)
 	}
 	if vm.All {
-		return fmt.Sprintf("all client races, including the %d without held class rows", vm.TotalAll-vm.WithClassesAll)
+		return fmt.Sprintf("all races, including the %d without class data", vm.TotalAll-vm.WithClassesAll)
 	}
-	return "the default view lists the playable races with held character-creation rows"
+	return "the default view lists the playable races with class data"
 }
 
 func buildBrowseVM(recs []RaceRecord, names map[int]string, f BrowseFilter) BrowseViewModel {
@@ -777,7 +777,6 @@ func buildBrowseVM(recs []RaceRecord, names map[int]string, f BrowseFilter) Brow
 		HasFilters:     f.Query != "" || f.Faction != "" || f.Classes != "",
 		TotalAll:       len(recs),
 		FactionOptions: factionOptions(),
-		ClassesOptions: classesOptions(),
 		ToggleLabel:    "Show all client races",
 		ToggleHref:     toggleHref(f, true),
 	}
@@ -876,6 +875,7 @@ func buildBrowseVM(recs []RaceRecord, names map[int]string, f BrowseFilter) Brow
 		grouped[gk] = append(grouped[gk], card)
 		vm.ShownCount++
 	}
+	vm.ClassesOptions = classesOptions(vm.WithClassesAll, vm.TotalAll-vm.WithClassesAll)
 	for _, gk := range groupOrder {
 		cards := grouped[gk]
 		if len(cards) == 0 {

@@ -142,6 +142,8 @@ type dungeonEntranceDataModel struct {
 	Rows       []dungeonEntranceRowItem
 	Provenance string
 	GapsText   string
+	CoordsLine string
+	ZoneLine   string
 }
 
 // dungeonCellText mirrors legacy esc(v): fmt.Sprintf("%v", v) then HTML-escaped
@@ -179,12 +181,22 @@ func dungeonEntranceData(v *askengine.ViewPayload) dungeonEntranceDataModel {
 	}
 	if len(v.Rows) > 0 {
 		r := v.Rows[0]
+		if xp, ok := floatOf(r["x_percent"]); ok {
+			if yp, ok2 := floatOf(r["y_percent"]); ok2 {
+				d.CoordsLine = fmt.Sprintf("%.1f, %.1f", xp, yp)
+			}
+		}
+		if zn := strings.TrimSpace(strOf(r["zone_name"])); zn != "" {
+			d.ZoneLine = zn
+		} else {
+			d.ZoneLine = "Zone not recorded in our data."
+		}
 		if uimap, ok := intOf(r["ui_map"]); ok {
 			xp, _ := floatOf(r["x_percent"])
 			yp, _ := floatOf(r["y_percent"])
 			if inZonePct(xp, yp) {
 				zoneName := strings.TrimSpace(strOf(r["zone_name"]))
-				imageAlt := fmt.Sprintf("Map of UiMap %d", uimap)
+				imageAlt := "Dungeon entrance map"
 				if zoneName != "" {
 					imageAlt = "Map of " + zoneName
 				}
@@ -266,8 +278,10 @@ func dungeonOverviewRow(r map[string]any) dungeonOverviewRowItem {
 		zone = z
 	}
 	out.ZoneText = "Zone: " + zone
-	if um, ok := intOf(r["entrance_ui_map"]); ok {
-		out.EntranceText = fmt.Sprintf("Entrance UiMap %d (%s, %s)", um, dungeonCellText(r["entrance_x"]), dungeonCellText(r["entrance_y"]))
+	if _, ok := intOf(r["entrance_ui_map"]); ok {
+		ex, _ := floatOf(r["entrance_x"])
+		ey, _ := floatOf(r["entrance_y"])
+		out.EntranceText = fmt.Sprintf("Entrance: %.1f, %.1f", ex*100, ey*100)
 	}
 	return out
 }

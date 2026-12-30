@@ -313,8 +313,11 @@ func TestItemDiffHTMLDetailBadges(t *testing.T) {
 		t.Errorf("detail 102 badge = %q, want Differs from Classic", got)
 	}
 	ft := doc.Find(".item-diff-badge-row .diff-changed-fields")
-	if s := strings.TrimSpace(ft.Text()); !strings.Contains(s, "quality") || !strings.Contains(s, "subclass") {
-		t.Errorf("detail 102 fields text = %q, want quality and subclass", s)
+	if s := strings.TrimSpace(ft.Text()); !strings.Contains(s, "quality") || !strings.Contains(s, "item type") || strings.Contains(s, "subclass") {
+		t.Errorf("detail 102 fields text = %q, want human labels quality and item type (no raw subclass)", s)
+	}
+	if got := strings.TrimSpace(doc.Find(".item-diff-badge-row").Text()); got != "Differs from Classic: quality, item type" {
+		t.Errorf("detail 102 badge row = %q, want 'Differs from Classic: quality, item type' (no space before colon, no raw snake_case)", got)
 	}
 	if rawDrawer := doc.Find("details.diff-raw-fields"); rawDrawer.Length() != 1 || !strings.Contains(rawDrawer.Text(), "quality, subclass") {
 		t.Errorf("detail 102 raw compared fields missing from <details>: count=%d text=%q", rawDrawer.Length(), rawDrawer.Text())

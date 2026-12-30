@@ -22,6 +22,21 @@ type stubQuerier struct {
 
 	uimapZones map[int64]uimapZoneStub
 	uimapCalls []int64
+
+	resolvedZones map[string]ZoneRef
+}
+
+func (s *stubQuerier) ResolveDungeonBrowseZones(_ context.Context, ids []string) (map[string]ZoneRef, error) {
+	var out map[string]ZoneRef
+	for _, id := range ids {
+		if z, ok := s.resolvedZones[id]; ok {
+			if out == nil {
+				out = map[string]ZoneRef{}
+			}
+			out[id] = z
+		}
+	}
+	return out, nil
 }
 
 type uimapZoneStub struct {
@@ -321,7 +336,7 @@ func TestDetailPageEncountersAnd404(t *testing.T) {
 		t.Fatalf("detail status = %d, want 200 (body: %s)", rec.Code, rec.Body.String())
 	}
 	body := rec.Body.String()
-	for _, want := range []string{"Uldaman", "Sentinel of the Deeps", "Shadow Guardian", "activity 1:", "/api/v1/dungeons/728", "Fields", "Max level suggestion"} {
+	for _, want := range []string{"Uldaman", "Sentinel of the Deeps", "Shadow Guardian", `data-activity-id="1"`, "Normal · levels 35–45 · 5 players", "/api/v1/dungeons/728", "Fields", "Max level suggestion"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("detail page missing %q", want)
 		}

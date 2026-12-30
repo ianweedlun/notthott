@@ -17,7 +17,7 @@ templ BrowsePage(meta render.PageMeta, vm BrowseViewModel) {
 			</div>
 			<h1 class="text-2xl font-semibold tracking-tight">Mounts</h1>
 			<p class="text-sm text-base-content/80">
-				{ fmt.Sprintf("%d mounts · %d with icons", vm.TotalAll, vm.IconCount) }
+				{ fmt.Sprintf("%d mounts", vm.TotalAll) }
 			</p>
 			<details class="rounded-box bg-base-200 border border-neutral px-4 py-2 text-xs text-base-content/70">
 				<summary class="cursor-pointer">About speed and source data</summary>
@@ -132,12 +132,12 @@ templ BrowsePage(meta render.PageMeta, vm BrowseViewModel) {
 				<p class="empty-note text-sm text-base-content/70">No mounts are recorded for this build.</p>
 			}
 			if vm.PrevHref != "" || vm.NextHref != "" {
-				<nav class="pager flex items-center gap-3 text-xs" aria-label="Index pages">
+				<nav class="pager flex items-center gap-3 text-xs" style="margin-top: 0.75rem; margin-left: 0.5rem; gap: 0.5rem;" aria-label="Index pages">
 					if vm.PrevHref != "" {
 						<a class="btn btn-xs btn-outline border-neutral text-xs" rel="prev" href={ templ.SafeURL(vm.PrevHref) }>‹ Previous</a>
 					}
 					if vm.NextHref != "" {
-						<a class="btn btn-xs btn-outline border-neutral text-xs" rel="next" href={ templ.SafeURL(vm.NextHref) }>Next›</a>
+						<a class="btn btn-xs btn-outline border-neutral text-xs" rel="next" href={ templ.SafeURL(vm.NextHref) }>Next ›</a>
 					}
 				</nav>
 			}
@@ -201,7 +201,7 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 						}
 					</p>
 					if vm.SourceTextEmpty {
-						<p class="rmeta text-xs text-base-content/70">No acquisition text is stored in this build.</p>
+						<p class="rmeta text-xs text-base-content/70">We don't know where this mount comes from yet.</p>
 					} else if vm.SourceText != "" {
 						<p class="text-sm text-base-content/80">{ vm.SourceText }</p>
 					}

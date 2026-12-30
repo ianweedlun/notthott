@@ -279,12 +279,16 @@ templ VendorHeaderSummary(v VendorExtrasVM) {
 templ VendorExtrasSections(v VendorExtrasVM) {
 	if v.StockTotal > 0 || len(v.Stock) > 0 {
 		<section data-section="vendor-stock" aria-label="Stock" class="space-y-3 rounded-box bg-base-200 border border-neutral p-4">
+			<style>
+				.vendor-stock-table th,.vendor-stock-table td{padding-inline:.25rem}
+				.vendor-stock-table td:not(:first-child){white-space:nowrap}
+			</style>
 			<div class="flex flex-wrap items-baseline justify-between gap-2">
 				<h2 class="text-xs font-mono uppercase tracking-wider text-base-content/70">Stock</h2>
 				<span class="text-xs text-base-content/70">{ pluralCount(v.StockTotal, "item", "items") }</span>
 			</div>
 			<div class="overflow-x-auto rounded-box bg-base-100 border border-neutral">
-				<table class="stock-table table table-sm">
+				<table class="vendor-stock-table stock-table table table-sm">
 					<thead>
 						<tr class="text-xs text-base-content/70 border-neutral">
 							<th>Item</th>
@@ -298,9 +302,11 @@ templ VendorExtrasSections(v VendorExtrasVM) {
 					<tbody>
 						for _, row := range v.Stock {
 							<tr class="border-neutral align-top" data-stock-price={ fmt.Sprintf("%d", row.PriceCopper) }>
-								<td class="flex items-center gap-2">
+								<td class="flex items-center gap-1">
 									if row.IconID > 0 {
-										@render.IconTile(row.IconID, row.ItemLink.Name)
+										<span class="tt-icon inline-flex items-center justify-center rounded border border-neutral bg-base-300 shrink-0" style="width:18px;height:18px">
+											<img src={ fmt.Sprintf("/icons/%d.png", row.IconID) } alt={ row.ItemLink.Name } loading="lazy" class="w-full h-full object-cover rounded"/>
+										</span>
 									}
 									<span>@detailRecordLink(row.ItemLink.Href, row.ItemLink.Name, row.ItemLink.Quality)</span>
 								</td>

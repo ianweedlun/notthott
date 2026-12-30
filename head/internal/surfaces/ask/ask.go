@@ -221,6 +221,20 @@ func fieldRefIDs(v any) ([]int64, string) {
 // into linked chips using each entry's own kind and resolved name. Entries
 // without a committed name fall back to a record lookup, then "<kind> #id".
 func giverFieldLinks(ctx context.Context, store askengine.Store, v any) []FieldLink {
+	groups := giverFieldGroups(ctx, store, v)
+	var out []FieldLink
+	for _, g := range groups {
+		out = append(out, g.Links...)
+	}
+	return out
+}
+
+// giverFieldGroups converts a givers field (list of {"id","kind","name"} maps)
+// into calm link groups: NPC givers under "givers" (Given by) and object/item
+// starters under "quest_starters" (Started by). Entries without a committed
+// name fall back to a record lookup, then "<kind> #id". The visible link set
+// and order match giverFieldLinks (cap 12).
+func giverFieldGroups(ctx context.Context, store askengine.Store, v any) []FieldLinkGroup {
 	var list []any
 	switch x := v.(type) {
 	case []any:
@@ -232,7 +246,7 @@ func giverFieldLinks(ctx context.Context, store askengine.Store, v any) []FieldL
 	default:
 		return nil
 	}
-	out := make([]FieldLink, 0, len(list))
+	var npcLinks, starterLinks []FieldLink
 	for i, el := range list {
 		if i >= 12 {
 			break
@@ -272,9 +286,21 @@ func giverFieldLinks(ctx context.Context, store askengine.Store, v any) []FieldL
 		if name == "" {
 			name = fmt.Sprintf("%s #%d", kind, id)
 		}
-		out = append(out, FieldLink{Href: recordHrefForKind(kind, id), Name: name})
+		link := FieldLink{Href: recordHrefForKind(kind, id), Name: name}
+		if kind == "npc" {
+			npcLinks = append(npcLinks, link)
+		} else {
+			starterLinks = append(starterLinks, link)
+		}
 	}
-	return out
+	var groups []FieldLinkGroup
+	if len(npcLinks) > 0 {
+		groups = append(groups, FieldLinkGroup{Label: "givers", Links: npcLinks})
+	}
+	if len(starterLinks) > 0 {
+		groups = append(groups, FieldLinkGroup{Label: "quest_starters", Links: starterLinks})
+	}
+	return groups
 }
 
 func recordHrefForKind(kind string, id int64) string {
@@ -318,12 +344,14 @@ func formatFieldVal(v any) string {
 // surface) are never mutated.
 func finalizeAskPresentation(vm *AskViewModel) {
 	vm.FieldPairs, vm.DetailFieldPairs = filterAskMachinePairs(vm.FieldPairs, vm.DetailFieldPairs)
-	if redundantBodyWithView(*vm) {
-		if b := strings.TrimSpace(vm.Body); b != "" {
+	if b := strings.TrimSpace(vm.Body); b != "" {
+		if redundantBodyWithView(*vm) || cleanDisplayBody(*vm) != b {
 			vm.ProvenanceNotes = append(vm.ProvenanceNotes, b)
 		}
 	}
 	vm.ProvenanceNotes = append(vm.ProvenanceNotes, viewRowProvenanceNotes(vm.Resp.View)...)
+	vm.ProvenanceNotes = append(vm.ProvenanceNotes, mapViewProvenanceNotes(vm.Resp.View)...)
+	vm.ProvenanceNotes = append(vm.ProvenanceNotes, areaViewProvenanceNotes(vm.Resp.View)...)
 }
 
 func handleAsk(w http.ResponseWriter, r *http.Request) {
@@ -373,9 +401,9 @@ func handleAsk(w http.ResponseWriter, r *http.Request) {
 					// Per-element kind: quest.givers entries carry real
 					// {"id","kind","name"} (npc/item/object); legacy quest.fact
 					// givers entries fall back to record lookup then "<kind> #id".
-					if links := giverFieldLinks(ctx, store, resp.Fields[k]); len(links) > 0 {
+					if groups := giverFieldGroups(ctx, store, resp.Fields[k]); len(groups) > 0 {
 						linkKeys[k] = true
-						vm.LinkGroups = append(vm.LinkGroups, FieldLinkGroup{Label: k, Links: links})
+						vm.LinkGroups = append(vm.LinkGroups, groups...)
 						continue
 					}
 				}

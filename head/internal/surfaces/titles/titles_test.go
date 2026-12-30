@@ -192,19 +192,42 @@ func TestBrowseRenders41TitlesWithPercentPlaceholder(t *testing.T) {
 	if v, _ := link.Attr("data-notthott"); v != "title:144" {
 		t.Errorf("title 144 data-notthott = %q, want title:144", v)
 	}
-	if text := strings.TrimSpace(link.Text()); text != "[Bloodsail Admiral %s]" {
-		t.Errorf("title 144 link text = %q, want [Bloodsail Admiral %%s]", text)
+	if text := strings.TrimSpace(link.Text()); text != "[Bloodsail Admiral]" {
+		t.Errorf("title 144 link text = %q, want [Bloodsail Admiral]", text)
 	}
-	if code := link.Find("code"); code.Length() != 1 || strings.TrimSpace(code.Text()) != "%s" {
-		t.Errorf("title 144 %%s code span count=%d text=%q", code.Length(), code.Text())
+	if code := link.Find("code"); code.Length() != 0 {
+		t.Errorf("title 144 link must not contain a raw %%s code span; count=%d", code.Length())
 	}
-	if got := doc.Find("tr.title-row code").Length(); got != 41 {
-		t.Errorf("code %%s span count = %d, want 41 (one per title)", got)
+	if got := doc.Find("tr.title-row code").Length(); got != 0 {
+		t.Errorf("raw %%s code spans in title rows = %d, want 0 (clean labels outside details)", got)
 	}
-	// The second placeholder position renders too: "[%s of the Magram]".
+	// The second placeholder position renders clean too: "[of the Magram]".
 	link2 := doc.Find("tr.title-row[data-title-id='1017'] a[href='/titles/1017']")
-	if text := strings.TrimSpace(link2.Text()); text != "[%s of the Magram]" {
-		t.Errorf("title 1017 link text = %q", text)
+	if text := strings.TrimSpace(link2.Text()); text != "[of the Magram]" {
+		t.Errorf("title 1017 link text = %q, want [of the Magram]", text)
+	}
+	// Raw client strings live verbatim inside the closed "Raw game title strings" drawer.
+	var rawDrawer *goquery.Selection
+	doc.Find("details").Each(func(_ int, s *goquery.Selection) {
+		if strings.Contains(s.ChildrenFiltered("summary").Text(), "Raw game title strings") {
+			rawDrawer = s
+		}
+	})
+	if rawDrawer == nil {
+		t.Fatal("Raw game title strings drawer not found")
+	}
+	if rawDrawer.Find("li[data-raw-title-id]").Length() != 41 {
+		t.Errorf("raw title list items = %d, want 41", rawDrawer.Find("li[data-raw-title-id]").Length())
+	}
+	for _, raw := range []string{"Bloodsail Admiral %s", "%s of the Magram", "[DNT] Test %s", "Rank Title 1 %s"} {
+		if !strings.Contains(rawDrawer.Text(), raw) {
+			t.Errorf("raw title drawer missing %q", raw)
+		}
+	}
+	// Every row link stays identical (41 links, same sequence) and the raw HTML
+	// keeps the original %s strings only inside <details>.
+	if got := doc.Find(`tr.title-row a[href^='/titles/']`).Length(); got != 41 {
+		t.Errorf("title row link count = %d, want 41", got)
 	}
 	// 5-style honest gap: no quest links exist anywhere because no linkage is held.
 	if strings.Contains(body, "/quests/") || strings.Contains(body, `data-notthott="quest:`) {
@@ -232,9 +255,10 @@ func TestBrowseRenders41TitlesWithPercentPlaceholder(t *testing.T) {
 	if got := doc.Find("tr.title-row").First().Find("td").Length(); got != 2 {
 		t.Errorf("title row cells = %d, want 2", got)
 	}
-	// Outside-details surface: no build/caveat strings and a calmer word count.
+	// Outside-details surface: no build/caveat strings, no raw %s token, no
+	// internal "held" vocabulary, and a calmer word count.
 	visible := visibleMainText(t, body)
-	for _, banned := range []string{"1.60.", "annot:", "world:", "Data from"} {
+	for _, banned := range []string{"1.60.", "annot:", "world:", "Data from", "%s", "held"} {
 		if strings.Contains(visible, banned) {
 			t.Errorf("visible main text contains %q", banned)
 		}
@@ -298,15 +322,22 @@ func TestDetailRendersStatementsAndDrawers(t *testing.T) {
 		t.Fatalf("GET /titles/1017 status = %d, want 200 (body: %s)", rec.Code, rec.Body.String())
 	}
 	body := rec.Body.String()
-	if !strings.Contains(body, "<title>%s of the Magram — Notthott</title>") {
+	if !strings.Contains(body, "<title>of the Magram — Notthott</title>") {
 		t.Errorf("detail title missing; body head: %s", body[:minInt(len(body), 300)])
 	}
 	doc := semtest.ParseHTML(t, body)
-	if h1 := strings.TrimSpace(doc.Find("h1").Text()); h1 != "%s of the Magram" {
-		t.Errorf("h1 = %q, want %%s of the Magram", h1)
+	if h1 := strings.TrimSpace(doc.Find("h1").Text()); h1 != "of the Magram" {
+		t.Errorf("h1 = %q, want of the Magram", h1)
 	}
-	if h1code := doc.Find("h1 code"); h1code.Length() != 1 || strings.TrimSpace(h1code.Text()) != "%s" {
-		t.Errorf("h1 %%s code span count=%d", h1code.Length())
+	if h1code := doc.Find("h1 code"); h1code.Length() != 0 {
+		t.Errorf("h1 raw %%s code span count=%d, want 0 (clean display label)", h1code.Length())
+	}
+	// The raw "%s" string stays verbatim inside the field provenance drawer.
+	if drawerText := doc.Find("footer").Text(); !strings.Contains(drawerText, "%s of the Magram") {
+		t.Errorf("raw %%s title string missing from the provenance drawer")
+	}
+	if vis := visibleMainText(t, body); strings.Contains(vis, "%s") {
+		t.Errorf("detail visible main text (outside details) contains raw %%s: %q", vis)
 	}
 	rows := doc.Find("tr[data-field]")
 	if rows.Length() != 3 {
@@ -371,12 +402,15 @@ func TestDetailNameAltAndNotFound(t *testing.T) {
 	if alt.Length() != 1 {
 		t.Fatal("title 1312 missing alternate-name row")
 	}
-	if val := strings.TrimSpace(alt.Find("td").Eq(1).Text()); val != "DNT Test %s" {
-		t.Errorf("name_alt value = %q, want DNT Test %%s", val)
+	if val := strings.TrimSpace(alt.Find("td").Eq(1).Text()); val != "DNT Test" {
+		t.Errorf("name_alt value = %q, want DNT Test", val)
 	}
-	if valCell := alt.Find("td").Eq(1); valCell.Find("code").Length() != 1 {
+	if valCell := alt.Find("td").Eq(1); valCell.Find("code").Length() != 0 {
 		h, _ := valCell.Html()
-		t.Errorf("name_alt placeholder must render in a code/mono span; html=%s", h)
+		t.Errorf("name_alt display label must not be a raw code span; html=%s", h)
+	}
+	if drawerText := doc.Find("footer").Text(); !strings.Contains(drawerText, "DNT Test %s") {
+		t.Errorf("name_alt raw %%s string missing from the provenance drawer")
 	}
 
 	rec = doDetail(t, "/titles/99999", q)
@@ -389,6 +423,28 @@ func TestDetailNameAltAndNotFound(t *testing.T) {
 	rec = doDetail(t, "/titles/abc", q)
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("GET /titles/abc status = %d, want 400", rec.Code)
+	}
+}
+
+func TestCleanTitleDisplay(t *testing.T) {
+	cases := []struct {
+		raw  string
+		want string
+	}{
+		{"Bloodsail Admiral %s", "Bloodsail Admiral"},
+		{"%s of the Magram", "of the Magram"},
+		{"%s the Alchemist", "the Alchemist"},
+		{"Private %s", "Private"},
+		{"[DNT] Test %s", "[DNT] Test"},
+		{"%s, the Great", "the Great"},
+		{"  Knight   %s   ", "Knight"},
+		{"", notAvailableName},
+		{"%s", notAvailableName},
+	}
+	for _, tc := range cases {
+		if got := cleanTitleDisplay(tc.raw); got != tc.want {
+			t.Errorf("cleanTitleDisplay(%q) = %q, want %q", tc.raw, got, tc.want)
+		}
 	}
 }
 

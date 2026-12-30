@@ -243,6 +243,66 @@ func displayName(name string) string {
 	return name
 }
 
+// Unnamed client holiday rows carry no HolidayNames string. Outside <details>
+// they render as a plain player label instead of the raw database placeholder.
+const (
+	unnamedHolidayLabel = "Unnamed holiday (no name in game data)"
+	unnamedHolidayShort = "Unnamed holiday"
+)
+
+// eventVisibleName is the plain player-facing label used in the month agenda
+// and calendar legend. Named events keep the house [Name] bracket style.
+func eventVisibleName(name string) string {
+	if name == "" {
+		return unnamedHolidayLabel
+	}
+	return render.BracketName(name)
+}
+
+// eventCellName is the compact calendar-cell label (short enough to fit a day
+// cell without ellipsis, still never the raw placeholder).
+func eventCellName(name string) string {
+	if name == "" {
+		return unnamedHolidayShort
+	}
+	return render.BracketName(name)
+}
+
+// calTint is one soft house-palette event colour shared by the calendar start
+// chip, continuation bands and legend swatch. Max 4 tints, cycled per month.
+type calTint struct {
+	Accent string // solid swatch / chip left border
+	Soft   string // gentle chip background tint
+	Band   string // continuation band fill
+}
+
+var calTints = []calTint{
+	{Accent: "#5eb98a", Soft: "rgba(94,185,138,0.12)", Band: "rgba(94,185,138,0.5)"},  // mint
+	{Accent: "#8fb3e8", Soft: "rgba(143,179,232,0.12)", Band: "rgba(143,179,232,0.5)"}, // soft blue
+	{Accent: "#c9a86a", Soft: "rgba(201,168,106,0.12)", Band: "rgba(201,168,106,0.5)"}, // gold
+	{Accent: "#e06c75", Soft: "rgba(224,108,117,0.12)", Band: "rgba(224,108,117,0.5)"}, // rose
+}
+
+func calTintAt(i int) calTint {
+	if i < 0 {
+		i = -i
+	}
+	return calTints[i%len(calTints)]
+}
+
+func calSwatchStyle(i int) string {
+	return "display:inline-block;width:12px;height:12px;border-radius:3px;flex:none;background:" + calTintAt(i).Accent
+}
+
+func calChipStyle(i int) string {
+	t := calTintAt(i)
+	return "display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;line-height:1.25;padding:1px 5px;border-radius:3px;border-left:3px solid " + t.Accent + ";background:" + t.Soft
+}
+
+func calBandStyle(i int) string {
+	return "display:block;height:5px;border-radius:3px;background:" + calTintAt(i).Band
+}
+
 // decodeHolidayFlags decodes Holidays.Flags from the pinned export's WoWDBDefs
 // definition. Unknown bits stay unlabelled and are never guessed.
 func decodeHolidayFlags(v int64) string {
@@ -385,6 +445,11 @@ type CalendarChip struct {
 	ID          string
 	Href        string
 	DisplayName string
+	// VisibleName is the player-facing label rendered in the cell (never the
+	// raw placeholder); Label is the continuation-band aria/title text.
+	VisibleName string
+	Unnamed     bool
+	ColorIndex  int
 	Meta        string
 	StartsHere  bool
 	// RunningNow is true only on today's cell when the event's held dates
@@ -426,13 +491,18 @@ type CalendarWeek struct {
 	Days []CalendarDay
 }
 
-// MonthEventVM is one row of the linear "Events in <month>" summary.
+// MonthEventVM is one row of the linear "Events in <month>" summary (and one
+// entry of the calendar colour legend).
 type MonthEventVM struct {
 	ID          string
 	Href        string
 	DisplayName string
-	RangeTxt    string
-	RunningNow  bool
+	// Label is the player-facing name ("[Name]" or the unnamed-holiday label).
+	Label      string
+	Unnamed    bool
+	ColorIndex int
+	RangeTxt   string
+	RunningNow bool
 }
 
 // CalendarMonthVM is the month calendar grid rendered above the /events list.
@@ -846,6 +916,21 @@ func buildCalendarVM(recs []EventRecord, f BrowseFilter, now time.Time) Calendar
 		}
 	}
 
+	// Deterministic soft colour per event present in the viewed month, in recs
+	// order (max 4 tints, cycled). The same index drives the start chip, the
+	// continuation bands and the legend swatch.
+	colorByID := map[string]int{}
+	nextColor := 0
+	for _, rec := range recs {
+		for day := 1; day <= daysInMonth; day++ {
+			if accByDay[day][rec.ID] != nil {
+				colorByID[rec.ID] = nextColor
+				nextColor++
+				break
+			}
+		}
+	}
+
 	// Per-event day range clipped to the viewed month (for the linear summary)
 	// and whether the event's held span covers today.
 	type monthRange struct {
@@ -871,6 +956,9 @@ func buildCalendarVM(recs []EventRecord, f BrowseFilter, now time.Time) Calendar
 				ID:          rec.ID,
 				Href:        "/events/" + rec.ID,
 				DisplayName: displayName(rec.Name),
+				VisibleName: eventCellName(rec.Name),
+				Unnamed:     rec.Name == "",
+				ColorIndex:  colorByID[rec.ID],
 				StartsHere:  a.started,
 				RunningNow:  runningNow,
 			}
@@ -878,7 +966,7 @@ func buildCalendarVM(recs []EventRecord, f BrowseFilter, now time.Time) Calendar
 			if a.started {
 				chip.Meta = a.meta
 			} else {
-				chip.Label = render.BracketName(displayName(rec.Name)) + " continues"
+				chip.Label = eventCellName(rec.Name) + " continues"
 			}
 			cd.Chips = append(cd.Chips, chip)
 			rg := ranges[rec.ID]
@@ -913,6 +1001,9 @@ func buildCalendarVM(recs []EventRecord, f BrowseFilter, now time.Time) Calendar
 			ID:          rec.ID,
 			Href:        "/events/" + rec.ID,
 			DisplayName: displayName(rec.Name),
+			Label:       eventVisibleName(rec.Name),
+			Unnamed:     rec.Name == "",
+			ColorIndex:  colorByID[rec.ID],
 			RangeTxt:    rangeTxt,
 			RunningNow:  rg.runningNow,
 		})

@@ -250,7 +250,7 @@ templ MobileNavMenu(meta PageMeta) {
 		<summary>Menu @navCaret()</summary>
 		<div class="navdrop nav-menu-panel">
 			<a class="navdrawer-link" href="/search">Search</a>
-			<div class="navdrawer-group">Details</div>
+			<div class="navdrawer-group">Data version</div>
 			<div class="navdrawer-build-body" data-navdrawer-details>
 				<div>
 					<span>Build</span>
@@ -258,13 +258,13 @@ templ MobileNavMenu(meta PageMeta) {
 				</div>
 				if meta.StatementCount > 0 {
 					<div>
-						<span>Statements</span>
+						<span>Verified facts</span>
 						<b>{ FormatInt(meta.StatementCount) }</b>
 					</div>
 				}
 				<div>
-					<span>Provenance</span>
-					<b>shown per record, behind each row</b>
+					<span>Sources</span>
+					<b>shown on each entry</b>
 				</div>
 			</div>
 			<a class="navdrawer-link" href="/whats-new">What's new</a>
@@ -313,6 +313,6 @@ templ FooterSurfaces() {
 				}
 			</ul>
 		</details>
-		<div class="text-xs text-base-content/70" style="font-size:12px">Deterministic answers only.</div>
+		<div class="text-xs text-base-content/70" style="font-size:12px">Computed from game data — nothing made up.</div>
 	</div>
 }

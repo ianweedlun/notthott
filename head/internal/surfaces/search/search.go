@@ -49,6 +49,47 @@ func (pgQuerier) SearchEntities(ctx context.Context, query, kindFilter string, l
 	return oracle2.SearchEntities(ctx, pool, query, kindFilter, limit)
 }
 
+// spellRankQuerier is an optional querier capability: it returns the "subtext"
+// statement for each spell entity (e.g. "Rank 1"), used to rank exact-name
+// spell ties by their lowest rank and to show the rank label on /search rows.
+type spellRankQuerier interface {
+	SpellRankSubtexts(ctx context.Context, ids []string) (map[string]string, error)
+}
+
+func (pgQuerier) SpellRankSubtexts(ctx context.Context, ids []string) (map[string]string, error) {
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	pool := platform.PoolFromContext(ctx)
+	if pool == nil {
+		return nil, nil
+	}
+	rows, err := pool.Query(ctx, `
+SELECT DISTINCT ON (entity_id)
+       entity_id, value_json #>> '{}'
+  FROM public.statements
+ WHERE kind = 'spell'
+   AND property = 'subtext'
+   AND entity_id = ANY($1)
+ ORDER BY entity_id, rank DESC, guid ASC`, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := make(map[string]string, len(ids))
+	for rows.Next() {
+		var id, subtext string
+		if err := rows.Scan(&id, &subtext); err != nil {
+			return nil, err
+		}
+		out[id] = subtext
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // searchDeadNameKinds are live entity kinds that hold zero name/title
 // statements in the statement model, so they can never match a name query
 // (dwight F4: /search?q=...&kind=<each> returns 0 for every query). The
@@ -95,6 +136,9 @@ type SearchViewModel struct {
 	Hits           []oracle2.SearchHit
 	LiveKinds      []string
 	ShortCircuited bool
+	// SpellRanks maps spell entity ID -> display rank label ("Rank 1") for
+	// spells whose subtext carries rank data. Unranked spells are absent.
+	SpellRanks map[string]string
 }
 
 func handleSearch(w http.ResponseWriter, r *http.Request) {
@@ -123,13 +167,36 @@ func handleSearch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Spell rank data (statements property "subtext"): drives exact-name spell
+	// tie ordering (lowest rank first) and the visible rank label.
+	rankNums := map[string]int{}
+	rankLabels := map[string]string{}
+	if ids := spellHitIDs(res.Hits); len(ids) > 0 {
+		if rq, ok := q.(spellRankQuerier); ok {
+			subtexts, err := rq.SpellRankSubtexts(ctx, ids)
+			if err != nil {
+				http.Error(w, "search query failed", http.StatusInternalServerError)
+				return
+			}
+			for id, subtext := range subtexts {
+				if n, label, ok := parseSpellRank(subtext); ok {
+					rankNums[id] = n
+					rankLabels[id] = label
+				}
+			}
+		}
+	}
+
+	hits := rankSearchHits(res.Hits, res.Query, rankNums)
+
 	vm := SearchViewModel{
 		Query:          res.Query,
 		KindFilter:     res.KindFilter,
 		Limit:          limit,
-		Hits:           res.Hits,
+		Hits:           hits,
 		LiveKinds:      searchPickerKinds(res.LiveKinds),
 		ShortCircuited: res.ShortCircuited,
+		SpellRanks:     rankLabels,
 	}
 
 	if strings.EqualFold(r.Header.Get("HX-Request"), "true") {

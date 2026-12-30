@@ -33,17 +33,17 @@ func TestRaceCaptionIsViewAware(t *testing.T) {
 		{
 			name: "default playable",
 			url:  "/races",
-			want: "Showing 2 of 3 race cards — the default view lists the playable races with held character-creation rows",
+			want: "Showing 2 of 3 race cards — the default view lists the playable races with class data",
 		},
 		{
 			name: "explicit all=0",
 			url:  "/races?all=0",
-			want: "Showing 2 of 3 race cards — the default view lists the playable races with held character-creation rows",
+			want: "Showing 2 of 3 race cards — the default view lists the playable races with class data",
 		},
 		{
 			name: "all client",
 			url:  "/races?all=1",
-			want: "Showing 3 of 3 race cards — all client races, including the 1 without held class rows",
+			want: "Showing 3 of 3 race cards — all races, including the 1 without class data",
 		},
 		{
 			// Live /races?all=1&q=orc returns 3 of 58; the fixture has two
@@ -55,12 +55,12 @@ func TestRaceCaptionIsViewAware(t *testing.T) {
 		{
 			name: "filtered default by classes",
 			url:  "/races?classes=held",
-			want: "Showing 2 of 3 race cards — filtered by races with held class rows",
+			want: "Showing 2 of 3 race cards — filtered by races with class data",
 		},
 		{
 			name: "filtered all-client by classes=none",
 			url:  "/races?all=1&classes=none",
-			want: "Showing 1 of 3 race cards — filtered by races with no held class rows",
+			want: "Showing 1 of 3 race cards — filtered by races without class data",
 		},
 	}
 	for _, tt := range tests {
@@ -88,8 +88,8 @@ func TestRaceCaptionServerRendered(t *testing.T) {
 		clause string
 		shown  int
 	}{
-		{"/races", "the default view lists the playable races with held character-creation rows", 2},
-		{"/races?all=1", "all client races, including the 1 without held class rows", 3},
+		{"/races", "the default view lists the playable races with class data", 2},
+		{"/races?all=1", "all races, including the 1 without class data", 3},
 		{"/races?all=1&q=orc", "filtered by name, short name or lore \"orc\"", 2},
 	}
 	for _, tt := range tests {

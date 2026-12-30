@@ -65,16 +65,29 @@ func TestReputationOverviewTextContentUnchanged(t *testing.T) {
 
 	doc := semtest.ParseHTML(t, rec.Body.String())
 	mainText := normalizeWS(doc.Find("main").Text())
-	wantMain := "HomeReputationReputation120 factions · 700 quests carry a reputation-reward list.Name Filter Showing 1–1 of 120 resultsFactionQuestsConflicts [Stormwind]#727000Next › Page 1"
+	wantMain := "HomeReputationReputation120 factions · 700 quests carry a reputation-reward list.Conflicting rows = quest reward rows where data sources disagree (layer details in provenance drawer).Name Filter Showing 1–1 of 120 resultsPlayable factions by default (system/internal groups hidden) · Show all 120 factions FactionQuestsConflicting rows [Stormwind]#727000Next › Page 1"
 	if mainText != wantMain {
 		t.Errorf("main normalized text = %q, want %q", mainText, wantMain)
+	}
+	if doc.Find(`p[data-rep-view-note="curated"] a[href="/reputation?all=1"]`).Length() != 1 {
+		t.Errorf("missing curated-default note link to /reputation?all=1, got %d", doc.Find(`p[data-rep-view-note="curated"] a[href="/reputation?all=1"]`).Length())
 	}
 	var headers []string
 	doc.Find("table thead th").Each(func(_ int, s *goquery.Selection) {
 		headers = append(headers, strings.TrimSpace(s.Text()))
 	})
-	if strings.Join(headers, "|") != "Faction|Quests|Conflicts" {
-		t.Errorf("overview table headers = %v, want [Faction Quests Conflicts]", headers)
+	if strings.Join(headers, "|") != "Faction|Quests|Conflicting rows" {
+		t.Errorf("overview table headers = %v, want [Faction Quests Conflicting rows]", headers)
+	}
+	if doc.Find(`p[data-rep-conflicts-note="1"]`).Length() != 1 {
+		t.Errorf("missing plain Conflicting rows subtitle")
+	}
+	// Outside-details surface never leaks raw layer tags.
+	visible := normalizeWS(doc.Find("main").Text())
+	for _, banned := range []string{"annot:", "world:"} {
+		if strings.Contains(visible, banned) {
+			t.Errorf("visible main text contains raw layer tag %q", banned)
+		}
 	}
 	rows := doc.Find("table tbody tr")
 	if rows.Length() != 1 {

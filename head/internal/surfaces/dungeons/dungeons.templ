@@ -85,6 +85,9 @@ templ BrowseResults(vm BrowseViewModel) {
 							<tr class="hover:bg-base-300/40 transition-colors">
 								<td class="py-2.5">
 									@render.RecordLink(item.Href, item.Name, nil)
+									if item.Disambig != "" {
+										<span class="disambig text-xs text-base-content/60" style="margin-left: 0.4rem;">({ item.Disambig })</span>
+									}
 									<span class="id font-mono text-xs text-base-content/55 ml-1.5 tabular-nums" style="margin-left: 0.6rem;" aria-hidden="true">#{ item.ID }</span>
 								</td>
 								<td class="text-xs text-base-content/80">
@@ -186,13 +189,27 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 	@render.Shell(meta) {
 		<style>
 /* Narrow screens: let loot-table headers and cells wrap at word boundaries and
-   hide the secondary Basis / layer column (its counts stay in the provenance
-   drawer below) so the table fits the viewport instead of clipping. */
+   hide the secondary Source column (its counts stay in the provenance drawer
+   below) so the table fits the viewport instead of clipping. */
 @media (max-width: 639px) {
   table.dungeons-loot-table th, table.dungeons-loot-table td { white-space: normal; overflow-wrap: break-word; padding-left: 0.5rem; padding-right: 0.5rem; }
   table.dungeons-loot-table .dungeons-loot-basis-col { display: none; }
   table.dungeons-loot-table .dungeons-loot-item { display: inline; }
   table.dungeons-loot-table .dungeons-loot-item img { margin-right: 0.5rem; vertical-align: middle; }
+}
+/* Narrow screens: the Fields table inside the Data & provenance drawer shrinks
+   to its 302px parent at 360px instead of scrolling horizontally: fixed table
+   layout + anywhere wrapping keeps long snake_case property names and values
+   inside their cells, with tighter padding and a 12px cell font. */
+table.dungeons-fields-table th, table.dungeons-fields-table td { overflow-wrap: anywhere; word-break: break-word; }
+@media (max-width: 639px) {
+  table.dungeons-fields-table { table-layout: fixed; width: 100%; }
+  table.dungeons-fields-table thead th { white-space: normal; }
+  table.dungeons-fields-table th, table.dungeons-fields-table td { padding: 4px 5px; font-size: 12px; vertical-align: top; }
+  table.dungeons-fields-table th:nth-child(1), table.dungeons-fields-table td:nth-child(1) { width: 34%; }
+  table.dungeons-fields-table th:nth-child(2), table.dungeons-fields-table td:nth-child(2) { width: 40%; }
+  table.dungeons-fields-table th:nth-child(3), table.dungeons-fields-table td:nth-child(3) { width: 26%; }
+  table.dungeons-fields-table td .badge { white-space: normal; padding-left: 4px; padding-right: 4px; }
 }
 		</style>
 		<div class="wrap-detail space-y-6">
@@ -300,14 +317,19 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 				} else {
 					<p class="text-sm">{ vm.Entrance.PlainText }</p>
 				}
-				if vm.Entrance.ProvNote != "" {
+				if vm.Entrance.ProvNote != "" || vm.Entrance.UIMapText != "" || vm.Entrance.GapToken != "" {
 					<details class="prov-drawer text-xs">
 						<summary class="cursor-pointer font-medium text-base-content/70">Entrance source</summary>
-						<p class="mt-1 text-xs text-base-content/70">{ vm.Entrance.ProvNote }</p>
+						if vm.Entrance.ProvNote != "" {
+							<p class="mt-1 text-xs text-base-content/70">{ vm.Entrance.ProvNote }</p>
+						}
+						if vm.Entrance.UIMapText != "" {
+							<p class="mt-1 text-xs text-base-content/70">{ vm.Entrance.UIMapText }</p>
+						}
+						if vm.Entrance.GapToken != "" {
+							<p class="mt-1 font-mono text-xs text-base-content/70">{ vm.Entrance.GapToken }</p>
+						}
 					</details>
-				}
-				if vm.Entrance.Kind == "derived" || vm.Entrance.Kind == "coords_only" || vm.Entrance.Kind == "none" {
-					<p class="text-xs text-base-content/70">gaps: zone_not_recorded</p>
 				}
 			</section>
 
@@ -318,13 +340,12 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 						<figure class="space-y-2">
 							<div class="relative rounded-box overflow-hidden border border-neutral bg-[#181c20]" style={ fmt.Sprintf("aspect-ratio: %d / %d;", vm.EntranceMap.ArtW, vm.EntranceMap.ArtH) }>
 								<img src={ templ.SafeURL(vm.EntranceMap.ArtURL) } alt={ "Entrance map of " + vm.Name } class="absolute inset-0 w-full h-full" loading="lazy" decoding="async"/>
-								<svg viewBox={ fmt.Sprintf("0 0 %d %d", vm.EntranceMap.ArtW, vm.EntranceMap.ArtH) } preserveAspectRatio="xMidYMid meet" class="absolute inset-0 w-full h-full" role="img" aria-label={ "Entrance pin on UiMap " + fmt.Sprint(vm.EntranceMap.UIMap) }>
+								<svg viewBox={ fmt.Sprintf("0 0 %d %d", vm.EntranceMap.ArtW, vm.EntranceMap.ArtH) } preserveAspectRatio="xMidYMid meet" class="absolute inset-0 w-full h-full" role="img" aria-label={ "Entrance pin on the map of " + vm.Name }>
 									<title>{ vm.EntranceMap.PinTitle }</title>
 									<circle cx={ vm.EntranceMap.CX } cy={ vm.EntranceMap.CY } r={ vm.EntranceMap.PinR } fill="#5eb98a" fill-opacity="0.35" stroke="#5eb98a" stroke-width="3"/>
 								</svg>
 							</div>
 							<figcaption class="text-xs text-base-content/70">
-								<div>{ vm.EntranceMap.CaptionPrefix } · UiMap { fmt.Sprint(vm.EntranceMap.UIMap) }</div>
 								<details class="prov-drawer text-xs">
 									<summary class="cursor-pointer font-medium text-base-content/70">Map source</summary>
 									<p class="mt-1">
@@ -342,13 +363,12 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 					} else {
 						<figure class="space-y-2">
 							<div class="relative rounded-box overflow-hidden border border-neutral bg-[#181c20]" style="aspect-ratio: 1 / 1;">
-								<svg viewBox="0 0 100 100" preserveAspectRatio="xMidYMid meet" class="absolute inset-0 w-full h-full" role="img" aria-label={ "Schematic entrance map for UiMap " + fmt.Sprint(vm.EntranceMap.UIMap) }>
+								<svg viewBox="0 0 100 100" preserveAspectRatio="xMidYMid meet" class="absolute inset-0 w-full h-full" role="img" aria-label={ "Schematic entrance map of " + vm.Name }>
 									<title>{ vm.EntranceMap.PinTitle }</title>
 									<circle cx={ vm.EntranceMap.CX } cy={ vm.EntranceMap.CY } r={ vm.EntranceMap.PinR } fill="#5eb98a" fill-opacity="0.35" stroke="#5eb98a" stroke-width="0.6"/>
 								</svg>
 							</div>
 							<figcaption class="text-xs text-base-content/70">
-								<div>{ vm.EntranceMap.CaptionPrefix } · UiMap { fmt.Sprint(vm.EntranceMap.UIMap) }</div>
 								<details class="prov-drawer text-xs">
 									<summary class="cursor-pointer font-medium text-base-content/70">Map source</summary>
 									<p class="mt-1">
@@ -382,7 +402,7 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 									<th>Item</th>
 									<th>Boss source</th>
 									<th>Chance</th>
-									<th class="dungeons-loot-basis-col">Basis / layer</th>
+									<th class="dungeons-loot-basis-col">Source</th>
 								</tr>
 							</thead>
 							<tbody>
@@ -416,7 +436,7 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 											}
 										</td>
 										<td class="text-right font-mono">{ row.ChanceText }</td>
-										<td class="text-xs text-base-content/80 dungeons-loot-basis-col">{ lootBasisShort(row.Basis) }</td>
+										<td class="text-xs text-base-content/80 dungeons-loot-basis-col">{ lootBasisLabel(row.Basis) }</td>
 									</tr>
 								}
 							</tbody>
@@ -435,62 +455,61 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 			</section>
 
 			<section class="space-y-3" aria-labelledby="activities-heading">
-				<h2 id="activities-heading" class="text-lg font-semibold">Group-finder activities</h2>
+				<h2 id="activities-heading" class="text-lg font-semibold">Group finder:</h2>
 				if vm.ActivitiesEmpty {
 					<p class="empty-note text-sm text-base-content/70">No group-finder activities are recorded for this dungeon.</p>
 				} else {
 					<ul class="text-sm text-base-content/80 space-y-1">
 						for _, a := range vm.Activities {
-							<li class="font-mono text-xs">{ a }</li>
+							<li class="text-xs" data-activity-id={ a.ID }>{ a.Text }</li>
 						}
 					</ul>
 				}
 			</section>
 
-			<section class="space-y-3" id="fields">
-				<h2 class="text-lg font-semibold">{ vm.FieldsHeading }</h2>
-				if len(vm.Fields) == 0 {
-					<p class="empty-note text-sm text-base-content/70">No field statements are recorded for this dungeon.</p>
-				} else {
-					<div class="overflow-x-auto">
-						<table class="table table-zebra w-full text-sm">
-							<thead>
-								<tr>
-									<th>Property</th>
-									<th>Value</th>
-									<th>Status</th>
-																	</tr>
-							</thead>
-							<tbody>
-								for _, f := range vm.Fields {
-									if f.HasProv {
-										@render.ProvenanceDrawer(f.ProvRow, f.Stmts)
-									}
-									<tr data-field={ f.Property }>
-										<td class="font-mono">{ f.Label }</td>
-										<td>{ f.Text }</td>
-										<td><span class="badge badge-xs badge-ghost font-mono text-xs">{ f.Status }</span></td>
-
-									</tr>
-								}
-							</tbody>
-							</table>
-							</div>
-							<p class="text-xs text-base-content/65">
-							Expand a row for details.
-							</p>
-				}
-			</section>
-
 			<details class="prov-drawer rounded-box bg-base-200 border border-neutral p-3 text-xs">
 				<summary class="cursor-pointer font-medium text-base-content/80">Data &amp; provenance</summary>
-				<div class="mt-2 space-y-1 text-base-content/75">
+				<div class="mt-2 space-y-2 text-base-content/75">
 					if vm.TargetBuild != "" {
 						<p>Build { vm.TargetBuild }</p>
 					}
 					if vm.StatementCount > 0 {
 						<p>Statements: { fmt.Sprint(vm.StatementCount) }</p>
 					}
+					<section class="space-y-2" id="fields">
+						<h2 class="text-sm font-semibold">{ vm.FieldsHeading }</h2>
+						if len(vm.Fields) == 0 {
+							<p class="empty-note text-sm text-base-content/70">No field statements are recorded for this dungeon.</p>
+						} else {
+							<div class="overflow-x-auto">
+								<table class="table table-zebra w-full text-sm dungeons-fields-table">
+									<thead>
+										<tr>
+											<th>Property</th>
+											<th>Value</th>
+											<th>Status</th>
+										</tr>
+									</thead>
+									<tbody>
+										for _, f := range vm.Fields {
+											if f.HasProv {
+												@render.ProvenanceDrawer(f.ProvRow, f.Stmts)
+											}
+											<tr data-field={ f.Property }>
+												<td class="font-mono">{ f.Label }</td>
+												<td>{ f.Text }</td>
+												<td><span class="badge badge-xs badge-ghost font-mono text-xs">{ f.Status }</span></td>
+
+											</tr>
+										}
+									</tbody>
+								</table>
+							</div>
+							<p class="text-xs text-base-content/65">
+							Expand a row for details.
+							</p>
+						}
+					</section>
 				</div>
 			</details>
 

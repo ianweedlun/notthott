@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/PuerkitoBio/goquery"
 	"github.com/ianweedlun/notthott/head/internal/semtest"
 )
 
@@ -67,7 +68,7 @@ func TestBrowseLoreConsolidatedAndCalmHeader(t *testing.T) {
 
 	// Build string and caveats stay in raw HTML inside <details>, never visible.
 	visible := visibleMainTextWithoutDetails(t, body)
-	for _, banned := range []string{"1.60.", "annot:", "world:", "Data from"} {
+	for _, banned := range []string{"1.60.", "annot:", "world:", "Data from", "%s", "held"} {
 		if strings.Contains(visible, banned) {
 			t.Errorf("visible main text contains %q", banned)
 		}
@@ -77,5 +78,61 @@ func TestBrowseLoreConsolidatedAndCalmHeader(t *testing.T) {
 	}
 	if n := len(strings.Fields(visible)); n > 320 {
 		t.Errorf("visible words outside details = %d, want <= 320", n)
+	}
+}
+
+// TestBrowseMatrixPlainCopyAndRelatedLink pins the fresh-eyes P0-10/P1-23 copy
+// fixes: no internal "held" vocabulary outside <details>, plain English matrix
+// summary + footnote computed from the view model, plain class-filter labels
+// with unchanged option values, and the /pets link moved out of the title row.
+func TestBrowseMatrixPlainCopyAndRelatedLink(t *testing.T) {
+	q := sampleFixtures(t)
+	rec, doc := serveTest(t, q, "/races")
+	if rec.Code != 200 {
+		t.Fatalf("status = %d, want 200", rec.Code)
+	}
+	body := rec.Body.String()
+	visible := visibleMainTextWithoutDetails(t, body)
+	if strings.Contains(strings.ToLower(visible), "held") {
+		t.Errorf("visible main text (outside details) still contains 'held': %q", visible)
+	}
+	for _, jargon := range []string{"10 races with held rows", "blank = no held row", "48 sub-races without held rows"} {
+		if strings.Contains(body, jargon) {
+			t.Errorf("old matrix jargon still present: %q", jargon)
+		}
+	}
+	wantSummary := "Shown: 2 races × 9 classes (5 combinations have data)."
+	if !strings.Contains(visible, wantSummary) {
+		t.Errorf("matrix summary missing %q in visible text: %q", wantSummary, visible)
+	}
+	if !strings.Contains(visible, "blank = no data recorded") {
+		t.Errorf("matrix footnote missing plain blank wording")
+	}
+
+	// Class filter select keeps exact option values; labels are plain English.
+	sel := doc.Find(`select[name="classes"] option`)
+	var vals, labels []string
+	sel.Each(func(_ int, s *goquery.Selection) {
+		vals = append(vals, s.AttrOr("value", ""))
+		labels = append(labels, strings.TrimSpace(s.Text()))
+	})
+	if strings.Join(vals, "|") != "|held|none" {
+		t.Errorf("classes option values = %v, want [\"\" \"held\" \"none\"]", vals)
+	}
+	for _, lbl := range labels {
+		if strings.Contains(strings.ToLower(lbl), "held") {
+			t.Errorf("classes option label still says held: %q", lbl)
+		}
+	}
+	if strings.Join(labels, "|") != "Any class availability|Has class data (2)|No class data (1)" {
+		t.Errorf("classes option labels = %v", labels)
+	}
+
+	// /pets link is preserved in the page body but no longer sits in the title row.
+	if got := doc.Find(`main a[href="/pets"]`).Length(); got != 1 {
+		t.Errorf("/pets link count in <main> = %d, want 1", got)
+	}
+	if got := doc.Find("main h1").Parent().Find(`a[href="/pets"]`).Length(); got != 0 {
+		t.Errorf("/pets link still in the Races title row (%d)", got)
 	}
 }

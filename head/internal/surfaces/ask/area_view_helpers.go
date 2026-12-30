@@ -162,23 +162,11 @@ func areaViewData(v *askengine.ViewPayload) areaViewDataModel {
 		model.HasZoneFacts = true
 		lvlLine := "Level range: not recorded"
 		if zf.LevelMin != nil && zf.LevelMax != nil {
-			lbl := zf.LevelLabel
-			if lbl == "" {
-				lbl = "not recorded"
-			}
-			layer := zf.LevelLayer
-			if layer == "" {
-				layer = "not recorded"
-			}
-			lvlLine = fmt.Sprintf("Level range: %d–%d · label %s · layer %s", *zf.LevelMin, *zf.LevelMax, lbl, layer)
-		}
-		countLayer := zf.QuestCountLayer
-		if countLayer == "" {
-			countLayer = "not recorded"
+			lvlLine = fmt.Sprintf("Level range: %d–%d", *zf.LevelMin, *zf.LevelMax)
 		}
 		model.ZoneFactLines = []string{
 			lvlLine,
-			fmt.Sprintf("Counts (%s): %d quests · %d NPCs · %d objects", countLayer, zf.QuestCount, zf.NPCCount, zf.ObjectCount),
+			fmt.Sprintf("Counts: %d quests · %d NPCs · %d objects", zf.QuestCount, zf.NPCCount, zf.ObjectCount),
 		}
 	}
 	if ds := v.DungeonStats; ds != nil {
@@ -195,7 +183,7 @@ func areaViewData(v *askengine.ViewPayload) areaViewDataModel {
 		}
 		entTxt := "entrance not recorded"
 		if ds.Entrance != nil {
-			entTxt = fmt.Sprintf("ui_map %d, x %g, y %g", ds.Entrance.UIMap, ds.Entrance.X, ds.Entrance.Y)
+			entTxt = fmt.Sprintf("%g, %g", ds.Entrance.X, ds.Entrance.Y)
 		}
 		model.DungeonStatLines = []string{
 			fmt.Sprintf("Encounters: %d · Level range: %s · Max players: %s", ds.EncounterCount, lvlSpan, maxP),

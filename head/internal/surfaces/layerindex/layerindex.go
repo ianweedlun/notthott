@@ -34,9 +34,14 @@ type IndexRow struct {
 	Cells []string
 	// DetailCells carries secondary per-row values rendered only inside the
 	// page's collapsed counting/provenance <details> drawer (for vendors:
-	// Stock entries and Distinct items), keeping the visible table one clean
-	// numeric column while the full values stay in the served HTML.
+	// Stock entries, Distinct items, seen counts and last seen; for trainers:
+	// EG services and Tier), keeping the visible table player-clean while the
+	// full values stay in the served HTML.
 	DetailCells []string
+	// DataTier is the row's source tier (trainers only), rendered as a
+	// data-tier attribute so tier filters/tests keep a stable row hook after
+	// the visible Tier column moved into the provenance drawer.
+	DataTier string
 }
 
 // FilterOption is one option in a bfilters select, backed by real rows.
@@ -60,6 +65,10 @@ type IndexVM struct {
 	DetailHeaders   []string
 	Notes           [][]string
 	Lead            string
+	// ProvenanceLead is the full dataset-merge/provenance sentence rendered
+	// verbatim inside the closed counting drawer; the visible Lead stays a
+	// one-line player summary.
+	ProvenanceLead  string
 	Attribution     string
 	Rows            []IndexRow
 	Total           int64

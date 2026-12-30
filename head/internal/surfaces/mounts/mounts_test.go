@@ -264,8 +264,18 @@ func TestBrowsePageHouseConventions(t *testing.T) {
 	if rows := doc.Find("tr.mount-row").Length(); rows != 50 {
 		t.Fatalf("page 1 row count = %d, want 50", rows)
 	}
-	if !strings.Contains(body, "55 mounts · ") {
-		t.Error("missing honest totals line")
+	if subtitle := strings.TrimSpace(doc.Find("h1").Next().Text()); subtitle != "55 mounts" {
+		t.Errorf("subtitle = %q, want 55 mounts", subtitle)
+	}
+	if strings.Contains(body, "with icons") {
+		t.Error("icon-coverage data apology must not appear in the marketing subtitle")
+	}
+	pager := doc.Find("nav.pager")
+	if pager.Length() != 1 {
+		t.Fatalf("pager nav count = %d, want 1", pager.Length())
+	}
+	if st, _ := pager.Attr("style"); !strings.Contains(st, "margin-top") || !strings.Contains(st, "margin-left: 0.5rem") {
+		t.Errorf("pager inline spacing style = %q, want margin-top and margin-left 0.5rem", st)
 	}
 	if !strings.Contains(body, "Source text is empty in the client export for every mount") {
 		t.Error("missing honest source-text-empty note")
@@ -491,8 +501,14 @@ func TestDetailPageRendersAllStatementsWithDrawers(t *testing.T) {
 	if strings.Contains(vis, "empty — no description") || strings.Contains(vis, "Mount type") {
 		t.Errorf("raw field statuses visible outside <details>")
 	}
-	if !strings.Contains(vis, "No acquisition text is stored in this build.") {
-		t.Errorf("honest no-acquisition note missing from summary; visible=%q", vis[:minInt(len(vis), 160)])
+	if !strings.Contains(vis, "We don't know where this mount comes from yet.") {
+		t.Errorf("plain no-source sentence missing from summary; visible=%q", vis[:minInt(len(vis), 160)])
+	}
+	if strings.Contains(vis, "No acquisition text is stored in this build.") {
+		t.Error("engineer-voice acquisition note still visible outside <details>")
+	}
+	if strings.Contains(strings.ToLower(vis), "held") {
+		t.Errorf("internal 'held' wording visible outside <details>: %q", vis[:minInt(len(vis), 160)])
 	}
 	if !strings.Contains(body, "1.60.1.71619") || !strings.Contains(body, "empty — no description in client") {
 		t.Error("caveat/field strings dropped from raw HTML inside <details>")
