@@ -271,6 +271,14 @@ func dispatch(ctx context.Context, store Store, text string, sess *SessionState)
 		return *r
 	}
 
+	// 6a-recipebook. "how do I learn spell <id>" phrasing goes to the
+	// learn-sources handler ONLY when the resolved spell carries held
+	// recipe-book items (item.recipe_teaches reverse links). Every other
+	// target keeps its previous spell.fact behavior.
+	if r, ok := spellLearnHowPreDispatch(ctx, store, text); ok {
+		return *r
+	}
+
 	// 6a-w4. Ask Wave 4 entrance/rare/locate/level/chain/prereq/zone-npcs aliases
 	// (anchored phrasings verified to match 0 CSV rows; runs before Wave 2's broad
 	// "Where do I find X" locate matcher and before map_locate/world-cue steps).

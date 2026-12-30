@@ -3933,6 +3933,10 @@ components:
                 stored 0 is the export's no-icon sentinel and null means
                 the export has no SpellMisc table/row for the spell), with
                 matching per-row provenance in `provenance.icon_id`.
+                `recipe_book_items`/`recipe_book_items_total` carry the
+                additive held recipe-book learn sources (reverse of the
+                client-corroborated annot:foreverfraddons item.recipe_teaches
+                layer) and are emitted on every spell as [] / 0 when none.
               properties:
                 icon_id:
                   type: [integer, 'null']
@@ -3940,6 +3944,33 @@ components:
                     `SpellMisc.SpellIconFileDataID` for this spell (max over
                     DifficultyID rows); 0 when the stored value is 0 and null
                     when no SpellMisc row/table exists.
+                recipe_book_items:
+                  type: array
+                  description: >-
+                    Additive recipe-book learn-source rows (reverse of the
+                    client-corroborated annot:foreverfraddons item.recipe_teaches
+                    layer): held recipe-book items that teach this spell, sorted
+                    by item_id ascending with item_id/id/name/href/rule
+                    (recipe-book-client-crosschecked)/attribution. Emitted as []
+                    when none; learned_from_items/learned_from_items_total and
+                    taught_by/taught_by_total are never modified.
+                  items:
+                    type: object
+                    required: [item_id, id, name, href, rule, attribution]
+                    properties:
+                      item_id: { type: integer }
+                      id: { type: integer }
+                      name: { type: string }
+                      href: { type: string }
+                      rule: { type: string }
+                      attribution: { type: string }
+                recipe_book_items_total:
+                  type: integer
+                  minimum: 0
+                  description: >-
+                    Count of held recipe-book item learn sources for this spell;
+                    equals len(recipe_book_items) and the rendered HTML Recipe
+                    books row count.
             taught_by:
               $ref: '#/components/schemas/SpellTaughtBy'
     TrainerIndexRow:

@@ -547,6 +547,30 @@ templ SpellTrainersSection(t SpellTrainersVM) {
 	</section>
 }
 
+templ SpellRecipeBooksSection(t SpellTrainersVM) {
+	if len(t.RecipeBooks) > 0 {
+		<section data-section="spell-recipe-books" aria-label="Recipe books" class="space-y-3 rounded-box bg-base-200 border border-neutral p-4">
+			<div class="flex flex-wrap items-baseline justify-between gap-2">
+				<h2 class="text-xs font-mono uppercase tracking-wider text-base-content/70">Recipe books</h2>
+				<span class="font-mono text-xs text-base-content/60">{ fmt.Sprintf("%d recipe-book item source(s)", t.RecipeBooksTotal) }</span>
+				if t.RecipeBooksLayerText != "" {
+					<span class="font-mono text-xs text-base-content/60">{ t.RecipeBooksLayerText }</span>
+				}
+			</div>
+			<p class="text-xs text-base-content/70" data-recipe-books-provenance="1">
+				Recipe-book teaching links from foreverfraddons/forever-db recipe data (<span class="font-mono">Data from foreverfraddons/forever-db (GPL-3.0; CC BY-SA 4.0 parts)</span>), cross-checked against client ItemEffect teach effects (TriggerType=6) on build 1.60.1.71619.
+			</p>
+			<ul class="recipe-books-list space-y-1">
+				for _, rb := range t.RecipeBooks {
+					<li class="flex flex-wrap items-center gap-2 text-sm" data-recipe-book-row="1">
+						@detailRecordLink(rb.ItemLink.Href, rb.ItemLink.Name, rb.ItemLink.Quality)
+					</li>
+				}
+			</ul>
+		</section>
+	}
+}
+
 templ ItemSourceMapSection(s ItemSourceMapVM) {
 	<section data-section="item-source-map" aria-labelledby="item-source-map-heading" class="space-y-3 rounded-box bg-base-200 border border-neutral p-4">
 		<div class="flex flex-wrap items-baseline justify-between gap-2">
