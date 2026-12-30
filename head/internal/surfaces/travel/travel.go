@@ -392,6 +392,110 @@ func formatCost(copper int64) string {
 	return fmt.Sprintf("%s (%d copper)", strings.Join(parts, " "), copper)
 }
 
+// shortCopper formats an exact copper fare as readable gold/silver/copper
+// denominations ("50c", "8s 30c", "1g 2s 3c") without the raw integer.
+func shortCopper(copper int64) string {
+	if copper <= 0 {
+		return "0c"
+	}
+	g := copper / 10000
+	rem := copper % 10000
+	s := rem / 100
+	c := rem % 100
+	parts := make([]string, 0, 3)
+	if g > 0 {
+		parts = append(parts, fmt.Sprintf("%dg", g))
+	}
+	if s > 0 {
+		parts = append(parts, fmt.Sprintf("%ds", s))
+	}
+	if c > 0 {
+		parts = append(parts, fmt.Sprintf("%dc", c))
+	}
+	if len(parts) == 0 {
+		return "0c"
+	}
+	return strings.Join(parts, " ")
+}
+
+// fmtCopperRange formats the lowest–highest outgoing fare range for the table.
+// A single fare renders once; a range joins both endpoints with a compact en
+// dash so every fare keeps its readable gold/silver/copper units while the
+// 50-row table stays inside the density budget.
+func fmtCopperRange(min, max int64) string {
+	lo, hi := min, max
+	if hi < lo {
+		lo, hi = hi, lo
+	}
+	if lo == hi {
+		return shortCopper(lo)
+	}
+	return shortCopper(lo) + "–" + shortCopper(hi)
+}
+
+// nodeDisplayLabel maps the two client placeholder taxi-node names to plain
+// player labels. The raw client strings stay in the page provenance drawer.
+func nodeDisplayLabel(name string) string {
+	switch strings.TrimSpace(name) {
+	case "Generic, World target for Zeppelin Paths":
+		return "Zeppelin waypoint (generic)"
+	case "Generic, World target":
+		return "World target waypoint (generic)"
+	}
+	return displayName(name)
+}
+
+func isPlaceholderNodeName(name string) bool {
+	switch strings.TrimSpace(name) {
+	case "Generic, World target for Zeppelin Paths", "Generic, World target":
+		return true
+	}
+	return false
+}
+
+// FlightDurationLookupResult is one direct measured flight-duration lookup for
+// the /travel origin → destination picker.
+type FlightDurationLookupResult struct {
+	Available bool
+	Found     bool
+	Seconds   int
+	FromName  string
+	ToName    string
+}
+
+// FlightDurationLookup is an optional Querier extension for the /travel
+// origin → destination picker. poolQuerier implements it read-only over the
+// existing public.flight_durations sidecar; hermetic stubs may implement it.
+type FlightDurationLookup interface {
+	DirectFlightDuration(ctx context.Context, from, to int) (FlightDurationLookupResult, error)
+}
+
+func (q poolQuerier) DirectFlightDuration(ctx context.Context, from, to int) (FlightDurationLookupResult, error) {
+	var out FlightDurationLookupResult
+	if from <= 0 || to <= 0 {
+		return out, nil
+	}
+	res, err := oracle2.QueryFlightDurations(ctx, q.pool, oracle2.FlightDurationsQuery{From: &from, To: &to, Limit: 10})
+	if err != nil {
+		return out, err
+	}
+	out.Available = res.Available
+	if !res.Available {
+		return out, nil
+	}
+	for _, leg := range res.Legs {
+		if leg.Estimated {
+			continue
+		}
+		out.Found = true
+		out.Seconds = leg.Seconds
+		out.FromName = leg.FromName
+		out.ToName = leg.ToName
+		return out, nil
+	}
+	return out, nil
+}
+
 // BrowseFilter holds the /travel query parameters.
 type BrowseFilter struct {
 	Query     string
@@ -400,9 +504,37 @@ type BrowseFilter struct {
 }
 
 type SelectOption struct {
-	Value string
-	Label string
+	Value string `json:"value"`
+	Label string `json:"label"`
 }
+
+// FlightPickerVM backs the /travel origin → destination measured-flight-time
+// picker. The option list is rendered server-side with the option label
+// attribute (visible text, no text nodes) so the 50-row page stays inside its
+// word budget while the select still works without JavaScript.
+type FlightPickerVM struct {
+	Options   []SelectOption
+	From      string
+	To        string
+	FromLabel string
+	ToLabel   string
+	FromKnown bool
+	ToKnown   bool
+	Active    bool
+	Status    string
+	Duration  string
+	Seconds   string
+	FromName  string
+	ToName    string
+}
+
+const (
+	flightPickerStatusOK          = "ok"
+	flightPickerStatusNone        = "none"
+	flightPickerStatusChooseBoth  = "choose-both"
+	flightPickerStatusUnavailable = "unavailable"
+	flightPickerStatusQuery       = "query"
+)
 
 type PageLinkVM struct {
 	Page    int
@@ -445,6 +577,8 @@ type BrowseViewModel struct {
 	ContinentOpts   []SelectOption
 	TargetBuild     string
 	MeasuredSummary IndexFlightSummaryVM
+	FlightPicker    FlightPickerVM
+	PlaceholderNames []string
 }
 
 type FieldVM struct {
@@ -540,6 +674,124 @@ func browseHref(f BrowseFilter, page int) string {
 	return "/travel?" + qs
 }
 
+// buildFlightPickerOptions builds the origin/destination option list from the
+// held taxi nodes, sorted by numeric node ID. Duplicate display names get a
+// "(#ID)" suffix so two nodes with the same name stay distinguishable.
+func buildFlightPickerOptions(nodes []NodeRecord) []SelectOption {
+	labels := make(map[string]int, len(nodes))
+	for _, n := range nodes {
+		labels[nodeDisplayLabel(n.Name)]++
+	}
+	sorted := append([]NodeRecord(nil), nodes...)
+	sort.SliceStable(sorted, func(i, j int) bool { return numericIDLess(sorted[i].ID, sorted[j].ID) })
+	opts := make([]SelectOption, 0, len(sorted))
+	for _, n := range sorted {
+		lbl := nodeDisplayLabel(n.Name)
+		if labels[lbl] > 1 {
+			lbl = fmt.Sprintf("%s (#%s)", lbl, n.ID)
+		}
+		opts = append(opts, SelectOption{Value: n.ID, Label: lbl})
+	}
+	return opts
+}
+
+func pickerOptionLabel(opts []SelectOption, id string) string {
+	for _, o := range opts {
+		if o.Value == id {
+			return o.Label
+		}
+	}
+	return ""
+}
+
+// pickerSelectedLabel renders the SSR selected option text; an unknown ID
+// keeps an honest placeholder label so the select never shows a blank value.
+func pickerSelectedLabel(label, id string) string {
+	if strings.TrimSpace(label) != "" {
+		return label
+	}
+	return "Flight point " + id
+}
+
+// buildFlightPickerVM builds the pure picker view model (options + selection
+// state). With both endpoints present it leaves Status=query for
+// applyFlightDurationLookup to resolve against the held durations table.
+func buildFlightPickerVM(nodes []NodeRecord, fromRaw, toRaw string) FlightPickerVM {
+	vm := FlightPickerVM{
+		From: strings.TrimSpace(fromRaw),
+		To:   strings.TrimSpace(toRaw),
+	}
+	vm.Active = vm.From != "" || vm.To != ""
+	vm.Options = buildFlightPickerOptions(nodes)
+	if vm.From != "" {
+		vm.FromLabel = pickerOptionLabel(vm.Options, vm.From)
+		vm.FromKnown = vm.FromLabel != ""
+	}
+	if vm.To != "" {
+		vm.ToLabel = pickerOptionLabel(vm.Options, vm.To)
+		vm.ToKnown = vm.ToLabel != ""
+	}
+	switch {
+	case !vm.Active:
+		vm.Status = ""
+	case vm.From == "" || vm.To == "":
+		vm.Status = flightPickerStatusChooseBoth
+	default:
+		vm.Status = flightPickerStatusQuery
+	}
+	return vm
+}
+
+// applyFlightDurationLookup resolves a pending picker query against the held
+// measured flight_durations sidecar (read-only via FlightDurationLookup).
+func applyFlightDurationLookup(ctx context.Context, q Querier, vm FlightPickerVM, nodes []NodeRecord) FlightPickerVM {
+	if vm.Status != flightPickerStatusQuery {
+		return vm
+	}
+	fromID, ferr := strconv.Atoi(vm.From)
+	toID, terr := strconv.Atoi(vm.To)
+	if ferr != nil || terr != nil || fromID <= 0 || toID <= 0 {
+		vm.Status = flightPickerStatusChooseBoth
+		return vm
+	}
+	byID := make(map[string]NodeRecord, len(nodes))
+	for _, n := range nodes {
+		byID[n.ID] = n
+	}
+	nameOf := func(id string) string {
+		if n, ok := byID[id]; ok {
+			return nodeDisplayLabel(n.Name)
+		}
+		return "Flight point " + id
+	}
+	vm.FromName = nameOf(vm.From)
+	vm.ToName = nameOf(vm.To)
+	lk, ok := q.(FlightDurationLookup)
+	if !ok {
+		vm.Status = flightPickerStatusUnavailable
+		return vm
+	}
+	res, err := lk.DirectFlightDuration(ctx, fromID, toID)
+	if err != nil || !res.Available {
+		vm.Status = flightPickerStatusUnavailable
+		return vm
+	}
+	if _, hasNode := byID[vm.From]; !hasNode && res.FromName != "" {
+		vm.FromName = res.FromName
+	}
+	if _, hasNode := byID[vm.To]; !hasNode && res.ToName != "" {
+		vm.ToName = res.ToName
+	}
+	if !res.Found {
+		vm.Status = flightPickerStatusNone
+		return vm
+	}
+	vm.Status = flightPickerStatusOK
+	vm.Seconds = strconv.Itoa(res.Seconds)
+	vm.Duration = formatFlightDuration(res.Seconds)
+	return vm
+}
+
 func lastPageFor(total int64, pageSize int) int {
 	if pageSize < 1 {
 		pageSize = 1
@@ -578,7 +830,13 @@ func buildBrowseVM(nodes []NodeRecord, paths []PathRecord, f BrowseFilter) Brows
 
 	qLower := strings.ToLower(f.Query)
 	filtered := make([]NodeRowVM, 0, len(nodes))
+	placeholderSeen := map[string]bool{}
+	var placeholderNames []string
 	for _, n := range nodes {
+		if isPlaceholderNodeName(n.Name) && !placeholderSeen[n.Name] {
+			placeholderSeen[n.Name] = true
+			placeholderNames = append(placeholderNames, n.Name)
+		}
 		if qLower != "" && !strings.Contains(strings.ToLower(n.Name), qLower) {
 			continue
 		}
@@ -592,7 +850,7 @@ func buildBrowseVM(nodes []NodeRecord, paths []PathRecord, f BrowseFilter) Brows
 			ID:            n.ID,
 			Href:          "/travel/nodes/" + n.ID,
 			Name:          n.Name,
-			DisplayName:   displayName(n.Name),
+			DisplayName:   nodeDisplayLabel(n.Name),
 			ContinentID:   n.ContinentID,
 			ContinentText: continentCellLabel(n.ContinentID),
 			Outgoing:      len(outgoing),
@@ -609,11 +867,7 @@ func buildBrowseVM(nodes []NodeRecord, paths []PathRecord, f BrowseFilter) Brows
 				}
 			}
 			row.CostMin, row.CostMax, row.HasCostRange = mn, mx, true
-			if mn == mx {
-				row.CostRangeText = fmt.Sprintf("%d copper", mn)
-			} else {
-				row.CostRangeText = fmt.Sprintf("%d–%d", mn, mx)
-			}
+			row.CostRangeText = fmtCopperRange(mn, mx)
 		} else {
 			row.CostRangeText = "—"
 		}
@@ -621,16 +875,17 @@ func buildBrowseVM(nodes []NodeRecord, paths []PathRecord, f BrowseFilter) Brows
 	}
 
 	vm := BrowseViewModel{
-		Query:         f.Query,
-		Continent:     f.Continent,
-		HasFilters:    f.Query != "" || f.Continent != "",
-		Total:         int64(len(filtered)),
-		TotalAll:      len(nodes),
-		TotalPaths:    len(paths),
-		Page:          f.Page,
-		PageSize:      defaultPageSize,
-		LastPage:      lastPageFor(int64(len(filtered)), defaultPageSize),
-		ContinentOpts: opts,
+		Query:            f.Query,
+		Continent:        f.Continent,
+		HasFilters:       f.Query != "" || f.Continent != "",
+		Total:            int64(len(filtered)),
+		TotalAll:         len(nodes),
+		TotalPaths:       len(paths),
+		Page:             f.Page,
+		PageSize:         defaultPageSize,
+		LastPage:         lastPageFor(int64(len(filtered)), defaultPageSize),
+		ContinentOpts:    opts,
+		PlaceholderNames: placeholderNames,
 	}
 	if f.Page > vm.LastPage {
 		return vm
@@ -668,6 +923,17 @@ func handleBrowse(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
+	}
+	fromRaw := strings.TrimSpace(r.URL.Query().Get("from"))
+	toRaw := strings.TrimSpace(r.URL.Query().Get("to"))
+	for _, raw := range []string{fromRaw, toRaw} {
+		if raw == "" {
+			continue
+		}
+		if v, perr := strconv.Atoi(raw); perr != nil || v <= 0 {
+			http.Error(w, "Invalid flight duration endpoints.", http.StatusBadRequest)
+			return
+		}
 	}
 	requestedPage := filter.Page
 	queryFilter := filter
@@ -708,6 +974,10 @@ func handleBrowse(w http.ResponseWriter, r *http.Request) {
 	vm.TargetBuild = meta.TargetBuild
 	if !vm.HasFilters {
 		vm.MeasuredSummary = loadIndexFlightSummaryVM(r.Context())
+		vm.FlightPicker = buildFlightPickerVM(nodes, fromRaw, toRaw)
+		if vm.MeasuredSummary.Available {
+			vm.FlightPicker = applyFlightDurationLookup(r.Context(), q, vm.FlightPicker, nodes)
+		}
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	if err := BrowsePage(pageMeta, vm).Render(r.Context(), w); err != nil {
@@ -799,7 +1069,7 @@ func buildDetailVM(rec NodeRecord, allNodes []NodeRecord, paths []PathRecord, me
 	vm := DetailViewModel{
 		ID:             rec.ID,
 		Name:           rec.Name,
-		DisplayName:    displayName(rec.Name),
+		DisplayName:    nodeDisplayLabel(rec.Name),
 		ContinentID:    rec.ContinentID,
 		HasContinent:   rec.HasContinent,
 		XText:          rec.XText,

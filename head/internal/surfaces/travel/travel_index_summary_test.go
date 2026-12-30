@@ -202,3 +202,191 @@ func TestIndexFlightSummaryLivePG(t *testing.T) {
 		t.Errorf("live /travel Method M reading = %d, exceeds 800", m.Reading)
 	}
 }
+
+func TestTravelFlightDurationPickerLivePG(t *testing.T) {
+	rawDSN := os.Getenv("NOTTHOTT_DSN")
+	if rawDSN == "" {
+		t.Skip("NOTTHOTT_DSN not set; skipping live PG /travel flight duration picker test")
+	}
+	roDSN, err := gatekit.BuildReadOnlyServerDSN(rawDSN)
+	if err != nil {
+		t.Fatalf("read-only DSN: %v", err)
+	}
+	pool, err := platform.OpenPool(context.Background(), roDSN)
+	if err != nil {
+		t.Fatalf("open read-only pool: %v", err)
+	}
+	defer pool.Close()
+
+	router := platform.NewRouter(pool, Routes(), apiv1.Routes())
+	get := func(path string) (int, string) {
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+		return rec.Code, rec.Body.String()
+	}
+
+	// Default page: picker form outside <details>, placeholder selects, full node JSON.
+	code, body := get("/travel")
+	if code != http.StatusOK {
+		t.Fatalf("/travel status = %d, want 200", code)
+	}
+	doc := semtest.ParseHTML(t, body)
+	picker := doc.Find("form.flight-picker")
+	if picker.Length() != 1 {
+		t.Fatalf("picker form count = %d, want 1", picker.Length())
+	}
+	if picker.ParentsFiltered("details").Length() != 0 {
+		t.Error("picker form must sit outside <details>")
+	}
+	fromSel := picker.Find(`select[name="from"]`)
+	toSel := picker.Find(`select[name="to"]`)
+	if fromSel.Length() != 1 || toSel.Length() != 1 {
+		t.Fatalf("from/to select count = %d/%d, want 1/1", fromSel.Length(), toSel.Length())
+	}
+	if v, _ := fromSel.Find("option").First().Attr("value"); v != "" {
+		t.Errorf("from placeholder value = %q, want empty", v)
+	}
+	if txt := strings.TrimSpace(fromSel.Find("option").First().Text()); txt != "Choose origin" {
+		t.Errorf("from placeholder label = %q", txt)
+	}
+	if txt := strings.TrimSpace(toSel.Find("option").First().Text()); txt != "Choose destination" {
+		t.Errorf("to placeholder label = %q", txt)
+	}
+	var nodeCount int
+	if err := pool.QueryRow(context.Background(), `SELECT count(DISTINCT entity_id) FROM public.v_field_provenance WHERE kind = 'taxi_node' AND property = 'node_name'`).Scan(&nodeCount); err != nil {
+		t.Fatalf("count taxi nodes: %v", err)
+	}
+	for _, sel := range []goquery.Selection{*fromSel, *toSel} {
+		if sel.Find("option").Length() != nodeCount+1 {
+			t.Errorf("select options = %d, want %d (placeholder + node count)", sel.Find("option").Length(), nodeCount+1)
+		}
+		sel.Find("option").Each(func(i int, opt *goquery.Selection) {
+			if i == 0 {
+				return
+			}
+			val := opt.AttrOr("value", "")
+			lbl := opt.AttrOr("label", "")
+			if val == "" || lbl == "" {
+				t.Errorf("node option missing value/label: value=%q label=%q", val, lbl)
+			}
+			if strings.TrimSpace(opt.Text()) != "" {
+				t.Errorf("node option value=%q carries a text node %q; label attr only keeps the word budget", val, opt.Text())
+			}
+		})
+	}
+	if fromSel.Find(`option[value="2"]`).Length() != 1 {
+		t.Error("from select missing node 2 option")
+	}
+	if got := fromSel.Find(`option[value="2"]`).AttrOr("label", ""); got != "Stormwind, Elwynn" {
+		t.Errorf("from option 2 label = %q, want Stormwind, Elwynn", got)
+	}
+	// Pre-existing continent select options stay identical.
+	contOpts := []string{}
+	doc.Find(`select[name="continent"] option`).Each(func(_ int, sel *goquery.Selection) {
+		contOpts = append(contOpts, sel.AttrOr("value", ""))
+	})
+	if strings.Join(contOpts, ",") != ",0,1,30,2991" {
+		t.Errorf("continent option values = %v, want empty,0,1,30,2991", contOpts)
+	}
+	// Tables stay outside <details>.
+	for _, sel := range []string{"table.travel-table", "table.measured-summary-table"} {
+		tbl := doc.Find(sel)
+		if tbl.Length() != 1 {
+			t.Errorf("%s count = %d, want 1", sel, tbl.Length())
+		}
+		if tbl.ParentsFiltered("details").Length() != 0 {
+			t.Errorf("%s sits inside <details>", sel)
+		}
+	}
+
+	// Known sample pair Stormwind -> Sentinel Hill (2 -> 4, 78s).
+	type pairRow struct {
+		from, to, secs int
+	}
+	var secs int
+	if err := pool.QueryRow(context.Background(), `SELECT seconds FROM public.flight_durations WHERE from_node = 2 AND to_node = 4 AND estimated = false`).Scan(&secs); err != nil {
+		t.Fatalf("query 2->4 seconds: %v", err)
+	}
+	code, body = get("/travel?from=2&to=4")
+	if code != http.StatusOK {
+		t.Fatalf("/travel?from=2&to=4 status = %d, want 200", code)
+	}
+	doc = semtest.ParseHTML(t, body)
+	res := doc.Find("p.flight-duration-result")
+	if res.Length() != 1 {
+		t.Fatalf("result block count = %d, want 1", res.Length())
+	}
+	if got := res.AttrOr("data-seconds", ""); got != strconv.Itoa(secs) {
+		t.Errorf("result data-seconds = %q, want %d", got, secs)
+	}
+	if !strings.Contains(res.Text(), formatFlightDuration(secs)) {
+		t.Errorf("result text = %q, want %q", res.Text(), formatFlightDuration(secs))
+	}
+	selFrom := doc.Find(`form.flight-picker select[name="from"]`)
+	selTo := doc.Find(`form.flight-picker select[name="to"]`)
+	if selFrom.Find(`option[value="2"][selected]`).Length() != 1 || selTo.Find(`option[value="4"][selected]`).Length() != 1 {
+		t.Errorf("selected SSR options missing: from=%s to=%s", selFrom.Text(), selTo.Text())
+	}
+
+	// A pair NOT in the default 8 sample rows proves the picker queries all held routes.
+	var off pairRow
+	if err := pool.QueryRow(context.Background(), `SELECT from_node, to_node, seconds FROM public.flight_durations WHERE estimated = false AND NOT (from_node = 2 AND to_node = 4) ORDER BY from_node, to_node LIMIT 1 OFFSET 5`).Scan(&off.from, &off.to, &off.secs); err != nil {
+		t.Fatalf("query off-sample pair: %v", err)
+	}
+	isSample := false
+	for _, p := range indexFlightSamplePairs() {
+		if p[0] == off.from && p[1] == off.to {
+			isSample = true
+		}
+	}
+	if isSample {
+		t.Fatalf("off-sample picker pair %d->%d unexpectedly in default sample", off.from, off.to)
+	}
+	code, body = get(fmt.Sprintf("/travel?from=%d&to=%d", off.from, off.to))
+	if code != http.StatusOK {
+		t.Fatalf("off-sample pair status = %d, want 200", code)
+	}
+	doc = semtest.ParseHTML(t, body)
+	res = doc.Find("p.flight-duration-result")
+	if res.Length() != 1 || res.AttrOr("data-seconds", "") != strconv.Itoa(off.secs) || !strings.Contains(res.Text(), formatFlightDuration(off.secs)) {
+		t.Errorf("off-sample %d->%d result = %q (want seconds %d / %s)", off.from, off.to, res.Text(), off.secs, formatFlightDuration(off.secs))
+	}
+
+	// A pair with no direct measured route shows the clean no-route message.
+	var noFrom, noTo string
+	if err := pool.QueryRow(context.Background(), `
+WITH n AS (
+  SELECT entity_id FROM public.v_field_provenance
+   WHERE kind = 'taxi_node' AND property = 'node_name'
+   ORDER BY entity_id::int LIMIT 12
+)
+SELECT a.entity_id, b.entity_id
+  FROM n a CROSS JOIN n b
+ WHERE a.entity_id <> b.entity_id
+   AND NOT EXISTS (
+     SELECT 1 FROM public.flight_durations f
+      WHERE f.from_node = a.entity_id::int AND f.to_node = b.entity_id::int)
+ ORDER BY a.entity_id::int, b.entity_id::int
+ LIMIT 1`).Scan(&noFrom, &noTo); err != nil {
+		t.Fatalf("query no-route pair: %v", err)
+	}
+	code, body = get(fmt.Sprintf("/travel?from=%s&to=%s", noFrom, noTo))
+	if code != http.StatusOK {
+		t.Fatalf("no-route pair status = %d, want 200", code)
+	}
+	doc = semtest.ParseHTML(t, body)
+	noRes := doc.Find("p.flight-duration-result.flight-duration-none")
+	if noRes.Length() != 1 || !strings.Contains(noRes.Text(), "No direct measured flight between these endpoints.") {
+		t.Errorf("no-route message = %q", noRes.Text())
+	}
+
+	// One-sided selection asks for both endpoints instead of guessing.
+	code, body = get("/travel?from=2")
+	if code != http.StatusOK {
+		t.Fatalf("one-sided status = %d, want 200", code)
+	}
+	doc = semtest.ParseHTML(t, body)
+	if !strings.Contains(doc.Find("p.flight-duration-result").Text(), "Choose both an origin and a destination.") {
+		t.Errorf("one-sided message = %q", doc.Find("p.flight-duration-result").Text())
+	}
+}

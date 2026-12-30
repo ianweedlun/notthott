@@ -15,6 +15,7 @@ import (
 	"github.com/ianweedlun/notthott/head/internal/oracle2"
 	"github.com/ianweedlun/notthott/head/internal/platform"
 	"github.com/ianweedlun/notthott/head/internal/render"
+	"github.com/ianweedlun/notthott/head/internal/surfaces/records"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -813,7 +814,30 @@ func buildBrowseVM(tabs []TabRecord) BrowseViewModel {
 	return vm
 }
 
-func buildTreeVM(tab *TabRecord, talents []TalentRecord, icons map[string]int64, plan treePlan) TreeViewModel {
+// talentTooltipDescription resolves a talent's stored client spell description
+// into the same player-readable text served on /spells/{id}. Production
+// requests resolve formula tokens through the shared spell-description
+// pipeline (records.ComputeSpellDescriptionForDetail, pinned build inputs read
+// read-only); hermetic stub renders use the pure placeholder formatter so they
+// never read host client data. An empty stored description stays empty so the
+// browser tooltip keeps its explicit "not available" state.
+func talentTooltipDescription(ctx context.Context, spellID, raw string) string {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return ""
+	}
+	if spellID != "" {
+		if _, custom := querier(ctx); !custom {
+			res := records.ComputeSpellDescriptionForDetail(ctx, spellID, raw)
+			if txt := strings.TrimSpace(res.Text); txt != "" {
+				return txt
+			}
+		}
+	}
+	return strings.TrimSpace(records.FormatSpellDescriptionDisplay(raw))
+}
+
+func buildTreeVM(ctx context.Context, tab *TabRecord, talents []TalentRecord, icons map[string]int64, plan treePlan) TreeViewModel {
 	tabName := tab.Name
 	if tabName == "" {
 		tabName = notAvailableName
@@ -892,7 +916,7 @@ func buildTreeVM(tab *TabRecord, talents []TalentRecord, icons map[string]int64,
 			PrereqJSON:  prereqAttrJSON(t.Prereqs),
 			RankPips:    rankPips(rank, maxRank),
 			RankText:    fmt.Sprintf("%d/%d", rank, maxRank),
-			Description: t.Description,
+			Description: talentTooltipDescription(ctx, t.SpellID, t.Description),
 			ProvSource:  provSource,
 			ProvBuild:   provBuild,
 		}
@@ -1210,7 +1234,7 @@ func handleTree(w http.ResponseWriter, r *http.Request) {
 		dropped := model.evaluate(pairs)
 		plan = buildTreePlan(tabID, talents, model, siblingTabs, dropped)
 	}
-	vm := buildTreeVM(tab, talents, icons, plan)
+	vm := buildTreeVM(r.Context(), tab, talents, icons, plan)
 	title := vm.TabName
 	if vm.ClassName != "" {
 		title = vm.ClassName + " — " + vm.TabName
@@ -1326,7 +1350,7 @@ func handleClassSlug(w http.ResponseWriter, r *http.Request, slug string) {
 		cvm.TrainableRanksProv = trProv
 	}
 	for i, t := range classTabs {
-		tv := buildTreeVM(&classTabs[i], tabTalents[i], icons, treePlan{
+		tv := buildTreeVM(r.Context(), &classTabs[i], tabTalents[i], icons, treePlan{
 			Ranks:      model.ranks,
 			TreeSpent:  model.tabSpent[t.ID],
 			TotalSpent: model.total,
