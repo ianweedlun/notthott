@@ -163,6 +163,25 @@ func (zeroBrowseQuerier) QueryBrowseRecords(_ context.Context, kind string, f or
 	return oracle2.BrowseResult{Total: 0, Page: f.Page, PageSize: f.PageSize}, nil
 }
 
+// Browse result rows: the list-style kinds (spells, NPCs, objects) render
+// <ul class="results"><li>, while /items and /quests render the aligned
+// <table class="browse-table"><tbody><tr> (NA-1 reference tables).
+const browseRowSelector = "ul.results > li, table.browse-table > tbody > tr"
+
+func browseRowsWith(desc string) string {
+	return "ul.results > li " + desc + ", table.browse-table > tbody > tr " + desc
+}
+
+func browseRowsForVerdict(verdict string) string {
+	return `ul.results > li[data-diff-verdict="` + verdict + `"], table.browse-table > tbody > tr[data-diff-verdict="` + verdict + `"]`
+}
+
+func browseRowsForVerdictWith(verdict, desc string) string {
+	a := `ul.results > li[data-diff-verdict="` + verdict + `"]`
+	b := `table.browse-table > tbody > tr[data-diff-verdict="` + verdict + `"]`
+	return a + " " + desc + ", " + b + " " + desc
+}
+
 func recordedHref(doc *goquery.Document, base string, wantPage string) string {
 	href := ""
 	doc.Find("a.link-primary").Each(func(_ int, s *goquery.Selection) {
@@ -215,7 +234,7 @@ func TestBrowseOutOfRangeReturnsHonest404(t *testing.T) {
 		if okRec.Code != http.StatusOK {
 			t.Errorf("GET %s status = %d, want 200", base, okRec.Code)
 		}
-		if got := semtest.ParseHTML(t, okRec.Body.String()).Find("ul.results li a").Length(); got == 0 {
+		if got := semtest.ParseHTML(t, okRec.Body.String()).Find(browseRowsWith("a")).Length(); got == 0 {
 			t.Errorf("GET %s rendered %d result links, want >0", base, got)
 		}
 
@@ -331,15 +350,15 @@ func TestOfflineBrowsePagesAndFilters(t *testing.T) {
 			t.Errorf("GET %s emitted forbidden placeholder icon tile", path)
 		}
 		if path == "/items" {
-			if doc.Find("ul.results li img[src='/icons/132724.png']").Length() == 0 {
+			if doc.Find(browseRowsWith("img[src='/icons/132724.png']")).Length() == 0 {
 				t.Errorf("GET /items missing <img src='/icons/132724.png'>")
 			}
 		} else {
-			if doc.Find("ul.results li img").Length() != 0 {
+			if doc.Find(browseRowsWith("img")).Length() != 0 {
 				t.Errorf("GET %s unexpectedly emitted <img> without icon data", path)
 			}
 		}
-		linkText := strings.TrimSpace(doc.Find("ul.results li a").First().Text())
+		linkText := strings.TrimSpace(doc.Find(browseRowsWith("a")).First().Text())
 		if linkText != "[Duskwoven Tunic]" {
 			t.Errorf("GET %s record link = %q, want [Duskwoven Tunic]", path, linkText)
 		}
@@ -483,10 +502,10 @@ func TestLivePGRecordParityAndDensity(t *testing.T) {
 		if doc.Find("form.bfilters").Length() != 1 {
 			t.Errorf("live GET %s missing form.bfilters", path)
 		}
-		if doc.Find("ul.results li a").Length() == 0 {
+		if doc.Find(browseRowsWith("a")).Length() == 0 {
 			t.Errorf("live GET %s returned 0 rows", path)
 		}
-		doc.Find("ul.results li a").Each(func(_ int, s *goquery.Selection) {
+		doc.Find(browseRowsWith("a")).Each(func(_ int, s *goquery.Selection) {
 			txt := strings.TrimSpace(s.Text())
 			if !strings.HasPrefix(txt, "[") || !strings.HasSuffix(txt, "]") {
 				t.Errorf("live GET %s link %q not in [Name] bracket style", path, txt)
@@ -498,7 +517,7 @@ func TestLivePGRecordParityAndDensity(t *testing.T) {
 			t.Errorf("live GET %s emitted forbidden placeholder icon tile", path)
 		}
 		if path == "/items" {
-			imgCount := doc.Find("ul.results li img[src^='/icons/']").Length()
+			imgCount := doc.Find(browseRowsWith("img[src^='/icons/']")).Length()
 			if imgCount < 45 {
 				t.Errorf("live GET /items rendered %d <img src='/icons/...'>, want >= 45", imgCount)
 			}

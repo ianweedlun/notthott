@@ -28,7 +28,7 @@ var (
 
 func browseGateRows(doc *goquery.Document) []browseGateRow {
 	var out []browseGateRow
-	doc.Find("ul.results > li").Each(func(_ int, li *goquery.Selection) {
+	doc.Find(browseRowSelector).Each(func(_ int, li *goquery.Selection) {
 		name := strings.TrimSpace(li.Find("a").First().Text())
 		name = strings.TrimPrefix(name, "[")
 		name = strings.TrimSuffix(name, "]")

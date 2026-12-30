@@ -1970,8 +1970,10 @@ func buildVendorExtras(
 			Color: "#5eb98a",
 			Label: fmt.Sprintf("Vendor position at %.2f, %.2f", firstMapPos.MapX*100, firstMapPos.MapY*100),
 		}
-		m := newRecordMapVM(firstMapPos.ZoneID, zName, firstMapPos.UIMap, build, []MapPinVM{pin})
-		m.Note = "1 position pin · world:eglink"
+		m := newRecordMapVM(firstMapPos.ZoneID, zName, firstMapPos.UIMap, "", []MapPinVM{pin})
+		// Provenance (world:eglink · build) stays in the page provenance
+		// <details> drawer; the visible map caption is just the pin count.
+		m.Note = "1 position pin"
 		vm.PositionMap = &m
 	}
 
