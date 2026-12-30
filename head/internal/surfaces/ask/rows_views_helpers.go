@@ -22,6 +22,7 @@ type rowsViewRow struct {
 	ZoneLink    viewLinkItem
 	HasZoneLink bool
 	CoordsText  string
+	IconID      int64
 }
 
 // rowsViewNameLink mirrors renderRowsTable's name cell: use the row's href
@@ -70,6 +71,7 @@ func trainersTaughtByRows(v *askengine.ViewPayload) []rowsViewRow {
 	out := make([]rowsViewRow, 0, len(v.Rows))
 	for _, r := range v.Rows {
 		link, hasLink, name := rowsViewNameLink(r)
+		iconID, _ := intOf(r["icon_id"])
 		row := rowsViewRow{
 			NPCIDText:  formatFieldVal(r["npc_id"]),
 			NameText:   name,
@@ -77,6 +79,7 @@ func trainersTaughtByRows(v *askengine.ViewPayload) []rowsViewRow {
 			HasLink:    hasLink,
 			ZoneText:   strOf(r["zone_name"]),
 			CoordsText: strOf(r["coords_text"]),
+			IconID:     iconID,
 		}
 		if zh := strings.TrimSpace(strOf(r["zone_href"])); zh != "" {
 			row.ZoneLink = viewLinkItem{Href: zh, Spec: tooltipSpecFromHref(zh), Name: row.ZoneText}

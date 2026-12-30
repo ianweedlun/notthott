@@ -277,8 +277,8 @@ func TestTrainersTaughtByViewTemplateConvertedAndParity(t *testing.T) {
 	visDoc.Find(`[data-rows-view="trainers_taught_by"] th`).Each(func(_ int, s *goquery.Selection) {
 		ths = append(ths, strings.TrimSpace(s.Text()))
 	})
-	if strings.Join(ths, ",") != "NPC,Name" {
-		t.Errorf("trainers headers = %v, want NPC,Name", ths)
+	if strings.Join(ths, ",") != "NPC,Name,Location" {
+		t.Errorf("trainers headers = %v, want NPC,Name,Location", ths)
 	}
 	gotHrefs := rowsViewRowHrefs(fullDoc, "trainers_taught_by")
 	wantHrefs := []string{"/npcs/3047", "/npcs/4568"}
