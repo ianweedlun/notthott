@@ -675,6 +675,39 @@ templ NPCVendorStockSection(s NPCVendorStockVM) {
 	</section>
 }
 
+templ NPCLootSection(s NPCLootVM) {
+	<section data-section="npc-loot" aria-label="Loot" class="space-y-3 rounded-box bg-base-200 border border-neutral p-4">
+		<div class="flex flex-wrap items-baseline justify-between gap-2">
+			<h2 class="text-xs font-mono uppercase tracking-wider text-base-content/70">Loot</h2>
+			<span class="font-mono text-xs text-base-content/60">{ fmt.Sprintf("%d items", s.Total) } · { s.LayerText } · build { s.Build }</span>
+		</div>
+		<p class="text-xs text-base-content/70" data-npc-loot-note="1">{ s.Note }</p>
+		<div class="overflow-x-auto rounded-box bg-base-100 border border-neutral">
+			<table class="vendors-stock-table table table-sm">
+				<thead>
+					<tr class="text-xs text-base-content/70 border-neutral">
+						<th>Item</th>
+						<th>Source</th>
+						<th>Rate</th>
+					</tr>
+				</thead>
+				<tbody>
+					for _, r := range s.Rows {
+						<tr class="border-neutral align-top" data-npc-loot-row="1" data-item-id={ fmt.Sprintf("%d", r.ItemID) } data-source={ r.SourceKey }>
+							<td>@detailRecordLink(r.ItemLink.Href, r.ItemLink.Name, r.ItemLink.Quality)</td>
+							<td class="font-mono text-xs" data-source-flag={ r.SourceKey }>{ r.SourceKey }</td>
+							<td class="tabular-nums" data-loot-rate={ r.RateText }>{ r.RateText }</td>
+						</tr>
+					}
+				</tbody>
+			</table>
+		</div>
+		if s.Attribution != "" {
+			<p class="text-xs text-base-content/65" data-npc-loot-attribution="1">{ s.Attribution }</p>
+		}
+	</section>
+}
+
 templ NPCProfessionRanksSection(s NPCProfessionRanksVM) {
 	<section data-section="npc-profession-ranks" aria-label="Profession training" class="space-y-3 rounded-box bg-base-200 border border-neutral p-4">
 		<div class="flex flex-wrap items-baseline justify-between gap-2">

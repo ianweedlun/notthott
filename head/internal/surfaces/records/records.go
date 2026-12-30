@@ -914,6 +914,10 @@ type DetailViewModel struct {
 	// vendor-stock rows (annot:foreverfraddons item_source.sold_by +
 	// world:eglink observed vendor stock).
 	NPCVendorStock *NPCVendorStockVM
+	// NPCLoot is the additive Loot block for NPCs holding union loot-drop rows
+	// (annot:foreverfraddons item_source.dropped_by + designed/recorded
+	// item_source rows naming the NPC).
+	NPCLoot *NPCLootVM
 
 	DiffVerdict   string
 	ItemDiffBadge *ItemDiffBadgeVM
@@ -1885,6 +1889,7 @@ func handleDetail(kind string) http.HandlerFunc {
 			attachNPCServicesDisplay(&vm, rawID, stmts)
 			attachNPCProfessionRanksDisplay(r.Context(), &vm, rawID, stmtSrc)
 			attachNPCVendorStockDisplay(r.Context(), &vm, rawID, stmtSrc)
+			attachNPCLootDisplay(r.Context(), &vm, rawID, stmtSrc)
 		}
 		if kind == "quest" {
 			byProp := make(map[string]oracle2.FieldRow, len(fieldRows))
