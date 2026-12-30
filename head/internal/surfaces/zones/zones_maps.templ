@@ -11,6 +11,7 @@ templ MapsGalleryPage(meta render.PageMeta, vm MapsViewModel) {
 		<style>
 			.maps-gallery-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr)); gap: 1rem; align-items: start; }
 			.map-thumb { aspect-ratio: 3 / 2; width: 100%; }
+			.map-thumb img { display: block; width: 100%; height: 100%; object-fit: cover; }
 		</style>
 		<div class="wrap-wide space-y-5">
 			<div class="breadcrumbs text-xs text-base-content/70">
@@ -21,8 +22,14 @@ templ MapsGalleryPage(meta render.PageMeta, vm MapsViewModel) {
 			</div>
 			<h1 class="text-2xl font-semibold tracking-tight">Maps</h1>
 			<p class="text-sm text-base-content/80">
-				Browse zones and open an interactive map. Cards show map art when art is available for the zone&apos;s UiMap, and a placeholder when it is not.
+				Browse zones and open an interactive map.
 			</p>
+			<details class="text-xs text-base-content/70 rounded-box bg-base-200 border border-neutral px-4 py-2">
+				<summary class="cursor-pointer">How map art is matched</summary>
+				<p class="mt-2 max-w-prose">
+					Cards show map art when art is available for the zone's UiMap, and a placeholder when it is not.
+				</p>
+			</details>
 			<form class="bfilters flex flex-wrap items-end gap-3 p-4 rounded-box bg-base-200 border border-neutral" method="get" action="/maps">
 				for _, ctrl := range vm.Controls {
 					<label class="flex flex-col gap-1 text-xs text-base-content/70 max-w-full">
@@ -70,7 +77,7 @@ templ MapsGalleryPage(meta render.PageMeta, vm MapsViewModel) {
 									@render.RecordLink(card.Href, card.Name, nil)
 								</h2>
 								if card.Meta != "" {
-									<p class="text-xs text-base-content/75">{ card.Meta }</p>
+									<p class="map-meta text-xs text-base-content/60 border-t border-neutral pt-1 leading-snug" style="font-variant-numeric: tabular-nums">{ card.Meta }</p>
 								}
 								{{ render.CollectPageProvExtra(ctx, "zone-map:"+card.ID, mapProvenance(card)) }}
 							</li>

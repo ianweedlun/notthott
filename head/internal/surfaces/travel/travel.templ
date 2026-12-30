@@ -53,67 +53,70 @@ templ BrowsePage(meta render.PageMeta, vm BrowseViewModel) {
 			if !vm.HasFilters {
 				@measuredFlightSummarySection(vm.MeasuredSummary)
 			}
-			if len(vm.Items) > 0 {
-				<p class="rmeta text-xs text-base-content/80">
-					Showing <strong>{ fmt.Sprintf("%d–%d", vm.Start, vm.End) }</strong> of <strong>{ render.FormatInt(vm.Total) }</strong> results
-				</p>
-				<div class="overflow-x-auto rounded-box bg-base-200 border border-neutral">
-					<table class="travel-table table table-zebra w-full text-sm">
-						<thead>
-							<tr>
-								<th scope="col">Flight point</th>
-								<th scope="col">Continent</th>
-								<th scope="col" class="text-right">Outgoing</th>
-								<th scope="col" class="text-right">Incoming</th>
-								<th scope="col" class="text-right">Min–max copper</th>
-							</tr>
-						</thead>
-						<tbody>
-							for _, item := range vm.Items {
-								<tr class="travel-row" data-node-id={ item.ID } data-continent-id={ fmt.Sprintf("%d", item.ContinentID) } data-outgoing={ fmt.Sprintf("%d", item.Outgoing) } data-incoming={ fmt.Sprintf("%d", item.Incoming) }>
-									<td>
-										<a class="node-link link link-hover font-medium text-base-content" href={ templ.SafeURL(item.Href) }>{ render.BracketName(item.DisplayName) }</a>
-									</td>
-									<td><span class="continent-cell" data-continent-id={ fmt.Sprintf("%d", item.ContinentID) }>{ item.ContinentText }</span></td>
-									<td class="text-right"><span class="outgoing-count tabular-nums">{ fmt.Sprintf("%d", item.Outgoing) }</span></td>
-									<td class="text-right"><span class="incoming-count tabular-nums">{ fmt.Sprintf("%d", item.Incoming) }</span></td>
-									<td class="text-right"><span class="cost-range tabular-nums">{ item.CostRangeText }</span></td>
+			<section id="flight-points" aria-labelledby="flight-points-title" class="space-y-2 pt-4 border-t border-neutral">
+				<h2 id="flight-points-title" class="text-lg font-semibold">Flight points &amp; routes</h2>
+				if len(vm.Items) > 0 {
+					<p class="rmeta text-xs text-base-content/80">
+						Showing <strong>{ fmt.Sprintf("%d–%d", vm.Start, vm.End) }</strong> of <strong>{ render.FormatInt(vm.Total) }</strong> results
+					</p>
+					<div class="overflow-x-auto rounded-box bg-base-200 border border-neutral">
+						<table class="travel-table table table-zebra w-full text-sm">
+							<thead>
+								<tr>
+									<th scope="col">Flight point</th>
+									<th scope="col">Continent</th>
+									<th scope="col" class="text-right">Outgoing</th>
+									<th scope="col" class="text-right">Incoming</th>
+									<th scope="col" class="text-right">Min–max copper</th>
 								</tr>
-							}
-						</tbody>
-					</table>
-				</div>
-			} else if vm.HasFilters {
-				<p class="rmeta text-xs text-base-content/80"><strong>0</strong> results matching these filters</p>
-				<p class="empty-note text-sm text-base-content/80">
-					No flight points match these filters.
-					<a class="link link-primary" href="/travel">Clear the filters</a>
-					to see every flight point.
-				</p>
-			} else {
-				<p class="rmeta text-xs text-base-content/80"><strong>0</strong> results</p>
-				<p class="empty-note text-sm text-base-content/80">No flight points are recorded for this build.</p>
-			}
-			if vm.PrevHref != "" || vm.NextHref != "" || len(vm.PageLinks) > 0 {
-				<nav class="pager flex flex-wrap items-center gap-2 text-xs" aria-label="Flight point pages">
-					if vm.PrevHref != "" {
-						<a class="btn btn-xs btn-outline border-neutral text-xs" rel="prev" href={ templ.SafeURL(vm.PrevHref) }>‹ Previous</a>
-					}
-					for _, pl := range vm.PageLinks {
-						if pl.Current {
-							<span class="px-2 font-mono text-xs text-base-content/80" aria-current="page">{ fmt.Sprintf("%d", pl.Page) }</span>
-						} else {
-							<a class="btn btn-xs btn-outline border-neutral text-xs" aria-label={ fmt.Sprintf("Page %d", pl.Page) } href={ templ.SafeURL(pl.Href) }>{ fmt.Sprintf("%d", pl.Page) }</a>
+							</thead>
+							<tbody>
+								for _, item := range vm.Items {
+									<tr class="travel-row" data-node-id={ item.ID } data-continent-id={ fmt.Sprintf("%d", item.ContinentID) } data-outgoing={ fmt.Sprintf("%d", item.Outgoing) } data-incoming={ fmt.Sprintf("%d", item.Incoming) }>
+										<td>
+											<a class="node-link link link-hover font-medium text-base-content" href={ templ.SafeURL(item.Href) }>{ render.BracketName(item.DisplayName) }</a>
+										</td>
+										<td><span class="continent-cell" data-continent-id={ fmt.Sprintf("%d", item.ContinentID) }>{ item.ContinentText }</span></td>
+										<td class="text-right"><span class="outgoing-count tabular-nums">{ fmt.Sprintf("%d", item.Outgoing) }</span></td>
+										<td class="text-right"><span class="incoming-count tabular-nums">{ fmt.Sprintf("%d", item.Incoming) }</span></td>
+										<td class="text-right"><span class="cost-range tabular-nums">{ item.CostRangeText }</span></td>
+									</tr>
+								}
+							</tbody>
+						</table>
+					</div>
+				} else if vm.HasFilters {
+					<p class="rmeta text-xs text-base-content/80"><strong>0</strong> results matching these filters</p>
+					<p class="empty-note text-sm text-base-content/80">
+						No flight points match these filters.
+						<a class="link link-primary" href="/travel">Clear the filters</a>
+						to see every flight point.
+					</p>
+				} else {
+					<p class="rmeta text-xs text-base-content/80"><strong>0</strong> results</p>
+					<p class="empty-note text-sm text-base-content/80">No flight points are recorded for this build.</p>
+				}
+				if vm.PrevHref != "" || vm.NextHref != "" || len(vm.PageLinks) > 0 {
+					<nav class="pager flex flex-wrap items-center gap-2 text-xs" aria-label="Flight point pages">
+						if vm.PrevHref != "" {
+							<a class="btn btn-xs btn-outline border-neutral text-xs" rel="prev" href={ templ.SafeURL(vm.PrevHref) }>‹ Previous</a>
 						}
-					}
-					if vm.NextHref != "" {
-						<a class="btn btn-xs btn-outline border-neutral text-xs" rel="next" href={ templ.SafeURL(vm.NextHref) }>Next ›</a>
-					}
-					if vm.LastHref != "" {
-						<a class="pager-last link link-hover text-xs pb-1" href={ templ.SafeURL(vm.LastHref) }>Last page</a>
-					}
-				</nav>
-			}
+						for _, pl := range vm.PageLinks {
+							if pl.Current {
+								<span class="px-2 font-mono text-xs text-base-content/80" aria-current="page">{ fmt.Sprintf("%d", pl.Page) }</span>
+							} else {
+								<a class="btn btn-xs btn-outline border-neutral text-xs" aria-label={ fmt.Sprintf("Page %d", pl.Page) } href={ templ.SafeURL(pl.Href) }>{ fmt.Sprintf("%d", pl.Page) }</a>
+							}
+						}
+						if vm.NextHref != "" {
+							<a class="btn btn-xs btn-outline border-neutral text-xs" rel="next" href={ templ.SafeURL(vm.NextHref) }>Next ›</a>
+						}
+						if vm.LastHref != "" {
+							<a class="pager-last link link-hover text-xs pb-1" href={ templ.SafeURL(vm.LastHref) }>Last page</a>
+						}
+					</nav>
+				}
+			</section>
 			{{ render.CollectPageProvExtra(ctx, "travel-sources", travelProvenance(vm)) }}
 		</div>
 	}
@@ -346,7 +349,7 @@ templ OutOfRangePage(meta render.PageMeta, page int, lastPage int, validHref str
 	}
 }
 templ measuredFlightSummarySection(vm IndexFlightSummaryVM) {
-	<section id="measured-flight-summary" aria-labelledby="measured-flight-summary-title" class="space-y-2 rounded-box bg-base-200 border border-neutral p-4">
+	<section id="measured-flight-summary" aria-labelledby="measured-flight-summary-title" class="space-y-3 rounded-box bg-base-200 border border-neutral p-4">
 		<h2 id="measured-flight-summary-title" class="text-lg font-semibold">Measured flight durations</h2>
 		if vm.Available {
 			<p class="text-sm text-base-content/90">
@@ -372,12 +375,17 @@ templ measuredFlightSummarySection(vm IndexFlightSummaryVM) {
 					</tbody>
 				</table>
 			</div>
-			<p class="text-xs text-base-content/80">
-				Source <span class="font-mono">{ vm.Layer }</span> · Measured by community InFlight users (<code class="font-mono">Defaults.lua</code> pinned commit <span class="font-mono">{ vm.CommitShort }</span>, <a class="link link-primary" href={ templ.SafeURL(vm.SourceURL) } rel="noopener noreferrer">{ vm.License } license</a>, <code class="font-mono">estimated: false</code>). Times are measured flight durations, not client DB2 timers.
-			</p>
-			<p class="text-xs text-base-content/80">
-				Boats/zeppelin times and per-leg sample counts are not recorded in this dataset.
-			</p>
+			<details class="text-xs text-base-content/70" style="margin-top:0.25rem">
+				<summary class="cursor-pointer select-none">Travel data sources and provenance</summary>
+				<div class="mt-2 space-y-1.5">
+					<p>
+						Source <span class="font-mono">{ vm.Layer }</span> · Measured by community InFlight users (<code class="font-mono">Defaults.lua</code> pinned commit <span class="font-mono">{ vm.CommitShort }</span>, <a class="link link-primary" href={ templ.SafeURL(vm.SourceURL) } rel="noopener noreferrer">{ vm.License } license</a>, <code class="font-mono">estimated: false</code>). Times are measured flight durations, not client DB2 timers.
+					</p>
+					<p>
+						Boats/zeppelin times and per-leg sample counts are not recorded in this dataset.
+					</p>
+				</div>
+			</details>
 		} else {
 			<p class="text-xs text-base-content/80">Measured flight duration summary is not available right now.</p>
 		}
