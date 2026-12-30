@@ -459,29 +459,42 @@ func TestCalendarMonthSummaryAndUnscheduledDrawer(t *testing.T) {
 		}
 	})
 
-	// August 2026: the five recurring Aug 7 events (1,161,281,1879,1896) occur;
-	// July event 62 does not; the 61-day event 1879 spans Aug 7-31.
-	summary := doc.Find("#events-in-month")
-	if summary.Length() != 1 {
-		t.Fatalf("events-in-month summary missing")
+	// August 2026: only the no-title Aug 7 events fall in the month; they stay
+	// out of the visible grid and month summary and live in the unlisted drawer.
+	if summary := doc.Find("#events-in-month"); summary.Length() != 0 {
+		t.Errorf("August month summary must be absent when only unnamed rows fall in the month (rows=%d)", summary.Find("li.month-event-row").Length())
 	}
 	if doc.Find("details #events-in-month").Length() != 0 {
 		t.Error("events-in-month summary must stay outside <details>")
 	}
-	if rows := summary.Find("li.month-event-row").Length(); rows != 5 {
-		t.Errorf("August month-event rows = %d, want 5", rows)
+	if !strings.Contains(visibleTextOutsideDetails(t, body), "No events with known start dates fall in August 2026.") {
+		t.Error("August caption missing honest no-known-dates note")
 	}
-	row1879 := summary.Find("li.month-event-row[data-event-id='1879']")
-	if row1879.Length() != 1 {
-		t.Fatal("August month summary missing event 1879")
+	unlisted := doc.Find("details.cal-unlisted")
+	if unlisted.Length() != 1 {
+		t.Fatalf("unlisted records drawer count = %d, want 1", unlisted.Length())
 	}
-	if got := strings.TrimSpace(row1879.Find(".month-event-range").Text()); got != "Aug 7–31" {
-		t.Errorf("event 1879 range = %q, want Aug 7–31", got)
+	if unlisted.AttrOr("open", "") != "" {
+		t.Error("unlisted records drawer must be closed by default")
 	}
-	if link := row1879.Find("a[href='/events/1879']"); link.Length() != 1 || strings.TrimSpace(link.Text()) != "Unnamed holiday (no name in game data)" {
-		t.Errorf("event 1879 month summary link = %d %q", link.Length(), link.Text())
+	if rows := unlisted.Find("li.unlisted-row").Length(); rows != 5 {
+		t.Errorf("unlisted rows = %d, want 5 (only no-title records)", rows)
 	}
-	if summary.Find("a[href='/events/62']").Length() != 0 {
+	for _, id := range []string{"1", "161", "281", "1879", "1896"} {
+		if n := unlisted.Find("li.unlisted-row[data-event-id='" + id + "'] a[href='/events/" + id + "']").Length(); n != 1 {
+			t.Errorf("unlisted row %s link = %d, want 1", id, n)
+		}
+		if n := doc.Find("td.cal-day .cal-event[data-cal-event='" + id + "']").Length(); n != 0 {
+			t.Errorf("unnamed event %s placed on calendar grid (%d cells)", id, n)
+		}
+	}
+	if span := strings.TrimSpace(unlisted.Find("li.unlisted-row[data-event-id='1879'] .unlisted-span").Text()); span != "Aug 7 – Oct 7 each year (61 days, no client title)" {
+		t.Errorf("unlisted 1879 span = %q", span)
+	}
+	if summary := doc.Find("a[href='/events/62']"); summary.Length() != 1 || !strings.Contains(summary.Closest("tr.event-row").AttrOr("data-event-id", ""), "62") {
+		t.Errorf("July event 62 link placement unexpected")
+	}
+	if doc.Find("#events-in-month a[href='/events/62']").Length() != 0 {
 		t.Error("July event 62 must not appear in the August month summary")
 	}
 	// All 23 event links stay in the HTML (all-events drawer kept closed).
@@ -493,8 +506,8 @@ func TestCalendarMonthSummaryAndUnscheduledDrawer(t *testing.T) {
 		t.Errorf("all-events drawer rows = %d, want 23", rows)
 	}
 
-	// Unscheduled / no held dates: closed drawer listing the 17 records with no
-	// decodable date (301 has no dates property; 400..415 carry none).
+	// Unscheduled named records: 301 sentinel + 400..415 with no dates carry
+	// plain copy about missing client dates (no sentinel integers outside details).
 	uns := doc.Find("details.cal-unscheduled")
 	if uns.Length() != 1 {
 		t.Fatalf("unscheduled drawer count = %d, want 1", uns.Length())
@@ -507,6 +520,9 @@ func TestCalendarMonthSummaryAndUnscheduledDrawer(t *testing.T) {
 	}
 	if uns.Find("a[href='/events/301']").Length() != 1 {
 		t.Error("unscheduled drawer missing event 301 link")
+	}
+	if note := strings.TrimSpace(uns.Find("li.unscheduled-row[data-event-id='301'] .unscheduled-note").Text()); note != stranglethornSentinelNote {
+		t.Errorf("event 301 unscheduled note = %q, want %q", note, stranglethornSentinelNote)
 	}
 	if txt := strings.TrimSpace(uns.Find("summary").Text()); !strings.HasPrefix(txt, "Events with no known dates") || strings.Contains(strings.ToLower(txt), "held") {
 		t.Errorf("unscheduled summary = %q, want 'Events with no known dates' with no held jargon", txt)

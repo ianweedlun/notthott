@@ -50,14 +50,15 @@ func TestEventsCalendarFreshEyesReadabilityAndPlainCopy(t *testing.T) {
 	doc := semtest.ParseHTML(t, html)
 
 	vis := visibleTextOutsideDetails(t, html)
-	for _, banned := range []string{"held", "name not available", "Flags:", "1.60."} {
+	for _, banned := range []string{"held", "name not available", "Flags:", "1.60.", "unnamed"} {
 		if strings.Contains(strings.ToLower(vis), strings.ToLower(banned)) {
 			t.Errorf("visible /events text outside <details> contains %q: %q", banned, vis)
 		}
 	}
 	for _, want := range []string{
 		"Colored bands show the days an event runs; labels mark start dates. Events with no known start dates are listed below.",
-		"Unnamed holiday (no name in game data)",
+		"[Darkmoon Faire]",
+		"[Feast of Winter Veil]",
 	} {
 		if !strings.Contains(vis, want) {
 			t.Errorf("visible /events text missing %q", want)
@@ -99,8 +100,8 @@ func TestEventsCalendarFreshEyesReadabilityAndPlainCopy(t *testing.T) {
 	}
 	chips.Each(func(_ int, s *goquery.Selection) {
 		style, _ := s.Attr("style")
-		if !strings.Contains(style, "border-left:3px solid #") || !strings.Contains(style, "background:rgba(") {
-			t.Errorf("start chip style = %q, want tinted left border + soft background", style)
+		if !strings.Contains(style, "border:1px solid #") || !strings.Contains(style, "background:rgba(") {
+			t.Errorf("start chip style = %q, want tinted full border + soft background", style)
 		}
 	})
 	bars := doc.Find("#event-calendar span.cal-bar")
@@ -120,39 +121,40 @@ func TestEventsCalendarFreshEyesReadabilityAndPlainCopy(t *testing.T) {
 		}
 	})
 
-	// Unnamed month-agenda rows never show a bare "Running now" label.
-	unnamedSeen := false
-	for _, me := range monthEvents {
-		row := doc.Find("#events-in-month li.month-event-row[data-event-id='" + me.ID + "']")
-		if row.Length() != 1 {
-			t.Errorf("month row for %s count = %d, want 1", me.ID, row.Length())
-			continue
-		}
-		if style, _ := row.Attr("style"); !strings.Contains(style, "font-size:14px") {
-			t.Errorf("month row %s style = %q, want 14px mobile-readable type", me.ID, style)
-		}
-		if link := row.Find("a[href='/events/" + me.ID + "']"); link.Length() != 1 {
-			t.Errorf("month row %s missing link", me.ID)
-		} else if got := strings.TrimSpace(link.Text()); got != me.Label {
-			t.Errorf("month row %s label = %q, want %q", me.ID, got, me.Label)
-		}
-		if me.Unnamed {
-			unnamedSeen = true
-			if row.Find(".month-event-now-label").Length() != 0 {
-				t.Errorf("unnamed row %s must not show a bare Running now label", me.ID)
-			}
-		}
+	// Unnamed record 193 never appears on the grid, legend, or month agenda; it
+	// is listed only inside the closed unlisted-records drawer.
+	if monthEventFor(bvm.Calendar, "193") != nil {
+		t.Error("unnamed record 193 must not appear in MonthEvents")
 	}
-	if !unnamedSeen {
-		t.Error("December fixture should include an unnamed holiday row")
+	if n := doc.Find("#events-in-month li.month-event-row[data-event-id='193']").Length(); n != 0 {
+		t.Errorf("unnamed record 193 month-agenda rows = %d, want 0", n)
+	}
+	if n := doc.Find("#event-calendar td.cal-day .cal-event[data-cal-event='193']").Length(); n != 0 {
+		t.Errorf("unnamed record 193 calendar-grid entries = %d, want 0", n)
+	}
+	unlisted := doc.Find("details.cal-unlisted")
+	if unlisted.Length() != 1 || unlisted.AttrOr("open", "") != "" {
+		t.Fatal("unlisted internal records drawer missing or open by default")
+	}
+	if rows := unlisted.Find("li.unlisted-row").Length(); rows != 1 {
+		t.Errorf("unlisted rows = %d, want 1", rows)
+	}
+	row193 := unlisted.Find("li.unlisted-row[data-event-id='193']")
+	if row193.Length() != 1 || row193.Find("a[href='/events/193']").Length() != 1 {
+		t.Fatal("unlisted row for 193 missing link")
+	}
+	if span := strings.TrimSpace(row193.Find(".unlisted-span").Text()); span != "Dec 1, 2026 – Jan 1, 2027 (31 days, no client title)" {
+		t.Errorf("unlisted 193 span = %q", span)
 	}
 
-	// Mobile: hide the dense grid + legend under 640px, keep the table in DOM.
+	// Mobile: keep the calendar grid + legend visible so event chips stay
+	// readable at 390/360px; chips wrap (overflow-wrap:anywhere) instead of
+	// being hidden behind a display:none rule.
 	if !strings.Contains(html, "@media (max-width: 639px)") {
 		t.Error("component <style> missing the <640px media query")
 	}
-	if !strings.Contains(html, ".events-calendar-wrap, .events-cal-legend { display: none; }") {
-		t.Error("component <style> missing the mobile hide rule for grid + legend")
+	if strings.Contains(html, ".events-calendar-wrap, .events-cal-legend { display: none; }") {
+		t.Error("component <style> must not hide the calendar grid + legend on mobile")
 	}
 	if n := doc.Find("#event-calendar table.events-calendar").Length(); n != 1 {
 		t.Errorf("events-calendar table in DOM = %d, want 1 (hidden via CSS only)", n)
@@ -190,7 +192,7 @@ func TestEventsCalendarOtherMonthsClean(t *testing.T) {
 		bvm.Calendar = buildCalendarVM(recs, filter, now)
 		html := renderBrowseVM(t, bvm)
 		vis := visibleTextOutsideDetails(t, html)
-		for _, banned := range []string{"held", "name not available", "Flags:", "1.60."} {
+		for _, banned := range []string{"held", "name not available", "Flags:", "1.60.", "unnamed"} {
 			if strings.Contains(strings.ToLower(vis), strings.ToLower(banned)) {
 				t.Errorf("%04d-%02d visible text outside <details> contains %q", ym[0], ym[1], banned)
 			}
