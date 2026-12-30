@@ -85,7 +85,7 @@ templ BrowseResults(vm BrowseViewModel) {
 							<tr class="hover:bg-base-300/40 transition-colors">
 								<td class="py-2.5">
 									@render.RecordLink(item.Href, item.Name, nil)
-									<span class="id font-mono text-xs text-base-content/55 ml-1.5 tabular-nums" aria-hidden="true">#{ item.ID }</span>
+									<span class="id font-mono text-xs text-base-content/55 ml-1.5 tabular-nums" style="margin-left: 0.6rem;" aria-hidden="true">#{ item.ID }</span>
 								</td>
 								<td class="text-xs text-base-content/80">
 									if t := dungeonTypeLabel(item.Type); t != "" {
