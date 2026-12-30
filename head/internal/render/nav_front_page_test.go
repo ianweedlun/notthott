@@ -24,8 +24,17 @@ func TestNavNoDuplicateDestinations(t *testing.T) {
 	}
 	nav := doc.Find("nav")
 	for _, href := range []string{"/whats-new", "/reputation", "/vendors"} {
-		if got := nav.Find(`a[href="` + href + `"]`).Length(); got != 1 {
-			t.Errorf("nav links to %q %d times, want exactly 1", href, got)
+		// Each destination appears exactly once in the desktop nav links and
+		// exactly once in the mobile Menu drawer (responsive duplicate, never a
+		// duplicate inside either menu).
+		if got := nav.Find(`.nav-bar-links a[href="` + href + `"]`).Length(); got != 1 {
+			t.Errorf("desktop nav links to %q %d times, want exactly 1", href, got)
+		}
+		if got := nav.Find(`.nav-menu-details a[href="` + href + `"]`).Length(); got != 1 {
+			t.Errorf("mobile nav menu links to %q %d times, want exactly 1", href, got)
+		}
+		if got := nav.Find(`a[href="` + href + `"]`).Length(); got != 2 {
+			t.Errorf("nav links to %q %d times, want exactly 2 (desktop + mobile menu)", href, got)
 		}
 	}
 	// The dropped duplicate "Factions" label must not survive anywhere.
