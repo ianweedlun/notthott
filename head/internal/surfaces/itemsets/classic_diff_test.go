@@ -134,8 +134,8 @@ func TestSetDiffHTMLIndexAndDetailHermetic(t *testing.T) {
 		t.Fatalf("filtered status = %d body=%s", recF.Code, recF.Body.String())
 	}
 	docF := semtest.ParseHTML(t, recF.Body.String())
-	if docF.Find("ul.results li").Length() != 1 || docF.Find("a[href='/item-sets/1968']").Length() == 0 {
-		t.Errorf("stub filtered rows wrong: %s", docF.Find("ul.results").Text())
+	if docF.Find("table tbody tr").Length() != 1 || docF.Find("a[href='/item-sets/1968']").Length() == 0 {
+		t.Errorf("stub filtered rows wrong: %s", docF.Find("table tbody").Text())
 	}
 	if !strings.Contains(docF.Find(".rmeta").Text(), "of 1 results") {
 		t.Errorf("filtered rmeta = %q", docF.Find(".rmeta").Text())
@@ -267,7 +267,7 @@ func TestItemSetClassicDiffLivePG(t *testing.T) {
 	// Page-1 HTML for new_in_forever: 50 rows and all 50 carry the badge.
 	_, html64 := gatekit.RawGet(t, base, "/item-sets?set_diff=new_in_forever")
 	d64 := semtest.ParseHTML(t, html64)
-	if got := d64.Find("ul.results li").Length(); got != 50 {
+	if got := d64.Find("table tbody tr").Length(); got != 50 {
 		t.Errorf("HTML ?set_diff=new_in_forever page 1 rows = %d, want 50", got)
 	}
 	if got := d64.Find(".set-diff-badge[data-set-diff='new_in_forever']").Length(); got != 50 {

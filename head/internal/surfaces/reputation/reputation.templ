@@ -65,20 +65,34 @@ templ OverviewResults(vm OverviewViewModel) {
 			<p class="rmeta text-xs text-base-content/75">
 				Showing <strong>{ fmt.Sprintf("%d–%d", vm.Start, vm.End) }</strong> of <strong>{ render.FormatInt(vm.Total) }</strong> results
 			</p>
-			<ul class="results divide-y divide-neutral rounded-box bg-base-200 border border-neutral" role="list">
-				for _, item := range vm.Items {
-					<li class="px-4 py-2.5 flex items-center gap-3 hover:bg-base-300/40 transition-colors">
-						<span class="badge badge-xs badge-outline font-mono text-xs shrink-0">FACTION</span>
-						<span class="min-w-0 flex-1 flex flex-wrap items-baseline gap-x-2">
-							@render.RecordLink(item.Href, item.Name, nil)
-							if item.Detail != "" {
-								<span class="bdet text-xs text-base-content/70">{ item.Detail }</span>
-							}
-						</span>
-						<span class="id font-mono text-xs text-base-content/60 shrink-0 tabular-nums" aria-hidden="true">#{ item.ID }</span>
-					</li>
-				}
-			</ul>
+			<div class="overflow-x-auto rounded-box bg-base-200 border border-neutral p-4">
+				<table class="table table-sm">
+					<thead>
+						<tr class="text-xs text-base-content/70 border-neutral">
+							<th scope="col">Faction</th>
+							<th scope="col" style="text-align: right;">Quests</th>
+							<th scope="col" style="text-align: right;">Conflicts</th>
+						</tr>
+					</thead>
+					<tbody>
+						for _, item := range vm.Items {
+							<tr class="border-neutral align-top hover:bg-base-300/40 transition-colors">
+								<td>
+									<span class="min-w-0 flex flex-wrap items-baseline gap-x-2">
+										@render.RecordLink(item.Href, item.Name, nil)
+										if item.InternalTemplate {
+											<span class="badge badge-xs badge-ghost font-mono text-xs">internal/template</span>
+										}
+										<span class="id font-mono text-xs text-base-content/60 shrink-0 tabular-nums" aria-hidden="true">#{ item.ID }</span>
+									</span>
+								</td>
+								<td class="tabular-nums" style="text-align: right;">{ item.QuestsText }</td>
+								<td class="tabular-nums" style="text-align: right;">{ item.ConflictsText }</td>
+							</tr>
+						}
+					</tbody>
+				</table>
+			</div>
 		} else if vm.HasFilters {
 			<p class="rmeta text-xs text-base-content/75"><strong>0</strong> results matching these filters</p>
 			<p class="empty-note text-sm text-base-content/70">
