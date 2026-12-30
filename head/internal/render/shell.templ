@@ -76,7 +76,7 @@ templ Shell(meta PageMeta) {
 								class="input input-xs input-bordered w-full bg-base-100 border-neutral text-xs"
 								type="search"
 								name="q"
-								placeholder="Search, or ask…"
+								placeholder="Search"
 								autocomplete="off"
 								spellcheck="false"
 								aria-label="Search, or ask"
@@ -86,7 +86,10 @@ templ Shell(meta PageMeta) {
 								aria-controls="nav-omni-listbox"
 								aria-expanded="false"
 							/>
-							<button type="submit" class="mode-pill btn btn-xs btn-ghost font-mono text-xs text-primary">SEARCH</button>
+							<button type="submit" class="mode-pill nav-submit btn btn-xs btn-ghost font-mono text-xs text-primary" aria-label="Search">
+								<svg class="nav-submit-ic" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.5-3.5"></path></svg>
+								<span class="nav-submit-label">SEARCH</span>
+							</button>
 						</form>
 						<div id="nav-omni-listbox" class="omnidrop" role="listbox" style="display:none;position:absolute;top:calc(100% + 4px);left:0;right:0;width:100%;max-height:70vh;overflow-y:auto;z-index:100;background-color:#181a1f;border:1px solid #2e3239;border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,0.45);color:#e8e9ec;"></div>
 					</div>
@@ -95,7 +98,7 @@ templ Shell(meta PageMeta) {
 						@DatabaseMenu()
 						@DataAPIMenu()
 					</div>
-					@MobileNavMenu()
+					@MobileNavMenu(meta)
 					<details class="build-drawer relative ml-auto">
 						<summary class="build-chip btn btn-xs btn-outline border-neutral font-mono text-xs cursor-pointer">Details</summary>
 						<div class="drawer-inner absolute right-0 mt-2 w-72 rounded-box bg-base-200 border border-neutral p-3 shadow-lg z-50 text-xs space-y-1">
@@ -165,6 +168,7 @@ templ Shell(meta PageMeta) {
 			    var input = form ? form.querySelector('input[name="q"]') : wrap.querySelector('input[name="q"]');
 			    var drop = wrap.querySelector('[role="listbox"]');
 			    var pill = wrap.querySelector('.mode-pill');
+			    var pillLabel = pill ? pill.querySelector('.nav-submit-label') : null;
 			    if (!input || !drop) return;
 			    var timer = null;
 			    var seq = 0;
@@ -209,7 +213,8 @@ templ Shell(meta PageMeta) {
 			    function setPill(q) {
 			      if (!pill) return;
 			      var ask = isQuestion(q);
-			      pill.textContent = ask ? 'ASK' : 'SEARCH';
+			      var label = ask ? 'ASK' : 'SEARCH';
+			      if (pillLabel) { pillLabel.textContent = label; } else { pill.textContent = label; }
 			      pill.classList.toggle('ask', ask);
 			      pill.setAttribute('aria-label', ask ? 'Ask this question' : 'Search');
 			    }

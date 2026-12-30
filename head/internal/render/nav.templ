@@ -46,6 +46,13 @@ templ NavChromeStyle() {
 		.footer-flat { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 14px; list-style: none; padding: 0; margin: 0; }
 		.footer-flat a { font-size: 12px; line-height: 1.4; color: #b0b6be; display: inline-block; padding: 2px 0; }
 		.footer-flat a:hover { color: #e8e9ec; text-decoration: underline; }
+		.nav-submit { display: inline-flex; align-items: center; justify-content: center; gap: 4px; }
+		.nav-submit-ic { display: none; width: 14px; height: 14px; flex: none; }
+		.nav-submit-label { display: inline; }
+		.navomniwrap input { min-width: 0; }
+		.navdrawer-build-body { padding: 2px 12px 8px; display: flex; flex-direction: column; gap: 4px; font-size: 12px; line-height: 1.4; color: #b0b6be; }
+		.navdrawer-build-body div { display: flex; justify-content: space-between; gap: 10px; }
+		.navdrawer-build-body b { color: #e8e9ec; font-weight: 600; text-align: right; }
 		@media (max-width: 1023px) {
 			nav.site-nav { padding-left: 12px; padding-right: 12px; }
 			.nav-inner { gap: 8px; }
@@ -53,6 +60,14 @@ templ NavChromeStyle() {
 			.nav-menu-details { display: block; position: static; }
 			.nav-menu-details > summary { min-height: 40px; padding: 6px 10px; }
 			.navgrid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+		}
+		@media (max-width: 767px) {
+			nav.site-nav { padding-top: 6px; padding-bottom: 6px; }
+			.nav-menu-details { margin-left: auto; }
+			.build-drawer { display: none; }
+			.nav-submit { width: 30px; min-width: 30px; height: 30px; min-height: 30px; padding: 0; }
+			.nav-submit-ic { display: inline-block; }
+			.nav-submit-label { display: none; }
 		}
 	</style>
 }
@@ -230,11 +245,28 @@ templ DataAPIMenu() {
 	</details>
 }
 
-templ MobileNavMenu() {
+templ MobileNavMenu(meta PageMeta) {
 	<details class="navmenu nav-menu-details" data-nav-menu="mobile">
 		<summary>Menu @navCaret()</summary>
 		<div class="navdrop nav-menu-panel">
 			<a class="navdrawer-link" href="/search">Search</a>
+			<div class="navdrawer-group">Details</div>
+			<div class="navdrawer-build-body" data-navdrawer-details>
+				<div>
+					<span>Build</span>
+					<b>{ buildLabel(meta.Build) }</b>
+				</div>
+				if meta.StatementCount > 0 {
+					<div>
+						<span>Statements</span>
+						<b>{ FormatInt(meta.StatementCount) }</b>
+					</div>
+				}
+				<div>
+					<span>Provenance</span>
+					<b>shown per record, behind each row</b>
+				</div>
+			</div>
 			<div class="navdrawer-group">Classes</div>
 			for _, c := range ClassNavItems() {
 				<a class="navdrawer-link" href={ templ.SafeURL(c.Href) }>{ c.Name }</a>

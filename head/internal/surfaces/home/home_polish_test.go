@@ -41,17 +41,18 @@ func TestHomeHeroCopyAndQuietDataScope(t *testing.T) {
 		}
 	}
 
-	// 3. The Data scope disclosure is closed and carries the preserved strings
-	// plus the DB-metrics paragraph with its data-* attributes intact.
-	scope := doc.Find("details.data-scope")
+	// 3. The shared Counts & scope disclosure is closed and carries the
+	// preserved strings, the consolidated per-card scope entries, and the
+	// DB-metrics paragraph with its data-* attributes intact.
+	scope := doc.Find("details.data-scope.counts-scope")
 	if scope.Length() != 1 {
-		t.Fatalf("details.data-scope count = %d, want 1", scope.Length())
+		t.Fatalf("details.data-scope.counts-scope count = %d, want 1", scope.Length())
 	}
 	if _, open := scope.Attr("open"); open {
 		t.Error("details.data-scope must render closed")
 	}
-	if got := strings.TrimSpace(scope.Find("summary").Text()); got != "Data scope" {
-		t.Errorf("data-scope summary = %q, want Data scope", got)
+	if got := strings.TrimSpace(scope.Find("summary").Text()); got != "Counts & scope" {
+		t.Errorf("data-scope summary = %q, want Counts & scope", got)
 	}
 	scopeText := strings.Join(strings.Fields(scope.Text()), " ")
 	for _, want := range []string{
@@ -82,28 +83,33 @@ func TestHomeHeroCopyAndQuietDataScope(t *testing.T) {
 		}
 	}
 
-	// 4. Every browse cell has the same structure: one card anchor + one
-	// uniform footer slot, so per-card scope disclosures cannot knock grid
-	// rows out of alignment.
+	// 4. Every browse cell is a pure card (one card anchor, no inline scope
+	// disclosure); all 9 scope entries live inside the single shared
+	// Counts & scope details below the grid. Card count stays unchanged (22).
 	cells := doc.Find(".intent-cell")
-	if cells.Length() == 0 {
-		t.Fatal("no .intent-cell elements found")
+	if cells.Length() != 22 {
+		t.Fatalf(".intent-cell count = %d, want 22 (unchanged browse card count)", cells.Length())
+	}
+	if got := doc.Find(".intent-card").Length(); got != cells.Length() {
+		t.Errorf(".intent-card count = %d, want %d (one per cell)", got, cells.Length())
 	}
 	cells.Each(func(i int, s *goquery.Selection) {
 		if s.Find(".intent-card").Length() != 1 {
 			t.Errorf("intent-cell %d: .intent-card count = %d, want 1", i, s.Find(".intent-card").Length())
 		}
-		if s.Find(".iscope-slot").Length() != 1 {
-			t.Errorf("intent-cell %d: .iscope-slot count = %d, want 1", i, s.Find(".iscope-slot").Length())
+		if s.Find("details, summary, .iscope, .iscope-slot").Length() != 0 {
+			t.Errorf("intent-cell %d: inline disclosure markup count = %d, want 0", i, s.Find("details, summary, .iscope, .iscope-slot").Length())
 		}
 	})
-	iscopes := doc.Find("details.iscope")
-	if iscopes.Length() != 9 {
-		t.Fatalf("details.iscope count = %d, want 9", iscopes.Length())
+	entries := doc.Find("details.data-scope.counts-scope .scope-entry[data-scope-kind]")
+	if entries.Length() != 9 {
+		t.Fatalf("scope entries inside shared details = %d, want 9", entries.Length())
 	}
-	slots := doc.Find(".iscope-slot details.iscope")
-	if slots.Length() != iscopes.Length() {
-		t.Errorf("details.iscope inside .iscope-slot = %d, want %d", slots.Length(), iscopes.Length())
+	if got := doc.Find(".scope-entry[data-scope-kind]").Length(); got != entries.Length() {
+		t.Errorf("scope entries outside shared details = %d, want 0", got-entries.Length())
+	}
+	if got := doc.Find("details.iscope, .iscope-slot").Length(); got != 0 {
+		t.Errorf("legacy per-card scope markup count = %d, want 0", got)
 	}
 
 	// 5. Density budget still holds with the scope details closed.

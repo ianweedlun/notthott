@@ -69,7 +69,7 @@ func HomePageWithSummary(meta render.PageMeta, cards []KindCard, summary IntentH
 				}()
 			}
 			ctx = templ.InitializeContext(ctx)
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 1, "<style>\n\t\t\t.nt-home-grid { display: flex; flex-wrap: wrap; gap: 0.75rem; }\n\t\t\t.nt-home-cell { flex: 1 1 150px; min-width: 0; display: flex; flex-direction: column; }\n\t\t\t.nt-home-card { flex: 1 1 auto; }\n\t\t\t.nt-home-iscope { min-height: 1.25rem; }\n\t\t\tbody:has(.wrap-home) { min-height: 0; }\n\t\t\t@media (max-width: 480px) {\n\t\t\t\t.nt-home-cell { flex-basis: 105px; }\n\t\t\t}\n\t\t</style> <div class=\"wrap-home max-w-4xl mx-auto\" style=\"margin-bottom:-3.5rem;\"><h1 class=\"hero-h text-4xl sm:text-5xl font-normal tracking-tight text-center\">Don’t search. <em class=\"italic text-primary\">Ask.</em></h1><p class=\"sub text-center text-base-content/75 mt-3 max-w-xl mx-auto\">Reference for WoW: Forever — items, spells, quests, NPCs and more.</p><div class=\"omniwrap max-w-2xl mx-auto mt-7\"><div class=\"omniwrap-inner relative\" style=\"position:relative\" data-omni><form class=\"omni flex items-center gap-2 rounded-full bg-base-200 border border-neutral px-4 py-2\" method=\"get\" action=\"/search\"><span class=\"icon text-base-content/60\" aria-hidden=\"true\">⌕</span> <input class=\"input input-ghost w-full bg-transparent focus:outline-none text-base\" name=\"q\" placeholder=\"Search, or ask a question…\" autocomplete=\"off\" spellcheck=\"false\" aria-label=\"Search, or ask\" role=\"combobox\" aria-haspopup=\"listbox\" aria-autocomplete=\"list\" aria-controls=\"hero-omni-listbox\" aria-expanded=\"false\"> <button type=\"submit\" class=\"mode-pill badge badge-outline font-mono text-xs cursor-pointer\">SEARCH</button> <kbd class=\"kbd kbd-xs font-mono text-xs\">/</kbd></form><div id=\"hero-omni-listbox\" class=\"omnidrop drop\" role=\"listbox\" style=\"display:none;position:absolute;top:calc(100% + 4px);left:0;right:0;width:100%;max-height:70vh;overflow-y:auto;z-index:100;background-color:#181a1f;border:1px solid #2e3239;border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,0.45);color:#e8e9ec;\"></div></div><div class=\"examples flex flex-wrap justify-center gap-2 mt-4\"><a class=\"ex btn btn-xs btn-ghost border border-neutral rounded-full text-xs\" href=\"/search?q=thunderfury\" data-q=\"thunderfury\">thunderfury</a> <a class=\"ex btn btn-xs btn-ghost border border-neutral rounded-full text-xs\" href=\"/search?q=worn+shortsword\" data-q=\"worn shortsword\">worn shortsword</a> <a class=\"ex q btn btn-xs btn-ghost border border-primary/40 text-primary rounded-full text-xs\" href=\"/ask?q=who+sells+coarse+thread%3F\" data-q=\"who sells coarse thread?\">“who sells coarse thread?”</a> <a class=\"ex q btn btn-xs btn-ghost border border-primary/40 text-primary rounded-full text-xs\" href=\"/ask?q=who+teaches+Frostbolt+rank+1%3F\" data-q=\"who teaches Frostbolt rank 1?\">“who teaches Frostbolt rank 1?”</a></div></div><section class=\"kinds mt-10\" aria-label=\"Browse the reference\"><h2 class=\"kinds-h text-xs font-mono uppercase tracking-wider text-base-content/70 mb-2\">Browse the reference</h2><div class=\"intent-groups\" style=\"display:flex;flex-direction:column;gap:1.25rem;\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 1, "<style>\n\t\t\t.nt-home-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.75rem; align-items: stretch; }\n\t\t\t.nt-home-cell { min-width: 0; display: flex; flex-direction: column; }\n\t\t\t.nt-home-card { flex: 1 1 auto; height: 100%; }\n\t\t\t.nt-home-scope-entry { min-width: 0; }\n\t\t\t.nt-home-scope-entry p { margin: 0.25rem 0 0; }\n\t\t\tbody:has(.wrap-home) { min-height: 0; }\n\t\t\t@media (min-width: 640px) {\n\t\t\t\t.nt-home-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }\n\t\t\t}\n\t\t\t@media (min-width: 1024px) {\n\t\t\t\t.nt-home-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); }\n\t\t\t}\n\t\t</style> <div class=\"wrap-home max-w-4xl mx-auto\" style=\"margin-bottom:-3.5rem;\"><h1 class=\"hero-h text-4xl sm:text-5xl font-normal tracking-tight text-center\">Don’t search. <em class=\"italic text-primary\">Ask.</em></h1><p class=\"sub text-center text-base-content/75 mt-3 max-w-xl mx-auto\">Reference for WoW: Forever — items, spells, quests, NPCs and more.</p><div class=\"omniwrap max-w-2xl mx-auto mt-7\"><div class=\"omniwrap-inner relative\" style=\"position:relative\" data-omni><form class=\"omni flex items-center gap-2 rounded-full bg-base-200 border border-neutral px-4 py-2\" method=\"get\" action=\"/search\"><span class=\"icon text-base-content/60\" aria-hidden=\"true\">⌕</span> <input class=\"input input-ghost w-full bg-transparent focus:outline-none text-base\" name=\"q\" placeholder=\"Search, or ask a question…\" autocomplete=\"off\" spellcheck=\"false\" aria-label=\"Search, or ask\" role=\"combobox\" aria-haspopup=\"listbox\" aria-autocomplete=\"list\" aria-controls=\"hero-omni-listbox\" aria-expanded=\"false\"> <button type=\"submit\" class=\"mode-pill badge badge-outline font-mono text-xs cursor-pointer\">SEARCH</button> <kbd class=\"kbd kbd-xs font-mono text-xs\">/</kbd></form><div id=\"hero-omni-listbox\" class=\"omnidrop drop\" role=\"listbox\" style=\"display:none;position:absolute;top:calc(100% + 4px);left:0;right:0;width:100%;max-height:70vh;overflow-y:auto;z-index:100;background-color:#181a1f;border:1px solid #2e3239;border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,0.45);color:#e8e9ec;\"></div></div><div class=\"examples flex flex-wrap justify-center gap-2 mt-4\"><a class=\"ex btn btn-xs btn-ghost border border-neutral rounded-full text-xs\" href=\"/search?q=thunderfury\" data-q=\"thunderfury\">thunderfury</a> <a class=\"ex btn btn-xs btn-ghost border border-neutral rounded-full text-xs\" href=\"/search?q=worn+shortsword\" data-q=\"worn shortsword\">worn shortsword</a> <a class=\"ex q btn btn-xs btn-ghost border border-primary/40 text-primary rounded-full text-xs\" href=\"/ask?q=who+sells+coarse+thread%3F\" data-q=\"who sells coarse thread?\">“who sells coarse thread?”</a> <a class=\"ex q btn btn-xs btn-ghost border border-primary/40 text-primary rounded-full text-xs\" href=\"/ask?q=who+teaches+Frostbolt+rank+1%3F\" data-q=\"who teaches Frostbolt rank 1?\">“who teaches Frostbolt rank 1?”</a></div></div><section class=\"kinds mt-10\" aria-label=\"Browse the reference\"><h2 class=\"kinds-h text-xs font-mono uppercase tracking-wider text-base-content/70 mb-2\">Browse the reference</h2><div class=\"intent-groups\" style=\"display:flex;flex-direction:column;gap:1.25rem;\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -81,7 +81,7 @@ func HomePageWithSummary(meta render.PageMeta, cards []KindCard, summary IntentH
 				var templ_7745c5c3_Var4 string
 				templ_7745c5c3_Var4, templ_7745c5c3_Err = templ.JoinStringErrs(g.Title)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/home/home.templ`, Line: 66, Col: 116}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/home/home.templ`, Line: 70, Col: 116}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var4))
 				if templ_7745c5c3_Err != nil {
@@ -99,7 +99,7 @@ func HomePageWithSummary(meta render.PageMeta, cards []KindCard, summary IntentH
 					var templ_7745c5c3_Var5 string
 					templ_7745c5c3_Var5, templ_7745c5c3_Err = templruntime.NewAttributeExpression(templ.SafeURL(c.Href)).ResolveURL(ctx)
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/home/home.templ`, Line: 70, Col: 192}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/home/home.templ`, Line: 74, Col: 192}
 					}
 					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var5)
 					if templ_7745c5c3_Err != nil {
@@ -112,7 +112,7 @@ func HomePageWithSummary(meta render.PageMeta, cards []KindCard, summary IntentH
 					var templ_7745c5c3_Var6 string
 					templ_7745c5c3_Var6, templ_7745c5c3_Err = templruntime.NewAttributeExpression(c.Href).Resolve(ctx)
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/home/home.templ`, Line: 70, Col: 216}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/home/home.templ`, Line: 74, Col: 216}
 					}
 					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var6)
 					if templ_7745c5c3_Err != nil {
@@ -125,7 +125,7 @@ func HomePageWithSummary(meta render.PageMeta, cards []KindCard, summary IntentH
 					var templ_7745c5c3_Var7 string
 					templ_7745c5c3_Var7, templ_7745c5c3_Err = templ.JoinStringErrs(c.Label)
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/home/home.templ`, Line: 71, Col: 80}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/home/home.templ`, Line: 75, Col: 80}
 					}
 					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var7))
 					if templ_7745c5c3_Err != nil {
@@ -143,7 +143,7 @@ func HomePageWithSummary(meta render.PageMeta, cards []KindCard, summary IntentH
 						var templ_7745c5c3_Var8 string
 						templ_7745c5c3_Var8, templ_7745c5c3_Err = templruntime.NewAttributeExpression(c.CountKind).Resolve(ctx)
 						if templ_7745c5c3_Err != nil {
-							return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/home/home.templ`, Line: 73, Col: 104}
+							return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/home/home.templ`, Line: 77, Col: 104}
 						}
 						_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var8)
 						if templ_7745c5c3_Err != nil {
@@ -156,7 +156,7 @@ func HomePageWithSummary(meta render.PageMeta, cards []KindCard, summary IntentH
 						var templ_7745c5c3_Var9 string
 						templ_7745c5c3_Var9, templ_7745c5c3_Err = templ.JoinStringErrs(c.CountText)
 						if templ_7745c5c3_Err != nil {
-							return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/home/home.templ`, Line: 73, Col: 120}
+							return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/home/home.templ`, Line: 77, Col: 120}
 						}
 						_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var9))
 						if templ_7745c5c3_Err != nil {
@@ -174,7 +174,7 @@ func HomePageWithSummary(meta render.PageMeta, cards []KindCard, summary IntentH
 						var templ_7745c5c3_Var10 string
 						templ_7745c5c3_Var10, templ_7745c5c3_Err = templ.JoinStringErrs(c.CountText)
 						if templ_7745c5c3_Err != nil {
-							return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/home/home.templ`, Line: 75, Col: 75}
+							return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/home/home.templ`, Line: 79, Col: 75}
 						}
 						_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var10))
 						if templ_7745c5c3_Err != nil {
@@ -185,66 +185,70 @@ func HomePageWithSummary(meta render.PageMeta, cards []KindCard, summary IntentH
 							return templ_7745c5c3_Err
 						}
 					}
-					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 13, "</a><div class=\"iscope-slot nt-home-iscope\">")
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 13, "</a></div>")
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
+				}
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 14, "</div></div>")
+				if templ_7745c5c3_Err != nil {
+					return templ_7745c5c3_Err
+				}
+			}
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 15, "</div><details class=\"data-scope counts-scope text-xs text-base-content/70\" style=\"margin-top:1rem;\"><summary class=\"cursor-pointer select-none\">Counts &amp; scope</summary><div class=\"mt-2 space-y-3\"><div class=\"counts-scope-list space-y-2\">")
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			for _, g := range summary.Groups {
+				for _, c := range g.Cards {
 					if c.HasScope {
-						templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 14, "<details class=\"iscope text-xs text-base-content/60 pt-1\" data-scope-kind=\"")
+						templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 16, "<div class=\"scope-entry nt-home-scope-entry\" data-scope-kind=\"")
 						if templ_7745c5c3_Err != nil {
 							return templ_7745c5c3_Err
 						}
 						var templ_7745c5c3_Var11 string
 						templ_7745c5c3_Var11, templ_7745c5c3_Err = templruntime.NewAttributeExpression(c.CountKind).Resolve(ctx)
 						if templ_7745c5c3_Err != nil {
-							return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/home/home.templ`, Line: 80, Col: 99}
+							return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/home/home.templ`, Line: 95, Col: 84}
 						}
 						_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var11)
 						if templ_7745c5c3_Err != nil {
 							return templ_7745c5c3_Err
 						}
-						templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 15, "\"><summary class=\"cursor-pointer select-none\">")
+						templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 17, "\"><strong class=\"scope-label\">")
 						if templ_7745c5c3_Err != nil {
 							return templ_7745c5c3_Err
 						}
 						var templ_7745c5c3_Var12 string
-						templ_7745c5c3_Var12, templ_7745c5c3_Err = templ.JoinStringErrs(c.ScopeSummary)
+						templ_7745c5c3_Var12, templ_7745c5c3_Err = templ.JoinStringErrs(c.Label)
 						if templ_7745c5c3_Err != nil {
-							return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/home/home.templ`, Line: 81, Col: 73}
+							return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/home/home.templ`, Line: 96, Col: 48}
 						}
 						_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var12))
 						if templ_7745c5c3_Err != nil {
 							return templ_7745c5c3_Err
 						}
-						templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 16, "</summary><p class=\"mt-1 text-base-content/60\">")
+						templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 18, "</strong><p class=\"scope-body text-base-content/60\">")
 						if templ_7745c5c3_Err != nil {
 							return templ_7745c5c3_Err
 						}
 						var templ_7745c5c3_Var13 string
 						templ_7745c5c3_Var13, templ_7745c5c3_Err = templ.JoinStringErrs(c.ScopeBody)
 						if templ_7745c5c3_Err != nil {
-							return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/home/home.templ`, Line: 82, Col: 63}
+							return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/home/home.templ`, Line: 97, Col: 67}
 						}
 						_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var13))
 						if templ_7745c5c3_Err != nil {
 							return templ_7745c5c3_Err
 						}
-						templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 17, "</p></details>")
+						templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 19, "</p></div>")
 						if templ_7745c5c3_Err != nil {
 							return templ_7745c5c3_Err
 						}
 					}
-					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 18, "</div></div>")
-					if templ_7745c5c3_Err != nil {
-						return templ_7745c5c3_Err
-					}
-				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 19, "</div></div>")
-				if templ_7745c5c3_Err != nil {
-					return templ_7745c5c3_Err
 				}
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 20, "</div><details class=\"data-scope text-xs text-base-content/70\" style=\"margin-top:0.5rem;\"><summary class=\"cursor-pointer select-none\">Data scope</summary><div class=\"mt-2 space-y-1\"><p class=\"srchint\">Search covers items, spells, quests, NPCs, vendors, trainers, and objects by name or ID, or ask a question.</p><p class=\"home-trust text-xs\">No ads, no third-party scripts, no trackers, no news feed. Deterministic answers — never written by an AI. Data from the pinned WoW Forever client build.</p>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 20, "</div><div class=\"counts-scope-notes space-y-1\"><p class=\"srchint\">Search covers items, spells, quests, NPCs, vendors, trainers, and objects by name or ID, or ask a question.</p><p class=\"home-trust text-xs\">No ads, no third-party scripts, no trackers, no news feed. Deterministic answers — never written by an AI. Data from the pinned WoW Forever client build.</p>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -256,7 +260,7 @@ func HomePageWithSummary(meta render.PageMeta, cards []KindCard, summary IntentH
 				var templ_7745c5c3_Var14 string
 				templ_7745c5c3_Var14, templ_7745c5c3_Err = templruntime.NewAttributeExpression(strconv.FormatInt(summary.Statement, 10)).Resolve(ctx)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/home/home.templ`, Line: 100, Col: 66}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/home/home.templ`, Line: 109, Col: 67}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var14)
 				if templ_7745c5c3_Err != nil {
@@ -269,7 +273,7 @@ func HomePageWithSummary(meta render.PageMeta, cards []KindCard, summary IntentH
 				var templ_7745c5c3_Var15 string
 				templ_7745c5c3_Var15, templ_7745c5c3_Err = templruntime.NewAttributeExpression(strconv.Itoa(summary.Kinds)).Resolve(ctx)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/home/home.templ`, Line: 101, Col: 48}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/home/home.templ`, Line: 110, Col: 49}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var15)
 				if templ_7745c5c3_Err != nil {
@@ -282,7 +286,7 @@ func HomePageWithSummary(meta render.PageMeta, cards []KindCard, summary IntentH
 				var templ_7745c5c3_Var16 string
 				templ_7745c5c3_Var16, templ_7745c5c3_Err = templruntime.NewAttributeExpression(strconv.Itoa(summary.Surfaces)).Resolve(ctx)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/home/home.templ`, Line: 102, Col: 54}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/home/home.templ`, Line: 111, Col: 55}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var16)
 				if templ_7745c5c3_Err != nil {
@@ -295,7 +299,7 @@ func HomePageWithSummary(meta render.PageMeta, cards []KindCard, summary IntentH
 				var templ_7745c5c3_Var17 string
 				templ_7745c5c3_Var17, templ_7745c5c3_Err = templ.JoinStringErrs(render.FormatInt(summary.Statement))
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/home/home.templ`, Line: 103, Col: 45}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/home/home.templ`, Line: 112, Col: 46}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var17))
 				if templ_7745c5c3_Err != nil {
@@ -308,7 +312,7 @@ func HomePageWithSummary(meta render.PageMeta, cards []KindCard, summary IntentH
 				var templ_7745c5c3_Var18 string
 				templ_7745c5c3_Var18, templ_7745c5c3_Err = templ.JoinStringErrs(strconv.Itoa(summary.Kinds))
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/home/home.templ`, Line: 103, Col: 135}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/home/home.templ`, Line: 112, Col: 136}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var18))
 				if templ_7745c5c3_Err != nil {
@@ -321,7 +325,7 @@ func HomePageWithSummary(meta render.PageMeta, cards []KindCard, summary IntentH
 				var templ_7745c5c3_Var19 string
 				templ_7745c5c3_Var19, templ_7745c5c3_Err = templ.JoinStringErrs(strconv.Itoa(summary.Surfaces))
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/home/home.templ`, Line: 103, Col: 186}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/home/home.templ`, Line: 112, Col: 187}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var19))
 				if templ_7745c5c3_Err != nil {
@@ -332,7 +336,7 @@ func HomePageWithSummary(meta render.PageMeta, cards []KindCard, summary IntentH
 					return templ_7745c5c3_Err
 				}
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 28, "</div></details></section></div>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 28, "</div></div></details></section></div>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
