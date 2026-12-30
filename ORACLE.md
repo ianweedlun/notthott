@@ -331,6 +331,17 @@ The v1.6 trainer-service precedence row is amended (v1.6 History text preserved)
   `Additional object-started quests` (read-time union with `object.quest_ids`, delta only), and Ask
   `object.quests`; never overrides existing `quest.givers`/`object.quest_ids` fields or counts.
   No precedence or food-chain rule changed.
+- **Additive-only properties 2026-12-30 (no rules_version bump, Slice 15):** `quest.ffdb_giver_npcs`
+  (344 statements / 390 net-new NPC pairs) and `quest.ffdb_finisher_npcs` (181 statements / 183
+  net-new NPC pairs) from `annot:foreverfraddons` `tbl='qg'` / `tbl='qe'` `'c'` NPC refs (same
+  pinned slice `4d1999f`, sha256 `03146a90…`, same slice attribution; `'o'` object refs counted and
+  handled by Slice 12 `object_givers`): ONE statement per held `quest` with >= 1 net-new NPC,
+  carrying sorted unique `npc_ids`, `count`, `derivation` (`server_qg_npc_giver_fill` /
+  `server_qe_npc_finisher_fill`) and provenance; join-gated to held `quest` and `npc` entities and
+  subtracting NPC links already held in `quest.givers` / `quest.finishers`. Feeds a read-time union
+  into `quest.givers` (Ask), `quest.turn_in` (Ask), quest API `fields.givers` / `fields.finishers`,
+  and quest HTML `Given by` / `Finished by`; never modifies the stored `quest.givers` /
+  `quest.finishers` statements or `quest.fact`. No precedence or food-chain rule changed.
 
 ## History
 

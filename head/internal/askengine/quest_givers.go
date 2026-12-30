@@ -183,13 +183,17 @@ func questGiversAnswer(ctx context.Context, store Store, rawTarget string) Respo
 	}
 	giversRaw := rec.Fields["givers"]
 	objectRaw := rec.Fields["object_givers"]
+	giverFillRaw := rec.Fields[oracle2.QuestGiverFillProperty]
 	if q, ok := store.(excellenceQuerier); ok {
-		if b, err := q.BatchEntityProps(ctx, "quest", []int64{rec.ID}, []string{"givers", "object_givers"}); err == nil {
+		if b, err := q.BatchEntityProps(ctx, "quest", []int64{rec.ID}, []string{"givers", "object_givers", oracle2.QuestGiverFillProperty}); err == nil {
 			if v, present := b[rec.ID]["givers"]; present {
 				giversRaw = v.Value
 			}
 			if v, present := b[rec.ID]["object_givers"]; present {
 				objectRaw = v.Value
+			}
+			if v, present := b[rec.ID][oracle2.QuestGiverFillProperty]; present {
+				giverFillRaw = v.Value
 			}
 		}
 	}
@@ -202,19 +206,20 @@ func questGiversAnswer(ctx context.Context, store Store, rawTarget string) Respo
 	}
 	var refs []giverRef
 	seen := map[string]bool{}
-	addRef := func(kind string, id int64, viaObj bool) {
+	addRef := func(kind string, id int64, viaObj bool) bool {
 		if id <= 0 {
-			return
+			return false
 		}
 		if kind == "" {
 			kind = "npc"
 		}
 		key := kind + ":" + strconv.FormatInt(id, 10)
 		if seen[key] {
-			return
+			return false
 		}
 		seen[key] = true
 		refs = append(refs, giverRef{id: id, kind: kind, viaObj: viaObj, newLink: viaObj})
+		return true
 	}
 	for _, el := range exRawArray(giversRaw) {
 		m, ok := el.(map[string]any)
@@ -226,6 +231,12 @@ func questGiversAnswer(ctx context.Context, store Store, rawTarget string) Respo
 			continue
 		}
 		addRef(exStr(m["kind"]), id, false)
+	}
+	contributedFill := false
+	for _, nid := range oracle2.QuestNPCFillIDsAny(giverFillRaw) {
+		if addRef("npc", nid, false) {
+			contributedFill = true
+		}
 	}
 	for _, oid := range objectGiverIDs(objectRaw) {
 		addRef("object", oid, true)
@@ -260,7 +271,7 @@ func questGiversAnswer(ctx context.Context, store Store, rawTarget string) Respo
 
 	prov := append([]string(nil), rec.Provenance...)
 	layers := append([]LayerRef(nil), rec.Layers...)
-	if contributedObject {
+	if contributedObject || contributedFill {
 		hasLayerProv := false
 		for _, p := range prov {
 			if strings.HasPrefix(p, oracle2.ObjectGiversLayer) {
@@ -269,17 +280,21 @@ func questGiversAnswer(ctx context.Context, store Store, rawTarget string) Respo
 			}
 		}
 		if !hasLayerProv {
-			prov = append(prov, fmt.Sprintf("%s (%s)", oracle2.ObjectGiversLayer, oracle2.ObjectGiversBuild))
+			prov = append(prov, fmt.Sprintf("%s (%s)", oracle2.QuestNPCFillLayer, oracle2.ObjectGiversBuild))
 		}
 		hasLayerRef := false
 		for _, l := range layers {
-			if l.Layer == oracle2.ObjectGiversLayer {
+			if l.Layer == oracle2.QuestNPCFillLayer {
 				hasLayerRef = true
 				break
 			}
 		}
 		if !hasLayerRef {
-			layers = append(layers, LayerRef{Layer: oracle2.ObjectGiversLayer, Build: oracle2.ObjectGiversBuild, Source: oracle2.ObjectGiversSource})
+			src := oracle2.ObjectGiversSource
+			if contributedFill && !contributedObject {
+				src = oracle2.QuestGiverFillSource
+			}
+			layers = append(layers, LayerRef{Layer: oracle2.QuestNPCFillLayer, Build: oracle2.ObjectGiversBuild, Source: src})
 		}
 	}
 
@@ -422,7 +437,7 @@ func wave2GiversHeadline(resp Response) (string, string) {
 	} else {
 		main = fmt.Sprintf("%s (#%d) starts from %s", title, qid, joinGiverLabels(labels, "or"))
 	}
-	body := fmt.Sprintf("%s (quest #%d) has %d held giver link(s): %s. Givers come from the quest's held givers field unioned with held object-starter links.", title, qid, len(labels), strings.Join(labels, ", "))
+	body := fmt.Sprintf("%s (quest #%d) has %d held giver link(s): %s. Givers come from the quest's held givers field unioned with held foreverfraddons filler links (annot:foreverfraddons NPC giver fill and object starters).", title, qid, len(labels), strings.Join(labels, ", "))
 	if len(resp.Provenance) > 0 {
 		body += " Source: " + strings.Join(resp.Provenance, ", ") + "."
 	}

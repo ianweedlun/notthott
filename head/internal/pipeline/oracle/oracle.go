@@ -253,6 +253,10 @@ func BuildToPG(ctx context.Context, pool *pgxpool.Pool, opts Options) (*BuildRep
 	if err != nil {
 		return nil, fmt.Errorf("load foreverfraddons object_givers layer: %w", err)
 	}
+	ffQuestNPCFill, err := decodeForeverFraddonsQuestNPCFill(ffDB)
+	if err != nil {
+		return nil, fmt.Errorf("load foreverfraddons quest npc fill layer: %w", err)
+	}
 	ffPrank, err := loadPinnedForeverFraddonsPrank(opts.ForeverFraddonsPrank)
 	if err != nil {
 		return nil, fmt.Errorf("load foreverfraddons prank layer: %w", err)
@@ -1000,6 +1004,13 @@ func BuildToPG(ctx context.Context, pool *pgxpool.Pool, opts Options) (*BuildRep
 	// Additive quest.object_givers (qg 'o' object-starter refs) joined to held
 	// quest/object entities; 'c' NPC refs are counted and ignored.
 	if _, err := addForeverFraddonsObjectGivers(b, ffQG); err != nil {
+		return nil, err
+	}
+	// Additive quest.ffdb_giver_npcs / quest.ffdb_finisher_npcs (qg/qe 'c'
+	// NPC refs) joined to held quest/npc entities, subtracting NPC links
+	// already held in quest.givers / quest.finishers; 'o' refs are counted
+	// and ignored here.
+	if _, _, err := addForeverFraddonsQuestNPCFill(b, ffQuestNPCFill); err != nil {
 		return nil, err
 	}
 	// Additive skill_line.rank_trainers (profession-rank trainer lists) gated on

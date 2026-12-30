@@ -1180,6 +1180,8 @@ var propertyLabels = map[string]string{
 	"finishers":          "Finished by",
 	"giver_npcs":         "Giver NPCs",
 	"finisher_npcs":      "Finisher NPCs",
+	"ffdb_giver_npcs":    "Given by — foreverfraddons NPC fill",
+	"ffdb_finisher_npcs": "Finished by — foreverfraddons NPC fill",
 	"starter_items":      "Starter items",
 	"object_givers":      "Object starters",
 	"prereq":             "Prerequisites",
@@ -1612,6 +1614,24 @@ func buildDetailViewModel(kind, id string, fieldRows []oracle2.FieldRow, stmts [
 				}
 				return makeField(prop, lbl, "", "present", false, links)
 			}
+		case "ffdb_giver_npcs", "ffdb_finisher_npcs":
+			if kind == "quest" {
+				if parsed, ok := oracle2.ParseQuestNPCFillValue(r.ValueJSON); ok && parsed != nil && len(parsed.NPCIDs) > 0 {
+					links := make([]LinkedEntity, 0, len(parsed.NPCIDs))
+					for _, nid := range parsed.NPCIDs {
+						ns := strconv.FormatInt(nid, 10)
+						nm := names[oracle2.EntityRef{Kind: "npc", ID: ns}]
+						if nm == "" {
+							nm = "NPC " + ns
+						}
+						links = append(links, LinkedEntity{
+							Href: entityHref("npc", ns),
+							Name: nm,
+						})
+					}
+					return makeField(prop, lbl, "", "present", false, links)
+				}
+			}
 		case "prereq":
 			if arr, ok := decodeJSONArray[jsonPrereq](r.ValueJSON); ok {
 				if len(arr) == 0 {
@@ -1832,6 +1852,9 @@ func handleDetail(kind string) http.HandlerFunc {
 			}
 			if err == nil && exists {
 				fieldRows, err = q.QueryFieldProvenance(r.Context(), kind, rawID)
+				if err == nil && exists {
+					fieldRows = mergeQuestNPCFillFieldRows(kind, fieldRows)
+				}
 			}
 			if err == nil && exists {
 				stmts, err = q.QueryEntityStatements(r.Context(), kind, rawID)
@@ -1860,6 +1883,9 @@ func handleDetail(kind string) http.HandlerFunc {
 			}
 			if err == nil && exists {
 				fieldRows, err = oracle2.QueryFieldProvenance(r.Context(), pool, kind, rawID)
+				if err == nil && exists {
+					fieldRows = mergeQuestNPCFillFieldRows(kind, fieldRows)
+				}
 			}
 			if err == nil && exists {
 				stmts, err = oracle2.QueryEntityStatements(r.Context(), pool, kind, rawID)
