@@ -15,7 +15,7 @@
       "get": {
         "operationId": "getItem",
         "summary": "Read one item by ID",
-        "description": "Returns the canonical item record, including availability, missing fields, provenance, and gaps. Unknown IDs return HTTP 404 with an explicit `not_available` record. Additive `fields.teaches_spells`/`teaches_spells_total`/`teaches_spells_meta` appear ONLY for source-backed items whose client teach-spell edge survived the rules-v1.6 item-learn availability gate (kept `learned_from_items`); zero-source DB2 item links (e.g. item 3090) never surface a teach link or Use text. Each row pairs the taught spell link/rank with the tooltip text resolved through the shipped token pipeline (or an explicit not_computed status).",
+        "description": "Returns the canonical item record, including availability, missing fields, provenance, and gaps. Unknown IDs return HTTP 404 with an explicit `not_available` record. Additive `fields.teaches_spells`/`teaches_spells_total`/`teaches_spells_meta` appear for items with at least one merged teach edge: kept `learned_from_items` edges that survived the rules-v1.6 item-learn availability gate OR client-corroborated annot:foreverfraddons `item.recipe_teaches` recipe-book links (rule `recipe-book-client-crosschecked`, every pair verified in client ItemEffect TriggerType=6 on 1.60.1.71619); zero-source DB2 item links (e.g. item 3090) never surface a teach link or Use text. Each row pairs the taught spell link/rank with the tooltip text resolved through the shipped token pipeline (or an explicit not_computed status).",
         "parameters": [
           {
             "name": "itemId",
@@ -8255,7 +8255,7 @@
               },
               "teaches_spells": {
                 "type": "array",
-                "description": "Additive item Teaches rows mirroring the HTML Teaches section on item records only: one row per kept `learned_from_items` teach edge (rules-v1.6 item-learn availability gate; zero-source DB2 item links such as item 3090 are never emitted), with the taught spell link/rank and tooltip text resolved through the shipped token pipeline or an explicit not_computed status. Omitted when the item has no kept teach edge.",
+                "description": "Additive item Teaches rows mirroring the HTML Teaches section on item records only: one row per merged teach edge — kept `learned_from_items` edges (rules-v1.6 item-learn availability gate) union client-corroborated annot:foreverfraddons `item.recipe_teaches` recipe-book links (rule `recipe-book-client-crosschecked`, each pair verified in client ItemEffect TriggerType=6 on 1.60.1.71619); zero-source DB2 item links such as item 3090 are never emitted — with the taught spell link/rank and tooltip text resolved through the shipped token pipeline or an explicit not_computed status. Omitted when the item has no held teach edge.",
                 "items": {
                   "$ref": "#/components/schemas/ItemTeachesSpell"
                 }
@@ -8263,11 +8263,11 @@
               "teaches_spells_total": {
                 "type": "integer",
                 "minimum": 0,
-                "description": "Total kept teach-spell edges for this item (equals the length of teaches_spells, which is not capped). Present only alongside teaches_spells."
+                "description": "Total merged teach-spell edges for this item (equals the length of teaches_spells, which is not capped). Present only alongside teaches_spells."
               },
               "teaches_spells_meta": {
                 "type": "object",
-                "description": "Provenance metadata for the additive item Teaches block (rule version, source layer, pinned client build, source, honest note).",
+                "description": "Provenance metadata for the additive item Teaches block (rule, source layer, pinned build, source, honest note). Rule is `item-learn-availability-gate-v1.6` for kept learned_from_items edges, `recipe-book-client-crosschecked` for client-corroborated recipe-book links, or a combined string when both contribute.",
                 "properties": {
                   "rule": {
                     "type": "string"

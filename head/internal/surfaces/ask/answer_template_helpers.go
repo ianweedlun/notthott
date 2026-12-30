@@ -193,6 +193,10 @@ func linkGroupDisplayLabel(label string) string {
 		return "Turn-in quests"
 	case "learned_from_items":
 		return "Learned from (client item source)"
+	case "teaches_items":
+		return "Recipe-book items that teach this spell"
+	case "teaches_spells":
+		return "Spells taught by this item"
 	default:
 		return fieldDisplayLabel(label)
 	}

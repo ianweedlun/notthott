@@ -40,6 +40,8 @@ func Headline(resp Response) (string, string) {
 		return diffHeadline(resp)
 	case "item.sources":
 		return itemSourcesHeadline(resp)
+	case "item.teaches":
+		return itemTeachesHeadline(resp)
 	case "vendors.sold_by":
 		return vendorsHeadline(resp)
 	case "trainers.taught_by":

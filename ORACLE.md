@@ -280,6 +280,14 @@ The v1.6 trainer-service precedence row is amended (v1.6 History text preserved)
   `skill_line_name` decoded from first-party client `SkillLine.DisplayName_lang`
   (`1.60.1.71619`, empty when the ID is absent). Never overrides existing `item_source`
   properties or client data. No precedence or food-chain rule changed.
+- **Additive-only property 2026-12-29 (no rules_version bump, Slice 5):** `item.recipe_teaches`
+  from `annot:foreverfraddons` `tbl='recipe'` `i` field (same pinned slice `4d1999f`, sha256
+  `03146a90…`, same slice attribution); ONE statement per held recipe-book item carrying sorted
+  unique `spell_ids` for pairs that pass BOTH held `item`/`spell` entity existence and exact
+  first-party client `ItemEffect` `TriggerType=6` pair membership on `1.60.1.71619`
+  (`client_corroboration`); pairs failing any gate are skipped and logged. Feeds the item Teaches
+  block (rule `recipe-book-client-crosschecked`) and Ask `item.teaches`; never modifies the
+  rules-v1.6 `learned_from_items` gate or its zero-source item 3090 exclusion.
 
 ## History
 

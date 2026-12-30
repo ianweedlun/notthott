@@ -24,6 +24,19 @@ func NewOracle2Store(pool *pgxpool.Pool) *Oracle2Store {
 	return &Oracle2Store{pool: pool}
 }
 
+// ItemTeachSnapshot exposes the held item-teach index (client-corroborated
+// annot:foreverfraddons item.recipe_teaches + kept spell.learned_from_items)
+// for the deterministic item.teaches Ask intent.
+func (s *Oracle2Store) ItemTeachSnapshot(ctx context.Context) (*itemTeachSnapshot, error) {
+	if s == nil || s.pool == nil {
+		return nil, nil
+	}
+	return &itemTeachSnapshot{
+		RecipeByItem: oracle2.RecipeTeachesByItem(ctx, s.pool),
+		LearnByItem:  oracle2.SpellLearnByItem(ctx, s.pool),
+	}, nil
+}
+
 func (s *Oracle2Store) BuildMeta(ctx context.Context) string {
 	meta, err := oracle2.QueryBuildMeta(ctx, s.pool)
 	if err != nil {

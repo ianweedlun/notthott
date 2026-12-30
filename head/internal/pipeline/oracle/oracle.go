@@ -228,6 +228,14 @@ func BuildToPG(ctx context.Context, pool *pgxpool.Pool, opts Options) (*BuildRep
 	if err != nil {
 		return nil, fmt.Errorf("load foreverfraddons recipe layer: %w", err)
 	}
+	ffRecipeTeaches, err := decodeForeverFraddonsRecipeTeaches(ffDB)
+	if err != nil {
+		return nil, fmt.Errorf("load foreverfraddons recipe.teaches layer: %w", err)
+	}
+	ffClientTeachPairs, err := loadClientItemTeachPairs(opts.ClientDB)
+	if err != nil {
+		return nil, fmt.Errorf("load client ItemEffect TriggerType=6 teach pairs: %w", err)
+	}
 	qData, _, err := questie.Load(questie.Options{SourceDir: opts.QuestieDir, RetrievedAt: opts.RetrievedAt})
 	if err != nil {
 		return nil, fmt.Errorf("load questie: %w", err)
@@ -970,6 +978,13 @@ func BuildToPG(ctx context.Context, pool *pgxpool.Pool, opts Options) (*BuildRep
 				return nil, fmt.Errorf("kind %s: %w", ek.name, err)
 			}
 		}
+	}
+
+	// 7b. Recipe-book teaching links (item.recipe_teaches) run after every
+	// registered kind synthesizer so both held `item` and held `spell` entities
+	// exist for the entity-existence join gates.
+	if _, err := addForeverFraddonsRecipeTeaches(b, ffRecipeTeaches, ffClientTeachPairs); err != nil {
+		return nil, err
 	}
 
 	// Item-taught availability gate (rules v1.6): runs after every kind
