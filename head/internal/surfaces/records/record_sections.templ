@@ -623,3 +623,19 @@ templ ItemTeachesSection(t ItemTeachesResult) {
 		<p class="text-xs text-base-content/70">{ t.Note }</p>
 	</section>
 }
+
+templ NPCServicesSection(s NPCServicesVM) {
+	<section data-section="npc-services" aria-label="Services" class="space-y-3 rounded-box bg-base-200 border border-neutral p-4">
+		<div class="flex flex-wrap items-baseline justify-between gap-2">
+			<h2 class="text-xs font-mono uppercase tracking-wider text-base-content/70">Services</h2>
+			<span class="font-mono text-xs text-base-content/60">{ s.Layer } · build { s.TargetBuild }</span>
+		</div>
+		<ul class="npc-services-list list-disc pl-5 space-y-0.5 text-sm">
+			for _, e := range s.Entries {
+				<li data-service-entry="1" data-service-code={ e.Code }>{ e.Label }</li>
+			}
+		</ul>
+		<p class="text-xs text-base-content/70" data-service-note="1">{ s.Note }</p>
+		<p class="text-xs text-base-content/65" data-service-attribution="1">{ s.Attribution } · layer { s.Layer } · target build { s.TargetBuild }</p>
+	</section>
+}

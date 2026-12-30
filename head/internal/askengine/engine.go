@@ -221,6 +221,13 @@ func dispatch(ctx context.Context, store Store, text string, sess *SessionState)
 		}
 	}
 
+	// 6a-nsvc. Anchored specific-NPC service-flag questions (is <npc> a
+	// vendor? / what services does <npc> offer?); narrow and collision-free,
+	// runs before the broader NPC pre-dispatch waves.
+	if r, ok := npcServicesPreDispatch(ctx, store, text); ok {
+		return *r
+	}
+
 	// 6a-w4. Ask Wave 4 entrance/rare/locate/level/chain/prereq/zone-npcs aliases
 	// (anchored phrasings verified to match 0 CSV rows; runs before Wave 2's broad
 	// "Where do I find X" locate matcher and before map_locate/world-cue steps).

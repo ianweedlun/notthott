@@ -288,6 +288,14 @@ The v1.6 trainer-service precedence row is amended (v1.6 History text preserved)
   (`client_corroboration`); pairs failing any gate are skipped and logged. Feeds the item Teaches
   block (rule `recipe-book-client-crosschecked`) and Ask `item.teaches`; never modifies the
   rules-v1.6 `learned_from_items` gate or its zero-source item 3090 exclusion.
+- **Additive-only property 2026-12-29 (no rules_version bump, Slice 6):** `npc.service_flags`
+  from `annot:foreverfraddons` `tbl='nsvc'` (same pinned slice `4d1999f`, sha256 `03146a90…`,
+  same slice attribution); ONE statement per held `npc` entity carrying sorted unique raw `flags`
+  letters, sorted machine `services` codes, `count` and `derivation: "server_npcflag"`
+  (server npcflag-derived flags, never player-observed); unknown letters are ignored and counted,
+  rows whose NPC is absent or carry no known service are skipped and logged. Feeds the NPC
+  Services block, `/api/v1/npcs/{id}` `fields.services`, and Ask `npc.service_flag`/`npc.services`;
+  never overrides existing `npc` fields. No precedence or food-chain rule changed.
 
 ## History
 
