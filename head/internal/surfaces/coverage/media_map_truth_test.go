@@ -178,7 +178,10 @@ func TestMediaMapTruthSQLPathAndLegend(t *testing.T) {
 	}
 
 	missingSec := htmlSection(body, "Missing")
-	heldSec := htmlSection(body, "Held")
+	heldSec := htmlSection(body, "Planned")
+	if heldSec == "" {
+		t.Fatal("Planned coverage section missing from page")
+	}
 	for _, kind := range []string{"npc", "object", "quest"} {
 		if strings.Contains(missingSec, kind+".media_map") {
 			t.Errorf("%s.media_map must NOT appear in Missing detail rows", kind)

@@ -34,17 +34,17 @@ func TestCoverageKPIStripMatchesMatrixAndDrawers(t *testing.T) {
 	})
 	// KPI tiles must agree with the VM StateCounts (never hardcoded numbers).
 	wantKPI := map[string]string{
-		"ok":            fmt.Sprintf("%d", rep.StateCounts["ok"]),
-		"missing":       fmt.Sprintf("%d", rep.StateCounts["missing"]),
-		"held":          fmt.Sprintf("%d", rep.StateCounts["held_pending_slice"]),
-		"n/a by design": fmt.Sprintf("%d", rep.StateCounts["by_design"]),
+		"Working":        fmt.Sprintf("%d", rep.StateCounts["ok"]),
+		"Missing":        fmt.Sprintf("%d", rep.StateCounts["missing"]),
+		"Planned":        fmt.Sprintf("%d", rep.StateCounts["held_pending_slice"]),
+		"Not applicable": fmt.Sprintf("%d", rep.StateCounts["by_design"]),
 	}
 	for label, want := range wantKPI {
 		if gotKPI[label] != want {
 			t.Errorf("KPI tile %q = %q, want %q (VM StateCounts)", label, gotKPI[label], want)
 		}
 	}
-	for _, label := range []string{"ok", "missing", "held", "n/a by design"} {
+	for _, label := range []string{"Working", "Missing", "Planned", "Not applicable"} {
 		if _, ok := gotKPI[label]; !ok {
 			t.Errorf("KPI tile label %q missing (got %v)", label, gotKPI)
 		}
@@ -58,7 +58,7 @@ func TestCoverageKPIStripMatchesMatrixAndDrawers(t *testing.T) {
 	}
 	okCells := 0
 	cells.Each(func(_ int, s *goquery.Selection) {
-		if strings.TrimSpace(s.Find("span.cov-ok").Text()) == "ok" {
+		if strings.TrimSpace(s.Find("span.cov-ok").Text()) == "working" {
 			okCells++
 		}
 	})
@@ -71,12 +71,12 @@ func TestCoverageKPIStripMatchesMatrixAndDrawers(t *testing.T) {
 		t.Errorf("main table count = %d, want 8 (no table deleted)", n)
 	}
 
-	// Matrix + Missing + Held stay outside <details>; verbose sections are
+	// Matrix + Missing + Planned stay outside <details>; verbose sections are
 	// inside closed drawers.
 	if n := doc.Find("main details table.cov-table").Length(); n != 0 {
 		t.Errorf("matrix table must not sit inside <details>, found %d", n)
 	}
-	for _, label := range []string{"Missing", "Held"} {
+	for _, label := range []string{"Missing", "Planned"} {
 		sec := doc.Find("main section[aria-label='" + label + "']")
 		if sec.Length() != 1 {
 			t.Fatalf("section %q missing", label)

@@ -127,11 +127,41 @@ var surfaces = []string{
 }
 
 var surfaceLabels = map[string]string{
-	"nav": "Nav", "search_api": "Search API", "search_tab": "Search tab",
-	"browse": "Browse page", "record": "Record page",
-	"record_api": "Record API", "media_icon": "Media: icon",
-	"media_map": "Media: map", "media_model": "Media: model",
-	"media_tooltip": "Media: tooltip",
+	"nav": "Navigation", "search_api": "Search API", "search_tab": "Search page",
+	"browse": "List page", "record": "Detail page",
+	"record_api": "Detail API", "media_icon": "Icon",
+	"media_map": "Map", "media_model": "3D model",
+	"media_tooltip": "Tooltip card",
+}
+
+// kindLabels are the player-facing row names for the coverage matrix; the raw
+// slug stays in data-kind/data-cell for tests and machine consumers.
+var kindLabels = map[string]string{
+	"item": "Items", "spell": "Spells", "quest": "Quests", "npc": "NPCs",
+	"object": "Objects", "zone": "Zones", "dungeon": "Dungeons",
+	"item_set": "Item sets", "faction": "Factions", "reputation": "Reputation",
+}
+
+func kindLabel(kind string) string {
+	if lbl, ok := kindLabels[kind]; ok {
+		return lbl
+	}
+	return kind
+}
+
+// covColumnClass marks secondary columns hidden below 640px; the <td> cells
+// stay in the DOM so tests and copy still see the full matrix. Media columns
+// carry cov-col-media; Navigation/Search page/Detail API carry cov-col-opt so
+// the remaining Type/Records/Search API/List page/Detail page matrix fits 390px
+// without any cut-off horizontal scroll.
+func covColumnClass(surface string) string {
+	switch surface {
+	case "media_icon", "media_map", "media_model", "media_tooltip":
+		return "cov-col-media"
+	case "nav", "search_tab", "record_api":
+		return "cov-col-opt"
+	}
+	return ""
 }
 
 type routeTriple struct{ Browse, RecordPrefix, API string }
@@ -197,7 +227,7 @@ var definitions = map[string]string{
 		"sources/trainers show an honest note and table instead of a blank map. " +
 		"By design for item_set/faction/reputation (not geographic records).",
 	"media_model": "Exported 3D record model in the sidecar manifest. Live " +
-		"for item/npc; held for object (GameObjectDisplayInfo, " +
+		"for item/npc; planned for object (GameObjectDisplayInfo, " +
 		"1,181 reachable FDIDs). By design for spell/quest/zone/" +
 		"dungeon/item_set/faction/reputation (no record model).",
 	"media_tooltip": "Record-page hero tooltip card (in-game tooltip " +
@@ -214,12 +244,14 @@ var gapCounterDefs = []KV{
 	{"accepted", "Registry entries with status \"accepted\": known, intentional behaviour (e.g. a normal lookup miss returns not_available rather than a fabricated record)."},
 }
 
-// Four-state presentation labels (status stays ok/missing/n-a).
+// Four-state presentation labels (status stays ok/missing/n-a). Plain
+// player-facing words: the raw `held_pending_slice` disposition stays in the
+// data-disposition/data-state attributes and the machine JSON.
 var stateLabel = map[string]string{
-	"ok":                 "ok",
+	"ok":                 "working",
 	"missing":            "missing",
-	"held_pending_slice": "n/a · held",
-	"by_design":          "n/a · by design",
+	"held_pending_slice": "planned",
+	"by_design":          "not applicable",
 }
 
 type naDetail struct {
@@ -229,7 +261,7 @@ type naDetail struct {
 }
 
 var heldCells = map[string]naDetail{
-	"object.media_model": {Slice: "D1-8", Reason: "held: planned slice D1-8 (object model)", Evidence: "6,208/14,716 objects resolve to 1,181 distinct GameObjectDisplayInfo FDIDs (brief §3 D1-8)"},
+	"object.media_model": {Slice: "D1-8", Reason: "planned: slice D1-8 (object model)", Evidence: "6,208/14,716 objects resolve to 1,181 distinct GameObjectDisplayInfo FDIDs (brief §3 D1-8)"},
 }
 
 var byDesignCells = map[string]naDetail{
