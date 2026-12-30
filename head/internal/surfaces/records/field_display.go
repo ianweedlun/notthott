@@ -130,6 +130,13 @@ func isHiddenField(kind string, f DetailField, hasZone bool) bool {
 		if strings.HasPrefix(f.Text, "Type ") && strings.HasSuffix(f.Text, "(label not recorded)") {
 			return true
 		}
+	case "ffdb_giver_npcs", "ffdb_finisher_npcs":
+		// Raw additive fill rows (provenance/raw) stay inside the collapsed
+		// provenance drawer; the visible Given by / Finished by fields carry
+		// the read-time union.
+		if kind == "quest" {
+			return true
+		}
 	}
 	if f.Status == "missing" {
 		return true

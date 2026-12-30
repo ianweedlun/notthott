@@ -150,6 +150,7 @@ func attachSectionFields(ctx context.Context, store Store, kind, id string, ownS
 	case "dungeon":
 		attachSectionLootSources(ctx, store, id, rows, fields)
 	case "quest":
+		attachSectionQuestNPCFill(rows, fields)
 		attachSectionQuestMapPins(ctx, sq, rows, fields)
 		attachSectionQuestStarterItems(ctx, sq, id, ownStmts, fields)
 		attachSectionQuestObjectGivers(ctx, sq, id, ownStmts, fields)
@@ -1208,8 +1209,10 @@ func sectionQuestNPCIDs(rows []oracle2.FieldRow, prop string) []int64 {
 }
 
 func attachSectionQuestMapPins(ctx context.Context, sq sectionStatementQuerier, rows []oracle2.FieldRow, fields map[string]any) {
-	givers := sectionQuestNPCIDs(rows, "givers")
-	finishers := sectionQuestNPCIDs(rows, "finishers")
+	givers := append(append([]int64{}, sectionQuestNPCIDs(rows, "givers")...), sectionQuestFillNPCIDs(rows, oracle2.QuestGiverFillProperty)...)
+	givers = uniquePositiveIDs(givers)
+	finishers := append(append([]int64{}, sectionQuestNPCIDs(rows, "finishers")...), sectionQuestFillNPCIDs(rows, oracle2.QuestFinisherFillProperty)...)
+	finishers = uniquePositiveIDs(finishers)
 	var objectiveIDs []int64
 	{
 		seenObj := map[int64]bool{}

@@ -6,6 +6,8 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+
+	"github.com/ianweedlun/notthott/head/internal/oracle2"
 )
 
 // Ask Wave 2: friend-phrasing routing, cross-kind exact-name priority, and
@@ -349,10 +351,14 @@ func questTurnInAnswer(ctx context.Context, store Store, rawTarget string) Respo
 		title = fmt.Sprintf("Quest %d", rec.ID)
 	}
 	finRaw := rec.Fields["finishers"]
+	finFillRaw := rec.Fields[oracle2.QuestFinisherFillProperty]
 	if q, ok := store.(excellenceQuerier); ok {
-		if b, err := q.BatchEntityProps(ctx, "quest", []int64{rec.ID}, []string{"finishers"}); err == nil {
+		if b, err := q.BatchEntityProps(ctx, "quest", []int64{rec.ID}, []string{"finishers", oracle2.QuestFinisherFillProperty}); err == nil {
 			if v, present := b[rec.ID]["finishers"]; present {
 				finRaw = v.Value
+			}
+			if v, present := b[rec.ID][oracle2.QuestFinisherFillProperty]; present {
+				finFillRaw = v.Value
 			}
 		}
 	}
@@ -389,6 +395,20 @@ func questTurnInAnswer(ctx context.Context, store Store, rawTarget string) Respo
 		}
 		refs = append(refs, refEntry{id: id, kind: kind})
 	}
+	contributedFill := false
+	for _, nid := range oracle2.QuestNPCFillIDsAny(finFillRaw) {
+		if nid <= 0 {
+			continue
+		}
+		key := "npc:" + strconv.FormatInt(nid, 10)
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
+		contributedFill = true
+		npcIDs = append(npcIDs, nid)
+		refs = append(refs, refEntry{id: nid, kind: "npc"})
+	}
 	npcNames := map[int64]string{}
 	if len(npcIDs) > 0 {
 		bp := batchPropsOrGet(ctx, store, "npc", npcIDs, []string{"name"})
@@ -413,11 +433,35 @@ func questTurnInAnswer(ctx context.Context, store Store, rawTarget string) Respo
 		refs[i].href = kindHref(refs[i].kind, refs[i].id)
 		refs[i].raw = map[string]any{"id": refs[i].id, "kind": refs[i].kind, "name": nm}
 	}
+	prov := append([]string(nil), rec.Provenance...)
+	layers := append([]LayerRef(nil), rec.Layers...)
+	if contributedFill {
+		hasLayerProv := false
+		for _, p := range prov {
+			if strings.HasPrefix(p, oracle2.QuestNPCFillLayer) {
+				hasLayerProv = true
+				break
+			}
+		}
+		if !hasLayerProv {
+			prov = append(prov, fmt.Sprintf("%s (%s)", oracle2.QuestNPCFillLayer, oracle2.QuestNPCFillBuild))
+		}
+		hasLayerRef := false
+		for _, l := range layers {
+			if l.Layer == oracle2.QuestNPCFillLayer {
+				hasLayerRef = true
+				break
+			}
+		}
+		if !hasLayerRef {
+			layers = append(layers, LayerRef{Layer: oracle2.QuestNPCFillLayer, Build: oracle2.QuestNPCFillBuild, Source: oracle2.QuestFinisherFillSource})
+		}
+	}
 	base := Response{
 		Intent:     questTurnInIntent,
 		Entity:     &Entity{Kind: "quest", ID: rec.ID, Name: title, Href: kindHref("quest", rec.ID)},
-		Provenance: rec.Provenance,
-		Layers:     rec.Layers,
+		Provenance: prov,
+		Layers:     layers,
 		Build:      rec.Build,
 	}
 	if len(refs) == 0 {
@@ -478,7 +522,7 @@ func wave2TurnInHeadline(resp Response) (string, string) {
 		return fmt.Sprintf("Turn-in target not recorded for %s", title), "No finisher recorded."
 	}
 	main := "Turn in to " + strings.Join(labels, " or ")
-	body := fmt.Sprintf("Turn in %s (quest #%d) to %s. Turn-in targets come from the quest's held finishers field; givers are listed separately and never substituted here.", title, qid, strings.Join(labels, ", "))
+	body := fmt.Sprintf("Turn in %s (quest #%d) to %s. Turn-in targets come from held quest finisher links; givers are listed separately and never substituted here.", title, qid, strings.Join(labels, ", "))
 	if len(resp.Provenance) > 0 {
 		body += " Source: " + strings.Join(resp.Provenance, ", ") + "."
 	}

@@ -10470,7 +10470,7 @@
                   },
                   "object_givers": {
                     "type": "array",
-                    "description": "Additive quest Object starters list: gameobjects that start the quest from annot:foreverfraddons quest.object_givers (foreverfraddons/forever-db qg 'o' refs), one row per object sorted by object_id ascending with object_id/id/name/href. Omitted when the quest holds no object starter; fields.givers and fields.giver_npcs are never modified.",
+                    "description": "Additive quest Object starters list: gameobjects that start the quest from annot:foreverfraddons quest.object_givers (foreverfraddons/forever-db qg 'o' refs), one row per object sorted by object_id ascending with object_id/id/name/href. Omitted when the quest holds no object starter; the stored quest.givers/quest.giver_npcs statements are never modified (fields.givers carries the read-time union with the additive foreverfraddons NPC giver fill ffdb_giver_npcs).",
                     "items": {
                       "type": "object",
                       "required": [
@@ -10526,6 +10526,72 @@
                         "type": "string"
                       },
                       "note": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "ffdb_giver_npcs": {
+                    "type": "object",
+                    "description": "Additive raw quest giver NPC fill statement (annot:foreverfraddons quest.ffdb_giver_npcs, foreverfraddons/forever-db qg 'c' refs): net-new NPC ids not already held in quest.givers. Mirrored into the read-time union in fields.givers (deduped by kind+id, base item/object entries preserved) and rendered only inside the HTML provenance drawer.",
+                    "properties": {
+                      "npc_ids": {
+                        "type": "array",
+                        "items": {
+                          "type": "integer"
+                        }
+                      },
+                      "count": {
+                        "type": "integer"
+                      },
+                      "derivation": {
+                        "type": "string"
+                      },
+                      "attribution": {
+                        "type": "string"
+                      },
+                      "source": {
+                        "type": "string"
+                      },
+                      "target_build": {
+                        "type": "string"
+                      },
+                      "slice_build": {
+                        "type": "string"
+                      },
+                      "source_commit": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "ffdb_finisher_npcs": {
+                    "type": "object",
+                    "description": "Additive raw quest finisher NPC fill statement (annot:foreverfraddons quest.ffdb_finisher_npcs, foreverfraddons/forever-db qe 'c' refs): net-new NPC ids not already held in quest.finishers. Mirrored into the read-time union in fields.finishers (deduped by kind+id) and rendered only inside the HTML provenance drawer.",
+                    "properties": {
+                      "npc_ids": {
+                        "type": "array",
+                        "items": {
+                          "type": "integer"
+                        }
+                      },
+                      "count": {
+                        "type": "integer"
+                      },
+                      "derivation": {
+                        "type": "string"
+                      },
+                      "attribution": {
+                        "type": "string"
+                      },
+                      "source": {
+                        "type": "string"
+                      },
+                      "target_build": {
+                        "type": "string"
+                      },
+                      "slice_build": {
+                        "type": "string"
+                      },
+                      "source_commit": {
                         "type": "string"
                       }
                     }
