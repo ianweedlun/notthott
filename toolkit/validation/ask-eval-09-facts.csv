@@ -13,8 +13,8 @@ Tell me about NPC 66.,npc.fact,npc,66,zone_name,answered,Elwynn Forest,,,,,,,,,,
 Tell me about NPC 272.,npc.fact,npc,272,level,answered,30,,,,,,,,,,,"identify.npc.summary: quest-giver NPC; level is text in world:questie, returned as string."
 Tell me about object 33.,object.fact,object,33,zone_name,answered,Westfall,,,,,,,,,,,identify.object.summary: object zone; linked quest data present in fields.
 Tell me about object 32.,object.fact,object,32,name,answered,Sunken Chest,,,,,,,,,,,identify.object.summary: object name resolution.
-who gives quest 93?,quest.fact,quest,93,title,answered,Dusky Crab Cakes,,,,,,,,,,,source.quest.giver: status/intent/entity assert; giver (Chef Grual #272) is in fields.givers (nested; no runner column).
-who gives quest 5?,quest.fact,quest,5,title,answered,Jitters' Growling Gut,,,,,,,,,,,source.quest.giver: giver Jitters #288 in fields.givers (nested).
+who gives quest 93?,quest.givers,quest,93,giver_total,answered,1,,,,,,,,,,,"source.quest.giver: status/intent/entity assert; giver (Chef Grual #272) is in fields.givers (nested; no runner column). | Superseded (see ASK-EVAL-SLICE14-QUEST-GIVERS-SUPERSESSION.md): Slice 14 quest.givers intent supersedes Wave-2 quest.fact fallback: giver_total=1 (SQL distinct (kind,id) union = npc:272)."
+who gives quest 5?,quest.givers,quest,5,giver_total,answered,1,,,,,,,,,,,"source.quest.giver: giver Jitters #288 in fields.givers (nested). | Superseded (see ASK-EVAL-SLICE14-QUEST-GIVERS-SUPERSESSION.md): Slice 14 quest.givers intent supersedes Wave-2 quest.fact fallback: giver_total=1 (SQL distinct (kind,id) union = npc:288)."
 What is the required level of item 19019?,item.fact,item,19019,required_level,answered,60,,,,,,,,,,,requirement.item.required_level: client:ItemSparse.RequiredLevel.
 What is the required level of item 14047?,item.fact,item,14047,required_level,answered,0,,,,,,,,,,,"requirement.item.required_level: 0 rendered as 0, not blank."
 What is the required level of item 17?,item.fact,item,17,required_level,partial,,required_level,,,,,,,,,,requirement.item.required_level: partial record -> missing required_level (null in export).
