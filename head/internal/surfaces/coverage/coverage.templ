@@ -23,8 +23,36 @@ func stateClass(state string) string {
 
 func countText(c Cell) string { return c.Status }
 
+func stateDotColor(state string) string {
+	switch state {
+	case "ok":
+		return "#5eb98a"
+	case "missing":
+		return "#e2b341"
+	case "held_pending_slice":
+		return "#58a6e8"
+	case "by_design":
+		return "#6b7079"
+	}
+	return "#6b7079"
+}
+
+templ coverageProvenanceExtra(rep Report) {
+	<p class="text-xs text-base-content/70 font-mono cov-provenance">
+		Build { rep.Build }
+		if rep.ReleaseID != "" {
+			<span> · release { rep.ReleaseID } created { rep.ReleaseCreatedAt }</span>
+		}
+		<span> · { render.FormatInt(rep.StatementCount) } statements</span>
+		if rep.RetrievedAt != "" {
+			<span> · statement rows fetched { rep.RetrievedAt }</span>
+		}
+	</p>
+}
+
 templ CoveragePage(meta render.PageMeta, rep Report) {
 	@render.Shell(meta) {
+		{{ render.CollectPageProvExtra(ctx, "coverage-provenance", coverageProvenanceExtra(rep)) }}
 		<div class="wrap-wide space-y-6">
 			<div class="breadcrumbs text-xs text-base-content/70">
 				<ul>
@@ -36,26 +64,30 @@ templ CoveragePage(meta render.PageMeta, rep Report) {
 			<p class="text-sm text-base-content/80 max-w-prose">
 				What this deployment serves, kind by kind and surface by surface — measured live from the
 				statement store. Machine form: <a class="link link-primary" href="/api/v1/coverage">/api/v1/coverage</a>.
+			</p>
+
+			<div class="cov-kpis" style="display:flex; flex-wrap:wrap; gap:12px" aria-label="Coverage summary">
+				<div class="cov-kpi" style="background:#14161a; border:1px solid #23262c; border-radius:8px; padding:10px 16px; min-width:110px">
+					<div class="cov-kpi-value" style="font-size:24px; font-weight:700; line-height:1.15; color:#5eb98a; font-variant-numeric:tabular-nums">{ fmt.Sprintf("%d", rep.StateCounts["ok"]) }</div>
+					<div class="cov-kpi-label" style="font-size:12px; color:#9aa0a8">ok</div>
+				</div>
+				<a class="cov-kpi" href="#missing" style="background:#14161a; border:1px solid #23262c; border-radius:8px; padding:10px 16px; min-width:110px; text-decoration:none">
+					<div class="cov-kpi-value" style="font-size:24px; font-weight:700; line-height:1.15; color:#e2b341; font-variant-numeric:tabular-nums">{ fmt.Sprintf("%d", rep.StateCounts["missing"]) }</div>
+					<div class="cov-kpi-label" style="font-size:12px; color:#9aa0a8">missing</div>
+				</a>
+				<div class="cov-kpi" style="background:#14161a; border:1px solid #23262c; border-radius:8px; padding:10px 16px; min-width:110px">
+					<div class="cov-kpi-value" style="font-size:24px; font-weight:700; line-height:1.15; color:#58a6e8; font-variant-numeric:tabular-nums">{ fmt.Sprintf("%d", rep.StateCounts["held_pending_slice"]) }</div>
+					<div class="cov-kpi-label" style="font-size:12px; color:#9aa0a8">held</div>
+				</div>
+				<div class="cov-kpi" style="background:#14161a; border:1px solid #23262c; border-radius:8px; padding:10px 16px; min-width:110px">
+					<div class="cov-kpi-value" style="font-size:24px; font-weight:700; line-height:1.15; color:#9aa0a8; font-variant-numeric:tabular-nums">{ fmt.Sprintf("%d", rep.StateCounts["by_design"]) }</div>
+					<div class="cov-kpi-label" style="font-size:12px; color:#9aa0a8">n/a by design</div>
+				</div>
+			</div>
+			<p class="cov-legend text-xs text-base-content/70" style="max-width:80ch">
 				<code>n/a · by design</code> means the facet does not apply to that kind;
 				<code>n/a · held</code> means the data is held and a slice is planned;
 				<code>missing</code> means expected data is absent.
-			</p>
-
-			<p class="cov-legend flex flex-wrap items-center gap-2 text-xs" aria-label="Cell state counts">
-				<span class="badge badge-sm badge-outline cov-ok text-success">ok { fmt.Sprintf("%d", rep.StateCounts["ok"]) }</span>
-				<span class="badge badge-sm badge-outline cov-na-design">n/a by design { fmt.Sprintf("%d", rep.StateCounts["by_design"]) }</span>
-				<span class="badge badge-sm badge-outline cov-held text-info">n/a held { fmt.Sprintf("%d", rep.StateCounts["held_pending_slice"]) }</span>
-				<span class="badge badge-sm badge-outline cov-missing text-warning">missing { fmt.Sprintf("%d", rep.StateCounts["missing"]) }</span>
-			</p>
-			<p class="text-xs text-base-content/70 font-mono cov-provenance">
-				Build { rep.Build }
-				if rep.ReleaseID != "" {
-					<span> · release { rep.ReleaseID } created { rep.ReleaseCreatedAt }</span>
-				}
-				<span> · { render.FormatInt(rep.StatementCount) } statements</span>
-				if rep.RetrievedAt != "" {
-					<span> · statement rows fetched { rep.RetrievedAt }</span>
-				}
 			</p>
 
 			<section aria-label="Kind by surface" class="space-y-2">
@@ -73,11 +105,12 @@ templ CoveragePage(meta render.PageMeta, rep Report) {
 						</thead>
 						<tbody>
 							for _, kind := range kinds {
-								<tr class="border-neutral" data-kind={ kind }>
+								<tr class="border-neutral" data-kind={ kind } style="font-size:12px">
 									<th class="font-mono text-xs">{ kind }</th>
 									<td class="tabular-nums text-xs">{ rep.Counts[kind] }</td>
 									for _, s := range surfaces {
 										<td data-cell={ kind + "." + s } data-status={ rep.Matrix[kind][s].Status } data-disposition={ rep.Matrix[kind][s].Disposition }>
+											<span aria-hidden="true" style={ "display:inline-block;width:6px;height:6px;border-radius:50%;margin-right:5px;vertical-align:middle;background:" + stateDotColor(cellState(rep.Matrix[kind][s])) }></span>
 											<span class={ stateClass(cellState(rep.Matrix[kind][s])) }>{ stateLabel[cellState(rep.Matrix[kind][s])] }</span>
 										</td>
 									}
@@ -91,7 +124,7 @@ templ CoveragePage(meta render.PageMeta, rep Report) {
 				</p>
 			</section>
 
-			<section aria-label="Missing" class="space-y-2">
+			<section aria-label="Missing" id="missing" class="space-y-2">
 				<h2 class="text-xs font-mono uppercase tracking-wider text-base-content/70">Missing (data absent / gaps)</h2>
 				@nonOKTable(rep.MissingRows, "No missing cells: expected data is present for every in-scope surface.")
 			</section>
@@ -101,93 +134,105 @@ templ CoveragePage(meta render.PageMeta, rep Report) {
 				@nonOKTable(rep.HeldRows, "No held cells: no planned slice is pending on a non-ok surface.")
 			</section>
 
-			<section aria-label="By design" class="space-y-2">
-				<h2 class="text-xs font-mono uppercase tracking-wider text-base-content/70">N/A by design (no work planned)</h2>
-				@nonOKTable(rep.DesignRows, "No by-design cells.")
-			</section>
+			<details class="cov-drawer prov-drawer" style="border-top:1px solid #23262c;padding:8px 0">
+				<summary class="cursor-pointer select-none text-xs font-medium text-base-content/80">N/A by design — reasons and evidence ({ fmt.Sprintf("%d", rep.StateCounts["by_design"]) } cells)</summary>
+				<section aria-label="By design" class="space-y-2 mt-3">
+					<h2 class="text-xs font-mono uppercase tracking-wider text-base-content/70">N/A by design (no work planned)</h2>
+					@nonOKTable(rep.DesignRows, "No by-design cells.")
+				</section>
+			</details>
 
-			<section aria-label="Surface definitions" class="space-y-2">
-				<h2 class="text-xs font-mono uppercase tracking-wider text-base-content/70">What each surface means</h2>
-				<div class="overflow-x-auto rounded-box bg-base-200 border border-neutral">
-					<table class="table table-xs cov-defs max-w-3xl">
-						<tbody>
-							for _, d := range rep.Definitions {
-								<tr class="border-neutral align-top">
-									<th class="w-40 text-xs">{ d.Key }</th>
-									<td class="text-xs">{ d.Value }</td>
-								</tr>
-							}
-						</tbody>
-					</table>
-				</div>
-			</section>
+			<details class="cov-drawer prov-drawer" style="border-top:1px solid #23262c;padding:8px 0">
+				<summary class="cursor-pointer select-none text-xs font-medium text-base-content/80">What each surface means — glossary</summary>
+				<section aria-label="Surface definitions" class="space-y-2 mt-3">
+					<h2 class="text-xs font-mono uppercase tracking-wider text-base-content/70">What each surface means</h2>
+					<div class="overflow-x-auto rounded-box bg-base-200 border border-neutral">
+						<table class="table table-xs cov-defs max-w-3xl">
+							<tbody>
+								for _, d := range rep.Definitions {
+									<tr class="border-neutral align-top">
+										<th class="w-40 text-xs">{ d.Key }</th>
+										<td class="text-xs">{ d.Value }</td>
+									</tr>
+								}
+							</tbody>
+						</table>
+					</div>
+				</section>
+			</details>
 
-			<section aria-label="Gaps registry" class="space-y-2">
-				<h2 class="text-xs font-mono uppercase tracking-wider text-base-content/70">Manifest gaps</h2>
-				<div class="overflow-x-auto rounded-box bg-base-200 border border-neutral">
-					<table class="table table-xs">
-						<thead>
-							<tr class="text-base-content/70 border-neutral">
-								<th>Counter</th>
-								<th>Count</th>
-								<th>Definition</th>
-							</tr>
-						</thead>
-						<tbody>
-							for _, row := range rep.GapCounterRows {
-								<tr class="border-neutral align-top">
-									<th class="font-mono text-xs">{ row.Name }</th>
-									<td class="tabular-nums text-xs">{ row.Count }</td>
-									<td class="text-xs">{ row.Definition }</td>
+			<details class="cov-drawer prov-drawer" style="border-top:1px solid #23262c;padding:8px 0">
+				<summary class="cursor-pointer select-none text-xs font-medium text-base-content/80">Manifest gaps — counters and registry entries</summary>
+				<section aria-label="Gaps registry" class="space-y-2 mt-3">
+					<h2 class="text-xs font-mono uppercase tracking-wider text-base-content/70">Manifest gaps</h2>
+					<div class="overflow-x-auto rounded-box bg-base-200 border border-neutral">
+						<table class="table table-xs">
+							<thead>
+								<tr class="text-base-content/70 border-neutral">
+									<th>Counter</th>
+									<th>Count</th>
+									<th>Definition</th>
 								</tr>
-							}
-						</tbody>
-					</table>
-				</div>
-				<div class="overflow-x-auto rounded-box bg-base-200 border border-neutral">
-					<table class="table table-xs">
-						<thead>
-							<tr class="text-base-content/70 border-neutral">
-								<th>Gap</th>
-								<th>Title</th>
-								<th>Layer</th>
-								<th>Scope</th>
-								<th>Status</th>
-							</tr>
-						</thead>
-						<tbody>
-							for _, g := range rep.GapEntries {
-								<tr class="border-neutral">
-									<td class="font-mono text-xs">{ g.ID }</td>
-									<td class="text-xs">{ g.Title }</td>
-									<td class="text-xs">{ g.Layer }</td>
-									<td class="text-xs">{ g.Scope }</td>
-									<td class="text-xs">{ g.Status }</td>
+							</thead>
+							<tbody>
+								for _, row := range rep.GapCounterRows {
+									<tr class="border-neutral align-top">
+										<th class="font-mono text-xs">{ row.Name }</th>
+										<td class="tabular-nums text-xs">{ row.Count }</td>
+										<td class="text-xs">{ row.Definition }</td>
+									</tr>
+								}
+							</tbody>
+						</table>
+					</div>
+					<div class="overflow-x-auto rounded-box bg-base-200 border border-neutral">
+						<table class="table table-xs">
+							<thead>
+								<tr class="text-base-content/70 border-neutral">
+									<th>Gap</th>
+									<th>Title</th>
+									<th>Layer</th>
+									<th>Scope</th>
+									<th>Status</th>
 								</tr>
-							}
-						</tbody>
-					</table>
-				</div>
-			</section>
+							</thead>
+							<tbody>
+								for _, g := range rep.GapEntries {
+									<tr class="border-neutral">
+										<td class="font-mono text-xs">{ g.ID }</td>
+										<td class="text-xs">{ g.Title }</td>
+										<td class="text-xs">{ g.Layer }</td>
+										<td class="text-xs">{ g.Scope }</td>
+										<td class="text-xs">{ g.Status }</td>
+									</tr>
+								}
+							</tbody>
+						</table>
+					</div>
+				</section>
+			</details>
 
-			<section aria-label="Serving layers" class="space-y-2">
-				<h2 class="text-xs font-mono uppercase tracking-wider text-base-content/70">Serving layers</h2>
-				<div class="overflow-x-auto rounded-box bg-base-200 border border-neutral">
-					<table class="table table-xs">
-						<tbody>
-							for _, l := range rep.Layers {
-								<tr class="border-neutral">
-									<th class="font-mono text-xs">{ l.Key }</th>
-									<td class="text-xs">{ l.Value }</td>
-								</tr>
-							}
-						</tbody>
-					</table>
-				</div>
-				<p class="text-xs text-base-content/70">
-					Model-detail counts live on <a class="link link-primary" href="/models/coverage">Model coverage</a>; this page carries counts and states only.
-				</p>
-			</section>
+			<details class="cov-drawer prov-drawer" style="border-top:1px solid #23262c;padding:8px 0">
+				<summary class="cursor-pointer select-none text-xs font-medium text-base-content/80">Serving layers — statement store and sidecars</summary>
+				<section aria-label="Serving layers" class="space-y-2 mt-3">
+					<h2 class="text-xs font-mono uppercase tracking-wider text-base-content/70">Serving layers</h2>
+					<div class="overflow-x-auto rounded-box bg-base-200 border border-neutral">
+						<table class="table table-xs">
+							<tbody>
+								for _, l := range rep.Layers {
+									<tr class="border-neutral">
+										<th class="font-mono text-xs">{ l.Key }</th>
+										<td class="text-xs">{ l.Value }</td>
+									</tr>
+								}
+							</tbody>
+						</table>
+					</div>
+					<p class="text-xs text-base-content/70">
+						Model-detail counts live on <a class="link link-primary" href="/models/coverage">Model coverage</a>; this page carries counts and states only.
+					</p>
+				</section>
+			</details>
 		</div>
 	}
 }
@@ -207,14 +252,19 @@ templ nonOKTable(rows []NonOKRow, emptyText string) {
 				</thead>
 				<tbody>
 					for _, r := range rows {
-						<tr class="border-neutral align-top">
+						<tr class="border-neutral align-top" style="font-size:12px">
 							<td class="font-mono text-xs whitespace-nowrap">{ r.Ref }</td>
 							<td class="whitespace-nowrap"><span class={ stateClass(r.State) }>{ r.Label }</span></td>
 							<td class="text-xs">
-								{ r.Detail }
-								if r.Evidence != "" && r.Evidence != r.Detail {
-									<span class="block text-base-content/60">{ r.Evidence }</span>
-								}
+								<details class="prov-drawer text-xs">
+									<summary class="cursor-pointer select-none text-xs text-base-content/70">Reason and evidence</summary>
+									<div class="mt-1">
+										{ r.Detail }
+										if r.Evidence != "" && r.Evidence != r.Detail {
+											<span style="display:block" class="text-base-content/60">{ r.Evidence }</span>
+										}
+									</div>
+								</details>
 							</td>
 						</tr>
 					}

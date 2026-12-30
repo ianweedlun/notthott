@@ -25,11 +25,20 @@ templ BrowsePage(meta render.PageMeta, vm BrowseViewModel) {
 			</div>
 			<h1 class="text-2xl font-semibold tracking-tight">World events</h1>
 			<p class="text-sm text-base-content/80">
-				{ fmt.Sprintf("%d world events from the client Holidays table (build 1.60.1.71619) · %d without a client name", vm.TotalAll, vm.NameEmpty) }
+				{ fmt.Sprintf("%d world events from the client Holidays table", vm.TotalAll) } · { fmt.Sprintf("%d without a client name", vm.NameEmpty) }
 			</p>
-			<p class="rmeta text-xs text-base-content/70" style="max-width:65ch">
-				Flags and calendar flags are decoded with the pinned export's WoWDBDefs definition (regionwide, hidden from calendar, Alliance/Horde). Client schedule dates decode client Holidays date fields (source layer client, build 1.60.1.71619; static DBC start dates; year bits = 31 mean every year). Live/current-year server-computed dates and realm calendar offsets are not held; raw date arrays stay in provenance.
-			</p>
+			<details class="prov-drawer text-xs rounded-box bg-base-200 border border-neutral p-3" style="overflow-wrap:anywhere">
+				<summary class="cursor-pointer select-none text-xs font-medium text-base-content/80">Schedule notes and provenance</summary>
+				<div class="mt-2 space-y-2 text-xs text-base-content/70" style="max-width:75ch">
+					<p>{ fmt.Sprintf("%d world events from the client Holidays table (build %s) · %d without a client name", vm.TotalAll, holidayClientBuild, vm.NameEmpty) }</p>
+					<p>
+						Flags and calendar flags are decoded with the pinned export's WoWDBDefs definition (regionwide, hidden from calendar, Alliance/Horde). Client schedule dates decode client Holidays date fields (source layer client, build 1.60.1.71619; static DBC start dates; year bits = 31 mean every year). Live/current-year server-computed dates and realm calendar offsets are not held; raw date arrays stay in provenance.
+					</p>
+					<p>
+						Each row's Flags disclosure decodes the client Holidays.Flags integer: Is regionwide, Don't show in calendar, Don't display end, Don't display banner, Not available client-side. The Schedule column shows the first decoded date and a +N count of further dates; the event page lists every date with its raw value.
+					</p>
+				</div>
+			</details>
 			<form
 				class="bfilters flex flex-wrap items-end gap-3 p-4 rounded-box bg-base-200 border border-neutral"
 				method="get"
@@ -57,32 +66,109 @@ templ BrowsePage(meta render.PageMeta, vm BrowseViewModel) {
 						<span> (capped at { fmt.Sprintf("%d", vm.PageSize) } per page)</span>
 					}
 				</p>
-				<ul class="results divide-y divide-neutral rounded-box bg-base-200 border border-neutral" role="list">
-					for _, item := range vm.Items {
-						<li
-							class="event-row px-4 py-2.5 flex items-center gap-3 hover:bg-base-300/40 transition-colors"
-							data-event-id={ item.ID }
-							data-duration={ item.Duration }
-						>
-							<span class="min-w-0 flex-1 flex flex-wrap items-baseline gap-x-2">
-								<a
-									class="link link-hover font-medium text-base-content"
-									href={ templ.SafeURL(item.Href) }
-									data-notthott={ "holiday:" + item.ID }
-								>{ render.BracketName(item.DisplayName) }</a>
-								<span class="event-duration text-xs text-base-content/75 tabular-nums">{ item.DurationTxt }</span>
-								<span class="event-flags text-xs text-base-content/70">Flags: { item.FlagsTxt }</span>
-								<span class="event-dates basis-full text-xs text-base-content/80 break-words">
-									Client schedule dates: { item.ScheduleSummary }
-									if item.ScheduleMore > 0 {
-										<span class="text-base-content/65"> (+{ fmt.Sprintf("%d", item.ScheduleMore) } more on detail)</span>
+				<section id="event-calendar" aria-label="Event calendar" class="space-y-2">
+					<div class="flex flex-wrap items-center gap-3">
+						<a class="btn btn-xs btn-outline border-neutral text-xs" rel="prev" href={ templ.SafeURL(vm.Calendar.PrevHref) }>‹ Prev</a>
+						<h2 class="text-base font-semibold tracking-tight">{ vm.Calendar.Title }</h2>
+						<a class="btn btn-xs btn-outline border-neutral text-xs" rel="next" href={ templ.SafeURL(vm.Calendar.NextHref) }>Next ›</a>
+					</div>
+					<div class="overflow-x-auto rounded-box bg-base-200 border border-neutral" style="padding:4px">
+						<table class="table table-xs cal-table w-full" style="table-layout:fixed;min-width:600px">
+							<thead>
+								<tr class="text-base-content/70 border-neutral">
+									for _, wd := range vm.Calendar.Weekdays {
+										<th scope="col" class="text-xs">{ wd }</th>
 									}
-								</span>
-							</span>
-							<span class="id font-mono text-xs text-base-content/60 shrink-0 tabular-nums" aria-hidden="true">#{ item.ID }</span>
-						</li>
+								</tr>
+							</thead>
+							<tbody>
+								for _, week := range vm.Calendar.Weeks {
+									<tr class="border-neutral">
+										for _, day := range week.Days {
+											if day.Day == 0 {
+												<td class="cal-blank" style="vertical-align:top;padding:4px"></td>
+											} else {
+												<td class="cal-day" data-date={ day.DateISO } style="vertical-align:top;padding:4px;overflow-wrap:anywhere">
+													<div class="cal-daynum font-mono text-xs text-base-content/60 tabular-nums">{ fmt.Sprintf("%d", day.Day) }</div>
+													for _, chip := range day.Chips {
+														if chip.StartsHere {
+															<div class="cal-event" data-cal-event={ chip.ID }>
+																<a
+																	class="cal-chip link link-hover text-xs font-medium text-base-content"
+																	href={ templ.SafeURL(chip.Href) }
+																	data-notthott={ "holiday:" + chip.ID }
+																	style="display:block;overflow-wrap:anywhere"
+																>{ render.BracketName(chip.DisplayName) }</a>
+																if chip.Meta != "" {
+																	<div class="cal-chip-meta text-xs text-base-content/60 tabular-nums">{ chip.Meta }</div>
+																}
+															</div>
+														} else {
+															<span class="cal-bar" role="img" aria-label={ chip.Label } style="display:block;height:3px;border-radius:2px;background:#4c8fc4;margin-top:3px"></span>
+														}
+													}
+												</td>
+											}
+										}
+									</tr>
+								}
+							</tbody>
+						</table>
+					</div>
+					if !vm.Calendar.HasChips {
+						<p class="text-xs text-base-content/70">No held client schedule dates fall in { vm.Calendar.Title }.</p>
 					}
-				</ul>
+					<p class="text-xs text-base-content/70" style="max-width:75ch">
+						Chips mark held client schedule start dates; a bar continues an event across the days its recorded duration covers. Months with no held dates stay empty — nothing is invented.
+						if vm.UnscheduledCount > 0 {
+							<span> { fmt.Sprintf("%d", vm.UnscheduledCount) } events carry no held schedule dates and stay in the full list below.</span>
+						}
+					</p>
+				</section>
+				<details class="cal-all-events prov-drawer" style="border-top:1px solid #23262c;padding:8px 0">
+					<summary class="cursor-pointer select-none text-xs font-medium text-base-content/80">All world events — list ({ render.FormatInt(vm.Total) })</summary>
+					<div class="overflow-x-auto rounded-box bg-base-200 border border-neutral mt-2" style="padding:4px">
+						<table class="table table-xs event-table w-full">
+							<thead>
+								<tr class="text-base-content/70 border-neutral">
+									<th scope="col">Event</th>
+									<th scope="col">Duration</th>
+									<th scope="col">Schedule</th>
+								</tr>
+							</thead>
+							<tbody>
+								for _, item := range vm.Items {
+									<tr
+										class="event-row border-neutral"
+										data-event-id={ item.ID }
+										data-duration={ item.Duration }
+										style="font-size:12px"
+									>
+										<td>
+											<a
+												class="link link-hover font-medium text-base-content"
+												href={ templ.SafeURL(item.Href) }
+												data-notthott={ "holiday:" + item.ID }
+											>{ render.BracketName(item.DisplayName) }</a>
+											<span class="id font-mono text-xs text-base-content/60 tabular-nums" style="margin-left:0.6rem" aria-hidden="true">#{ item.ID }</span>
+											<details class="event-row-notes text-xs" style="margin-top:2px">
+												<summary class="cursor-pointer select-none text-xs text-base-content/60">Flags</summary>
+												<span class="event-flags text-xs text-base-content/70">Flags: { item.FlagsTxt }</span>
+											</details>
+										</td>
+										<td class="event-duration text-xs text-base-content/75 tabular-nums whitespace-nowrap">{ item.DurationTxt }</td>
+										<td class="event-dates text-xs text-base-content/80 break-words">
+											<span class="text-base-content/60">Client schedule dates:</span> { item.ScheduleLead }
+											if item.ScheduleExtra > 0 {
+												<span class="text-base-content/65"> +{ fmt.Sprintf("%d", item.ScheduleExtra) }</span>
+											}
+										</td>
+									</tr>
+								}
+							</tbody>
+						</table>
+					</div>
+				</details>
 			} else if vm.HasFilters {
 				<p class="rmeta text-xs text-base-content/75"><strong>0</strong> results matching these filters</p>
 				<p class="empty-note text-sm text-base-content/70">
@@ -135,9 +221,12 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 			</div>
 			<section class="space-y-3" id="client-schedule-dates">
 				<h2 class="text-lg font-semibold">Client schedule dates</h2>
-				<p class="text-xs text-base-content/75" style="max-width:65ch">
-					{ holidayDateVisibleDisclosure } Source layer client · build { holidayClientBuild }. Decoded values are paired with their raw integers below; packed arrays stay in provenance.
-				</p>
+				<details class="prov-drawer text-xs rounded-box bg-base-200 border border-neutral p-3" style="overflow-wrap:anywhere">
+					<summary class="cursor-pointer select-none text-xs font-medium text-base-content/80">Schedule notes and provenance</summary>
+					<p class="mt-2 text-xs text-base-content/70" style="max-width:65ch">
+						{ holidayDateVisibleDisclosure } Source layer client · build { holidayClientBuild }. Decoded values are paired with their raw integers below; packed arrays stay in provenance.
+					</p>
+				</details>
 				if len(vm.ScheduleLines) > 0 {
 					<ul class="divide-y divide-neutral rounded-box bg-base-200 border border-neutral px-4 py-1" role="list">
 						for _, line := range vm.ScheduleLines {

@@ -23,11 +23,13 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"math"
 	"net/http"
 	"net/url"
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/ianweedlun/notthott/head/internal/oracle2"
 	"github.com/ianweedlun/notthott/head/internal/platform"
@@ -330,26 +332,30 @@ func jsonIntArrayLen(raw string) (int, bool) {
 	return len(arr), true
 }
 
-// BrowseFilter is the /events query filter (q and page only).
+// BrowseFilter is the /events query filter (q, page, and calendar month).
 type BrowseFilter struct {
 	Query string
 	Page  int
+	Year  int
+	Month int
 }
 
 // BrowseViewModel is the /events index view model.
 type BrowseViewModel struct {
-	Query      string
-	HasFilters bool
-	Items      []EventVM
-	Total      int64
-	TotalAll   int
-	NameEmpty  int
-	Page       int
-	PageSize   int
-	Start      int
-	End        int
-	PrevHref   string
-	NextHref   string
+	Query            string
+	HasFilters       bool
+	Items            []EventVM
+	Total            int64
+	TotalAll         int
+	NameEmpty        int
+	Page             int
+	PageSize         int
+	Start            int
+	End              int
+	PrevHref         string
+	NextHref         string
+	Calendar         CalendarMonthVM
+	UnscheduledCount int
 }
 
 // EventVM is one world-event row on the browse index.
@@ -363,6 +369,43 @@ type EventVM struct {
 	FlagsTxt        string
 	ScheduleSummary string
 	ScheduleMore    int
+	ScheduleLead    string
+	ScheduleExtra   int
+}
+
+// CalendarChip is one event marker on a calendar day cell.
+type CalendarChip struct {
+	ID          string
+	Href        string
+	DisplayName string
+	Meta        string
+	StartsHere  bool
+	Label       string
+}
+
+// CalendarDay is one day cell of the month grid. Day == 0 marks a blank
+// leading/trailing cell outside the month.
+type CalendarDay struct {
+	Day     int
+	DateISO string
+	Chips   []CalendarChip
+}
+
+// CalendarWeek is one row of seven day cells (Sunday-first).
+type CalendarWeek struct {
+	Days []CalendarDay
+}
+
+// CalendarMonthVM is the month calendar grid rendered above the /events list.
+type CalendarMonthVM struct {
+	Title    string
+	Year     int
+	Month    int
+	Weekdays []string
+	Weeks    []CalendarWeek
+	PrevHref string
+	NextHref string
+	HasChips bool
 }
 
 // FieldVM is one human-labelled statement row with its provenance drawer.
@@ -390,8 +433,16 @@ type DetailViewModel struct {
 
 func parseBrowseFilter(r *http.Request) (BrowseFilter, error) {
 	q := r.URL.Query()
-	f := BrowseFilter{Page: 1}
+	now := time.Now().UTC()
+	f := BrowseFilter{Page: 1, Year: now.Year(), Month: int(now.Month())}
 	f.Query = strings.TrimSpace(q.Get("q"))
+	if raw := strings.TrimSpace(q.Get("month")); raw != "" {
+		year, month, err := parseMonthParam(raw)
+		if err != nil {
+			return f, err
+		}
+		f.Year, f.Month = year, month
+	}
 	if raw := strings.TrimSpace(q.Get("page")); raw != "" {
 		v, err := strconv.Atoi(raw)
 		if err != nil || v < 1 {
@@ -400,6 +451,34 @@ func parseBrowseFilter(r *http.Request) (BrowseFilter, error) {
 		f.Page = v
 	}
 	return f, nil
+}
+
+// parseMonthParam parses a YYYY-MM calendar month query parameter.
+func parseMonthParam(raw string) (int, int, error) {
+	parts := strings.Split(raw, "-")
+	if len(parts) != 2 || len(parts[0]) != 4 || len(parts[1]) != 2 {
+		return 0, 0, fmt.Errorf("invalid month %q (want YYYY-MM)", raw)
+	}
+	year, err1 := strconv.Atoi(parts[0])
+	month, err2 := strconv.Atoi(parts[1])
+	if err1 != nil || err2 != nil || year < 1900 || year > 2999 || month < 1 || month > 12 {
+		return 0, 0, fmt.Errorf("invalid month %q (want YYYY-MM)", raw)
+	}
+	return year, month, nil
+}
+
+func addMonth(year, month, delta int) (int, int) {
+	total := year*12 + (month - 1) + delta
+	return total / 12, total%12 + 1
+}
+
+func calHref(f BrowseFilter, year, month int) string {
+	v := url.Values{}
+	v.Set("month", fmt.Sprintf("%04d-%02d", year, month))
+	if f.Query != "" {
+		v.Set("q", f.Query)
+	}
+	return "/events?" + v.Encode()
 }
 
 func browseHref(f BrowseFilter, page int) string {
@@ -434,8 +513,18 @@ func durationText(rec EventRecord) string {
 	return ""
 }
 
+func scheduleLead(summary string, more int) (string, int) {
+	parts := strings.Split(summary, "; ")
+	extra := len(parts) - 1 + more
+	if extra < 0 {
+		extra = 0
+	}
+	return parts[0], extra
+}
+
 func buildBrowseVM(recs []EventRecord, f BrowseFilter) BrowseViewModel {
 	filtered := make([]EventVM, 0, len(recs))
+	filteredRecs := make([]EventRecord, 0, len(recs))
 	queryLower := strings.ToLower(f.Query)
 	nameEmpty := 0
 	for _, rec := range recs {
@@ -455,6 +544,7 @@ func buildBrowseVM(recs []EventRecord, f BrowseFilter) BrowseViewModel {
 			durTxt = "Duration " + dur
 		}
 		schedSummary, schedMore := holidayScheduleSummary(eventDates(rec))
+		lead, extra := scheduleLead(schedSummary, schedMore)
 		filtered = append(filtered, EventVM{
 			ID:              rec.ID,
 			Href:            "/events/" + rec.ID,
@@ -465,7 +555,10 @@ func buildBrowseVM(recs []EventRecord, f BrowseFilter) BrowseViewModel {
 			FlagsTxt:        flagsTxt,
 			ScheduleSummary: schedSummary,
 			ScheduleMore:    schedMore,
+			ScheduleLead:    lead,
+			ScheduleExtra:   extra,
 		})
+		filteredRecs = append(filteredRecs, rec)
 	}
 	vm := BrowseViewModel{
 		Query:      f.Query,
@@ -489,15 +582,214 @@ func buildBrowseVM(recs []EventRecord, f BrowseFilter) BrowseViewModel {
 		startIdx = len(filtered)
 	}
 	vm.Items = filtered[startIdx:endIdx]
+	pageRecs := filteredRecs[startIdx:endIdx]
 	if len(vm.Items) > 0 {
 		vm.Start = startIdx + 1
 		vm.End = endIdx
+	}
+	vm.Calendar = buildCalendarVM(pageRecs, f)
+	for _, rec := range pageRecs {
+		if !eventHasHeldDates(rec) {
+			vm.UnscheduledCount++
+		}
 	}
 	if f.Page > 1 {
 		vm.PrevHref = browseHref(f, f.Page-1)
 	}
 	if f.Page < lastPage {
 		vm.NextHref = browseHref(f, f.Page+1)
+	}
+	return vm
+}
+
+// eventHasHeldDates reports whether the record carries at least one decodable
+// client Holidays schedule date (never invents a date for sentinel/empty slots).
+func eventHasHeldDates(rec EventRecord) bool {
+	dates, present := eventDates(rec)
+	if !present {
+		return false
+	}
+	for _, r := range dates {
+		if r == 0 || r > math.MaxUint32 {
+			continue
+		}
+		if _, ok := DecodeHolidayDate(uint32(r)); ok {
+			return true
+		}
+	}
+	return false
+}
+
+func eventDurationHours(rec EventRecord) int {
+	if !rec.DurationSet {
+		return 0
+	}
+	v, err := strconv.ParseInt(strings.TrimSpace(rec.Duration), 10, 64)
+	if err != nil || v <= 0 {
+		return 0
+	}
+	return int(v)
+}
+
+// durationSpanLabel renders a held Holidays.Duration (hours) as exact days when
+// divisible by 24, otherwise exact hours. Never rounds or guesses.
+func durationSpanLabel(hours int) string {
+	if hours <= 0 {
+		return ""
+	}
+	if hours%24 == 0 {
+		days := hours / 24
+		if days == 1 {
+			return "1 day"
+		}
+		return fmt.Sprintf("%d days", days)
+	}
+	if hours == 1 {
+		return "1 hour"
+	}
+	return fmt.Sprintf("%d hours", hours)
+}
+
+func chipMeta(st time.Time, durHours int) string {
+	var parts []string
+	if st.Hour() != 0 || st.Minute() != 0 {
+		parts = append(parts, fmt.Sprintf("%02d:%02d", st.Hour(), st.Minute()))
+	}
+	if lbl := durationSpanLabel(durHours); lbl != "" {
+		parts = append(parts, lbl)
+	}
+	return strings.Join(parts, " · ")
+}
+
+type calendarDayAcc struct {
+	started bool
+	meta    string
+	covered bool
+}
+
+// buildCalendarVM lays out one month of day cells (Sunday-first) and marks,
+// for each filtered event, the days its HELD client start date (+held duration
+// in hours) covers. A chip links the event on its start day; continuation days
+// carry a text-free bar. No schedule date is ever fabricated.
+func buildCalendarVM(recs []EventRecord, f BrowseFilter) CalendarMonthVM {
+	year, month := f.Year, f.Month
+	if year == 0 || month == 0 {
+		now := time.Now().UTC()
+		year, month = now.Year(), int(now.Month())
+	}
+	monthStart := time.Date(year, time.Month(month), 1, 0, 0, 0, 0, time.UTC)
+	daysInMonth := monthStart.AddDate(0, 1, -1).Day()
+	prevY, prevM := addMonth(year, month, -1)
+	nextY, nextM := addMonth(year, month, 1)
+	vm := CalendarMonthVM{
+		Title:    fmt.Sprintf("%s %d", time.Month(month).String(), year),
+		Year:     year,
+		Month:    month,
+		Weekdays: []string{"Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"},
+		PrevHref: calHref(f, prevY, prevM),
+		NextHref: calHref(f, nextY, nextM),
+	}
+
+	accByDay := make([]map[string]*calendarDayAcc, daysInMonth+1)
+	acc := func(day int, id string) *calendarDayAcc {
+		if accByDay[day] == nil {
+			accByDay[day] = map[string]*calendarDayAcc{}
+		}
+		a := accByDay[day][id]
+		if a == nil {
+			a = &calendarDayAcc{}
+			accByDay[day][id] = a
+		}
+		return a
+	}
+
+	for _, rec := range recs {
+		dates, present := eventDates(rec)
+		if !present {
+			continue
+		}
+		durHours := eventDurationHours(rec)
+		for _, r := range dates {
+			if r == 0 || r > math.MaxUint32 {
+				continue
+			}
+			d, ok := DecodeHolidayDate(uint32(r))
+			if !ok {
+				continue
+			}
+			candidateYears := []int{d.Year}
+			if d.Recurring {
+				candidateYears = []int{year - 1, year}
+			}
+			for _, cy := range candidateYears {
+				st := time.Date(cy, time.Month(d.Month), d.Day, d.Hour, d.Minute, 0, 0, time.UTC)
+				if st.Month() != time.Month(d.Month) || st.Day() != d.Day {
+					continue // e.g. Feb 29 in a non-leap year
+				}
+				for day := 1; day <= daysInMonth; day++ {
+					dayStart := time.Date(year, time.Month(month), day, 0, 0, 0, 0, time.UTC)
+					dayEnd := dayStart.AddDate(0, 0, 1)
+					startsHere := !st.Before(dayStart) && st.Before(dayEnd)
+					var covers bool
+					if durHours <= 0 {
+						covers = startsHere
+					} else {
+						end := st.Add(time.Duration(durHours) * time.Hour)
+						covers = st.Before(dayEnd) && end.After(dayStart)
+					}
+					if !covers && !startsHere {
+						continue
+					}
+					a := acc(day, rec.ID)
+					a.covered = true
+					if startsHere {
+						a.started = true
+						a.meta = chipMeta(st, durHours)
+					}
+				}
+			}
+		}
+	}
+
+	days := make([]CalendarDay, daysInMonth)
+	for day := 1; day <= daysInMonth; day++ {
+		cd := CalendarDay{
+			Day:     day,
+			DateISO: fmt.Sprintf("%04d-%02d-%02d", year, month, day),
+		}
+		for _, rec := range recs {
+			a := accByDay[day][rec.ID]
+			if a == nil {
+				continue
+			}
+			chip := CalendarChip{
+				ID:          rec.ID,
+				Href:        "/events/" + rec.ID,
+				DisplayName: displayName(rec.Name),
+				StartsHere:  a.started,
+			}
+			if a.started {
+				chip.Meta = a.meta
+				vm.HasChips = true
+			} else {
+				chip.Label = render.BracketName(displayName(rec.Name)) + " continues"
+			}
+			cd.Chips = append(cd.Chips, chip)
+		}
+		days[day-1] = cd
+	}
+
+	leading := int(monthStart.Weekday())
+	cells := make([]CalendarDay, 0, leading+daysInMonth+7)
+	for i := 0; i < leading; i++ {
+		cells = append(cells, CalendarDay{})
+	}
+	cells = append(cells, days...)
+	for len(cells)%7 != 0 {
+		cells = append(cells, CalendarDay{})
+	}
+	for i := 0; i < len(cells); i += 7 {
+		vm.Weeks = append(vm.Weeks, CalendarWeek{Days: cells[i : i+7]})
 	}
 	return vm
 }

@@ -119,10 +119,10 @@ func TestScheduleHTMLRenderOutsideProvenanceDrawer(t *testing.T) {
 		t.Fatalf("browse status = %d", brec.Code)
 	}
 	bdoc := semtest.ParseHTML(t, brec.Body.String())
-	if n := bdoc.Find("li.event-row").Length(); n != 23 {
-		t.Errorf("li.event-row = %d, want 23", n)
+	if n := bdoc.Find("tr.event-row").Length(); n != 23 {
+		t.Errorf("tr.event-row = %d, want 23", n)
 	}
-	r62 := strings.TrimSpace(bdoc.Find("li.event-row[data-event-id='62'] .event-dates").Text())
+	r62 := strings.TrimSpace(bdoc.Find("tr.event-row[data-event-id='62'] .event-dates").Text())
 	if !strings.Contains(r62, "Client schedule dates:") || !strings.Contains(r62, "Every year, Jul 04 06:00") {
 		t.Errorf("row 62 schedule cell = %q", r62)
 	}
@@ -150,8 +150,21 @@ func TestScheduleHTMLRenderOutsideProvenanceDrawer(t *testing.T) {
 	if items.Length() != 12 {
 		t.Fatalf("schedule-date-line count = %d, want 12", items.Length())
 	}
-	if ddoc.Find("details #client-schedule-dates, #client-schedule-dates details").Length() != 0 {
-		t.Errorf("schedule section nested inside or containing details")
+	if ddoc.Find("details #client-schedule-dates").Length() != 0 {
+		t.Errorf("schedule section must not be nested inside a details drawer")
+	}
+	prov := ddoc.Find("#client-schedule-dates details.prov-drawer")
+	if prov.Length() != 1 {
+		t.Fatalf("schedule provenance drawer count = %d, want 1", prov.Length())
+	}
+	if prov.AttrOr("open", "") != "" {
+		t.Errorf("schedule provenance drawer must be closed by default")
+	}
+	ptxt := prov.Text()
+	for _, want := range []string{"1.60.1.71619", "every year", "not held", "client"} {
+		if !strings.Contains(ptxt, want) {
+			t.Errorf("schedule provenance drawer missing %q", want)
+		}
 	}
 	first := items.First().Text()
 	if !strings.Contains(first, "2006-04-16 00:00") || !strings.Contains(first, "(raw 104054784)") {
@@ -161,9 +174,10 @@ func TestScheduleHTMLRenderOutsideProvenanceDrawer(t *testing.T) {
 	if strings.Contains(visible, "_") {
 		t.Errorf("detail visible main text contains underscore")
 	}
-	for _, want := range []string{"Client schedule dates", "client", "1.60.1.71619", "every year", "not held"} {
-		if !strings.Contains(visible, want) {
-			t.Errorf("detail visible text missing %q", want)
-		}
+	if strings.Contains(visible, "1.60.") {
+		t.Errorf("detail visible text leaks build string outside details")
+	}
+	if !strings.Contains(visible, "Client schedule dates") {
+		t.Errorf("detail visible text missing %q", "Client schedule dates")
 	}
 }
