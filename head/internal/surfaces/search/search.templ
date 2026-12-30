@@ -73,6 +73,25 @@ func searchResultWord(n int) string {
 	return "results"
 }
 
+// searchResultsStyle carries the narrow-screen table rules for /search. Below
+// 640px the standalone ID column is hidden (its th/td stay in the DOM so
+// parsers and desktop still see them), cell padding is tightened and long
+// record names / meta labels wrap at any point so the table fits its wrapper
+// without inner horizontal scrolling. Desktop (>=640px) is unchanged.
+templ searchResultsStyle() {
+	<style>
+/* Narrow screens: hide the standalone ID column below 640px; the cells stay
+   in the DOM (CSS-only hiding) so counts and desktop rendering are unchanged.
+   Let long names wrap so the Record column never pushes columns off-screen. */
+@media (max-width: 639px) {
+  table.search-results .search-id-col { display: none; }
+  table.search-results th, table.search-results td { padding-left: 0.5rem; padding-right: 0.5rem; }
+  table.search-results .search-record-row { flex-wrap: wrap; align-items: flex-start; row-gap: 2px; min-width: 0; }
+  table.search-results .search-record-row a { overflow-wrap: anywhere; word-break: break-word; min-width: 0; }
+}
+	</style>
+}
+
 templ searchRecordLink(href string, name string, qualityID *int, kind string, rankLabel string) {
 	if spec := tooltipSpecFromHref(href); spec != "" {
 		if style := searchLinkStyle(kind, qualityID); style != "" {
@@ -159,6 +178,7 @@ templ SearchPage(meta render.PageMeta, vm SearchViewModel) {
 }
 
 templ SearchResults(vm SearchViewModel) {
+	@searchResultsStyle()
 	if vm.Query == "" {
 		<div class="alert bg-base-200 border border-neutral text-sm">
 			<span>Enter a record name, prefix, or numeric ID (e.g. <code>19019</code> or <code>thunder</code>).</span>
@@ -177,19 +197,19 @@ templ SearchResults(vm SearchViewModel) {
 				{ fmt.Sprintf("Showing %d %s for", len(vm.Hits), searchResultWord(len(vm.Hits))) } <strong>“{ vm.Query }”</strong>
 			</div>
 			<div class="overflow-x-auto rounded-box border border-neutral bg-base-200">
-				<table class="table table-sm w-full">
+				<table class="table table-sm w-full search-results">
 					<thead>
 						<tr class="border-b border-neutral text-xs font-mono text-base-content/70">
 							<th>Record</th>
 							<th>Kind</th>
-							<th>ID</th>
+							<th class="search-id-col">ID</th>
 						</tr>
 					</thead>
 					<tbody>
 						for _, h := range vm.Hits {
 							<tr class="border-b border-neutral/50 last:border-0">
 								<td>
-									<div class="flex items-center gap-2">
+									<div class="search-record-row flex items-center gap-2">
 										@searchRowIcon(h.IconID)
 										if h.Href != "" {
 											@searchRecordLink(h.Href, h.Name, h.Quality, h.Kind, vm.spellRankLabel(h.Kind, h.ID))
@@ -205,7 +225,7 @@ templ SearchResults(vm SearchViewModel) {
 									</div>
 								</td>
 								<td><span class="badge badge-sm badge-ghost font-mono text-xs">{ searchKindBadgeLabel(h.Kind) }</span></td>
-								<td class="font-mono text-xs tabular-nums text-base-content/70">#{ h.ID }</td>
+								<td class="font-mono text-xs tabular-nums text-base-content/70 search-id-col">#{ h.ID }</td>
 							</tr>
 						}
 					</tbody>
