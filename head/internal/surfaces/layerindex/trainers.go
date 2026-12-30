@@ -110,10 +110,13 @@ func appendTrainerRows(vm *IndexVM, rows []oracle2.TrainerIndexAPIRow) {
 			Cells: []string{
 				orDash(derefString(r.CjberClass)),
 				render.FormatInt(int64(len(r.CjberSetIDs))),
-				optInt64(r.ServicesCount),
 				orDash(derefString(r.LastSeen)),
+			},
+			DetailCells: []string{
+				optInt64(r.ServicesCount),
 				trainerTierLabel(r),
 			},
+			DataTier: trainerTierLabel(r),
 		})
 	}
 }
@@ -198,6 +201,21 @@ func loadAllTrainerRows(store IndexStore) ([]oracle2.TrainerIndexAPIRow, error) 
 	return all, nil
 }
 
+// trainerTierFilterLabel renders the player-facing label for a tier filter
+// option while the option VALUE stays the exact tier key the filter compares
+// against ("EG", "cjber", "EG+cjber") so links and API parity are unchanged.
+func trainerTierFilterLabel(k string) string {
+	switch k {
+	case "EG":
+		return "Recorded services"
+	case "cjber":
+		return "Class / profession lists"
+	case "EG+cjber":
+		return "Both"
+	}
+	return k
+}
+
 func trainerTierOptions(all []oracle2.TrainerIndexAPIRow) []FilterOption {
 	counts := map[string]int{}
 	for _, r := range all {
@@ -212,7 +230,7 @@ func trainerTierOptions(all []oracle2.TrainerIndexAPIRow) []FilterOption {
 	for _, k := range keys {
 		opts = append(opts, FilterOption{
 			Value: k,
-			Label: fmt.Sprintf("%s (%s)", k, render.FormatInt(int64(counts[k]))),
+			Label: fmt.Sprintf("%s (%s)", trainerTierFilterLabel(k), render.FormatInt(int64(counts[k]))),
 		})
 	}
 	return opts
@@ -340,35 +358,39 @@ func handleTrainers(w http.ResponseWriter, r *http.Request) {
 	}
 	g := api.Groups
 	leadTotal := api.Total
-	if hasZone {
+	if hasFilters {
 		g = oracle2.ComputeTrainerGroups(filteredRows, api.Groups.TrainerSets.Sets)
 		leadTotal = int64(len(filteredRows))
-	} else if hasFilters {
-		leadTotal = int64(len(allRows))
-		if g.Union > 0 {
-			leadTotal = g.Union
-		}
 	}
-	lead := fmt.Sprintf("%s trainers across the EG Link and cjber union (build %s): %s EG-recorded, %s class trainers, %s set NPCs in %s sets, %s union (%s class/set overlap, %s EG and cjber overlap). Class and set counts are class-level, not per-NPC; the cjber tier is server-derived, low confidence.",
-		render.FormatInt(leadTotal), orDash(meta.Build), render.FormatInt(g.Recorded), render.FormatInt(g.ClassTrainers),
-		render.FormatInt(g.TrainerSets.NPCs), render.FormatInt(g.TrainerSets.Sets), render.FormatInt(g.Union),
-		render.FormatInt(g.Overlap), render.FormatInt(g.EgCjberOverlap))
+	// Player-facing one-line summary computed from the live group counts (never
+	// hardcoded numbers), so the header stays plain English on any filter.
+	lead := fmt.Sprintf("%s trainers — %s class trainers and %s profession-set trainers (counts overlap).",
+		render.FormatInt(leadTotal), render.FormatInt(g.ClassTrainers), render.FormatInt(g.TrainerSets.NPCs))
+	// The full dataset-merge/provenance sentence stays verbatim inside the
+	// closed "How this is counted" drawer, never in the visible header.
+	full := api.Groups
+	provenanceLead := fmt.Sprintf("%s trainers across the EG Link and cjber union (build %s): %s EG-recorded, %s class trainers, %s set NPCs in %s sets, %s union (%s class/set overlap, %s EG and cjber overlap). Class and set counts are class-level, not per-NPC; the cjber tier is server-derived, low confidence.",
+		render.FormatInt(api.Total), orDash(meta.Build), render.FormatInt(full.Recorded), render.FormatInt(full.ClassTrainers),
+		render.FormatInt(full.TrainerSets.NPCs), render.FormatInt(full.TrainerSets.Sets), render.FormatInt(full.Union),
+		render.FormatInt(full.Overlap), render.FormatInt(full.EgCjberOverlap))
 	attr := strings.TrimSpace(api.Attribution["world:eglink"] + " " + api.Attribution["annot:cjber"])
 	if attr == "" {
 		attr = trainersAttribution()
 	}
 	vm := newVM("trainers", "Trainers", "Trainer",
-		[]string{"Class", "Sets", "EG services", "Last seen", "Tier"},
+		[]string{"Class", "Sets", "Last seen"},
 		[][]string{
 			{"union", "Distinct NPCs in the union of the EG Link recorded tier (world:eglink) and the cjber annotation tier (annot:cjber) from the pinned held oracle export."},
-			{"EG services", "Observed EG Link service count; em dash where the NPC is not EG-recorded."},
+			{"EG services", "Observed EG Link service count; em dash where the NPC is not EG-recorded. Listed per trainer in the drawer table above and in /api/v1/trainers."},
 			{"Class / Sets", "cjber class and trainer-set membership count from set IDs (server-derived, low confidence; class-level, not per-NPC spell lists)."},
-			{"Tier", "EG = recorded in world:eglink; cjber = annot:cjber tier only; EG+cjber = present in both layers."},
+			{"Tier", "EG = recorded in world:eglink; cjber = annot:cjber tier only; EG+cjber = present in both layers. Shown per trainer in the drawer table above."},
 		},
 		lead, attr, total, page, pageSize)
-	// Narrow viewports keep Trainer, Class and Tier; the secondary columns stay
-	// in the DOM for tests and desktop users without squeezing the name column.
-	vm.CellClasses = []string{"li-nowrap", "li-num hidden md:table-cell", "li-num hidden md:table-cell", "li-date hidden md:table-cell", "li-nowrap"}
+	vm.ProvenanceLead = provenanceLead
+	vm.DetailHeaders = []string{"EG services", "Tier"}
+	// Narrow viewports keep Trainer and Class; the secondary columns stay in
+	// the DOM for tests and desktop users without squeezing the name column.
+	vm.CellClasses = []string{"li-nowrap", "li-num hidden md:table-cell", "li-date hidden md:table-cell"}
 	vm.Meta = meta
 	vm.Query = q
 	vm.Tier = tier

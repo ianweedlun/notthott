@@ -313,8 +313,7 @@ func TestTrainersBfiltersSearchTierAndNext(t *testing.T) {
 	// Collect real tier values rendered on the unfiltered rows.
 	realTiers := map[string]int{}
 	doc.Find("table.sources-table tbody tr").Each(func(_ int, s *goquery.Selection) {
-		cells := s.Find("td")
-		realTiers[strings.TrimSpace(cells.Eq(5).Text())]++
+		realTiers[s.AttrOr("data-tier", "")]++
 	})
 	optCount := 0
 	sel.Find("option").Each(func(_ int, o *goquery.Selection) {
@@ -347,9 +346,9 @@ func TestTrainersBfiltersSearchTierAndNext(t *testing.T) {
 			t.Fatalf("tier=%s rendered 0 rows", val)
 		}
 		trs.Each(func(_ int, s *goquery.Selection) {
-			gotTier := strings.TrimSpace(s.Find("td").Eq(5).Text())
+			gotTier := s.AttrOr("data-tier", "")
 			if gotTier != val {
-				t.Errorf("tier=%s filter rendered row tier %q", val, gotTier)
+				t.Errorf("tier=%s filter rendered row data-tier %q", val, gotTier)
 			}
 		})
 		wantCounterPrefix := fmt.Sprintf("Showing 1–%d of ", trs.Length())
@@ -390,7 +389,7 @@ func TestTrainersBfiltersSearchTierAndNext(t *testing.T) {
 	}
 	ndoc.Find("table.sources-table tbody tr").Each(func(_ int, s *goquery.Selection) {
 		cells := s.Find("td")
-		if !strings.Contains(strings.ToLower(cells.Eq(0).Text()), "trainer") || strings.TrimSpace(cells.Eq(5).Text()) != "EG" {
+		if !strings.Contains(strings.ToLower(cells.Eq(0).Text()), "trainer") || s.AttrOr("data-tier", "") != "EG" {
 			t.Errorf("page 2 row does not satisfy q and tier filters: %q", s.Text())
 		}
 	})
