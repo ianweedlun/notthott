@@ -228,6 +228,14 @@ func dispatch(ctx context.Context, store Store, text string, sess *SessionState)
 		return *r
 	}
 
+	// 6a-prank. Anchored profession-learning questions ("where can I learn X?",
+	// "where do I learn Expert X?", "who teaches X?") intercepted ONLY when X
+	// matches a held skill_line_name from skill_line.rank_trainers; every other
+	// learning query falls through to trainers.taught_by unchanged.
+	if r, ok := professionRankTrainersPreDispatch(ctx, store, text); ok {
+		return *r
+	}
+
 	// 6a-w4. Ask Wave 4 entrance/rare/locate/level/chain/prereq/zone-npcs aliases
 	// (anchored phrasings verified to match 0 CSV rows; runs before Wave 2's broad
 	// "Where do I find X" locate matcher and before map_locate/world-cue steps).

@@ -639,3 +639,19 @@ templ NPCServicesSection(s NPCServicesVM) {
 		<p class="text-xs text-base-content/65" data-service-attribution="1">{ s.Attribution } · layer { s.Layer } · target build { s.TargetBuild }</p>
 	</section>
 }
+
+templ NPCProfessionRanksSection(s NPCProfessionRanksVM) {
+	<section data-section="npc-profession-ranks" aria-label="Profession training" class="space-y-3 rounded-box bg-base-200 border border-neutral p-4">
+		<div class="flex flex-wrap items-baseline justify-between gap-2">
+			<h2 class="text-xs font-mono uppercase tracking-wider text-base-content/70">Profession training</h2>
+			<span class="font-mono text-xs text-base-content/60">{ s.Layer } · build { s.TargetBuild }</span>
+		</div>
+		<ul class="npc-profession-ranks-list list-disc pl-5 space-y-0.5 text-sm">
+			for _, e := range s.Entries {
+				<li data-profession-rank-entry="1" data-skill-line={ fmt.Sprintf("%d", e.SkillLine) } data-step={ fmt.Sprintf("%d", e.Step) } data-rank-label={ e.RankLabel } data-skill-line-name={ e.SkillLineName }>{ e.SkillLineName } — { e.RankLabel }</li>
+			}
+		</ul>
+		<p class="text-xs text-base-content/70" data-profession-ranks-note="1">{ s.Note }</p>
+		<p class="text-xs text-base-content/65" data-profession-ranks-attribution="1">{ s.Attribution } · layer { s.Layer } · target build { s.TargetBuild }</p>
+	</section>
+}

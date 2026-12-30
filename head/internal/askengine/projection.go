@@ -42,6 +42,8 @@ func Headline(resp Response) (string, string) {
 		return itemSourcesHeadline(resp)
 	case "item.teaches":
 		return itemTeachesHeadline(resp)
+	case intentProfessionRankTrainers:
+		return professionRankTrainersHeadline(resp)
 	case intentNPCServicesFlag:
 		if resp.Status == "answered" || resp.Status == "partial" {
 			return npcServiceFlagHeadline(resp)

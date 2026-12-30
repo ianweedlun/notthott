@@ -133,6 +133,7 @@ func attachSectionFields(ctx context.Context, store Store, kind, id string, ownS
 		if kind == "npc" {
 			attachNpcRareFields(ctx, sq, store, id, ownStmts, rows, fields)
 			attachSectionNpcServices(id, ownStmts, fields)
+			attachSectionNpcProfessionRanks(ctx, store, id, fields)
 		}
 	case "item":
 		attachSectionItemSources(ctx, sq, id, ownStmts, fields)

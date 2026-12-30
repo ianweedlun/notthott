@@ -906,6 +906,10 @@ type DetailViewModel struct {
 	// NPCServices is the additive server npcflag-derived Services block for
 	// NPCs carrying an annot:foreverfraddons npc.service_flags statement.
 	NPCServices *NPCServicesVM
+	// NPCProfessionRanks is the additive Profession training block for NPCs
+	// listed as profession-rank trainers in annot:foreverfraddons
+	// skill_line.rank_trainers statements.
+	NPCProfessionRanks *NPCProfessionRanksVM
 
 	DiffVerdict   string
 	ItemDiffBadge *ItemDiffBadgeVM
@@ -1875,6 +1879,7 @@ func handleDetail(kind string) http.HandlerFunc {
 		if kind == "npc" {
 			attachNpcRareDisplay(r.Context(), &vm, rawID, stmts, stmtSrc, meta.TargetBuild)
 			attachNPCServicesDisplay(&vm, rawID, stmts)
+			attachNPCProfessionRanksDisplay(r.Context(), &vm, rawID, stmtSrc)
 		}
 		if kind == "quest" {
 			byProp := make(map[string]oracle2.FieldRow, len(fieldRows))

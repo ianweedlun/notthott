@@ -296,6 +296,15 @@ The v1.6 trainer-service precedence row is amended (v1.6 History text preserved)
   rows whose NPC is absent or carry no known service are skipped and logged. Feeds the NPC
   Services block, `/api/v1/npcs/{id}` `fields.services`, and Ask `npc.service_flag`/`npc.services`;
   never overrides existing `npc` fields. No precedence or food-chain rule changed.
+- **Additive-only property 2026-12-29 (no rules_version bump, Slice 7):** `skill_line.rank_trainers`
+  from the `annot:foreverfraddons` prank JSON slice (same pinned slice `4d1999f`, sha256
+  `959778ef…`, same slice attribution): ONE statement per held `skill_line` entity (20 lines;
+  skill line 242 excluded — no client `SkillLine` row) carrying client `SkillLine.DisplayName_lang`,
+  per-step `rank_label` (`Apprentice`/`Journeyman`/`Expert`/`Artisan`) and sorted unique `npc_ids`
+  (543 held triples; held profession-rank trainer lists — server and recorded list data, not a
+  complete player-observed census). Feeds the NPC Profession training block,
+  `/api/v1/npcs/{id}` `fields.profession_ranks_taught`, and Ask `profession.rank_trainers`; never
+  overrides existing `npc` fields. No precedence or food-chain rule changed.
 
 ## History
 
