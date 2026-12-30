@@ -232,7 +232,7 @@ func Shell(meta PageMeta) templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 18, "<script src=\"/static/htmx.min.js\" defer></script></head><body class=\"min-h-screen flex flex-col bg-base-100 text-base-content antialiased\"><nav class=\"navbar site-nav bg-base-200 border-b border-neutral px-4 py-2 min-h-0\" aria-label=\"Primary\"><div class=\"nav-inner max-w-6xl w-full mx-auto flex items-center gap-3\"><a class=\"logo text-lg font-bold tracking-tight text-base-content no-underline\" href=\"/\">Notth<em class=\"not-italic text-primary\">ott</em></a><div class=\"navomniwrap relative flex items-center flex-1 min-w-0 max-w-xs\" style=\"position:relative\" data-omni><form class=\"flex items-center gap-1 w-full\" method=\"get\" action=\"/search\"><input class=\"input input-xs input-bordered w-full bg-base-100 border-neutral text-xs\" type=\"search\" name=\"q\" placeholder=\"Search\" autocomplete=\"off\" spellcheck=\"false\" aria-label=\"Search, or ask\" role=\"combobox\" aria-haspopup=\"listbox\" aria-autocomplete=\"list\" aria-controls=\"nav-omni-listbox\" aria-expanded=\"false\"> <button type=\"submit\" class=\"mode-pill nav-submit btn btn-xs btn-ghost font-mono text-xs text-primary\" aria-label=\"Search\"><svg class=\"nav-submit-ic\" width=\"14\" height=\"14\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\" focusable=\"false\"><circle cx=\"11\" cy=\"11\" r=\"7\"></circle><path d=\"M20 20l-3.5-3.5\"></path></svg> <span class=\"nav-submit-label\">SEARCH</span></button></form><div id=\"nav-omni-listbox\" class=\"omnidrop\" role=\"listbox\" style=\"display:none;position:absolute;top:calc(100% + 4px);left:0;right:0;width:100%;max-height:70vh;overflow-y:auto;z-index:100;background-color:#181a1f;border:1px solid #2e3239;border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,0.45);color:#e8e9ec;\"></div></div><div class=\"nav-bar-links navlinks text-xs\">")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 18, "<script src=\"/static/htmx.min.js\" defer></script></head><body class=\"min-h-screen flex flex-col bg-base-100 text-base-content antialiased\"><nav class=\"navbar site-nav bg-base-200 border-b border-neutral px-4 py-2 min-h-0\" aria-label=\"Primary\"><div class=\"nav-inner max-w-6xl w-full mx-auto flex items-center gap-3\"><a class=\"logo text-lg font-bold tracking-tight text-base-content no-underline\" href=\"/\">Notth<em class=\"not-italic text-primary\">ott</em></a><div class=\"navomniwrap relative flex items-center flex-1 min-w-0 max-w-xs\" style=\"position:relative\" data-omni><form class=\"flex items-center gap-1 w-full\" method=\"get\" action=\"/search\"><input class=\"input input-xs input-bordered w-full bg-base-100 border-neutral text-xs\" type=\"search\" name=\"q\" placeholder=\"Search\" autocomplete=\"off\" spellcheck=\"false\" aria-label=\"Search, or ask\" role=\"combobox\" aria-haspopup=\"listbox\" aria-autocomplete=\"list\" aria-controls=\"nav-omni-listbox\" aria-expanded=\"false\"> <button type=\"submit\" class=\"mode-pill nav-submit btn btn-xs btn-ghost font-mono text-xs text-primary\" aria-label=\"Search\"><svg class=\"nav-submit-ic\" width=\"14\" height=\"14\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\" focusable=\"false\"><circle cx=\"11\" cy=\"11\" r=\"7\"></circle><path d=\"M20 20l-3.5-3.5\"></path></svg> <span class=\"nav-submit-label\">SEARCH</span></button></form><div id=\"nav-omni-listbox\" class=\"omnidrop\" role=\"listbox\" style=\"display:none;position:absolute;top:calc(100% + 4px);left:0;right:0;width:100%;max-height:70vh;overflow-y:auto;z-index:100;background-color:#181a1f;border:1px solid #2e3239;border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,0.45);color:#e8e9ec;\"></div></div><div class=\"nav-bar-links navlinks text-xs\"><a class=\"navlink-plain\" href=\"/whats-new\">What's new</a>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -263,7 +263,7 @@ func Shell(meta PageMeta) templ.Component {
 		var templ_7745c5c3_Var11 string
 		templ_7745c5c3_Var11, templ_7745c5c3_Err = templ.JoinStringErrs(buildLabel(meta.Build))
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/render/shell.templ`, Line: 107, Col: 35}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/render/shell.templ`, Line: 108, Col: 35}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var11))
 		if templ_7745c5c3_Err != nil {
@@ -281,7 +281,7 @@ func Shell(meta PageMeta) templ.Component {
 			var templ_7745c5c3_Var12 string
 			templ_7745c5c3_Var12, templ_7745c5c3_Err = templ.JoinStringErrs(FormatInt(meta.StatementCount))
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/render/shell.templ`, Line: 112, Col: 44}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/render/shell.templ`, Line: 113, Col: 44}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var12))
 			if templ_7745c5c3_Err != nil {
@@ -319,7 +319,7 @@ func Shell(meta PageMeta) templ.Component {
 		var templ_7745c5c3_Var13 string
 		templ_7745c5c3_Var13, templ_7745c5c3_Err = templ.JoinStringErrs(FooterDisclaimer)
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/render/shell.templ`, Line: 130, Col: 107}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/render/shell.templ`, Line: 131, Col: 107}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var13))
 		if templ_7745c5c3_Err != nil {

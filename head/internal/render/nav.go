@@ -116,6 +116,28 @@ func DatabaseGroups() []IntentGroup {
 	}
 }
 
+// HeaderDatabaseGroups returns the Database menu groups rendered in the
+// primary header (top-bar Database dropdown and the mobile Menu drawer's
+// Database group). Destinations promoted to their own top-level header link
+// (currently /whats-new, rendered before the Classes dropdown) are omitted
+// here. DatabaseGroups itself stays intact: the home intent card grid, the
+// sitemaps and the footer taxonomy still list those surfaces.
+func HeaderDatabaseGroups() []IntentGroup {
+	out := make([]IntentGroup, 0, len(DatabaseGroups()))
+	for _, g := range DatabaseGroups() {
+		ng := g
+		ng.Links = nil
+		for _, l := range g.Links {
+			if l.Href == "/whats-new" {
+				continue
+			}
+			ng.Links = append(ng.Links, l)
+		}
+		out = append(out, ng)
+	}
+	return out
+}
+
 // DataAPILinks returns the Data & API dropdown links (the open wedge, given
 // first-class menu exposure). Self-host guide is the public repo runbook file
 // (GitHub visibility PUBLIC, HTTP 200 measured 2026-12-27).
