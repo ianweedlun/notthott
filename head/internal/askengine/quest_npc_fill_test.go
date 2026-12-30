@@ -111,8 +111,8 @@ func TestQuestGiversUnionWithNPCFill(t *testing.T) {
 			t.Errorf("main missing %q: %q", want, main)
 		}
 	}
-	if !containsSubstr([]string{body}, "annot:foreverfraddons") {
-		t.Errorf("body missing annot:foreverfraddons provenance mention: %q", body)
+	if containsSubstr([]string{body}, "annot:") || !containsSubstr([]string{body}, "community filler links") {
+		t.Errorf("body must be clean player text naming community filler links without layer tokens: %q", body)
 	}
 
 	// Shared pure helper produces the exact same NPC id set.

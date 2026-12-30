@@ -17,7 +17,7 @@ func TestTrainersTaughtByViewRendersZoneCoordsAndLayer(t *testing.T) {
 			{
 				"npc_id": int64(3047), "name": "Archmage Shymm", "href": "/npcs/3047",
 				"zone_name": "Orgrimmar", "zone_href": "/zones/1638",
-				"coords_text":  "22.8%, 14.5%",
+				"coords_text":  "22.8, 14.5",
 				"source_layer": "world:eglink", "source_build": "1.60.1.71542",
 			},
 		},
@@ -31,7 +31,7 @@ func TestTrainersTaughtByViewRendersZoneCoordsAndLayer(t *testing.T) {
 		t.Fatal(err)
 	}
 	th := doc.Find("th")
-	if th.Length() != 3 || strings.TrimSpace(th.Eq(0).Text()) != "NPC" || strings.TrimSpace(th.Eq(1).Text()) != "Name" || strings.TrimSpace(th.Eq(2).Text()) != "Location" {
+	if th.Length() != 3 || strings.TrimSpace(th.Eq(0).Text()) != "Name" || strings.TrimSpace(th.Eq(1).Text()) != "Zone" || strings.TrimSpace(th.Eq(2).Text()) != "Coords" {
 		t.Fatalf("headers changed: %d %q %q %q", th.Length(), strings.TrimSpace(th.Eq(0).Text()), strings.TrimSpace(th.Eq(1).Text()), strings.TrimSpace(th.Eq(2).Text()))
 	}
 	// Natural column sizing: the trainer table must hug its content (width:auto)
@@ -69,21 +69,26 @@ func TestTrainersTaughtByViewRendersZoneCoordsAndLayer(t *testing.T) {
 	if row.Length() != 1 {
 		t.Fatalf("rows = %d", row.Length())
 	}
-	// Compact single-line layout: id, name, location are three separate cells
-	// and the location cell carries no nested block element that would stack
-	// zone/coords onto a second line.
+	// Compact single-line layout: name (with inline #id) and separate zone and
+	// coords columns, no nested block element that would stack onto a second line.
 	tds := row.Find("td")
 	if tds.Length() != 3 {
-		t.Fatalf("trainer row cells = %d, want 3 (NPC, Name, Location)", tds.Length())
+		t.Fatalf("trainer row cells = %d, want 3 (Name, Zone, Coords)", tds.Length())
 	}
 	if n := row.Find("td div").Length(); n != 0 {
-		t.Errorf("trainer row cell contains a block <div> (%d); location must stay inline in its own column", n)
+		t.Errorf("trainer row cell contains a block <div> (%d); columns must stay flat inline cells", n)
 	}
-	if tds.Eq(0).Text() == "" || !strings.Contains(tds.Eq(0).Text(), "3047") {
-		t.Errorf("npc id cell = %q, want muted #3047", tds.Eq(0).Text())
+	if nameCell := tds.Eq(0).Text(); !strings.Contains(nameCell, "[Archmage Shymm]") || !strings.Contains(nameCell, "#3047") {
+		t.Errorf("name cell = %q, want link + muted #3047", nameCell)
 	}
-	if loc := tds.Eq(2).Text(); !strings.Contains(loc, "[Orgrimmar]") || !strings.Contains(loc, "22.8%, 14.5%") {
-		t.Errorf("location cell = %q, want zone link + coords on one line", loc)
+	if idSpan := tds.Eq(0).Find("span"); idSpan.Length() != 1 || !strings.Contains(idSpan.AttrOr("style", ""), "margin-left") || !strings.Contains(idSpan.Text(), "#3047") {
+		t.Errorf("inline id span = %d %q style=%q, want muted #3047 with inline margin-left", idSpan.Length(), idSpan.Text(), idSpan.AttrOr("style", ""))
+	}
+	if zoneCell := tds.Eq(1).Text(); !strings.Contains(zoneCell, "[Orgrimmar]") {
+		t.Errorf("zone cell = %q, want [Orgrimmar]", zoneCell)
+	}
+	if coordsCell := tds.Eq(2).Text(); strings.TrimSpace(coordsCell) != "22.8, 14.5" {
+		t.Errorf("coords cell = %q, want plain '22.8, 14.5' (no percent)", coordsCell)
 	}
 	if a := row.Find("a[href='/npcs/3047']"); a.Length() != 1 || strings.TrimSpace(a.Text()) != "[Archmage Shymm]" {
 		t.Fatalf("npc link = %d %q", a.Length(), a.Text())
@@ -92,8 +97,8 @@ func TestTrainersTaughtByViewRendersZoneCoordsAndLayer(t *testing.T) {
 		t.Fatalf("zone link = %d %q", a.Length(), a.Text())
 	}
 	txt := row.Text()
-	if !strings.Contains(txt, "22.8%, 14.5%") {
-		t.Errorf("row missing coords: %q", txt)
+	if strings.Contains(txt, "%") {
+		t.Errorf("trainer row still renders percent coordinates: %q", txt)
 	}
 	// Per-row provenance moved off the table row into the answer's
 	// "Where this came from" drawer (equal-or-stricter: row must stay clean).

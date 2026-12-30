@@ -101,7 +101,7 @@ templ Shell(meta PageMeta) {
 					</div>
 					@MobileNavMenu(meta)
 					<details class="build-drawer relative ml-auto">
-						<summary class="build-chip btn btn-xs btn-outline border-neutral font-mono text-xs cursor-pointer">Details</summary>
+						<summary class="build-chip btn btn-xs btn-outline border-neutral font-mono text-xs cursor-pointer">Data version</summary>
 						<div class="drawer-inner absolute right-0 mt-2 w-72 rounded-box bg-base-200 border border-neutral p-3 shadow-lg z-50 text-xs space-y-1">
 							<div class="flex justify-between gap-2">
 								<span class="text-base-content/70">Build</span>
@@ -109,13 +109,13 @@ templ Shell(meta PageMeta) {
 							</div>
 							if meta.StatementCount > 0 {
 								<div class="flex justify-between gap-2">
-									<span class="text-base-content/70">Statements</span>
+									<span class="text-base-content/70">Verified facts</span>
 									<b>{ FormatInt(meta.StatementCount) }</b>
 								</div>
 							}
 							<div class="flex justify-between gap-2">
-								<span class="text-base-content/70">Provenance</span>
-								<b>shown per record, behind each row</b>
+								<span class="text-base-content/70">Sources</span>
+								<b>shown on each entry</b>
 							</div>
 						</div>
 					</details>
@@ -170,6 +170,7 @@ templ Shell(meta PageMeta) {
 			    var drop = wrap.querySelector('[role="listbox"]');
 			    var pill = wrap.querySelector('.mode-pill');
 			    var pillLabel = pill ? pill.querySelector('.nav-submit-label') : null;
+			    var emptyLabel = (pill && pill.getAttribute('data-empty-label')) || 'SEARCH';
 			    if (!input || !drop) return;
 			    var timer = null;
 			    var seq = 0;
@@ -214,7 +215,7 @@ templ Shell(meta PageMeta) {
 			    function setPill(q) {
 			      if (!pill) return;
 			      var ask = isQuestion(q);
-			      var label = ask ? 'ASK' : 'SEARCH';
+			      var label = ask ? 'ASK' : ((q || '').trim() ? 'SEARCH' : emptyLabel);
 			      if (pillLabel) { pillLabel.textContent = label; } else { pill.textContent = label; }
 			      pill.classList.toggle('ask', ask);
 			      pill.setAttribute('aria-label', ask ? 'Ask this question' : 'Search');

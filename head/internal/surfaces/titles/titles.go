@@ -223,10 +223,27 @@ func numericIDLess(a, b string) bool {
 }
 
 func displayName(name string) string {
-	if name == "" {
+	return cleanTitleDisplay(name)
+}
+
+// cleanTitleDisplay turns a raw CharTitles name into a player-readable label:
+// the "%s" personalization token is stripped, whitespace collapsed, and
+// leading/trailing orphan punctuation trimmed. No character name is invented.
+// Measured raw shapes on the pinned build: "Bloodsail Admiral %s" ->
+// "Bloodsail Admiral"; "%s of the Magram" -> "of the Magram";
+// "%s the Alchemist" -> "the Alchemist"; "Private %s" -> "Private";
+// "[DNT] Test %s" -> "[DNT] Test". The raw strings stay available verbatim in
+// the /titles "Raw game title strings" drawer and the provenance drawers.
+func cleanTitleDisplay(raw string) string {
+	if strings.TrimSpace(raw) == "" {
 		return notAvailableName
 	}
-	return name
+	s := strings.Join(strings.Fields(strings.ReplaceAll(raw, "%s", " ")), " ")
+	s = strings.Trim(s, " 	\n\r,;:-–—·_/")
+	if s == "" {
+		return notAvailableName
+	}
+	return s
 }
 
 // splitPercent splits a raw client title on the "%s" character-name placeholder.
@@ -540,21 +557,22 @@ func buildDetailVM(rec *TitleRecord, meta oracle2.BuildMeta, stmts []oracle2.Sta
 		}
 		switch r.Property {
 		case "name":
-			f.ValueText = rec.Name
+			// Player-facing value is the clean display label; the raw client
+			// string (with the "%s" token) stays verbatim in the provenance
+			// drawer below this row.
+			f.ValueText = cleanTitleDisplay(rec.Name)
 			f.Status = "present"
 			if rec.Name == "" {
 				f.ValueText = "empty — no CharTitles.Name_lang value"
 				f.Status = "empty"
 			}
-			f.MonoPercent = true
 		case "name_alt":
-			f.ValueText = rec.NameAlt
+			f.ValueText = cleanTitleDisplay(rec.NameAlt)
 			f.Status = "present"
 			if rec.NameAlt == "" {
 				f.ValueText = "empty — no alternate name"
 				f.Status = "empty"
 			}
-			f.MonoPercent = true
 		case "mask_id":
 			f.ValueText = rec.MaskID
 			if f.ValueText == "" {

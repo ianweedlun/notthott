@@ -21,6 +21,13 @@ templ surfaceStyle() {
 		.rp-yes { color: #5eb98a; display: inline-flex; vertical-align: middle; }
 		.rp-measure { max-width: 65ch; text-wrap: pretty; }
 		.rp-val { display: inline-block; max-width: 56ch; }
+		@media (max-width: 639px) {
+			.rp-matrix { font-size: 12px; }
+			.rp-matrix th, .rp-matrix td { padding: 0.2rem 0.1rem; }
+			.rp-matrix thead th[data-class-id] { writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap; vertical-align: bottom; padding: 0.3rem 0.1rem; font-size: 12px; font-weight: 600; }
+			.rp-matrix thead th.rp-left { font-size: 12px; vertical-align: bottom; }
+			.rp-matrix tbody td:first-child a { font-size: 12px; }
+		}
 	</style>
 }
 
@@ -30,7 +37,7 @@ templ crestTile(c CrestVM, alt string) {
 			<img data-crest-image="true" src={ fmt.Sprintf("/icons/%d.png", c.ImageID) } alt={ alt } loading="lazy" class="w-full h-full object-cover"/>
 		</span>
 	} else {
-		<span class="rp-tile-lg inline-flex items-center justify-center rounded border border-neutral bg-base-300 text-base-content/75 shrink-0" data-icon-state="placeholder" data-crest-fdid={ fmt.Sprintf("%d", c.FDID) } title="Client crest art held by FDID; PNG not yet extracted to the icon sidecar" aria-label="Crest placeholder — art not extracted">
+		<span class="rp-tile-lg inline-flex items-center justify-center rounded border border-neutral bg-base-300 text-base-content/75 shrink-0" data-icon-state="placeholder" data-crest-fdid={ fmt.Sprintf("%d", c.FDID) } title="Crest art not yet extracted to the icon sidecar" aria-label="Crest placeholder — art not extracted">
 			<span class="text-base font-semibold">{ c.Initials }</span>
 		</span>
 	}
@@ -56,16 +63,11 @@ templ BrowsePage(meta render.PageMeta, vm BrowseViewModel) {
 					<li>Races</li>
 				</ul>
 			</div>
-			<div class="flex flex-wrap items-start justify-between gap-3">
-				<div class="space-y-2">
-					<h1 class="text-2xl font-semibold tracking-tight">Races</h1>
-					<p class="text-sm text-base-content/80 max-w-3xl">
-						Playable race-class availability, racial abilities and client lore from the Forever game client, grouped by the client side flag.
-					</p>
-				</div>
-				<div class="flex items-center gap-3 text-sm">
-					<a class="btn btn-xs btn-outline text-xs" href="/pets">Pet families</a>
-				</div>
+			<div class="space-y-2">
+				<h1 class="text-2xl font-semibold tracking-tight">Races</h1>
+				<p class="text-sm text-base-content/80 max-w-3xl">
+					Playable races, class options and racial abilities — grouped by faction.
+				</p>
 			</div>
 
 			<form class="bfilters flex flex-wrap items-end gap-3 p-3 rounded bg-base-200 border border-neutral" method="get" action="/races">
@@ -94,14 +96,17 @@ templ BrowsePage(meta render.PageMeta, vm BrowseViewModel) {
 					<a class="link link-hover text-xs text-base-content/70" href="/races">Clear filters</a>
 				}
 			</form>
+			<p class="text-xs text-base-content/70">
+				See also: <a class="link link-hover" href="/pets">Pet families</a>
+			</p>
 
 			<section id="matrix" class="space-y-3" aria-label="Class availability matrix">
 				<div class="flex flex-wrap items-baseline justify-between gap-2">
 					<h2 class="text-lg font-semibold">Race × class availability matrix</h2>
-					<span class="text-xs text-base-content/70">{ fmt.Sprintf("%d of %d matrix cells available (10 races with held rows × 9 classes)", vm.Matrix.Pairs, vm.Matrix.Cells) }</span>
+					<span class="text-xs text-base-content/70">{ fmt.Sprintf("Shown: %d races × %d classes (%d combinations have data).", len(vm.Matrix.Rows), len(vm.Matrix.Classes), vm.Matrix.Pairs) }</span>
 				</div>
 				<p class="text-xs text-base-content/75 rp-measure">
-					Check = explicit client availability row; blank = no held row. The 48 sub-races without held rows are omitted rather than given fabricated matrix rows.
+					Check = class available to that race · blank = no data recorded.
 				</p>
 				<div class="overflow-x-auto rounded border border-neutral bg-base-200 p-2">
 					<table class="table table-zebra w-full text-sm rp-matrix" data-matrix="race-class">
@@ -160,10 +165,11 @@ templ BrowsePage(meta render.PageMeta, vm BrowseViewModel) {
 					<div class="mt-3 space-y-4">
 						<section class="space-y-2 rounded border border-neutral bg-base-100 p-3 text-xs text-base-content/80" aria-label="Data coverage and gaps">
 							<p class="rp-measure">
-								<strong>{ fmt.Sprintf("%d", vm.TotalAll) }</strong> client races:
-								{ fmt.Sprintf("%d", vm.AllianceAll) } Alliance (code 0), { fmt.Sprintf("%d", vm.HordeAll) } Horde (code 1), { fmt.Sprintf("%d", vm.NeutralAll) } neutral/NPC (code 2).
-								Character-creation class rows are held for { fmt.Sprintf("%d", vm.WithClassesAll) } races (absent on { fmt.Sprintf("%d", vm.TotalAll - vm.WithClassesAll) }), and racial rows for { fmt.Sprintf("%d", vm.WithRacialAll) }.
-								Crest art PNGs are not yet extracted to the sidecar ({ fmt.Sprintf("%d", vm.CrestFDIDHeld) } crest IDs held), so initials placeholders stand in until the art card lands.
+								<strong>{ fmt.Sprintf("%d", vm.TotalAll) }</strong> races in the game data:
+								{ fmt.Sprintf("%d", vm.AllianceAll) } Alliance, { fmt.Sprintf("%d", vm.HordeAll) } Horde, { fmt.Sprintf("%d", vm.NeutralAll) } neutral/NPC.
+								Class availability is recorded for { fmt.Sprintf("%d", vm.WithClassesAll) } races (not recorded for { fmt.Sprintf("%d", vm.TotalAll - vm.WithClassesAll) }), and racial abilities for { fmt.Sprintf("%d", vm.WithRacialAll) }.
+								The { fmt.Sprintf("%d", vm.TotalAll - vm.WithClassesAll) } races without class data do not get matrix rows rather than fabricated ones; use "Show all client races" to list them as cards above.
+								Crest art PNGs are not yet extracted to the sidecar ({ fmt.Sprintf("%d", vm.CrestFDIDHeld) } crest IDs recorded), so initials placeholders stand in until the art card lands.
 							</p>
 						</section>
 						<div class="space-y-3">
@@ -264,7 +270,7 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 				<section class="space-y-2 rounded border border-neutral bg-base-200 p-4" aria-label="Lore">
 					<h2 class="text-lg font-semibold">Lore</h2>
 					if vm.LoreDescription == "" {
-						<p class="text-sm text-base-content/75 italic rp-measure">No lore description text is held for this race (the client value is an explicit empty string).</p>
+						<p class="text-sm text-base-content/75 italic rp-measure">No lore description text is recorded for this race (the client value is an explicit empty string).</p>
 					} else {
 						<p class="text-sm text-base-content/90 rp-measure">@render.ClientText(vm.LoreDescription)</p>
 					}
@@ -287,7 +293,7 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 						</ul>
 						<p class="text-xs text-base-content/70 rp-measure">From client character-creation availability rows ({ fmt.Sprintf("%d", len(vm.ClassNames)) } classes).</p>
 					} else {
-						<p class="text-sm text-base-content/80 italic rp-measure" data-class-list="missing">No class availability rows are held for this race in the character-creation table (a missing client record for this entity).</p>
+						<p class="text-sm text-base-content/80 italic rp-measure" data-class-list="missing">No class availability data is recorded for this race in the character-creation table (missing in the game data).</p>
 					}
 				</section>
 			</div>
@@ -295,7 +301,7 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 			<section id="racial-abilities" class="space-y-3" aria-label="Racial abilities">
 				<h2 class="text-lg font-semibold">Client racial abilities</h2>
 				if len(vm.Abilities) == 0 {
-					<p class="text-sm text-base-content/80 italic rounded border border-neutral bg-base-200 p-3 rp-measure" data-abilities-empty="true">No client racial ability rows are held for this race in this build (statements absent on this entity).</p>
+					<p class="text-sm text-base-content/80 italic rounded border border-neutral bg-base-200 p-3 rp-measure" data-abilities-empty="true">No racial abilities are recorded for this race in this build.</p>
 				} else {
 					<div class="rp-subgrid">
 						for _, ab := range vm.Abilities {
@@ -315,7 +321,7 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 			<section id="racial-spells" class="space-y-3" aria-label="Racial spells">
 				<h2 class="text-lg font-semibold">Racial spell links</h2>
 				if len(vm.Spells) == 0 {
-					<p class="text-sm text-base-content/80 italic rounded border border-neutral bg-base-200 p-3 rp-measure" data-spells-empty="true">No racial spell links are held for this race in this build. Rank variants appear as distinct spell IDs on races that hold them.</p>
+					<p class="text-sm text-base-content/80 italic rounded border border-neutral bg-base-200 p-3 rp-measure" data-spells-empty="true">No racial spell links are recorded for this race in this build. Rank variants appear as distinct spell IDs on races that have them.</p>
 				} else {
 					<ul class="rp-subgrid rp-subgrid-3 list-none">
 						for _, sp := range vm.Spells {
@@ -330,7 +336,7 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 
 			<section id="fields" class="space-y-3" aria-label="All statements and provenance">
 				<h2 class="text-lg font-semibold">All statements &amp; provenance</h2>
-				<p class="text-xs text-base-content/75">Every row is a held statement for this race entity, with its human label and raw value inside the closed provenance drawer.</p>
+				<p class="text-xs text-base-content/75">Every row is a recorded fact for this race, with its label and raw value inside the closed provenance drawer.</p>
 				if len(vm.Fields) == 0 {
 					<p class="text-sm text-base-content/75 italic">No statements are recorded for this race.</p>
 				} else {

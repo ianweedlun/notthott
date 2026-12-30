@@ -218,8 +218,15 @@ func TestVendorsSoldByViewTemplateConvertedAndParity(t *testing.T) {
 	visDoc.Find(`[data-rows-view="vendors_sold_by"] th`).Each(func(_ int, s *goquery.Selection) {
 		ths = append(ths, strings.TrimSpace(s.Text()))
 	})
-	if strings.Join(ths, ",") != "NPC,Name,Stack,Record" {
-		t.Errorf("vendors headers = %v, want NPC,Name,Stack,Record", ths)
+	if strings.Join(ths, ",") != "Name,Stack" {
+		t.Errorf("vendors headers = %v, want Name,Stack (redundant Record path column dropped)", ths)
+	}
+	firstRow := visDoc.Find(`[data-rows-view="vendors_sold_by"] tr[data-rows-view-row="1"]`).First().Text()
+	if !strings.Contains(firstRow, "[Lauren Newcomb]") || !strings.Contains(firstRow, "#4558") {
+		t.Errorf("vendors first row should collapse id into Name cell, got %q", firstRow)
+	}
+	if strings.Contains(visDoc.Text(), "/vendors/") || strings.Contains(visDoc.Text(), "/npcs/4558") {
+		t.Errorf("vendors table leaked a raw record path as visible text: %q", visDoc.Text())
 	}
 	gotHrefs := rowsViewRowHrefs(fullDoc, "vendors_sold_by")
 	wantHrefs := []string{"/npcs/4558", "/npcs/4568"}
@@ -277,8 +284,12 @@ func TestTrainersTaughtByViewTemplateConvertedAndParity(t *testing.T) {
 	visDoc.Find(`[data-rows-view="trainers_taught_by"] th`).Each(func(_ int, s *goquery.Selection) {
 		ths = append(ths, strings.TrimSpace(s.Text()))
 	})
-	if strings.Join(ths, ",") != "NPC,Name,Location" {
-		t.Errorf("trainers headers = %v, want NPC,Name,Location", ths)
+	if strings.Join(ths, ",") != "Name,Zone,Coords" {
+		t.Errorf("trainers headers = %v, want Name,Zone,Coords", ths)
+	}
+	firstTrainerRow := visDoc.Find(`[data-rows-view="trainers_taught_by"] tr[data-rows-view-row="1"]`).First().Text()
+	if !strings.Contains(firstTrainerRow, "[Archmage Shymm]") || !strings.Contains(firstTrainerRow, "#3047") {
+		t.Errorf("trainers first row should collapse id into Name cell, got %q", firstTrainerRow)
 	}
 	gotHrefs := rowsViewRowHrefs(fullDoc, "trainers_taught_by")
 	wantHrefs := []string{"/npcs/3047", "/npcs/4568"}

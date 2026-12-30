@@ -223,7 +223,7 @@ func TestBrowseSummaryCountsAndPagination(t *testing.T) {
 		t.Fatalf("status = %d, body=%s", rec.Code, rec.Body.String()[:200])
 	}
 	body := rec.Body.String()
-	if !strings.Contains(body, `<strong>56</strong> flight points · <strong>7</strong> directed flight paths`) {
+	if !strings.Contains(body, `<strong>56</strong> flight points · <strong>7</strong> flight routes — ticket prices shown in silver and gold.`) {
 		t.Errorf("summary counts missing exact totals: %s", body[:400])
 	}
 	doc := semtest.ParseHTML(t, body)
@@ -563,5 +563,327 @@ func TestQuerierErrorsReturn500(t *testing.T) {
 	s.nodesErr = errors.New("boom")
 	if c := doBrowse(t, "/travel", s).Code; c != http.StatusInternalServerError {
 		t.Errorf("nodesErr browse status = %d, want 500", c)
+	}
+}
+
+func TestFormatCopperRange(t *testing.T) {
+	cases := []struct {
+		min, max int64
+		want     string
+	}{
+		{0, 0, "0c"},
+		{0, 50, "0c–50c"},
+		{50, 50, "50c"},
+		{50, 830, "50c–8s 30c"},
+		{830, 830, "8s 30c"},
+		{110, 630, "1s 10c–6s 30c"},
+		{110, 1020, "1s 10c–10s 20c"},
+		{205, 205, "2s 5c"},
+		{10000, 10000, "1g"},
+		{10050, 10050, "1g 50c"},
+		{10100, 10100, "1g 1s"},
+		{10000, 12345, "1g–1g 23s 45c"},
+		{830, 50, "50c–8s 30c"},
+	}
+	for _, tc := range cases {
+		if got := fmtCopperRange(tc.min, tc.max); got != tc.want {
+			t.Errorf("fmtCopperRange(%d,%d) = %q, want %q", tc.min, tc.max, got, tc.want)
+		}
+	}
+}
+
+func TestBrowseFareCellsReadableAndHeadersClean(t *testing.T) {
+	s := sampleStub()
+	rec := doBrowse(t, "/travel", s)
+	doc := semtest.ParseHTML(t, rec.Body.String())
+	headers := []string{}
+	doc.Find("table.travel-table thead th").Each(func(_ int, sel *goquery.Selection) {
+		headers = append(headers, strings.TrimSpace(sel.Text()))
+	})
+	wantHeaders := []string{"Flight point", "Continent", "Outbound", "Inbound", "Ticket price"}
+	if strings.Join(headers, "|") != strings.Join(wantHeaders, "|") {
+		t.Errorf("travel headers = %v, want %v", headers, wantHeaders)
+	}
+	// Node 1 has outgoing 1->2 (110 copper) and 1->3 (0 copper): 0c–1s 10c.
+	row1 := doc.Find(`tr.travel-row[data-node-id="1"]`)
+	if got := strings.TrimSpace(row1.Find("span.cost-range").Text()); got != "0c–1s 10c" {
+		t.Errorf("node 1 cost cell = %q, want 0c–1s 10c", got)
+	}
+	// Node 4 has one outgoing fare (1030 copper = 10s 30c).
+	row4 := doc.Find(`tr.travel-row[data-node-id="4"]`)
+	if got := strings.TrimSpace(row4.Find("span.cost-range").Text()); got != "10s 30c" {
+		t.Errorf("node 4 cost cell = %q, want 10s 30c", got)
+	}
+	// Every row keeps its 5 columns.
+	doc.Find("tr.travel-row").Each(func(_ int, sel *goquery.Selection) {
+		if got := sel.Find("td").Length(); got != 5 {
+			t.Errorf("row td count = %d, want 5", got)
+		}
+	})
+	if got := strings.Count(visibleMainText(t, rec.Body.String()), "Min–max copper"); got != 0 {
+		t.Errorf("Min–max copper visible outside details = %d, want 0", got)
+	}
+	if got := strings.Count(visibleMainText(t, rec.Body.String()), "outgoing fare in copper"); got != 0 {
+		t.Errorf("old copper explanation visible outside details = %d, want 0", got)
+	}
+}
+
+func TestBrowsePlaceholderNodeLabels(t *testing.T) {
+	s := sampleStub()
+	s.nodes = append(s.nodes,
+		mkNode(424, "Generic, World target for Zeppelin Paths", 0, 0, 0),
+		mkNode(436, "Generic, World target", 0, 0, 0),
+	)
+	rec := doBrowse(t, "/travel?q=generic", s)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d", rec.Code)
+	}
+	vis := visibleMainText(t, rec.Body.String())
+	if strings.Contains(vis, "Generic, World target") {
+		t.Errorf("raw placeholder name visible outside details: %q", vis)
+	}
+	for _, want := range []string{"[Zeppelin waypoint (generic)]", "[World target waypoint (generic)]"} {
+		if !strings.Contains(vis, want) {
+			t.Errorf("clean placeholder label %q missing from visible text", want)
+		}
+	}
+	doc := semtest.ParseHTML(t, rec.Body.String())
+	if doc.Find(`tr.travel-row[data-node-id="424"] a.node-link[href="/travel/nodes/424"]`).Length() != 1 {
+		t.Error("placeholder node 424 link href changed")
+	}
+	if doc.Find(`tr.travel-row[data-node-id="436"] a.node-link[href="/travel/nodes/436"]`).Length() != 1 {
+		t.Error("placeholder node 436 link href changed")
+	}
+	drawer := doc.Find("details.prov-drawer").Text()
+	for _, raw := range []string{"Generic, World target for Zeppelin Paths", "Generic, World target"} {
+		if !strings.Contains(drawer, raw) {
+			t.Errorf("provenance drawer missing raw placeholder string %q", raw)
+		}
+	}
+	if got := strings.TrimSpace(doc.Find("tr.travel-row[data-node-id='424'] a.node-link").Text()); got != "[Zeppelin waypoint (generic)]" {
+		t.Errorf("node 424 link text = %q", got)
+	}
+	// Detail page uses the same clean label and keeps the raw name in the drawer.
+	drec := doDetail(t, "/travel/nodes/424", s)
+	ddoc := semtest.ParseHTML(t, drec.Body.String())
+	if h1 := strings.TrimSpace(ddoc.Find("h1").Text()); h1 != "Zeppelin waypoint (generic)" {
+		t.Errorf("node 424 h1 = %q, want Zeppelin waypoint (generic)", h1)
+	}
+}
+
+func TestBuildFlightPickerVM(t *testing.T) {
+	nodes := []NodeRecord{
+		{ID: "4", Name: "Sentinel Hill, Westfall"},
+		{ID: "2", Name: "Stormwind, Elwynn"},
+		{ID: "19", Name: "Booty Bay, Stranglethorn"},
+		{ID: "20", Name: "Booty Bay, Stranglethorn"},
+		{ID: "24", Name: "Generic, World target for Zeppelin Paths"},
+	}
+	vm := buildFlightPickerVM(nodes, "", "")
+	if vm.Active || vm.Status != "" {
+		t.Errorf("empty picker active=%v status=%q, want false/empty", vm.Active, vm.Status)
+	}
+	if len(vm.Options) != 5 {
+		t.Fatalf("options len = %d, want 5", len(vm.Options))
+	}
+	// Options sort by numeric node ID.
+	wantValues := []string{"2", "4", "19", "20", "24"}
+	for i, want := range wantValues {
+		if vm.Options[i].Value != want {
+			t.Errorf("option %d value = %q, want %q", i, vm.Options[i].Value, want)
+		}
+	}
+	if vm.Options[0].Label != "Stormwind, Elwynn" {
+		t.Errorf("option 0 label = %q", vm.Options[0].Label)
+	}
+	if vm.Options[2].Label != "Booty Bay, Stranglethorn (#19)" || vm.Options[3].Label != "Booty Bay, Stranglethorn (#20)" {
+		t.Errorf("duplicate names not disambiguated: %q / %q", vm.Options[2].Label, vm.Options[3].Label)
+	}
+	if vm.Options[4].Label != "Zeppelin waypoint (generic)" {
+		t.Errorf("placeholder option label = %q", vm.Options[4].Label)
+	}
+
+	one := buildFlightPickerVM(nodes, "2", "")
+	if !one.Active || one.Status != flightPickerStatusChooseBoth || one.FromLabel != "Stormwind, Elwynn" {
+		t.Errorf("one-sided picker = %+v", one)
+	}
+	both := buildFlightPickerVM(nodes, "2", "4")
+	if both.Status != flightPickerStatusQuery || both.FromLabel != "Stormwind, Elwynn" || both.ToLabel != "Sentinel Hill, Westfall" {
+		t.Errorf("both-sided picker = %+v", both)
+	}
+	unknown := buildFlightPickerVM(nodes, "999", "4")
+	if unknown.Status != flightPickerStatusQuery || unknown.FromLabel != "" {
+		t.Errorf("unknown endpoint picker = %+v", unknown)
+	}
+}
+
+type flightLookupStub struct {
+	*stubQuerier
+	res       FlightDurationLookupResult
+	err       error
+	gotFrom   int
+	gotTo     int
+	callCount int
+}
+
+func (s *flightLookupStub) DirectFlightDuration(_ context.Context, from, to int) (FlightDurationLookupResult, error) {
+	s.callCount++
+	s.gotFrom, s.gotTo = from, to
+	return s.res, s.err
+}
+
+func TestApplyFlightDurationLookup(t *testing.T) {
+	nodes := []NodeRecord{
+		{ID: "2", Name: "Stormwind, Elwynn"},
+		{ID: "4", Name: "Sentinel Hill, Westfall"},
+	}
+	base := buildFlightPickerVM(nodes, "2", "4")
+
+	stub := &flightLookupStub{
+		stubQuerier: sampleStub(),
+		res:         FlightDurationLookupResult{Available: true, Found: true, Seconds: 78},
+	}
+	got := applyFlightDurationLookup(context.Background(), stub, base, nodes)
+	if got.Status != flightPickerStatusOK || got.Duration != "1m 18s" || got.Seconds != "78" {
+		t.Errorf("found lookup = %+v", got)
+	}
+	if stub.gotFrom != 2 || stub.gotTo != 4 || stub.callCount != 1 {
+		t.Errorf("lookup args from=%d to=%d calls=%d", stub.gotFrom, stub.gotTo, stub.callCount)
+	}
+	if got.FromName != "Stormwind, Elwynn" || got.ToName != "Sentinel Hill, Westfall" {
+		t.Errorf("lookup names = %q / %q", got.FromName, got.ToName)
+	}
+
+	none := &flightLookupStub{stubQuerier: sampleStub(), res: FlightDurationLookupResult{Available: true, Found: false}}
+	if got := applyFlightDurationLookup(context.Background(), none, base, nodes); got.Status != flightPickerStatusNone {
+		t.Errorf("no-route status = %q, want none", got.Status)
+	}
+
+	unavail := &flightLookupStub{stubQuerier: sampleStub(), res: FlightDurationLookupResult{Available: false}}
+	if got := applyFlightDurationLookup(context.Background(), unavail, base, nodes); got.Status != flightPickerStatusUnavailable {
+		t.Errorf("unavailable status = %q, want unavailable", got.Status)
+	}
+
+	// A stub without the optional interface is honestly unavailable, never a panic.
+	if got := applyFlightDurationLookup(context.Background(), sampleStub(), base, nodes); got.Status != flightPickerStatusUnavailable {
+		t.Errorf("no-lookup status = %q, want unavailable", got.Status)
+	}
+
+	// Choose-both never queries the sidecar.
+	one := buildFlightPickerVM(nodes, "2", "")
+	if got := applyFlightDurationLookup(context.Background(), &flightLookupStub{stubQuerier: sampleStub()}, one, nodes); got.Status != flightPickerStatusChooseBoth {
+		t.Errorf("choose-both status = %q", got.Status)
+	}
+}
+
+func TestFlightDurationPickerTemplate(t *testing.T) {
+	renderPicker := func(vm FlightPickerVM) string {
+		var sb strings.Builder
+		if err := flightDurationPicker(vm).Render(context.Background(), &sb); err != nil {
+			t.Fatalf("render flightDurationPicker: %v", err)
+		}
+		return sb.String()
+	}
+
+	okVM := FlightPickerVM{
+		Options: []SelectOption{
+			{Value: "2", Label: "Stormwind, Elwynn"},
+			{Value: "4", Label: "Sentinel Hill, Westfall"},
+		},
+		From:      "2",
+		To:        "4",
+		FromLabel: "Stormwind, Elwynn",
+		ToLabel:   "Sentinel Hill, Westfall",
+		FromKnown: true,
+		ToKnown:   true,
+		Active:    true,
+		Status:    flightPickerStatusOK,
+		Duration:  "1m 18s",
+		Seconds:   "78",
+		FromName:  "Stormwind, Elwynn",
+		ToName:    "Sentinel Hill, Westfall",
+	}
+	html := renderPicker(okVM)
+	doc := semtest.ParseHTML(t, "<html><body>"+html+"</body></html>")
+	form := doc.Find("form.flight-picker")
+	if form.Length() != 1 {
+		t.Fatalf("picker form count = %d, want 1", form.Length())
+	}
+	if got, _ := form.Attr("action"); got != "/travel" {
+		t.Errorf("form action = %q, want /travel", got)
+	}
+	if got, _ := form.Attr("method"); got != "get" {
+		t.Errorf("form method = %q, want get", got)
+	}
+	fromSel := form.Find(`select[name="from"]`)
+	toSel := form.Find(`select[name="to"]`)
+	if fromSel.Length() != 1 || toSel.Length() != 1 {
+		t.Fatalf("from/to select count = %d/%d, want 1/1", fromSel.Length(), toSel.Length())
+	}
+	if got := fromSel.Find("option").Length(); got != 3 {
+		t.Errorf("from option count = %d, want 3 (placeholder + 2 nodes)", got)
+	}
+	if v, _ := fromSel.Find("option").First().Attr("value"); v != "" {
+		t.Errorf("from placeholder value = %q, want empty", v)
+	}
+	if txt := strings.TrimSpace(fromSel.Find("option").First().Text()); txt != "Choose origin" {
+		t.Errorf("from placeholder label = %q", txt)
+	}
+	if txt := strings.TrimSpace(toSel.Find("option").First().Text()); txt != "Choose destination" {
+		t.Errorf("to placeholder label = %q", txt)
+	}
+	// Node options carry their visible label in the label attribute and no text
+	// nodes (keeps the 50-row page inside its word budget).
+	opt2 := fromSel.Find(`option[value="2"]`)
+	if opt2.Length() != 1 {
+		t.Fatalf("from option value=2 count = %d, want 1", opt2.Length())
+	}
+	if got := opt2.AttrOr("label", ""); got != "Stormwind, Elwynn" {
+		t.Errorf("from option value=2 label = %q", got)
+	}
+	if txt := strings.TrimSpace(opt2.Text()); txt != "" {
+		t.Errorf("from option value=2 has text node %q, want empty (label attr only)", txt)
+	}
+	if fromSel.Find(`option[value="2"][selected]`).Length() != 1 || toSel.Find(`option[value="4"][selected]`).Length() != 1 {
+		t.Errorf("selected options missing: %d / %d", fromSel.Find(`option[value="2"][selected]`).Length(), toSel.Find(`option[value="4"][selected]`).Length())
+	}
+	if got := strings.TrimSpace(form.Find("button[type='submit']").Text()); got != "Find flight time" {
+		t.Errorf("button label = %q", got)
+	}
+	res := doc.Find("p.flight-duration-result")
+	if res.Length() != 1 {
+		t.Fatalf("result block count = %d, want 1", res.Length())
+	}
+	if sec := res.AttrOr("data-seconds", ""); sec != "78" {
+		t.Errorf("result data-seconds = %q, want 78", sec)
+	}
+	if !strings.Contains(res.Text(), "1m 18s") {
+		t.Errorf("result text = %q, want duration 1m 18s", res.Text())
+	}
+
+	// No-route and partial states render clean copy without crashing.
+	noneHTML := renderPicker(FlightPickerVM{Options: okVM.Options, Active: true, Status: flightPickerStatusNone})
+	if !strings.Contains(noneHTML, "No direct measured flight between these endpoints.") {
+		t.Error("none-state copy missing")
+	}
+	if strings.Contains(noneHTML, "flight-duration-text") {
+		t.Error("none state rendered a duration")
+	}
+	chooseHTML := renderPicker(FlightPickerVM{Options: okVM.Options, Active: true, Status: flightPickerStatusChooseBoth})
+	if !strings.Contains(chooseHTML, "Choose both an origin and a destination.") {
+		t.Error("choose-both copy missing")
+	}
+	unavailHTML := renderPicker(FlightPickerVM{Options: okVM.Options, Active: true, Status: flightPickerStatusUnavailable})
+	if !strings.Contains(unavailHTML, "Measured flight times are not available right now.") {
+		t.Error("unavailable copy missing")
+	}
+}
+
+func TestBrowseFlightDurationEndpointValidation(t *testing.T) {
+	s := sampleStub()
+	for _, bad := range []string{"/travel?from=abc&to=4", "/travel?from=2&to=x", "/travel?from=0", "/travel?from=-3&to=4"} {
+		if code := doBrowse(t, bad, s).Code; code != http.StatusBadRequest {
+			t.Errorf("%s status = %d, want 400", bad, code)
+		}
 	}
 }

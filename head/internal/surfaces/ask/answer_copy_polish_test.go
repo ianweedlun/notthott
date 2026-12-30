@@ -133,8 +133,25 @@ func TestCleanDisplayBodyCopyPolishPreservesBuildNumbers(t *testing.T) {
 	if hasVersionDotFragment(got) {
 		t.Fatalf("build version truncated to fragment: %q", got)
 	}
-	if !strings.Contains(got, "1.60.1.71619") {
-		t.Fatalf("expected full build version preserved, got %q", got)
+	if got != "" {
+		t.Fatalf("provenance-only body must move to the drawer (no build/layer tokens outside <details>), got %q", got)
+	}
+	// The raw body is retained in the provenance drawer notes when suppressed.
+	vm := AskViewModel{
+		HasResult: true,
+		Resp:      askengine.Response{Intent: "spell.attr", Status: "answered"},
+		Main:      "Frostbolt cooldown: 6 sec",
+		Body:      "Cooldown measured on held build (build 1.60.1.71619) without template estimate. Source: client (1.60.1.71619).",
+	}
+	finalizeAskPresentation(&vm)
+	foundRaw := false
+	for _, n := range vm.ProvenanceNotes {
+		if strings.Contains(n, "1.60.1.71619") {
+			foundRaw = true
+		}
+	}
+	if !foundRaw {
+		t.Fatalf("raw body with build version missing from provenance drawer notes: %v", vm.ProvenanceNotes)
 	}
 
 	otherSpell := cleanDisplayBody(AskViewModel{

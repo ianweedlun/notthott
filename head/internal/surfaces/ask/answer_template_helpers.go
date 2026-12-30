@@ -188,7 +188,9 @@ func cleanHumanLabel(label string) string {
 func linkGroupDisplayLabel(label string) string {
 	switch label {
 	case "givers":
-		return "Quest givers"
+		return "Given by"
+	case "quest_starters":
+		return "Started by"
 	case "finishers":
 		return "Turn-in quests"
 	case "learned_from_items":
@@ -293,6 +295,18 @@ func stripMachineSentences(s string) string {
 // roster). The HTML answer omits the body (the handler keeps the raw text in
 // the provenance drawer); the JSON API body is never touched.
 func redundantBodyWithView(vm AskViewModel) bool {
+	if vm.Resp.Intent == "quest.givers" {
+		switch g := vm.Resp.Fields["givers"].(type) {
+		case []any:
+			if len(g) > 0 {
+				return true
+			}
+		case []map[string]any:
+			if len(g) > 0 {
+				return true
+			}
+		}
+	}
 	v := vm.Resp.View
 	if v == nil {
 		return false
@@ -302,6 +316,14 @@ func redundantBodyWithView(vm AskViewModel) bool {
 		return len(v.Rows) > 0
 	case "item_sources":
 		return len(v.DroppedBy) > 0
+	case "map", "travel_flight", "dungeon_entrance":
+		return true
+	case "reputation":
+		return len(v.Rows) > 0
+	}
+	switch vm.Resp.Intent {
+	case "holiday.schedule", "item.teaches", "npc.services", "npc.service_flag":
+		return vm.Resp.Status == "answered" || vm.Resp.Status == "partial"
 	}
 	return false
 }
@@ -311,18 +333,54 @@ func redundantBodyWithView(vm AskViewModel) bool {
 // the headline entity name. They render only inside the provenance drawer.
 func isAskMachineFieldKey(k string) bool {
 	switch k {
-	case "availability", "craft_focus", "total_rows", "name", "title", "subtext":
+	case "availability", "craft_focus", "total_rows", "name", "title", "subtext",
+		"amount_disagreement_count", "conflict_count", "rep_quest_count",
+		"ui_map", "x", "y", "x_percent", "y_percent", "zone_status":
 		return true
 	}
 	for _, p := range []string{
 		"crafted_by", "designed", "dropped_by", "sold_by", "recorded",
-		"recipe_book", "eg_observed", "in_sold_by",
+		"recipe_book", "eg_observed", "in_sold_by", "object_givers", "entrance",
 	} {
 		if k == p || strings.HasPrefix(k, p+"_") {
 			return true
 		}
 	}
 	return false
+}
+
+// isProvenanceDisplayValue reports field values that carry layer/build/source
+// provenance rather than player-facing facts. They render only inside the
+// provenance drawer, never in the primary fact rows.
+func isProvenanceDisplayValue(v string) bool {
+	l := strings.ToLower(strings.TrimSpace(v))
+	if l == "" {
+		return false
+	}
+	for _, tok := range []string{
+		"annot:", "world:", "oracle:", "community:", "ui_map", "uimap ",
+		"foreverfraddons", "foreverdb", "eglink", "polestar", "questie",
+		"data from ", "1.60.",
+	} {
+		if strings.Contains(l, tok) {
+			return true
+		}
+	}
+	return false
+}
+
+// stripProvenanceSentences drops whole sentences that carry layer/build
+// provenance tokens from the visible supporting copy (the raw body stays in
+// the provenance drawer). Splitting on ". " keeps decimal build numbers whole.
+func stripProvenanceSentences(s string) string {
+	var kept []string
+	for _, part := range strings.Split(s, ". ") {
+		if isProvenanceDisplayValue(part) || strings.Contains(part, "WoWDBDefs") || strings.Contains(part, "v_field_provenance") {
+			continue
+		}
+		kept = append(kept, part)
+	}
+	return strings.TrimSpace(strings.Join(kept, ". "))
 }
 
 // filterAskMachinePairs moves machine/aggregate primary pairs into the detail
@@ -335,7 +393,7 @@ func filterAskMachinePairs(primary, detail []FieldPair) ([]FieldPair, []FieldPai
 	var kept, moved []FieldPair
 	for _, fp := range primary {
 		mv := strings.TrimSpace(fp.Value)
-		if isAskMachineFieldKey(fp.Key) || mv == "[]" || mv == "{}" {
+		if isAskMachineFieldKey(fp.Key) || isProvenanceDisplayValue(mv) || mv == "[]" || mv == "{}" {
 			moved = append(moved, fp)
 			continue
 		}
@@ -345,6 +403,78 @@ func filterAskMachinePairs(primary, detail []FieldPair) ([]FieldPair, []FieldPai
 		return primary, detail
 	}
 	return kept, append(append([]FieldPair(nil), detail...), moved...)
+}
+
+// areaViewProvenanceNotes collects the layer labels an area view's zone facts
+// and dungeon stats carried so the provenance drawer discloses them once.
+func areaViewProvenanceNotes(v *askengine.ViewPayload) []string {
+	if v == nil || v.Kind != "area" {
+		return nil
+	}
+	var notes []string
+	if zf := v.ZoneFacts; zf != nil {
+		if zf.LevelLabel != "" || zf.LevelLayer != "" {
+			notes = append(notes, fmt.Sprintf("Zone level range: %s · layer %s", zf.LevelLabel, zf.LevelLayer))
+		}
+		if zf.QuestCountLayer != "" {
+			notes = append(notes, "Zone counts layer: "+zf.QuestCountLayer)
+		}
+	}
+	if ds := v.DungeonStats; ds != nil && len(ds.Provenance) > 0 {
+		notes = append(notes, "Dungeon stats layers: "+strings.Join(ds.Provenance, ", "))
+	}
+	return notes
+}
+
+func mapViewProvenanceNotes(v *askengine.ViewPayload) []string {
+	if v == nil || v.Kind != "map" {
+		return nil
+	}
+	var notes []string
+	add := func(s string) {
+		s = strings.TrimSpace(s)
+		if s != "" {
+			notes = append(notes, s)
+		}
+	}
+	if v.Zone != nil {
+		uimap := int64(0)
+		if v.Zone.UIMapID != nil {
+			uimap = *v.Zone.UIMapID
+		}
+		if uimap > 0 {
+			precLabel := "Spawn — client precision"
+			if len(v.Layers) > 0 && v.Layers[0].Precision == "approx" {
+				precLabel = "Spawn — approximate"
+			}
+			add("Legend: pin = spawn (" + precLabel + ") · layer detail and pin sources below.")
+			if _, hasArt := findSidecarArt(uimap); hasArt {
+				add(fmt.Sprintf("Client sidecar map art, UiMap %d (build %s); pin sources: %s.", uimap, clientMapBuild, mapCoordinateSources(v.Layers)))
+			} else {
+				add(fmt.Sprintf("Map art unavailable for UiMap %d — schematic grid, not client art.", uimap))
+			}
+		}
+	}
+	for _, lay := range v.Layers {
+		precision := "client precision"
+		if lay.Precision == "approx" {
+			precision = "approximate"
+		}
+		add(fmt.Sprintf("%s: %s · %s · %d of %d pins", lay.Label, lay.Provenance, precision, lay.Shown, lay.Total))
+	}
+	for _, r := range v.Rows {
+		x, _ := floatOf(r["x"])
+		y, _ := floatOf(r["y"])
+		prec := "client precision"
+		if strOf(r["precision"]) == "approx" {
+			prec = "approximate"
+		}
+		add(fmt.Sprintf("%s: %.1f, %.1f · %s · source %s", strOf(r["label"]), x, y, prec, strOf(r["source"])))
+	}
+	if v.Note != "" {
+		add(v.Note)
+	}
+	return notes
 }
 
 // viewRowProvenanceNotes collects the distinct per-row provenance labels a
@@ -468,6 +598,7 @@ func cleanDisplayBody(vm AskViewModel) string {
 	b = stripLayerParens(b)
 	b = stripMachineSentences(b)
 	b = reUiMapToken.ReplaceAllString(b, "")
+	b = stripProvenanceSentences(b)
 	// Strip any remaining clause mentioning the DB view or machine money equation.
 	if strings.Contains(b, "v_field_provenance") || strings.Contains(b, "money =") || strings.Contains(b, "money=") {
 		var kept []string
@@ -512,14 +643,15 @@ func convertedPresentation(vm AskViewModel) bool {
 		if vm.Resp.View.Kind == "reputation" || vm.Resp.View.Kind == "area" ||
 			vm.Resp.View.Kind == "item_sources" || vm.Resp.View.Kind == "vendors_sold_by" ||
 			vm.Resp.View.Kind == "trainers_taught_by" || vm.Resp.View.Kind == "dungeon_bosses" ||
-			vm.Resp.View.Kind == "dungeon_entrance" || vm.Resp.View.Kind == "dungeon_overview" {
+			vm.Resp.View.Kind == "dungeon_entrance" || vm.Resp.View.Kind == "dungeon_overview" ||
+			vm.Resp.View.Kind == "map" {
 			return true
 		}
 	}
 	switch vm.Resp.Intent {
 	case "spell.attr", "item.class_mask", "quest.prereq", "zone.npcs", "dungeon.level", "reputation", "area",
 		"item_sources", "vendors_sold_by", "trainers_taught_by",
-		"dungeon.bosses", "dungeon.entrance", "dungeon.overview":
+		"dungeon.bosses", "dungeon.entrance", "dungeon.overview", "map_locate":
 		return true
 	}
 	return false
