@@ -1,6 +1,7 @@
 package records
 
 import (
+	"context"
 	"fmt"
 
 	"github.com/ianweedlun/notthott/head/internal/render"
@@ -24,8 +25,10 @@ templ recordMapPins(m RecordMapVM) {
 	}
 }
 
+// RecordMapFigure renders a bounded map figure. The width cap keeps the SVG
+// viewBox and pin percentage coordinates scaling together (no height crop).
 templ RecordMapFigure(m RecordMapVM) {
-	<figure class="record-map space-y-2">
+	<figure class="record-map space-y-2" style="max-width:560px;">
 		if m.HasArt {
 			<div class="rounded-box overflow-hidden border border-neutral bg-[#181c20]" style={ fmt.Sprintf("position:relative;aspect-ratio:%d / %d;", m.ArtW, m.ArtH) }>
 				<img src={ templ.SafeURL(m.ArtURL) } alt={ "Map of " + m.ZoneName } style="position:absolute;inset:0;width:100%;height:100%;" loading="lazy" decoding="async"/>
@@ -73,15 +76,51 @@ templ RecordMapFigure(m RecordMapVM) {
 	</figure>
 }
 
+func sectionProvenanceInline(ctx context.Context) bool {
+	return !render.HasPageProvCollector(ctx)
+}
+
+templ locationsProvenance(sec LocationsSectionVM) {
+	<div class="text-xs space-y-1">
+		if sec.Build != "" {
+			<div class="font-mono">world:questie · build { sec.Build }</div>
+		}
+		if layer := uniformLocationLayerString(sec.Rows); layer != "" {
+			<div class="font-mono">Spawn points layer: { layer }</div>
+		}
+	</div>
+}
+
 templ LocationsSection(sec LocationsSectionVM) {
+	if len(sec.Rows) == 0 && sec.VendorLink == nil {
+		<section data-section="locations" aria-label="Locations" class="text-xs text-base-content/70" if sec.Kind == "npc" {
+			id="npc-locations"
+		}>
+			<details class="text-xs">
+				<summary>Locations</summary>
+				if sec.HasPolestar {
+					<p>No zone-percent spawn points in world:questie; world:polestar yard points unplotted</p>
+				} else {
+					<p>No verified world:questie spawn points recorded.</p>
+				}
+			</details>
+			if sec.Build != "" {
+				if sectionProvenanceInline(ctx) {
+					<details class="record-section-prov text-xs">
+						<summary>Sources &amp; provenance</summary>
+						@locationsProvenance(sec)
+					</details>
+				} else {
+					{{ render.CollectPageProvExtra(ctx, "locations-prov", locationsProvenance(sec)) }}
+				}
+			}
+		</section>
+	} else {
 	<section data-section="locations" aria-label="Locations" class="space-y-3 rounded-box bg-base-200 border border-neutral p-4" if sec.Kind == "npc" {
 		id="npc-locations"
 	}>
 		<div class="flex flex-wrap items-baseline justify-between gap-2">
 			<h2 class="text-xs font-mono uppercase tracking-wider text-base-content/70">Locations</h2>
-			if sec.Build != "" {
-				<span class="font-mono text-xs text-base-content/60">world:questie · build { sec.Build }</span>
-			}
 		</div>
 		if sec.VendorLink != nil {
 			<p class="text-xs text-base-content/85">
@@ -97,7 +136,9 @@ templ LocationsSection(sec LocationsSectionVM) {
 							<th>Zone</th>
 							<th>X %</th>
 							<th>Y %</th>
-							<th>Source layer</th>
+							if uniformLocationLayerString(sec.Rows) == "" {
+								<th>Source layer</th>
+							}
 						</tr>
 					</thead>
 					<tbody>
@@ -106,7 +147,9 @@ templ LocationsSection(sec LocationsSectionVM) {
 								<td>@detailRecordLink(r.ZoneHref, r.ZoneName, nil)</td>
 								<td class="tabular-nums">{ r.XPct }</td>
 								<td class="tabular-nums">{ r.YPct }</td>
-								<td class="font-mono text-xs">{ r.Layer }</td>
+								if uniformLocationLayerString(sec.Rows) == "" {
+									<td class="font-mono text-xs">{ r.Layer }</td>
+								}
 							</tr>
 						}
 					</tbody>
@@ -126,21 +169,33 @@ templ LocationsSection(sec LocationsSectionVM) {
 					}
 				</p>
 			}
-		} else if sec.HasPolestar {
-			<p class="text-xs text-base-content/80">No zone-percent spawn points in world:questie; world:polestar yard points unplotted</p>
-		} else {
-			<p class="text-xs text-base-content/75">No verified world:questie spawn points recorded.</p>
+		}
+		if sec.Build != "" {
+			if sectionProvenanceInline(ctx) {
+				<details class="record-section-prov text-xs">
+					<summary>Sources &amp; provenance</summary>
+					@locationsProvenance(sec)
+				</details>
+			} else {
+				{{ render.CollectPageProvExtra(ctx, "locations-prov", locationsProvenance(sec)) }}
+			}
 		}
 	</section>
+	}
+}
+
+templ questLocationsProvenance(q QuestLocationsVM) {
+	<div class="text-xs space-y-1">
+		if q.Build != "" {
+			<div class="font-mono">world:questie · build { q.Build }</div>
+		}
+	</div>
 }
 
 templ QuestLocationsSection(q QuestLocationsVM) {
 	<section data-section="quest-locations" aria-label="Quest locations" class="space-y-3 rounded-box bg-base-200 border border-neutral p-4">
 		<div class="flex flex-wrap items-baseline justify-between gap-2">
 			<h2 class="text-xs font-mono uppercase tracking-wider text-base-content/70">Quest locations</h2>
-			if q.Build != "" {
-				<span class="font-mono text-xs text-base-content/60">world:questie · build { q.Build }</span>
-			}
 		</div>
 		if len(q.Maps) > 0 {
 			<div class="space-y-4">
@@ -160,7 +215,33 @@ templ QuestLocationsSection(q QuestLocationsVM) {
 				}
 			</p>
 		}
+		if q.Build != "" {
+			if sectionProvenanceInline(ctx) {
+				<details class="record-section-prov text-xs">
+					<summary>Sources &amp; provenance</summary>
+					@questLocationsProvenance(q)
+				</details>
+			} else {
+				{{ render.CollectPageProvExtra(ctx, "quest-locations-prov", questLocationsProvenance(q)) }}
+			}
+		}
 	</section>
+}
+
+templ vendorExtrasProvenance(v VendorExtrasVM) {
+	<div class="text-xs space-y-1">
+		if v.Build != "" {
+			<div class="font-mono">world:eglink · build { v.Build }</div>
+		}
+	</div>
+}
+
+templ vendorStockProvenance(v VendorExtrasVM) {
+	<div class="text-xs space-y-1">
+		if v.Build != "" {
+			<div class="font-mono">{ fmt.Sprintf("%d items", v.StockTotal) } · world:eglink · build { v.Build }</div>
+		}
+	</div>
 }
 
 templ VendorExtrasSections(v VendorExtrasVM) {
@@ -168,7 +249,7 @@ templ VendorExtrasSections(v VendorExtrasVM) {
 		<section data-section="vendor-stock" aria-label="Stock" class="space-y-3 rounded-box bg-base-200 border border-neutral p-4">
 			<div class="flex flex-wrap items-baseline justify-between gap-2">
 				<h2 class="text-xs font-mono uppercase tracking-wider text-base-content/70">Stock</h2>
-				<span class="font-mono text-xs text-base-content/60">{ fmt.Sprintf("%d items", v.StockTotal) } · world:eglink · build { v.Build }</span>
+				<span class="text-xs text-base-content/70">{ pluralCount(v.StockTotal, "item", "items") }</span>
 			</div>
 			<div class="overflow-x-auto rounded-box bg-base-100 border border-neutral">
 				<table class="stock-table table table-sm">
@@ -196,13 +277,22 @@ templ VendorExtrasSections(v VendorExtrasVM) {
 					</tbody>
 				</table>
 			</div>
+			if v.Build != "" {
+				if sectionProvenanceInline(ctx) {
+					<details class="record-section-prov text-xs">
+						<summary>Sources &amp; provenance</summary>
+						@vendorStockProvenance(v)
+					</details>
+				} else {
+					{{ render.CollectPageProvExtra(ctx, "vendor-stock-prov", vendorStockProvenance(v)) }}
+				}
+			}
 		</section>
 	}
 	if len(v.Positions) > 0 || v.NPCPageLink != nil {
 		<section data-section="vendor-positions" aria-label="Vendor locations" class="space-y-3 rounded-box bg-base-200 border border-neutral p-4">
 			<div class="flex flex-wrap items-baseline justify-between gap-2">
 				<h2 class="text-xs font-mono uppercase tracking-wider text-base-content/70">Vendor locations</h2>
-				<span class="font-mono text-xs text-base-content/60">world:eglink · build { v.Build }</span>
 			</div>
 			if v.NPCPageLink != nil {
 				<p class="text-xs text-base-content/85 flex flex-wrap items-baseline gap-x-2">
@@ -223,24 +313,52 @@ templ VendorExtrasSections(v VendorExtrasVM) {
 			if v.PositionMap != nil {
 				@RecordMapFigure(*v.PositionMap)
 			}
+			if v.Build != "" {
+				if sectionProvenanceInline(ctx) {
+					<details class="record-section-prov text-xs">
+						<summary>Sources &amp; provenance</summary>
+						@vendorExtrasProvenance(v)
+					</details>
+				} else {
+					{{ render.CollectPageProvExtra(ctx, "vendor-positions-prov", vendorExtrasProvenance(v)) }}
+				}
+			}
 		</section>
 	}
 }
 
-templ ItemSourcesSection(s ItemSourcesVM) {
-	<section data-section="item-sources" aria-label="Sources" class="space-y-3 rounded-box bg-base-200 border border-neutral p-4">
-		<h2 class="text-xs font-mono uppercase tracking-wider text-base-content/70">Sources</h2>
-		if len(s.Rows) == 0 {
-			<p class="text-xs text-base-content/75">No item-source rows recorded</p>
+templ itemSourcesProvenance(s ItemSourcesVM) {
+	<p class="text-xs text-base-content/70">
+		<span>{ fmt.Sprintf("Showing %d of %d", len(s.Rows), s.Total) }</span>
+		if s.LayerBuildsText != "" {
+			<span class="font-mono text-xs">{ s.LayerBuildsText }</span>
 		} else {
-			<p class="text-xs text-base-content/70">
-				<span>{ fmt.Sprintf("Showing %d of %d", len(s.Rows), s.Total) }</span>
-				if s.LayerBuildsText != "" {
-					<span class="font-mono text-xs">{ s.LayerBuildsText }</span>
+			<span class="font-mono text-xs">{ s.LayersText } · build { s.Build }</span>
+		}
+	</p>
+}
+
+templ itemSourcesEmptyNote() {
+	<p class="text-xs text-base-content/75">No item-source rows recorded</p>
+}
+
+templ ItemSourcesSection(s ItemSourcesVM) {
+	if len(s.Rows) == 0 {
+		if sectionProvenanceInline(ctx) {
+			@itemSourcesEmptyNote()
+		} else {
+			{{ render.CollectPageProvExtra(ctx, "item-sources-empty", itemSourcesEmptyNote()) }}
+		}
+	} else {
+		<section data-section="item-sources" aria-label="Sources" class="space-y-3 rounded-box bg-base-200 border border-neutral p-4">
+			<div class="flex flex-wrap items-baseline justify-between gap-2">
+				<h2 class="text-xs font-mono uppercase tracking-wider text-base-content/70">Sources</h2>
+				if s.Total > len(s.Rows) {
+					<span class="text-xs text-base-content/70">{ fmt.Sprintf("Showing %d of %d sources", len(s.Rows), s.Total) }</span>
 				} else {
-					<span class="font-mono text-xs">{ s.LayersText } · build { s.Build }</span>
+					<span class="text-xs text-base-content/70">{ pluralCount(s.Total, "source", "sources") }</span>
 				}
-			</p>
+			</div>
 			<div class="overflow-x-auto rounded-box bg-base-100 border border-neutral">
 				<table class="sources-table table table-sm">
 					<thead>
@@ -269,20 +387,41 @@ templ ItemSourcesSection(s ItemSourcesVM) {
 					</tbody>
 				</table>
 			</div>
+			if sectionProvenanceInline(ctx) {
+				<details class="record-section-prov text-xs">
+					<summary>Sources &amp; provenance</summary>
+					@itemSourcesProvenance(s)
+				</details>
+			} else {
+				{{ render.CollectPageProvExtra(ctx, "item-sources-prov", itemSourcesProvenance(s)) }}
+			}
+		</section>
+	}
+}
+
+templ itemSoldByProvenance(s ItemSoldByVM) {
+	<div class="text-xs space-y-1">
+		<p class="text-xs text-base-content/70">
+			<span>{ fmt.Sprintf("Showing %d of %d vendor NPC sources", len(s.Rows), s.Total) }</span>
+			<span class="font-mono text-xs">{ s.Layer } · build { s.Build }</span>
+		</p>
+		if s.Attribution != "" {
+			<p class="text-xs text-base-content/65">{ s.Attribution }</p>
 		}
-	</section>
+	</div>
 }
 
 templ ItemSoldBySection(s ItemSoldByVM) {
 	<section data-section="item-sold-by" aria-label="Sold by" class="space-y-3 rounded-box bg-base-200 border border-neutral p-4">
-		<h2 class="text-xs font-mono uppercase tracking-wider text-base-content/70">Sold by</h2>
+		<div class="flex flex-wrap items-baseline justify-between gap-2">
+			<h2 class="text-xs font-mono uppercase tracking-wider text-base-content/70">Sold by</h2>
+			if len(s.Rows) > 0 {
+				<span class="text-xs text-base-content/70">{ pluralCount(s.Total, "vendor source", "vendor sources") }</span>
+			}
+		</div>
 		if len(s.Rows) == 0 {
 			<p class="text-xs text-base-content/75">No vendor NPC rows recorded</p>
 		} else {
-			<p class="text-xs text-base-content/70">
-				<span>{ fmt.Sprintf("Showing %d of %d vendor NPC sources", len(s.Rows), s.Total) }</span>
-				<span class="font-mono text-xs">{ s.Layer } · build { s.Build }</span>
-			</p>
 			<ul class="sold-by-list space-y-1">
 				for _, r := range s.Rows {
 					<li class="text-sm">
@@ -293,23 +432,41 @@ templ ItemSoldBySection(s ItemSoldByVM) {
 					</li>
 				}
 			</ul>
-			if s.Attribution != "" {
-				<p class="text-xs text-base-content/65">{ s.Attribution }</p>
+			if sectionProvenanceInline(ctx) {
+				<details class="record-section-prov text-xs">
+					<summary>Sources &amp; provenance</summary>
+					@itemSoldByProvenance(s)
+				</details>
+			} else {
+				{{ render.CollectPageProvExtra(ctx, "item-sold-by-prov", itemSoldByProvenance(s)) }}
 			}
 		}
 	</section>
 }
 
+templ itemDroppedByProvenance(s ItemDroppedByVM) {
+	<div class="text-xs space-y-1">
+		<p class="text-xs text-base-content/70">
+			<span>{ fmt.Sprintf("Showing %d of %d dropped by NPC sources", len(s.Rows), s.Total) }</span>
+			<span class="font-mono text-xs">{ s.Layer } · build { s.Build }</span>
+		</p>
+		if s.Attribution != "" {
+			<p class="text-xs text-base-content/65">{ s.Attribution }</p>
+		}
+	</div>
+}
+
 templ ItemDroppedBySection(s ItemDroppedByVM) {
 	<section data-section="item-dropped-by" aria-label="Dropped by" class="space-y-3 rounded-box bg-base-200 border border-neutral p-4">
-		<h2 class="text-xs font-mono uppercase tracking-wider text-base-content/70">Dropped by</h2>
+		<div class="flex flex-wrap items-baseline justify-between gap-2">
+			<h2 class="text-xs font-mono uppercase tracking-wider text-base-content/70">Dropped by</h2>
+			if len(s.Rows) > 0 {
+				<span class="text-xs text-base-content/70">{ pluralCount(s.Total, "NPC source", "NPC sources") }</span>
+			}
+		</div>
 		if len(s.Rows) == 0 {
 			<p class="text-xs text-base-content/75">No drop NPC rows recorded</p>
 		} else {
-			<p class="text-xs text-base-content/70">
-				<span>{ fmt.Sprintf("Showing %d of %d dropped by NPC sources", len(s.Rows), s.Total) }</span>
-				<span class="font-mono text-xs">{ s.Layer } · build { s.Build }</span>
-			</p>
 			<ul class="dropped-by-list space-y-1">
 				for _, r := range s.Rows {
 					<li class="text-sm flex items-baseline gap-2" data-drop-row="1">
@@ -318,23 +475,48 @@ templ ItemDroppedBySection(s ItemDroppedByVM) {
 					</li>
 				}
 			</ul>
-			if s.Attribution != "" {
-				<p class="text-xs text-base-content/65">{ s.Attribution }</p>
+			if sectionProvenanceInline(ctx) {
+				<details class="record-section-prov text-xs">
+					<summary>Sources &amp; provenance</summary>
+					@itemDroppedByProvenance(s)
+				</details>
+			} else {
+				{{ render.CollectPageProvExtra(ctx, "item-dropped-by-prov", itemDroppedByProvenance(s)) }}
 			}
 		}
 	</section>
 }
 
+templ itemCraftedByProvenance(s ItemCraftedByVM) {
+	<div class="text-xs space-y-1">
+		<p class="text-xs text-base-content/70">
+			<span>{ fmt.Sprintf("Showing %d of %d crafting recipes", len(s.Recipes), s.Total) }</span>
+			<span class="font-mono text-xs">{ s.Layer } · build { s.Build }</span>
+		</p>
+		if s.Attribution != "" {
+			<p class="text-xs text-base-content/65">{ s.Attribution }</p>
+		}
+		if s.SkillLineNameSource != "" {
+			<p class="text-xs text-base-content/65">Skill-line names: { s.SkillLineNameSource }</p>
+		}
+	</div>
+}
+
 templ ItemCraftedBySection(s ItemCraftedByVM) {
 	<section data-section="item-crafted-by" aria-label="Crafted by" class="space-y-3 rounded-box bg-base-200 border border-neutral p-4">
-		<h2 class="text-xs font-mono uppercase tracking-wider text-base-content/70">Crafted by</h2>
+		<div class="flex flex-wrap items-baseline justify-between gap-2">
+			<h2 class="text-xs font-mono uppercase tracking-wider text-base-content/70">Crafted by</h2>
+			if len(s.Recipes) > 0 {
+				if s.Total > len(s.Recipes) {
+					<span class="text-xs text-base-content/70">{ fmt.Sprintf("Showing %d of %d recipes", len(s.Recipes), s.Total) }</span>
+				} else {
+					<span class="text-xs text-base-content/70">{ pluralCount(s.Total, "recipe", "recipes") }</span>
+				}
+			}
+		</div>
 		if len(s.Recipes) == 0 {
 			<p class="text-xs text-base-content/75">No crafting recipe recorded</p>
 		} else {
-			<p class="text-xs text-base-content/70">
-				<span>{ fmt.Sprintf("Showing %d of %d crafting recipes", len(s.Recipes), s.Total) }</span>
-				<span class="font-mono text-xs">{ s.Layer } · build { s.Build }</span>
-			</p>
 			for _, r := range s.Recipes {
 				<div class="crafted-by-recipe space-y-2" data-craft-recipe="1">
 					<p class="text-sm">
@@ -344,16 +526,25 @@ templ ItemCraftedBySection(s ItemCraftedByVM) {
 					<p class="text-xs text-base-content/80">
 						<span class="font-medium">{ r.SkillLineLabel }</span>
 						<span> · Required skill: { fmt.Sprintf("%d", r.LearnableSkill) }</span>
-						<span class="font-mono"> · skill level source: { r.LearnableSkillSource }</span>
 					</p>
-					<p class="text-xs text-base-content/80" data-craft-breakpoints="1">
-						<span class="font-medium">Skill breakpoints:</span>
-						<span> yellow { fmt.Sprintf("%d", r.YellowSkill) }</span>
-						<span> · grey { fmt.Sprintf("%d", r.GreySkill) }</span>
-						if r.SkillThresholdSource != "" {
-							<span class="font-mono"> · { r.SkillThresholdSource }</span>
+					<div class="text-xs text-base-content/80 space-y-1">
+						<p data-craft-breakpoints="1">
+							<span class="font-medium">Skill breakpoints:</span>
+							<span> yellow { fmt.Sprintf("%d", r.YellowSkill) }</span>
+							<span> · grey { fmt.Sprintf("%d", r.GreySkill) }</span>
+						</p>
+						if r.LearnableSkillSource != "" || r.SkillThresholdSource != "" {
+							<details class="record-inline-prov text-xs text-base-content/65">
+								<summary>Sources</summary>
+								if r.LearnableSkillSource != "" {
+									<span class="font-mono">skill level source: { r.LearnableSkillSource }</span>
+								}
+								if r.SkillThresholdSource != "" {
+									<span class="font-mono"> · { r.SkillThresholdSource }</span>
+								}
+							</details>
 						}
-					</p>
+					</div>
 					if len(r.TrainerNPCs) > 0 {
 						<p class="text-xs text-base-content/80">
 							<span class="font-medium">Trainers:</span>
@@ -383,26 +574,40 @@ templ ItemCraftedBySection(s ItemCraftedByVM) {
 					}
 				</div>
 			}
-			if s.Attribution != "" {
-				<p class="text-xs text-base-content/65">{ s.Attribution }</p>
-			}
-			if s.SkillLineNameSource != "" {
-				<p class="text-xs text-base-content/65">Skill-line names: { s.SkillLineNameSource }</p>
+			if sectionProvenanceInline(ctx) {
+				<details class="record-section-prov text-xs">
+					<summary>Sources &amp; provenance</summary>
+					@itemCraftedByProvenance(s)
+				</details>
+			} else {
+				{{ render.CollectPageProvExtra(ctx, "item-crafted-by-prov", itemCraftedByProvenance(s)) }}
 			}
 		}
 	</section>
 }
 
+templ questStarterItemsProvenance(s QuestStarterItemsVM) {
+	<div class="text-xs space-y-1">
+		<p class="text-xs text-base-content/70">
+			<span class="font-mono text-xs">{ s.Layer } · build { s.Build }</span>
+		</p>
+		if s.Attribution != "" {
+			<p class="text-xs text-base-content/65">{ s.Attribution }</p>
+		}
+	</div>
+}
+
 templ QuestStarterItemsSection(s QuestStarterItemsVM) {
 	<section data-section="quest-starter-items" aria-label="Started by item" class="space-y-3 rounded-box bg-base-200 border border-neutral p-4">
-		<h2 class="text-xs font-mono uppercase tracking-wider text-base-content/70">Started by item</h2>
+		<div class="flex flex-wrap items-baseline justify-between gap-2">
+			<h2 class="text-xs font-mono uppercase tracking-wider text-base-content/70">Started by item</h2>
+			if len(s.Rows) > 0 {
+				<span class="text-xs text-base-content/70">{ pluralCount(s.Total, "starter item", "starter items") }</span>
+			}
+		</div>
 		if len(s.Rows) == 0 {
 			<p class="text-xs text-base-content/75">No starter items recorded</p>
 		} else {
-			<p class="text-xs text-base-content/70">
-				<span>{ fmt.Sprintf("%d starter item(s) — items that start this quest (not NPC givers)", s.Total) }</span>
-				<span class="font-mono text-xs">{ s.Layer } · build { s.Build }</span>
-			</p>
 			<ul class="starter-items-list space-y-1">
 				for _, r := range s.Rows {
 					<li class="text-sm">
@@ -410,20 +615,38 @@ templ QuestStarterItemsSection(s QuestStarterItemsVM) {
 					</li>
 				}
 			</ul>
-			if s.Attribution != "" {
-				<p class="text-xs text-base-content/65">{ s.Attribution }</p>
+			if s.Attribution != "" || s.Layer != "" {
+				if sectionProvenanceInline(ctx) {
+					<details class="record-section-prov text-xs">
+						<summary>Sources &amp; provenance</summary>
+						@questStarterItemsProvenance(s)
+					</details>
+				} else {
+					{{ render.CollectPageProvExtra(ctx, "quest-starter-items-prov", questStarterItemsProvenance(s)) }}
+				}
 			}
 		}
 	</section>
+}
+
+templ questObjectStartersProvenance(s QuestObjectStartersVM) {
+	<div class="text-xs space-y-1">
+		<p class="text-xs text-base-content/70">
+			<span class="font-mono text-xs">{ fmt.Sprintf("%d object(s)", s.Total) } · { s.Layer } · build { s.Build }</span>
+		</p>
+		<p class="text-xs text-base-content/70" data-quest-object-starters-note="1">Gameobject quest starters from foreverfraddons qg object refs (books, posters, chests and similar); listed separately from NPC givers.</p>
+		if s.Attribution != "" {
+			<p class="text-xs text-base-content/65" data-quest-object-starters-attribution="1">{ s.Attribution }</p>
+		}
+	</div>
 }
 
 templ QuestObjectStartersSection(s QuestObjectStartersVM) {
 	<section data-section="quest-object-starters" aria-label="Object starters" class="space-y-3 rounded-box bg-base-200 border border-neutral p-4">
 		<div class="flex flex-wrap items-baseline justify-between gap-2">
 			<h2 class="text-xs font-mono uppercase tracking-wider text-base-content/70">Object starters</h2>
-			<span class="font-mono text-xs text-base-content/60">{ fmt.Sprintf("%d object(s)", s.Total) } · { s.Layer } · build { s.Build }</span>
+			<span class="text-xs text-base-content/70">{ pluralCount(s.Total, "object", "objects") }</span>
 		</div>
-		<p class="text-xs text-base-content/70" data-quest-object-starters-note="1">Gameobject quest starters from foreverfraddons qg object refs (books, posters, chests and similar); listed separately from NPC givers.</p>
 		<ul class="object-starters-list space-y-1">
 			for _, r := range s.Rows {
 				<li class="text-sm" data-object-starter-row="1">
@@ -431,19 +654,35 @@ templ QuestObjectStartersSection(s QuestObjectStartersVM) {
 				</li>
 			}
 		</ul>
-		if s.Attribution != "" {
-			<p class="text-xs text-base-content/65" data-quest-object-starters-attribution="1">{ s.Attribution }</p>
+		if sectionProvenanceInline(ctx) {
+			<details class="record-section-prov text-xs">
+				<summary>Sources &amp; provenance</summary>
+				@questObjectStartersProvenance(s)
+			</details>
+		} else {
+			{{ render.CollectPageProvExtra(ctx, "quest-object-starters-prov", questObjectStartersProvenance(s)) }}
 		}
 	</section>
+}
+
+templ objectStarterExtraProvenance(s ObjectStarterExtraQuestsVM) {
+	<div class="text-xs space-y-1">
+		<p class="text-xs text-base-content/70">
+			<span class="font-mono text-xs">{ fmt.Sprintf("%d quest(s)", s.Total) } · { s.Layer } · build { s.Build }</span>
+		</p>
+		<p class="text-xs text-base-content/70" data-object-starter-extra-note="1">Quests recorded in the reverse foreverfraddons quest.object_givers index that are not already in this object's existing quest_ids list.</p>
+		if s.Attribution != "" {
+			<p class="text-xs text-base-content/65" data-object-starter-extra-attribution="1">{ s.Attribution }</p>
+		}
+	</div>
 }
 
 templ ObjectStarterExtraQuestsSection(s ObjectStarterExtraQuestsVM) {
 	<section data-section="object-starter-quests-extra" aria-label="Additional object-started quests" class="space-y-3 rounded-box bg-base-200 border border-neutral p-4">
 		<div class="flex flex-wrap items-baseline justify-between gap-2">
 			<h2 class="text-xs font-mono uppercase tracking-wider text-base-content/70">Additional object-started quests</h2>
-			<span class="font-mono text-xs text-base-content/60">{ fmt.Sprintf("%d quest(s)", s.Total) } · { s.Layer } · build { s.Build }</span>
+			<span class="text-xs text-base-content/70">{ pluralCount(s.Total, "quest", "quests") }</span>
 		</div>
-		<p class="text-xs text-base-content/70" data-object-starter-extra-note="1">Quests recorded in the reverse foreverfraddons quest.object_givers index that are not already in this object's existing quest_ids list.</p>
 		<ul class="object-starter-quests-list space-y-1">
 			for _, r := range s.Rows {
 				<li class="text-sm" data-object-starter-quest-row="1">
@@ -451,24 +690,64 @@ templ ObjectStarterExtraQuestsSection(s ObjectStarterExtraQuestsVM) {
 				</li>
 			}
 		</ul>
-		if s.Attribution != "" {
-			<p class="text-xs text-base-content/65" data-object-starter-extra-attribution="1">{ s.Attribution }</p>
+		if sectionProvenanceInline(ctx) {
+			<details class="record-section-prov text-xs">
+				<summary>Sources &amp; provenance</summary>
+				@objectStarterExtraProvenance(s)
+			</details>
+		} else {
+			{{ render.CollectPageProvExtra(ctx, "object-starter-extra-prov", objectStarterExtraProvenance(s)) }}
 		}
 	</section>
+}
+
+templ spellLearnedFromProvenance(t SpellTrainersVM) {
+	<p class="text-xs text-base-content/70">
+		<span>{ fmt.Sprintf("%d source-backed client item source(s)", t.LearnedFromTotal) }</span>
+		if t.LearnedFromLayerText != "" {
+			<span class="font-mono text-xs">{ t.LearnedFromLayerText }</span>
+		}
+		<span>client item learn effects kept only when the item has held acquisition sources and a non-obsolete ItemClass (ItemXItemEffect → ItemEffect TriggerType=6); source-less DB2 links stay in the unconfirmed provenance note only.</span>
+	</p>
+}
+
+templ spellTrainersProvenance(t SpellTrainersVM) {
+	<div class="text-xs space-y-1">
+		<p class="text-xs text-base-content/70">
+			<span>{ fmt.Sprintf("Showing %d of %d", len(t.Rows), t.Total) }</span>
+			if t.LayerBuildsText != "" {
+				<span class="font-mono text-xs">{ t.LayerBuildsText }</span>
+			}
+			<span>synthesized trainer services (oracle:synth-trainer; per-row derivation + source layers; annot:foreverfraddons — Data from foreverfraddons/forever-db (GPL-3.0; CC BY-SA 4.0 parts) / world:eglink — Data from Efficient Games (https://efficient.games), licensed under CC BY 4.0; not a client-verified complete class-trainer census). Cost key: copper. Zone/coords only when held (world:questie spawn points); — means not held.</span>
+		</p>
+		<ul class="space-y-0.5">
+			for _, r := range t.Rows {
+				<li>
+					<span>{ r.TrainerLink.Name }</span>
+					<span> · { r.Layer }</span>
+					if r.Derivation != "" {
+						<span> · { r.Derivation }</span>
+					}
+					if r.EGPObserved {
+						<span> · EG observed</span>
+					}
+					if r.RankText != "" {
+						<span> · { r.RankText }</span>
+					}
+				</li>
+			}
+		</ul>
+	</div>
 }
 
 templ SpellTrainersSection(t SpellTrainersVM) {
 	<section data-section="spell-trainers" aria-label="Taught by (trainer records)" class="space-y-3 rounded-box bg-base-200 border border-neutral p-4">
 		if len(t.LearnedFrom) > 0 {
 			<div data-block="learned-from" class="space-y-2">
-				<h2 class="text-xs font-mono uppercase tracking-wider text-base-content/70">Learned from (client item)</h2>
-				<p class="text-xs text-base-content/70">
-					<span>{ fmt.Sprintf("%d source-backed client item source(s)", t.LearnedFromTotal) }</span>
-					if t.LearnedFromLayerText != "" {
-						<span class="font-mono text-xs">{ t.LearnedFromLayerText }</span>
-					}
-					<span>client item learn effects kept only when the item has held acquisition sources and a non-obsolete ItemClass (ItemXItemEffect → ItemEffect TriggerType=6); source-less DB2 links stay in the unconfirmed provenance note only.</span>
-				</p>
+				<div class="flex flex-wrap items-baseline justify-between gap-2">
+					<h2 class="text-xs font-mono uppercase tracking-wider text-base-content/70">Learned from (client item)</h2>
+					<span class="text-xs text-base-content/70">{ pluralCount(t.LearnedFromTotal, "source-backed client item", "source-backed client items") }</span>
+				</div>
 				<ul class="learned-from-list space-y-1">
 					for _, li := range t.LearnedFrom {
 						<li class="flex flex-wrap items-center gap-2 text-sm">
@@ -482,69 +761,82 @@ templ SpellTrainersSection(t SpellTrainersVM) {
 						</li>
 					}
 				</ul>
+				if sectionProvenanceInline(ctx) {
+					<details class="record-section-prov text-xs">
+						<summary>Sources &amp; provenance</summary>
+						@spellLearnedFromProvenance(t)
+					</details>
+				} else {
+					{{ render.CollectPageProvExtra(ctx, "spell-learned-from-prov", spellLearnedFromProvenance(t)) }}
+				}
 			</div>
 		}
-		<h2 class="text-xs font-mono uppercase tracking-wider text-base-content/70">Taught by (trainer records)</h2>
+		<div class="flex flex-wrap items-baseline justify-between gap-2">
+			<h2 class="text-xs font-mono uppercase tracking-wider text-base-content/70">Taught by</h2>
+			if len(t.Rows) > 0 {
+				<span class="text-xs text-base-content/70">{ trainerCountLabel(t) }</span>
+			}
+		</div>
 		if len(t.Rows) == 0 {
 			<p class="text-xs text-base-content/75">No trainer_service rows recorded for this spell.</p>
 		} else {
-			<p class="text-xs text-base-content/70">
-				<span>{ fmt.Sprintf("Showing %d of %d", len(t.Rows), t.Total) }</span>
-				if t.LayerBuildsText != "" {
-					<span class="font-mono text-xs">{ t.LayerBuildsText }</span>
-				}
-				<span>synthesized trainer services (oracle:synth-trainer; per-row derivation + source layers; annot:foreverfraddons — Data from foreverfraddons/forever-db (GPL-3.0; CC BY-SA 4.0 parts) / world:eglink — Data from Efficient Games (https://efficient.games), licensed under CC BY 4.0; not a client-verified complete class-trainer census). Cost key: copper. Zone/coords only when held (world:questie spawn points); — means not held.</span>
-			</p>
 			<div class="overflow-x-auto rounded-box bg-base-100 border border-neutral">
 				<table class="trainers-table table table-sm">
 					<thead>
 						<tr class="text-xs text-base-content/70 border-neutral">
 							<th>Trainer</th>
-							<th>Required level</th>
+							<th>Location</th>
+							<th>Level</th>
 							<th>Cost</th>
-							<th>Rank</th>
-							<th>Source layer</th>
-							<th>Zone</th>
-							<th>Coords</th>
 						</tr>
 					</thead>
 					<tbody>
 						for _, r := range t.Rows {
 							<tr class="border-neutral align-top">
 								<td>@detailRecordLink(r.TrainerLink.Href, r.TrainerLink.Name, r.TrainerLink.Quality)</td>
-								<td class="tabular-nums text-xs">{ r.LevelText }</td>
-								<td class="text-xs tabular-nums">{ r.CostText }</td>
-								<td class="text-xs">{ r.RankText }</td>
-								<td class="font-mono text-xs">
-									{ r.Layer }
-									if r.Derivation != "" {
-										<div class="text-xs text-base-content/70" title={ r.Attribution }>{ r.Derivation }</div>
-									}
-									if r.EGPObserved {
-										<div class="text-xs text-base-content/70">EG observed</div>
-									}
-								</td>
 								<td class="text-xs">
 									if r.ZoneHref != "" {
 										@detailRecordLink(r.ZoneHref, r.ZoneName, nil)
+										if r.CoordsText != "" {
+											<span class="ml-1 text-base-content/70 tabular-nums">{ r.CoordsText }</span>
+										}
+									} else if r.CoordsText != "" {
+										<span class="tabular-nums text-base-content/70">{ r.CoordsText }</span>
 									} else {
 										<span>—</span>
 									}
 								</td>
-								<td class="text-xs tabular-nums">
-									if r.CoordsText != "" {
-										<span>{ r.CoordsText }</span>
-									} else {
-										<span>—</span>
-									}
-								</td>
+								<td class="tabular-nums text-xs">{ r.LevelText }</td>
+								<td class="text-xs tabular-nums">{ r.CostText }</td>
 							</tr>
 						}
 					</tbody>
 				</table>
 			</div>
+			if sectionProvenanceInline(ctx) {
+				<details class="record-section-prov text-xs">
+					<summary>Sources &amp; provenance</summary>
+					@spellTrainersProvenance(t)
+				</details>
+			} else {
+				{{ render.CollectPageProvExtra(ctx, "spell-trainers-prov", spellTrainersProvenance(t)) }}
+			}
 		}
 	</section>
+}
+
+templ spellRecipeBooksProvenance(t SpellTrainersVM) {
+	<div class="text-xs space-y-1">
+		<p class="text-xs text-base-content/70">
+			<span class="font-mono text-xs">{ fmt.Sprintf("%d recipe-book item source(s)", t.RecipeBooksTotal) }</span>
+			if t.RecipeBooksLayerText != "" {
+				<span class="font-mono text-xs">{ t.RecipeBooksLayerText }</span>
+			}
+		</p>
+		<p class="text-xs text-base-content/70" data-recipe-books-provenance="1">
+			Recipe-book teaching links from foreverfraddons/forever-db recipe data (<span class="font-mono">Data from foreverfraddons/forever-db (GPL-3.0; CC BY-SA 4.0 parts)</span>), cross-checked against client ItemEffect teach effects (TriggerType=6) on build 1.60.1.71619.
+		</p>
+	</div>
 }
 
 templ SpellRecipeBooksSection(t SpellTrainersVM) {
@@ -552,14 +844,8 @@ templ SpellRecipeBooksSection(t SpellTrainersVM) {
 		<section data-section="spell-recipe-books" aria-label="Recipe books" class="space-y-3 rounded-box bg-base-200 border border-neutral p-4">
 			<div class="flex flex-wrap items-baseline justify-between gap-2">
 				<h2 class="text-xs font-mono uppercase tracking-wider text-base-content/70">Recipe books</h2>
-				<span class="font-mono text-xs text-base-content/60">{ fmt.Sprintf("%d recipe-book item source(s)", t.RecipeBooksTotal) }</span>
-				if t.RecipeBooksLayerText != "" {
-					<span class="font-mono text-xs text-base-content/60">{ t.RecipeBooksLayerText }</span>
-				}
+				<span class="text-xs text-base-content/70">{ pluralCount(t.RecipeBooksTotal, "recipe book", "recipe books") }</span>
 			</div>
-			<p class="text-xs text-base-content/70" data-recipe-books-provenance="1">
-				Recipe-book teaching links from foreverfraddons/forever-db recipe data (<span class="font-mono">Data from foreverfraddons/forever-db (GPL-3.0; CC BY-SA 4.0 parts)</span>), cross-checked against client ItemEffect teach effects (TriggerType=6) on build 1.60.1.71619.
-			</p>
 			<ul class="recipe-books-list space-y-1">
 				for _, rb := range t.RecipeBooks {
 					<li class="flex flex-wrap items-center gap-2 text-sm" data-recipe-book-row="1">
@@ -567,57 +853,119 @@ templ SpellRecipeBooksSection(t SpellTrainersVM) {
 					</li>
 				}
 			</ul>
+			if sectionProvenanceInline(ctx) {
+				<details class="record-section-prov text-xs">
+					<summary>Sources &amp; provenance</summary>
+					@spellRecipeBooksProvenance(t)
+				</details>
+			} else {
+				{{ render.CollectPageProvExtra(ctx, "spell-recipe-books-prov", spellRecipeBooksProvenance(t)) }}
+			}
 		</section>
 	}
 }
 
+templ sourceMapProvenance(s ItemSourceMapVM) {
+	<div class="text-xs space-y-1">
+		if s.Build != "" {
+			<div class="font-mono">world:questie · build { s.Build }</div>
+		}
+	</div>
+}
+
+templ itemSourceMapEmpty(s ItemSourceMapVM) {
+	<details class="text-xs text-base-content/70">
+		<summary>Source map</summary>
+		<p>{ s.Caption }</p>
+	</details>
+}
+
 templ ItemSourceMapSection(s ItemSourceMapVM) {
-	<section data-section="item-source-map" aria-labelledby="item-source-map-heading" class="space-y-3 rounded-box bg-base-200 border border-neutral p-4">
-		<div class="flex flex-wrap items-baseline justify-between gap-2">
-			<h2 id="item-source-map-heading" class="text-xs font-mono uppercase tracking-wider text-base-content/70">Source map</h2>
-			if s.Build != "" {
-				<span class="font-mono text-xs text-base-content/60">world:questie · build { s.Build }</span>
-			}
-		</div>
-		if len(s.Maps) > 0 {
+	if len(s.Maps) == 0 {
+		<section data-section="item-source-map" aria-labelledby="item-source-map-heading" class="text-xs text-base-content/70">
+			@itemSourceMapEmpty(s)
+		</section>
+	} else {
+		<section data-section="item-source-map" aria-labelledby="item-source-map-heading" class="space-y-3 rounded-box bg-base-200 border border-neutral p-4">
+			<div class="flex flex-wrap items-baseline justify-between gap-2">
+				<h2 id="item-source-map-heading" class="text-xs font-mono uppercase tracking-wider text-base-content/70">Source map</h2>
+			</div>
 			<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,18rem),1fr));gap:1rem;">
 				for _, m := range s.Maps {
 					@RecordMapFigure(m)
 				}
 			</div>
 			<p class="text-xs text-base-content/70">{ s.Caption }</p>
-		} else {
-			<p class="text-xs text-base-content/80">{ s.Caption }</p>
+			if s.Build != "" {
+				if sectionProvenanceInline(ctx) {
+					<details class="record-section-prov text-xs">
+						<summary>Sources &amp; provenance</summary>
+						@sourceMapProvenance(s)
+					</details>
+				} else {
+					{{ render.CollectPageProvExtra(ctx, "item-source-map-prov", sourceMapProvenance(s)) }}
+				}
+			}
+		</section>
+	}
+}
+
+templ spellTrainerMapProvenance(s SpellTrainerMapVM) {
+	<div class="text-xs space-y-1">
+		if s.Build != "" {
+			<div class="font-mono">world:questie · build { s.Build }</div>
 		}
-	</section>
+	</div>
+}
+
+templ spellTrainerMapEmpty(s SpellTrainerMapVM) {
+	<details class="text-xs text-base-content/70">
+		<summary>Trainer map</summary>
+		<p>{ s.Caption }</p>
+	</details>
 }
 
 templ SpellTrainerMapSection(s SpellTrainerMapVM) {
-	<section data-section="spell-trainer-map" aria-labelledby="spell-trainer-map-heading" class="space-y-3 rounded-box bg-base-200 border border-neutral p-4">
-		<div class="flex flex-wrap items-baseline justify-between gap-2">
-			<h2 id="spell-trainer-map-heading" class="text-xs font-mono uppercase tracking-wider text-base-content/70">Trainer map</h2>
-			if s.Build != "" {
-				<span class="font-mono text-xs text-base-content/60">world:questie · build { s.Build }</span>
-			}
-		</div>
-		if len(s.Maps) > 0 {
+	if len(s.Maps) == 0 {
+		<section data-section="spell-trainer-map" aria-labelledby="spell-trainer-map-heading" class="text-xs text-base-content/70">
+			@spellTrainerMapEmpty(s)
+		</section>
+	} else {
+		<section data-section="spell-trainer-map" aria-labelledby="spell-trainer-map-heading" class="space-y-3 rounded-box bg-base-200 border border-neutral p-4">
+			<div class="flex flex-wrap items-baseline justify-between gap-2">
+				<h2 id="spell-trainer-map-heading" class="text-xs font-mono uppercase tracking-wider text-base-content/70">Trainer map</h2>
+			</div>
 			<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,18rem),1fr));gap:1rem;">
 				for _, m := range s.Maps {
 					@RecordMapFigure(m)
 				}
 			</div>
 			<p class="text-xs text-base-content/75">{ s.Caption }</p>
-		} else {
-			<p class="text-xs text-base-content/80">{ s.Caption }</p>
-		}
-	</section>
+			if s.Build != "" {
+				if sectionProvenanceInline(ctx) {
+					<details class="record-section-prov text-xs">
+						<summary>Sources &amp; provenance</summary>
+						@spellTrainerMapProvenance(s)
+					</details>
+				} else {
+					{{ render.CollectPageProvExtra(ctx, "spell-trainer-map-prov", spellTrainerMapProvenance(s)) }}
+				}
+			}
+		</section>
+	}
+}
+
+templ spellRankClassicProvenance(r SpellRankFamily) {
+	<div class="text-xs space-y-1">
+		<div class="font-mono">Forever { r.ForeverBuild } · Classic Era { r.ClassicBuild } ({ r.ClassicProduct }, comparison only)</div>
+		<p class="text-xs text-base-content/70 max-w-[65ch]">{ r.ClassicNote }</p>
+	</div>
 }
 
 templ SpellRankClassicSection(r SpellRankFamily) {
 	<section data-section="spell-ranks" aria-labelledby="spell-ranks-heading" class="space-y-3 rounded-box bg-base-200 border border-neutral p-4" data-rank-verdict={ r.Verdict }>
 		<div class="flex flex-wrap items-baseline justify-between gap-2">
 			<h2 id="spell-ranks-heading" class="text-xs font-mono uppercase tracking-wider text-base-content/70">All ranks vs Classic</h2>
-			<span class="font-mono text-xs text-base-content/60">Forever { r.ForeverBuild } · Classic Era { r.ClassicBuild } ({ r.ClassicProduct }, comparison only)</span>
 		</div>
 		<p class="text-xs text-base-content/85 rank-diff-summary max-w-[65ch]" data-rank-diff-summary={ r.Verdict }>{ r.Summary }</p>
 		<div class="overflow-x-auto rounded-box bg-base-100 border border-neutral">
@@ -658,15 +1006,33 @@ templ SpellRankClassicSection(r SpellRankFamily) {
 				</tbody>
 			</table>
 		</div>
-		<p class="text-xs text-base-content/70 max-w-[65ch]">{ r.ClassicNote }</p>
+		if sectionProvenanceInline(ctx) {
+			<details class="record-section-prov text-xs">
+				<summary>Sources &amp; provenance</summary>
+				@spellRankClassicProvenance(r)
+			</details>
+		} else {
+			{{ render.CollectPageProvExtra(ctx, "spell-ranks-prov", spellRankClassicProvenance(r)) }}
+		}
 	</section>
+}
+
+templ itemTeachesProvenance(t ItemTeachesResult) {
+	<div class="text-xs space-y-1">
+		<div class="font-mono">{ t.Layer } · build { t.Build }</div>
+		for _, sp := range t.Spells {
+			if sp.DescriptionSource != "" {
+				<div class="font-mono">{ sp.DescriptionSource } · build { sp.DescriptionBuild }</div>
+			}
+		}
+		<p class="text-xs text-base-content/70">{ t.Note }</p>
+	</div>
 }
 
 templ ItemTeachesSection(t ItemTeachesResult) {
 	<section data-section="item-teaches" aria-labelledby="item-teaches-heading" class="space-y-3 rounded-box bg-base-200 border border-neutral p-4">
 		<div class="flex flex-wrap items-baseline justify-between gap-2">
 			<h2 id="item-teaches-heading" class="text-xs font-mono uppercase tracking-wider text-base-content/70">Teaches</h2>
-			<span class="font-mono text-xs text-base-content/60">{ t.Layer } · build { t.Build }</span>
 		</div>
 		<ul class="item-teaches-list space-y-2">
 			for _, sp := range t.Spells {
@@ -680,120 +1046,203 @@ templ ItemTeachesSection(t ItemTeachesResult) {
 					</p>
 					if sp.Description != "" {
 						<p class="text-xs text-base-content/85" data-item-use-text><span class="font-semibold">Use:</span> { sp.Description }</p>
-						if sp.DescriptionSource != "" {
-							<span class="font-mono text-xs text-base-content/60">{ sp.DescriptionSource } · build { sp.DescriptionBuild }</span>
-						}
 					} else if sp.DescriptionStatus == "not_computed" {
 						<p class="text-xs text-base-content/70" data-item-use-not-computed>Use text not computed: the client tooltip template has unresolved tokens (raw template kept on the taught spell's page provenance).</p>
 					}
 				</li>
 			}
 		</ul>
-		<p class="text-xs text-base-content/70">{ t.Note }</p>
+		if sectionProvenanceInline(ctx) {
+			<details class="record-section-prov text-xs">
+				<summary>Sources &amp; provenance</summary>
+				@itemTeachesProvenance(t)
+			</details>
+		} else {
+			{{ render.CollectPageProvExtra(ctx, "item-teaches-prov", itemTeachesProvenance(t)) }}
+		}
 	</section>
+}
+
+templ npcServicesProvenance(s NPCServicesVM) {
+	<div class="text-xs space-y-1">
+		<div class="font-mono">{ s.Layer } · build { s.TargetBuild }</div>
+		<p class="text-xs text-base-content/70" data-service-note="1">{ s.Note }</p>
+		<p class="text-xs text-base-content/65" data-service-attribution="1">{ s.Attribution } · layer { s.Layer } · target build { s.TargetBuild }</p>
+	</div>
 }
 
 templ NPCServicesSection(s NPCServicesVM) {
 	<section data-section="npc-services" aria-label="Services" class="space-y-3 rounded-box bg-base-200 border border-neutral p-4">
 		<div class="flex flex-wrap items-baseline justify-between gap-2">
 			<h2 class="text-xs font-mono uppercase tracking-wider text-base-content/70">Services</h2>
-			<span class="font-mono text-xs text-base-content/60">{ s.Layer } · build { s.TargetBuild }</span>
 		</div>
 		<ul class="npc-services-list list-disc pl-5 space-y-0.5 text-sm">
 			for _, e := range s.Entries {
 				<li data-service-entry="1" data-service-code={ e.Code }>{ e.Label }</li>
 			}
 		</ul>
-		<p class="text-xs text-base-content/70" data-service-note="1">{ s.Note }</p>
-		<p class="text-xs text-base-content/65" data-service-attribution="1">{ s.Attribution } · layer { s.Layer } · target build { s.TargetBuild }</p>
+		if sectionProvenanceInline(ctx) {
+			<details class="record-section-prov text-xs">
+				<summary>Sources &amp; provenance</summary>
+				@npcServicesProvenance(s)
+			</details>
+		} else {
+			{{ render.CollectPageProvExtra(ctx, "npc-services-prov", npcServicesProvenance(s)) }}
+		}
 	</section>
+}
+
+templ npcVendorStockProvenance(s NPCVendorStockVM) {
+	<div class="text-xs space-y-1">
+		<div class="font-mono">{ fmt.Sprintf("%d items", s.Total) } · { s.LayerText } · build { s.Build }</div>
+		<p class="text-xs text-base-content/70" data-vendor-stock-note="1">{ s.Note }</p>
+		if s.Attribution != "" {
+			<p class="text-xs text-base-content/65" data-vendor-stock-attribution="1">{ s.Attribution }</p>
+		}
+	</div>
+}
+
+templ NPCSellsTable(s NPCVendorStockVM, rows []NPCVendorStockRowVM) {
+	<table class="vendors-stock-table table table-sm">
+		<thead>
+			<tr class="text-xs text-base-content/70 border-neutral">
+				<th>Item</th>
+				<th>Source</th>
+				<th>Stack</th>
+				<th>Price</th>
+			</tr>
+		</thead>
+		<tbody>
+			for _, r := range rows {
+				<tr class="border-neutral align-top" data-vendor-stock-row="1" data-item-id={ fmt.Sprintf("%d", r.ItemID) } data-source={ r.SourceKey }>
+					<td>
+						@detailRecordLink(r.ItemLink.Href, r.ItemLink.Name, r.ItemLink.Quality)
+						if r.LimitedStockNote != "" {
+							<span class="block text-xs text-base-content/70" data-limited-stock-note="1">{ r.LimitedStockNote }</span>
+						}
+					</td>
+					<td class="font-mono text-xs" data-source-flag={ r.SourceKey }>{ r.SourceKey }</td>
+					<td class="tabular-nums">{ r.StackText }</td>
+					<td class="tabular-nums">{ r.CostText }</td>
+				</tr>
+			}
+		</tbody>
+	</table>
 }
 
 templ NPCVendorStockSection(s NPCVendorStockVM) {
 	<section data-section="npc-sells" aria-label="Sells" class="space-y-3 rounded-box bg-base-200 border border-neutral p-4">
 		<div class="flex flex-wrap items-baseline justify-between gap-2">
 			<h2 class="text-xs font-mono uppercase tracking-wider text-base-content/70">Sells</h2>
-			<span class="font-mono text-xs text-base-content/60">{ fmt.Sprintf("%d items", s.Total) } · { s.LayerText } · build { s.Build }</span>
+			<span class="text-xs text-base-content/70">{ pluralCount(s.Total, "item", "items") }</span>
 		</div>
-		<p class="text-xs text-base-content/70" data-vendor-stock-note="1">{ s.Note }</p>
 		<div class="overflow-x-auto rounded-box bg-base-100 border border-neutral">
-			<table class="vendors-stock-table table table-sm">
-				<thead>
-					<tr class="text-xs text-base-content/70 border-neutral">
-						<th>Item</th>
-						<th>Source</th>
-						<th>Stack</th>
-						<th>Price</th>
-					</tr>
-				</thead>
-				<tbody>
-					for _, r := range s.Rows {
-						<tr class="border-neutral align-top" data-vendor-stock-row="1" data-item-id={ fmt.Sprintf("%d", r.ItemID) } data-source={ r.SourceKey }>
-							<td>
-								@detailRecordLink(r.ItemLink.Href, r.ItemLink.Name, r.ItemLink.Quality)
-								if r.LimitedStockNote != "" {
-									<span class="block text-xs text-base-content/70" data-limited-stock-note="1">{ r.LimitedStockNote }</span>
-								}
-							</td>
-							<td class="font-mono text-xs" data-source-flag={ r.SourceKey }>{ r.SourceKey }</td>
-							<td class="tabular-nums">{ r.StackText }</td>
-							<td class="tabular-nums">{ r.CostText }</td>
-						</tr>
-					}
-				</tbody>
-			</table>
+			@NPCSellsTable(s, s.Rows)
 		</div>
-		if s.Attribution != "" {
-			<p class="text-xs text-base-content/65" data-vendor-stock-attribution="1">{ s.Attribution }</p>
+		if sectionProvenanceInline(ctx) {
+			<details class="record-section-prov text-xs">
+				<summary>Sources &amp; provenance</summary>
+				@npcVendorStockProvenance(s)
+			</details>
+		} else {
+			{{ render.CollectPageProvExtra(ctx, "npc-sells-prov", npcVendorStockProvenance(s)) }}
 		}
 	</section>
+}
+
+templ npcLootProvenance(s NPCLootVM) {
+	<div class="text-xs space-y-1">
+		<div class="font-mono">{ fmt.Sprintf("%d items", s.Total) } · { s.LayerText } · build { s.Build }</div>
+		if key := lootUniformSourceKey(s.Rows); key != "" {
+			<div class="font-mono">Source: { key }</div>
+		}
+		<p class="text-xs text-base-content/70" data-npc-loot-note="1">{ s.Note }</p>
+		if s.Attribution != "" {
+			<p class="text-xs text-base-content/65" data-npc-loot-attribution="1">{ s.Attribution }</p>
+		}
+	</div>
+}
+
+templ NPCLootTable(s NPCLootVM, rows []NPCLootRowVM, showSource bool) {
+	<table class="vendors-stock-table table table-sm">
+		<thead>
+			<tr class="text-xs text-base-content/70 border-neutral">
+				<th>Item</th>
+				if showSource {
+					<th>Source</th>
+				}
+				<th>Rate</th>
+			</tr>
+		</thead>
+		<tbody>
+			for _, r := range rows {
+				<tr class="border-neutral align-top" data-npc-loot-row="1" data-item-id={ fmt.Sprintf("%d", r.ItemID) } data-source={ r.SourceKey }>
+					<td>@detailRecordLink(r.ItemLink.Href, r.ItemLink.Name, r.ItemLink.Quality)</td>
+					if showSource {
+						<td class="font-mono text-xs" data-source-flag={ r.SourceKey }>{ r.SourceKey }</td>
+					}
+					<td class="tabular-nums" data-loot-rate={ r.RateText }>{ r.RateText }</td>
+				</tr>
+			}
+		</tbody>
+	</table>
 }
 
 templ NPCLootSection(s NPCLootVM) {
 	<section data-section="npc-loot" aria-label="Loot" class="space-y-3 rounded-box bg-base-200 border border-neutral p-4">
 		<div class="flex flex-wrap items-baseline justify-between gap-2">
 			<h2 class="text-xs font-mono uppercase tracking-wider text-base-content/70">Loot</h2>
-			<span class="font-mono text-xs text-base-content/60">{ fmt.Sprintf("%d items", s.Total) } · { s.LayerText } · build { s.Build }</span>
+			<span class="text-xs text-base-content/70">{ pluralCount(s.Total, "item", "items") }</span>
 		</div>
-		<p class="text-xs text-base-content/70" data-npc-loot-note="1">{ s.Note }</p>
 		<div class="overflow-x-auto rounded-box bg-base-100 border border-neutral">
-			<table class="vendors-stock-table table table-sm">
-				<thead>
-					<tr class="text-xs text-base-content/70 border-neutral">
-						<th>Item</th>
-						<th>Source</th>
-						<th>Rate</th>
-					</tr>
-				</thead>
-				<tbody>
-					for _, r := range s.Rows {
-						<tr class="border-neutral align-top" data-npc-loot-row="1" data-item-id={ fmt.Sprintf("%d", r.ItemID) } data-source={ r.SourceKey }>
-							<td>@detailRecordLink(r.ItemLink.Href, r.ItemLink.Name, r.ItemLink.Quality)</td>
-							<td class="font-mono text-xs" data-source-flag={ r.SourceKey }>{ r.SourceKey }</td>
-							<td class="tabular-nums" data-loot-rate={ r.RateText }>{ r.RateText }</td>
-						</tr>
-					}
-				</tbody>
-			</table>
+			if len(s.Rows) > 40 {
+				@NPCLootTable(s, s.Rows[:25], lootUniformSourceKey(s.Rows) == "")
+				<details class="record-more-rows text-xs">
+					<summary>Show remaining { fmt.Sprintf("%d", len(s.Rows)-25) } items</summary>
+					<div class="mt-2 overflow-x-auto rounded-box bg-base-100 border border-neutral">
+						@NPCLootTable(s, s.Rows[25:], lootUniformSourceKey(s.Rows) == "")
+					</div>
+				</details>
+			} else {
+				@NPCLootTable(s, s.Rows, lootUniformSourceKey(s.Rows) == "")
+			}
 		</div>
-		if s.Attribution != "" {
-			<p class="text-xs text-base-content/65" data-npc-loot-attribution="1">{ s.Attribution }</p>
+		if sectionProvenanceInline(ctx) {
+			<details class="record-section-prov text-xs">
+				<summary>Sources &amp; provenance</summary>
+				@npcLootProvenance(s)
+			</details>
+		} else {
+			{{ render.CollectPageProvExtra(ctx, "npc-loot-prov", npcLootProvenance(s)) }}
 		}
 	</section>
+}
+
+templ npcProfessionRanksProvenance(s NPCProfessionRanksVM) {
+	<div class="text-xs space-y-1">
+		<div class="font-mono">{ s.Layer } · build { s.TargetBuild }</div>
+		<p class="text-xs text-base-content/70" data-profession-ranks-note="1">{ s.Note }</p>
+		<p class="text-xs text-base-content/65" data-profession-ranks-attribution="1">{ s.Attribution } · layer { s.Layer } · target build { s.TargetBuild }</p>
+	</div>
 }
 
 templ NPCProfessionRanksSection(s NPCProfessionRanksVM) {
 	<section data-section="npc-profession-ranks" aria-label="Profession training" class="space-y-3 rounded-box bg-base-200 border border-neutral p-4">
 		<div class="flex flex-wrap items-baseline justify-between gap-2">
 			<h2 class="text-xs font-mono uppercase tracking-wider text-base-content/70">Profession training</h2>
-			<span class="font-mono text-xs text-base-content/60">{ s.Layer } · build { s.TargetBuild }</span>
 		</div>
 		<ul class="npc-profession-ranks-list list-disc pl-5 space-y-0.5 text-sm">
 			for _, e := range s.Entries {
 				<li data-profession-rank-entry="1" data-skill-line={ fmt.Sprintf("%d", e.SkillLine) } data-step={ fmt.Sprintf("%d", e.Step) } data-rank-label={ e.RankLabel } data-skill-line-name={ e.SkillLineName }>{ e.SkillLineName } — { e.RankLabel }</li>
 			}
 		</ul>
-		<p class="text-xs text-base-content/70" data-profession-ranks-note="1">{ s.Note }</p>
-		<p class="text-xs text-base-content/65" data-profession-ranks-attribution="1">{ s.Attribution } · layer { s.Layer } · target build { s.TargetBuild }</p>
+		if sectionProvenanceInline(ctx) {
+			<details class="record-section-prov text-xs">
+				<summary>Sources &amp; provenance</summary>
+				@npcProfessionRanksProvenance(s)
+			</details>
+		} else {
+			{{ render.CollectPageProvExtra(ctx, "npc-profession-ranks-prov", npcProfessionRanksProvenance(s)) }}
+		}
 	</section>
 }

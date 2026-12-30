@@ -488,15 +488,20 @@ func TestSpellDescriptionLabelAndTrainersSection(t *testing.T) {
 		t.Errorf("cost cell not formatted via copper decoder + FormatMoney: %q", row1.Text())
 	}
 	// Row 1 has level 0 -> dash, never implying a 0 requirement.
+	// Trainer table columns: Trainer, Location, Level, Cost.
 	cells := row1.Find("td")
-	if strings.TrimSpace(cells.Eq(1).Text()) != "—" {
-		t.Errorf("level 0 Required level cell = %q, want —", strings.TrimSpace(cells.Eq(1).Text()))
+	if len(cells.Slice(0, cells.Length()).Nodes) != 4 {
+		t.Errorf("trainer row cell count = %d, want 4 clean columns", cells.Length())
 	}
-	if got := strings.TrimSpace(sec.Find("table.trainers-table tbody tr").Eq(1).Find("td").Eq(1).Text()); got != "20" {
-		t.Errorf("level 20 Required level cell = %q, want 20", got)
+	if strings.TrimSpace(cells.Eq(2).Text()) != "—" {
+		t.Errorf("level 0 Level cell = %q, want —", strings.TrimSpace(cells.Eq(2).Text()))
 	}
-	if !strings.Contains(sec.Text(), "world:eglink") || !strings.Contains(sec.Text(), "not a client-verified complete class-trainer census") {
-		t.Errorf("trainer section missing layer/annotation caveat: %q", sec.Text())
+	if got := strings.TrimSpace(sec.Find("table.trainers-table tbody tr").Eq(1).Find("td").Eq(2).Text()); got != "20" {
+		t.Errorf("level 20 Level cell = %q, want 20", got)
+	}
+	provText := sec.Text() + " " + doc.Find("footer details.prov-drawer").Text()
+	if !strings.Contains(provText, "world:eglink") || !strings.Contains(provText, "not a client-verified complete class-trainer census") {
+		t.Errorf("trainer provenance drawer missing layer/annotation caveat: %q", provText)
 	}
 
 	// Honest empty state on spell with 0 trainer_service rows (no empty table).

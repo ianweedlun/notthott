@@ -148,7 +148,7 @@ func TestQuestStarterItemsFieldLinksAndSection(t *testing.T) {
 	html := buf.String()
 	for _, want := range []string{
 		`data-section="quest-starter-items"`, "Started by item", "[Synthetic Starter]", "[Synthetic Other]",
-		`href="/items/6497"`, "2 starter item(s)", "annot:foreverfraddons", "1.60.1.71542",
+		`href="/items/6497"`, "2 starter items", "annot:foreverfraddons", "1.60.1.71542",
 		"foreverfraddons/forever-db",
 	} {
 		if !strings.Contains(html, want) {

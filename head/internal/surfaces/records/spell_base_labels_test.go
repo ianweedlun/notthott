@@ -75,6 +75,16 @@ func TestSpellBaseLabelsDetailViewModelAndHTML(t *testing.T) {
 		"range_min_yards": {"Min range", "0 yd"},
 		"range_max_yards": {"Max range", "30 yd"},
 	}
+	// Visible HTML display drops the redundant "(N ms)" suffix (explicit
+	// duration display helper); the view-model Text and raw provenance keep it.
+	wantVisible := map[string]string{
+		"cast_time_ms":    "1.5 sec",
+		"cooldown_ms":     "No cooldown",
+		"duration_ms":     "5 sec",
+		"gcd_ms":          "1.5 sec",
+		"range_min_yards": "0 yd",
+		"range_max_yards": "30 yd",
+	}
 	rawByProp := map[string]string{}
 	for _, r := range rows {
 		rawByProp[r.Property] = r.ValueJSON
@@ -110,8 +120,8 @@ func TestSpellBaseLabelsDetailViewModelAndHTML(t *testing.T) {
 		}
 		thText := strings.TrimSpace(tr.Find("th").First().Text())
 		valText := strings.TrimSpace(tr.Find("td").First().Text())
-		if thText != w[0] || valText != w[1] {
-			t.Errorf("row %s visible = (%q, %q), want (%q, %q)", prop, thText, valText, w[0], w[1])
+		if thText != w[0] || valText != wantVisible[prop] {
+			t.Errorf("row %s visible = (%q, %q), want (%q, %q)", prop, thText, valText, w[0], wantVisible[prop])
 		}
 		if strings.Contains(valText, "empty — present, no text") {
 			t.Errorf("row %s rendered empty placeholder for present numeric value: %q", prop, valText)

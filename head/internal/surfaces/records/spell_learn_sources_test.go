@@ -107,9 +107,20 @@ func TestSpell116LearnedFromClientItemAndTrainerLocations(t *testing.T) {
 	}
 	r0 := rows.Eq(0)
 	r0txt := r0.Text()
-	for _, want := range []string{"reference:wowhead-forever", "cross_checked_reference", "EG observed"} {
+	for _, want := range []string{"22.8%, 14.5%"} {
 		if !strings.Contains(r0txt, want) {
-			t.Errorf("row0 missing synthesis label %q: %q", want, r0txt)
+			t.Errorf("row0 missing coords %q: %q", want, r0txt)
+		}
+	}
+	if got := strings.TrimSpace(r0.Find("td").Eq(0).Text()); got != "[Archmage Shymm]" {
+		t.Errorf("row0 trainer link = %q, want [Archmage Shymm]", got)
+	}
+	// Per-row synthesis layer/derivation moved from the visible table cell into
+	// the page provenance drawer (still per-row, still in HTML).
+	provText := doc.Find("footer details.prov-drawer").Text()
+	for _, want := range []string{"reference:wowhead-forever", "cross_checked_reference", "EG observed"} {
+		if !strings.Contains(provText, want) {
+			t.Errorf("provenance drawer missing synthesis label %q: %q", want, provText)
 		}
 	}
 	if z := r0.Find("a[href='/zones/1638']"); z.Length() != 1 || strings.TrimSpace(z.Text()) != "[Orgrimmar]" {
@@ -126,8 +137,11 @@ func TestSpell116LearnedFromClientItemAndTrainerLocations(t *testing.T) {
 		t.Errorf("row1 must not invent coords for an unheld spawn point: %q", r1.Text())
 	}
 	cells := r1.Find("td")
-	if strings.TrimSpace(cells.Eq(6).Text()) != "—" {
-		t.Errorf("row1 coords cell = %q, want — (not held)", strings.TrimSpace(cells.Eq(6).Text()))
+	if cells.Length() != 4 {
+		t.Errorf("trainer row cells = %d, want 4 (Trainer, Location, Level, Cost)", cells.Length())
+	}
+	if got := strings.TrimSpace(cells.Eq(1).Text()); got != "[Undercity]" {
+		t.Errorf("row1 Location cell = %q, want [Undercity] with no coords", got)
 	}
 }
 
@@ -160,8 +174,8 @@ func TestSpell116RendersAll29Trainers(t *testing.T) {
 	if got := sec.Find("table.trainers-table tbody tr").Length(); got != 29 {
 		t.Fatalf("trainer rows = %d, want 29 (all held trainers)", got)
 	}
-	if txt := sec.Text(); !strings.Contains(txt, "Showing 29 of 29") {
-		t.Fatalf("missing Showing 29 of 29 caption: %q", txt)
+	if txt := sec.Text(); !strings.Contains(txt, "29 recorded trainers") {
+		t.Fatalf("missing 29 recorded trainers count line: %q", txt)
 	}
 }
 
@@ -214,7 +228,11 @@ func TestSpellSourceBackedItemTaughtStillRenders(t *testing.T) {
 	if link.Length() != 1 || strings.TrimSpace(link.First().Text()) != "[Source-Backed Tome]" {
 		t.Errorf("learned-from link = %d %q", link.Length(), link.Text())
 	}
-	if txt := lf.Text(); !strings.Contains(txt, "source-backed client item source(s)") || !strings.Contains(txt, "ItemXItemEffect → ItemEffect TriggerType=6") {
-		t.Errorf("learned-from block prose = %q", txt)
+	if txt := lf.Text(); !strings.Contains(txt, "source-backed client item") {
+		t.Errorf("learned-from block count prose = %q", txt)
+	}
+	provLF := doc.Find("footer details.prov-drawer").Text()
+	if !strings.Contains(provLF, "ItemXItemEffect → ItemEffect TriggerType=6") || !strings.Contains(provLF, "source-backed client item source(s)") {
+		t.Errorf("learned-from provenance drawer = %q", provLF)
 	}
 }

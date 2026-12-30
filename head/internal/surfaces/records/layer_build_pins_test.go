@@ -66,12 +66,15 @@ func TestItemSourcesShowPerLayerLayerBuilds(t *testing.T) {
 		t.Fatalf("missing item-sources section: %d", src.Length())
 	}
 	srcText := src.Text()
+	// Per-layer build pins now live in the page provenance drawer (footer), not
+	// in the visible section header; assert the pin is present in the drawer.
+	provText := srcText + " " + doc.Find("footer details.prov-drawer").Text()
 	for _, want := range []string{
 		"world:eglink · build " + testEglinkBuild,
 		"world:polestar · build " + testPolestarBuild,
 	} {
-		if !strings.Contains(srcText, want) {
-			t.Errorf("Sources header missing per-layer pin %q: %q", want, srcText)
+		if !strings.Contains(provText, want) {
+			t.Errorf("Sources provenance missing per-layer pin %q: %q", want, provText)
 		}
 	}
 	if strings.Contains(srcText, testSiteBuild) {
@@ -83,8 +86,9 @@ func TestItemSourcesShowPerLayerLayerBuilds(t *testing.T) {
 		t.Fatalf("missing item-source-map section: %d", mp.Length())
 	}
 	mpText := mp.Text()
-	if want := "world:questie · build " + testQuestieBuild; !strings.Contains(mpText, want) {
-		t.Errorf("Source map header missing questie pin %q: %q", want, mpText)
+	mpProv := mpText + " " + doc.Find("footer details.prov-drawer").Text()
+	if want := "world:questie · build " + testQuestieBuild; !strings.Contains(mpProv, want) {
+		t.Errorf("Source map provenance missing questie pin %q: %q", want, mpProv)
 	}
 	if strings.Contains(mpText, testSiteBuild) {
 		t.Errorf("Source map section still prints the site build %s: %q", testSiteBuild, mpText)
@@ -143,8 +147,9 @@ func TestSpellTrainerSectionsUseLayerBuilds(t *testing.T) {
 		t.Fatalf("missing spell-trainers section: %d", tr.Length())
 	}
 	trText := tr.Text()
-	if want := "world:eglink · build " + testEglinkBuild; !strings.Contains(trText, want) {
-		t.Errorf("trainer list missing world:eglink pin %q: %q", want, trText)
+	trProv := trText + " " + doc.Find("footer details.prov-drawer").Text()
+	if want := "world:eglink · build " + testEglinkBuild; !strings.Contains(trProv, want) {
+		t.Errorf("trainer list provenance missing world:eglink pin %q: %q", want, trProv)
 	}
 	if strings.Contains(trText, testSiteBuild) {
 		t.Errorf("trainer list still prints the site build %s: %q", testSiteBuild, trText)
@@ -155,8 +160,9 @@ func TestSpellTrainerSectionsUseLayerBuilds(t *testing.T) {
 		t.Fatalf("missing spell-trainer-map section: %d", mp.Length())
 	}
 	mpText := mp.Text()
-	if want := "world:questie · build " + testQuestieBuild; !strings.Contains(mpText, want) {
-		t.Errorf("Trainer map header missing questie pin %q: %q", want, mpText)
+	mpProv := mpText + " " + doc.Find("footer details.prov-drawer").Text()
+	if want := "world:questie · build " + testQuestieBuild; !strings.Contains(mpProv, want) {
+		t.Errorf("Trainer map provenance missing questie pin %q: %q", want, mpProv)
 	}
 	if strings.Contains(mpText, testSiteBuild) {
 		t.Errorf("Trainer map section still prints the site build %s: %q", testSiteBuild, mpText)
@@ -209,8 +215,8 @@ func TestVendorExtrasUseEglinkLayerBuild(t *testing.T) {
 	if pos.Length() != 1 {
 		t.Fatalf("missing vendor-positions section: %d", pos.Length())
 	}
-	if want := "world:eglink · build " + testEglinkBuild; !strings.Contains(pos.Text(), want) {
-		t.Errorf("vendor locations header missing eglink pin %q: %q", want, pos.Text())
+	if want := "world:eglink · build " + testEglinkBuild; !strings.Contains(pos.Text()+" "+doc.Find("footer details.prov-drawer").Text(), want) {
+		t.Errorf("vendor locations provenance missing eglink pin %q: %q", want, pos.Text())
 	}
 	if strings.Contains(doc.Text(), "· build "+testSiteBuild) {
 		t.Errorf("vendor page still prints the site build %s in a section header", testSiteBuild)
