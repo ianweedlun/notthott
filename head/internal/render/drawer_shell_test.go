@@ -68,7 +68,7 @@ JS_MENU = """() => {
   const menu = document.querySelector('details.nav-menu-details');
   const panel = menu ? menu.querySelector('.nav-menu-panel') : null;
   const body = menu ? menu.querySelector('[data-navdrawer-details]') : null;
-  const detailsGroup = menu ? Array.from(menu.querySelectorAll('.navdrawer-group')).some(g => (g.textContent || '').trim() === 'Details') : false;
+  const detailsGroup = menu ? Array.from(menu.querySelectorAll('.navdrawer-group')).some(g => (g.textContent || '').trim() === 'Data version') : false;
   const r = (el) => { if (!el) return null; const b = el.getBoundingClientRect(); return {x: b.x, y: b.y, width: b.width, height: b.height, right: b.right, bottom: b.bottom}; };
   const visible = (el) => { if (!el) return false; const s = getComputedStyle(el); const b = el.getBoundingClientRect(); return s.display !== 'none' && s.visibility !== 'hidden' && b.width > 0 && b.height > 0; };
   return {
@@ -112,7 +112,7 @@ with sync_playwright() as pw:
                 if not (m["phInfo"] and m["phInfo"]["fits"]):
                     fail(vp + " placeholder", "placeholder does not fit input", phInfo=m["phInfo"])
                 if m["chipVisible"]:
-                    fail(vp + " top-row details", "top-row Details chip still visible on mobile")
+                    fail(vp + " top-row data version", "top-row Data version chip still visible on mobile")
                 if not m["menuSummaryVisible"]:
                     fail(vp + " menu", "mobile Menu summary not visible")
                 page.locator("details.nav-menu-details > summary").click()
@@ -127,15 +127,15 @@ with sync_playwright() as pw:
                 if mm["linkCount"] < 20:
                     fail(vp + " menu links", "Menu panel missing nav links", count=mm["linkCount"])
                 if not mm["detailsGroup"]:
-                    fail(vp + " menu details", "Menu missing Details entry")
+                    fail(vp + " menu data version", "Menu missing Data version entry")
                 if not mm["buildBodyVisible"]:
-                    fail(vp + " details body visible", "Details body inside menu not visible")
+                    fail(vp + " data version body visible", "Data version body inside menu not visible")
                 else:
                     rect = mm["buildBodyRect"]
                     if rect["x"] < 0 or rect["right"] > mm["innerWidth"] + 0.5:
-                        fail(vp + " details bounds", "Details body outside viewport", rect=rect, innerWidth=mm["innerWidth"])
-                    if "Build" not in mm["buildBodyText"] or "Provenance" not in mm["buildBodyText"]:
-                        fail(vp + " details body", "Details body missing build/provenance rows", text=mm["buildBodyText"])
+                        fail(vp + " data version bounds", "Data version body outside viewport", rect=rect, innerWidth=mm["innerWidth"])
+                    if "Build" not in mm["buildBodyText"] or "Sources" not in mm["buildBodyText"]:
+                        fail(vp + " data version body", "Data version body missing build/sources rows", text=mm["buildBodyText"])
                 page.keyboard.press("Escape")
                 page.wait_for_timeout(120)
                 if page.evaluate("document.querySelector('details.nav-menu-details').open"):
@@ -160,10 +160,10 @@ print(json.dumps(result))
 sys.exit(0 if result["ok"] else 1)
 `
 
-// TestDetailsDrawerViewportGate pins F1: the shared Details/Build drawer must
+// TestDetailsDrawerViewportGate pins F1: the shared Data version/Build drawer must
 // open fully on-screen and right-aligned to the chip at the desktop/nav
 // widths where the top-row chip renders (768x900 breakpoint boundary, 1024x900
-// and 1440x900). At <=767px the top-row chip is hidden and Details lives in
+// and 1440x900). At <=767px the top-row chip is hidden and Data version lives in
 // the mobile Menu drawer, covered by TestMobileMenuDrawerGate below (Polish
 // E3: mobile header crowding fix — brand + search + one Menu control).
 func TestDetailsDrawerViewportGate(t *testing.T) {
@@ -185,8 +185,8 @@ func TestDetailsDrawerViewportGate(t *testing.T) {
 // TestMobileMenuDrawerGate pins the Polish E3 mobile header contract at
 // 390x844 and 767x900: one compact closed row (<=60px) with the brand, a
 // single search input >=115px wide whose "Search" placeholder fits untruncated,
-// and one Menu control. The top-row Details chip is hidden; the Menu drawer
-// carries nav links plus a Details block (Build/Provenance) fully on-screen.
+// and one Menu control. The top-row Data version chip is hidden; the Menu drawer
+// carries nav links plus a Data version block (Build/Sources) fully on-screen.
 // Menu summary opens/closes with click, Escape and Tab+Enter.
 func TestMobileMenuDrawerGate(t *testing.T) {
 	if err := exec.Command("/usr/bin/python3", "-B", "-c", "import playwright").Run(); err != nil {

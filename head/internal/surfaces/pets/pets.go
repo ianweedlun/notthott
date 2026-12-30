@@ -531,7 +531,7 @@ func handleBrowse(w http.ResponseWriter, r *http.Request) {
 	}
 	vm := buildBrowseVM(recs, f)
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	if err := BrowsePage(pageMetaFor("Pet families", meta), vm).Render(r.Context(), w); err != nil {
+	if err := BrowsePage(pageMetaFor("Hunter pet families", meta), vm).Render(r.Context(), w); err != nil {
 		http.Error(w, "render error: "+err.Error(), http.StatusInternalServerError)
 	}
 }

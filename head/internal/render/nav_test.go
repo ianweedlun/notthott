@@ -93,6 +93,75 @@ func TestIntentNavAndFooterContract(t *testing.T) {
 	}
 }
 
+// TestDataVersionChromeCopy pins fresh-eyes chrome copy: the top-right build
+// chip and the mobile drawer group read "Data version", the drawer rows use
+// plain "Verified facts" / "Sources shown on each entry" wording, and the
+// top-level What's new link still precedes Classes.
+func TestDataVersionChromeCopy(t *testing.T) {
+	var b strings.Builder
+	if err := Shell(PageMeta{Title: "Chrome copy", Build: "1.60.1.71619", StatementCount: 893134}).Render(context.Background(), &b); err != nil {
+		t.Fatalf("render Shell: %v", err)
+	}
+	doc, err := goquery.NewDocumentFromReader(strings.NewReader(b.String()))
+	if err != nil {
+		t.Fatalf("parse Shell: %v", err)
+	}
+	summary := doc.Find("details.build-drawer > summary.build-chip")
+	if summary.Length() != 1 {
+		t.Fatalf("summary.build-chip count = %d, want 1", summary.Length())
+	}
+	if got := strings.TrimSpace(summary.Text()); got != "Data version" {
+		t.Errorf("top-right chip summary = %q, want Data version", got)
+	}
+	drawerText := strings.Join(strings.Fields(doc.Find("details.build-drawer").Text()), " ")
+	for _, want := range []string{"Build", "1.60.1.71619", "Verified facts", "893,134", "Sources", "shown on each entry"} {
+		if !strings.Contains(drawerText, want) {
+			t.Errorf("build drawer missing %q (got %q)", want, drawerText)
+		}
+	}
+	for _, gone := range []string{"shown per record, behind each row", "Statements"} {
+		if strings.Contains(drawerText, gone) {
+			t.Errorf("build drawer still contains retired copy %q", gone)
+		}
+	}
+
+	// Mobile drawer group label and body wording.
+	groups := []string{}
+	doc.Find("nav details.nav-menu-details .navdrawer-group").Each(func(_ int, s *goquery.Selection) {
+		groups = append(groups, strings.TrimSpace(s.Text()))
+	})
+	foundDataVersion := false
+	for _, g := range groups {
+		if g == "Data version" {
+			foundDataVersion = true
+		}
+		if g == "Details" {
+			t.Errorf("mobile drawer still carries a Details group label")
+		}
+	}
+	if !foundDataVersion {
+		t.Errorf("mobile drawer groups = %v, want a Data version group", groups)
+	}
+	mobileBody := strings.Join(strings.Fields(doc.Find("[data-navdrawer-details]").Text()), " ")
+	for _, want := range []string{"Build", "1.60.1.71619", "Verified facts", "893,134", "Sources", "shown on each entry"} {
+		if !strings.Contains(mobileBody, want) {
+			t.Errorf("mobile data version body missing %q (got %q)", want, mobileBody)
+		}
+	}
+
+	// Direct top-level What's new link before Classes must stay.
+	bar := doc.Find("nav .nav-bar-links")
+	first := bar.Children().First()
+	if href, _ := first.Attr("href"); href != "/whats-new" {
+		t.Errorf("first top-level nav item = %q, want /whats-new", href)
+	}
+	if bar.Children().Length() < 2 {
+		t.Errorf("top-level nav item count = %d, want >= 2", bar.Children().Length())
+	} else if cls, _ := bar.Children().Eq(1).Attr("class"); !strings.Contains(cls, "nav-classes") {
+		t.Errorf("second top-level nav item class = %q, want nav-classes", cls)
+	}
+}
+
 func TestMobileNavMenuAndFooterDisclosure(t *testing.T) {
 	var b strings.Builder
 	if err := Shell(PageMeta{Title: "Chrome test", Build: "1.60.1.71619"}).Render(context.Background(), &b); err != nil {
@@ -165,9 +234,12 @@ func TestMobileNavMenuAndFooterDisclosure(t *testing.T) {
 	if got := fdetails.Find("ul.footer-flat a[href]").Length(); got != len(footerLinks) {
 		t.Errorf("footer disclosure link count = %d, want %d", got, len(footerLinks))
 	}
-	trustIdx := strings.Index(body, "Deterministic answers only.")
+	trustIdx := strings.Index(body, "Computed from game data — nothing made up.")
 	if trustIdx < 0 {
 		t.Errorf("footer trust line missing from HTML")
+	}
+	if strings.Contains(body, "Deterministic answers only") {
+		t.Errorf("footer still renders the retired 'Deterministic answers only.' line")
 	}
 	if openIdx := strings.Index(body, `<details class="footer-surfaces-details">`); openIdx < 0 || trustIdx < openIdx {
 		t.Errorf("trust line must follow the footer sections disclosure")

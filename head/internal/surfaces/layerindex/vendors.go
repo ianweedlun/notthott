@@ -102,12 +102,12 @@ func appendVendorRows(vm *IndexVM, rows []oracle2.VendorIndexRow) {
 			Name: nameOr(derefString(r.Name), r.NPCID),
 			Cells: []string{
 				distinct,
-				optInt64(r.Visits) + " / " + optInt64(r.Sources),
-				orDash(derefString(r.LastSeen)),
 			},
 			DetailCells: []string{
 				entries,
 				distinct,
+				optInt64(r.Visits) + " / " + optInt64(r.Sources),
+				orDash(derefString(r.LastSeen)),
 			},
 		})
 	}
@@ -180,17 +180,17 @@ func handleVendors(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	vm := newVM("vendors", "Vendors", "Vendor",
-		[]string{"Items", "Visits / players", "Last seen"},
+		[]string{"Items"},
 		[][]string{
 			{"vendor", "One row in the statement model's vendor kind (world:eglink)."},
 			{"stock entries / distinct items", "Per-vendor recorded entry and distinct-item counts; the Items column shows the distinct-item count and this drawer lists both."},
-			{"visits / players", "Per-record visit and player-source counts."},
-			{"completeness", "A sparse sample, not a complete vendor census; the client export has no NPC vendor stock table in this export's census."},
+			{"seen (sessions / players)", "Per-record visit (session) and player-source counts from the upstream vendor recording."},
+			{"completeness", "Partial sample, not a complete vendor census; the client export has no NPC vendor stock table in this export's census."},
 		},
-		fmt.Sprintf("%s vendors recorded by players; a sparse sample, not a complete vendor census.", render.FormatInt(total)),
+		fmt.Sprintf("Stock recorded for %s vendors so far (observed by players — not every vendor in the game).", render.FormatInt(total)),
 		vendorsAttribution(), total, page, pageSize)
-	vm.CellClasses = []string{"li-num", "li-num hidden md:table-cell", "li-date"}
-	vm.DetailHeaders = []string{"Stock entries", "Distinct items"}
+	vm.CellClasses = []string{"li-num"}
+	vm.DetailHeaders = []string{"Stock entries", "Distinct items", "Seen (sessions / players)", "Last seen"}
 	vm.Meta = meta
 	vm.Query = q
 	vm.HasFilters = q != ""

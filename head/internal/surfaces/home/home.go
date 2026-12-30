@@ -131,29 +131,29 @@ type IntentHomeSummary struct {
 }
 
 // applyCardCount fills the count fields of one intent card from the raw and
-// curated count maps. The primary figure is the curated in-game population
-// when a curation rule exists for the kind (front-page counts honesty,
-// OD-1=B), falling back to the raw client row count; the scope chip carries
-// the disclosure. The talents card now carries the rebuilt Trait*-derived
-// total (467) with a note naming its source, not the residual Classic-Era
-// rows.
+// curated count maps. The primary figure is the linked destination index
+// total (the same raw public.entities count the destination page reports in
+// its "Showing … of N results" line, fresh-eyes P0-7): a home card must never
+// disagree with the page its href opens. The curated in-game population is
+// still measured and disclosed inside the closed "Counts & scope" drawer, not
+// shown as the card figure. The talents card carries the rebuilt
+// Trait*-derived total (467) with a note naming its source, not the residual
+// Classic-Era rows.
 func applyCardCount(ic *IntentCard, kind string, counts, curated map[string]int64) {
 	n, ok := counts[kind]
 	if !ok {
 		return
 	}
-	primary := n
+	ic.CountText = render.FormatInt(n)
+	ic.CountKind = kind
+	ic.HasCount = true
 	if cn, isCurated := curated[kind]; isCurated {
-		primary = cn
 		if summary, body, ok := scopeChip(kind, cn, n); ok {
 			ic.HasScope = true
 			ic.ScopeSummary = summary
 			ic.ScopeBody = body
 		}
 	}
-	ic.CountText = render.FormatInt(primary)
-	ic.CountKind = kind
-	ic.HasCount = true
 	if kind == "talent" {
 		ic.HasScope = true
 		ic.ScopeSummary = scopeSummaryText
@@ -183,6 +183,35 @@ func buildIntentHomeSummary(counts, curated map[string]int64, meta oracle2.Build
 			ig.Cards = append(ig.Cards, ic)
 		}
 		groups = append(groups, ig)
+	}
+	// Fresh-eyes P2: What's new belongs with the world/events group on the
+	// home grid, not in Combat & loot. Only the home grid moves it; the shared
+	// render.DatabaseGroups taxonomy (header menu, footer, sitemaps) stays
+	// untouched, and the moved card keeps its exact href and label.
+	const whatsNewHref = "/whats-new"
+	var moved *IntentCard
+	for gi := range groups {
+		if groups[gi].Title == "The world" {
+			continue
+		}
+		cards := groups[gi].Cards[:0]
+		for _, c := range groups[gi].Cards {
+			if c.Href == whatsNewHref && moved == nil {
+				cc := c
+				moved = &cc
+				continue
+			}
+			cards = append(cards, c)
+		}
+		groups[gi].Cards = cards
+	}
+	if moved != nil {
+		for gi := range groups {
+			if groups[gi].Title == "The world" {
+				groups[gi].Cards = append(groups[gi].Cards, *moved)
+				break
+			}
+		}
 	}
 	return IntentHomeSummary{
 		Groups:    groups,

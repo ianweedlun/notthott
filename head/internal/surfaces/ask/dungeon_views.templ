@@ -51,6 +51,12 @@ templ DungeonEntranceView(v *askengine.ViewPayload) {
 		if v != nil {
 			{{ d := dungeonEntranceData(v) }}
 			<h3 class="text-sm font-semibold" style="margin:0;text-wrap:balance;">Entrance location</h3>
+			if d.CoordsLine != "" {
+				<p class="text-sm" style="margin:0;">Coordinates: <span class="font-mono tabular-nums">{ d.CoordsLine }</span></p>
+			}
+			if d.ZoneLine != "" {
+				<p class="text-xs text-base-content/75" style="margin:0;">{ d.ZoneLine }</p>
+			}
 			if d.Map.HasMap {
 				if d.Map.HasArt {
 					<div class="locate-map" style="border:1px solid #2e3239;border-radius:8px;padding:8px;background:#0d0e11;">
@@ -60,7 +66,6 @@ templ DungeonEntranceView(v *askengine.ViewPayload) {
 								<circle cx={ d.Map.PinCX } cy={ d.Map.PinCY } r={ d.Map.PinR } fill="#e8b04b" stroke="#181c20" stroke-width={ d.Map.PinStroke }/>
 							</svg>
 						</figure>
-						<p class="locate-cap">{ d.Map.Caption }</p>
 					</div>
 				} else {
 					<div class="locate-map">
@@ -71,36 +76,43 @@ templ DungeonEntranceView(v *askengine.ViewPayload) {
 							}
 							<circle cx={ d.Map.PinCX } cy={ d.Map.PinCY } r="1.75" fill="#e8b04b" stroke="#181c20" stroke-width="0.5"/>
 						</svg>
-						<p class="locate-cap">{ d.Map.Caption }</p>
 					</div>
 				}
 			}
-			<div class="sources-tablewrap overflow-x-auto max-w-full min-w-0" style="max-width:100%;">
-				<table class="sources-table table table-sm w-full" style="max-width:100%;width:100%;table-layout:fixed;border-collapse:collapse;">
-					<thead>
-						<tr class="border-b border-neutral text-xs font-medium text-base-content/75">
-							<th style="padding:6px 4px;text-align:left;overflow-wrap:anywhere;">UiMap</th>
-							<th style="padding:6px 4px;text-align:left;overflow-wrap:anywhere;">X</th>
-							<th style="padding:6px 4px;text-align:left;overflow-wrap:anywhere;">Y</th>
-							<th style="padding:6px 4px;text-align:left;overflow-wrap:anywhere;">X %</th>
-							<th style="padding:6px 4px;text-align:left;overflow-wrap:anywhere;">Y %</th>
-							<th style="padding:6px 4px;text-align:left;overflow-wrap:anywhere;">Zone</th>
-						</tr>
-					</thead>
-					<tbody>
-						for _, row := range d.Rows {
-							<tr data-dung-view-row="1" class="border-b border-neutral/50 last:border-0">
-								<td style="padding:6px 4px;overflow-wrap:anywhere;">{ row.UIMap }</td>
-								<td style="padding:6px 4px;overflow-wrap:anywhere;">{ row.X }</td>
-								<td style="padding:6px 4px;overflow-wrap:anywhere;">{ row.Y }</td>
-								<td style="padding:6px 4px;overflow-wrap:anywhere;">{ row.XPercent }</td>
-								<td style="padding:6px 4px;overflow-wrap:anywhere;">{ row.YPercent }</td>
-								<td style="padding:6px 4px;overflow-wrap:anywhere;">{ row.ZoneLabel }</td>
-							</tr>
-						}
-					</tbody>
-				</table>
-			</div>
+			<details style="margin-top:4px;">
+				<summary class="cursor-pointer text-xs font-medium text-base-content/80" style="cursor:pointer;padding:4px 0;">Map data and coordinates</summary>
+				<div style="margin-top:6px;display:grid;row-gap:8px;">
+					if d.Map.Caption != "" {
+						<p class="locate-cap text-xs text-base-content/75" style="margin:0;">{ d.Map.Caption }</p>
+					}
+					<div class="sources-tablewrap overflow-x-auto max-w-full min-w-0" style="max-width:100%;">
+						<table class="sources-table table table-sm w-full" style="max-width:100%;width:100%;table-layout:fixed;border-collapse:collapse;">
+							<thead>
+								<tr class="border-b border-neutral text-xs font-medium text-base-content/75">
+									<th style="padding:6px 4px;text-align:left;overflow-wrap:anywhere;">UiMap</th>
+									<th style="padding:6px 4px;text-align:left;overflow-wrap:anywhere;">X</th>
+									<th style="padding:6px 4px;text-align:left;overflow-wrap:anywhere;">Y</th>
+									<th style="padding:6px 4px;text-align:left;overflow-wrap:anywhere;">X %</th>
+									<th style="padding:6px 4px;text-align:left;overflow-wrap:anywhere;">Y %</th>
+									<th style="padding:6px 4px;text-align:left;overflow-wrap:anywhere;">Zone</th>
+								</tr>
+							</thead>
+							<tbody>
+								for _, row := range d.Rows {
+									<tr data-dung-view-row="1" class="border-b border-neutral/50 last:border-0">
+										<td style="padding:6px 4px;overflow-wrap:anywhere;">{ row.UIMap }</td>
+										<td style="padding:6px 4px;overflow-wrap:anywhere;">{ row.X }</td>
+										<td style="padding:6px 4px;overflow-wrap:anywhere;">{ row.Y }</td>
+										<td style="padding:6px 4px;overflow-wrap:anywhere;">{ row.XPercent }</td>
+										<td style="padding:6px 4px;overflow-wrap:anywhere;">{ row.YPercent }</td>
+										<td style="padding:6px 4px;overflow-wrap:anywhere;">{ row.ZoneLabel }</td>
+									</tr>
+								}
+							</tbody>
+						</table>
+					</div>
+				</div>
+			</details>
 			if d.GapsText != "" {
 				<p class="area-gaps text-xs text-base-content/75 max-w-[65ch]" style="max-width:65ch;overflow-wrap:break-word;margin:0;">Gaps: { d.GapsText }.</p>
 			}

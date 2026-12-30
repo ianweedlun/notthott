@@ -133,7 +133,7 @@ func TestHomeSemanticAndDensity(t *testing.T) {
 		"Search covers items, spells, quests, NPCs, vendors, trainers, and objects by name or ID, or ask a question.",
 		"who sells coarse thread?",
 		"who teaches Frostbolt rank 1?",
-		"Deterministic answers only",
+		"Computed from game data — nothing made up.",
 		render.FooterDisclaimer,
 	)
 

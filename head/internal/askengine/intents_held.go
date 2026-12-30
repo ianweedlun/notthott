@@ -273,7 +273,7 @@ func (s *Oracle2Store) QueryTrainersTaughtBy(ctx context.Context, rec *RecordDat
 			if loc.HasCoords {
 				row["x_pct"] = loc.X
 				row["y_pct"] = loc.Y
-				row["coords_text"] = fmt.Sprintf("%.1f%%, %.1f%%", loc.X, loc.Y)
+				row["coords_text"] = fmt.Sprintf("%.1f, %.1f", loc.X, loc.Y)
 				held = true
 			}
 			if held {

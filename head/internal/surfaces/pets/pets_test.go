@@ -95,6 +95,38 @@ func TestPetsBrowseCardsDietIconsAndJoinOmission(t *testing.T) {
 	if !strings.Contains(wolf.Text(), "Food mask 1") || strings.Contains(wolf.Text(), "Meat") {
 		t.Fatalf("food mask label must be raw numeric without invented food names: %q", wolf.Text())
 	}
+	// P0-5 fresh-eyes: hunter pet framing, zero bitmask/held/sidecar jargon
+	// outside drawers, and the diet filter in a closed <details>.
+	if h1 := strings.TrimSpace(doc.Find("h1").Text()); h1 != "Hunter pet families" {
+		t.Errorf("h1 = %q, want Hunter pet families", h1)
+	}
+	visible := outsideDetailsText(t, rec.Body.String())
+	if !strings.Contains(visible, "2 hunter pet families from the game client.") {
+		t.Errorf("plain hunter pet families lead missing: %q", visible)
+	}
+	for _, bad := range []string{"food mask", "mask", "held", "sidecar", "client creature families", "(name not available)"} {
+		if strings.Contains(strings.ToLower(visible), bad) {
+			t.Errorf("player-facing jargon %q visible outside <details>: %q", bad, visible)
+		}
+	}
+	dietDetails := doc.Find("[data-diet-filter-details]")
+	if dietDetails.Length() != 1 {
+		t.Fatalf("diet filter details count = %d, want 1", dietDetails.Length())
+	}
+	if _, hasOpen := dietDetails.Attr("open"); hasOpen {
+		t.Error("diet filter details must be closed by default")
+	}
+	foodOpts := []string{}
+	dietDetails.Find("select[name='food'] option").Each(func(_ int, s *goquery.Selection) {
+		v, _ := s.Attr("value")
+		foodOpts = append(foodOpts, v)
+	})
+	if got := strings.Join(foodOpts, ","); got != ",nonzero,zero" {
+		t.Errorf("food option values = %q, want ,nonzero,zero", got)
+	}
+	if cards := wolf.Find("details").Text(); !strings.Contains(cards, "Food mask 1") {
+		t.Errorf("raw diet mask must remain inside the card drawer: %q", cards)
+	}
 	if doc.Find(`[data-npc-family-note="omitted-no-join"]`).Length() != 1 {
 		t.Fatalf("expected honest NPC family-join omission note")
 	}
@@ -152,8 +184,43 @@ func TestPetsDetailJSONLabelsAnd404(t *testing.T) {
 		t.Errorf("#fields statement table must live inside a closed <details> drawer")
 	}
 	dbody := rec.Body.String()
-	if outside := outsideDetailsText(t, dbody); strings.Contains(outside, "1.60.") || strings.Contains(outside, "Primary skill line ID") {
+	dvis := outsideDetailsText(t, dbody)
+	if outside := dvis; strings.Contains(outside, "1.60.") || strings.Contains(outside, "Primary skill line ID") {
 		t.Errorf("raw statement rows/build visible outside <details>: %q", outside)
+	}
+	// P0-5 fresh-eyes: one plain gap sentence outside drawers; the original
+	// technical explanation strings stay verbatim in the closed data drawer.
+	if !strings.Contains(dvis, "Diet and creature membership details aren't available for this pet family yet.") {
+		t.Errorf("plain diet/creature gap sentence missing: %q", dvis)
+	}
+	for _, bad := range []string{"held facts", "held", "bitmask", "food mask", "served npc"} {
+		if strings.Contains(strings.ToLower(dvis), bad) {
+			t.Errorf("engineering jargon %q visible outside <details>: %q", bad, dvis)
+		}
+	}
+	dataDetails := doc.Find("details[data-data-details]")
+	if dataDetails.Length() != 1 {
+		t.Fatalf("data details drawer count = %d, want 1", dataDetails.Length())
+	}
+	if _, hasOpen := dataDetails.Attr("open"); hasOpen {
+		t.Error("data details drawer must be closed by default")
+	}
+	for _, verbatim := range []string{
+		"The numeric diet bitmask is held, but the client export has no table of food-bit labels, so specific food types are never invented.",
+		"not linked — the served NPC records carry name, level, zone and subname only, with no family membership field to join on.",
+	} {
+		if !strings.Contains(dbody, verbatim) {
+			t.Errorf("original technical note dropped from raw HTML: %q", verbatim)
+		}
+		if !strings.Contains(dataDetails.Text(), verbatim) {
+			t.Errorf("original technical note not inside the data details drawer: %q", verbatim)
+		}
+	}
+	if dataDetails.Find(`[data-creatures-by-family="omitted"]`).Length() != 1 {
+		t.Error("creatures-by-family note must live inside the data details drawer")
+	}
+	if ddata := dataDetails.Text(); !strings.Contains(ddata, "Food mask 0 (no diet bits set)") {
+		t.Errorf("raw diet mask dropped from the data details drawer: %q", ddata)
 	}
 	if !strings.Contains(dbody, "Primary skill line ID") || !strings.Contains(dbody, "Diet food mask") {
 		t.Error("statement rows dropped from raw HTML inside <details>")

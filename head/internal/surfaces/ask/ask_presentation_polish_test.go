@@ -17,11 +17,11 @@ func TestCleanDisplayBodyNestedParenLayerAndMachineCopy(t *testing.T) {
 		Main: "Frostbolt",
 		Body: "26 recorded per-NPC trainer rows (layer annot:foreverfraddons, build 1.60.1.71542; Data from foreverfraddons/forever-db (GPL-3.0; CC BY-SA 4.0 parts)) + 2 corroborated by world:eglink observed rows (build 1.60.1.71542; world:eglink CC BY 4.0).",
 	})
-	if got != "26 recorded per-NPC trainer rows + 2 corroborated by world:eglink observed rows (build 1.60.1.71542; world:eglink CC BY 4.0)." {
-		t.Fatalf("nested-paren layer strip = %q", got)
+	if got != "" {
+		t.Fatalf("provenance-only nested-paren body must move to the drawer, got %q", got)
 	}
-	if strings.Contains(got, ") +") || strings.Contains(got, "annot:") || hasVersionDotFragment(got) {
-		t.Fatalf("nested-paren strip left corrupt copy: %q", got)
+	if strings.Contains(got, "annot:") || strings.Contains(got, "world:") || hasVersionDotFragment(got) {
+		t.Fatalf("visible body leaked provenance tokens: %q", got)
 	}
 
 	// Miss body: the machine "Reason: ..." sentence moves to the drawer only.

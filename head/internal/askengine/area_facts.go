@@ -1121,7 +1121,7 @@ func areaFactsHeadline(resp Response) (string, string) {
 	if ds != nil {
 		entTxt := "entrance not recorded"
 		if ds.Entrance != nil {
-			entTxt = fmt.Sprintf("entrance (%s, %s; ui_map %d)", fmtCoord(ds.Entrance.X), fmtCoord(ds.Entrance.Y), ds.Entrance.UIMap)
+			entTxt = fmt.Sprintf("entrance (%s, %s)", fmtCoord(ds.Entrance.X), fmtCoord(ds.Entrance.Y))
 		}
 		maxP := areaFactIntStr(ds.MaxPlayers)
 		playersLabel := maxP + " players"

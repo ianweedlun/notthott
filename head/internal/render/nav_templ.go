@@ -617,7 +617,7 @@ func MobileNavMenu(meta PageMeta) templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 67, "</summary><div class=\"navdrop nav-menu-panel\"><a class=\"navdrawer-link\" href=\"/search\">Search</a><div class=\"navdrawer-group\">Details</div><div class=\"navdrawer-build-body\" data-navdrawer-details><div><span>Build</span> <b>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 67, "</summary><div class=\"navdrop nav-menu-panel\"><a class=\"navdrawer-link\" href=\"/search\">Search</a><div class=\"navdrawer-group\">Data version</div><div class=\"navdrawer-build-body\" data-navdrawer-details><div><span>Build</span> <b>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -635,7 +635,7 @@ func MobileNavMenu(meta PageMeta) templ.Component {
 			return templ_7745c5c3_Err
 		}
 		if meta.StatementCount > 0 {
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 69, "<div><span>Statements</span> <b>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 69, "<div><span>Verified facts</span> <b>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -653,7 +653,7 @@ func MobileNavMenu(meta PageMeta) templ.Component {
 				return templ_7745c5c3_Err
 			}
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 71, "<div><span>Provenance</span> <b>shown per record, behind each row</b></div></div><a class=\"navdrawer-link\" href=\"/whats-new\">What's new</a><div class=\"navdrawer-group\">Classes</div>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 71, "<div><span>Sources</span> <b>shown on each entry</b></div></div><a class=\"navdrawer-link\" href=\"/whats-new\">What's new</a><div class=\"navdrawer-group\">Classes</div>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -960,7 +960,7 @@ func FooterSurfaces() templ.Component {
 				return templ_7745c5c3_Err
 			}
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 103, "</ul></details><div class=\"text-xs text-base-content/70\" style=\"font-size:12px\">Deterministic answers only.</div></div>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 103, "</ul></details><div class=\"text-xs text-base-content/70\" style=\"font-size:12px\">Computed from game data — nothing made up.</div></div>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
