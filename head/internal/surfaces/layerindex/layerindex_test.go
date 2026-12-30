@@ -257,6 +257,10 @@ func TestTrainersUnionIndexColumnsAndTiers(t *testing.T) {
 	lastSeen := "2026-12-20"
 	api := &oracle2.TrainerIndexAPI{
 		Kind: "trainer_index", Total: 423, Page: 1, PageSize: 60,
+		Attribution: map[string]string{
+			"world:eglink": "Data from Efficient Games (https://efficient.games), licensed under CC BY 4.0.",
+			"annot:cjber":  "Data from cjber SkillUp Forever & Tweaks Forever (GPL-3.0-or-later; CMaNGOS classic-db server-derived, low confidence).",
+		},
 		Rows: []oracle2.TrainerIndexAPIRow{
 			{NPCID: 198, Name: &khelden, EGRecorded: false, CjberClass: &mage, CjberSetIDs: []int64{1, 3}, Layers: []string{"annot:cjber"}},
 			{NPCID: 223, Name: &egName, EGRecorded: true, ServicesCount: &svc, LastSeen: &lastSeen, CjberSetIDs: []int64{}, Layers: []string{"world:eglink"}},
@@ -287,7 +291,7 @@ func TestTrainersUnionIndexColumnsAndTiers(t *testing.T) {
 	doc.Find("table.sources-table thead th").Each(func(_ int, s *goquery.Selection) {
 		headers = append(headers, strings.TrimSpace(s.Text()))
 	})
-	wantHeaders := []string{"Trainer", "Class", "Sets", "EG services", "Last seen", "Tier"}
+	wantHeaders := []string{"Trainer", "Class", "Sets", "Last seen"}
 	if strings.Join(headers, "|") != strings.Join(wantHeaders, "|") {
 		t.Errorf("headers = %v, want %v", headers, wantHeaders)
 	}
@@ -297,6 +301,7 @@ func TestTrainersUnionIndexColumnsAndTiers(t *testing.T) {
 		t.Fatalf("tbody rows = %d, want 3", rows.Length())
 	}
 	wantTiers := []string{"cjber", "EG", "EG+cjber"}
+	wantLastSeen := []string{"—", "2026-12-20", "—"}
 	wantHrefs := []string{"/trainers/198", "/trainers/223", "/trainers/927"}
 	for i := 0; i < rows.Length(); i++ {
 		r := rows.Eq(i)
@@ -308,9 +313,12 @@ func TestTrainersUnionIndexColumnsAndTiers(t *testing.T) {
 		if href != wantHrefs[i] {
 			t.Errorf("row %d href = %q, want %q (API npc_id order)", i, href, wantHrefs[i])
 		}
-		tier := strings.TrimSpace(cells.Eq(5).Text())
+		tier, _ := r.Attr("data-tier")
 		if tier != wantTiers[i] {
-			t.Errorf("row %d Tier = %q, want %q", i, tier, wantTiers[i])
+			t.Errorf("row %d data-tier = %q, want %q", i, tier, wantTiers[i])
+		}
+		if strings.TrimSpace(cells.Eq(3).Text()) != wantLastSeen[i] {
+			t.Errorf("row %d Last seen = %q, want %q", i, strings.TrimSpace(cells.Eq(3).Text()), wantLastSeen[i])
 		}
 		for j := 0; j < cells.Length(); j++ {
 			if strings.Contains(cells.Eq(j).Text(), "world:eglink") {
@@ -329,16 +337,28 @@ func TestTrainersUnionIndexColumnsAndTiers(t *testing.T) {
 		t.Errorf("first row Sets = %q, want 2", got)
 	}
 
-	lead := doc.Find("p.sources-lead").Text()
-	for _, want := range []string{"15", "222", "216", "51", "423", "21", "class-level, not per-NPC", "server-derived, low confidence"} {
-		if !strings.Contains(lead, want) {
-			t.Errorf("lead missing %q: %s", want, lead)
-		}
+	lead := strings.TrimSpace(doc.Find("p.sources-lead").Text())
+	wantLead := "423 trainers — 222 class trainers and 216 profession-set trainers (counts overlap)."
+	if lead != wantLead {
+		t.Errorf("lead = %q, want %q", lead, wantLead)
 	}
 	for _, forbidden := range []string{"423 trainers recorded by players through EG Link", "not part of this thin index"} {
 		if strings.Contains(body, forbidden) {
 			t.Errorf("forbidden string %q still present", forbidden)
 		}
+	}
+	// Tier filter option VALUES stay identical to the API tier keys; the
+	// visible labels are plain English (no contributor username).
+	var tierVals []string
+	doc.Find(`form.bfilters select[name="tier"] option`).Each(func(_ int, o *goquery.Selection) {
+		v, _ := o.Attr("value")
+		tierVals = append(tierVals, v)
+		if strings.Contains(strings.ToLower(o.Text()), "cjber") {
+			t.Errorf("visible tier option label leaks cjber: %q", o.Text())
+		}
+	})
+	if got := strings.Join(tierVals, "|"); got != "|EG|EG+cjber|cjber" {
+		t.Errorf("tier option values = %q, want |EG|EG+cjber|cjber", got)
 	}
 	if strings.Count(body, "[Khelden Bremen]") != 1 {
 		t.Errorf("linked name [Khelden Bremen] rendered %d times, want 1", strings.Count(body, "[Khelden Bremen]"))
@@ -347,16 +367,29 @@ func TestTrainersUnionIndexColumnsAndTiers(t *testing.T) {
 	// Provenance/attribution moved into the collapsed counting drawer: zero
 	// layer/licence strings visible outside <details>, all preserved inside.
 	visible := textOutsideDetails(t, body)
-	for _, banned := range []string{"world:", "annot:", "Data from", "CC BY"} {
+	for _, banned := range []string{"world:", "annot:", "Data from", "CC BY", "cjber", "EG Link", "union", "1.60.", "EG services"} {
 		if strings.Contains(visible, banned) {
 			t.Errorf("/trainers still renders %q outside <details>: %s", banned, visible)
 		}
 	}
 	drawer := detailsDrawerText(t, doc, "How this is counted")
-	for _, want := range []string{"Data from", "CC BY 4.0", "world:eglink", "annot:cjber", "Pinned build 1.60.1.71619."} {
+	for _, want := range []string{
+		"Data from", "CC BY 4.0", "GPL-3.0-or-later", "world:eglink", "annot:cjber", "Pinned build 1.60.1.71619.",
+		"423 trainers across the EG Link and cjber union (build 1.60.1.71619): 15 EG-recorded, 222 class trainers, 216 set NPCs in 51 sets, 423 union (21 class/set overlap, 9 EG and cjber overlap). Class and set counts are class-level, not per-NPC; the cjber tier is server-derived, low confidence.",
+		"EG services", "Tier",
+	} {
 		if !strings.Contains(drawer, want) {
 			t.Errorf("/trainers counting drawer missing %q", want)
 		}
+	}
+	detailRows := doc.Find("details.li-details table.li-detail-table tbody tr")
+	if detailRows.Length() != 3 {
+		t.Fatalf("/trainers drawer detail rows = %d, want 3", detailRows.Length())
+	}
+	var detailRow0 []string
+	detailRows.Eq(0).Find("td").Each(func(_ int, s *goquery.Selection) { detailRow0 = append(detailRow0, strings.TrimSpace(s.Text())) })
+	if got := strings.Join(detailRow0, "|"); got != "Khelden Bremen|—|cjber" {
+		t.Errorf("/trainers drawer detail row 0 = %q, want Khelden Bremen|—|cjber", got)
 	}
 }
 
@@ -378,7 +411,7 @@ func TestVendorsIndexNonRegression(t *testing.T) {
 	doc.Find("table.sources-table thead th").Each(func(_ int, s *goquery.Selection) {
 		headers = append(headers, strings.TrimSpace(s.Text()))
 	})
-	wantHeaders := []string{"Vendor", "Items", "Visits / players", "Last seen"}
+	wantHeaders := []string{"Vendor", "Items"}
 	if strings.Join(headers, "|") != strings.Join(wantHeaders, "|") {
 		t.Errorf("/vendors headers changed: %v want %v", headers, wantHeaders)
 	}
@@ -391,33 +424,24 @@ func TestVendorsIndexNonRegression(t *testing.T) {
 	if len(cells) != len(headers) {
 		t.Errorf("/vendors cells = %d, want %d headers", len(cells), len(headers))
 	}
-	if got := strings.Join(cells, "|"); got != "[Susan](#10)|3|5 / 2|2026-12-19" {
+	if got := strings.Join(cells, "|"); got != "[Susan](#10)|3" {
 		t.Errorf("/vendors cell output changed: %q", got)
 	}
-	// One clean numeric Items count (distinct items, right-aligned) replaces the
-	// two identical visible count columns; the tertiary column hides on mobile.
+	// One clean numeric Items count (distinct items, right-aligned) is the only
+	// visible numeric column; seen/last-seen values live in the drawer table.
 	rowCells := rows.Eq(0).Find("td")
 	if cls, _ := rowCells.Eq(1).Attr("class"); !strings.Contains(cls, "li-num") {
 		t.Errorf("/vendors Items cell class = %q, want li-num", cls)
 	}
-	if cls, _ := rowCells.Eq(2).Attr("class"); !strings.Contains(cls, "hidden") || !strings.Contains(cls, "md:table-cell") {
-		t.Errorf("/vendors Visits cell class = %q, want hidden md:table-cell", cls)
-	}
-	if cls, _ := rowCells.Eq(3).Attr("class"); !strings.Contains(cls, "li-date") {
-		t.Errorf("/vendors Last seen cell class = %q, want li-date nowrap", cls)
-	}
-	if thCls, _ := doc.Find("table.sources-table thead th").Eq(2).Attr("class"); !strings.Contains(thCls, "hidden") || !strings.Contains(thCls, "md:table-cell") {
-		t.Errorf("/vendors Visits header class = %q, want hidden md:table-cell", thCls)
-	}
 	// Shared helper signature/output guard: direct appendVendorRows call.
 	vm := IndexVM{}
 	appendVendorRows(&vm, store.vendorRows)
-	if len(vm.Rows) != 1 || strings.Join(vm.Rows[0].Cells, "|") != "3|5 / 2|2026-12-19" ||
-		strings.Join(vm.Rows[0].DetailCells, "|") != "4|3" || vm.Rows[0].Href != "/vendors/10" {
+	if len(vm.Rows) != 1 || strings.Join(vm.Rows[0].Cells, "|") != "3" ||
+		strings.Join(vm.Rows[0].DetailCells, "|") != "4|3|5 / 2|2026-12-19" || vm.Rows[0].Href != "/vendors/10" {
 		t.Errorf("appendVendorRows output changed: %+v", vm.Rows)
 	}
-	lead := doc.Find("p.sources-lead").Text()
-	if lead != "1 vendors recorded by players; a sparse sample, not a complete vendor census." {
+	lead := strings.TrimSpace(doc.Find("p.sources-lead").Text())
+	if lead != "Stock recorded for 1 vendors so far (observed by players — not every vendor in the game)." {
 		t.Errorf("/vendors lead changed: %q", lead)
 	}
 	// Provenance/attribution/layer/build strings live only inside the one
@@ -425,7 +449,7 @@ func TestVendorsIndexNonRegression(t *testing.T) {
 	// values stay in the served HTML there.
 	body := rec.Body.String()
 	visible := textOutsideDetails(t, body)
-	for _, banned := range []string{"world:", "annot:", "Data from", "CC BY", "1.60"} {
+	for _, banned := range []string{"world:", "annot:", "Data from", "CC BY", "1.60", "Visits / players", "Last seen", "sparse sample"} {
 		if strings.Contains(visible, banned) {
 			t.Errorf("/vendors still renders %q outside <details>: %s", banned, visible)
 		}
@@ -433,7 +457,7 @@ func TestVendorsIndexNonRegression(t *testing.T) {
 	drawer := detailsDrawerText(t, doc, "How this is counted")
 	for _, want := range []string{
 		"Data from Efficient Games", "licensed under CC BY 4.0", "world:eglink",
-		"Pinned build 1.60.1.71619.", "Stock entries", "Distinct items",
+		"Pinned build 1.60.1.71619.", "Stock entries", "Distinct items", "Seen (sessions / players)", "Last seen",
 	} {
 		if !strings.Contains(drawer, want) {
 			t.Errorf("/vendors counting drawer missing %q", want)
@@ -445,8 +469,8 @@ func TestVendorsIndexNonRegression(t *testing.T) {
 	}
 	var detailCells []string
 	detailRows.Eq(0).Find("td").Each(func(_ int, s *goquery.Selection) { detailCells = append(detailCells, strings.TrimSpace(s.Text())) })
-	if got := strings.Join(detailCells, "|"); got != "Susan|4|3" {
-		t.Errorf("/vendors drawer detail cells = %q, want Susan|4|3", got)
+	if got := strings.Join(detailCells, "|"); got != "Susan|4|3|5 / 2|2026-12-19" {
+		t.Errorf("/vendors drawer detail cells = %q, want Susan|4|3|5 / 2|2026-12-19", got)
 	}
 	reading := semtest.MeasureHTML(body).Reading
 	// +3 words vs the pre-bfilters 145 baseline: Name label, Filter button, and the
