@@ -3,10 +3,12 @@ package whatsnew
 import (
 	"context"
 	"database/sql"
+	"html"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -14,6 +16,22 @@ import (
 	"github.com/ianweedlun/notthott/head/internal/oracle2"
 	"github.com/ianweedlun/notthott/head/internal/platform"
 )
+
+var (
+	detailsBlockRE = regexp.MustCompile(`(?s)<details\b.*?</details>`)
+	scriptStyleRE  = regexp.MustCompile(`(?s)<script\b.*?</script>|<style\b.*?</style>`)
+	tagRE          = regexp.MustCompile(`<[^>]+>`)
+)
+
+// outsideDetailsText returns the page's visible text with <details> disclosures
+// and script/style content removed, whitespace normalized (mirrors the QA
+// outside-details contract).
+func outsideDetailsText(body string) string {
+	t := scriptStyleRE.ReplaceAllString(body, " ")
+	t = detailsBlockRE.ReplaceAllString(t, " ")
+	t = tagRE.ReplaceAllString(t, " ")
+	return strings.Join(strings.Fields(html.UnescapeString(t)), " ")
+}
 
 type fakeQuerier struct {
 	meta  oracle2.BuildMeta
@@ -254,8 +272,17 @@ func TestWhatsNewPageRendersCountsLinksAndHonestEmpty(t *testing.T) {
 	if doc.Find(`a[href="/quests/82027"]`).Length() != 0 {
 		t.Errorf("unnamed quest must not link as a bracketed record name")
 	}
-	if !strings.Contains(doc.Find(`[data-section="new"][data-kind="quest"]`).Text(), "name not held in served DB") {
-		t.Errorf("missing honest name-gap text")
+	if !strings.Contains(doc.Find(`[data-section="new"][data-kind="quest"]`).Text(), "Unnamed record") {
+		t.Errorf("missing honest unnamed-record text")
+	}
+	if strings.Contains(doc.Find(`[data-section="new"]`).Text(), "name not held") {
+		t.Errorf("raw served-DB gap phrase must not render")
+	}
+	if strings.Contains(rec.Body.String(), "DEPRECATED") {
+		t.Errorf("raw DEPRECATED token must never render on the page")
+	}
+	if got := doc.Find(`a[href="/items/10037"]`).Text(); got != "[Deprecated item (no clean name)]" {
+		t.Errorf("deprecated item link text = %q, want [Deprecated item (no clean name)]", got)
 	}
 	// Changed rows also resolve names (not just the first-cached New finds batch).
 	if doc.Find(`[data-section="changed"][data-kind="item"] a[href="/items/40"]`).Text() != "[Recruit's Boots]" {
@@ -294,6 +321,97 @@ func TestWhatsNewPageRendersCountsLinksAndHonestEmpty(t *testing.T) {
 	})
 	if doc.Find(`[data-whats-new]`).AttrOr("data-all-counts-match", "") != "true" {
 		t.Errorf("expected all_counts_match=true")
+	}
+}
+
+// TestWhatsNewPlainCopyNoJargonAndCleanNames pins the fresh-eyes P0-6/P1-28
+// fixes: a plain-English lead sentence, legend wording, clean placeholder names
+// (never raw DEPRECATED / "(name not held in served DB)"), no internal jargon
+// outside <details>, plain drawer copy, and readable collapsed Changed rows.
+func TestWhatsNewPlainCopyNoJargonAndCleanNames(t *testing.T) {
+	setupEnv(t)
+	h := newTestRouter(sampleQuerier())
+	rec, doc := get(t, h, "/whats-new")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d", rec.Code)
+	}
+	body := rec.Body.String()
+	out := outsideDetailsText(body)
+
+	for _, want := range []string{
+		"This compares the game data tables between Forever and Classic Era",
+		"it is not a gameplay patch-notes list",
+		"New in Forever = in Forever's tables but not Classic Era's",
+		"Changed = same ID with different values",
+		"Only in Classic Era = in Classic Era's tables but not Forever's",
+		"Deprecated item (no clean name)",
+		"Unnamed record",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("outside-details text missing %q", want)
+		}
+	}
+	for _, banned := range []string{"DEPRECATED", "name not held", "held", "1.60.", "SQL-verifiable", "not a held layer", "field deltas", "entity"} {
+		if strings.Contains(out, banned) {
+			t.Errorf("outside-details text contains banned jargon %q", banned)
+		}
+	}
+	if n := len(strings.Fields(out)); n > 420 {
+		t.Errorf("outside-details words = %d, want <= 420", n)
+	}
+
+	// Deprecated rows keep their exact href, with clean link text.
+	dep := doc.Find(`a[href="/items/10037"]`)
+	if dep.Length() != 1 {
+		t.Fatalf("deprecated item link count = %d, want 1", dep.Length())
+	}
+	if got := strings.TrimSpace(dep.Text()); got != "[Deprecated item (no clean name)]" {
+		t.Errorf("deprecated item link text = %q", got)
+	}
+	// Unnamed rows keep the Diff row link and show "Unnamed record" (no raw gap phrase).
+	if doc.Find(`a[href="/diff?kind=quest&id=82027"]`).Length() != 1 {
+		t.Errorf("unnamed quest Diff row link missing")
+	}
+	if q := doc.Find(`[data-section="new"][data-kind="quest"]`).Text(); !strings.Contains(q, "Unnamed record") || strings.Contains(q, "name not held") {
+		t.Errorf("quest section unnamed copy = %q", q)
+	}
+	// Summary table headers stay unchanged.
+	var headers []string
+	doc.Find(".wn-summary-table thead th").Each(func(_ int, s *goquery.Selection) {
+		headers = append(headers, strings.TrimSpace(s.Text()))
+	})
+	if strings.Join(headers, "|") != "Kind|New in Forever|Changed vs Classic Era|Only in Classic Era tables" {
+		t.Errorf("summary headers = %v", headers)
+	}
+	// Plain drawer body copy replaces SQL jargon.
+	for _, want := range []string{
+		"Compare numbers between specific game builds in the diff browser.",
+		"publish editorial buff/nerf rankings",
+		"before-and-after values in the diff browser",
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("drawer copy missing %q", want)
+		}
+	}
+	// Collapsed Changed summaries get readable color + border styling.
+	if !strings.Contains(body, "wn-changed-details") || !strings.Contains(body, "#e5e7eb") {
+		t.Errorf("collapsed Changed summary contrast styling missing")
+	}
+	// Diff links intact: the exact /diff href sequence (summary kind links +
+	// new/changed kind links + row diff links + changelog/buff links).
+	wantDiffHrefs := []string{
+		"/diff?kind=item", "/diff?kind=spell", "/diff?kind=quest", "/diff?kind=npc", "/diff?kind=object",
+		"/diff?kind=item&verdict=only_live", "/diff?kind=spell&verdict=only_live", "/diff?kind=quest&verdict=only_live", "/diff?kind=quest&id=82027", "/diff?kind=npc&verdict=only_live", "/diff?kind=object&verdict=only_live",
+		"/diff?kind=item&verdict=changed", "/diff?kind=item&id=40", "/diff?kind=item&id=43", "/diff?kind=spell&verdict=changed", "/diff?kind=spell&id=45", "/diff?kind=quest&verdict=changed", "/diff?kind=npc&verdict=changed", "/diff?kind=object&verdict=changed",
+		"/diff?mode=build", "/diff", "/diff?kind=spell&verdict=changed",
+	}
+	var gotDiffHrefs []string
+	doc.Find(`main a[href^="/diff"]`).Each(func(_ int, s *goquery.Selection) {
+		h, _ := s.Attr("href")
+		gotDiffHrefs = append(gotDiffHrefs, h)
+	})
+	if strings.Join(gotDiffHrefs, "\n") != strings.Join(wantDiffHrefs, "\n") {
+		t.Errorf("/diff href sequence mismatch:\n got %v\nwant %v", gotDiffHrefs, wantDiffHrefs)
 	}
 }
 

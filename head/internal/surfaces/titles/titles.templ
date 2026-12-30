@@ -67,7 +67,7 @@ templ BrowsePage(meta render.PageMeta, vm BrowseViewModel) {
 											href={ templ.SafeURL(item.Href) }
 											data-notthott={ "title:" + item.ID }
 										>
-											@TitleBracket(item.Name)
+											@TitleBracket(item.DisplayName)
 										</a>
 									</td>
 									<td style="text-align:right">
@@ -83,11 +83,24 @@ templ BrowsePage(meta render.PageMeta, vm BrowseViewModel) {
 					<summary class="cursor-pointer select-none text-xs font-medium">Notes &amp; provenance</summary>
 					<div class="mt-2 text-xs text-left space-y-2">
 						<p class="rmeta text-xs text-base-content/70">
-							The "%s" placeholder is shown as the client stores it inside a monospace span — no character name is invented. How-to-earn is not recorded: CharTitles in this build holds no quest or unlock column, so no quest link can be shown. Client build 1.60.1.71619.
+							Display names drop the game's "%s" character-name token — no character name is invented. The original strings are listed under "Raw game title strings". How-to-earn is not recorded: CharTitles in this build holds no quest or unlock column, so no quest link can be shown. Client build 1.60.1.71619.
 						</p>
 						<p class="rmeta text-xs text-base-content/70">
 							How to earn: not recorded for every title on this page (CharTitles holds no quest or unlock column in this build).
 						</p>
+					</div>
+				</details>
+				<details class="prov-drawer text-xs">
+					<summary class="cursor-pointer select-none text-xs font-medium">Raw game title strings</summary>
+					<div class="mt-2 text-xs text-left space-y-2">
+						<p class="rmeta text-xs text-base-content/70">
+							The game data stores a "%s" token where the character name goes. The labels above drop that token; the original strings are kept here unchanged.
+						</p>
+						<ul class="list-none space-y-0.5 font-mono">
+							for _, item := range vm.Items {
+								<li data-raw-title-id={ item.ID }>{ item.Name }</li>
+							}
+						</ul>
 					</div>
 				</details>
 			} else if vm.HasFilters {
