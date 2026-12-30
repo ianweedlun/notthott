@@ -176,7 +176,7 @@ func TestBrowseRenders41TitlesWithPercentPlaceholder(t *testing.T) {
 	if h1 := strings.TrimSpace(doc.Find("h1").Text()); h1 != "Titles" {
 		t.Errorf("h1 = %q, want Titles", h1)
 	}
-	if rows := doc.Find("li.title-row").Length(); rows != 41 {
+	if rows := doc.Find("tr.title-row").Length(); rows != 41 {
 		t.Fatalf("title row count = %d, want 41", rows)
 	}
 	if !strings.Contains(body, "41 titles from the client CharTitles table") {
@@ -185,7 +185,7 @@ func TestBrowseRenders41TitlesWithPercentPlaceholder(t *testing.T) {
 	if got := strings.Count(body, `<script src="/embed/tooltips.js" defer></script>`); got != 1 {
 		t.Errorf("tooltips script count = %d, want 1", got)
 	}
-	link := doc.Find("li.title-row[data-title-id='144'] a[href='/titles/144']")
+	link := doc.Find("tr.title-row[data-title-id='144'] a[href='/titles/144']")
 	if link.Length() != 1 {
 		t.Fatal("title 144 link not found")
 	}
@@ -198,11 +198,11 @@ func TestBrowseRenders41TitlesWithPercentPlaceholder(t *testing.T) {
 	if code := link.Find("code"); code.Length() != 1 || strings.TrimSpace(code.Text()) != "%s" {
 		t.Errorf("title 144 %%s code span count=%d text=%q", code.Length(), code.Text())
 	}
-	if got := doc.Find("li.title-row code").Length(); got != 41 {
+	if got := doc.Find("tr.title-row code").Length(); got != 41 {
 		t.Errorf("code %%s span count = %d, want 41 (one per title)", got)
 	}
 	// The second placeholder position renders too: "[%s of the Magram]".
-	link2 := doc.Find("li.title-row[data-title-id='1017'] a[href='/titles/1017']")
+	link2 := doc.Find("tr.title-row[data-title-id='1017'] a[href='/titles/1017']")
 	if text := strings.TrimSpace(link2.Text()); text != "[%s of the Magram]" {
 		t.Errorf("title 1017 link text = %q", text)
 	}
@@ -210,16 +210,45 @@ func TestBrowseRenders41TitlesWithPercentPlaceholder(t *testing.T) {
 	if strings.Contains(body, "/quests/") || strings.Contains(body, `data-notthott="quest:`) {
 		t.Error("titles page must not fabricate quest links (no linkage is held)")
 	}
-	if got := doc.Find("li.title-row .how-earn").Length(); got != 41 {
-		t.Errorf("how-to-earn cells = %d, want 41", got)
+	if got := doc.Find("tr.title-row .how-earn").Length(); got != 0 {
+		t.Errorf("per-row how-to-earn cells = %d, want 0 (stated once in the notes drawer)", got)
 	}
 	if !strings.Contains(body, "How to earn: not recorded") {
 		t.Error("missing honest how-to-earn gap text")
 	}
+	if !strings.Contains(body, "Client build 1.60.1.71619") {
+		t.Error("build string missing from the notes drawer")
+	}
+	// Clean aligned table: Title | ID headers, 2 cells per row.
+	if got := doc.Find("table thead th").Length(); got != 2 {
+		t.Errorf("index table headers = %d, want 2 (Title, ID)", got)
+	}
+	if got := strings.TrimSpace(doc.Find("table thead th").Eq(0).Text()); got != "Title" {
+		t.Errorf("first column header = %q, want Title", got)
+	}
+	if got := strings.TrimSpace(doc.Find("table thead th").Eq(1).Text()); got != "ID" {
+		t.Errorf("second column header = %q, want ID", got)
+	}
+	if got := doc.Find("tr.title-row").First().Find("td").Length(); got != 2 {
+		t.Errorf("title row cells = %d, want 2", got)
+	}
+	// Outside-details surface: no build/caveat strings and a calmer word count.
+	visible := visibleMainText(t, body)
+	for _, banned := range []string{"1.60.", "annot:", "world:", "Data from"} {
+		if strings.Contains(visible, banned) {
+			t.Errorf("visible main text contains %q", banned)
+		}
+	}
+	if strings.Contains(visible, "How to earn: not recorded") {
+		t.Error("how-to-earn literal repeated outside details")
+	}
+	if n := len(strings.Fields(visible)); n > 280 {
+		t.Errorf("visible words outside details = %d, want <= 280", n)
+	}
 	// Filtering by name works over held name/name_alt.
 	rec = doBrowse(t, "/titles?q=magram", q)
 	doc = semtest.ParseHTML(t, rec.Body.String())
-	if rows := doc.Find("li.title-row").Length(); rows != 1 {
+	if rows := doc.Find("tr.title-row").Length(); rows != 1 {
 		t.Errorf("q=magram rows = %d, want 1", rows)
 	}
 	if !strings.Contains(rec.Body.String(), "How-to-earn is not recorded") {
@@ -309,6 +338,13 @@ func TestDetailRendersStatementsAndDrawers(t *testing.T) {
 	}
 	if !strings.Contains(body, "How to earn") || !strings.Contains(body, "no quest, achievement or unlock column") {
 		t.Error("detail missing honest how-to-earn gap section")
+	}
+	// The build string stays in raw HTML inside details, never visible outside it.
+	if visible := visibleMainText(t, body); strings.Contains(visible, "1.60.") {
+		t.Errorf("detail visible text contains build string: %q", visible)
+	}
+	if !strings.Contains(body, "Build 1.60.1.71619") {
+		t.Error("detail missing build string inside the how-to-earn details drawer")
 	}
 	if strings.Contains(body, "/quests/") || strings.Contains(body, `data-notthott="quest:`) {
 		t.Error("detail must not fabricate a quest link")

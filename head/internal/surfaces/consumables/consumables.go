@@ -306,14 +306,31 @@ type FilterControl struct {
 	Options []SelectOption
 }
 
-// BrowseItem is a single row in the consumables index list.
+// BrowseItem is a single row in the consumables index table.
 type BrowseItem struct {
-	ID      string
-	Name    string
-	Href    string
-	Quality *int
-	Detail  string
-	IconID  int64
+	ID          string
+	Name        string
+	Href        string
+	Quality     *int
+	IconID      int64
+	ItemLevel   string
+	ItemLevelAt string
+	ReqLevel    string
+	ReqLevelAt  string
+}
+
+// levelCell formats an index level cell: missing values render an em dash with
+// a title attribute recording the absence (never a fake 0). When zeroIsDash is
+// set a client 0 means "no requirement" and also renders an em dash with its
+// own explanatory title so the raw 0 stays distinguishable from a missing row.
+func levelCell(v *int, missingNote string, zeroIsDash bool) (text, note string) {
+	if v == nil {
+		return "—", missingNote
+	}
+	if zeroIsDash && *v == 0 {
+		return "—", "No required level (client value 0)"
+	}
+	return strconv.Itoa(*v), ""
 }
 
 // BrowseViewModel holds all data needed to render a browse page or htmx
@@ -430,8 +447,8 @@ func buildControls(opts BrowseOptions, f BrowseFilter) ([]FilterControl, bool) {
 		maxVal = strconv.Itoa(*f.LevelMax)
 	}
 	controls = append(controls,
-		FilterControl{Param: "level_min", Label: "Item level at least", Type: "number", Value: minVal},
-		FilterControl{Param: "level_max", Label: "Item level at most", Type: "number", Value: maxVal},
+		FilterControl{Param: "level_min", Label: "Min iLvl", Type: "number", Value: minVal},
+		FilterControl{Param: "level_max", Label: "Max iLvl", Type: "number", Value: maxVal},
 	)
 
 	hasFilters := false
@@ -442,6 +459,18 @@ func buildControls(opts BrowseOptions, f BrowseFilter) ([]FilterControl, bool) {
 		}
 	}
 	return controls, hasFilters
+}
+
+// hasControlParam reports whether the form carries a control with the given
+// query param name (used to decide whether the "More filters" disclosure has
+// secondary facets to hold).
+func hasControlParam(controls []FilterControl, param string) bool {
+	for _, c := range controls {
+		if c.Param == param {
+			return true
+		}
+	}
+	return false
 }
 
 // consumablesLastPage is the number of the last page for a total/page-size
@@ -478,19 +507,6 @@ func browseHref(f BrowseFilter, page int) string {
 		v.Set("page_size", strconv.Itoa(f.PageSize))
 	}
 	return "/consumables?" + v.Encode()
-}
-
-func formatBrowseDetail(row BrowseRow) string {
-	var parts []string
-	if row.ItemLevel != nil {
-		parts = append(parts, fmt.Sprintf("iLvl %d", *row.ItemLevel))
-	}
-	if row.RequiredLevel != nil {
-		parts = append(parts, fmt.Sprintf("Req lvl %d", *row.RequiredLevel))
-	} else {
-		parts = append(parts, "Req lvl not recorded")
-	}
-	return strings.Join(parts, " · ")
 }
 
 func handleBrowse(w http.ResponseWriter, r *http.Request) {
@@ -548,13 +564,18 @@ func handleBrowse(w http.ResponseWriter, r *http.Request) {
 	controls, hasFilters := buildControls(opts, filter)
 	items := make([]BrowseItem, 0, len(res.Rows))
 	for _, row := range res.Rows {
+		ilText, ilAt := levelCell(row.ItemLevel, "Item level not recorded", false)
+		reqText, reqAt := levelCell(row.RequiredLevel, "Required level not recorded", true)
 		items = append(items, BrowseItem{
-			ID:      row.ID,
-			Name:    row.Name,
-			Href:    "/items/" + url.PathEscape(row.ID),
-			Quality: row.Quality,
-			Detail:  formatBrowseDetail(row),
-			IconID:  row.IconID,
+			ID:          row.ID,
+			Name:        row.Name,
+			Href:        "/items/" + url.PathEscape(row.ID),
+			Quality:     row.Quality,
+			IconID:      row.IconID,
+			ItemLevel:   ilText,
+			ItemLevelAt: ilAt,
+			ReqLevel:    reqText,
+			ReqLevelAt:  reqAt,
 		})
 	}
 

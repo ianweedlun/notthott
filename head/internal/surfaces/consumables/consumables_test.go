@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/PuerkitoBio/goquery"
 	"github.com/ianweedlun/notthott/head/internal/oracle2"
 	"github.com/ianweedlun/notthott/head/internal/platform"
 	"github.com/ianweedlun/notthott/head/internal/semtest"
@@ -154,7 +155,9 @@ func TestBrowsePageHouseConventions(t *testing.T) {
 	}
 
 	semtest.AssertRawContainsAll(t, body,
-		"iLvl 5 · Req lvl 1",
+		`<th scope="col">Item</th>`,
+		`<th scope="col" style="text-align:right">iLvl</th>`,
+		`<th scope="col" style="text-align:right">Req level</th>`,
 		"of <strong>120</strong> results",
 		"<strong>1–2</strong>",
 		`<img src="/icons/133972.png" alt="Tough Jerky" loading="lazy"`,
@@ -163,9 +166,46 @@ func TestBrowsePageHouseConventions(t *testing.T) {
 	if strings.Contains(body, "/icons/0.png") {
 		t.Error("rendered HTML must not emit /icons/0.png")
 	}
-
-	if doc.Find("th").Length() != 0 {
-		t.Errorf("consumables list has %d <th> elements, want 0", doc.Find("th").Length())
+	if strings.Contains(body, ">CONSUMABLE<") {
+		t.Error("consumables table must not repeat the CONSUMABLE pill per row")
+	}
+	if strings.Contains(body, "Req lvl") {
+		t.Error("consumables table must not render the legacy Req lvl string")
+	}
+	// Clean aligned table: 3 headers (Item | iLvl | Req level), 3 cells per row;
+	// the muted #id sits inline after the item link (never a clipped 4th column).
+	ths := doc.Find("table thead th")
+	if ths.Length() != 3 {
+		t.Errorf("consumables table has %d <th> elements, want 3 (Item, iLvl, Req level)", ths.Length())
+	}
+	wantHeads := []string{"Item", "iLvl", "Req level"}
+	for i, want := range wantHeads {
+		if got := strings.TrimSpace(ths.Eq(i).Text()); got != want {
+			t.Errorf("table header[%d] = %q, want %q", i, got, want)
+		}
+	}
+	rows := doc.Find("table tbody tr")
+	if rows.Length() != 2 {
+		t.Fatalf("consumables table rows = %d, want 2", rows.Length())
+	}
+	rows.Each(func(_ int, tr *goquery.Selection) {
+		if got := tr.Find("td").Length(); got != 3 {
+			t.Errorf("table row cells = %d, want 3", got)
+		}
+	})
+	row117 := findTableRow(doc, "/items/117")
+	if row117 == nil {
+		t.Fatal("row for item 117 not found in table")
+	}
+	cells := row117.Find("td")
+	if got := strings.TrimSpace(cells.Eq(1).Text()); got != "5" {
+		t.Errorf("item 117 iLvl cell = %q, want 5", got)
+	}
+	if got := strings.TrimSpace(cells.Eq(2).Text()); got != "1" {
+		t.Errorf("item 117 Req level cell = %q, want 1", got)
+	}
+	if got := strings.TrimSpace(row117.Find("span.id").Text()); got != "#117" {
+		t.Errorf("item 117 inline ID = %q, want #117", got)
 	}
 
 	// Single tooltip script on the full page.
@@ -403,15 +443,95 @@ func TestBrowseMissingFieldStatesStayHonest(t *testing.T) {
 	body := rec.Body.String()
 	semtest.AssertRawContainsAll(t, body,
 		"[(name not available)]",
-		"Req lvl not recorded",
+		`<span class="dashcell" title="Item level not recorded"></span>`,
+		`<span class="dashcell" title="Required level not recorded"></span>`,
+		`#900</span>`,
+		`.consumables-table .dashcell::after { content: "\2014"`,
 		`data-notthott="item:900"`,
 	)
+	if strings.Contains(body, "Req lvl") {
+		t.Error("missing level must not render the legacy Req lvl string")
+	}
 	if strings.Contains(body, "/icons/0.png") || strings.Contains(body, "<img") {
 		t.Error("missing/zero icon must not emit an <img>")
 	}
 	if strings.Contains(body, "style=\"color:") {
 		t.Error("missing quality must not emit a quality color style")
 	}
+}
+
+// TestBrowseRequiredLevelZeroRendersDash pins the UI contract: a client 0
+// required level renders an em dash (never "Req lvl 0"), distinguished from a
+// missing level by its title attribute, and a nonzero level renders its number.
+func TestBrowseRequiredLevelZeroRendersDash(t *testing.T) {
+	q := &stubQuerier{
+		meta: oracle2.BuildMeta{TargetBuild: "1.60.1.71619"},
+		opts: BrowseOptions{Qualities: []int{1}, Slots: []int{0}},
+		rows: []BrowseRow{
+			{ID: "4392", Name: "Advanced Target Dummy", Quality: intPtr(1), ItemLevel: intPtr(37), RequiredLevel: intPtr(0), IconID: 132760},
+			{ID: "118", Name: "Minor Healing Potion", Quality: intPtr(1), ItemLevel: intPtr(5), RequiredLevel: intPtr(1), IconID: 134829},
+		},
+		total: 2,
+	}
+	router := newTestRouter(q)
+	req := httptest.NewRequest(http.MethodGet, "/consumables", nil)
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /consumables status = %d, want 200", rec.Code)
+	}
+	body := rec.Body.String()
+	if strings.Contains(body, "Req lvl") {
+		t.Error("page must never render the legacy Req lvl string")
+	}
+	doc := semtest.ParseHTML(t, body)
+	zero := findTableRow(doc, "/items/4392")
+	if zero == nil {
+		t.Fatal("zero-required-level row not found")
+	}
+	reqCell := zero.Find("td").Eq(2)
+	if got := strings.TrimSpace(reqCell.Text()); got != "" {
+		t.Errorf("required level 0 cell text = %q, want the CSS em-dash cell (no literal 0)", got)
+	}
+	if reqCell.Find("span.dashcell").Length() != 1 {
+		h, _ := reqCell.Html()
+		t.Errorf("required level 0 cell missing dashcell span: %s", h)
+	}
+	if title, _ := reqCell.Find("span.dashcell").Attr("title"); title != "No required level (client value 0)" {
+		t.Errorf("required level 0 title = %q", title)
+	}
+	if !strings.Contains(body, `.consumables-table .dashcell::after { content: "\2014"`) {
+		t.Error("rendered CSS dash rule missing for the em-dash cell")
+	}
+	if got := strings.TrimSpace(zero.Find("td").Eq(1).Text()); got != "37" {
+		t.Errorf("iLvl cell = %q, want 37", got)
+	}
+	if got := strings.TrimSpace(zero.Find("span.id").Text()); got != "#4392" {
+		t.Errorf("inline ID = %q, want #4392", got)
+	}
+	if got := zero.Find("td").Length(); got != 3 {
+		t.Errorf("zero-level row cells = %d, want 3", got)
+	}
+	nonzero := findTableRow(doc, "/items/118")
+	if nonzero == nil {
+		t.Fatal("required-level-1 row not found")
+	}
+	if got := strings.TrimSpace(nonzero.Find("td").Eq(2).Text()); got != "1" {
+		t.Errorf("required level 1 cell = %q, want 1", got)
+	}
+}
+
+// findTableRow returns the tbody row whose first link points at href, or nil.
+func findTableRow(doc *goquery.Document, href string) *goquery.Selection {
+	var found *goquery.Selection
+	doc.Find("table tbody tr").EachWithBreak(func(_ int, tr *goquery.Selection) bool {
+		if tr.Find(`a[href="` + href + `"]`).Length() == 1 {
+			found = tr
+			return false
+		}
+		return true
+	})
+	return found
 }
 
 func TestBrowseDatabaseErrors(t *testing.T) {
