@@ -55,8 +55,17 @@ templ detailRows(rows []DetailRow) {
 	</table>
 }
 
+templ DataReleasesStyles() {
+	<style>
+		@media (max-width: 639px) {
+			.rel-optional-col { display: none !important; }
+		}
+	</style>
+}
+
 templ DataReleasesPage(vm DataReleasesViewModel) {
 	@render.Shell(vm.Meta) {
+		@DataReleasesStyles()
 		<div class="wrap-wide space-y-5">
 			<div class="breadcrumbs text-xs text-base-content/70">
 				<ul>
@@ -87,9 +96,10 @@ templ DataReleasesPage(vm DataReleasesViewModel) {
 					<thead>
 						<tr>
 							<th>Release</th>
-							<th>Live build</th>
-							<th>Layers</th>
+							<th>Date</th>
+							<th class="rel-optional-col">Layers</th>
 							<th>Diff</th>
+							<th class="rel-optional-col">Pins</th>
 						</tr>
 					</thead>
 					<tbody>
@@ -97,25 +107,36 @@ templ DataReleasesPage(vm DataReleasesViewModel) {
 							<tr>
 								<td>
 									<a class="link link-hover font-mono text-xs" href={ templ.SafeURL(row.Href) }>{ row.ID }</a>
-									<br/>
-									<span class="text-base-content/60 text-xs">{ row.CreatedAt }</span>
 								</td>
-								<td class="text-xs">
-									{ row.Version }
-									<br/>
-									<span class="text-base-content/60">{ row.Product }</span>
+								<td class="text-xs whitespace-nowrap">
+									if row.CreatedAt != "" {
+										{ row.CreatedAt }
+									} else {
+										<span class="text-base-content/60">—</span>
+									}
 								</td>
-								<td class="text-xs">
-									{ row.LayerNames }
-									<br/>
-									<span class="text-base-content/60">{ row.LayerCount }</span>
-								</td>
+								<td class="text-xs rel-optional-col">{
+									row.LayerCount
+								}</td>
 								<td class="text-xs">
 									if row.HasDiff {
-										<span class="font-mono">{ row.DiffID }</span>
+										<span class="text-base-content/75">recorded</span>
 									} else {
 										<span class="badge badge-xs badge-warning text-xs">not recorded</span>
 									}
+								</td>
+								<td class="text-xs rel-optional-col">
+									<details>
+										<summary class="cursor-pointer text-xs text-base-content/70">Pins</summary>
+										<div class="mt-1 space-y-0.5 font-mono text-xs text-base-content/75 break-all">
+											<div>Live build: { row.Version }</div>
+											<div>Product: { row.Product }</div>
+											<div>Layers: { row.LayerNames }</div>
+											if row.HasDiff {
+												<div>Diff: { row.DiffID }</div>
+											}
+										</div>
+									</details>
 								</td>
 							</tr>
 						}
