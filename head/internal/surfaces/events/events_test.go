@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/PuerkitoBio/goquery"
 	"github.com/go-chi/chi/v5"
@@ -201,7 +202,7 @@ func TestBrowseRenders23EventsWithDecodedFlags(t *testing.T) {
 	if h1 := strings.TrimSpace(doc.Find("h1").Text()); h1 != "World events" {
 		t.Errorf("h1 = %q, want World events", h1)
 	}
-	if rows := doc.Find("li.event-row").Length(); rows != 23 {
+	if rows := doc.Find("tr.event-row").Length(); rows != 23 {
 		t.Fatalf("event row count = %d, want 23", rows)
 	}
 	if !strings.Contains(body, "23 world events from the client Holidays table") {
@@ -216,7 +217,7 @@ func TestBrowseRenders23EventsWithDecodedFlags(t *testing.T) {
 	// 5 honest empty names.
 	emptyIDs := []string{"1", "161", "281", "1879", "1896"}
 	for _, id := range emptyIDs {
-		row := doc.Find("li.event-row[data-event-id='" + id + "']")
+		row := doc.Find("tr.event-row[data-event-id='" + id + "']")
 		if row.Length() != 1 {
 			t.Fatalf("empty event %s row missing", id)
 		}
@@ -224,13 +225,13 @@ func TestBrowseRenders23EventsWithDecodedFlags(t *testing.T) {
 			t.Errorf("event %s name text = %q, want [(name not available)]", id, text)
 		}
 	}
-	if got := doc.Find("li.event-row a[href^='/events/']").FilterFunction(func(_ int, s *goquery.Selection) bool {
+	if got := doc.Find("tr.event-row a[href^='/events/']").FilterFunction(func(_ int, s *goquery.Selection) bool {
 		return strings.TrimSpace(s.Text()) == "[(name not available)]"
 	}).Length(); got != 5 {
 		t.Errorf("honest empty-name links = %d, want 5", got)
 	}
 	// Decoded flags and duration from SQL values.
-	row62 := doc.Find("li.event-row[data-event-id='62']")
+	row62 := doc.Find("tr.event-row[data-event-id='62']")
 	if row62.Length() != 1 {
 		t.Fatal("event 62 row missing")
 	}
@@ -243,11 +244,11 @@ func TestBrowseRenders23EventsWithDecodedFlags(t *testing.T) {
 	if f := strings.TrimSpace(row62.Find(".event-flags").Text()); f != "Flags: Is regionwide" {
 		t.Errorf("event 62 flags = %q, want Flags: Is regionwide", f)
 	}
-	row301 := doc.Find("li.event-row[data-event-id='301']")
+	row301 := doc.Find("tr.event-row[data-event-id='301']")
 	if f := strings.TrimSpace(row301.Find(".event-flags").Text()); f != "Flags: Is regionwide · Don't show in calendar" {
 		t.Errorf("event 301 flags = %q", f)
 	}
-	row1 := doc.Find("li.event-row[data-event-id='1']")
+	row1 := doc.Find("tr.event-row[data-event-id='1']")
 	if f := strings.TrimSpace(row1.Find(".event-flags").Text()); f != "Flags: No flags" {
 		t.Errorf("event 1 flags = %q, want Flags: No flags", f)
 	}
@@ -259,11 +260,132 @@ func TestBrowseRenders23EventsWithDecodedFlags(t *testing.T) {
 	}
 }
 
+func TestBrowseCalendarMonthGridAndNav(t *testing.T) {
+	q := &stubQuerier{meta: testMeta(), events: sampleEvents()}
+
+	// July 2026: Fireworks Spectacular starts Jul 4 06:00 (18 hours).
+	rec := doBrowse(t, "/events?month=2026-07", q)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /events?month=2026-07 status = %d, want 200", rec.Code)
+	}
+	doc := semtest.ParseHTML(t, rec.Body.String())
+	cal := doc.Find("#event-calendar")
+	if cal.Length() != 1 {
+		t.Fatal("calendar section missing")
+	}
+	if wd := cal.Find("thead th[scope='col']"); wd.Length() != 7 {
+		t.Errorf("calendar weekday columns = %d, want 7", wd.Length())
+	} else {
+		wantWD := []string{"Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"}
+		wd.Each(func(i int, s *goquery.Selection) {
+			if got := strings.TrimSpace(s.Text()); got != wantWD[i] {
+				t.Errorf("weekday header %d = %q, want %q", i, got, wantWD[i])
+			}
+		})
+	}
+	// Sunday-first grid: July 1 2026 is a Wednesday (column index 3) and every
+	// week row has exactly seven <td> cells.
+	firstWeek := cal.Find("tbody tr").First().Find("td")
+	if firstWeek.Length() != 7 {
+		t.Errorf("first week cells = %d, want 7", firstWeek.Length())
+	}
+	if dayISO, _ := firstWeek.Eq(3).Attr("data-date"); dayISO != "2026-07-01" {
+		t.Errorf("July 1 2026 cell data-date at column 3 = %q, want 2026-07-01", dayISO)
+	}
+	if days := cal.Find("td.cal-day").Length(); days != 31 {
+		t.Errorf("July 2026 day cells = %d, want 31", days)
+	}
+	if title := strings.TrimSpace(cal.Find("h2").First().Text()); title != "July 2026" {
+		t.Errorf("calendar title = %q, want July 2026", title)
+	}
+	day4 := cal.Find("td.cal-day[data-date='2026-07-04']")
+	if day4.Length() != 1 {
+		t.Fatalf("day cell 2026-07-04 missing")
+	}
+	chip := day4.Find("a.cal-chip[href='/events/62']")
+	if chip.Length() != 1 || strings.TrimSpace(chip.Text()) != "[Fireworks Spectacular]" {
+		t.Errorf("July 4 chip = %d %q, want [Fireworks Spectacular]", chip.Length(), chip.Text())
+	}
+	if meta := strings.TrimSpace(day4.Find(".cal-chip-meta").Text()); !strings.Contains(meta, "06:00") || !strings.Contains(meta, "18 hours") {
+		t.Errorf("July 4 chip meta = %q, want 06:00 and 18 hours", meta)
+	}
+	// Jul 5 is not covered: 06:00 + 18 hours ends exactly at midnight.
+	if bars := cal.Find("td.cal-day[data-date='2026-07-05'] span.cal-bar").Length(); bars != 0 {
+		t.Errorf("Jul 5 continuation bars = %d, want 0 (18h ends at midnight)", bars)
+	}
+	// Nav links: previous June 2026, next August 2026, explicit year/month params.
+	if got, _ := cal.Find("a[rel='prev']").Attr("href"); got != "/events?year=2026&month=6" {
+		t.Errorf("prev month href = %q, want /events?year=2026&month=6", got)
+	}
+	if got, _ := cal.Find("a[rel='next']").Attr("href"); got != "/events?year=2026&month=8" {
+		t.Errorf("next month href = %q, want /events?year=2026&month=8", got)
+	}
+	if got := strings.TrimSpace(cal.Find("nav[aria-label='Calendar month'] a.link").Text()); got != "Today" {
+		t.Errorf("Today link text = %q, want Today", got)
+	}
+	if got, _ := cal.Find("nav[aria-label='Calendar month'] a.link").Attr("href"); !strings.HasPrefix(got, "/events?year=") || !strings.Contains(got, "&month=") {
+		t.Errorf("Today link href = %q, want /events?year=...&month=...", got)
+	}
+
+	// August 2026: recurring Aug 7 events; the 61-day unnamed event spans
+	// 2026-08-07..2026-10-06, so its continuation bar appears on Aug 8.
+	rec = doBrowse(t, "/events?month=2026-08", q)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /events?month=2026-08 status = %d", rec.Code)
+	}
+	doc = semtest.ParseHTML(t, rec.Body.String())
+	cal = doc.Find("#event-calendar")
+	day7 := cal.Find("td.cal-day[data-date='2026-08-07']")
+	if day7.Find("a.cal-chip[href='/events/1879']").Length() != 1 {
+		t.Errorf("Aug 7 calendar chip for event 1879 missing")
+	}
+	if meta := strings.TrimSpace(day7.Find("[data-cal-event='1879'] .cal-chip-meta").Text()); meta != "61 days" {
+		t.Errorf("Aug 7 event 1879 meta = %q, want 61 days (exact duration math)", meta)
+	}
+	day8 := cal.Find("td.cal-day[data-date='2026-08-08']")
+	if day8.Find("span.cal-bar").Length() == 0 {
+		t.Errorf("Aug 8 continuation bar for the 61-day event missing")
+	}
+	// All 23 rows stay in HTML inside the closed full-list drawer.
+	if rows := doc.Find("details.cal-all-events tr.event-row").Length(); rows != 23 {
+		t.Errorf("full-list drawer rows = %d, want 23", rows)
+	}
+	// The all-events drawer stays closed.
+	if doc.Find("details.cal-all-events[open]").Length() != 0 {
+		t.Error("all-events drawer must be closed by default")
+	}
+
+	// Invalid calendar params fall back to the current server month (never an
+	// error, never a panic).
+	now := time.Now().UTC()
+	wantCurrent := fmt.Sprintf("%s %d", time.Month(int(now.Month())).String(), now.Year())
+	for _, target := range []string{
+		"/events?month=2026-13",
+		"/events?month=abc",
+		"/events?month=2026-7",
+		"/events?month=0",
+		"/events?month=13",
+		"/events?year=abc&month=5",
+		"/events?year=2026&month=0",
+		"/events?year=2026&month=99",
+	} {
+		rec = doBrowse(t, target, q)
+		if rec.Code != http.StatusOK {
+			t.Errorf("%s status = %d, want 200 (graceful fallback)", target, rec.Code)
+			continue
+		}
+		doc = semtest.ParseHTML(t, rec.Body.String())
+		if title := strings.TrimSpace(doc.Find("#event-calendar h2").First().Text()); title != wantCurrent {
+			t.Errorf("%s calendar title = %q, want fallback %q", target, title, wantCurrent)
+		}
+	}
+}
+
 func TestBrowseFilterAndParams(t *testing.T) {
 	q := &stubQuerier{meta: testMeta(), events: sampleEvents()}
 	rec := doBrowse(t, "/events?q=fireworks", q)
 	doc := semtest.ParseHTML(t, rec.Body.String())
-	if rows := doc.Find("li.event-row").Length(); rows != 1 {
+	if rows := doc.Find("tr.event-row").Length(); rows != 1 {
 		t.Errorf("q=fireworks rows = %d, want 1", rows)
 	}
 	rec = doBrowse(t, "/events?q=zzzznomatch", q)

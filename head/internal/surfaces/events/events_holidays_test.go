@@ -26,4 +26,15 @@ func TestHolidaysRedirectsToEvents(t *testing.T) {
 			t.Fatalf("%s Location = %q, want /events", target, loc)
 		}
 	}
+	// Calendar params survive the alias redirect so /holidays?year=...&month=...
+	// lands on the same /events calendar month.
+	req := httptest.NewRequest(http.MethodGet, "/holidays?year=2026&month=1", nil)
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+	if rec.Code != http.StatusMovedPermanently {
+		t.Fatalf("/holidays?year=2026&month=1 = %d, want 301", rec.Code)
+	}
+	if loc := rec.Header().Get("Location"); loc != "/events?year=2026&month=1" {
+		t.Fatalf("/holidays query Location = %q, want /events?year=2026&month=1", loc)
+	}
 }
