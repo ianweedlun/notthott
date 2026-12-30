@@ -140,6 +140,16 @@ type BrowseViewModel struct {
 	// which keep rendering the flat Controls list).
 	PrimaryFields []BrowseFilterField
 	MoreFields    []BrowseFilterField
+	// Curated default view state for /spells and /objects: RawTotal is the raw
+	// matching entity count shown in the "of N results" line (RmetaTotal),
+	// CuratedTotal is the unique curated name count, ShowAllHref links to the
+	// raw ?all=1 view, and AllEntries/CuratedHref drive the ?all=1 banner.
+	RawTotal       int64
+	CuratedDefault bool
+	CuratedTotal   int64
+	AllEntries     bool
+	ShowAllHref    string
+	CuratedHref    string
 }
 
 func parseBrowseFilter(kind string, r *http.Request) (oracle2.BrowseFilter, error) {
@@ -646,6 +656,9 @@ func handleBrowse(kind string) http.HandlerFunc {
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
 		}
+		if browseCuratedKind(kind) && browseShowAllEnabled(r.URL.Query()) {
+			ex.ShowAll = true
+		}
 		if kind == "spell" {
 			filter.ClassSet, err = ParseSpellClassFilterValues(r.URL.Query())
 			if err != nil {
@@ -673,6 +686,15 @@ func handleBrowse(kind string) http.HandlerFunc {
 		if platform.PageOffsetOverflows(requestedPage, filter.PageSize) {
 			queryFilter.Page = 1
 		}
+		curatedDefault := browseCuratedKind(kind) && !ex.ShowAll
+		curatedFilter := queryFilter
+		if curatedDefault && kind == "spell" {
+			// The unified curated query applies power/rank predicates itself.
+			curatedFilter.Power = ex.Power
+			curatedFilter.Rank = ex.Rank
+		}
+		var rawBrowseTotal int64
+		curatedRan := false
 
 		pool := platform.PoolFromContext(r.Context())
 		var (
@@ -687,7 +709,10 @@ func handleBrowse(kind string) http.HandlerFunc {
 			if err == nil {
 				opts, err = q.QueryBrowseOptions(r.Context(), kind)
 			}
-			if err == nil && useExtra && pool != nil {
+			if err == nil && curatedDefault && pool != nil {
+				res, rawBrowseTotal, err = queryCuratedBrowseRecords(r.Context(), pool, kind, curatedFilter)
+				curatedRan = err == nil
+			} else if err == nil && useExtra && pool != nil {
 				res, err = queryExtraBrowseRecords(r.Context(), pool, kind, queryFilter, ex)
 			} else if err == nil {
 				res, err = q.QueryBrowseRecords(r.Context(), kind, queryFilter)
@@ -750,6 +775,13 @@ func handleBrowse(kind string) http.HandlerFunc {
 				}()
 				go func() {
 					defer wg.Done()
+					if curatedDefault {
+						res, rawBrowseTotal, resErr = queryCuratedBrowseRecords(ctx, pool, kind, curatedFilter)
+						if resErr == nil {
+							curatedRan = true
+						}
+						return
+					}
 					if kind == "spell" && ex.active() && filter.ClassSet == "" {
 						res, resErr = queryExtraBrowseRecords(ctx, pool, kind, queryFilter, ex)
 						return
@@ -769,7 +801,12 @@ func handleBrowse(kind string) http.HandlerFunc {
 					opts, err = oracle2.QueryBrowseOptions(r.Context(), pool, kind)
 				}
 				if err == nil {
-					res, err = oracle2.QueryBrowseRecords(r.Context(), pool, kind, queryFilter)
+					if curatedDefault {
+						res, rawBrowseTotal, err = queryCuratedBrowseRecords(r.Context(), pool, kind, curatedFilter)
+						curatedRan = err == nil
+					} else {
+						res, err = oracle2.QueryBrowseRecords(r.Context(), pool, kind, queryFilter)
+					}
 				}
 			}
 		}
@@ -951,6 +988,16 @@ func handleBrowse(kind string) http.HandlerFunc {
 			PrevHref:    prevHref,
 			NextHref:    nextHref,
 			DiffPinNote: diffPinNote,
+		}
+		if curatedRan && curatedDefault {
+			vm.CuratedDefault = true
+			vm.RawTotal = rawBrowseTotal
+			vm.CuratedTotal = res.Total
+			vm.ShowAllHref = browseToggleHref(km.Plural, r.URL.Query(), true)
+		}
+		if browseCuratedKind(kind) && ex.ShowAll {
+			vm.AllEntries = true
+			vm.CuratedHref = browseToggleHref(km.Plural, r.URL.Query(), false)
 		}
 		if kind == "item" || kind == "quest" {
 			vm.PrimaryFields, vm.MoreFields = splitBrowseFilterFields(kind, controls)

@@ -28,6 +28,10 @@ type extraBrowseParams struct {
 	ReqMax   *int
 	Power    string
 	Rank     string
+	// ShowAll is the curated-default opt-out (?all=1) for spell/object browse:
+	// it selects the raw unfiltered listing and is preserved on pagination
+	// links. It is not a filter predicate (active() ignores it).
+	ShowAll bool
 }
 
 func (e extraBrowseParams) active() bool {
@@ -458,6 +462,9 @@ func browsePageHrefExtra(plural string, f oracle2.BrowseFilter, ex extraBrowsePa
 	}
 	if ex.Rank != "" {
 		v.Set("rank", ex.Rank)
+	}
+	if ex.ShowAll {
+		v.Set(BrowseShowAllParam, "1")
 	}
 	v.Set("page", strconv.Itoa(page))
 	if f.PageSize != 50 {
