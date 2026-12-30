@@ -348,11 +348,30 @@ templ BrowseResults(vm BrowseViewModel) {
 		}
 		if len(vm.Items) > 0 {
 			<p class="rmeta text-xs text-base-content/75">
-				Showing <strong>{ fmt.Sprintf("%d–%d", vm.Start, vm.End) }</strong> of <strong>{ render.FormatInt(vm.Total) }</strong> results
-				if vm.Total > int64(vm.PageSize) {
+				Showing <strong>{ fmt.Sprintf("%d–%d", vm.Start, vm.End) }</strong> of <strong>{ render.FormatInt(vm.RmetaTotal()) }</strong> results
+				if vm.AllEntries {
+					<span> (all entries)</span>
+				}
+				if vm.RmetaTotal() > int64(vm.PageSize) {
 					<span> (capped at { fmt.Sprintf("%d", vm.PageSize) } per page)</span>
 				}
 			</p>
+			if vm.CuratedDefault {
+				<p class="rmeta text-xs text-base-content/70">
+					Player-facing view (internal and test entries hidden)
+					<span aria-hidden="true">{ " · " }</span>
+					{ vm.CuratedNameCountLabel() }
+					<span aria-hidden="true">{ " · " }</span>
+					<a class="link link-hover" href={ templ.SafeURL(vm.ShowAllHref) }>Show all { vm.Meta.Plural } ({ render.FormatInt(vm.RawTotal) })</a>
+				</p>
+			}
+			if vm.AllEntries {
+				<p class="rmeta text-xs text-base-content/70">
+					All entries, including internal and test rows
+					<span aria-hidden="true">{ " · " }</span>
+					<a class="link link-hover" href={ templ.SafeURL(vm.CuratedHref) }>Back to curated player view</a>
+				</p>
+			}
 			if vm.Meta.Kind == "item" {
 				@browseItemsTable(vm)
 			} else if vm.Meta.Kind == "quest" {
@@ -366,7 +385,9 @@ templ BrowseResults(vm BrowseViewModel) {
 					for _, item := range vm.Items {
 						<li class="px-4 py-2.5 flex items-center gap-3 hover:bg-base-300/40 transition-colors" { ItemDiffRowAttrs(vm.Meta.Kind, item.DiffVerdict)... }>
 							@BrowseIcon(vm, item)
-							<span class="badge badge-xs badge-outline font-mono text-xs shrink-0">{ vm.Meta.Upper }</span>
+							if vm.Meta.Kind != "object" {
+								<span class="badge badge-xs badge-outline font-mono text-xs shrink-0">{ vm.Meta.Upper }</span>
+							}
 							<span class="min-w-0 flex-1 flex flex-wrap items-baseline gap-x-2">
 								@render.RecordLink(item.Href, item.Name, item.Quality)
 								if item.Detail != "" {
@@ -391,9 +412,17 @@ templ BrowseResults(vm BrowseViewModel) {
 		} else if vm.HasFilters {
 			<p class="rmeta text-xs text-base-content/75"><strong>0</strong> results matching these filters</p>
 			<p class="empty-note text-sm text-base-content/70">
-				No records match these filters.
-				<a class="link link-primary" href={ templ.SafeURL("/" + vm.Meta.Plural) }>Clear the filters</a>
-				to see every { vm.Meta.Kind }.
+				if vm.CuratedDefault && vm.RawTotal > 0 {
+					No player-facing { vm.Meta.Plural } match these filters.
+					<a class="link link-primary" href={ templ.SafeURL(vm.ShowAllHref) }>Show all { vm.Meta.Plural } ({ render.FormatInt(vm.RawTotal) })</a>
+					includes internal and test entries.
+					<a class="link link-primary" href={ templ.SafeURL("/" + vm.Meta.Plural) }>Clear the filters</a>
+					to see every { vm.Meta.Kind }.
+				} else {
+					No records match these filters.
+					<a class="link link-primary" href={ templ.SafeURL("/" + vm.Meta.Plural) }>Clear the filters</a>
+					to see every { vm.Meta.Kind }.
+				}
 			</p>
 		} else {
 			<p class="rmeta text-xs text-base-content/75"><strong>0</strong> results</p>
