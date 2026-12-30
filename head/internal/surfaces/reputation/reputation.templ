@@ -31,6 +31,9 @@ templ OverviewPage(meta render.PageMeta, vm OverviewViewModel) {
 				hx-target="#browse-results"
 				hx-push-url="true"
 			>
+				if vm.ShowAll {
+					<input type="hidden" name="all" value="1" />
+				}
 				for _, ctrl := range vm.Controls {
 					<label class="flex flex-col gap-1 text-xs text-base-content/70">
 						<span>{ ctrl.Label }</span>
@@ -68,6 +71,15 @@ templ OverviewResults(vm OverviewViewModel) {
 			<p class="rmeta text-xs text-base-content/75">
 				Showing <strong>{ fmt.Sprintf("%d–%d", vm.Start, vm.End) }</strong> of <strong>{ render.FormatInt(vm.Total) }</strong> results
 			</p>
+			if vm.ShowAll {
+				<p class="rmeta text-xs text-base-content/75" style="text-wrap: pretty;" data-rep-view-note="all">
+					Showing all factions including internal system groups · <a class="link link-hover" href={ templ.SafeURL(vm.PlayableHref) }>Show playable factions only</a>
+				</p>
+			} else {
+				<p class="rmeta text-xs text-base-content/75" style="text-wrap: pretty;" data-rep-view-note="curated">
+					Playable factions by default (system/internal groups hidden) · <a class="link link-hover" href={ templ.SafeURL(vm.ShowAllHref) }>Show all { render.FormatInt(vm.Total) } factions</a>
+				</p>
+			}
 			<div class="overflow-x-auto rounded-box bg-base-200 border border-neutral p-4">
 				<table class="table table-sm">
 					<thead>
@@ -102,6 +114,13 @@ templ OverviewResults(vm OverviewViewModel) {
 				No factions match these filters.
 				<a class="link link-primary" href="/reputation">Clear the filters</a>
 				to see every faction.
+			</p>
+		} else if vm.Total > 0 && !vm.ShowAll {
+			<p class="rmeta text-xs text-base-content/75"><strong>0</strong> results</p>
+			<p class="empty-note text-sm text-base-content/70">
+				No player-facing factions in the default view.
+				<a class="link link-primary" href={ templ.SafeURL(vm.ShowAllHref) }>Show all { render.FormatInt(vm.Total) } factions</a>
+				including internal system groups.
 			</p>
 		} else {
 			<p class="rmeta text-xs text-base-content/75"><strong>0</strong> results</p>
