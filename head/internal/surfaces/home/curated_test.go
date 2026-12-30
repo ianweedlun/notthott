@@ -145,11 +145,26 @@ func TestCuratedPrimariesAndScopeChips(t *testing.T) {
 		}
 	}
 
-	// Scope chips: one closed <details> per curated card + the talents note,
-	// each beside its card, JS-off intact (no open attribute, server-rendered).
-	chips := doc.Find("details.iscope")
+	// Scope disclosures: one labelled entry per curated card + the talents
+	// note, consolidated inside the single shared Counts & scope <details>
+	// below the browse grid (no dangling per-card chips), closed by default,
+	// JS-off intact (server-rendered).
+	shared := doc.Find("details.data-scope.counts-scope")
+	if shared.Length() != 1 {
+		t.Fatalf("details.data-scope.counts-scope count = %d, want 1", shared.Length())
+	}
+	if _, open := shared.Attr("open"); open {
+		t.Error("shared Counts & scope details must render closed")
+	}
+	if got := doc.Find(".intent-card details, .intent-card summary, .iscope-slot").Length(); got != 0 {
+		t.Errorf("cards still carry inline scope disclosures: %d", got)
+	}
+	chips := shared.Find(".scope-entry[data-scope-kind]")
 	if chips.Length() != 9 {
-		t.Fatalf("scope chips = %d, want 9 (8 curated kinds + talents note)", chips.Length())
+		t.Fatalf("scope entries inside shared details = %d, want 9 (8 curated kinds + talents note)", chips.Length())
+	}
+	if got := doc.Find(".scope-entry[data-scope-kind]").Length(); got != chips.Length() {
+		t.Errorf("scope entries outside shared details = %d, want 0", got-chips.Length())
 	}
 	wantRaw := map[string]string{
 		"zone":    "1,460 client areas",
@@ -161,23 +176,30 @@ func TestCuratedPrimariesAndScopeChips(t *testing.T) {
 		"holiday": "23 client rows",
 		"dungeon": "48 client rows",
 	}
+	wantLabel := map[string]string{
+		"zone":    "Zones",
+		"faction": "Reputation",
+		"item":    "Items",
+		"spell":   "Spells",
+		"title":   "Titles",
+		"mount":   "Mounts",
+		"holiday": "Events",
+		"dungeon": "Dungeons",
+		"talent":  "Talents",
+	}
 	chips.Each(func(_ int, s *goquery.Selection) {
 		kind, _ := s.Attr("data-scope-kind")
-		if _, ok := s.Attr("open"); ok {
-			t.Errorf("scope chip for %s must render closed", kind)
-		}
-		summary := strings.TrimSpace(s.Find("summary").Text())
-		if summary != "scope" {
-			t.Errorf("scope chip summary for %s = %q, want short 'scope'", kind, summary)
+		if label := strings.TrimSpace(s.Find("strong.scope-label").Text()); label != wantLabel[kind] {
+			t.Errorf("scope entry %s label = %q, want %q", kind, label, wantLabel[kind])
 		}
 		bodyText := strings.TrimSpace(s.Find("p").Text())
 		if want, ok := wantRaw[kind]; ok {
 			if !strings.Contains(bodyText, want) {
-				t.Errorf("scope chip for %s = %q, want raw disclosure containing %q", kind, bodyText, want)
+				t.Errorf("scope entry for %s = %q, want raw disclosure containing %q", kind, bodyText, want)
 			}
 		}
 		if kind == "talent" && !strings.Contains(bodyText, "467 Forever talents from the pinned client Trait tables") {
-			t.Errorf("talents scope chip = %q, want the 467 Trait-table provenance note", bodyText)
+			t.Errorf("talents scope entry = %q, want the 467 Trait-table provenance note", bodyText)
 		}
 	})
 
@@ -199,8 +221,11 @@ func TestCuratedPrimariesAndScopeChips(t *testing.T) {
 	if err := semtest.CheckBudget(counts, 235, 0); err != nil {
 		t.Fatalf("home density budget failed: %v (counts=%+v)", err, counts)
 	}
-	if counts.ClosedDetails < 9 {
-		t.Errorf("closed details = %d, want >= 9 scope chips", counts.ClosedDetails)
+	if counts.ClosedDetails < 1 {
+		t.Errorf("closed details = %d, want >= 1 (shared Counts & scope disclosure)", counts.ClosedDetails)
+	}
+	if counts.HiddenInClosedDetails == 0 {
+		t.Error("hidden_in_closed_details = 0, want the scope disclosures hidden while collapsed")
 	}
 	t.Logf("curated home density counts: %+v", counts)
 }
@@ -229,21 +254,22 @@ func TestCuratedFallbackWithoutCuratedQuerier(t *testing.T) {
 	if got := strings.TrimSpace(doc.Find(`.icount[data-count-kind="item"]`).Text()); got != "32,104" {
 		t.Errorf("item fallback count = %q, want raw 32,104", got)
 	}
-	// No curated-kind scope chips without a CuratedQuerier; the talents
-	// provenance note still renders because it needs no curated figure.
-	chips := doc.Find("details.iscope")
+	// No curated-kind scope entries without a CuratedQuerier; the talents
+	// provenance note still renders inside the shared Counts & scope details
+	// because it needs no curated figure.
+	chips := doc.Find("details.data-scope.counts-scope .scope-entry[data-scope-kind]")
 	if chips.Length() != 1 {
-		t.Errorf("scope chips without curated data = %d, want 1 (talents note only)", chips.Length())
+		t.Errorf("scope entries without curated data = %d, want 1 (talents note only)", chips.Length())
 	}
 	if kind, _ := chips.First().Attr("data-scope-kind"); chips.Length() == 1 && kind != "talent" {
-		t.Errorf("scope chip kind = %q, want talent", kind)
+		t.Errorf("scope entry kind = %q, want talent", kind)
 	}
 	// The fallback path must still render the derived talent total, not the raw
 	// 432 entities count.
 	if got := strings.TrimSpace(doc.Find(`.icount[data-count-kind="talent"]`).Text()); got != "467" {
 		t.Errorf("talent fallback count = %q, want derived 467 (not raw 432)", got)
 	}
-	if body := strings.TrimSpace(doc.Find(`details.iscope[data-scope-kind="talent"] p`).Text()); !strings.Contains(body, "467 Forever talents from the pinned client Trait tables") {
+	if body := strings.TrimSpace(doc.Find(`.scope-entry[data-scope-kind="talent"] p`).Text()); !strings.Contains(body, "467 Forever talents from the pinned client Trait tables") {
 		t.Errorf("talent fallback note = %q, want the 467 Trait-table provenance note", body)
 	}
 }
@@ -324,7 +350,7 @@ func TestTalentCardUsesDerivedCountNotLegacy(t *testing.T) {
 	if got := strings.TrimSpace(sel.Text()); got != "467" {
 		t.Fatalf("talent card count = %q, want the derived 467 (legacy 432 must not render)", got)
 	}
-	body := strings.TrimSpace(doc.Find(`details.iscope[data-scope-kind="talent"] p`).Text())
+	body := strings.TrimSpace(doc.Find(`.scope-entry[data-scope-kind="talent"] p`).Text())
 	if !strings.Contains(body, "467 Forever talents from the pinned client Trait tables") {
 		t.Errorf("talent scope note = %q, want the 467 Trait-table provenance note", body)
 	}

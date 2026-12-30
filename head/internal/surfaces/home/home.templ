@@ -13,13 +13,17 @@ templ HomePage(meta render.PageMeta, cards []KindCard) {
 templ HomePageWithSummary(meta render.PageMeta, cards []KindCard, summary IntentHomeSummary) {
 	@render.Shell(meta) {
 		<style>
-			.nt-home-grid { display: flex; flex-wrap: wrap; gap: 0.75rem; }
-			.nt-home-cell { flex: 1 1 150px; min-width: 0; display: flex; flex-direction: column; }
-			.nt-home-card { flex: 1 1 auto; }
-			.nt-home-iscope { min-height: 1.25rem; }
+			.nt-home-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.75rem; align-items: stretch; }
+			.nt-home-cell { min-width: 0; display: flex; flex-direction: column; }
+			.nt-home-card { flex: 1 1 auto; height: 100%; }
+			.nt-home-scope-entry { min-width: 0; }
+			.nt-home-scope-entry p { margin: 0.25rem 0 0; }
 			body:has(.wrap-home) { min-height: 0; }
-			@media (max-width: 480px) {
-				.nt-home-cell { flex-basis: 105px; }
+			@media (min-width: 640px) {
+				.nt-home-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+			}
+			@media (min-width: 1024px) {
+				.nt-home-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 			}
 		</style>
 		<div class="wrap-home max-w-4xl mx-auto" style="margin-bottom:-3.5rem;">
@@ -75,33 +79,39 @@ templ HomePageWithSummary(meta render.PageMeta, cards []KindCard, summary Intent
 												<span class="icount text-xs text-base-content/70">{ c.CountText }</span>
 											}
 										</a>
-										<div class="iscope-slot nt-home-iscope">
-											if c.HasScope {
-												<details class="iscope text-xs text-base-content/60 pt-1" data-scope-kind={ c.CountKind }>
-													<summary class="cursor-pointer select-none">{ c.ScopeSummary }</summary>
-													<p class="mt-1 text-base-content/60">{ c.ScopeBody }</p>
-												</details>
-											}
-										</div>
 									</div>
 								}
 							</div>
 						</div>
 					}
 				</div>
-				<details class="data-scope text-xs text-base-content/70" style="margin-top:0.5rem;">
-					<summary class="cursor-pointer select-none">Data scope</summary>
-					<div class="mt-2 space-y-1">
-						<p class="srchint">Search covers items, spells, quests, NPCs, vendors, trainers, and objects by name or ID, or ask a question.</p>
-						<p class="home-trust text-xs">No ads, no third-party scripts, no trackers, no news feed. Deterministic answers — never written by an AI. Data from the pinned WoW Forever client build.</p>
-						if summary.HasStmt {
-							<p
-								class="bstats text-xs text-base-content/70"
-								data-statements={ strconv.FormatInt(summary.Statement, 10) }
-								data-kinds={ strconv.Itoa(summary.Kinds) }
-								data-surfaces={ strconv.Itoa(summary.Surfaces) }
-							>{ render.FormatInt(summary.Statement) } statements · <a class="link link-hover" href="/coverage">{ strconv.Itoa(summary.Kinds) } search kinds · { strconv.Itoa(summary.Surfaces) } pages</a></p>
-						}
+				<details class="data-scope counts-scope text-xs text-base-content/70" style="margin-top:1rem;">
+					<summary class="cursor-pointer select-none">Counts &amp; scope</summary>
+					<div class="mt-2 space-y-3">
+						<div class="counts-scope-list space-y-2">
+							for _, g := range summary.Groups {
+								for _, c := range g.Cards {
+									if c.HasScope {
+										<div class="scope-entry nt-home-scope-entry" data-scope-kind={ c.CountKind }>
+											<strong class="scope-label">{ c.Label }</strong>
+											<p class="scope-body text-base-content/60">{ c.ScopeBody }</p>
+										</div>
+									}
+								}
+							}
+						</div>
+						<div class="counts-scope-notes space-y-1">
+							<p class="srchint">Search covers items, spells, quests, NPCs, vendors, trainers, and objects by name or ID, or ask a question.</p>
+							<p class="home-trust text-xs">No ads, no third-party scripts, no trackers, no news feed. Deterministic answers — never written by an AI. Data from the pinned WoW Forever client build.</p>
+							if summary.HasStmt {
+								<p
+									class="bstats text-xs text-base-content/70"
+									data-statements={ strconv.FormatInt(summary.Statement, 10) }
+									data-kinds={ strconv.Itoa(summary.Kinds) }
+									data-surfaces={ strconv.Itoa(summary.Surfaces) }
+								>{ render.FormatInt(summary.Statement) } statements · <a class="link link-hover" href="/coverage">{ strconv.Itoa(summary.Kinds) } search kinds · { strconv.Itoa(summary.Surfaces) } pages</a></p>
+							}
+						</div>
 					</div>
 				</details>
 			</section>
