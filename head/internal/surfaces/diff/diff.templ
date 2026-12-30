@@ -52,18 +52,29 @@ templ DiffPage(vm DiffViewModel) {
 				</ul>
 			</div>
 			<h1 class="text-2xl font-semibold tracking-tight">Diff</h1>
-			<p class="rmeta text-sm text-base-content/80">{ vm.PinLine }</p>
+			if vm.SummaryLine != "" {
+				<p class="rmeta text-sm text-base-content/80">{ vm.SummaryLine }</p>
+			}
+			if vm.Cross {
+				<p class="text-xs text-base-content/75">Cross-product comparison: Forever vs Classic Era. Not a like-for-like build delta (pins and caveats in the drawer below).</p>
+			}
 			<p class="text-xs text-base-content/75"><a class="link link-primary" href="/diff?mode=build">Build changelog (client build-to-build)</a></p>
 
-			if vm.Cross {
-				<p class="annot-line text-sm text-base-content/80">
-					<span class="badge badge-sm badge-warning">Different product/branch</span>
-					<span class="text-base-content/70">
-						{ vm.Live.Product } { vm.LiveV } vs { vm.Era.Product } { vm.EraV } — this is not a like-for-like build delta;
-						the hotfix-boundary and column-intersection caveats ride along with every value below.
-					</span>
-				</p>
-			}
+			<details class="text-sm">
+				<summary class="cursor-pointer text-base-content/85 font-semibold">Builds &amp; branch caveats</summary>
+				<div class="space-y-2 mt-2 max-w-prose">
+					<p class="rmeta text-xs text-base-content/80">{ vm.PinLine }</p>
+					if vm.Cross {
+						<p class="annot-line text-xs text-base-content/80">
+							<span class="badge badge-sm badge-warning">Different product/branch</span>
+							<span class="text-base-content/70">
+								{ vm.Live.Product } { vm.LiveV } vs { vm.Era.Product } { vm.EraV } — this is not a like-for-like build delta;
+								the hotfix-boundary and column-intersection caveats ride along with every value below.
+							</span>
+						</p>
+					}
+				</div>
+			</details>
 			if vm.Stale {
 				<p class="annot-line text-sm text-base-content/80">
 					<span class="badge badge-sm badge-error">Stale diff pin</span>

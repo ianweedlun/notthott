@@ -118,32 +118,35 @@ templ kindNewBlock(sec KindSectionVM, vm ViewModel) {
 
 templ kindChangedBlock(sec KindSectionVM, vm ViewModel) {
 	<div class="wn-kind-block" data-section="changed" data-kind={ sec.Kind }>
-		<div class="flex flex-wrap items-baseline justify-between gap-2">
-			<h3 class="text-base font-semibold">
-				{ sec.Label } <span class="text-xs font-mono font-normal text-base-content/75" data-kind-changed={ fmt.Sprintf("%d", sec.Total) }>({ sec.TotalF } changed)</span>
-			</h3>
-			<div class="flex flex-wrap gap-3 text-xs">
-				<a class="link link-primary" href={ templ.SafeURL(sec.DiffBrowseHref) }>Open kind diff</a>
-				<a class="link link-hover text-base-content/75" href={ templ.SafeURL(sec.APIMoreHref) }>JSON</a>
-			</div>
-		</div>
-		if sec.HasEmpty {
-			<p class="wn-empty text-sm text-base-content/80" data-empty-kind={ sec.Kind }>{ sec.EmptyText }</p>
-		} else {
-			<ul class="wn-changed-list" role="list">
-				for _, row := range sec.Rows {
-					<li class="wn-entity wn-changed-row" data-kind={ row.Kind } data-entity-id={ row.ID } data-verdict={ row.Verdict }>
-						@iconSlot(row)
-						if row.HasName {
-							@render.RecordLink(row.Href, row.Name, row.Quality)
-						} else {
-							<span class="text-xs text-base-content/80">#{ row.ID } — name not held in served DB</span>
+		<details class="wn-prov">
+			<summary class="cursor-pointer">
+				<span class="text-base font-semibold text-base-content">{ sec.Label }</span>
+				<span class="text-xs font-mono font-normal text-base-content/75" data-kind-changed={ fmt.Sprintf("%d", sec.Total) }>({ sec.TotalF } changed)</span>
+			</summary>
+			<div class="mt-2 space-y-2">
+				<div class="flex flex-wrap gap-3 text-xs">
+					<a class="link link-primary" href={ templ.SafeURL(sec.DiffBrowseHref) }>Open kind diff</a>
+					<a class="link link-hover text-base-content/75" href={ templ.SafeURL(sec.APIMoreHref) }>JSON</a>
+				</div>
+				if sec.HasEmpty {
+					<p class="wn-empty text-sm text-base-content/80" data-empty-kind={ sec.Kind }>{ sec.EmptyText }</p>
+				} else {
+					<ul class="wn-changed-list" role="list">
+						for _, row := range sec.Rows {
+							<li class="wn-entity wn-changed-row" data-kind={ row.Kind } data-entity-id={ row.ID } data-verdict={ row.Verdict }>
+								@iconSlot(row)
+								if row.HasName {
+									@render.RecordLink(row.Href, row.Name, row.Quality)
+								} else {
+									<span class="text-xs text-base-content/80">#{ row.ID } — name not held in served DB</span>
+								}
+								<a class="wn-diff-link text-xs link link-hover text-base-content/85 font-mono" data-diff-kind={ row.Kind } data-diff-id={ row.ID } href={ templ.SafeURL(row.DiffHref) } title={ fmt.Sprintf("%d fields changed", row.ChangedCount) }>Inspect diff</a>
+							</li>
 						}
-						<a class="wn-diff-link text-xs link link-hover text-base-content/85 font-mono" data-diff-kind={ row.Kind } data-diff-id={ row.ID } href={ templ.SafeURL(row.DiffHref) } title={ fmt.Sprintf("%d fields changed", row.ChangedCount) }>Inspect diff</a>
-					</li>
+					</ul>
 				}
-			</ul>
-		}
+			</div>
+		</details>
 		@provDrawer("SQL & pins", []string{
 			"Diff layer: " + vm.DiffID + " · deterministic rowid order · served DB " + vm.ServedBuildLabel,
 			sec.SQLSummary,
@@ -167,7 +170,7 @@ templ Page(meta render.PageMeta, vm ViewModel) {
 			<header class="space-y-3">
 				<h1 class="text-2xl font-semibold tracking-tight">What's new in Forever</h1>
 				<p class="text-sm text-base-content/85 max-w-prose">
-					Measured entity changes between WoW Forever <span class="font-mono">{ vm.LiveV }</span> and Classic Era <span class="font-mono">{ vm.EraV }</span> — deterministic diff counts, not editorial patch notes.
+					Measured entity changes between WoW Forever and Classic Era — deterministic diff counts, not editorial patch notes.
 				</p>
 				<nav class="wn-anchor-nav" aria-label="What's new sections">
 					<a class="link link-primary font-medium" href="#new-finds">New finds</a>
@@ -220,36 +223,42 @@ templ Page(meta render.PageMeta, vm ViewModel) {
 			</section>
 
 			<section id="kind-coverage" class="space-y-3 scroll-mt-4" aria-labelledby="kind-coverage-h">
-				<h2 id="kind-coverage-h" class="text-lg font-semibold">Kind coverage</h2>
-				<p class="text-xs text-base-content/75">
-					The held diff covers { fmt.Sprintf("%d", len(vm.ArtifactKinds)) } kinds: <span class="font-mono">{ vm.ArtifactKindsCSV }</span> (entity verdicts, not single-table DBC row deltas).
-				</p>
-				<div class="overflow-x-auto rounded-box border border-neutral bg-base-200">
-					<table class="table table-sm w-full">
-						<thead>
-							<tr>
-								<th class="text-xs">Kind</th>
-								<th class="text-xs wn-num">New in Forever</th>
-								<th class="text-xs wn-num">Only in Era</th>
-								<th class="text-xs wn-num">Changed</th>
-								<th class="text-xs wn-num">Unchanged</th>
-								<th class="text-xs wn-num">Total</th>
-							</tr>
-						</thead>
-						<tbody>
-							for _, row := range vm.Counts {
-								<tr data-coverage-kind={ row.Kind }>
-									<td class="text-xs font-medium"><a class="link link-hover" href={ templ.SafeURL("/diff?kind=" + row.Kind) }>{ row.Label }</a></td>
-									<td class="text-xs wn-num font-mono" data-cell-verdict="only_live" data-cell-count={ fmt.Sprintf("%d", row.OnlyLive) }>{ render.FormatInt(row.OnlyLive) }</td>
-									<td class="text-xs wn-num font-mono" data-cell-verdict="only_era" data-cell-count={ fmt.Sprintf("%d", row.OnlyEra) }>{ render.FormatInt(row.OnlyEra) }</td>
-									<td class="text-xs wn-num font-mono" data-cell-verdict="changed" data-cell-count={ fmt.Sprintf("%d", row.Changed) }>{ render.FormatInt(row.Changed) }</td>
-									<td class="text-xs wn-num font-mono" data-cell-verdict="unchanged" data-cell-count={ fmt.Sprintf("%d", row.Unchanged) }>{ render.FormatInt(row.Unchanged) }</td>
-									<td class="text-xs wn-num font-mono" data-cell-verdict="total" data-cell-count={ fmt.Sprintf("%d", row.Total) }>{ render.FormatInt(row.Total) }</td>
-								</tr>
-							}
-						</tbody>
-					</table>
-				</div>
+				<details class="wn-prov">
+					<summary class="cursor-pointer">
+						<span id="kind-coverage-h" class="text-lg font-semibold text-base-content">Kind coverage</span>
+					</summary>
+					<div class="space-y-2 mt-2">
+						<p class="text-xs text-base-content/75">
+							The held diff covers { fmt.Sprintf("%d", len(vm.ArtifactKinds)) } kinds: <span class="font-mono">{ vm.ArtifactKindsCSV }</span> (entity verdicts, not single-table DBC row deltas).
+						</p>
+						<div class="overflow-x-auto rounded-box border border-neutral bg-base-200">
+							<table class="table table-sm w-full">
+								<thead>
+									<tr>
+										<th class="text-xs">Kind</th>
+										<th class="text-xs wn-num">New in Forever</th>
+										<th class="text-xs wn-num">Only in Era</th>
+										<th class="text-xs wn-num">Changed</th>
+										<th class="text-xs wn-num">Unchanged</th>
+										<th class="text-xs wn-num">Total</th>
+									</tr>
+								</thead>
+								<tbody>
+									for _, row := range vm.Counts {
+										<tr data-coverage-kind={ row.Kind }>
+											<td class="text-xs font-medium"><a class="link link-hover" href={ templ.SafeURL("/diff?kind=" + row.Kind) }>{ row.Label }</a></td>
+											<td class="text-xs wn-num font-mono" data-cell-verdict="only_live" data-cell-count={ fmt.Sprintf("%d", row.OnlyLive) }>{ render.FormatInt(row.OnlyLive) }</td>
+											<td class="text-xs wn-num font-mono" data-cell-verdict="only_era" data-cell-count={ fmt.Sprintf("%d", row.OnlyEra) }>{ render.FormatInt(row.OnlyEra) }</td>
+											<td class="text-xs wn-num font-mono" data-cell-verdict="changed" data-cell-count={ fmt.Sprintf("%d", row.Changed) }>{ render.FormatInt(row.Changed) }</td>
+											<td class="text-xs wn-num font-mono" data-cell-verdict="unchanged" data-cell-count={ fmt.Sprintf("%d", row.Unchanged) }>{ render.FormatInt(row.Unchanged) }</td>
+											<td class="text-xs wn-num font-mono" data-cell-verdict="total" data-cell-count={ fmt.Sprintf("%d", row.Total) }>{ render.FormatInt(row.Total) }</td>
+										</tr>
+									}
+								</tbody>
+							</table>
+						</div>
+					</div>
+				</details>
 				@provDrawer("Kind coverage SQL & provenance", []string{
 					"SQL: SELECT kind, verdict, count FROM diff_kind_summary ORDER BY kind, verdict",
 					"Cross-check SQL per cell: SELECT count(*) FROM diff_entity WHERE kind = '<kind>' AND verdict = '<verdict>'",
@@ -260,7 +269,7 @@ templ Page(meta render.PageMeta, vm ViewModel) {
 			<section id="new-finds" class="space-y-4 scroll-mt-4" aria-labelledby="new-finds-h">
 				<div class="space-y-1">
 					<h2 id="new-finds-h" class="text-lg font-semibold">New finds</h2>
-					<p class="text-xs text-base-content/75">First { fmt.Sprintf("%d", NewSampleSize) } new per kind from diff layer <span class="font-mono">{ vm.DiffID }</span> (Forever { vm.LiveV } vs Era { vm.EraV }). Bracketed names open the live record.</p>
+					<p class="text-xs text-base-content/75">First { fmt.Sprintf("%d", NewSampleSize) } new per kind; bracketed names open the live record.</p>
 				</div>
 				for _, sec := range vm.NewSections {
 					@kindNewBlock(sec, vm)
@@ -279,26 +288,30 @@ templ Page(meta render.PageMeta, vm ViewModel) {
 
 			<div class="wn-two-grid">
 				<section id="build-changelog" class="wn-card" aria-labelledby="build-changelog-h">
-					<h2 id="build-changelog-h" class="text-base font-semibold">Build changelog</h2>
-					<p class="wn-muted wn-measure" style="margin-top:6px">Client build-to-build deltas and field changes in the diff browser and open JSON API.</p>
-					<ul class="wn-sub-list" style="margin-top:8px">
-						<li><a class="link link-primary" href="/diff?mode=build">Build changelog</a></li>
-						<li><a class="link link-primary" href="/diff">Diff browser</a></li>
-						<li><a class="link link-primary font-mono" href="/api/v1/diff">GET /api/v1/diff</a></li>
-						<li><a class="link link-primary font-mono" href="/api/v1/diff/item?verdict=only_live&amp;page_size=6">GET /api/v1/diff/item</a></li>
-						<li><a class="link link-primary font-mono" href="/api/v1/diff/spell?verdict=changed&amp;page_size=4">GET /api/v1/diff/spell</a></li>
-					</ul>
+					<details>
+						<summary class="cursor-pointer text-base font-semibold"><span id="build-changelog-h">Build changelog</span></summary>
+						<p class="wn-muted wn-measure" style="margin-top:6px">Client build-to-build deltas and field changes in the diff browser and open JSON API.</p>
+						<ul class="wn-sub-list" style="margin-top:8px">
+							<li><a class="link link-primary" href="/diff?mode=build">Build changelog</a></li>
+							<li><a class="link link-primary" href="/diff">Diff browser</a></li>
+							<li><a class="link link-primary font-mono" href="/api/v1/diff">GET /api/v1/diff</a></li>
+							<li><a class="link link-primary font-mono" href="/api/v1/diff/item?verdict=only_live&amp;page_size=6">GET /api/v1/diff/item</a></li>
+							<li><a class="link link-primary font-mono" href="/api/v1/diff/spell?verdict=changed&amp;page_size=4">GET /api/v1/diff/spell</a></li>
+						</ul>
+					</details>
 				</section>
 
 				<section id="buffs-nerfs" class="wn-card" aria-labelledby="buffs-nerfs-h">
-					<h2 id="buffs-nerfs-h" class="text-base font-semibold">Latest buffs and nerfs</h2>
-					<p class="wn-muted wn-measure" style="margin-top:6px">
-						Editorial buff/nerf rankings are not a held layer. The measured equivalent is every changed spell's field deltas in Forever { vm.LiveV } — SQL-verifiable, with no hand-picked winners.
-					</p>
-					<ul class="wn-sub-list" style="margin-top:8px">
-						<li><a class="link link-primary" href="/diff?kind=spell&amp;verdict=changed">Changed spells in the diff browser</a></li>
-						<li><a class="link link-primary font-mono" href="/api/v1/diff/spell?verdict=changed">GET /api/v1/diff/spell?verdict=changed</a></li>
-					</ul>
+					<details>
+						<summary class="cursor-pointer text-base font-semibold"><span id="buffs-nerfs-h">Latest buffs and nerfs</span></summary>
+						<p class="wn-muted wn-measure" style="margin-top:6px">
+							Editorial buff/nerf rankings are not a held layer. The measured equivalent is every changed spell's field deltas in Forever — SQL-verifiable, with no hand-picked winners.
+						</p>
+						<ul class="wn-sub-list" style="margin-top:8px">
+							<li><a class="link link-primary" href="/diff?kind=spell&amp;verdict=changed">Changed spells in the diff browser</a></li>
+							<li><a class="link link-primary font-mono" href="/api/v1/diff/spell?verdict=changed">GET /api/v1/diff/spell?verdict=changed</a></li>
+						</ul>
+					</details>
 				</section>
 			</div>
 		</div>

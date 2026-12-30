@@ -110,6 +110,30 @@ func pinLine(live, era oracle2.DiffSide) string {
 		eraLabel(live, era), dashIfEmpty(era.Version), dashIfEmpty(era.Product), dbcacheNote(era.DbcacheStatus))
 }
 
+// summaryLine is the one-line totals strip under the /diff heading, summed
+// from the same summary rows the Kind summary table renders.
+func summaryLine(summary []oracle2.DiffKindCount, cross bool) string {
+	if len(summary) == 0 {
+		return ""
+	}
+	var onlyLive, onlyEra, changed, unchanged, total int64
+	for _, r := range summary {
+		onlyLive += r.OnlyLive
+		onlyEra += r.OnlyEra
+		changed += r.Changed
+		unchanged += r.Unchanged
+		total += r.Total
+	}
+	if cross {
+		return fmt.Sprintf("%d kinds: %s new in Forever · %s only in Era · %s changed · %s unchanged · %s total.",
+			len(summary), render.FormatInt(onlyLive), render.FormatInt(onlyEra),
+			render.FormatInt(changed), render.FormatInt(unchanged), render.FormatInt(total))
+	}
+	return fmt.Sprintf("%d kinds: %s live only · %s other-side only · %s changed · %s unchanged · %s total.",
+		len(summary), render.FormatInt(onlyLive), render.FormatInt(onlyEra),
+		render.FormatInt(changed), render.FormatInt(unchanged), render.FormatInt(total))
+}
+
 // KindOption / VerdictOption are filter form options.
 type KindOption struct {
 	Value    string
@@ -163,6 +187,7 @@ type DiffViewModel struct {
 	LiveV          string
 	EraV           string
 	PinLine        string
+	SummaryLine    string
 	Policy         string
 	ServedBuild    string
 	DiffID         string
@@ -415,6 +440,7 @@ func handleDiffWithKind(w http.ResponseWriter, r *http.Request, kindFromPath boo
 		Live:        live,
 		Era:         era,
 		PinLine:     pinLine(live, era),
+		SummaryLine: summaryLine(summary, cross),
 		Policy:      policy,
 		ServedBuild: servedBuild,
 		DiffID:      strings.TrimSuffix(fileBaseName(path), fileExt(path)),
