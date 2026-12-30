@@ -866,6 +866,40 @@ func trainerItemSources(fields map[string]any) (names []string, ids []int64) {
 	return names, ids
 }
 
+// trainerRecipeBookSources reads held recipe-book learn source rows from the
+// trainers.taught_by fields (tolerant of in-process and round-tripped shapes).
+func trainerRecipeBookSources(fields map[string]any) (names []string, ids []int64) {
+	if fields == nil {
+		return nil, nil
+	}
+	for _, m := range fieldRowList(fields["recipe_book_items"]) {
+		var id int64
+		switch v := m["item_id"].(type) {
+		case int64:
+			id = v
+		case int:
+			id = int64(v)
+		case float64:
+			id = int64(v)
+		}
+		nm := ""
+		if s, ok := m["name"].(string); ok && s != "" {
+			nm = s
+		} else if s, ok := m["item_name"].(string); ok && s != "" {
+			nm = s
+		}
+		if nm == "" && id <= 0 {
+			continue
+		}
+		if nm == "" {
+			nm = fmt.Sprintf("Item %d", id)
+		}
+		names = append(names, nm)
+		ids = append(ids, id)
+	}
+	return names, ids
+}
+
 func trainersHeadline(resp Response) (string, string) {
 	spellName := "this spell"
 	if resp.Entity != nil && resp.Entity.Name != "" {
@@ -892,6 +926,13 @@ func trainersHeadline(resp Response) (string, string) {
 	itemLabels := make([]string, 0, len(itemNames))
 	for i, nm := range itemNames {
 		itemLabels = append(itemLabels, fmt.Sprintf("%s (item %d)", nm, itemIDs[i]))
+	}
+	recipeNames, recipeIDs := trainerRecipeBookSources(resp.Fields)
+	recipeMainLabels := make([]string, 0, len(recipeNames))
+	recipeLinkLabels := make([]string, 0, len(recipeNames))
+	for i, nm := range recipeNames {
+		recipeMainLabels = append(recipeMainLabels, fmt.Sprintf("%s (item %d)", nm, recipeIDs[i]))
+		recipeLinkLabels = append(recipeLinkLabels, fmt.Sprintf("%s (item %d, /items/%d)", nm, recipeIDs[i], recipeIDs[i]))
 	}
 	exactLayer := trainerSynthString(resp.Fields, "exact_layer")
 	exactBuild := trainerSynthString(resp.Fields, "exact_build")
@@ -927,13 +968,20 @@ func trainersHeadline(resp Response) (string, string) {
 		main = fmt.Sprintf("%s teaches %s (client item source, source-backed)", itemLabels[0], spellName)
 	case count > 0:
 		main = fmt.Sprintf("%d recorded trainers teach %s", count, spellName)
+	case len(recipeMainLabels) > 0:
+		main = fmt.Sprintf("%s teaches %s (recipe book, client ItemEffect-corroborated)", recipeMainLabels[0], spellName)
 	default:
 		main = fmt.Sprintf("No trainers or item learn sources held for %s", spellName)
 	}
 
-	parts := make([]string, 0, 4)
+	parts := make([]string, 0, 5)
 	if len(itemLabels) > 0 {
 		parts = append(parts, "Source-backed client item learn source (client:ItemXItemEffect+ItemEffect TriggerType=6, build 1.60.1.71619): "+strings.Join(itemLabels, ", ")+".")
+	}
+	if len(recipeLinkLabels) > 0 {
+		parts = append(parts, fmt.Sprintf("Held recipe-book item learn source (annot:foreverfraddons item.recipe_teaches, rule %s; %s; %s): %s.",
+			oracle2.RecipeBookRule, oracle2.ForeverFraddonsAttribution, oracle2.RecipeBookCorroboration,
+			strings.Join(recipeLinkLabels, ", ")))
 	}
 	if count > 0 {
 		if exactCount == 0 {
@@ -954,7 +1002,7 @@ func trainersHeadline(resp Response) (string, string) {
 		if len(examples) > 0 {
 			parts = append(parts, "Examples: "+strings.Join(examples, ", ")+".")
 		}
-	} else if len(itemLabels) > 0 {
+	} else if len(itemLabels) > 0 || len(recipeLinkLabels) > 0 {
 		parts = append(parts, "No trainer rows held for this spell.")
 	}
 	body := strings.Join(parts, " ")

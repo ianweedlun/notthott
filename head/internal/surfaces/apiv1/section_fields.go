@@ -146,6 +146,7 @@ func attachSectionFields(ctx context.Context, store Store, kind, id string, ownS
 	case "spell":
 		attachSectionTaughtBy(ctx, sq, id, ownStmts, fields)
 		attachSectionLearnedFrom(ctx, sq, id, ownStmts, fields)
+		attachSectionSpellRecipeBooks(ctx, store, id, fields)
 	case "dungeon":
 		attachSectionLootSources(ctx, store, id, rows, fields)
 	case "quest":
@@ -1544,6 +1545,17 @@ func (l livePGStore) SectionItemRecipeTeaches(ctx context.Context) map[int64]ora
 	return oracle2.RecipeTeachesByItem(ctx, l.pool)
 }
 
+// sectionSpellRecipeBooksQuerier is the optional live-store extension exposing
+// the reverse item.recipe_teaches index for one spell (held recipe-book items
+// that teach the spell).
+type sectionSpellRecipeBooksQuerier interface {
+	SectionSpellRecipeBooks(ctx context.Context, spellID int64) ([]oracle2.RecipeBookLink, error)
+}
+
+func (l livePGStore) SectionSpellRecipeBooks(ctx context.Context, spellID int64) ([]oracle2.RecipeBookLink, error) {
+	return oracle2.RecipeBooksForSpell(ctx, l.pool, spellID)
+}
+
 // attachSectionItemTeaches adds the additive item Teaches block (page + API
 // parity with records.ItemTeachesResult) for items that hold at least one
 // merged teach edge: kept learned_from_items edges OR client-corroborated
@@ -1705,6 +1717,34 @@ func attachSectionLearnedFrom(ctx context.Context, sq sectionStatementQuerier, i
 			break
 		}
 	}
+}
+
+// attachSectionSpellRecipeBooks adds the additive recipe_book_items fields on spell
+// records (API/HTML parity with records.buildSpellTrainers): every held
+// recipe-book item whose client-corroborated annot:foreverfraddons
+// item.recipe_teaches set contains this spell. Emitted on every spell as []
+// and 0 when none (mirroring learned_from_items); learned_from_items,
+// learned_from_items_total, taught_by and taught_by_total are never modified.
+func attachSectionSpellRecipeBooks(ctx context.Context, store Store, id string, fields map[string]any) {
+	rows := []map[string]any{}
+	if q, ok := store.(sectionSpellRecipeBooksQuerier); ok {
+		if sid, err := strconv.ParseInt(strings.TrimSpace(id), 10, 64); err == nil && sid > 0 {
+			if links, lerr := q.SectionSpellRecipeBooks(ctx, sid); lerr == nil {
+				sorted := append([]oracle2.RecipeBookLink(nil), links...)
+				sort.Slice(sorted, func(i, j int) bool { return sorted[i].ItemID < sorted[j].ItemID })
+				seen := map[int64]bool{}
+				for _, l := range sorted {
+					if l.ItemID <= 0 || seen[l.ItemID] {
+						continue
+					}
+					seen[l.ItemID] = true
+					rows = append(rows, l.APIRow())
+				}
+			}
+		}
+	}
+	fields["recipe_book_items"] = rows
+	fields["recipe_book_items_total"] = len(rows)
 }
 
 func attachSectionLootSources(ctx context.Context, store Store, id string, rows []oracle2.FieldRow, fields map[string]any) {

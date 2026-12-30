@@ -395,6 +395,13 @@ type SpellLearnedFromVM struct {
 	Source    string
 }
 
+// SpellRecipeBookVM is one held recipe-book item that teaches a spell (the
+// reverse view of the client-corroborated annot:foreverfraddons
+// item.recipe_teaches layer).
+type SpellRecipeBookVM struct {
+	ItemLink LinkedEntity
+}
+
 type SpellTrainersVM struct {
 	Rows            []SpellTrainerRowVM
 	Total           int
@@ -405,6 +412,10 @@ type SpellTrainersVM struct {
 	LearnedFromTotal     int
 	LearnedFromLayerText string
 	LearnedFromSource    string
+	// Held recipe-book item sources (reverse item.recipe_teaches index).
+	RecipeBooks          []SpellRecipeBookVM
+	RecipeBooksTotal     int
+	RecipeBooksLayerText string
 }
 
 // ItemSourceMapVM plots up to 2 zone maps for positioned NPC item sources.
@@ -1135,6 +1146,49 @@ func buildSpellTrainers(
 		}
 		sort.Strings(ll)
 		vm.LearnedFromLayerText = layerBuildsText(spellStmts, ll, build)
+	}
+	// Held recipe-book item sources (reverse item.recipe_teaches index): the
+	// same books the spell API reports in fields.recipe_book_items and Ask
+	// answers with for learn-source queries. Omitted when none exist.
+	if rq, ok := stmtSrc.(ItemRecipeTeachesQuerier); ok {
+		if byItem, rerr := rq.ItemRecipeTeachMap(ctx); rerr == nil && len(byItem) > 0 {
+			if sid, serr := strconv.ParseInt(strings.TrimSpace(id), 10, 64); serr == nil && sid > 0 {
+				ids := oracle2.RecipeTeachItemIDsForSpell(byItem, sid)
+				if len(ids) > 0 {
+					if ensureNames != nil {
+						refs := make([]oracle2.EntityRef, 0, len(ids))
+						for _, iid := range ids {
+							refs = append(refs, oracle2.EntityRef{Kind: "item", ID: strconv.FormatInt(iid, 10)})
+						}
+						_ = ensureNames(ctx, refs)
+					}
+					raw := make([]SpellRecipeBookVM, 0, len(ids))
+					buildSet := map[string]bool{}
+					for _, iid := range ids {
+						idStr := strconv.FormatInt(iid, 10)
+						raw = append(raw, SpellRecipeBookVM{ItemLink: LinkedEntity{
+							Href: "/items/" + idStr,
+							Name: lookupEntityName(allNames, "item", idStr, "Item"),
+						}})
+						if rt, ok := byItem[iid]; ok && strings.TrimSpace(rt.TargetBuild) != "" {
+							buildSet[strings.TrimSpace(rt.TargetBuild)] = true
+						}
+					}
+					vm.RecipeBooks = raw
+					vm.RecipeBooksTotal = len(raw)
+					layerParts := []string{oracle2.RecipeBookLayer}
+					if len(buildSet) > 0 {
+						bs := make([]string, 0, len(buildSet))
+						for b := range buildSet {
+							bs = append(bs, b)
+						}
+						sort.Strings(bs)
+						layerParts = append(layerParts, "build "+strings.Join(bs, ", "))
+					}
+					vm.RecipeBooksLayerText = strings.Join(layerParts, " · ")
+				}
+			}
+		}
 	}
 	type parsedRow struct {
 		raw   trainerServiceRaw

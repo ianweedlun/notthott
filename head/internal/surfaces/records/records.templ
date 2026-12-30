@@ -439,6 +439,7 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 			}
 			if vm.Trainers != nil {
 				@SpellTrainersSection(*vm.Trainers)
+				@SpellRecipeBooksSection(*vm.Trainers)
 			}
 			if vm.TrainerMap != nil {
 				@SpellTrainerMapSection(*vm.TrainerMap)

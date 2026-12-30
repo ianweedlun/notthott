@@ -7915,7 +7915,7 @@
           "fields": {
             "type": "object",
             "additionalProperties": true,
-            "description": "Statement-derived record fields plus additive HTML-parity section fields when available: locations (NPC/object: HTML Locations rows followed by deterministic verified world:questie zone-% points up to 50 entries, with locations_total equal to the full qualifying point count), sources (item: first 30 item_source entries with sources_total equal to all matching rows before the page cap), taught_by (spell: first 25 trainer_service entries with taught_by_total), loot_sources (dungeon: first 30 matched-boss item_source rows with loot_sources_total), map_pins (quest: world:questie giver/finisher map pins), sold_by (item: held vendor union of annot:foreverfraddons item_source.sold_by + world:eglink vendor stock [{npc_id, name, in_sold_by, eg_observed, ...}] with sold_by_total, additive alongside sources), dropped_by (item: annot:foreverfraddons loot-drop NPC list [{npc_id, name, chance_per_10000}] with dropped_by_total, chance_per_10000 in per-10000 units where 0 = rate unknown, additive alongside sources and sold_by), starter_items (quest: annot:foreverfraddons starter items [{item_id, name}] with starter_items_total, rendered separately from NPC givers), and teaches_spells (item: kept `learned_from_items` teach edges with teaches_spells_total and teaches_spells_meta).",
+            "description": "Statement-derived record fields plus additive HTML-parity section fields when available: locations (NPC/object: HTML Locations rows followed by deterministic verified world:questie zone-% points up to 50 entries, with locations_total equal to the full qualifying point count), sources (item: first 30 item_source entries with sources_total equal to all matching rows before the page cap), taught_by (spell: first 25 trainer_service entries with taught_by_total), loot_sources (dungeon: first 30 matched-boss item_source rows with loot_sources_total), map_pins (quest: world:questie giver/finisher map pins), sold_by (item: held vendor union of annot:foreverfraddons item_source.sold_by + world:eglink vendor stock [{npc_id, name, in_sold_by, eg_observed, ...}] with sold_by_total, additive alongside sources), dropped_by (item: annot:foreverfraddons loot-drop NPC list [{npc_id, name, chance_per_10000}] with dropped_by_total, chance_per_10000 in per-10000 units where 0 = rate unknown, additive alongside sources and sold_by), starter_items (quest: annot:foreverfraddons starter items [{item_id, name}] with starter_items_total, rendered separately from NPC givers), and teaches_spells (item: kept `learned_from_items` teach edges with teaches_spells_total and teaches_spells_meta). recipe_book_items (spell: held recipe-book item learn sources from the reverse client-corroborated annot:foreverfraddons item.recipe_teaches index, with recipe_book_items_total; []/0 when none).",
             "properties": {
               "locations": {
                 "type": "array",
@@ -8060,6 +8060,46 @@
                 "type": "integer",
                 "minimum": 0,
                 "description": "Total trainer_service entries for this spell before the 25-row cap."
+              },
+              "recipe_book_items": {
+                "type": "array",
+                "description": "Additive spell recipe-book learn-source rows (reverse of the client-corroborated annot:foreverfraddons item.recipe_teaches layer): held recipe-book items that teach this spell, sorted by item_id ascending with item_id/id/name/href/rule (recipe-book-client-crosschecked)/attribution. Emitted on every spell record fields payload as [] (and recipe_book_items_total 0) when none; fields.learned_from_items/learned_from_items_total and fields.taught_by/taught_by_total are never modified.",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "item_id",
+                    "id",
+                    "name",
+                    "href",
+                    "rule",
+                    "attribution"
+                  ],
+                  "properties": {
+                    "item_id": {
+                      "type": "integer"
+                    },
+                    "id": {
+                      "type": "integer"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "href": {
+                      "type": "string"
+                    },
+                    "rule": {
+                      "type": "string"
+                    },
+                    "attribution": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              "recipe_book_items_total": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Count of held recipe-book item learn sources for this spell; equals len(fields.recipe_book_items) and the rendered HTML Recipe books row count."
               },
               "loot_sources": {
                 "type": "array",

@@ -8,6 +8,8 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+
+	"github.com/ianweedlun/notthott/head/internal/oracle2"
 )
 
 // ---------------------------------------------------------------- PG-backed layers
@@ -52,6 +54,17 @@ func (s *Oracle2Store) QueryTrainersTaughtBy(ctx context.Context, rec *RecordDat
 		return nil, err
 	}
 	layers.merge(itemLayers)
+	// Held recipe-book learn sources: reverse of the client-corroborated
+	// annot:foreverfraddons item.recipe_teaches layer (Slice 13). Every pair
+	// was hard-gated at oracle build time on client ItemEffect TriggerType=6.
+	recipeLinks, _ := oracle2.RecipeBooksForSpell(ctx, s.pool, rec.ID)
+	if recipeLinks == nil {
+		recipeLinks = []oracle2.RecipeBookLink{}
+	}
+	recipeRows := trainerRecipeBookRows(recipeLinks)
+	if len(recipeLinks) > 0 {
+		layers.add(oracle2.RecipeBookLayer, oracle2.RecipeBookBuild, oracle2.RecipeBookSource)
+	}
 	synth, synthLayers, err := pgTrainerSynthesisForSpell(ctx, s.pool, rec.ID)
 	if err != nil {
 		return nil, err
@@ -74,15 +87,17 @@ func (s *Oracle2Store) QueryTrainersTaughtBy(ctx context.Context, rec *RecordDat
 		"trainer_export_scope":     trainerExportCoverage{Trainers: trainers, Spells: spells, Layer: covLayer, Build: covBuild},
 		"learned_from_items":       itemRows,
 		"learned_from_items_total": len(itemRows),
+		"recipe_book_items":        recipeRows,
+		"recipe_book_items_total":  len(recipeRows),
 	}
 	if len(synth) > 0 {
 		fields["trainer_synthesis"] = synth
 	}
 	ids := trainerNPCIDs(rows)
-	if len(ids) == 0 && len(itemRows) == 0 {
+	if !trainerAnswerHasLearnSource(len(ids), itemRows, recipeRows) {
 		return &Response{Status: "not_found", Intent: "trainers.taught_by", Reason: "trainer_not_found", Entity: entity, Fields: fields}, nil
 	}
-	entities := make([]Entity, 0, len(ids)+len(itemRows))
+	entities := make([]Entity, 0, len(ids)+len(itemRows)+len(recipeRows))
 	for _, ir := range itemRows {
 		iid, _ := ir["item_id"].(int64)
 		nm := fmt.Sprintf("Item %d", iid)
@@ -90,6 +105,20 @@ func (s *Oracle2Store) QueryTrainersTaughtBy(ctx context.Context, rec *RecordDat
 			nm = n
 		}
 		entities = append(entities, Entity{Kind: "item", ID: iid, Name: nm, Href: fmt.Sprintf("/items/%d", iid)})
+	}
+	for _, rb := range recipeLinks {
+		if rb.ItemID <= 0 {
+			continue
+		}
+		nm := strings.TrimSpace(rb.Name)
+		if nm == "" {
+			nm = fmt.Sprintf("Item %d", rb.ItemID)
+		}
+		href := rb.Href
+		if href == "" {
+			href = fmt.Sprintf("/items/%d", rb.ItemID)
+		}
+		entities = append(entities, Entity{Kind: "item", ID: rb.ItemID, Name: nm, Href: href})
 	}
 	names := make([]string, 0, len(ids))
 	for _, id := range ids {
@@ -255,7 +284,7 @@ func (s *Oracle2Store) QueryTrainersTaughtBy(ctx context.Context, rec *RecordDat
 		}
 		trainerRows = append(trainerRows, row)
 	}
-	alt := trainerTaughtByAlt(rec, len(ids), len(itemRows), synth, fields)
+	alt := trainerTaughtByAlt(rec, len(ids), len(itemRows), len(recipeRows), synth, fields)
 	view := &ViewPayload{
 		Kind: "trainers_taught_by", Alt: alt,
 		TotalMatch: intPtr(len(ids)), Cap: 200, Rows: trainerRows,
@@ -311,10 +340,33 @@ func trainerRowProvenance(r expandTrainerRow) string {
 	return strings.Join(parts, "; ")
 }
 
+// trainerRecipeBookRows builds the recipe_book_items field rows from held
+// recipe-book links using the shared API/Ask row shape.
+func trainerRecipeBookRows(links []oracle2.RecipeBookLink) []map[string]any {
+	rows := make([]map[string]any, 0, len(links))
+	seen := map[int64]bool{}
+	for _, l := range links {
+		if l.ItemID <= 0 || seen[l.ItemID] {
+			continue
+		}
+		seen[l.ItemID] = true
+		rows = append(rows, l.APIRow())
+	}
+	return rows
+}
+
+// trainerAnswerHasLearnSource reports whether a spell has at least one held
+// learn source (trainer NPCs, source-backed client item edges, or recipe-book
+// items). A spell with recipe books but zero trainers answers as answered, not
+// not_found.
+func trainerAnswerHasLearnSource(trainerCount int, itemRows, recipeRows []map[string]any) bool {
+	return trainerCount > 0 || len(itemRows) > 0 || len(recipeRows) > 0
+}
+
 // trainerTaughtByAlt builds the view's alt summary line from the synthesized
 // relation or source-backed items. Sources and attribution live in the
 // response provenance/layers/sources fields; the headline carries the count.
-func trainerTaughtByAlt(rec *RecordData, trainerCount, itemCount int, synth map[string]any, fields map[string]any) string {
+func trainerTaughtByAlt(rec *RecordData, trainerCount, itemCount, recipeCount int, synth map[string]any, fields map[string]any) string {
 	switch {
 	case itemCount > 0 && trainerCount > 0:
 		return fmt.Sprintf("%d source-backed client item(s) and %d recorded trainer(s) teach %s (#%d)", itemCount, trainerCount, rec.Name, rec.ID)
@@ -322,6 +374,8 @@ func trainerTaughtByAlt(rec *RecordData, trainerCount, itemCount int, synth map[
 		return fmt.Sprintf("%d source-backed client item(s) teach %s (#%d)", itemCount, rec.Name, rec.ID)
 	case trainerCount > 0:
 		return fmt.Sprintf("%d recorded trainers teach %s (#%d)", trainerCount, rec.Name, rec.ID)
+	case recipeCount > 0:
+		return fmt.Sprintf("%d recipe-book item(s) teach %s (#%d)", recipeCount, rec.Name, rec.ID)
 	default:
 		return fmt.Sprintf("%d trainer(s) teach %s (#%d)", trainerCount, rec.Name, rec.ID)
 	}
