@@ -7,7 +7,8 @@ package render
 // (collapsed <details> by default, zero horizontal overflow).
 templ NavChromeStyle() {
 	<style type="text/css">
-		.nav-bar-links { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+		.nav-inner { position: relative; display: flex; flex-wrap: nowrap; align-items: center; gap: 12px; }
+		.nav-bar-links { display: flex; flex-wrap: nowrap; align-items: center; gap: 6px 12px; }
 		.navmenu { position: relative; }
 		.navmenu > summary { list-style: none; cursor: pointer; user-select: none; font-size: 12px; line-height: 1.3; padding: 5px 8px; min-height: 28px; display: inline-flex; align-items: center; gap: 4px; border-radius: 8px; color: #d6d9de; border: 1px solid transparent; }
 		.navmenu > summary::-webkit-details-marker { display: none; }
@@ -18,6 +19,12 @@ templ NavChromeStyle() {
 		.navcaret { font-size: 12px; color: #9aa0a8; }
 		.navdrop { position: absolute; left: 0; top: calc(100% + 6px); z-index: 80; background-color: #14161a; border: 1px solid #2e3239; border-radius: 12px; padding: 10px; box-shadow: 0 12px 28px rgba(0,0,0,0.45); width: max-content; max-width: 340px; max-height: 78vh; overflow-y: auto; }
 		.navdrop-wide { width: max-content; max-width: min(720px, 92vw); }
+		.nav-menu-details { display: none; }
+		.nav-menu-panel { position: absolute; right: 0; left: auto; top: calc(100% + 6px); z-index: 90; width: min(340px, calc(100vw - 24px)); max-height: calc(100dvh - 80px); overflow-y: auto; background-color: #14161a; border: 1px solid #23262c; border-radius: 12px; padding: 8px; box-shadow: 0 12px 28px rgba(0,0,0,0.45); }
+		.navdrawer-link { display: flex; align-items: center; min-height: 44px; padding: 8px 12px; border-radius: 8px; font-size: 14px; line-height: 1.3; color: #e8e9ec; text-decoration: none; }
+		.navdrawer-link:hover { background-color: #1c1f26; color: #ffffff; }
+		.navdrawer-link:focus-visible { outline: 2px solid #5eb98a; outline-offset: -2px; background-color: #1c1f26; }
+		.navdrawer-group { font-size: 12px; font-weight: 600; color: #9aa0a8; padding: 10px 12px 4px; letter-spacing: 0.02em; }
 		.navclass-row { display: flex; align-items: center; gap: 10px; font-size: 12px; line-height: 1.3; padding: 6px 8px; min-height: 32px; border-radius: 8px; color: #e8e9ec; text-decoration: none; }
 		.navclass-row:hover { background-color: #1c1f26; color: #ffffff; }
 		.navclass-row:focus-visible, .navrow-link:focus-visible { outline: 2px solid #5eb98a; outline-offset: -1px; background-color: #1c1f26; }
@@ -28,15 +35,24 @@ templ NavChromeStyle() {
 		.navrow-link { display: flex; align-items: center; gap: 9px; font-size: 12px; line-height: 1.35; padding: 5px 8px; min-height: 30px; border-radius: 6px; color: #e8e9ec; text-decoration: none; }
 		.navrow-link:hover { background-color: #1c1f26; color: #ffffff; }
 		.navrow-ic { width: 22px; height: 22px; flex: none; color: #8fb3e8; }
+		.footer-surfaces-details { display: block; }
+		.footer-surfaces-details > summary { list-style: none; cursor: pointer; user-select: none; font-size: 12px; line-height: 1.4; color: #b0b6be; padding: 4px 8px; min-height: 28px; display: inline-flex; align-items: center; gap: 5px; border-radius: 8px; }
+		.footer-surfaces-details > summary::-webkit-details-marker { display: none; }
+		.footer-surfaces-details > summary:hover { color: #e8e9ec; }
+		.footer-surfaces-details > summary:focus-visible { outline: 2px solid #5eb98a; outline-offset: 2px; }
+		.footer-surfaces-details > summary svg { transition: transform 0.15s ease; }
+		.footer-surfaces-details[open] > summary svg { transform: rotate(180deg); }
+		.footer-surfaces-details > .footer-flat { margin-top: 8px; justify-content: center; }
 		.footer-flat { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 14px; list-style: none; padding: 0; margin: 0; }
 		.footer-flat a { font-size: 12px; line-height: 1.4; color: #b0b6be; display: inline-block; padding: 2px 0; }
 		.footer-flat a:hover { color: #e8e9ec; text-decoration: underline; }
-		@media (max-width: 767px) {
-			.navdrop, .navdrop-wide { position: static; width: 100%; max-width: 100%; box-shadow: none; margin-top: 4px; padding: 6px; max-height: none; }
-			.navmenu, .navlink-plain { flex: 1 1 100%; }
-			.navmenu > summary { width: 100%; justify-content: space-between; border-color: #2e3239; background: #181a1f; }
-			.navlink-plain { justify-content: space-between; border: 1px solid #2e3239; background: #181a1f; padding: 5px 10px; width: 100%; }
-			.navgrid-4 { grid-template-columns: repeat(1, minmax(0, 1fr)); }
+		@media (max-width: 1023px) {
+			nav.site-nav { padding-left: 12px; padding-right: 12px; }
+			.nav-inner { gap: 8px; }
+			.nav-bar-links { display: none; }
+			.nav-menu-details { display: block; position: static; }
+			.nav-menu-details > summary { min-height: 40px; padding: 6px 10px; }
+			.navgrid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 		}
 	</style>
 }
@@ -214,19 +230,56 @@ templ DataAPIMenu() {
 	</details>
 }
 
+templ MobileNavMenu() {
+	<details class="navmenu nav-menu-details" data-nav-menu="mobile">
+		<summary>Menu @navCaret()</summary>
+		<div class="navdrop nav-menu-panel">
+			<a class="navdrawer-link" href="/search">Search</a>
+			<div class="navdrawer-group">Classes</div>
+			for _, c := range ClassNavItems() {
+				<a class="navdrawer-link" href={ templ.SafeURL(c.Href) }>{ c.Name }</a>
+			}
+			<div class="navdrawer-group">Database</div>
+			for _, g := range DatabaseGroups() {
+				<div>
+					<div class="navdrawer-group" style="padding-top:6px">{ g.Title }</div>
+					for _, l := range g.Links {
+						if l.External {
+							<a class="navdrawer-link" href={ templ.SafeURL(l.Href) } rel="noopener noreferrer">{ l.Label }</a>
+						} else {
+							<a class="navdrawer-link" href={ templ.SafeURL(l.Href) }>{ l.Label }</a>
+						}
+					}
+				</div>
+			}
+			<div class="navdrawer-group">Data &amp; API</div>
+			for _, l := range DataAPILinks() {
+				if l.External {
+					<a class="navdrawer-link" href={ templ.SafeURL(l.Href) } rel="noopener noreferrer">{ l.Label }</a>
+				} else {
+					<a class="navdrawer-link" href={ templ.SafeURL(l.Href) }>{ l.Label }</a>
+				}
+			}
+		</div>
+	</details>
+}
+
 templ FooterSurfaces() {
 	<div class="w-full max-w-4xl mx-auto space-y-3">
-		<ul class="footer-flat" aria-label="All surfaces">
-			for _, l := range FooterLinks() {
-				<li>
-					if l.External {
-						<a href={ templ.SafeURL(l.Href) } rel="noopener noreferrer">{ l.Label }</a>
-					} else {
-						<a href={ templ.SafeURL(l.Href) }>{ l.Label }</a>
-					}
-				</li>
-			}
-		</ul>
+		<details class="footer-surfaces-details">
+			<summary>Browse all sections @navCaret()</summary>
+			<ul class="footer-flat" aria-label="All surfaces">
+				for _, l := range FooterLinks() {
+					<li>
+						if l.External {
+							<a href={ templ.SafeURL(l.Href) } rel="noopener noreferrer">{ l.Label }</a>
+						} else {
+							<a href={ templ.SafeURL(l.Href) }>{ l.Label }</a>
+						}
+					</li>
+				}
+			</ul>
+		</details>
 		<div class="text-xs text-base-content/70" style="font-size:12px">Deterministic answers only.</div>
 	</div>
 }

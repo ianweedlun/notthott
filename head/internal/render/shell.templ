@@ -65,12 +65,12 @@ templ Shell(meta PageMeta) {
 			<script src="/static/htmx.min.js" defer></script>
 		</head>
 		<body class="min-h-screen flex flex-col bg-base-100 text-base-content antialiased">
-			<nav class="navbar bg-base-200 border-b border-neutral px-4 py-2 min-h-0" aria-label="Primary">
-				<div class="max-w-6xl w-full mx-auto flex flex-wrap items-center gap-3">
+			<nav class="navbar site-nav bg-base-200 border-b border-neutral px-4 py-2 min-h-0" aria-label="Primary">
+				<div class="nav-inner max-w-6xl w-full mx-auto flex items-center gap-3">
 					<a class="logo text-lg font-bold tracking-tight text-base-content no-underline" href="/">
 						Notth<em class="not-italic text-primary">ott</em>
 					</a>
-					<div class="navomniwrap relative flex items-center flex-1 min-w-44 max-w-xs" style="position:relative" data-omni>
+					<div class="navomniwrap relative flex items-center flex-1 min-w-0 max-w-xs" style="position:relative" data-omni>
 						<form class="flex items-center gap-1 w-full" method="get" action="/search">
 							<input
 								class="input input-xs input-bordered w-full bg-base-100 border-neutral text-xs"
@@ -91,11 +91,11 @@ templ Shell(meta PageMeta) {
 						<div id="nav-omni-listbox" class="omnidrop" role="listbox" style="display:none;position:absolute;top:calc(100% + 4px);left:0;right:0;width:100%;max-height:70vh;overflow-y:auto;z-index:100;background-color:#181a1f;border:1px solid #2e3239;border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,0.45);color:#e8e9ec;"></div>
 					</div>
 					<div class="nav-bar-links navlinks text-xs">
-						<a class="navlink-plain" href="/search" style="font-size:12px">Search</a>
 						@ClassesMenu()
 						@DatabaseMenu()
 						@DataAPIMenu()
 					</div>
+					@MobileNavMenu()
 					<details class="build-drawer relative ml-auto">
 						<summary class="build-chip btn btn-xs btn-outline border-neutral font-mono text-xs cursor-pointer">Details</summary>
 						<div class="drawer-inner absolute right-0 mt-2 w-72 rounded-box bg-base-200 border border-neutral p-3 shadow-lg z-50 text-xs space-y-1">

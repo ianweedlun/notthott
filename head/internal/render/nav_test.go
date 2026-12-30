@@ -92,3 +92,84 @@ func TestIntentNavAndFooterContract(t *testing.T) {
 		t.Errorf("shell contains sub-12px font declaration")
 	}
 }
+
+func TestMobileNavMenuAndFooterDisclosure(t *testing.T) {
+	var b strings.Builder
+	if err := Shell(PageMeta{Title: "Chrome test", Build: "1.60.1.71619"}).Render(context.Background(), &b); err != nil {
+		t.Fatalf("render Shell: %v", err)
+	}
+	body := b.String()
+	doc, err := goquery.NewDocumentFromReader(strings.NewReader(body))
+	if err != nil {
+		t.Fatalf("parse Shell: %v", err)
+	}
+
+	// Single mobile Menu <details>, closed by default, with every primary nav
+	// destination rendered inside its panel.
+	menu := doc.Find("nav details.nav-menu-details")
+	if menu.Length() != 1 {
+		t.Fatalf("details.nav-menu-details count = %d, want 1", menu.Length())
+	}
+	if _, open := menu.Attr("open"); open {
+		t.Errorf("mobile Menu <details> must be closed by default")
+	}
+	if got := strings.TrimSpace(menu.ChildrenFiltered("summary").Text()); got != "Menu" {
+		t.Errorf("mobile Menu summary = %q, want Menu", got)
+	}
+	menuHrefs := map[string]bool{}
+	menu.Find("a[href]").Each(func(_ int, s *goquery.Selection) {
+		h, _ := s.Attr("href")
+		menuHrefs[h] = true
+	})
+	wantMenu := []string{"/search"}
+	for _, c := range ClassNavItems() {
+		wantMenu = append(wantMenu, c.Href)
+	}
+	for _, g := range DatabaseGroups() {
+		for _, l := range g.Links {
+			wantMenu = append(wantMenu, l.Href)
+		}
+	}
+	for _, l := range DataAPILinks() {
+		wantMenu = append(wantMenu, l.Href)
+	}
+	for _, href := range wantMenu {
+		if !menuHrefs[href] {
+			t.Errorf("mobile Menu missing link %q", href)
+		}
+	}
+	// Desktop bar carries the three dropdowns and no redundant standalone
+	// Search anchor next to the omnibar.
+	desktop := doc.Find("nav .nav-bar-links")
+	if got := desktop.Find("details.nav-classes, details.nav-database, details.nav-dataapi").Length(); got != 3 {
+		t.Errorf("desktop nav dropdown count = %d, want 3", got)
+	}
+	if got := desktop.Find(`a[href="/search"]`).Length(); got != 0 {
+		t.Errorf("desktop nav still renders standalone Search link (%d)", got)
+	}
+
+	// Footer sitemap sits behind one closed "Browse all sections" disclosure;
+	// every footer surface link stays in the DOM, and the trust line stays
+	// visible outside the disclosure.
+	fdetails := doc.Find("footer details.footer-surfaces-details")
+	if fdetails.Length() != 1 {
+		t.Fatalf("footer details.footer-surfaces-details count = %d, want 1", fdetails.Length())
+	}
+	if _, open := fdetails.Attr("open"); open {
+		t.Errorf("footer sections disclosure must be closed by default")
+	}
+	if got := strings.TrimSpace(fdetails.ChildrenFiltered("summary").Text()); !strings.Contains(got, "Browse all sections") {
+		t.Errorf("footer disclosure summary = %q, want Browse all sections", got)
+	}
+	footerLinks := FooterLinks()
+	if got := fdetails.Find("ul.footer-flat a[href]").Length(); got != len(footerLinks) {
+		t.Errorf("footer disclosure link count = %d, want %d", got, len(footerLinks))
+	}
+	trustIdx := strings.Index(body, "Deterministic answers only.")
+	if trustIdx < 0 {
+		t.Errorf("footer trust line missing from HTML")
+	}
+	if openIdx := strings.Index(body, `<details class="footer-surfaces-details">`); openIdx < 0 || trustIdx < openIdx {
+		t.Errorf("trust line must follow the footer sections disclosure")
+	}
+}
