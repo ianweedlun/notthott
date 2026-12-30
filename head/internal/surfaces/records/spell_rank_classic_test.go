@@ -187,8 +187,9 @@ func TestSpellRankClassicSectionRendersTable(t *testing.T) {
 	html := buf.String()
 	for _, needle := range []string{
 		`data-section="spell-ranks"`, "All ranks vs Classic",
-		"<th>Rank</th>", "<th>Level</th>", "<th>Forever</th>", "<th>Classic Era</th>",
-		"<th>Coefficient</th>", "<th>Classic coefficient</th>",
+		`<th class="whitespace-nowrap">Rank</th>`, `<th class="whitespace-nowrap">Lvl</th>`,
+		`<th class="whitespace-nowrap">Forever</th>`, `<th class="whitespace-nowrap">Classic</th>`,
+		`<th class="whitespace-nowrap">Coeff.</th>`, `<th style="white-space:normal">Classic coeff.</th>`,
 		"Less damage (3 of 3 ranks)", "17 to 20", "18 to 20", "0.407", "0.163",
 		`data-rank-row="1"`, `data-rank-row="2"`, `data-rank-row="3"`,
 		"Classic Era comparison data", "1.60.1.71619", "1.15.9.71313",
