@@ -220,7 +220,7 @@ templ DatabaseMenu() {
 		<summary>Database @navCaret()</summary>
 		<div class="navdrop navdrop-wide" style="width:680px;max-width:92vw">
 			<div class="navgrid-4">
-				for _, g := range DatabaseGroups() {
+				for _, g := range HeaderDatabaseGroups() {
 					<div class="navgroup">
 						<div class="navgroup-h">{ g.Title }</div>
 						<ul style="list-style:none;margin:0;padding:0">
@@ -267,12 +267,13 @@ templ MobileNavMenu(meta PageMeta) {
 					<b>shown per record, behind each row</b>
 				</div>
 			</div>
+			<a class="navdrawer-link" href="/whats-new">What's new</a>
 			<div class="navdrawer-group">Classes</div>
 			for _, c := range ClassNavItems() {
 				<a class="navdrawer-link" href={ templ.SafeURL(c.Href) }>{ c.Name }</a>
 			}
 			<div class="navdrawer-group">Database</div>
-			for _, g := range DatabaseGroups() {
+			for _, g := range HeaderDatabaseGroups() {
 				<div>
 					<div class="navdrawer-group" style="padding-top:6px">{ g.Title }</div>
 					for _, l := range g.Links {
