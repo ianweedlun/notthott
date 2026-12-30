@@ -86,7 +86,9 @@ func (r *ItemDiffResult) VerdictFor(id string) ItemDiffVerdict {
 type ItemDiffBadgeVM struct {
 	ShowBadge     bool
 	Label         string
+	DetailLabel   string
 	BadgeClass    string
+	Differs       bool
 	FieldsSummary string
 	FullFields    string
 	Title         string
@@ -153,15 +155,84 @@ func parseChangedFieldNames(raw string) []string {
 	return nil
 }
 
-func conciseFieldsText(names []string) string {
+// diffFieldLabel maps raw diff field names to player-readable labels. Known
+// fields get a curated label; anything else falls back to underscores→spaces.
+func diffFieldLabel(name string) string {
+	trimmed := strings.TrimSpace(name)
+	switch trimmed {
+	case "damage_range":
+		return "damage range"
+	case "spell_power_coefficient":
+		return "spell power scaling"
+	case "item_level":
+		return "item level"
+	case "required_level":
+		return "required level"
+	case "inventory_type":
+		return "inventory type"
+	case "buy_price":
+		return "buy price"
+	case "sell_price":
+		return "sell price"
+	case "spell_level":
+		return "spell level"
+	case "base_level":
+		return "base level"
+	case "subclass":
+		return "item type"
+	case "rank":
+		return "spell tier"
+	case "unique_bit_flag":
+		return "unique flag"
+	case "class", "quality", "name":
+		return trimmed
+	}
+	return strings.Join(strings.Fields(strings.ReplaceAll(trimmed, "_", " ")), " ")
+}
+
+func humanFieldsText(names []string) string {
 	if len(names) == 0 {
 		return ""
 	}
-	const capN = 3
-	if len(names) <= capN {
-		return strings.Join(names, ", ")
+	labels := make([]string, 0, len(names))
+	for _, n := range names {
+		labels = append(labels, diffFieldLabel(n))
 	}
-	return fmt.Sprintf("%s +%d more", strings.Join(names[:capN], ", "), len(names)-capN)
+	const capN = 3
+	if len(labels) <= capN {
+		return strings.Join(labels, ", ")
+	}
+	return fmt.Sprintf("%s +%d more", strings.Join(labels[:capN], ", "), len(labels)-capN)
+}
+
+func conciseFieldsText(names []string) string {
+	return humanFieldsText(names)
+}
+
+// diffBadgeFieldsText returns the visible companion text for the detail-page
+// "Differs from Classic" badge (prefixed with a colon so the rendered text
+// reads exactly "Differs from Classic: damage range, spell power scaling").
+func diffBadgeFieldsText(b *ItemDiffBadgeVM) string {
+	if b == nil || b.FieldsSummary == "" {
+		return ""
+	}
+	if b.Differs {
+		return ": " + b.FieldsSummary
+	}
+	return b.FieldsSummary
+}
+
+// detailDiffBadgeLabel returns the player-facing badge label on record detail
+// pages ("Differs from Classic" for a changed record). Browse rows keep the
+// short "Changed" chip (the parseable list label the API parity gate pins).
+func detailDiffBadgeLabel(b *ItemDiffBadgeVM) string {
+	if b == nil {
+		return ""
+	}
+	if b.DetailLabel != "" {
+		return b.DetailLabel
+	}
+	return b.Label
 }
 
 // BuildItemBadge maps the shared verdict into HTML badge/no-verdict view data.
@@ -200,7 +271,9 @@ func BuildItemBadge(v ItemDiffVerdict, pair *ItemDiffBuildPair, cross bool) Item
 		return ItemDiffBadgeVM{
 			ShowBadge:     true,
 			Label:         "Changed",
+			DetailLabel:   "Differs from Classic",
 			BadgeClass:    "badge badge-sm badge-warning text-xs diff-verdict-badge",
+			Differs:       true,
 			FieldsSummary: conciseFieldsText(v.ChangedFields),
 			FullFields:    full,
 			Title:         title,

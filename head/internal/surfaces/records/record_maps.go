@@ -237,6 +237,7 @@ type QuestLocationsVM struct {
 
 type VendorStockRowVM struct {
 	ItemLink    LinkedEntity
+	IconID      int64
 	StackText   string
 	LimitText   string
 	HasLimit    bool
@@ -427,6 +428,7 @@ type ItemSourceMapVM struct {
 	PositionedNPCs  int
 	DrawnNPCs       int
 	Caption         string
+	CaptionProv     string
 	Build           string
 }
 
@@ -1860,13 +1862,42 @@ func buildVendorExtras(
 	}
 	vm := &VendorExtrasVM{Build: build}
 	var itemRefs []oracle2.EntityRef
+	var stockItemIDs []string
 	var rawStock []vendorStockRaw
 	if r, ok := byProp["stock"]; ok {
 		rawStock, _ = decodeJSONArray[vendorStockRaw](r.ValueJSON)
 	}
+	seenStockItem := map[int64]bool{}
 	for _, s := range rawStock {
 		if s.ItemID > 0 {
 			itemRefs = append(itemRefs, oracle2.EntityRef{Kind: "item", ID: strconv.FormatInt(s.ItemID, 10)})
+			if !seenStockItem[s.ItemID] {
+				seenStockItem[s.ItemID] = true
+				stockItemIDs = append(stockItemIDs, strconv.FormatInt(s.ItemID, 10))
+			}
+		}
+	}
+	// Item icon FDIDs for stock rows: the same client icon_id field provenance
+	// the item detail/browse pages render with render.IconTile.
+	stockIcons := map[int64]int64{}
+	if stmtSrc != nil && len(stockItemIDs) > 0 {
+		if stmts, qerr := stmtSrc.QueryStatementsByKinds(ctx, []string{"item"}, stockItemIDs); qerr == nil {
+			for _, st := range stmts {
+				if st.Kind != "item" || st.Property != "icon_id" {
+					continue
+				}
+				iid, perr := strconv.ParseInt(st.EntityID, 10, 64)
+				if perr != nil {
+					continue
+				}
+				var icon int64
+				if v, derr := strconv.ParseInt(strings.Trim(strings.TrimSpace(st.ValueJSON), `"`), 10, 64); derr == nil {
+					icon = v
+				}
+				if icon > 0 && stockIcons[iid] == 0 {
+					stockIcons[iid] = icon
+				}
+			}
 		}
 	}
 	// NPC name for /npcs/<id> link on vendor detail.
@@ -1927,6 +1958,7 @@ func buildVendorExtras(
 		}
 		row := VendorStockRowVM{
 			ItemLink:    LinkedEntity{Href: "/items/" + is, Name: nm},
+			IconID:      stockIcons[s.ItemID],
 			StackText:   stackTxt,
 			PriceText:   render.FormatMoney(price),
 			PriceCopper: price,
@@ -1952,7 +1984,7 @@ func buildVendorExtras(
 		zHref := fmt.Sprintf("/zones/%d", p.ZoneID)
 		vm.Positions = append(vm.Positions, VendorPositionRowVM{
 			ZoneLink: LinkedEntity{Href: zHref, Name: zoneName},
-			Coords:   fmt.Sprintf("%.2f%%, %.2f%%", p.MapX*100, p.MapY*100),
+			Coords:   fmt.Sprintf("%.1f, %.1f", p.MapX*100, p.MapY*100),
 		})
 		if firstMapPos == nil && p.UIMap > 0 {
 			pp := p
@@ -2319,8 +2351,9 @@ func buildItemSourceMap(
 	if layersTxt == "" {
 		layersTxt = "unlabeled item_source rows"
 	}
-	vm.Caption = fmt.Sprintf("NPC sources from community item_source layers (%s); positions are world:questie spawn points, not Forever-addon observed drop locations. Drawn %d of %d positioned source NPCs (%d not drawn on these maps; full list in Sources table).",
-		layersTxt, vm.DrawnNPCs, vm.PositionedNPCs, vm.PositionedNPCs-vm.DrawnNPCs)
+	vm.Caption = fmt.Sprintf("Drawn %d of %d positioned source NPCs (%d not drawn on these maps; full list in Sources table).",
+		vm.DrawnNPCs, vm.PositionedNPCs, vm.PositionedNPCs-vm.DrawnNPCs)
+	vm.CaptionProv = fmt.Sprintf("NPC sources from community item_source layers (%s); positions are world:questie spawn points, not Forever-addon observed drop locations.", layersTxt)
 	return vm, nil
 }
 
@@ -2414,7 +2447,7 @@ func buildSpellTrainerMap(
 		vm.Maps = append(vm.Maps, m)
 	}
 	vm.PlottedCount = len(drawnSet)
-	vm.Caption = fmt.Sprintf("%d of %d trainers positioned in world:questie", vm.PlottedCount, vm.TotalTrainers)
+	vm.Caption = fmt.Sprintf("%d mapped of %d trainers in world:questie", vm.PlottedCount, vm.TotalTrainers)
 	if rem := vm.TotalTrainers - vm.PlottedCount; rem > 0 {
 		vm.Caption += fmt.Sprintf("; %d trainer(s) lack verified zone-percent points on these maps (Polestar-only or off drawn zones) and are unplotted", rem)
 	}

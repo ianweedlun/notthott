@@ -46,10 +46,9 @@ func (f fakeLootStmtSrc) LootDropsForNPC(ctx context.Context, npcID int64) (*ora
 }
 
 // TestNPCLootVMRender pins the HTML Loot block: every union row is rendered
-// (no cap), item links point at /items/<id> with [Name] links, source flags
-// and rate labels distinguish dropped_by rows (exact % or "rate unknown")
-// from designed-only rows ("no held drop rate"), and attribution names the
-// foreverfraddons GPL layer.
+// (no cap), item links point at /items/<id> with [Name] links, and rate labels
+// show exact % or the plain "drop rate unknown" (zero "held" wording outside
+// <details>); attribution names the foreverfraddons GPL layer.
 func TestNPCLootVMRender(t *testing.T) {
 	res := syntheticLootUnionResult()
 	vm := NPCLootForResult(res)
@@ -78,7 +77,7 @@ func TestNPCLootVMRender(t *testing.T) {
 		`data-item-id="13"`, `data-item-id="14"`,
 		`/items/10`, `[Synthetic A]`, `/items/13`, `[Synthetic D]`,
 		`data-source="dropped_by+designed"`, `data-source="dropped_by"`, `data-source="designed"`,
-		`data-loot-rate="86%"`, `data-loot-rate="rate unknown"`, `data-loot-rate="no held drop rate"`,
+		`data-loot-rate="86%"`, `data-loot-rate="drop rate unknown"`,
 		"Data from foreverfraddons/forever-db (GPL-3.0; CC BY-SA 4.0 parts)",
 		"annot:foreverfraddons", "world:polestar", "1.60.1.71542",
 	} {
@@ -98,6 +97,12 @@ func TestNPCLootVMRender(t *testing.T) {
 	if strings.Contains(html, `data-loot-rate="0%"`) {
 		t.Errorf("Loot HTML rendered a 0%% rate:\n%s", html)
 	}
+	if strings.Contains(html, `data-loot-rate="no held drop rate"`) || strings.Contains(html, `data-loot-rate="no held`) {
+		t.Errorf("Loot HTML must not render the internal 'no held' rate wording:\n%s", html)
+	}
+	if strings.Contains(html, ">no held drop rate<") {
+		t.Errorf("Loot HTML must not render 'no held drop rate' as a cell value:\n%s", html)
+	}
 
 	// Row model details.
 	byID := map[int64]NPCLootRowVM{}
@@ -107,11 +112,11 @@ func TestNPCLootVMRender(t *testing.T) {
 	if byID[10].SourceKey != "dropped_by+designed" || byID[10].RateText != "86%" || !byID[10].InDroppedBy || !byID[10].Designed {
 		t.Errorf("row 10 VM = %+v", byID[10])
 	}
-	if byID[11].RateText != "rate unknown" || byID[11].Designed {
-		t.Errorf("row 11 VM = %+v, want dropped_by-only rate unknown", byID[11])
+	if byID[11].RateText != "drop rate unknown" || byID[11].Designed {
+		t.Errorf("row 11 VM = %+v, want dropped_by-only drop rate unknown", byID[11])
 	}
-	if byID[13].RateText != oracle2.NPCLootDesignedOnlyRateText || byID[13].LootRecorded {
-		t.Errorf("row 13 VM = %+v, want designed-only no held drop rate", byID[13])
+	if byID[13].RateText != "drop rate unknown" || byID[13].LootRecorded {
+		t.Errorf("row 13 VM = %+v, want designed-only drop rate unknown", byID[13])
 	}
 	if byID[14].SourceKey != "recorded" {
 		t.Errorf("row 14 VM = %+v, want recorded-only", byID[14])

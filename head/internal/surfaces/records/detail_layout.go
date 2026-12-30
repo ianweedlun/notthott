@@ -140,10 +140,70 @@ func npcQuickFactFields(fields []DetailField) []DetailField {
 
 // spellQuickFactFields picks the compact caster facts kept at the top of a
 // spell detail page (cost, cast, cooldown, duration, range, learn level, class).
+// Zero-value cast-time / max-range stats are omitted from the visible strip
+// (passive talents otherwise read "Cast time 0 sec · Max range 0 yd"); the raw
+// values stay in the Fields drawer.
 func spellQuickFactFields(fields []DetailField) []DetailField {
-	return pickPresentFields(fields,
+	picked := pickPresentFields(fields,
 		"power_cost", "cast_time_ms", "cooldown_ms", "duration_ms",
 		"range_max_yards", "client_learn_level", "client_class")
+	out := make([]DetailField, 0, len(picked))
+	for _, f := range picked {
+		txt := strings.TrimSpace(fieldVisibleText(f))
+		if f.Property == "cast_time_ms" && txt == "0 sec" {
+			continue
+		}
+		if f.Property == "range_max_yards" && txt == "0 yd" {
+			continue
+		}
+		out = append(out, f)
+	}
+	return out
+}
+
+// itemDataGapNote returns an honest plain-language note for item pages whose
+// view model holds no stat/description/source data at all (e.g. item 19019).
+// It returns "" whenever the item carries any source/drop/craft/teach data or a
+// description, so items with real source tables (e.g. Wool Cloth 2592) never
+// get the note.
+func itemDataGapNote(vm DetailViewModel) string {
+	if vm.Meta.Kind != "item" {
+		return ""
+	}
+	if vm.ItemDroppedBy != nil && len(vm.ItemDroppedBy.Rows) > 0 {
+		return ""
+	}
+	if vm.ItemSoldBy != nil && len(vm.ItemSoldBy.Rows) > 0 {
+		return ""
+	}
+	if vm.ItemSources != nil && len(vm.ItemSources.Rows) > 0 {
+		return ""
+	}
+	if vm.ItemCraftedBy != nil && len(vm.ItemCraftedBy.Recipes) > 0 {
+		return ""
+	}
+	if vm.ItemTeaches != nil && len(vm.ItemTeaches.Spells) > 0 {
+		return ""
+	}
+	for _, f := range vm.Fields {
+		if f.Property == "description" && f.Status == "present" && strings.TrimSpace(f.Text) != "" {
+			return ""
+		}
+	}
+	if itemTypeIsWeapon(vm.TypeLine) {
+		return "We don't have weapon damage or drop-source details for this item yet."
+	}
+	return "We don't have stats or drop-source details for this item yet."
+}
+
+func itemTypeIsWeapon(typeLine string) bool {
+	t := strings.ToLower(typeLine)
+	for _, word := range []string{"hand", "weapon", "wand", "staff", "dagger", "sword", "axe", "mace", "polearm", "fist", "bow", "gun", "crossbow", "thrown"} {
+		if strings.Contains(t, word) {
+			return true
+		}
+	}
+	return false
 }
 
 // splitRecordMapNote splits a map figure note into the human pin-count text

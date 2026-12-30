@@ -125,7 +125,10 @@ func TestSpellPageOmitsRecipeBooksSectionWhenNone(t *testing.T) {
 	}
 	// Existing trainer section still renders with its honest empty state.
 	tr := doc.Find("section[data-section='spell-trainers']")
-	if tr.Length() != 1 || !strings.Contains(tr.Text(), "No trainer_service rows recorded for this spell.") {
+	if tr.Length() != 1 || !strings.Contains(tr.Text(), "Not taught by trainers") {
 		t.Fatalf("spell-trainers section missing/empty-state wrong: %d", tr.Length())
+	}
+	if strings.Contains(tr.Text(), "trainer_service") {
+		t.Fatalf("spell-trainers empty state still leaks trainer_service schema word: %q", tr.Text())
 	}
 }

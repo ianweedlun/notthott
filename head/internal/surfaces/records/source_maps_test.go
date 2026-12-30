@@ -100,9 +100,15 @@ func TestItemSourceMapCapsPinsDedupesAndCoords(t *testing.T) {
 	if len(seenHref) != 30 {
 		t.Fatalf("unique source NPC links = %d, want 30", len(seenHref))
 	}
-	if !strings.Contains(sec.Text(), "world:questie") || !strings.Contains(sec.Text(), "item_source") ||
+	// The visible caption stays free of layer provenance tokens; the raw
+	// layer sentence and build pin live in the provenance drawer.
+	provAll := sec.Text() + " " + doc.Find("footer details.prov-drawer").Text()
+	if strings.Contains(sec.Find("p").Text(), "world:") || strings.Contains(sec.Find("p").Text(), "item_source") {
+		t.Errorf("visible source-map caption leaks layer tokens: %q", sec.Find("p").Text())
+	}
+	if !strings.Contains(provAll, "world:questie") || !strings.Contains(provAll, "item_source") ||
 		!strings.Contains(sec.Text(), "Drawn 30 of 50 positioned source NPCs") {
-		t.Errorf("caption not truthful about layer/provenance/counts: %q", sec.Text())
+		t.Errorf("caption not truthful about layer/provenance/counts: %q", provAll)
 	}
 	// Existing Sources table untouched (30-row cap still intact).
 	srcSec := doc.Find("section[data-section='item-sources']")
@@ -256,7 +262,7 @@ func TestSpellTrainerMapAndLabelHygiene(t *testing.T) {
 	if math.Abs(cx/1200*100-22.76) > 0.05 || math.Abs(cy/900*100-14.53) > 0.05 {
 		t.Errorf("trainer pin pct = (%.4f, %.4f), want (22.76, 14.53)", cx/1200*100, cy/900*100)
 	}
-	if !strings.Contains(sec.Text(), "2 of 3 trainers positioned in world:questie") {
+	if !strings.Contains(sec.Text(), "2 mapped of 3 trainers in world:questie") {
 		t.Errorf("M of N trainer caption wrong: %q", sec.Text())
 	}
 	if strings.Contains(sec.Text(), "1 pins") {

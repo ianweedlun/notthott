@@ -276,11 +276,11 @@ func TestItemDiffHTMLBrowseBadgesAndNoVerdict(t *testing.T) {
 		t.Errorf("page contains forbidden 'Speculation' label")
 	}
 
-	// Changed item 103 shows concise capped fields on row, full list in title.
+	// Changed item 103 shows concise capped human field labels on row, full raw list in title.
 	row103 := doc.Find(browseRowsForVerdict("changed")).Eq(1)
 	fs := row103.Find(".diff-changed-fields")
-	if strings.TrimSpace(fs.Text()) != "class, item_level, name +2 more" {
-		t.Errorf("concise fields = %q, want capped 'class, item_level, name +2 more'", fs.Text())
+	if strings.TrimSpace(fs.Text()) != "class, item level, name +2 more" {
+		t.Errorf("concise fields = %q, want capped human 'class, item level, name +2 more'", fs.Text())
 	}
 	ft, _ := fs.Attr("title")
 	for _, f := range []string{"class", "item_level", "name", "quality", "subclass"} {
@@ -303,17 +303,24 @@ func TestItemDiffHTMLBrowseBadgesAndNoVerdict(t *testing.T) {
 
 func TestItemDiffHTMLDetailBadges(t *testing.T) {
 	newItemDiffFixture(t, testLivePin, "k", "wowf-"+testLivePin+".sqlite")
-	// changed detail 102: Changed badge + both field names visible.
+	// changed detail 102: human "Differs from Classic" badge + field labels visible,
+	// raw field list preserved inside a closed <details>.
 	code, raw, doc := itemDiffHTMLGet(t, "/items/102", testLivePin)
 	if code != http.StatusOK {
 		t.Fatalf("/items/102 status = %d", code)
 	}
-	if got := strings.TrimSpace(doc.Find(".item-diff-badge-row .diff-verdict-badge").Text()); got != "Changed" {
-		t.Errorf("detail 102 badge = %q, want Changed", got)
+	if got := strings.TrimSpace(doc.Find(".item-diff-badge-row .diff-verdict-badge").Text()); got != "Differs from Classic" {
+		t.Errorf("detail 102 badge = %q, want Differs from Classic", got)
 	}
 	ft := doc.Find(".item-diff-badge-row .diff-changed-fields")
-	if s := strings.TrimSpace(ft.Text()); !strings.Contains(s, "quality") || !strings.Contains(s, "subclass") {
-		t.Errorf("detail 102 fields text = %q, want quality and subclass", s)
+	if s := strings.TrimSpace(ft.Text()); !strings.Contains(s, "quality") || !strings.Contains(s, "item type") || strings.Contains(s, "subclass") {
+		t.Errorf("detail 102 fields text = %q, want human labels quality and item type (no raw subclass)", s)
+	}
+	if got := strings.TrimSpace(doc.Find(".item-diff-badge-row").Text()); got != "Differs from Classic: quality, item type" {
+		t.Errorf("detail 102 badge row = %q, want 'Differs from Classic: quality, item type' (no space before colon, no raw snake_case)", got)
+	}
+	if rawDrawer := doc.Find("details.diff-raw-fields"); rawDrawer.Length() != 1 || !strings.Contains(rawDrawer.Text(), "quality, subclass") {
+		t.Errorf("detail 102 raw compared fields missing from <details>: count=%d text=%q", rawDrawer.Length(), rawDrawer.Text())
 	}
 	if !strings.Contains(raw, "Diff status: changed") {
 		t.Errorf("detail 102 provenance drawer missing Diff status row")
