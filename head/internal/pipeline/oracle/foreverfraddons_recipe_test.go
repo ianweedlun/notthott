@@ -77,9 +77,21 @@ func TestForeverFraddonsRecipeDecodeJoinGatesAndAggregation(t *testing.T) {
 	snapshot := append([]oracle2.StatementInput(nil), b.stmts...)
 	before := len(b.stmts)
 
+	// Client SkillLineAbility yellow/grey breakpoints (first-party tier 0).
+	doc.SkillAbilities = &foreverSkillAbilityLookup{
+		Rows: 3, DistinctSpells: 3,
+		BySpell: map[int64]foreverSkillThreshold{
+			9001: {Yellow: 105, Grey: 115},
+			9002: {Yellow: 0, Grey: 0},
+			9003: {Yellow: 155, Grey: 165},
+		},
+	}
 	acct, err := addForeverFraddonsRecipes(b, doc)
 	if err != nil {
 		t.Fatalf("addForeverFraddonsRecipes: %v", err)
+	}
+	if acct.SkillThresholdsResolved != 3 || acct.SkillThresholdMismatches != 0 {
+		t.Errorf("skill threshold accounting = resolved %d mismatches %d, want 3/0", acct.SkillThresholdsResolved, acct.SkillThresholdMismatches)
 	}
 	if acct.CraftedByItems != 2 || acct.MultiRecipeItems != 1 || acct.RecipesEmitted != 3 {
 		t.Fatalf("emission accounting = %+v, want 2 items / 1 multi / 3 recipes", acct)
@@ -136,6 +148,9 @@ func TestForeverFraddonsRecipeDecodeJoinGatesAndAggregation(t *testing.T) {
 	if r1.SkillLine != 164 || r1.SkillLineName != "Synthetic Prof A" ||
 		r1.LearnableSkill != 100 || r1.YellowSkill != 105 || r1.GreySkill != 115 {
 		t.Errorf("recipe 9001 fields = %+v", r1)
+	}
+	if r1.SkillThresholdSource != foreverSkillThresholdLabel {
+		t.Errorf("recipe 9001 skill_threshold_source = %q, want %q", r1.SkillThresholdSource, foreverSkillThresholdLabel)
 	}
 	if r1.LearnableSkillSource != "server_derived" {
 		t.Errorf("recipe 9001 k-missing source = %q, want server_derived", r1.LearnableSkillSource)

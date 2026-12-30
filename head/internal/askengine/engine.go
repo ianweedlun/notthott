@@ -211,6 +211,14 @@ func dispatch(ctx context.Context, store Store, text string, sess *SessionState)
 		}
 	}
 
+	// 6-ck. Item crafting skill-up breakpoints ("at what skill does item <id>
+	// turn grey/yellow?", "at what skill does item <id> go grey?", "when does
+	// item <id> turn grey?"). Narrow and collision-free; unresolved targets and
+	// non-craftable "when does" targets fall through unchanged.
+	if r, ok := craftBreakpointsPreDispatch(ctx, store, text); ok {
+		return *r
+	}
+
 	// 6. NPC loot-drop natural phrasings ("what does <NPC> drop?", "what drops
 	// from <NPC>?", "loot from <NPC>?"): NPC-target-only, runs BEFORE item
 	// drop sources so "what drops from <NPC>?" is not swallowed by

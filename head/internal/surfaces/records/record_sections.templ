@@ -341,13 +341,15 @@ templ ItemCraftedBySection(s ItemCraftedByVM) {
 					<p class="text-xs text-base-content/80">
 						<span class="font-medium">{ r.SkillLineLabel }</span>
 						<span> · Required skill: { fmt.Sprintf("%d", r.LearnableSkill) }</span>
-						if r.YellowSkill > 0 {
-							<span> · Yellow: { fmt.Sprintf("%d", r.YellowSkill) }</span>
-						}
-						if r.GreySkill > 0 {
-							<span> · Grey: { fmt.Sprintf("%d", r.GreySkill) }</span>
-						}
 						<span class="font-mono"> · skill level source: { r.LearnableSkillSource }</span>
+					</p>
+					<p class="text-xs text-base-content/80" data-craft-breakpoints="1">
+						<span class="font-medium">Skill breakpoints:</span>
+						<span> yellow { fmt.Sprintf("%d", r.YellowSkill) }</span>
+						<span> · grey { fmt.Sprintf("%d", r.GreySkill) }</span>
+						if r.SkillThresholdSource != "" {
+							<span class="font-mono"> · { r.SkillThresholdSource }</span>
+						}
 					</p>
 					if len(r.TrainerNPCs) > 0 {
 						<p class="text-xs text-base-content/80">

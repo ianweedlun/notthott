@@ -305,6 +305,12 @@ The v1.6 trainer-service precedence row is amended (v1.6 History text preserved)
   complete player-observed census). Feeds the NPC Profession training block,
   `/api/v1/npcs/{id}` `fields.profession_ranks_taught`, and Ask `profession.rank_trainers`; never
   overrides existing `npc` fields. No precedence or food-chain rule changed.
+- **Additive-only property 2026-12-29 (no rules_version bump, Slice 10):** every `item_source.crafted_by`
+  recipe object carries client-verified skill-up breakpoints `yellow_skill` (`SkillLineAbility`
+  `TrivialSkillLineRankLow`) and `grey_skill` (`TrivialSkillLineRankHigh`) from the first-party client
+  sqlite (build `1.60.1.71619`) with `skill_threshold_source = "client SkillLineAbility (1.60.1.71619)"`;
+  measured 2,249/2,249 emitted recipes resolve and match (`learnable_skill` and all other recipe
+  fields unchanged; `MinSkillLineRank` never used). No precedence or food-chain rule changed.
 
 ## History
 

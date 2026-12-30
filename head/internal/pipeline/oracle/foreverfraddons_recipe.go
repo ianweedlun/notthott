@@ -34,9 +34,28 @@ import (
 // table (DisplayName_lang, build 1.60.1.71619); an absent ID keeps the empty
 // string and is never invented. Existing statements are never modified.
 const (
-	foreverRecipeSource       = trainerExactProvenanceTemplate + " / recipe"
-	foreverSkillLineNameLayer = "client SkillLine 1.60.1.71619"
+	foreverRecipeSource        = trainerExactProvenanceTemplate + " / recipe"
+	foreverSkillLineNameLayer  = "client SkillLine 1.60.1.71619"
+	foreverSkillThresholdLabel = oracle2.ForeverSkillThresholdSource
 )
+
+// foreverSkillThreshold is one recipe spell's client SkillLineAbility
+// yellow/grey skill-up breakpoints (TrivialSkillLineRankLow/High).
+type foreverSkillThreshold struct {
+	Yellow int64
+	Grey   int64
+}
+
+// foreverSkillAbilityLookup is the pinned client SkillLineAbility lookup
+// (Spell -> yellow/grey). Duplicate Spell rows (same values measured on the
+// pinned build) resolve deterministically to the lowest SkillLineAbility ID.
+type foreverSkillAbilityLookup struct {
+	Rows                  int
+	DistinctSpells        int
+	DuplicateSpells       int
+	ConflictingDuplicates int
+	BySpell               map[int64]foreverSkillThreshold
+}
 
 // foreverRecipeReagent is one reagent entry in the crafted_by value envelope.
 type foreverRecipeReagent struct {
@@ -52,6 +71,7 @@ type foreverRecipeValueRecipe struct {
 	LearnableSkill       int64                  `json:"learnable_skill"`
 	YellowSkill          int64                  `json:"yellow_skill"`
 	GreySkill            int64                  `json:"grey_skill"`
+	SkillThresholdSource string                 `json:"skill_threshold_source"`
 	LearnableSkillSource string                 `json:"learnable_skill_source"`
 	TrainerNPCIDs        []int64                `json:"trainer_npc_ids"`
 	RecipeItemIDs        []int64                `json:"recipe_item_ids"`
@@ -95,6 +115,9 @@ type foreverRecipeDecoded struct {
 	SkippedBadMade  int
 	BadReagents     int
 	Entries         []foreverRecipeEntry
+	// SkillAbilities is the first-party client SkillLineAbility lookup used to
+	// attach client-verified yellow/grey breakpoints to emitted recipes.
+	SkillAbilities *foreverSkillAbilityLookup
 }
 
 // foreverRecipeAccounting carries the join-gate reconciliation counts for the
@@ -115,6 +138,8 @@ type foreverRecipeAccounting struct {
 	TrainerRefsSkipped        int `json:"trainer_refs_skipped"`
 	RecipeItemRefsValid       int `json:"recipe_item_refs_valid"`
 	RecipeItemRefsSkipped     int `json:"recipe_item_refs_skipped"`
+	SkillThresholdsResolved   int `json:"skill_thresholds_resolved"`
+	SkillThresholdMismatches  int `json:"skill_threshold_mismatches"`
 }
 
 // loadClientSkillLineNames reads ID -> DisplayName_lang from the pinned client
@@ -147,6 +172,64 @@ func loadClientSkillLineNames(clientDBPath string) (map[int64]string, error) {
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
+	return out, nil
+}
+
+// loadClientSkillAbilities reads recipe spell -> (yellow, grey) thresholds from
+// the pinned client DB2 SkillLineAbility table (TrivialSkillLineRankLow = the
+// yellow skill-up threshold, TrivialSkillLineRankHigh = the grey threshold).
+// Rows are ordered by (Spell, ID) so duplicate Spell rows resolve
+// deterministically to the lowest SkillLineAbility ID; conflicting duplicate
+// values are counted (zero on the pinned build) and never silently merged.
+func loadClientSkillAbilities(clientDBPath string) (*foreverSkillAbilityLookup, error) {
+	if clientDBPath == "" {
+		clientDBPath = client.DefaultClientDB
+	}
+	db, err := sql.Open("sqlite", "file:"+clientDBPath+"?mode=ro")
+	if err != nil {
+		return nil, fmt.Errorf("open client db %s: %w", clientDBPath, err)
+	}
+	defer db.Close()
+	rows, err := db.Query(`SELECT Spell, TrivialSkillLineRankLow, TrivialSkillLineRankHigh, ID FROM SkillLineAbility ORDER BY Spell, ID`)
+	if err != nil {
+		return nil, fmt.Errorf("query client SkillLineAbility: %w", err)
+	}
+	defer rows.Close()
+	out := &foreverSkillAbilityLookup{BySpell: map[int64]foreverSkillThreshold{}}
+	dupSeen := map[int64]bool{}
+	for rows.Next() {
+		var spell, yellow, grey, id sql.NullInt64
+		if err := rows.Scan(&spell, &yellow, &grey, &id); err != nil {
+			return nil, err
+		}
+		out.Rows++
+		if !spell.Valid || spell.Int64 <= 0 {
+			continue
+		}
+		th := foreverSkillThreshold{}
+		if yellow.Valid {
+			th.Yellow = yellow.Int64
+		}
+		if grey.Valid {
+			th.Grey = grey.Int64
+		}
+		prev, exists := out.BySpell[spell.Int64]
+		if !exists {
+			out.BySpell[spell.Int64] = th
+			continue
+		}
+		if !dupSeen[spell.Int64] {
+			dupSeen[spell.Int64] = true
+			out.DuplicateSpells++
+		}
+		if prev != th {
+			out.ConflictingDuplicates++
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	out.DistinctSpells = len(out.BySpell)
 	return out, nil
 }
 
@@ -320,6 +403,9 @@ func addForeverFraddonsRecipes(b *builder, doc *foreverRecipeDecoded) (foreverRe
 	if doc == nil {
 		return acct, nil
 	}
+	if doc.SkillAbilities == nil || len(doc.SkillAbilities.BySpell) == 0 {
+		return acct, fmt.Errorf("foreverfraddons recipe: missing client SkillLineAbility yellow/grey lookup")
+	}
 	heldItems := heldEntityIDSet(b.stmts, "item")
 	heldNPCs := heldEntityIDSet(b.stmts, "npc")
 	acct.RecipeRows = doc.TotalRows
@@ -334,13 +420,25 @@ func addForeverFraddonsRecipes(b *builder, doc *foreverRecipeDecoded) (foreverRe
 			acct.RecipesSkippedUnknownItem++
 			continue
 		}
+		// First-party client SkillLineAbility breakpoints (tier 0). A recipe
+		// spell with no client row is a loud build error — never emitted with
+		// unverified thresholds and never guessed from MinSkillLineRank.
+		threshold, ok := doc.SkillAbilities.BySpell[e.RecipeSpellID]
+		if !ok {
+			return acct, fmt.Errorf("foreverfraddons recipe: recipe spell %d has no client SkillLineAbility row", e.RecipeSpellID)
+		}
+		if threshold.Yellow != e.YellowSkill || threshold.Grey != e.GreySkill {
+			acct.SkillThresholdMismatches++
+		}
+		acct.SkillThresholdsResolved++
 		rec := foreverRecipeValueRecipe{
 			RecipeSpellID:        e.RecipeSpellID,
 			SkillLine:            e.SkillLine,
 			SkillLineName:        e.SkillLineName,
 			LearnableSkill:       e.LearnableSkill,
-			YellowSkill:          e.YellowSkill,
-			GreySkill:            e.GreySkill,
+			YellowSkill:          threshold.Yellow,
+			GreySkill:            threshold.Grey,
+			SkillThresholdSource: foreverSkillThresholdLabel,
 			LearnableSkillSource: e.LearnableSkillSource,
 			TrainerNPCIDs:        []int64{},
 			RecipeItemIDs:        []int64{},
@@ -405,12 +503,14 @@ func addForeverFraddonsRecipes(b *builder, doc *foreverRecipeDecoded) (foreverRe
 	}
 
 	fmt.Fprintf(os.Stderr,
-		"foreverfraddons recipe layer: rows=%d -> crafted_by items=%d (multi-recipe images=%d, recipes emitted=%d, skipped unknown item=%d, bad key/value/made=%d/%d/%d, bad reagents=%d; trainer refs valid=%d skipped=%d; recipe-item refs valid=%d skipped=%d; reagent entries valid=%d skipped=%d)\n",
+		"foreverfraddons recipe layer: rows=%d -> crafted_by items=%d (multi-recipe images=%d, recipes emitted=%d, skipped unknown item=%d, bad key/value/made=%d/%d/%d, bad reagents=%d; trainer refs valid=%d skipped=%d; recipe-item refs valid=%d skipped=%d; reagent entries valid=%d skipped=%d; client SkillLineAbility rows=%d distinct=%d dup spells=%d conflicting dup=%d; thresholds resolved=%d recipe mismatch=%d)\n",
 		acct.RecipeRows, acct.CraftedByItems, acct.MultiRecipeItems, acct.RecipesEmitted,
 		acct.RecipesSkippedUnknownItem, acct.SkippedBadKey, acct.SkippedBadValue, acct.SkippedBadMade,
 		acct.BadReagents, acct.TrainerRefsValid, acct.TrainerRefsSkipped,
 		acct.RecipeItemRefsValid, acct.RecipeItemRefsSkipped,
-		acct.ReagentEntriesValid, acct.ReagentEntriesSkipped)
+		acct.ReagentEntriesValid, acct.ReagentEntriesSkipped,
+		doc.SkillAbilities.Rows, doc.SkillAbilities.DistinctSpells, doc.SkillAbilities.DuplicateSpells,
+		doc.SkillAbilities.ConflictingDuplicates, acct.SkillThresholdsResolved, acct.SkillThresholdMismatches)
 	return acct, nil
 }
 

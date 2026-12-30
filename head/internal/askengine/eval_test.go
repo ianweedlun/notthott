@@ -206,6 +206,22 @@ func TestAskEvalAll302RoutingOffline(t *testing.T) {
 		if row.Intent == "unknown" || row.Intent == "item.fact" && strings.Contains(strings.ToLower(row.Query), "what does") {
 			continue
 		}
+		if row.Intent == intentNPCDrops {
+			// Natural NPC-drop phrasings route only when the target resolves to a
+			// held NPC; the offline store holds no world data, so seed a synthetic
+			// NPC named from the row's own query (no committed name literal) to
+			// exercise the real routing path instead of skipping the row.
+			if target, ok := matchNPCLootPattern(row.Query); ok {
+				name := normalizeNPCLootTarget(target)
+				if name != "" {
+					id := int64(900000 + len(st.records["npc"]) + 1)
+					st.records["npc"][id] = &RecordData{
+						Kind: "npc", ID: id, Name: name, Build: st.build,
+						Fields: map[string]any{"name": name},
+					}
+				}
+			}
+		}
 		total++
 		resp := Ask(ctx, st, row.Query, nil)
 		if resp.Intent == row.Intent {
