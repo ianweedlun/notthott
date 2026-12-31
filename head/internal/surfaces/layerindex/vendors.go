@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 )
 
 func (s poolIndexStore) VendorsIndex(ctx context.Context, page, pageSize int) ([]oracle2.VendorIndexRow, int64, error) {
@@ -119,6 +120,10 @@ func appendVendorRows(vm *IndexVM, rows []oracle2.VendorIndexRow) {
 // handleVendors serves /vendors: the EG Link vendor index from the statement
 // model's vendor kind.
 func handleVendors(w http.ResponseWriter, r *http.Request) {
+	if rawQ := r.URL.Query().Get("q"); strings.ContainsRune(rawQ, 0) || !utf8.ValidString(rawQ) {
+		http.Error(w, "invalid search query text", http.StatusBadRequest)
+		return
+	}
 	store, ok := getIndexStore(r.Context())
 	if !ok {
 		pool := platform.PoolFromContext(r.Context())

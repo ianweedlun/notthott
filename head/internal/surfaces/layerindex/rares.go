@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/ianweedlun/notthott/head/internal/oracle2"
 	"github.com/ianweedlun/notthott/head/internal/platform"
@@ -251,6 +252,10 @@ func rareDetailRawID(r *http.Request) string {
 
 // handleRareIndex serves GET /rares.
 func handleRareIndex(w http.ResponseWriter, r *http.Request) {
+	if rawQ := r.URL.Query().Get("q"); strings.ContainsRune(rawQ, 0) || !utf8.ValidString(rawQ) {
+		http.Error(w, "invalid search query text", http.StatusBadRequest)
+		return
+	}
 	qsrc := rareQuerierFor(r.Context())
 	if qsrc == nil {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
