@@ -1655,7 +1655,6 @@
             "description": "1-based page number. Values <1 or non-integer default to 1.",
             "schema": {
               "type": "integer",
-              "minimum": 1,
               "default": 1
             }
           },
