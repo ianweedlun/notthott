@@ -45,7 +45,7 @@ Old root docs (`PLAN.md`, `FEATURES.md`, `ORACLE.md`, `DECISIONS-LOG.md`, `GOAL.
 - Push verified work promptly as a branch (`land/<topic>`) and PR; land in batches rather than letting local `main` diverge for hours. Because squash merges mint new SHAs, verify **package git subtree hashes** on merged `origin/main` equal the blessed candidate's for every touched package (`git rev-parse origin/main:<pkg>` == `<blessed_sha>:<pkg>`).
 - After merge `git fetch origin` and **check `git log origin/main..main` before resetting local `main`** — never `reset --hard` away commits that landed mid-flight.
 - **A merge is not landed until deployed and verified:**
-  1. `bash /home/ian/notthott-serve/deploy.sh $(git rev-parse origin/main)` (non-zero exit = broken; fix or roll back).
+  1. Cut over per the Production deployment steps in `CONTRIBUTING.md` (build `go-bin/notthott-go.next` from target `origin/main` SHA in deploy worktree, verify DB `reprohash` twice matches pin before swapping, back up then update only `NOTTHOTT_CODE_SHA` in `deploy.env`, install binary and `deploy.commit`, `systemctl --user restart notthott-go.service`; restore backed-up binary/commit/env/pin and restart on failure).
   2. `bash /home/ian/notthott-serve/check-sha.sh` prints `verdict MATCH` (and `/api/v1/manifest` `code.sha` equals deployed SHA).
   3. `TMPDIR=/home/ian/notthott-backups/go-tmp python3 scripts/qa_truth_probe.py --base https://notthott.bot --expect-sha <full64_deployed_sha>` prints `passed=9 failed=0`.
 

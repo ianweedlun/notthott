@@ -118,16 +118,29 @@ python3 scripts/qa_truth_probe.py --base https://notthott.bot --expect-sha "$(ca
 
 ## Production deployment and verification
 
-In this repository's deployment environment, production is deployed from `origin/main` using scripts in `/home/ian/notthott-serve/`:
+In this repository's deployment environment, production runs on `notthott-go.service` (`:8123`) from the deploy worktree `/home/ian/notthott-serve/deploy` (Hermes orchestrators also follow the `notthott-land-deploy` skill cutover runbook, which stages the binary and checks DB `reprohash` before swapping). One cutover per merge batch after merge — never merge or restart while a live QA review is in progress:
 
 ```bash
-bash /home/ian/notthott-serve/deploy.sh $(git rev-parse origin/main)
+SERVE=/home/ian/notthott-serve
+SHA=$(git rev-parse origin/main)
+BK="$SERVE/backups/manual-$(date -u +%Y%m%dT%H%M%SZ)"; mkdir -p "$BK"
+cp -p "$SERVE/go-bin/notthott-go" "$BK/notthott-go.prev"
+cp -p "$SERVE/deploy.commit" "$BK/deploy.commit.prev"
+cp -p "$SERVE/deploy.env" "$BK/deploy.env.prev"
+git -C "$SERVE/deploy" fetch --quiet origin
+git -C "$SERVE/deploy" checkout --quiet --detach "$SHA"
+(cd "$SERVE/deploy/head" && go mod verify && GOFLAGS=-mod=readonly go build -o "$SERVE/go-bin/notthott-go.next" ./cmd/notthott)
+sed -i "s/^NOTTHOTT_CODE_SHA=.*/NOTTHOTT_CODE_SHA=$SHA/" "$SERVE/deploy.env"
+install -m 0755 "$SERVE/go-bin/notthott-go.next" "$SERVE/go-bin/notthott-go"
+sha256sum "$SERVE/go-bin/notthott-go" | awk '{print $1}' > "$SERVE/go-bin/notthott-go.sha256"
+printf '%s\n' "$SHA" > "$SERVE/deploy.commit"
+systemctl --user restart notthott-go.service
 bash /home/ian/notthott-serve/check-sha.sh        # must print "verdict MATCH"
 TMPDIR=/home/ian/notthott-backups/go-tmp python3 scripts/qa_truth_probe.py \
-  --base https://notthott.bot --expect-sha "$(git rev-parse origin/main)"
+  --base https://notthott.bot --expect-sha "$SHA"  # must print passed=9 failed=0
 ```
 
-`deploy.sh` checks out the deploy worktree, rebuilds and restarts `notthott-go.service`, and runs smoke checks; a non-zero exit means the deploy failed (investigate or re-deploy the previous SHA to roll back). After merge and before resetting local `main` to `origin/main`, run `git fetch origin` and check `git log origin/main..main` so commits pushed mid-merge are never discarded.
+Update only the `NOTTHOTT_CODE_SHA` line in `deploy.env` — systemd stacks multiple `EnvironmentFile=` drop-ins (later `deploy-gqfill.env` owns `NOTTHOTT_RELEASE_INDEX`). If `check-sha.sh` or truth probe fails, restore `notthott-go.prev`, `deploy.commit.prev`, and `deploy.env.prev` from `$BK`, restart `notthott-go.service`, and investigate. Never push or merge direct to `main`. After merge, run `git fetch origin` and check `git log origin/main..main` before any local `main` sync so commits pushed mid-merge are never discarded.
 
 ## Self-host
 
