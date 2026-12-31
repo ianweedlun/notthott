@@ -170,7 +170,7 @@ func TestDungeonDetailFreshEyesDrawers(t *testing.T) {
 			t.Errorf("visible /dungeons/36 text outside <details> contains %q: %s", bad, vt)
 		}
 	}
-	for _, want := range []string{"Group finder", "Entrance: [Westfall] (38.2, 77.5)", "Normal · levels 17–26 · 5 players", "Recorded drop table"} {
+	for _, want := range []string{"Group finder", "Entrance: [Westfall] (38.2, 77.5)", "Normal · levels 17–26 · 5 players", "Game data drop table"} {
 		if !strings.Contains(vt, want) {
 			t.Errorf("visible /dungeons/36 text missing %q: %s", want, vt)
 		}

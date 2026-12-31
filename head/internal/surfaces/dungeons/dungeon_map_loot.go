@@ -39,7 +39,7 @@ func (q poolQuerier) ItemSourceRows(ctx context.Context, npcIDs []int64) ([]orac
 SELECT s.entity_id, s.property, s.value_json::text, s.layer, COALESCE(s.target_build, '')
   FROM public.statements s
  WHERE s.kind = 'item_source'
-   AND s.property IN ('designed', 'recorded', 'chance')
+   AND s.property IN ('designed', 'recorded', 'chance', 'dropped_by')
    AND (
         (jsonb_typeof(s.value_json) = 'array' AND EXISTS (
             SELECT 1 FROM jsonb_array_elements(s.value_json) e
@@ -48,6 +48,14 @@ SELECT s.entity_id, s.property, s.value_json::text, s.layer, COALESCE(s.target_b
         OR
         (jsonb_typeof(s.value_json) = 'object' AND s.value_json->>'source_kind' = 'npc'
          AND s.value_json->>'source_id' = ANY($1::text[]))
+        OR
+        (s.property = 'dropped_by'
+         AND s.layer IN ('annot:dondata-quest-rates', 'annot:whatitdrops')
+         AND jsonb_typeof(s.value_json->'npcs') = 'array'
+         AND EXISTS (
+            SELECT 1 FROM jsonb_array_elements(s.value_json->'npcs') e
+            WHERE e->>'npc_id' = ANY($1::text[])
+        ))
    )
  ORDER BY s.property, s.entity_id, s.guid`
 	rows, err := q.pool.Query(ctx, sqlText, idStrs)
@@ -216,9 +224,11 @@ func buildEntranceMapVM(rec *oracle2.DungeonRecord, artDir string) EntranceMapVM
 }
 
 type rawItemSourceEntry struct {
-	Chance     *float64        `json:"chance"`
-	SourceID   json.RawMessage `json:"source_id"`
-	SourceKind string          `json:"source_kind"`
+	Chance         *float64        `json:"chance"`
+	ChancePer10000 *float64        `json:"chance_per_10000"`
+	SourceID       json.RawMessage `json:"source_id"`
+	NPCID          json.RawMessage `json:"npc_id"`
+	SourceKind     string          `json:"source_kind"`
 }
 
 func (e rawItemSourceEntry) sourceIDInt() (int64, bool) {
@@ -238,30 +248,58 @@ func (e rawItemSourceEntry) sourceIDInt() (int64, bool) {
 	return 0, false
 }
 
-// parseItemSourceValue handles both array values (designed/recorded) and single
-// object values (chance) without panicking on other shapes.
+// parseItemSourceValue handles array values (designed/recorded), single
+// object values (chance), and dropped_by objects carrying an "npcs" array
+// of {npc_id, chance_per_10000} entries, without panicking on other shapes.
+// A dropped_by chance_per_10000 of 0 is rate-unknown and stays nil so it
+// never renders as "0%".
 func parseItemSourceValue(valueJSON string) []rawItemSourceEntry {
 	trimmed := strings.TrimSpace(valueJSON)
 	if trimmed == "" {
 		return nil
 	}
 	var raws []json.RawMessage
+	npcsObject := false
 	switch trimmed[0] {
 	case '[':
 		if err := json.Unmarshal([]byte(trimmed), &raws); err != nil {
 			return nil
 		}
 	case '{':
-		raws = []json.RawMessage{json.RawMessage(trimmed)}
+		var wrapper struct {
+			NPCs []json.RawMessage `json:"npcs"`
+		}
+		if err := json.Unmarshal([]byte(trimmed), &wrapper); err == nil && len(wrapper.NPCs) > 0 {
+			raws = wrapper.NPCs
+			npcsObject = true
+		} else {
+			raws = []json.RawMessage{json.RawMessage(trimmed)}
+		}
 	default:
 		return nil
 	}
 	out := make([]rawItemSourceEntry, 0, len(raws))
 	for _, r := range raws {
 		var e rawItemSourceEntry
-		if err := json.Unmarshal(r, &e); err == nil {
-			out = append(out, e)
+		if err := json.Unmarshal(r, &e); err != nil {
+			continue
 		}
+		if len(bytes.TrimSpace(e.NPCID)) > 0 {
+			if len(bytes.TrimSpace(e.SourceID)) == 0 {
+				e.SourceID = e.NPCID
+			}
+			if e.SourceKind == "" {
+				e.SourceKind = "npc"
+			}
+		}
+		if npcsObject {
+			e.SourceKind = "npc"
+		}
+		if e.Chance == nil && e.ChancePer10000 != nil && *e.ChancePer10000 > 0 {
+			v := *e.ChancePer10000 / 100
+			e.Chance = &v
+		}
+		out = append(out, e)
 	}
 	return out
 }
@@ -324,6 +362,113 @@ type collectedLoot struct {
 	chance   *float64
 	property string
 	layer    string
+	// altBasis optionally carries the displaced base basis (for example
+	// "designed · world:polestar") when a measured dropped_by rate wins
+	// for the same pair, so the provenance drawer still documents both
+	// contributing sources while the visible label follows the winner.
+	altBasis string
+}
+
+func collectedBasis(c collectedLoot) string {
+	basis := c.property
+	if c.layer != "" {
+		basis += " · " + c.layer
+	}
+	if c.altBasis != "" {
+		basis += " + " + c.altBasis
+	}
+	return basis
+}
+
+// lootCandidatePriority ranks competing sources for one (item, boss) pair;
+// lower wins. A known measured dropped_by rate (chance_per_10000 > 0,
+// converted to a percent chance) beats recorded/chance rates, which beat a
+// designed (game-data) chance. Rates with no known chance rank last so they
+// never displace a known rate. Within known dropped_by rates the held
+// measured layers rank dondata-quest-rates, then whatitdrops, then
+// foreverfraddons, matching the NPC loot page precedence for pairs such as
+// Head of VanCleef (95.69% measured over the 100% game-data chance).
+func lootCandidatePriority(c collectedLoot) int {
+	hasChance := c.chance != nil && *c.chance > 0
+	switch c.property {
+	case "dropped_by":
+		if hasChance {
+			switch c.layer {
+			case "annot:dondata-quest-rates":
+				return 0
+			case "annot:whatitdrops":
+				return 1
+			case "annot:foreverfraddons":
+				return 2
+			default:
+				return 3
+			}
+		}
+		return 20
+	case "recorded":
+		if hasChance {
+			return 10
+		}
+	case "chance":
+		if hasChance {
+			return 11
+		}
+	case "designed":
+		if hasChance {
+			return 12
+		}
+	}
+	if hasChance {
+		return 13
+	}
+	return 30
+}
+
+// dedupeCollectedLoot collapses competing sources for the same
+// (item, boss) pair to the single highest-precedence row. dropped_by rows
+// are an override layer only: they replace the rate of a pair already held
+// as designed/recorded/chance but never create a dungeon loot row on their
+// own, so the held game-data row set (and its 30-row cap) is not flooded by
+// community drop-table-only pairs.
+func dedupeCollectedLoot(in []collectedLoot) []collectedLoot {
+	type pair struct {
+		itemID string
+		npcID  int64
+	}
+	best := map[pair]collectedLoot{}
+	bestBase := map[pair]collectedLoot{}
+	hasBase := map[pair]bool{}
+	order := make([]pair, 0, len(in))
+	for _, c := range in {
+		p := pair{itemID: c.itemID, npcID: c.npcID}
+		if c.property != "dropped_by" {
+			hasBase[p] = true
+			if cur, ok := bestBase[p]; !ok || lootCandidatePriority(c) < lootCandidatePriority(cur) {
+				bestBase[p] = c
+			}
+		}
+		cur, ok := best[p]
+		if !ok {
+			best[p] = c
+			order = append(order, p)
+			continue
+		}
+		if lootCandidatePriority(c) < lootCandidatePriority(cur) {
+			best[p] = c
+		}
+	}
+	out := make([]collectedLoot, 0, len(order))
+	for _, p := range order {
+		if !hasBase[p] {
+			continue
+		}
+		c := best[p]
+		if base, ok := bestBase[p]; ok && (c.property != base.property || c.layer != base.layer) {
+			c.altBasis = collectedBasis(base)
+		}
+		out = append(out, c)
+	}
+	return out
 }
 
 func collectMatchedLoot(stmts []oracle2.StatementRow, bossNames map[int64]string) (all []collectedLoot, total int) {
@@ -356,6 +501,7 @@ func collectMatchedLoot(stmts []oracle2.StatementRow, bossNames map[int64]string
 			})
 		}
 	}
+	all = dedupeCollectedLoot(all)
 	sort.SliceStable(all, func(i, j int) bool {
 		a, b := all[i], all[j]
 		ia, _ := strconv.ParseInt(a.itemID, 10, 64)
@@ -379,7 +525,7 @@ func collectMatchedLoot(stmts []oracle2.StatementRow, bossNames map[int64]string
 }
 
 func formatLootChance(c *float64) string {
-	if c == nil {
+	if c == nil || *c == 0 {
 		return "not recorded"
 	}
 	return strconv.FormatFloat(*c, 'f', -1, 64) + "%"
@@ -423,10 +569,7 @@ func buildLootRows(collected []collectedLoot, bossNames map[int64]string, meta [
 		if name == "" {
 			name = "Item #" + c.itemID
 		}
-		basis := c.property
-		if c.layer != "" {
-			basis += " · " + c.layer
-		}
+		basis := collectedBasis(c)
 		rows = append(rows, LootRowVM{
 			ItemID:     c.itemID,
 			ItemName:   name,
@@ -450,13 +593,17 @@ func lootBasisShort(basis string) string {
 	return strings.TrimSpace(basis)
 }
 
-// lootBasisLabel renders the player-facing Source cell text. Community drop
-// tables ("designed" from Polestar, "recorded" from EG Link) both read as a
-// recorded drop table; the raw basis/layer strings stay in the provenance
-// drawer.
+// lootBasisLabel renders the player-facing Source cell text. Game-data
+// ("designed") rows read as a game data drop table, recorded eglink rows
+// keep the recorded drop table label, and measured dropped_by rows read as
+// a drop table; the raw basis/layer strings stay in the provenance drawer.
 func lootBasisLabel(basis string) string {
 	switch strings.ToLower(lootBasisShort(basis)) {
-	case "designed", "recorded":
+	case "designed":
+		return "Game data drop table"
+	case "dropped_by":
+		return "Drop table"
+	case "recorded", "chance":
 		return "Recorded drop table"
 	default:
 		return lootBasisShort(basis)
