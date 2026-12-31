@@ -19,9 +19,10 @@ type dungeonBossRowItem struct {
 }
 
 type dungeonBossesDataModel struct {
-	Rows       []dungeonBossRowItem
-	Provenance string
-	GapsText   string
+	Rows        []dungeonBossRowItem
+	Provenance  string
+	GapsText    string
+	DetailsText string
 }
 
 // dungeonPositiveNPCHref accepts only a well-formed /npcs/<positive int> path.
@@ -76,11 +77,19 @@ func dungeonBossesData(v *askengine.ViewPayload) dungeonBossesDataModel {
 		return d
 	}
 	d.Rows = make([]dungeonBossRowItem, 0, len(v.Rows))
+	seenDetail := map[string]bool{}
+	var details []string
 	for _, r := range v.Rows {
 		derived, _ := r["derived"].(bool)
-		label := "no NPC match recorded (client DungeonEncounter name)"
+		label := "No NPC match recorded"
+		raw := "client DungeonEncounter name; no NPC match recorded"
 		if derived {
-			label = "derived name match (derived_name_match)"
+			label = "Derived name match"
+			raw = "derived_name_match (client DungeonEncounter name)"
+		}
+		if !seenDetail[raw] {
+			seenDetail[raw] = true
+			details = append(details, raw)
 		}
 		href := dungeonBossHref(r)
 		d.Rows = append(d.Rows, dungeonBossRowItem{
@@ -90,6 +99,7 @@ func dungeonBossesData(v *askengine.ViewPayload) dungeonBossesDataModel {
 			Label:   label,
 		})
 	}
+	d.DetailsText = strings.Join(details, " · ")
 	return d
 }
 
@@ -138,12 +148,13 @@ type dungeonEntranceRowItem struct {
 }
 
 type dungeonEntranceDataModel struct {
-	Map        dungeonEntranceMapModel
-	Rows       []dungeonEntranceRowItem
-	Provenance string
-	GapsText   string
-	CoordsLine string
-	ZoneLine   string
+	Map         dungeonEntranceMapModel
+	Rows        []dungeonEntranceRowItem
+	Provenance  string
+	GapsText    string
+	CoordsLine  string
+	ZoneLine    string
+	DetailsText string
 }
 
 // dungeonCellText mirrors legacy esc(v): fmt.Sprintf("%v", v) then HTML-escaped
@@ -165,10 +176,21 @@ func dungeonEntranceData(v *askengine.ViewPayload) dungeonEntranceDataModel {
 		GapsText:   areaGapsText(v.Gaps),
 	}
 	d.Rows = make([]dungeonEntranceRowItem, 0, len(v.Rows))
+	seenDetail := map[string]bool{}
+	var details []string
 	for _, r := range v.Rows {
-		zoneLabel := "not recorded (zone_not_recorded)"
+		zoneLabel := "not recorded"
 		if z := strOf(r["zone_name"]); z != "" {
 			zoneLabel = z
+		} else {
+			raw := strings.TrimSpace(strOf(r["zone_status"]))
+			if raw == "" {
+				raw = "zone_not_recorded"
+			}
+			if !seenDetail[raw] {
+				seenDetail[raw] = true
+				details = append(details, raw)
+			}
 		}
 		d.Rows = append(d.Rows, dungeonEntranceRowItem{
 			UIMap:     dungeonCellText(r["ui_map"]),
@@ -226,6 +248,7 @@ func dungeonEntranceData(v *askengine.ViewPayload) dungeonEntranceDataModel {
 			}
 		}
 	}
+	d.DetailsText = strings.Join(details, " · ")
 	return d
 }
 
@@ -241,8 +264,9 @@ type dungeonOverviewRowItem struct {
 }
 
 type dungeonOverviewDataModel struct {
-	Rows     []dungeonOverviewRowItem
-	GapsText string
+	Rows        []dungeonOverviewRowItem
+	GapsText    string
+	DetailsText string
 }
 
 func dungeonOverviewRow(r map[string]any) dungeonOverviewRowItem {
@@ -273,7 +297,7 @@ func dungeonOverviewRow(r map[string]any) dungeonOverviewRowItem {
 	if p, ok := intOf(r["max_players"]); ok {
 		out.PlayersText = fmt.Sprintf("%d players", p)
 	}
-	zone := "not recorded (zone_not_recorded)"
+	zone := "not recorded"
 	if z := strOf(r["zone_name"]); z != "" {
 		zone = z
 	}
@@ -294,8 +318,21 @@ func dungeonOverviewData(v *askengine.ViewPayload) dungeonOverviewDataModel {
 		GapsText: areaGapsText(v.Gaps),
 	}
 	d.Rows = make([]dungeonOverviewRowItem, 0, len(v.Rows))
+	seenDetail := map[string]bool{}
+	var details []string
 	for _, r := range v.Rows {
 		d.Rows = append(d.Rows, dungeonOverviewRow(r))
+		if strings.TrimSpace(strOf(r["zone_name"])) == "" {
+			raw := strings.TrimSpace(strOf(r["zone_status"]))
+			if raw == "" {
+				raw = "zone_not_recorded"
+			}
+			if !seenDetail[raw] {
+				seenDetail[raw] = true
+				details = append(details, raw)
+			}
+		}
 	}
+	d.DetailsText = strings.Join(details, " · ")
 	return d
 }

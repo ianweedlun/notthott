@@ -31,7 +31,7 @@ func TestRenderDungeonBossesViewBracketLinks(t *testing.T) {
 	if !strings.Contains(html, "Rhahk&#39;Zor") && !strings.Contains(html, "Rhahk'Zor") {
 		t.Fatalf("client encounter name missing: %s", html)
 	}
-	if !strings.Contains(html, "no NPC match recorded") || !strings.Contains(html, "derived name match") {
+	if !strings.Contains(html, "No NPC match recorded") || !strings.Contains(html, "Derived name match") {
 		t.Fatalf("match labels missing: %s", html)
 	}
 }
@@ -49,7 +49,7 @@ func TestRenderDungeonEntranceViewJSOffTableAndPin(t *testing.T) {
 		},
 	}
 	html := renderAskView(v)
-	for _, want := range []string{"<svg", "<table", "1436", "38.2", "77.5", "zone_not_recorded"} {
+	for _, want := range []string{"<svg", "<table", "1436", "38.2", "77.5", "not recorded"} {
 		if !strings.Contains(html, want) {
 			t.Fatalf("entrance HTML missing %q: %s", want, html)
 		}

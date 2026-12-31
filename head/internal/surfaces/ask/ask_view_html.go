@@ -499,24 +499,24 @@ type mapLocateRowVM struct {
 	Coords  string
 }
 type mapLocateVM struct {
-	HasData     bool
-	CaptionPre  string
+	HasData      bool
+	CaptionPre   string
 	FocusHasLink bool
-	FocusLink   viewLinkItem
-	FocusText   string
-	ZoneHasLink bool
-	ZoneLink    viewLinkItem
-	ZoneText    string
-	AriaLabel   string
-	HasArt      bool
-	ImageSrc    string
-	ImageAlt    string
-	ArtWidth    int
-	ArtHeight   int
-	Grid        []dungeonSVGLine
-	Pins        []mapLocatePinVM
-	Rows        []mapLocateRowVM
-	GapsText    string
+	FocusLink    viewLinkItem
+	FocusText    string
+	ZoneHasLink  bool
+	ZoneLink     viewLinkItem
+	ZoneText     string
+	AriaLabel    string
+	HasArt       bool
+	ImageSrc     string
+	ImageAlt     string
+	ArtWidth     int
+	ArtHeight    int
+	Grid         []dungeonSVGLine
+	Pins         []mapLocatePinVM
+	Rows         []mapLocateRowVM
+	GapsText     string
 }
 
 func mapHrefForKind(kind string, id int64) string {
@@ -1148,13 +1148,21 @@ func renderDungeonBossesView(v *askengine.ViewPayload) string {
 	}
 	var b strings.Builder
 	b.WriteString(`<div class="sources-tablewrap"><table class="sources-table"><caption>Client DungeonEncounter names in client order.</caption><thead><tr><th>Encounter</th><th>Match / note</th></tr></thead><tbody>`)
+	seenDetail := map[string]bool{}
+	var details []string
 	for _, r := range v.Rows {
 		name := strOf(r["name"])
 		href := strOf(r["npc_href"])
 		derived, _ := r["derived"].(bool)
-		label := "no NPC match recorded (client DungeonEncounter name)"
+		label := "No NPC match recorded"
+		raw := "client DungeonEncounter name; no NPC match recorded"
 		if derived {
-			label = "derived name match (derived_name_match)"
+			label = "Derived name match"
+			raw = "derived_name_match (client DungeonEncounter name)"
+		}
+		if !seenDetail[raw] {
+			seenDetail[raw] = true
+			details = append(details, raw)
 		}
 		b.WriteString(`<tr><td>`)
 		if derived && href != "" {
@@ -1165,6 +1173,11 @@ func renderDungeonBossesView(v *askengine.ViewPayload) string {
 		fmt.Fprintf(&b, `</td><td>%s</td></tr>`, esc(label))
 	}
 	b.WriteString(`</tbody></table></div>`)
+	if len(details) > 0 {
+		b.WriteString(`<details style="margin-top:4px;"><summary>Match records</summary><p>`)
+		b.WriteString(esc(strings.Join(details, " · ")))
+		b.WriteString(`</p></details>`)
+	}
 	b.WriteString(gapsHTML(v.Gaps))
 	return b.String()
 }
@@ -1203,15 +1216,31 @@ func renderDungeonEntranceView(v *askengine.ViewPayload) string {
 		}
 	}
 	b.WriteString(`<div class="sources-tablewrap" style="max-width:100%;overflow-x:auto;"><table class="sources-table" style="width:100%;table-layout:fixed;border-collapse:collapse;"><thead><tr><th style="padding:6px 4px;text-align:left;overflow-wrap:anywhere;">UiMap</th><th style="padding:6px 4px;text-align:left;overflow-wrap:anywhere;">X</th><th style="padding:6px 4px;text-align:left;overflow-wrap:anywhere;">Y</th><th style="padding:6px 4px;text-align:left;overflow-wrap:anywhere;">X %</th><th style="padding:6px 4px;text-align:left;overflow-wrap:anywhere;">Y %</th><th style="padding:6px 4px;text-align:left;overflow-wrap:anywhere;">Zone</th></tr></thead><tbody>`)
+	seenDetail := map[string]bool{}
+	var details []string
 	for _, r := range v.Rows {
-		zoneLabel := "not recorded (zone_not_recorded)"
+		zoneLabel := "not recorded"
 		if z := strOf(r["zone_name"]); z != "" {
 			zoneLabel = z
+		} else {
+			raw := strings.TrimSpace(strOf(r["zone_status"]))
+			if raw == "" {
+				raw = "zone_not_recorded"
+			}
+			if !seenDetail[raw] {
+				seenDetail[raw] = true
+				details = append(details, raw)
+			}
 		}
 		fmt.Fprintf(&b, `<tr><td style="padding:6px 4px;overflow-wrap:anywhere;">%s</td><td style="padding:6px 4px;overflow-wrap:anywhere;">%s</td><td style="padding:6px 4px;overflow-wrap:anywhere;">%s</td><td style="padding:6px 4px;overflow-wrap:anywhere;">%s</td><td style="padding:6px 4px;overflow-wrap:anywhere;">%s</td><td style="padding:6px 4px;overflow-wrap:anywhere;">%s</td></tr>`,
 			esc(r["ui_map"]), esc(r["x"]), esc(r["y"]), esc(r["x_percent"]), esc(r["y_percent"]), esc(zoneLabel))
 	}
 	b.WriteString(`</tbody></table></div>`)
+	if len(details) > 0 {
+		b.WriteString(`<details style="margin-top:4px;"><summary>Record details</summary><p>`)
+		b.WriteString(esc(strings.Join(details, " · ")))
+		b.WriteString(`</p></details>`)
+	}
 	b.WriteString(gapsHTML(v.Gaps))
 	return b.String()
 }
