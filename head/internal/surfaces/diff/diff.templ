@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/ianweedlun/notthott/head/internal/oracle2"
 	"github.com/ianweedlun/notthott/head/internal/render"
 )
 
@@ -37,9 +38,170 @@ templ PageNotFoundPage(meta render.PageMeta, label string, page int, lastPage in
 	}
 }
 
+templ diffStyle() {
+	<style type="text/css">
+		/* S8 Variant B Diff browser (locked 2026-12-30) + unchanged contract helpers. */
+		.diff-scope { color: #e8e9ec; }
+		.diff-scope h1 { font-size: 24px; font-weight: 600; letter-spacing: -0.02em; margin: 0 0 6px; color: #e8e9ec; }
+		.diff-scope .rmeta { font-size: 13px; color: #b0b6be; margin: 0; }
+		.diff-scope p.text-xs, .diff-scope span.text-xs, .diff-scope td.text-xs, .diff-scope th.text-xs { font-size: 12px; }
+		.diff-scope .d-head { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; min-width: 0; }
+		.diff-scope .d-intro { display: grid; gap: 4px; }
+		.diff-scope .d-note { font-size: 12px; color: #b0b6be; margin: 0; }
+		.diff-scope .d-note a { color: #5eb98a; text-decoration: underline; }
+		.diff-scope .d-stale { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; background: rgba(201,168,106,.10); border: 1px solid rgba(201,168,106,.35); border-radius: 10px; padding: 10px 12px; font-size: 13px; color: #e8e9ec; margin: 0; }
+		.diff-scope .d-stale .badge { background: rgba(201,168,106,.16); color: #e2c48f; border: 1px solid rgba(201,168,106,.45); font-size: 12px; padding: 2px 9px; border-radius: 999px; }
+		.diff-scope .d-stale-text { font-size: 13px; color: #d6d9de; }
+
+		.d-top-split { display: grid; grid-template-columns: minmax(0,1.2fr) minmax(0,1fr); gap: 18px; align-items: start; min-width: 0; }
+		.diff-scope .d-panel { background: #14161a; border: 1px solid #23262c; border-radius: 12px; padding: 14px 16px; min-width: 0; }
+		.diff-scope .d-h2 { font-size: 16px; font-weight: 600; color: #e8e9ec; margin: 0 0 10px; letter-spacing: -0.01em; }
+		.diff-scope .d-h2 a { color: #e8e9ec; text-decoration: none; }
+		.diff-scope .d-h2 a:hover { color: #fff; text-decoration: underline; }
+		.diff-scope .d-sum-wrap { min-width: 0; }
+		.diff-scope .d-table-wrap { min-width: 0; }
+
+		.diff-scope table.d-kind-sum-tbl { width: 100%; border-collapse: collapse; font-size: 13px; }
+		.diff-scope table.d-kind-sum-tbl th,
+		.diff-scope table.d-kind-sum-tbl td { text-align: left; padding: 6px 8px 6px 0; border-bottom: 1px solid #23262c; vertical-align: middle; }
+		.diff-scope table.d-kind-sum-tbl thead th { font-size: 12px; font-weight: 500; color: #b0b6be; border-bottom: 1px solid #2e3239; white-space: nowrap; }
+		.diff-scope table.d-kind-sum-tbl th.num,
+		.diff-scope table.d-kind-sum-tbl td.num { text-align: right; font-variant-numeric: tabular-nums; padding-right: 8px; padding-left: 4px; }
+		.diff-scope table.d-kind-sum-tbl tbody tr:last-child td { border-bottom: 0; }
+		.diff-scope table.d-kind-sum-tbl tbody td a { color: #5eb98a; text-decoration: none; }
+		.diff-scope table.d-kind-sum-tbl tbody td a:hover { color: #fff; text-decoration: underline; }
+
+		.d-top-split form.bfilters { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 12px; align-items: end; margin: 0; min-width: 0; background: transparent !important; border: 0 !important; padding: 0 !important; box-shadow: none !important; }
+		.diff-scope .d-fg { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+		.diff-scope .d-fg > span { font-size: 12px; color: #b0b6be; line-height: 1.4; }
+		.diff-scope .d-input { height: 34px; box-sizing: border-box; width: 100%; min-width: 0; background: #0d0e11; border: 1px solid #2e3239; border-radius: 8px; padding: 0 10px; color: #e8e9ec; font-size: 13px; }
+		.diff-scope .d-input:focus-visible { outline: 2px solid #5eb98a; outline-offset: 2px; }
+		.diff-scope .d-actions { display: flex; align-items: center; gap: 12px; min-height: 34px; min-width: 0; }
+		.diff-scope .d-apply { height: 34px; background: #5eb98a; color: #0d0e11; border: 0; font-weight: 600; font-size: 13px; padding: 0 18px; border-radius: 8px; cursor: pointer; }
+		.diff-scope .d-apply:focus-visible { outline: 2px solid #5eb98a; outline-offset: 2px; }
+		.diff-scope .d-clear { font-size: 12px; color: #b0b6be; display: inline-flex; align-items: center; height: 34px; text-decoration: none; }
+		.diff-scope .d-clear:hover { color: #fff; text-decoration: underline; }
+
+		.diff-scope table.d-rec-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+		.diff-scope table.d-rec-table th,
+		.diff-scope table.d-rec-table td { text-align: left; padding: 7px 10px 7px 0; border-bottom: 1px solid #23262c; vertical-align: top; }
+		.diff-scope table.d-rec-table thead th { font-size: 12px; font-weight: 500; color: #b0b6be; border-bottom: 1px solid #2e3239; }
+		.diff-scope table.d-rec-table th:last-child,
+		.diff-scope table.d-rec-table td:last-child { padding-right: 0; }
+		.diff-scope table.d-rec-table tbody tr:last-child td { border-bottom: 0; }
+		.diff-scope table.d-rec-table td:first-child { overflow-wrap: break-word; word-break: normal; }
+		.diff-scope table.d-rec-table a.font-mono,
+		.diff-scope table.d-rec-table a { font-size: 13px; overflow-wrap: break-word; word-break: normal; }
+		.diff-scope a.d-name-link { color: #e8e9ec; font-weight: 500; text-decoration: none; }
+		.diff-scope a.d-name-link:hover { color: #fff; text-decoration: underline; }
+		.diff-scope .diff-id-mute { color: #9aa0a8; font-size: 12px; white-space: nowrap; margin-left: 4px; }
+		.diff-scope td.d-fields { color: #9aa0aa; font-size: 12px; overflow-wrap: break-word; word-break: normal; }
+		.diff-scope .badge { display: inline-block; font-size: 12px; line-height: 1.3; padding: 2px 9px; border-radius: 999px; white-space: nowrap; }
+		.diff-scope .badge-success { background: rgba(94,185,138,.12); color: #5eb98a; border: 1px solid rgba(94,185,138,.3); }
+		.diff-scope .badge-info { background: rgba(143,179,232,.12); color: #8fb3e8; border: 1px solid rgba(143,179,232,.3); }
+		.diff-scope .badge-warning { background: rgba(201,168,106,.12); color: #c9a86a; border: 1px solid rgba(201,168,106,.3); }
+		.diff-scope .badge-error { background: rgba(224,108,117,.12); color: #e06c75; border: 1px solid rgba(224,108,117,.3); }
+		.diff-scope .d-unchanged { color: #9aa0a8; font-size: 12px; }
+
+		.diff-scope details.d-kind-details { margin-top: 4px; }
+		.diff-scope details.d-kind-details > summary.d-kind-sum { cursor: pointer; font-size: 12px; color: #b0b6be; padding: 4px 0; }
+		.diff-scope .d-browse { font-size: 12px; margin: 8px 0 0; }
+		.diff-scope .d-browse a { color: #5eb98a; text-decoration: none; }
+		.diff-scope .d-browse a:hover { color: #fff; text-decoration: underline; }
+		.diff-scope .empty-note { color: #b0b6be; font-size: 13px; }
+		.diff-scope .pager { margin-top: 10px; }
+
+		.drawers-all { display: grid; grid-template-columns: minmax(0,1fr); gap: 10px; min-width: 0; }
+		.drawers-all > * { min-width: 0; }
+		.diff-scope .drawers-all > details { background: #14161a; border: 1px solid #23262c; border-radius: 10px; margin: 0; min-width: 0; max-width: 100%; }
+		.diff-scope .drawers-all > details > summary { list-style: none; display: flex; align-items: center; gap: 8px; padding: 11px 14px; cursor: pointer; font-size: 13px; font-weight: 500; color: #e8e9ec; min-height: 44px; }
+		.diff-scope .drawers-all > details > summary::-webkit-details-marker { display: none; }
+		.diff-scope .drawers-all > details[open] > summary { border-bottom: 1px solid #23262c; }
+		.diff-scope .drawers-all > details > .d-drawer-body { padding: 10px 14px 14px; min-width: 0; display: grid; gap: 8px; }
+		.diff-scope .drawers-all .d-drawer-h3 { font-size: 13px; font-weight: 600; margin: 6px 0 0; color: #e8e9ec; }
+		.diff-scope .drawers-all .d-drawer-tbl { min-width: 0; }
+		.diff-scope .drawers-all .d-drawer-note { font-size: 12px; color: #b0b6be; margin: 0; }
+		.diff-scope .drawers-all .d-drawer-list { padding-left: 18px; margin: 0; font-size: 12px; color: #b0b6be; list-style: disc; }
+		.diff-scope .drawers-all .d-drawer-list li { margin: 3px 0; }
+
+		/* Wider wrapping rules are strictly scoped inside <details> drawers so long
+		   64-hex hashes and SQL tokens never push page scrollWidth past innerWidth. */
+		.diff-scope details,
+		.diff-scope details div,
+		.diff-scope details p,
+		.diff-scope details span,
+		.diff-scope details li,
+		.diff-scope details td,
+		.diff-scope details th { overflow-wrap: anywhere; word-break: break-word; }
+		.diff-scope details .badge { word-break: normal; }
+		.diff-scope details pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+		.diff-scope details table { width: 100%; border-collapse: collapse; font-size: 12px; }
+		.diff-scope details table th,
+		.diff-scope details table td { padding: 6px 8px 6px 0; border-bottom: 1px solid #23262c; text-align: left; vertical-align: top; font-size: 12px; }
+		.diff-scope details table thead th { font-weight: 500; color: #b0b6be; border-bottom: 1px solid #2e3239; }
+		.diff-scope details table td.num { text-align: right; font-variant-numeric: tabular-nums; }
+		.diff-scope details .d-prov-tbl th { width: 34%; font-size: 12px; color: #b0b6be; font-weight: 500; }
+		.diff-scope details .d-prov-tbl td { font-size: 12px; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace; }
+		.diff-scope details .d-prov-tbl tr:last-child th,
+		.diff-scope details .d-prov-tbl tr:last-child td { border-bottom: 0; }
+
+		@media (max-width: 1023px) {
+			.d-top-split { grid-template-columns: minmax(0,1fr); }
+		}
+		@media (max-width: 767px) {
+			.d-top-split form.bfilters { grid-template-columns: minmax(0,1fr); }
+			.diff-scope .d-panel { padding: 12px; }
+			.diff-scope table.d-kind-sum-tbl { table-layout: fixed; width: 100%; }
+			.diff-scope table.d-kind-sum-tbl th,
+			.diff-scope table.d-kind-sum-tbl td { padding: 6px 4px 6px 0; font-size: 12px; }
+			.diff-scope table.d-kind-sum-tbl thead th { white-space: normal; overflow-wrap: break-word; padding-right: 6px; }
+			.diff-scope table.d-kind-sum-tbl th:nth-child(5),
+			.diff-scope table.d-kind-sum-tbl td:nth-child(5) { display: none; }
+			.diff-scope table.d-rec-table { table-layout: fixed; width: 100%; }
+			.diff-scope table.d-rec-table th,
+			.diff-scope table.d-rec-table td { padding: 6px 6px 6px 0; }
+			.diff-scope table.d-rec-table.d-rec-3col th:nth-child(2),
+			.diff-scope table.d-rec-table.d-rec-3col td:nth-child(2) { display: none; }
+			.diff-scope .drawers-all > details > summary { padding: 10px 12px; }
+			.diff-scope .drawers-all > details > .d-drawer-body { padding: 8px 12px 12px; }
+			.diff-scope details table { table-layout: fixed; width: 100%; }
+			.diff-scope details table th { white-space: normal; }
+		}
+	</style>
+}
+
+templ diffIDCell(vm DiffViewModel, row oracle2.DiffEntityRow) {
+	<td>
+		if vm.RowLinked(row) {
+			if vm.RowName(row) != "" {
+				<a class="link link-hover font-mono text-xs d-name-link" href={ templ.SafeURL(entityHref(row.Kind, row.EntityID)) }>[{ vm.RowName(row) }]</a><span class="diff-id-mute"> #{ row.EntityID }</span>
+			} else {
+				<a class="link link-hover font-mono text-xs" href={ templ.SafeURL(entityHref(row.Kind, row.EntityID)) }>{ row.EntityID }</a>
+			}
+		} else {
+			<span class="font-mono text-xs" title="Not in the served record data — no record page">{ row.EntityID }</span>
+		}
+	</td>
+}
+
+templ diffVerdictCell(vm DiffViewModel, row oracle2.DiffEntityRow) {
+	<td>
+		if row.Verdict == "unchanged" {
+			<span class="text-base-content/60 text-xs d-unchanged">unchanged</span>
+		} else {
+			<span class={ verdictBadgeClass(row.Verdict) }>{ verdictLabel(row.Verdict, vm.Cross, vm.LiveV, vm.EraV) }</span>
+		}
+	</td>
+}
+
+templ diffFieldsCell(row oracle2.DiffEntityRow) {
+	<td class="text-xs d-fields">{ changedFieldsText(row.ChangedFields) }</td>
+}
+
 templ DiffPage(vm DiffViewModel) {
 	@render.Shell(vm.Meta) {
-		<div class="wrap-wide space-y-5">
+		@diffStyle()
+		<div class="wrap-wide diff-scope space-y-5">
 			<div class="breadcrumbs text-xs text-base-content/70">
 				<ul>
 					<li><a href="/">Home</a></li>
@@ -51,138 +213,102 @@ templ DiffPage(vm DiffViewModel) {
 					}
 				</ul>
 			</div>
-			<h1 class="text-2xl font-semibold tracking-tight">Diff</h1>
-			if vm.SummaryLine != "" {
-				<p class="rmeta text-sm text-base-content/80">{ vm.SummaryLine }</p>
-			}
-			if vm.Cross {
-				<p class="text-xs text-base-content/75">Cross-product comparison: Forever vs Classic Era. Not a like-for-like build delta (pins and caveats in the drawer below).</p>
-			}
-			<p class="text-xs text-base-content/75"><a class="link link-primary" href="/diff?mode=build">Build changelog (client build-to-build)</a></p>
-
-			<details class="text-sm">
-				<summary class="cursor-pointer text-base-content/85 font-semibold">Builds &amp; branch caveats</summary>
-				<div class="space-y-2 mt-2 max-w-prose">
-					<p class="rmeta text-xs text-base-content/80">{ vm.PinLine }</p>
+			<div class="d-head">
+				<h1>Diff</h1>
+				if vm.SummaryLine != "" {
+					<p class="rmeta text-sm text-base-content/80">{ vm.SummaryLine }</p>
+				}
+				<div class="d-intro">
 					if vm.Cross {
-						<p class="annot-line text-xs text-base-content/80">
-							<span class="badge badge-sm badge-warning">Different product/branch</span>
-							<span class="text-base-content/70">
-								{ vm.Live.Product } { vm.LiveV } vs { vm.Era.Product } { vm.EraV } — this is not a like-for-like build delta;
-								the hotfix-boundary and column-intersection caveats ride along with every value below.
-							</span>
-						</p>
+						<p class="d-note">Cross-product comparison: Forever vs Classic Era. Not a like-for-like build delta (pins and caveats in the drawer below).</p>
 					}
+					<p class="d-note"><a class="link link-primary" href="/diff?mode=build">Build changelog (client build-to-build)</a></p>
 				</div>
-			</details>
-			if vm.Stale {
-				<p class="annot-line text-sm text-base-content/80">
-					<span class="badge badge-sm badge-error">Stale diff pin</span>
-					<span class="text-base-content/70">
-						This diff is pinned to live build { vm.LiveV }; this server serves
+				if vm.Stale {
+					<p class="d-stale">
+						<span class="badge badge-sm badge-error">Stale diff pin</span>
+						<span class="d-stale-text">This diff is pinned to live build { vm.LiveV }; this server serves
 						if vm.ServedBuild == "" {
 							<span>an unknown build</span>
 						} else {
 							{ vm.ServedBuild }
-						}.
-						The page renders the pinned diff it holds — it does not describe the served build.
-					</span>
-				</p>
-			}
+						}. The page renders the pinned diff it holds — it does not describe the served build.</span>
+					</p>
+				}
+			</div>
 
-			<form class="bfilters flex flex-wrap items-end gap-3 p-4 rounded-box bg-base-200 border border-neutral" method="get" action="/diff">
-				<label class="flex flex-col gap-1 text-xs text-base-content/70">
-					<span>Kind</span>
-					<select name="kind" class="select select-xs select-bordered bg-base-100 border-neutral text-base-content text-xs">
-						for _, opt := range vm.KindOptions {
-							<option value={ opt.Value } selected?={ opt.Selected }>{ opt.Label }</option>
-						}
-					</select>
-				</label>
-				<label class="flex flex-col gap-1 text-xs text-base-content/70">
-					<span>Verdict</span>
-					<select name="verdict" class="select select-xs select-bordered bg-base-100 border-neutral text-base-content text-xs">
-						for _, opt := range vm.VerdictOptions {
-							<option value={ opt.Value } selected?={ opt.Selected }>{ opt.Label }</option>
-						}
-					</select>
-				</label>
-				<label class="flex flex-col gap-1 text-xs text-base-content/70">
-					<span>Entity ID</span>
-					<input type="number" min="1" step="1" name="id" value={ vm.EntityID } placeholder="e.g. 40" class="input input-xs input-bordered bg-base-100 border-neutral text-base-content text-xs"/>
-				</label>
-				<button type="submit" class="bf-btn btn btn-xs btn-primary text-xs">Apply</button>
-				<a class="bf-clear link link-hover text-xs text-base-content/70 pb-1" href="/diff">Clear</a>
-			</form>
-
-			<section class="space-y-2">
-				<h2 class="text-lg font-semibold">Kind summary</h2>
-				<div class="overflow-x-auto bg-base-200 border border-neutral rounded-box">
-					<table class="table table-sm">
-						<thead>
-							<tr>
-								<th>Kind</th>
-								if vm.Cross {
-									<th>New in Forever</th>
-									<th>Only in Era</th>
-								} else {
-									<th>Live only · { vm.LiveV }</th>
-									<th>Other only · { vm.EraV }</th>
-								}
-								<th>Changed</th>
-								<th>Unchanged</th>
-								<th>Total</th>
-							</tr>
-						</thead>
-						<tbody>
-							for _, row := range vm.Summary {
+			<div class="d-top-split">
+				<section class="d-panel">
+					<h2 class="d-h2">Kind summary</h2>
+					<div class="d-sum-wrap">
+						<table class="table table-sm d-kind-sum-tbl">
+							<thead>
 								<tr>
-									<td><a class="link link-hover" href={ templ.SafeURL("/diff?kind=" + row.Kind) }>{ kindLabel(row.Kind) }</a></td>
-									<td class="num font-mono text-xs">{ render.FormatInt(row.OnlyLive) }</td>
-									<td class="num font-mono text-xs">{ render.FormatInt(row.OnlyEra) }</td>
-									<td class="num font-mono text-xs">{ render.FormatInt(row.Changed) }</td>
-									<td class="num font-mono text-xs">{ render.FormatInt(row.Unchanged) }</td>
-									<td class="num font-mono text-xs">{ render.FormatInt(row.Total) }</td>
-								</tr>
-							}
-						</tbody>
-					</table>
-				</div>
-			</section>
-
-			<details class="text-sm">
-				<summary class="cursor-pointer text-base-content/85 font-semibold">Field-change breakdown</summary>
-				<div class="space-y-3 mt-2">
-					for _, group := range vm.Breakdown {
-						<h3 class="text-sm font-semibold mt-2">{ group.Label }</h3>
-						<div class="overflow-x-auto bg-base-200 border border-neutral rounded-box">
-							<table class="table table-sm">
-								<thead>
-									<tr>
-										<th>Field</th>
-										<th>Comparison</th>
-									</tr>
-								</thead>
-								<tbody>
-									for _, row := range group.Rows {
-										<tr>
-											<td class="font-mono text-xs">{ row.Field }</td>
-											<td class="text-xs">{ breakdownText(row) }</td>
-										</tr>
+									<th>Kind</th>
+									if vm.Cross {
+										<th>New in Forever</th>
+										<th>Only in Era</th>
+									} else {
+										<th>Live only · { vm.LiveV }</th>
+										<th>Other only · { vm.EraV }</th>
 									}
-								</tbody>
-							</table>
+									<th>Changed</th>
+									<th>Unchanged</th>
+									<th>Total</th>
+								</tr>
+							</thead>
+							<tbody>
+								for _, row := range vm.Summary {
+									<tr>
+										<td><a class="link link-hover" href={ templ.SafeURL("/diff?kind=" + row.Kind) }>{ kindLabel(row.Kind) }</a></td>
+										<td class="num font-mono text-xs">{ render.FormatInt(row.OnlyLive) }</td>
+										<td class="num font-mono text-xs">{ render.FormatInt(row.OnlyEra) }</td>
+										<td class="num font-mono text-xs">{ render.FormatInt(row.Changed) }</td>
+										<td class="num font-mono text-xs">{ render.FormatInt(row.Unchanged) }</td>
+										<td class="num font-mono text-xs">{ render.FormatInt(row.Total) }</td>
+									</tr>
+								}
+							</tbody>
+						</table>
+					</div>
+				</section>
+				<section class="d-panel">
+					<h2 class="d-h2">Filter comparison</h2>
+					<form class="bfilters d-form" method="get" action="/diff">
+						<label class="d-fg">
+							<span>Kind</span>
+							<select name="kind" class="d-input">
+								for _, opt := range vm.KindOptions {
+									<option value={ opt.Value } selected?={ opt.Selected }>{ opt.Label }</option>
+								}
+							</select>
+						</label>
+						<label class="d-fg">
+							<span>Verdict</span>
+							<select name="verdict" class="d-input">
+								for _, opt := range vm.VerdictOptions {
+									<option value={ opt.Value } selected?={ opt.Selected }>{ opt.Label }</option>
+								}
+							</select>
+						</label>
+						<label class="d-fg">
+							<span>Entity ID</span>
+							<input type="number" min="1" step="1" name="id" value={ vm.EntityID } placeholder="e.g. 40" class="d-input"/>
+						</label>
+						<div class="d-actions">
+							<button type="submit" class="bf-btn d-apply">Apply</button>
+							<a class="bf-clear d-clear" href="/diff">Clear</a>
 						</div>
-					}
-				</div>
-			</details>
+					</form>
+				</section>
+			</div>
 
 			if vm.KindView || vm.EntityID != "" {
-				<section class="space-y-2">
+				<section class="d-panel d-rec-panel">
 					if vm.EntityID != "" && vm.Kind == "" {
-						<h2 class="text-lg font-semibold">Entity ID { vm.EntityID } lookup</h2>
+						<h2 class="d-h2">Entity ID { vm.EntityID } lookup</h2>
 					} else {
-						<h2 class="text-lg font-semibold">{ kindLabel(vm.Kind) } records</h2>
+						<h2 class="d-h2">{ kindLabel(vm.Kind) } records</h2>
 					}
 					if len(vm.Records) > 0 {
 						<p class="rmeta text-xs text-base-content/75">
@@ -198,8 +324,8 @@ templ DiffPage(vm DiffViewModel) {
 						<p class="rmeta text-xs text-base-content/75"><strong>0</strong> records</p>
 					}
 					if len(vm.Records) > 0 {
-						<div class="overflow-x-auto bg-base-200 border border-neutral rounded-box">
-							<table class="table table-sm">
+						<div class="d-table-wrap">
+							<table class={ recTableClass(vm.Kind == "") }>
 								<thead>
 									<tr>
 										if vm.Kind == "" {
@@ -216,21 +342,9 @@ templ DiffPage(vm DiffViewModel) {
 											if vm.Kind == "" {
 												<td class="text-xs">{ kindLabel(row.Kind) }</td>
 											}
-											<td>
-												if vm.RowLinked(row) {
-													<a class="link link-hover font-mono text-xs" href={ templ.SafeURL(entityHref(row.Kind, row.EntityID)) }>{ row.EntityID }</a>
-												} else {
-													<span class="font-mono text-xs" title="Not in the served record data — no record page">{ row.EntityID }</span>
-												}
-											</td>
-											<td>
-												if row.Verdict == "unchanged" {
-													<span class="text-base-content/60 text-xs">unchanged</span>
-												} else {
-													<span class={ verdictBadgeClass(row.Verdict) }>{ verdictLabel(row.Verdict, vm.Cross, vm.LiveV, vm.EraV) }</span>
-												}
-											</td>
-											<td class="text-xs">{ changedFieldsText(row.ChangedFields) }</td>
+											@diffIDCell(vm, row)
+											@diffVerdictCell(vm, row)
+											@diffFieldsCell(row)
 										</tr>
 									}
 								</tbody>
@@ -255,15 +369,15 @@ templ DiffPage(vm DiffViewModel) {
 				</section>
 			} else {
 				for _, sec := range vm.RecordSections {
-					<section class="space-y-2">
-						<h2 class="text-lg font-semibold"><a class="link link-hover" href={ templ.SafeURL(sec.Href) }>{ sec.Label }</a></h2>
+					<section class="d-panel d-rec-panel">
+						<h2 class="d-h2"><a class="link link-hover" href={ templ.SafeURL(sec.Href) }>{ sec.Label }</a></h2>
 						if len(sec.Rows) > 0 {
-							<details class="text-sm">
-								<summary class="cursor-pointer text-xs text-base-content/75">
+							<details class="d-kind-details">
+								<summary class="d-kind-sum">
 									Showing <strong>{ fmt.Sprintf("%d", len(sec.Rows)) }</strong> of <strong>{ render.FormatInt(int64(sec.Total)) }</strong>
 								</summary>
-								<div class="overflow-x-auto bg-base-200 border border-neutral rounded-box mt-2">
-									<table class="table table-sm">
+								<div class="d-table-wrap">
+									<table class="table table-sm d-rec-table d-rec-3col">
 										<thead>
 											<tr>
 												<th>Entity ID</th>
@@ -273,22 +387,10 @@ templ DiffPage(vm DiffViewModel) {
 										</thead>
 										<tbody>
 											for _, row := range sec.Rows {
-													<tr>
-														<td>
-															if vm.RowLinked(row) {
-																<a class="link link-hover font-mono text-xs" href={ templ.SafeURL(entityHref(row.Kind, row.EntityID)) }>{ row.EntityID }</a>
-															} else {
-																<span class="font-mono text-xs" title="Not in the served record data — no record page">{ row.EntityID }</span>
-															}
-														</td>
-														<td>
-															if row.Verdict == "unchanged" {
-															<span class="text-base-content/60 text-xs">unchanged</span>
-														} else {
-															<span class={ verdictBadgeClass(row.Verdict) }>{ verdictLabel(row.Verdict, vm.Cross, vm.LiveV, vm.EraV) }</span>
-														}
-													</td>
-													<td class="text-xs">{ changedFieldsText(row.ChangedFields) }</td>
+												<tr>
+													@diffIDCell(vm, row)
+													@diffVerdictCell(vm, row)
+													@diffFieldsCell(row)
 												</tr>
 											}
 										</tbody>
@@ -296,7 +398,7 @@ templ DiffPage(vm DiffViewModel) {
 								</div>
 							</details>
 							if sec.Browse != "" {
-								<p class="text-xs"><a class="link link-primary" href={ templ.SafeURL(sec.Browse) }>Browse all { render.FormatInt(int64(sec.Total)) } →</a></p>
+								<p class="d-browse"><a class="link link-primary" href={ templ.SafeURL(sec.Browse) }>Browse all { render.FormatInt(int64(sec.Total)) } →</a></p>
 							}
 						} else {
 							<p class="empty-note text-sm text-base-content/70">No entities compared for this kind with these filters.</p>
@@ -305,70 +407,115 @@ templ DiffPage(vm DiffViewModel) {
 				}
 			}
 
-			<details class="text-sm">
-				<summary class="cursor-pointer text-base-content/85 font-semibold">Table census</summary>
-				<div class="space-y-2 mt-2 text-xs text-base-content/75">
-					<p>{ vm.CensusSummary }</p>
-					<p>Skipped ({ fmt.Sprintf("%d", len(vm.Census.Skipped)) }): { vm.SkippedNames }</p>
-					if len(vm.Census.Skipped) > 0 {
-						<ul class="list-disc pl-5">
-							for _, sk := range vm.Census.Skipped {
-								<li>{ sk.Table } — { sk.Reason }</li>
-							}
-						</ul>
-					}
-					if len(vm.Census.TopDeltas) > 0 {
-						<div class="overflow-x-auto bg-base-200 border border-neutral rounded-box">
-							<table class="table table-sm">
-								<thead>
-									<tr>
-										<th>Table (top deltas)</th>
-										<th>Both</th>
-										<th>Changed</th>
-										<th>Live only</th>
-										<th>Other only</th>
-									</tr>
-								</thead>
-								<tbody>
-									for _, d := range vm.Census.TopDeltas {
+			<div class="drawers-all">
+				<details class="text-sm">
+					<summary class="cursor-pointer text-base-content/85 font-semibold">Builds &amp; branch caveats</summary>
+					<div class="d-drawer-body">
+						<p class="rmeta text-xs text-base-content/80">{ vm.PinLine }</p>
+						if vm.Cross {
+							<p class="annot-line text-xs text-base-content/80">
+								<span class="badge badge-sm badge-warning">Different product/branch</span>
+								<span class="text-base-content/70">
+									{ vm.Live.Product } { vm.LiveV } vs { vm.Era.Product } { vm.EraV } — this is not a like-for-like build delta;
+									the hotfix-boundary and column-intersection caveats ride along with every value below.
+								</span>
+							</p>
+						}
+					</div>
+				</details>
+
+				<details class="text-sm">
+					<summary class="cursor-pointer text-base-content/85 font-semibold">Field-change breakdown</summary>
+					<div class="d-drawer-body">
+						for _, group := range vm.Breakdown {
+							<h3 class="d-drawer-h3">{ group.Label }</h3>
+							<div class="d-drawer-tbl">
+								<table class="table table-sm">
+									<thead>
 										<tr>
-											<td class="font-mono">{ d.Table }</td>
-											<td class="num font-mono">{ render.FormatInt(d.Both) }</td>
-											<td class="num font-mono">{ render.FormatInt(d.Changed) }</td>
-											<td class="num font-mono">{ render.FormatInt(d.OnlyLive) }</td>
-											<td class="num font-mono">{ render.FormatInt(d.OnlyEra) }</td>
+											<th>Field</th>
+											<th>Comparison</th>
+										</tr>
+									</thead>
+									<tbody>
+										for _, row := range group.Rows {
+											<tr>
+												<td class="font-mono text-xs">{ row.Field }</td>
+												<td class="text-xs">{ breakdownText(row) }</td>
+											</tr>
+										}
+									</tbody>
+								</table>
+							</div>
+						}
+					</div>
+				</details>
+
+				<details class="text-sm">
+					<summary class="cursor-pointer text-base-content/85 font-semibold">Table census</summary>
+					<div class="d-drawer-body">
+						<p class="d-drawer-note">{ vm.CensusSummary }</p>
+						<p class="d-drawer-note">Skipped ({ fmt.Sprintf("%d", len(vm.Census.Skipped)) }): { vm.SkippedNames }</p>
+						if len(vm.Census.Skipped) > 0 {
+							<ul class="d-drawer-list">
+								for _, sk := range vm.Census.Skipped {
+									<li>{ sk.Table } — { sk.Reason }</li>
+								}
+							</ul>
+						}
+						if len(vm.Census.TopDeltas) > 0 {
+							<div class="d-drawer-tbl">
+								<table class="table table-sm">
+									<thead>
+										<tr>
+											<th>Table (top deltas)</th>
+											<th>Both</th>
+											<th>Changed</th>
+											<th>Live only</th>
+											<th>Other only</th>
+										</tr>
+									</thead>
+									<tbody>
+										for _, d := range vm.Census.TopDeltas {
+											<tr>
+												<td class="font-mono">{ d.Table }</td>
+												<td class="num font-mono">{ render.FormatInt(d.Both) }</td>
+												<td class="num font-mono">{ render.FormatInt(d.Changed) }</td>
+												<td class="num font-mono">{ render.FormatInt(d.OnlyLive) }</td>
+												<td class="num font-mono">{ render.FormatInt(d.OnlyEra) }</td>
+											</tr>
+										}
+									</tbody>
+								</table>
+							</div>
+						}
+					</div>
+				</details>
+
+				<details class="text-sm">
+					<summary class="cursor-pointer text-base-content/85 font-semibold">Where this came from</summary>
+					<div class="d-drawer-body">
+						<div class="d-drawer-tbl">
+							<table class="table table-sm d-prov-tbl">
+								<tbody>
+									for _, row := range vm.ProvRows {
+										<tr>
+											<th>{ row.Label }</th>
+											<td>{ row.Value }</td>
 										</tr>
 									}
 								</tbody>
 							</table>
 						</div>
-					}
-				</div>
-			</details>
-
-			<details class="text-sm">
-				<summary class="cursor-pointer text-base-content/85 font-semibold">Where this came from</summary>
-				<div class="space-y-3 mt-2">
-					<div class="overflow-x-auto bg-base-200 border border-neutral rounded-box">
-						<table class="table table-sm">
-							<tbody>
-								for _, row := range vm.ProvRows {
-									<tr>
-										<th class="text-xs text-base-content/70 w-48">{ row.Label }</th>
-										<td class="text-xs font-mono break-all">{ row.Value }</td>
-									</tr>
-								}
-							</tbody>
-						</table>
+						<p class="d-drawer-note">Caveats that ride along with every value:</p>
+						<ul class="d-drawer-list">
+							for _, c := range vm.Caveats {
+								<li>{ c }</li>
+							}
+						</ul>
 					</div>
-					<p class="text-xs text-base-content/70">Caveats that ride along with every value:</p>
-					<ul class="list-disc pl-5 text-xs text-base-content/80">
-						for _, c := range vm.Caveats {
-							<li>{ c }</li>
-						}
-					</ul>
-				</div>
-			</details>
+				</details>
+			</div>
 		</div>
 	}
 }

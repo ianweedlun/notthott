@@ -206,11 +206,15 @@ type DiffViewModel struct {
 	// UnlinkedRowKeys holds "kind\x00id" keys for era-only rows whose record
 	// page is absent from the served store; their ID cell renders as plain text.
 	UnlinkedRowKeys map[string]bool
-	Census          oracle2.DiffCensus
-	CensusSummary   string
-	SkippedNames    string
-	Caveats         []string
-	ProvRows        []ProvRow
+	// RowNames holds resolved display names keyed by "kind\x00id" for linked
+	// rows on this page. Optional enrichment: empty in hermetic runs, and a
+	// missing entry falls back to the plain linked ID text.
+	RowNames      map[string]string
+	Census        oracle2.DiffCensus
+	CensusSummary string
+	SkippedNames  string
+	Caveats       []string
+	ProvRows      []ProvRow
 }
 
 func buildMetaFor(ctx context.Context) oracle2.BuildMeta {
@@ -572,6 +576,9 @@ func handleDiffWithKind(w http.ResponseWriter, r *http.Request, kindFromPath boo
 	}
 
 	vm.UnlinkedRowKeys = unlinkedOnlyEraRows(ctx, vm.Records, vm.RecordSections)
+	if pool := platform.PoolFromContext(ctx); pool != nil {
+		vm.RowNames = lookupDiffRowNames(ctx, pool, vm.diffNameIDs())
+	}
 
 	// Census summary text + skipped names.
 	vm.CensusSummary = fmt.Sprintf("%s shared · %s live-only · %s era-only tables. Shared tables without an ID column on both sides are skipped for per-id counts.",
@@ -665,6 +672,16 @@ func entityHref(kind, id string) string {
 	return "/" + kindPlural(kind) + "/" + url.PathEscape(id)
 }
 
+// recTableClass returns the Records table class string. When a Kind column
+// precedes Entity ID the mobile rule must not hide column 2, so the 3-column
+// mobile column-hiding variant class is only applied to 3-column tables.
+func recTableClass(hasKindColumn bool) string {
+	if hasKindColumn {
+		return "table table-sm d-rec-table"
+	}
+	return "table table-sm d-rec-table d-rec-3col"
+}
+
 // entityExistenceQuerier is the optional record-lookup capability a diff
 // querier can expose (unit tests); the production path uses the oracle pool.
 type entityExistenceQuerier interface {
@@ -742,6 +759,15 @@ func (vm DiffViewModel) RowLinked(row oracle2.DiffEntityRow) bool {
 		return true
 	}
 	return !vm.UnlinkedRowKeys[diffRowKey(row.Kind, row.EntityID)]
+}
+
+// RowName returns the resolved display name for a linked row, or "" when the
+// optional lookup had no entry (no served store, timeout, or no name held).
+func (vm DiffViewModel) RowName(row oracle2.DiffEntityRow) string {
+	if len(vm.RowNames) == 0 {
+		return ""
+	}
+	return vm.RowNames[diffRowKey(row.Kind, row.EntityID)]
 }
 
 func changedFieldsText(fields []string) string {
