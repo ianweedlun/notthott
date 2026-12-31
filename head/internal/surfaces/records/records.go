@@ -327,7 +327,11 @@ func buildControls(kind string, opts oracle2.BrowseOptions, f oracle2.BrowseFilt
 				}
 				lbl := fmt.Sprintf("Zone %d", zid)
 				if zn := opts.ZoneNames[zid]; zn != "" {
-					lbl = fmt.Sprintf("%s (ID %d)", zn, zid)
+					if zid > 0 {
+						lbl = fmt.Sprintf("%s (ID %d)", zn, zid)
+					} else {
+						lbl = zn
+					}
 				}
 				sel = append(sel, oracle2.SelectOption{Value: strconv.Itoa(zid), Label: lbl})
 			}
@@ -384,7 +388,11 @@ func buildControls(kind string, opts oracle2.BrowseOptions, f oracle2.BrowseFilt
 				}
 				lbl := fmt.Sprintf("Zone %d", zid)
 				if zn := opts.ZoneNames[zid]; zn != "" {
-					lbl = fmt.Sprintf("%s (ID %d)", zn, zid)
+					if zid > 0 {
+						lbl = fmt.Sprintf("%s (ID %d)", zn, zid)
+					} else {
+						lbl = zn
+					}
 				}
 				sel = append(sel, oracle2.SelectOption{Value: strconv.Itoa(zid), Label: lbl})
 			}
@@ -417,7 +425,11 @@ func buildControls(kind string, opts oracle2.BrowseOptions, f oracle2.BrowseFilt
 				}
 				lbl := fmt.Sprintf("Zone %d", zid)
 				if zn := opts.ZoneNames[zid]; zn != "" {
-					lbl = fmt.Sprintf("%s (ID %d)", zn, zid)
+					if zid > 0 {
+						lbl = fmt.Sprintf("%s (ID %d)", zn, zid)
+					} else {
+						lbl = zn
+					}
 				}
 				sel = append(sel, oracle2.SelectOption{Value: strconv.Itoa(zid), Label: lbl})
 			}
@@ -1838,7 +1850,11 @@ func buildDetailViewModel(kind, id string, fieldRows []oracle2.FieldRow, stmts [
 				}
 				zText := fmt.Sprintf("Zone %d", zid)
 				if zn, znStatus, _ := getStr("zone_name"); znStatus == "present" {
-					zText = fmt.Sprintf("%s (ID %d)", zn, zid)
+					if zid > 0 {
+						zText = fmt.Sprintf("%s (ID %d)", zn, zid)
+					} else {
+						zText = zn
+					}
 				}
 				return makeField(prop, lbl, zText, "present", false, nil)
 			}
