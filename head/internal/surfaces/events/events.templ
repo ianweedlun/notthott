@@ -13,271 +13,391 @@ templ scheduleProvenanceExtra() {
 	</div>
 }
 
+templ eventsFilter(vm BrowseViewModel) {
+	<input type="hidden" name="year" value={ fmt.Sprintf("%d", vm.Calendar.Year) } form="ev-filter-form"/>
+	<input type="hidden" name="month" value={ fmt.Sprintf("%d", vm.Calendar.Month) } form="ev-filter-form"/>
+	<form id="ev-filter-form" class="bfilters ev-filt" method="get" action="/events">
+		<label class="ev-lab">
+			<span>Name</span>
+			<input type="text" name="q" placeholder="Name…" value={ vm.Query }/>
+		</label>
+		<button type="submit" class="bf-btn btn-f">Filter</button>
+		if vm.HasFilters {
+			<a class="bf-clear" href="/events">Clear filters</a>
+		}
+	</form>
+}
+
 templ BrowsePage(meta render.PageMeta, vm BrowseViewModel) {
 	@render.Shell(meta) {
 		{{ render.CollectPageProvExtra(ctx, "holiday-schedule-dates", scheduleProvenanceExtra()) }}
-		<div class="wrap-wide space-y-5">
+		<style>
+/* Locked S6 C (owner 2026-12-30): Month calendar / Agenda list toggle on /events.
+   Every rule is scoped to .ev-page or #ev-* so shared chrome and static/app.css
+   stay untouched, and no live .cal-chip font-size/display rule is overridden. */
+.ev-page { line-height: 1.5; }
+.ev-page a { color: #d6d9de; text-decoration: none; }
+.ev-page a:hover { color: #5eb98a; }
+.ev-page .ev-h1 { font-size: 24px; font-weight: 600; letter-spacing: -0.02em; line-height: 1.25; margin: 0 0 6px; color: #e8e9ec; }
+.ev-page .ev-sub { margin: 0; font-size: 14px; line-height: 1.5; color: #b0b6be; }
+.ev-page .month-nav { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; width: fit-content; max-width: 100%; background: #14161a; border: 1px solid #2e3239; border-radius: 10px; padding: 4px; margin: 0 0 12px; }
+.ev-page .month-nav .mn-btn { font-size: 13px; line-height: 1.3; color: #e8e9ec; padding: 5px 11px; border-radius: 7px; }
+.ev-page .month-nav .mn-btn:hover { background: #23262c; color: #ffffff; }
+.ev-page .month-nav h2.mn-cur { font-size: 14px; font-weight: 600; letter-spacing: 0; line-height: 1.3; color: #e8e9ec; padding: 0 12px; margin: 0; font-variant-numeric: tabular-nums; }
+.ev-page .month-nav a.link.mn-today { font-size: 12px; line-height: 1.3; color: #5eb98a; padding: 5px 10px; margin-left: 4px; border-radius: 7px; }
+.ev-page .month-nav a.link.mn-today:hover { color: #ffffff; }
+.ev-page .month-nav a:focus-visible, .ev-page .ev-seg-btn:focus-visible, .ev-page .ev-filt input:focus-visible, .ev-page .ev-filt button:focus-visible, .ev-page #ev-drawers summary:focus-visible { outline: 2px solid #5eb98a; outline-offset: 2px; border-radius: 6px; }
+.ev-page .ev-top { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; margin: 0 0 12px; min-width: 0; }
+.ev-page form.bfilters.ev-filt { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; background: transparent; border: 0; border-radius: 0; min-width: 0; }
+.ev-page .ev-filt .ev-lab { display: flex; align-items: center; gap: 8px; font-size: 12px; line-height: 1.3; color: #b0b6be; margin: 0; }
+.ev-page .ev-filt .ev-lab input[type="text"] { width: 170px; max-width: 100%; height: 32px; padding: 0 10px; background: #0d0e11; border: 1px solid #2e3239; border-radius: 8px; color: #e8e9ec; font-size: 13px; line-height: 1.2; }
+.ev-page .ev-filt .ev-lab input[type="text"]::placeholder { color: #9aa0a8; }
+.ev-page .ev-filt .btn-f { height: 32px; padding: 0 14px; background: #5eb98a; border: 0; border-radius: 8px; color: #0d0e11; font-size: 13px; font-weight: 600; line-height: 1; cursor: pointer; }
+.ev-page .ev-filt .bf-clear { display: inline-flex; align-items: center; height: 32px; font-size: 12px; color: #9aa0a8; text-decoration: underline; text-underline-offset: 3px; }
+.ev-page .rmeta { margin: 0; font-size: 13px; line-height: 1.4; color: #b0b6be; font-variant-numeric: tabular-nums; }
+.ev-page .rmeta strong { color: #e8e9ec; font-weight: 600; }
+.ev-page .empty-note { margin: 0 0 8px; font-size: 14px; color: #b0b6be; }
+.ev-page .empty-note a { color: #5eb98a; text-decoration: underline; text-underline-offset: 3px; }
+.ev-page .ev-seg-bar { display: inline-flex; gap: 4px; max-width: 100%; background: #14161a; border: 1px solid #2e3239; border-radius: 10px; padding: 4px; margin: 0 0 12px; }
+.ev-page .ev-seg-btn { background: transparent; border: 0; border-radius: 7px; color: #b0b6be; font-family: inherit; font-size: 13px; font-weight: 500; line-height: 1.3; padding: 7px 16px; cursor: pointer; }
+.ev-page .ev-seg-btn:hover { color: #e8e9ec; }
+.ev-page .ev-seg-btn[aria-pressed="true"] { background: #23262c; color: #5eb98a; }
+.ev-page .ev-pane { display: block; min-width: 0; }
+.ev-seg-on[data-evmode="cal"] [data-evpane="agenda"] { display: none; }
+.ev-seg-on[data-evmode="agenda"] [data-evpane="cal"] { display: none; }
+.ev-page .narrow-hint { display: none; }
+.ev-page .legend-note { font-size: 12px; line-height: 1.45; color: #b0b6be; margin: 8px 0 0; overflow-wrap: break-word; text-wrap: pretty; }
+.ev-page .cal-card { background: #14161a; border: 1px solid #23262c; border-radius: 12px; padding: 14px; min-width: 0; }
+.ev-page .cal-card .events-calendar-wrap { background: transparent; border: 0; border-radius: 0; padding: 0; min-width: 0; }
+.ev-page .cal-card table.events-calendar { width: 100%; border-collapse: collapse; table-layout: fixed; }
+.ev-page .cal-card table.events-calendar thead th { text-align: left; font-size: 12px; font-weight: 500; line-height: 1.3; color: #b0b6be; padding: 6px; border-bottom: 1px solid #2e3239; background: transparent; }
+.ev-page .cal-card table.events-calendar tbody td, .ev-page .cal-card table.events-calendar tbody th { border: 1px solid #23262c; background: transparent; padding: 4px; vertical-align: top; height: 86px; font-size: 12px; line-height: 1.25; }
+.ev-page .cal-card table.events-calendar tbody td * { max-width: 100%; }
+.ev-page .cal-card table.events-calendar a { text-decoration: none; }
+.ev-page .legend-card { background: #14161a; border: 1px solid #23262c; border-radius: 10px; padding: 12px 14px; margin-top: 10px; min-width: 0; }
+.ev-page .legend-card .event-note-first { margin-top: 0; }
+.ev-page .legend-card .events-cal-legend { margin-top: 0; }
+.ev-page .legend-card .events-cal-legend li { min-width: 0; }
+.ev-page .legend-card .events-cal-legend a { font-size: 13px; color: #e8e9ec; }
+.ev-page .legend-card .events-cal-legend a:hover { color: #5eb98a; text-decoration: underline; text-underline-offset: 2px; }
+.ev-page .agenda-cards-box, .ev-page .agenda-cards-box .month-list-wrap { min-width: 0; }
+.ev-page #events-in-month { margin-top: 0; }
+.ev-page #events-in-month h2 { font-size: 17px; font-weight: 600; letter-spacing: -0.01em; line-height: 1.3; margin: 0 0 10px; color: #e8e9ec; }
+.ev-page #events-in-month ul.agenda-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; list-style: none; margin: 0; padding: 0; background: transparent; border: 0; border-radius: 0; min-width: 0; }
+.ev-page #events-in-month li.month-event-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; background: #14161a; border: 1px solid #23262c; border-radius: 12px; padding: 12px 14px; min-width: 0; font-size: 14px; line-height: 1.45; color: #e8e9ec; }
+.ev-page #events-in-month .month-event-range { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace; font-size: 12px; line-height: 1.4; color: #5eb98a; background: rgba(94, 185, 138, 0.10); border: 1px solid rgba(94, 185, 138, 0.3); border-radius: 999px; padding: 2px 10px; font-variant-numeric: tabular-nums; min-width: 0; white-space: normal; }
+.ev-page #events-in-month a { font-size: 14px; font-weight: 500; line-height: 1.45; color: #e8e9ec; overflow-wrap: break-word; word-break: normal; }
+.ev-page #events-in-month a:hover { color: #5eb98a; text-decoration: underline; text-underline-offset: 2px; }
+.ev-page #events-in-month .month-event-now { flex: none; }
+.ev-page #events-in-month .month-event-now-label { color: #5eb98a; font-size: 12px; line-height: 1.2; }
+#ev-drawers { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; margin-top: 14px; min-width: 0; }
+#ev-drawers > details { background: #14161a; border: 1px solid #23262c; border-radius: 10px; padding: 0; font-size: 12px; min-width: 0; }
+#ev-drawers > details > summary { list-style: none; display: flex; align-items: center; gap: 8px; padding: 11px 14px; cursor: pointer; font-size: 13px; font-weight: 500; line-height: 1.35; color: #e8e9ec; min-height: 44px; }
+#ev-drawers > details > summary::-webkit-details-marker { display: none; }
+#ev-drawers > details[open] > summary { border-bottom: 1px solid #23262c; }
+#ev-drawers > details > :not(summary) { font-size: 12px; padding: 10px 14px 14px; }
+#ev-drawers > details details { background: transparent; border: 0; border-radius: 0; padding: 0; margin: 0; }
+#ev-drawers > details details > summary { list-style: none; display: flex; align-items: center; gap: 6px; padding: 6px 0; cursor: pointer; font-size: 12px; font-weight: 500; line-height: 1.35; color: #b0b6be; min-height: 0; }
+#ev-drawers > details details > summary::-webkit-details-marker { display: none; }
+#ev-drawers > details details > :not(summary) { padding: 4px 0 8px; font-size: 12px; }
+#ev-drawers table { width: 100%; border-collapse: collapse; font-size: 12px; table-layout: auto; }
+#ev-drawers th, #ev-drawers td { padding: 6px 8px 6px 0; font-size: 12px; line-height: 1.45; border-bottom: 1px solid rgba(35, 38, 44, 0.7); vertical-align: top; text-align: left; overflow-wrap: break-word; word-break: normal; }
+#ev-drawers p, #ev-drawers div, #ev-drawers span { font-size: 12px; overflow-wrap: break-word; }
+#ev-drawers a { font-size: 12px; color: #d6d9de; text-decoration: none; overflow-wrap: break-word; word-break: normal; }
+#ev-drawers a:hover { color: #5eb98a; text-decoration: underline; text-underline-offset: 2px; }
+#ev-drawers h3, #ev-drawers h4 { font-size: 12px; margin: 6px 0; }
+#ev-drawers details, #ev-drawers details p, #ev-drawers details li, #ev-drawers details td, #ev-drawers details th { overflow-wrap:anywhere }
+#ev-drawers details a { overflow-wrap:anywhere }
+@media (max-width:767px){ #ev-drawers table{width:100% !important;table-layout:fixed !important;min-width:0 !important} #ev-drawers th, #ev-drawers td{overflow-wrap:break-word !important;word-break:normal !important;width:auto !important; white-space:normal !important} #ev-drawers div{max-width:100% !important} }
+@media (max-width:767px){ #ev-drawers > details > :not(summary) { padding-left: 10px; padding-right: 10px; } }
+@media (max-width: 767px) {
+  .ev-page #events-in-month h2 { font-size: 16px; }
+  .ev-page #events-in-month ul.agenda-grid { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 639px) {
+  .ev-page .narrow-hint { display: block; }
+  .ev-page .cal-card { padding: 8px; }
+  .ev-page .cal-card table.events-calendar tbody td, .ev-page .cal-card table.events-calendar tbody th { height: 56px; padding: 2px; }
+  .ev-page .ev-filt .ev-lab input[type="text"] { width: 150px; }
+  .ev-page .legend-card { padding: 10px 12px; }
+}
+		</style>
+		<div class="wrap-wide ev-page space-y-5">
 			<div class="breadcrumbs text-xs text-base-content/70">
 				<ul>
 					<li><a href="/">Home</a></li>
 					<li>World events</li>
 				</ul>
 			</div>
-			<h1 class="text-2xl font-semibold tracking-tight">World events</h1>
-			<p class="text-sm text-base-content/80">
-				{ fmt.Sprintf("%d world events from the client Holidays table", vm.TotalAll) } · { fmt.Sprintf("%d without a client name", vm.NameEmpty) }
-			</p>
-			<details class="prov-drawer text-xs rounded-box bg-base-200 border border-neutral p-3" style="overflow-wrap:anywhere">
-				<summary class="cursor-pointer select-none text-xs font-medium text-base-content/80">Schedule notes and provenance</summary>
-				<div class="mt-2 space-y-2 text-xs text-base-content/70" style="max-width:75ch">
-					<p>{ fmt.Sprintf("%d world events from the client Holidays table (build %s) · %d without a client name", vm.TotalAll, holidayClientBuild, vm.NameEmpty) }</p>
-					<p>
-						Flags and calendar flags are decoded with the pinned export's WoWDBDefs definition (regionwide, hidden from calendar, Alliance/Horde). Client schedule dates decode client Holidays date fields (source layer client, build 1.60.1.71619; static DBC start dates; year bits = 31 mean every year). Live/current-year server-computed dates and realm calendar offsets are not held; raw date arrays stay in provenance.
-					</p>
-					<p>
-						Each row's Flags disclosure decodes the client Holidays.Flags integer: Is regionwide, Don't show in calendar, Don't display end, Don't display banner, Not available client-side. The Schedule column shows the first decoded date and a +N count of further dates; the event page lists every date with its raw value.
-					</p>
-				</div>
-			</details>
-			<form
-				class="bfilters flex flex-wrap items-end gap-3 p-4 rounded-box bg-base-200 border border-neutral"
-				method="get"
-				action="/events"
-			>
-				<label class="flex flex-col gap-1 text-xs text-base-content/70">
-					<span>Name</span>
-					<input
-						type="text"
-						name="q"
-						placeholder="Name…"
-						value={ vm.Query }
-						class="input input-xs input-bordered bg-base-100 border-neutral w-44 text-base-content text-xs"
-					/>
-				</label>
-				<button type="submit" class="bf-btn btn btn-xs btn-primary text-xs">Filter</button>
-				if vm.HasFilters {
-					<a class="bf-clear link link-hover text-xs text-base-content/70 pb-1" href="/events">Clear filters</a>
-				}
-			</form>
-			if len(vm.Items) > 0 {
-				<p class="rmeta text-xs text-base-content/75">
-					Showing <strong>{ fmt.Sprintf("%d–%d", vm.Start, vm.End) }</strong> of <strong>{ render.FormatInt(vm.Total) }</strong> results
-					if vm.Total > int64(vm.PageSize) {
-						<span> (capped at { fmt.Sprintf("%d", vm.PageSize) } per page)</span>
-					}
+			<div class="ev-head">
+				<h1 class="ev-h1 text-2xl font-semibold tracking-tight">World events</h1>
+				<p class="ev-sub text-sm text-base-content/80">
+					{ fmt.Sprintf("%d world events from the client Holidays table", vm.TotalAll) } · { fmt.Sprintf("%d without a client name", vm.NameEmpty) }
 				</p>
-				<style>
-					.events-cal-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; margin-top: 8px; padding: 0; list-style: none; }
-					.events-cal-legend li { display: flex; align-items: center; gap: 6px; }
-					.events-calendar, .events-calendar tr, .events-calendar td, .events-calendar th { font-size: 12px; }
-					.events-calendar .cal-day { min-height: 66px; }
-					.events-calendar .cal-daynum { margin-bottom: 3px; }
-					.events-calendar .cal-event { margin-top: 4px; }
-					.events-calendar .cal-chip { min-width: 0; }
-					.events-calendar .cal-chip-meta { margin: 1px 0 0 6px; overflow-wrap: break-word; word-break: normal; }
-					.events-calendar .cal-bar-link { display: block; padding: 3px 0 1px; }
-					@media (max-width: 639px) {
-						.events-calendar .cal-day { min-height: 52px; }
-						.events-calendar-wrap { padding: 2px !important; }
-						.events-calendar .cal-chip, .events-calendar .cal-chip-meta { display: none !important; }
-						.events-cal-legend { gap: 4px 10px; }
-						#events-in-month { margin-top: 8px !important; }
-						.month-event-row { font-size: 14px !important; }
-					}
-				</style>
-				<section id="event-calendar" aria-label="Event calendar" class="space-y-2">
-					<div class="flex flex-wrap items-center gap-3">
-						<nav class="flex flex-wrap items-center gap-3" aria-label="Calendar month">
-							<a class="btn btn-xs btn-outline border-neutral text-xs" rel="prev" href={ templ.SafeURL(vm.Calendar.PrevHref) }>‹ Prev</a>
-							<h2 class="text-base font-semibold tracking-tight">{ vm.Calendar.Title }</h2>
-							<a class="btn btn-xs btn-outline border-neutral text-xs" rel="next" href={ templ.SafeURL(vm.Calendar.NextHref) }>Next ›</a>
-							<a class="link link-hover text-xs text-base-content/75" href={ templ.SafeURL(vm.Calendar.TodayHref) }>Today</a>
-						</nav>
-					</div>
-					<div class="events-calendar-wrap rounded-box bg-base-200 border border-neutral" style="padding:4px">
-						<table class="table table-xs cal-table events-calendar w-full" style="table-layout:fixed;width:100%">
-							<thead>
-								<tr class="text-base-content/70 border-neutral">
-									for _, wd := range vm.Calendar.Weekdays {
-										<th scope="col" class="text-xs" style="padding:4px 2px;font-size:12px">{ wd }</th>
-									}
-								</tr>
-							</thead>
-							<tbody>
-								for _, week := range vm.Calendar.Weeks {
-									<tr class="border-neutral">
-										for _, day := range week.Days {
-											if day.Day == 0 {
-												<td class="cal-blank" style="vertical-align:top;padding:3px;background:rgba(255,255,255,0.02)"></td>
-											} else {
-												<td
-													class={ day.Class() }
-													data-date={ day.DateISO }
-													style={ day.TdStyle() }
-													if day.IsToday {
-														data-today="true"
-														aria-current="date"
+			</div>
+			if len(vm.Items) > 0 {
+				<section id="event-calendar" aria-label="Event calendar" class="ev-cal-section">
+					<nav class="month-nav" aria-label="Calendar month">
+						<a class="mn-btn" rel="prev" href={ templ.SafeURL(vm.Calendar.PrevHref) }>‹ Prev</a>
+						<h2 class="mn-cur text-base font-semibold tracking-tight">{ vm.Calendar.Title }</h2>
+						<a class="mn-btn" rel="next" href={ templ.SafeURL(vm.Calendar.NextHref) }>Next ›</a>
+						<a class="link mn-today" href={ templ.SafeURL(vm.Calendar.TodayHref) }>Today</a>
+					</nav>
+					<div id="ev-host" class="ev-host" data-evmode="cal">
+						<div class="ev-top">
+							@eventsFilter(vm)
+							<p class="rmeta text-xs text-base-content/75">
+								Showing <strong>{ fmt.Sprintf("%d–%d", vm.Start, vm.End) }</strong> of <strong>{ render.FormatInt(vm.Total) }</strong> results
+								if vm.Total > int64(vm.PageSize) {
+									<span> (capped at { fmt.Sprintf("%d", vm.PageSize) } per page)</span>
+								}
+							</p>
+						</div>
+						if len(vm.Calendar.MonthEvents) > 0 {
+							<div class="ev-seg-bar" role="group" aria-label="Event view mode">
+								<button type="button" class="ev-seg-btn" data-evmode="cal" aria-pressed="true">Month calendar</button>
+								<button type="button" class="ev-seg-btn" data-evmode="agenda" aria-pressed="false">Agenda list</button>
+							</div>
+							<p class="legend-note narrow-hint">Narrow screen — try Agenda list for easier reading.</p>
+						}
+						<div class="ev-pane" data-evpane="cal">
+							<div class="cal-card">
+								<div class="cal-host">
+									<div class="events-calendar-wrap rounded-box bg-base-200 border border-neutral" style="padding:4px">
+										<table class="table table-xs cal-table events-calendar w-full" style="table-layout:fixed;width:100%">
+											<thead>
+												<tr class="text-base-content/70 border-neutral">
+													for _, wd := range vm.Calendar.Weekdays {
+														<th scope="col" class="text-xs" style="padding:4px 2px;font-size:12px">{ wd }</th>
 													}
-												>
-													<div class="cal-daynum font-mono text-xs text-base-content/60 tabular-nums" style="font-size:12px;line-height:1.2">{ fmt.Sprintf("%d", day.Day) }</div>
-													for _, chip := range day.Chips {
-														<div class="cal-event" data-cal-event={ chip.ID } style="margin-top:2px">
-															if chip.StartsHere {
-																<a
-																	class="cal-chip link link-hover text-xs font-medium text-base-content"
-																	href={ templ.SafeURL(chip.Href) }
-																	title={ chip.Title }
-																	aria-label={ chip.Title }
-																	data-notthott={ "holiday:" + chip.ID }
-																	style={ calChipStyle(chip.ColorIndex) }
-																	>{ chip.VisibleName }</a>
-																	if chip.Meta != "" {
-																		<div class="cal-chip-meta text-xs text-base-content/60 tabular-nums" style="font-size:12px;line-height:1.2;overflow-wrap:break-word;word-break:normal">{ chip.Meta }</div>
-																	}
+												</tr>
+											</thead>
+											<tbody>
+												for _, week := range vm.Calendar.Weeks {
+													<tr class="border-neutral">
+														for _, day := range week.Days {
+															if day.Day == 0 {
+																<td class="cal-blank" style="vertical-align:top;padding:3px;background:rgba(255,255,255,0.02)"></td>
 															} else {
-																<a class="cal-bar-link" href={ templ.SafeURL(chip.Href) } title={ chip.Label } aria-label={ chip.Label }>
-																	<span class="cal-bar" role="img" aria-label={ chip.Label } style={ calBandStyle(chip.ColorIndex) }></span>
-																</a>
+																<td
+																	class={ day.Class() }
+																	data-date={ day.DateISO }
+																	style={ day.TdStyle() }
+																	if day.IsToday {
+																		data-today="true"
+																		aria-current="date"
+																	}
+																>
+																	<div class="cal-daynum font-mono text-xs text-base-content/60 tabular-nums" style="font-size:12px;line-height:1.2">{ fmt.Sprintf("%d", day.Day) }</div>
+																	for _, chip := range day.Chips {
+																		<div class="cal-event" data-cal-event={ chip.ID } style="margin-top:2px">
+																			if chip.StartsHere {
+																				<a
+																					class="cal-chip link link-hover text-xs font-medium text-base-content"
+																					href={ templ.SafeURL(chip.Href) }
+																					title={ chip.Title }
+																					aria-label={ chip.Title }
+																					data-notthott={ "holiday:" + chip.ID }
+																					style={ calChipStyle(chip.ColorIndex) }
+																					>{ chip.VisibleName }</a>
+																					if chip.Meta != "" {
+																						<div class="cal-chip-meta text-xs text-base-content/60 tabular-nums" style="font-size:12px;line-height:1.2;overflow-wrap:break-word;word-break:normal">{ chip.Meta }</div>
+																					}
+																			} else {
+																				<a class="cal-bar-link" href={ templ.SafeURL(chip.Href) } title={ chip.Label } aria-label={ chip.Label }>
+																					<span class="cal-bar" role="img" aria-label={ chip.Label } style={ calBandStyle(chip.ColorIndex) }></span>
+																				</a>
+																			}
+																			if chip.RunningNow {
+																				<span class="cal-now" title="Running now" aria-label="Running now" style="display:inline-block;width:6px;height:6px;border-radius:50%;background:#5eb98a;margin-top:2px"></span>
+																			}
+																		</div>
+																	}
+																</td>
 															}
-															if chip.RunningNow {
-																<span class="cal-now" title="Running now" aria-label="Running now" style="display:inline-block;width:6px;height:6px;border-radius:50%;background:#5eb98a;margin-top:2px"></span>
-															}
-														</div>
-													}
-												</td>
-											}
+														}
+													</tr>
+												}
+											</tbody>
+										</table>
+									</div>
+								</div>
+							</div>
+							<div class="legend-card">
+								if len(vm.Calendar.MonthEvents) > 0 {
+									<ul class="events-cal-legend" aria-label="Event colours in this month">
+										for _, me := range vm.Calendar.MonthEvents {
+											<li class="cal-legend-item" data-event-id={ me.ID } style="font-size:13px">
+												<span class="cal-swatch" aria-hidden="true" style={ calSwatchStyle(me.ColorIndex) }></span>
+												<a class="link link-hover text-base-content" href={ templ.SafeURL(me.Href) } data-notthott={ "holiday:" + me.ID }>{ me.Label }</a>
+											</li>
 										}
-									</tr>
+									</ul>
 								}
-							</tbody>
-						</table>
-				</div>
-					if len(vm.Calendar.MonthEvents) > 0 {
-						<ul class="events-cal-legend" aria-label="Event colours in this month">
-							for _, me := range vm.Calendar.MonthEvents {
-								<li class="cal-legend-item" data-event-id={ me.ID } style="font-size:13px">
-									<span class="cal-swatch" aria-hidden="true" style={ calSwatchStyle(me.ColorIndex) }></span>
-									<a class="link link-hover text-base-content" href={ templ.SafeURL(me.Href) } data-notthott={ "holiday:" + me.ID }>{ me.Label }</a>
-								</li>
-							}
-						</ul>
-					}
-					if !vm.Calendar.HasChips {
-						<p class="text-xs text-base-content/70">No events with known start dates fall in { vm.Calendar.Title }.</p>
-					}
-					<p class="text-xs text-base-content/70" style="max-width:75ch">
-						Colored bands show the days an event runs; labels mark start dates (hidden on narrow screens — see the Events in this month list below). Events with no known start dates are listed below.
-					</p>
-					if len(vm.Calendar.MonthEvents) > 0 {
-						<section id="events-in-month" aria-label="Events in this month" class="space-y-1" style="margin-top:8px">
-							<h2 class="text-sm font-semibold tracking-tight">Events in { vm.Calendar.Title }</h2>
-							<ul class="rounded-box bg-base-200 border border-neutral" role="list" style="padding:4px 12px;margin-top:4px">
-								for _, me := range vm.Calendar.MonthEvents {
-									<li class="month-event-row flex flex-wrap items-baseline gap-2" data-event-id={ me.ID } style="padding:4px 0;font-size:14px;border-bottom:1px solid #23262c">
-										<span class="month-event-range font-mono text-base-content/70 tabular-nums whitespace-nowrap" style="font-size:14px">{ me.RangeTxt }</span>
-										<a class="link link-hover font-medium text-base-content" href={ templ.SafeURL(me.Href) } data-notthott={ "holiday:" + me.ID } style="overflow-wrap:break-word;word-break:normal">{ me.Label }</a>
-										if me.RunningNow && !me.Unnamed {
-											<span class="month-event-now" style="display:inline-block;width:6px;height:6px;border-radius:50%;background:#5eb98a" aria-hidden="true"></span>
-											<span class="month-event-now-label text-base-content/70" style="font-size:14px">Running now</span>
-										}
-									</li>
+								<p class="legend-note event-note-first">
+									Colored bands show the days an event runs; labels mark start dates (hidden on narrow screens — see the Events in this month list below). Events with no known start dates are listed below.
+								</p>
+								if !vm.Calendar.HasChips {
+									<p class="legend-note">No events with known start dates fall in { vm.Calendar.Title }.</p>
 								}
-							</ul>
-						</section>
-					}
-				</section>
-				if len(vm.Unlisted) > 0 {
-					<details class="cal-unlisted prov-drawer" style="border-top:1px solid #23262c;padding:8px 0">
-						<summary class="cursor-pointer select-none text-xs font-medium text-base-content/80">Unlisted internal calendar records ({ fmt.Sprintf("%d", len(vm.Unlisted)) })</summary>
-						<p class="text-xs text-base-content/70" style="max-width:75ch;margin-top:4px">These client calendar rows carry no event title in the game data, so they are kept out of the calendar grid and listed here for reference.</p>
-						<ul class="mt-2" role="list">
-							for _, u := range vm.Unlisted {
-								<li class="unlisted-row text-xs" data-event-id={ u.ID } style="padding:4px 0;border-bottom:1px solid #23262c">
-									<a class="link link-hover font-medium text-base-content" href={ templ.SafeURL(u.Href) } data-notthott={ "holiday:" + u.ID }>Event #{ u.ID }</a>
-									<span class="unlisted-span text-base-content/75" style="margin-left:0.5rem">{ u.Span }</span>
-									if len(u.RawLines) > 0 {
-										<details class="unlisted-raw text-xs" style="margin-top:2px">
-											<summary class="cursor-pointer select-none text-xs text-base-content/60">Client fields</summary>
-											for _, line := range u.RawLines {
-												<div class="font-mono text-xs" style="overflow-wrap:anywhere">{ line }</div>
-											}
-										</details>
-									}
-								</li>
+							</div>
+						</div>
+						if len(vm.Calendar.MonthEvents) > 0 {
+							<div class="ev-pane agenda-wrap" data-evpane="agenda">
+								<div class="agenda-cards-box">
+									<div class="month-list-wrap">
+										<section id="events-in-month" aria-label="Events in this month" class="space-y-1">
+											<h2 class="text-sm font-semibold tracking-tight">Events in { vm.Calendar.Title }</h2>
+											<ul class="rounded-box bg-base-200 border border-neutral agenda-grid" role="list">
+												for _, me := range vm.Calendar.MonthEvents {
+													<li class="month-event-row flex flex-wrap items-baseline gap-2" data-event-id={ me.ID }>
+														<span class="month-event-range font-mono text-base-content/70 tabular-nums whitespace-nowrap">{ me.RangeTxt }</span>
+														<a class="link link-hover font-medium text-base-content" href={ templ.SafeURL(me.Href) } data-notthott={ "holiday:" + me.ID } style="overflow-wrap:break-word;word-break:normal">{ me.Label }</a>
+														if me.RunningNow && !me.Unnamed {
+															<span class="month-event-now" style="display:inline-block;width:6px;height:6px;border-radius:50%;background:#5eb98a" aria-hidden="true"></span>
+															<span class="month-event-now-label text-base-content/70" style="font-size:12px">Running now</span>
+														}
+													</li>
+												}
+											</ul>
+										</section>
+									</div>
+								</div>
+							</div>
+						}
+						<style>
+							.events-cal-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; margin-top: 8px; padding: 0; list-style: none; }
+							.events-cal-legend li { display: flex; align-items: center; gap: 6px; }
+							.events-calendar, .events-calendar tr, .events-calendar td, .events-calendar th { font-size: 12px; }
+							.events-calendar .cal-day { min-height: 66px; }
+							.events-calendar .cal-daynum { margin-bottom: 3px; }
+							.events-calendar .cal-event { margin-top: 4px; }
+							.events-calendar .cal-chip { min-width: 0; }
+							.events-calendar .cal-chip-meta { margin: 1px 0 0 6px; overflow-wrap: break-word; word-break: normal; }
+							.events-calendar .cal-bar-link { display: block; padding: 3px 0 1px; }
+							@media (max-width: 639px) {
+								.events-calendar .cal-day { min-height: 52px; }
+								.events-calendar-wrap { padding: 2px !important; }
+								.events-calendar .cal-chip, .events-calendar .cal-chip-meta { display: none !important; }
+								.events-cal-legend { gap: 4px 10px; }
+								#events-in-month { margin-top: 8px !important; }
+								.month-event-row { font-size: 14px !important; }
 							}
-						</ul>
-					</details>
-				}
-				if len(vm.Unscheduled) > 0 {
-					<details class="cal-unscheduled prov-drawer" style="border-top:1px solid #23262c;padding:8px 0">
-						<summary class="cursor-pointer select-none text-xs font-medium text-base-content/80">Events with no known dates ({ fmt.Sprintf("%d", len(vm.Unscheduled)) })</summary>
-						<p class="text-xs text-base-content/70" style="max-width:75ch;margin-top:4px">These events carry no known start date in the game data. They are never placed on a calendar day — nothing is invented.</p>
-						<ul class="mt-2" role="list">
-							for _, item := range vm.Unscheduled {
-								<li class="unscheduled-row text-xs" data-event-id={ item.ID } style="padding:2px 0">
-									<a class="link link-hover font-medium text-base-content" href={ templ.SafeURL(item.Href) } data-notthott={ "holiday:" + item.ID }>{ render.BracketName(item.DisplayName) }</a>
-									<span class="id font-mono text-xs text-base-content/60 tabular-nums" style="margin-left:0.6rem" aria-hidden="true">#{ item.ID }</span>
-									if item.Note != "" {
-										<div class="unscheduled-note text-base-content/70" style="font-size:13px;margin-top:2px">{ item.Note }</div>
-									}
-								</li>
-							}
-						</ul>
-					</details>
-				}
-				<details class="cal-all-events prov-drawer" style="border-top:1px solid #23262c;padding:8px 0">
-					<summary class="cursor-pointer select-none text-xs font-medium text-base-content/80">All world events — list ({ render.FormatInt(vm.Total) })</summary>
-					<div class="overflow-x-auto rounded-box bg-base-200 border border-neutral mt-2" style="padding:4px">
-						<table class="table table-xs event-table w-full">
-							<thead>
-								<tr class="text-base-content/70 border-neutral">
-									<th scope="col">Event</th>
-									<th scope="col">Duration</th>
-									<th scope="col">Schedule</th>
-								</tr>
-							</thead>
-							<tbody>
-								for _, item := range vm.Items {
-									<tr
-										class="event-row border-neutral"
-										data-event-id={ item.ID }
-										data-duration={ item.Duration }
-										style="font-size:12px"
-									>
-										<td>
-											<a
-												class="link link-hover font-medium text-base-content"
-												href={ templ.SafeURL(item.Href) }
-												data-notthott={ "holiday:" + item.ID }
-											>{ render.BracketName(item.DisplayName) }</a>
-											<span class="id font-mono text-xs text-base-content/60 tabular-nums" style="margin-left:0.6rem" aria-hidden="true">#{ item.ID }</span>
-											<details class="event-row-notes text-xs" style="margin-top:2px">
-												<summary class="cursor-pointer select-none text-xs text-base-content/60">Flags</summary>
-												<span class="event-flags text-xs text-base-content/70">Flags: { item.FlagsTxt }</span>
-											</details>
-										</td>
-										<td class="event-duration text-xs text-base-content/75 tabular-nums whitespace-nowrap">{ item.DurationTxt }</td>
-										<td class="event-dates text-xs text-base-content/80 break-words">
-											<span class="text-base-content/60">Client schedule dates:</span> { item.ScheduleLead }
-											if item.ScheduleExtra > 0 {
-												<span class="text-base-content/65"> +{ fmt.Sprintf("%d", item.ScheduleExtra) }</span>
-											}
-										</td>
-									</tr>
-								}
-							</tbody>
-						</table>
+						</style>
 					</div>
-				</details>
+				</section>
+						<div id="ev-drawers">
+							<details class="prov-drawer text-xs rounded-box bg-base-200 border border-neutral p-3" style="overflow-wrap:anywhere">
+								<summary class="cursor-pointer select-none text-xs font-medium text-base-content/80">Schedule notes and provenance</summary>
+								<div class="mt-2 space-y-2 text-xs text-base-content/70" style="max-width:75ch">
+									<p>{ fmt.Sprintf("%d world events from the client Holidays table (build %s) · %d without a client name", vm.TotalAll, holidayClientBuild, vm.NameEmpty) }</p>
+									<p>
+										Flags and calendar flags are decoded with the pinned export's WoWDBDefs definition (regionwide, hidden from calendar, Alliance/Horde). Client schedule dates decode client Holidays date fields (source layer client, build 1.60.1.71619; static DBC start dates; year bits = 31 mean every year). Live/current-year server-computed dates and realm calendar offsets are not held; raw date arrays stay in provenance.
+									</p>
+									<p>
+										Each row's Flags disclosure decodes the client Holidays.Flags integer: Is regionwide, Don't show in calendar, Don't display end, Don't display banner, Not available client-side. The Schedule column shows the first decoded date and a +N count of further dates; the event page lists every date with its raw value.
+									</p>
+								</div>
+							</details>
+							if len(vm.Unlisted) > 0 {
+								<details class="cal-unlisted prov-drawer" style="border-top:1px solid #23262c;padding:8px 0">
+									<summary class="cursor-pointer select-none text-xs font-medium text-base-content/80">Unlisted internal calendar records ({ fmt.Sprintf("%d", len(vm.Unlisted)) })</summary>
+									<p class="text-xs text-base-content/70" style="max-width:75ch;margin-top:4px">These client calendar rows carry no event title in the game data, so they are kept out of the calendar grid and listed here for reference.</p>
+									<ul class="mt-2" role="list">
+										for _, u := range vm.Unlisted {
+											<li class="unlisted-row text-xs" data-event-id={ u.ID } style="padding:4px 0;border-bottom:1px solid #23262c">
+												<a class="link link-hover font-medium text-base-content" href={ templ.SafeURL(u.Href) } data-notthott={ "holiday:" + u.ID }>Event #{ u.ID }</a>
+												<span class="unlisted-span text-base-content/75" style="margin-left:0.5rem">{ u.Span }</span>
+												if len(u.RawLines) > 0 {
+													<details class="unlisted-raw text-xs" style="margin-top:2px">
+														<summary class="cursor-pointer select-none text-xs text-base-content/60">Client fields</summary>
+														for _, line := range u.RawLines {
+															<div class="font-mono text-xs" style="overflow-wrap:anywhere">{ line }</div>
+														}
+													</details>
+												}
+											</li>
+										}
+									</ul>
+								</details>
+							}
+							if len(vm.Unscheduled) > 0 {
+								<details class="cal-unscheduled prov-drawer" style="border-top:1px solid #23262c;padding:8px 0">
+									<summary class="cursor-pointer select-none text-xs font-medium text-base-content/80">Events with no known dates ({ fmt.Sprintf("%d", len(vm.Unscheduled)) })</summary>
+									<p class="text-xs text-base-content/70" style="max-width:75ch;margin-top:4px">These events carry no known start date in the game data. They are never placed on a calendar day — nothing is invented.</p>
+									<ul class="mt-2" role="list">
+										for _, item := range vm.Unscheduled {
+											<li class="unscheduled-row text-xs" data-event-id={ item.ID } style="padding:2px 0">
+												<a class="link link-hover font-medium text-base-content" href={ templ.SafeURL(item.Href) } data-notthott={ "holiday:" + item.ID }>{ render.BracketName(item.DisplayName) }</a>
+												<span class="id font-mono text-xs text-base-content/60 tabular-nums" style="margin-left:0.6rem" aria-hidden="true">#{ item.ID }</span>
+												if item.Note != "" {
+													<div class="unscheduled-note text-base-content/70" style="font-size:13px;margin-top:2px">{ item.Note }</div>
+												}
+											</li>
+										}
+									</ul>
+								</details>
+							}
+							<details class="cal-all-events prov-drawer" style="border-top:1px solid #23262c;padding:8px 0">
+								<summary class="cursor-pointer select-none text-xs font-medium text-base-content/80">All world events — list ({ render.FormatInt(vm.Total) })</summary>
+								<div class="overflow-x-auto rounded-box bg-base-200 border border-neutral mt-2" style="padding:4px">
+									<table class="table table-xs event-table w-full">
+										<thead>
+											<tr class="text-base-content/70 border-neutral">
+												<th scope="col">Event</th>
+												<th scope="col">Duration</th>
+												<th scope="col">Schedule</th>
+											</tr>
+										</thead>
+										<tbody>
+											for _, item := range vm.Items {
+												<tr
+													class="event-row border-neutral"
+													data-event-id={ item.ID }
+													data-duration={ item.Duration }
+													style="font-size:12px"
+												>
+													<td>
+														<a
+															class="link link-hover font-medium text-base-content"
+															href={ templ.SafeURL(item.Href) }
+															data-notthott={ "holiday:" + item.ID }
+														>{ render.BracketName(item.DisplayName) }</a>
+														<span class="id font-mono text-xs text-base-content/60 tabular-nums" style="margin-left:0.6rem" aria-hidden="true">#{ item.ID }</span>
+														<details class="event-row-notes text-xs" style="margin-top:2px">
+															<summary class="cursor-pointer select-none text-xs text-base-content/60">Flags</summary>
+															<span class="event-flags text-xs text-base-content/70">Flags: { item.FlagsTxt }</span>
+														</details>
+													</td>
+													<td class="event-duration text-xs text-base-content/75 tabular-nums whitespace-nowrap">{ item.DurationTxt }</td>
+													<td class="event-dates text-xs text-base-content/80 break-words">
+														<span class="text-base-content/60">Client schedule dates:</span> { item.ScheduleLead }
+														if item.ScheduleExtra > 0 {
+															<span class="text-base-content/65"> +{ fmt.Sprintf("%d", item.ScheduleExtra) }</span>
+														}
+													</td>
+												</tr>
+											}
+										</tbody>
+									</table>
+								</div>
+							</details>
+						</div>
 			} else if vm.HasFilters {
-				<p class="rmeta text-xs text-base-content/75"><strong>0</strong> results matching these filters</p>
+				<div class="ev-top">
+					@eventsFilter(vm)
+					<p class="rmeta text-xs text-base-content/75"><strong>0</strong> results matching these filters</p>
+				</div>
 				<p class="empty-note text-sm text-base-content/70">
 					No world events match these filters.
 					<a class="link link-primary" href="/events">Clear the filters</a>
 					to see every event.
 				</p>
 			} else {
-				<p class="rmeta text-xs text-base-content/75"><strong>0</strong> results</p>
+				<div class="ev-top">
+					@eventsFilter(vm)
+					<p class="rmeta text-xs text-base-content/75"><strong>0</strong> results</p>
+				</div>
 				<p class="empty-note text-sm text-base-content/70">No world events are recorded for this build.</p>
 			}
 			if vm.PrevHref != "" || vm.NextHref != "" {
@@ -292,6 +412,28 @@ templ BrowsePage(meta render.PageMeta, vm BrowseViewModel) {
 				</nav>
 			}
 			<script src="/embed/tooltips.js" defer></script>
+			<script>
+				(function () {
+				  var host = document.getElementById('ev-host');
+				  if (!host) return;
+				  var bar = host.querySelector('.ev-seg-bar');
+				  if (!bar) return;
+				  var btns = bar.querySelectorAll('.ev-seg-btn');
+				  function setEvMode(mode) {
+				    host.setAttribute('data-evmode', mode);
+				    host.classList.add('ev-seg-on');
+				    for (var i = 0; i < btns.length; i++) {
+				      btns[i].setAttribute('aria-pressed', btns[i].getAttribute('data-evmode') === mode ? 'true' : 'false');
+				    }
+				  }
+				  for (var j = 0; j < btns.length; j++) {
+				    (function (b) {
+				      b.addEventListener('click', function () { setEvMode(b.getAttribute('data-evmode')); });
+				    })(btns[j]);
+				  }
+				  setEvMode('cal');
+				})();
+			</script>
 		</div>
 	}
 }
@@ -361,7 +503,7 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 									<th scope="col">Property</th>
 									<th scope="col">Value</th>
 									<th scope="col">Status</th>
-									</tr>
+								</tr>
 							</thead>
 							<tbody>
 								for _, f := range vm.Fields {
