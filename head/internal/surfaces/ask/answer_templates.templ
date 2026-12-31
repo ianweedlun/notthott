@@ -119,6 +119,12 @@ templ ProvenanceDisclosure(vm AskViewModel) {
 					</table>
 				</div>
 			}
+			if len(vm.Resp.Missing) > 0 {
+				<p class="text-xs text-base-content/70" style="margin:0;overflow-wrap:anywhere;">Missing keys: { strings.Join(vm.Resp.Missing, ", ") }</p>
+			}
+			if len(vm.Resp.EmptyText) > 0 {
+				<p class="text-xs text-base-content/70" style="margin:0;overflow-wrap:anywhere;">Empty text keys: { strings.Join(vm.Resp.EmptyText, ", ") }</p>
+			}
 			<div class="text-xs font-mono text-base-content/60" style="overflow-wrap:anywhere;">
 				if vm.Resp.Build != "" {
 					<span>build: { vm.Resp.Build }</span>
