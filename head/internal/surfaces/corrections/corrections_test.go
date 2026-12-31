@@ -214,7 +214,7 @@ func TestCorrectionsProposeFormLabelsAndBreadcrumb(t *testing.T) {
 		}
 	})
 	idInput := doc.Find(`form[action="/corrections"] input#f-id[name="id"]`)
-	if got, _ := idInput.Attr("type"); got != "number" {
-		t.Errorf("id input type = %q, want number (unchanged)", got)
+	if got, _ := idInput.Attr("type"); got != "text" {
+		t.Errorf("id input type = %q, want text", got)
 	}
 }

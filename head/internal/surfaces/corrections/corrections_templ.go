@@ -64,14 +64,14 @@ func CorrectionsPage(meta render.PageMeta, params CorrectionParams) templ.Compon
 					return templ_7745c5c3_Err
 				}
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 5, ">Spell</option></select> <span class=\"text-base-content/60\">Item or spell.</span></label> <label class=\"flex flex-col gap-1 text-xs\"><span class=\"text-base-content/70\">ID or link</span> <input id=\"f-id\" name=\"id\" type=\"number\" min=\"1\" required value=\"")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 5, ">Spell</option></select> <span class=\"text-base-content/60\">Item or spell.</span></label> <label class=\"flex flex-col gap-1 text-xs\"><span class=\"text-base-content/70\">ID or link</span> <input id=\"f-id\" name=\"id\" type=\"text\" required value=\"")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			var templ_7745c5c3_Var3 string
 			templ_7745c5c3_Var3, templ_7745c5c3_Err = templruntime.NewAttributeExpression(params.ID).Resolve(ctx)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/corrections/corrections.templ`, Line: 55, Col: 84}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/corrections/corrections.templ`, Line: 55, Col: 74}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var3)
 			if templ_7745c5c3_Err != nil {
