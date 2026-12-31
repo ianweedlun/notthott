@@ -400,9 +400,15 @@ func TestWhatsNewPlainCopyNoJargonAndCleanNames(t *testing.T) {
 	// Diff links intact: the exact /diff href sequence (summary kind links +
 	// new/changed kind links + row diff links + changelog/buff links).
 	wantDiffHrefs := []string{
+		// S8 B KPI strip links first: /diff?kind=<kind> for each held kind.
 		"/diff?kind=item", "/diff?kind=spell", "/diff?kind=quest", "/diff?kind=npc", "/diff?kind=object",
+		// New finds column (left of pair-grid).
 		"/diff?kind=item&verdict=only_live", "/diff?kind=spell&verdict=only_live", "/diff?kind=quest&verdict=only_live", "/diff?kind=quest&id=82027", "/diff?kind=npc&verdict=only_live", "/diff?kind=object&verdict=only_live",
+		// Changed column (right of pair-grid).
 		"/diff?kind=item&verdict=changed", "/diff?kind=item&id=40", "/diff?kind=item&id=43", "/diff?kind=spell&verdict=changed", "/diff?kind=spell&id=45", "/diff?kind=quest&verdict=changed", "/diff?kind=npc&verdict=changed", "/diff?kind=object&verdict=changed",
+		// Kind coverage table (full width below the pair grid).
+		"/diff?kind=item", "/diff?kind=spell", "/diff?kind=quest", "/diff?kind=npc", "/diff?kind=object",
+		// Bottom drawers.
 		"/diff?mode=build", "/diff", "/diff?kind=spell&verdict=changed",
 	}
 	var gotDiffHrefs []string

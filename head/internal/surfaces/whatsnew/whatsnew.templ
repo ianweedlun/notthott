@@ -8,56 +8,126 @@ import (
 
 templ WhatsNewStyles() {
 	<style>
-		.wn-page-stack{display:flex;flex-direction:column;gap:24px}
-		.wn-page-stack h1,.wn-page-stack h2,.wn-page-stack h3,.wn-page-stack p,.wn-page-stack ul{margin:0}
-		.wn-headline-grid{display:grid;grid-template-columns:1fr;gap:16px}
-		@media(min-width:640px){.wn-headline-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
-		.wn-card,.wn-kind-block{background:#14161a;border:1px solid #2e3239;border-radius:12px;padding:16px}
-		.wn-kind-block{display:flex;flex-direction:column;gap:10px}
-		.wn-stat-num{font-size:30px;line-height:1.15;font-weight:700;font-variant-numeric:tabular-nums;color:#e8e9ec;letter-spacing:-0.02em}
-		.wn-stat-label{font-size:14px;font-weight:500;color:#d6d9de;margin-top:4px}
-		.wn-headline-card a{display:inline-block;margin-top:8px;font-size:12px}
-		.wn-new-grid{display:grid;grid-template-columns:1fr;column-gap:24px;row-gap:6px;list-style:none;padding:0}
-		@media(min-width:768px){.wn-new-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
-		@media(min-width:1200px){.wn-new-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
-		.wn-new-row{display:flex;align-items:center;gap:10px;min-width:0;padding:3px 0}
-		.wn-new-row a{overflow-wrap:anywhere}
-		.wn-changed-list{list-style:none;padding:0}
-		.wn-changed-row{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:7px 0;border-bottom:1px solid #23262c}
-		.wn-changed-row:last-child{border-bottom:0}
-		.wn-changed-row .wn-diff-link{margin-left:auto;font-size:12px;white-space:nowrap}
-		.wn-two-grid{display:grid;grid-template-columns:1fr;gap:16px}
-		@media(min-width:1024px){.wn-two-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
-		.wn-prov{background:#101216;border:1px solid #2e3239;border-radius:8px;padding:8px 12px;font-size:12px}
-		.wn-prov summary{font-size:12px;font-weight:600;color:#c8cdd4;cursor:pointer}
-		.wn-changed-details{background:transparent;border:0;border-radius:0;padding:0}
-		.wn-changed-details>summary{color:#e5e7eb;border:1px solid #3a3f4a;border-radius:8px;padding:9px 12px;font-size:13px;font-weight:600}
-		.wn-changed-details>summary .wn-changed-label{color:#e5e7eb;font-weight:600}
-		.wn-changed-details>summary .wn-changed-count{color:#c8cdd4}
-		.wn-prov-body{margin-top:8px;display:flex;flex-direction:column;gap:6px;font-family:ui-monospace,Menlo,monospace;font-size:12px;color:#c8cdd4;overflow-wrap:anywhere}
-		.wn-icon-img{width:24px;height:24px;border-radius:4px;border:1px solid #3a3f4a;background:#181a1f;display:inline-flex;align-items:center;justify-content:center;flex:none;overflow:hidden}
-		.wn-icon-ph{width:24px;height:24px;border-radius:4px;border:1px dashed #5b6270;background:#181a1f;color:#9aa1ac;font-size:12px;display:inline-flex;align-items:center;justify-content:center;flex:none}
-		.wn-num{text-align:right;font-variant-numeric:tabular-nums}
-		.wn-bfilters{display:flex;flex-wrap:wrap;align-items:flex-end;gap:12px;padding:12px 16px;background:#14161a;border:1px solid #2e3239;border-radius:12px}
-		.wn-anchor-nav{display:flex;flex-wrap:wrap;align-items:center;gap:12px;font-size:12px}
-		.wn-sub-list{list-style:disc;padding-left:20px;display:flex;flex-direction:column;gap:4px;font-size:12px}
-		.wn-muted{font-size:12px;color:#a8afb8}
-		.wn-measure{max-width:56ch}
-		@media(max-width:639px){
-			.wn-summary-table th,.wn-summary-table td{padding-left:.3rem;padding-right:.3rem}
-			.wn-summary-table th{white-space:normal;overflow-wrap:anywhere;line-height:1.2}
-			.wn-summary-table td.wn-num{white-space:normal}
+		/* Locked S8 B (owner 2026-12-30): Dashboard Workspace layout on /whats-new.
+		   Every rule is scoped to .wn-page so shared chrome and head/static/app.css stay untouched. */
+		.wn-page { line-height: 1.5; }
+		.wn-page a, .wn-page p, .wn-page td, .wn-page th, .wn-page span, .wn-page li, .wn-page label, .wn-page summary { overflow-wrap: break-word; word-break: normal; }
+		.wn-page details, .wn-page details * { overflow-wrap: anywhere; word-break: break-word; }
+		.wn-page a { color: #d6d9de; text-decoration: none; }
+		.wn-page a:hover { color: #5eb98a; text-decoration: underline; text-underline-offset: 2px; }
+		.wn-page a.link-primary { color: #5eb98a; }
+		.wn-page a.link-primary:hover { color: #8fd3ae; }
+		.wn-page a.link-hover { color: #b0b6be; }
+		.wn-page a.link-hover:hover { color: #e8e9ec; }
+		.wn-page-stack { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
+		.wn-page-stack > * { min-width: 0; }
+		.wn-head { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+		.wn-h1 { font-size: 24px; line-height: 1.25; font-weight: 600; letter-spacing: -0.02em; margin: 0; color: #e8e9ec; }
+		.wn-sub { margin: 0; font-size: 14px; line-height: 1.5; color: #b0b6be; max-width: 70ch; }
+		.wn-stale { margin: 0; font-size: 12px; line-height: 1.45; color: #e6a35c; }
+		.wn-anchor-nav { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; font-size: 12px; }
+		.wn-anchor-nav a { font-size: 12px; color: #b0b6be; }
+		.wn-anchor-nav a:hover { color: #5eb98a; }
+		.wn-kpis { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; min-width: 0; }
+		.wn-page a.wn-kpi { display: block; background: #14161a; border: 1px solid #23262c; border-radius: 12px; padding: 12px 14px; min-width: 0; color: #e8e9ec; text-decoration: none; }
+		.wn-page a.wn-kpi:hover { border-color: #5eb98a; text-decoration: none; color: #e8e9ec; }
+		.wn-kpi-k { display: block; font-size: 12px; line-height: 1.3; color: #b0b6be; }
+		.wn-kpi-v { display: block; font-size: 20px; line-height: 1.2; font-weight: 600; color: #e8e9ec; font-variant-numeric: tabular-nums; margin-top: 2px; }
+		.wn-kpi-s { display: block; font-size: 12px; line-height: 1.3; color: #9aa0a8; margin-top: 2px; }
+		@media (max-width: 1023px) { .wn-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+		@media (max-width: 767px) { .wn-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; } }
+		.wn-page form.wn-bfilters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; margin: 0; padding: 12px 14px; background: #14161a; border: 1px solid #23262c; border-radius: 12px; min-width: 0; }
+		.wn-page form.wn-bfilters label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: #b0b6be; min-width: 150px; flex: 0 1 210px; margin: 0; }
+		.wn-page form.wn-bfilters label > span { font-size: 12px; line-height: 1.3; color: #b0b6be; }
+		.wn-page form.wn-bfilters select { width: 100%; min-width: 0; max-width: 100%; height: 34px; margin: 0; padding: 0 10px; background-color: #0d0e11; border: 1px solid #2e3239; border-radius: 8px; color: #e8e9ec; font-size: 13px; line-height: 1.2; }
+		.wn-page form.wn-bfilters select:focus-visible { outline: 2px solid #5eb98a; outline-offset: 1px; }
+		.wn-page form.wn-bfilters button[type="submit"] { height: 34px; margin: 0; padding: 0 16px; background-color: #5eb98a; border: 0; border-radius: 8px; color: #0d0e11; font-size: 13px; font-weight: 600; line-height: 1; cursor: pointer; }
+		.wn-page form.wn-bfilters button[type="submit"]:focus-visible { outline: 2px solid #e8e9ec; outline-offset: 2px; }
+		.wn-page form.wn-bfilters a.bf-clear { display: inline-flex; align-items: center; height: 34px; font-size: 12px; color: #9aa0a8; text-decoration: underline; text-underline-offset: 3px; white-space: nowrap; }
+		@media (max-width: 767px) {
+			.wn-page form.wn-bfilters label { flex: 1 1 100%; min-width: 0; }
+			.wn-page form.wn-bfilters button[type="submit"] { width: 100%; }
 		}
+		.wn-pair-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; align-items: start; min-width: 0; }
+		.wn-pair-grid > * { min-width: 0; }
+		@media (max-width: 1023px) { .wn-pair-grid { grid-template-columns: minmax(0, 1fr); gap: 16px; } }
+		.wn-col { display: flex; flex-direction: column; gap: 12px; min-width: 0; background: transparent; border: 0; padding: 0; margin: 0; }
+		#new-finds, #changed, #kind-coverage, #build-changelog, #buffs-nerfs { scroll-margin-top: 16px; }
+		.wn-sec-head { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+		.wn-sec-h2 { font-size: 18px; line-height: 1.3; font-weight: 600; letter-spacing: -0.01em; margin: 0; color: #e8e9ec; }
+		.wn-sec-note { margin: 0; font-size: 12px; line-height: 1.45; color: #9aa0a8; }
+		.wn-kind-block { min-width: 0; }
+		.wn-kind-block[data-section="new"] { background: #14161a; border: 1px solid #23262c; border-radius: 12px; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
+		.wn-kind-block[data-section="changed"] { display: flex; flex-direction: column; gap: 8px; background: transparent; border: 0; padding: 0; margin: 0; }
+		@media (max-width: 639px) { .wn-kind-block[data-section="new"] { padding: 14px 12px; } }
+		.wn-kind-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; min-width: 0; }
+		.wn-page .wn-kind-block h3 { font-size: 14px; line-height: 1.35; font-weight: 600; margin: 0; color: #e8e9ec; }
+		.wn-page .wn-kind-block h3 .wn-kind-total { font-size: 12px; font-weight: 400; font-family: ui-monospace, Menlo, Monaco, Consolas, monospace; color: #b0b6be; }
+		.wn-kind-links { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; font-size: 12px; }
+		.wn-kind-links a { font-size: 12px; }
+		.wn-new-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0 20px; list-style: none; padding: 0; margin: 0; min-width: 0; }
+		@media (min-width: 1280px) { .wn-pair-grid .wn-new-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+		.wn-entity { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; padding: 7px 0; border-bottom: 1px solid #23262c; font-size: 13px; line-height: 1.4; }
+		.wn-entity:last-child { border-bottom: 0; }
+		.wn-entity a { font-size: 13px; font-weight: 500; overflow-wrap: break-word; word-break: normal; }
+		.wn-page .wn-entity .wn-id { font-family: ui-monospace, Menlo, Monaco, Consolas, monospace; font-size: 12px; color: #9aa0a8; margin-left: auto; flex: none; }
+		.wn-page .wn-entity .wn-unnamed { font-size: 12px; color: #b0b6be; }
+		.wn-page .wn-entity .wn-row-diff { font-size: 12px; color: #9aa0a8; margin-left: auto; }
+		.wn-icon-img, .wn-icon-ph { width: 22px; height: 22px; border-radius: 4px; flex: none; display: inline-flex; align-items: center; justify-content: center; overflow: hidden; }
+		.wn-icon-img { border: 1px solid #3a3f4a; background: #181a1f; }
+		.wn-icon-ph { border: 1px dashed #5b6270; background: #181a1f; color: #9aa1ac; font-size: 12px; }
+		.wn-icon-img img { width: 100%; height: 100%; object-fit: cover; border-radius: 3px; display: block; }
+		details.wn-changed-details { background: #14161a; border: 1px solid #23262c; border-radius: 12px; padding: 0; margin: 0; font-size: 13px; }
+		details.wn-changed-details > summary { color: #e5e7eb; border: 0; border-radius: 12px; padding: 12px 14px; font-size: 14px; font-weight: 600; cursor: pointer; }
+		details.wn-changed-details[open] > summary { border-bottom: 1px solid #23262c; border-radius: 12px 12px 0 0; }
+		details.wn-changed-details > summary .wn-changed-label { color: #e5e7eb; font-weight: 600; font-size: 14px; }
+		details.wn-changed-details > summary .wn-changed-count { color: #b0b6be; font-family: ui-monospace, Menlo, Monaco, Consolas, monospace; font-size: 12px; font-weight: 400; }
+		.wn-changed-body { padding: 10px 14px 14px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+		.wn-changed-list { list-style: none; padding: 0; margin: 0; min-width: 0; }
+		.wn-page .wn-changed-row .wn-diff-link { margin-left: auto; font-size: 12px; white-space: nowrap; color: #b0b6be; font-family: ui-monospace, Menlo, Monaco, Consolas, monospace; }
+		.wn-page .wn-changed-row .wn-diff-link:hover { color: #5eb98a; }
+		.wn-empty { margin: 0; font-size: 12px; line-height: 1.45; color: #9aa0a8; }
+		details.wn-prov { margin: 0; padding: 8px 0 0; border: 0; border-top: 1px solid #23262c; border-radius: 0; background: transparent; font-size: 12px; color: #b0b6be; }
+		.wn-page details.wn-prov > summary { font-size: 12px; line-height: 1.4; font-weight: 600; color: #b0b6be; cursor: pointer; }
+		.wn-page details.wn-prov > summary:hover { color: #e8e9ec; }
+		.wn-prov-body { margin-top: 6px; display: grid; gap: 4px; min-width: 0; font-family: ui-monospace, Menlo, Monaco, Consolas, monospace; font-size: 12px; line-height: 1.5; color: #9aa0a8; }
+		.wn-cov { display: flex; flex-direction: column; gap: 10px; min-width: 0; background: #14161a; border: 1px solid #23262c; border-radius: 12px; padding: 18px 20px; }
+		@media (max-width: 639px) { .wn-cov { padding: 14px 12px; } }
+		.wn-table-wrap { min-width: 0; }
+		table.wn-summary-table { width: 100%; border-collapse: collapse; table-layout: auto; background: transparent; font-size: 13px; }
+		table.wn-summary-table th { padding: 8px 10px 8px 0; border-bottom: 1px solid #2e3239; background: transparent; font-size: 12px; font-weight: 500; line-height: 1.3; color: #b0b6be; text-align: left; white-space: nowrap; }
+		table.wn-summary-table td { padding: 9px 10px 9px 0; border-bottom: 1px solid #23262c; background: transparent; font-size: 13px; line-height: 1.45; color: #e8e9ec; text-align: left; vertical-align: middle; overflow-wrap: break-word; word-break: normal; }
+		table.wn-summary-table th:last-child, table.wn-summary-table td:last-child { padding-right: 0; }
+		table.wn-summary-table tbody tr:last-child td { border-bottom: 0; }
+		table.wn-summary-table th.wn-num, table.wn-summary-table td.wn-num { text-align: right !important; font-variant-numeric: tabular-nums; }
+		table.wn-summary-table a { font-size: 13px; font-weight: 500; color: #e8e9ec; }
+		table.wn-summary-table a:hover { color: #5eb98a; }
+		@media (max-width: 767px) {
+			table.wn-summary-table { table-layout: fixed; width: 100%; }
+			table.wn-summary-table th { white-space: normal; font-size: 12px; line-height: 1.25; padding-right: 6px; }
+			table.wn-summary-table td { font-size: 12px; padding-right: 6px; }
+		}
+		.wn-legend { margin: 0; font-size: 12px; line-height: 1.5; color: #9aa0a8; max-width: 58ch; }
+		.wn-two-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; min-width: 0; }
+		.wn-two-grid > * { min-width: 0; }
+		@media (max-width: 1023px) { .wn-two-grid { grid-template-columns: minmax(0, 1fr); } }
+		.wn-card { background: #14161a; border: 1px solid #23262c; border-radius: 12px; padding: 12px 16px; min-width: 0; }
+		.wn-page .wn-card details > summary { font-size: 14px; font-weight: 600; color: #e8e9ec; cursor: pointer; }
+		.wn-page .wn-card details > summary span { font-size: 14px; font-weight: 600; }
+		.wn-sub-list { list-style: none; padding: 0; margin: 10px 0 0; display: grid; gap: 6px; font-size: 13px; }
+		.wn-sub-list a { font-size: 13px; }
+		.wn-muted { font-size: 12px; line-height: 1.5; color: #9aa0a8; margin-top: 8px; }
+		.wn-measure { max-width: 68ch; }
 	</style>
 }
 
 templ StatePage(meta render.PageMeta, title string, message string) {
 	@render.Shell(meta) {
 		@WhatsNewStyles()
-		<div class="wn-page-stack">
-			<h1 class="text-2xl font-semibold tracking-tight">{ title }</h1>
-			<p class="empty-note text-sm text-base-content/80 max-w-prose">{ message }</p>
-			<p class="text-sm flex flex-wrap gap-4">
+		<div class="wn-page wn-page-stack">
+			<h1 class="wn-h1">{ title }</h1>
+			<p class="wn-sub empty-note">{ message }</p>
+			<p class="wn-kind-links">
 				<a class="link link-primary" href="/diff">Open the diff browser</a>
 				<a class="link link-primary" href="/">Back to home</a>
 			</p>
@@ -88,11 +158,11 @@ templ provDrawer(summaryLabel string, lines []string) {
 
 templ kindNewBlock(sec KindSectionVM, vm ViewModel) {
 	<div class="wn-kind-block" data-section="new" data-kind={ sec.Kind }>
-		<div class="flex flex-wrap items-baseline justify-between gap-2">
+		<div class="flex flex-wrap items-baseline justify-between gap-2 wn-kind-head">
 			<h3 class="text-base font-semibold">
-				{ sec.Label } <span class="text-xs font-mono font-normal text-base-content/75" data-kind-total={ fmt.Sprintf("%d", sec.Total) }>({ sec.TotalF } new)</span>
+				{ sec.Label } <span class="text-xs font-mono font-normal text-base-content/75 wn-kind-total" data-kind-total={ fmt.Sprintf("%d", sec.Total) }>({ sec.TotalF } new)</span>
 			</h3>
-			<div class="flex flex-wrap gap-3 text-xs">
+			<div class="flex flex-wrap gap-3 text-xs wn-kind-links">
 				<a class="link link-primary" href={ templ.SafeURL(sec.DiffBrowseHref) }>Open kind diff</a>
 				<a class="link link-hover text-base-content/75" href={ templ.SafeURL(sec.APIMoreHref) }>JSON</a>
 			</div>
@@ -106,10 +176,10 @@ templ kindNewBlock(sec KindSectionVM, vm ViewModel) {
 						@iconSlot(row)
 						if row.HasName {
 							@render.RecordLink(row.Href, row.DisplayName(), row.Quality)
-							<span class="font-mono text-xs text-base-content/60 shrink-0">#{ row.ID }</span>
+							<span class="wn-id font-mono text-xs text-base-content/60 shrink-0">{ "#" + row.ID }</span>
 						} else {
-							<span class="text-xs text-base-content/80">#{ row.ID } — Unnamed record</span>
-							<a class="text-xs link link-hover text-base-content/70 shrink-0" href={ templ.SafeURL(row.DiffHref) }>Diff row</a>
+							<span class="wn-unnamed text-xs text-base-content/80">{ "#" + row.ID } — Unnamed record</span>
+							<a class="wn-row-diff text-xs link link-hover text-base-content/70 shrink-0" href={ templ.SafeURL(row.DiffHref) }>Diff row</a>
 						}
 					</li>
 				}
@@ -128,12 +198,12 @@ templ kindNewBlock(sec KindSectionVM, vm ViewModel) {
 templ kindChangedBlock(sec KindSectionVM, vm ViewModel) {
 	<div class="wn-kind-block" data-section="changed" data-kind={ sec.Kind }>
 		<details class="wn-prov wn-changed-details">
-			<summary class="cursor-pointer" style="color:#e5e7eb;border:1px solid #3a3f4a;border-radius:8px;padding:9px 12px;">
-				<span class="text-base font-semibold wn-changed-label" style="color:#e5e7eb">{ sec.Label }</span>
-				<span class="text-xs font-mono font-normal wn-changed-count" style="color:#c8cdd4" data-kind-changed={ fmt.Sprintf("%d", sec.Total) }>({ sec.TotalF } changed)</span>
+			<summary class="cursor-pointer">
+				<span class="text-base font-semibold wn-changed-label">{ sec.Label }</span>
+				<span class="text-xs font-mono font-normal wn-changed-count" data-kind-changed={ fmt.Sprintf("%d", sec.Total) }>({ sec.TotalF } changed)</span>
 			</summary>
-			<div class="mt-2 space-y-2">
-				<div class="flex flex-wrap gap-3 text-xs">
+			<div class="wn-changed-body">
+				<div class="flex flex-wrap gap-3 text-xs wn-kind-links">
 					<a class="link link-primary" href={ templ.SafeURL(sec.DiffBrowseHref) }>Open kind diff</a>
 					<a class="link link-hover text-base-content/75" href={ templ.SafeURL(sec.APIMoreHref) }>JSON</a>
 				</div>
@@ -147,7 +217,7 @@ templ kindChangedBlock(sec KindSectionVM, vm ViewModel) {
 								if row.HasName {
 									@render.RecordLink(row.Href, row.DisplayName(), row.Quality)
 								} else {
-									<span class="text-xs text-base-content/80">#{ row.ID } — Unnamed record</span>
+									<span class="wn-unnamed text-xs text-base-content/80">{ "#" + row.ID } — Unnamed record</span>
 								}
 								<a class="wn-diff-link text-xs link link-hover text-base-content/85 font-mono" data-diff-kind={ row.Kind } data-diff-id={ row.ID } href={ templ.SafeURL(row.DiffHref) } title={ fmt.Sprintf("%d fields changed", row.ChangedCount) }>Inspect diff</a>
 							</li>
@@ -168,139 +238,153 @@ templ kindChangedBlock(sec KindSectionVM, vm ViewModel) {
 templ Page(meta render.PageMeta, vm ViewModel) {
 	@render.Shell(meta) {
 		@WhatsNewStyles()
-		<div class="wn-page-stack" data-whats-new="1" data-diff-id={ vm.DiffID } data-policy={ vm.Policy } data-kind-filter={ vm.KindFilter } data-all-counts-match={ fmt.Sprintf("%t", vm.AllCountsMatch) }>
-			<div class="breadcrumbs text-xs text-base-content/70">
-				<ul>
-					<li><a href="/">Home</a></li>
-					<li>What's new</li>
-				</ul>
-			</div>
+		<div class="wn-page" data-whats-new="1" data-diff-id={ vm.DiffID } data-policy={ vm.Policy } data-kind-filter={ vm.KindFilter } data-all-counts-match={ fmt.Sprintf("%t", vm.AllCountsMatch) }>
+			<div class="wn-page-stack">
+				<div class="breadcrumbs text-xs text-base-content/70">
+					<ul>
+						<li><a href="/">Home</a></li>
+						<li>What's new</li>
+					</ul>
+				</div>
 
-			<header class="space-y-3">
-				<h1 class="text-2xl font-semibold tracking-tight">What's new in Forever</h1>
-				<p class="text-sm text-base-content/85 max-w-prose">
-					This compares the game data tables between Forever and Classic Era — it is not a gameplay patch-notes list.
-				</p>
-				<nav class="wn-anchor-nav" aria-label="What's new sections">
-					<a class="link link-primary font-medium" href="#new-finds">New finds</a>
-					<a class="link link-primary font-medium" href="#changed">Changed</a>
-					<a class="link link-primary font-medium" href="#kind-coverage">Kind coverage</a>
-					<a class="link link-primary font-medium" href="#build-changelog">Build changelog</a>
-					<a class="link link-primary font-medium" href="#buffs-nerfs">Latest buffs and nerfs</a>
-				</nav>
-				if vm.Stale {
-					<p class="text-xs text-warning">Note: this comparison was measured on an older game build than the one currently served; the counts describe the saved comparison file, not the newer build.</p>
-				}
-			</header>
+				<header class="wn-head">
+					<h1 class="wn-h1">What's new in Forever</h1>
+					<p class="wn-sub">
+						This compares the game data tables between Forever and Classic Era — it is not a gameplay patch-notes list.
+					</p>
+					<nav class="wn-anchor-nav" aria-label="What's new sections">
+						<a href="#new-finds">New finds</a>
+						<a href="#changed">Changed</a>
+						<a href="#kind-coverage">Kind coverage</a>
+						<a href="#build-changelog">Build changelog</a>
+						<a href="#buffs-nerfs">Latest buffs and nerfs</a>
+					</nav>
+					if vm.Stale {
+						<p class="wn-stale">Note: this comparison was measured on an older game build than the one currently served; the counts describe the saved comparison file, not the newer build.</p>
+					}
+				</header>
 
-			<form class="bfilters wn-bfilters" method="get" action="/whats-new">
-				<label class="flex flex-col gap-1 text-xs text-base-content/70">
-					<span>Record kind</span>
-					<select name="kind" class="select select-xs select-bordered bg-base-100 border-neutral text-base-content text-xs">
-						for _, opt := range vm.FilterOptions {
-							<option value={ opt.Value } selected?={ opt.Selected }>{ opt.Label }</option>
-						}
-					</select>
-				</label>
-				<button type="submit" class="bf-btn btn btn-xs btn-primary text-xs">Filter</button>
-				if vm.IsFiltered {
-					<a class="bf-clear link link-hover text-xs text-base-content/70 pb-1" href="/whats-new">Clear filter</a>
-				}
-			</form>
+				<div class="wn-kpis">
+					for _, kpi := range vm.KPIs {
+						<a class="wn-kpi" href={ templ.SafeURL(kpi.Href) } data-kpi-kind={ kpi.Kind }>
+							<span class="wn-kpi-k">{ kpi.Label }</span>
+							<span class="wn-kpi-v">{ kpi.CountF }</span>
+							<span class="wn-kpi-s">new in Forever</span>
+						</a>
+					}
+				</div>
 
-			<section id="kind-coverage" class="space-y-3 scroll-mt-4" aria-labelledby="kind-coverage-h">
-				<h2 id="kind-coverage-h" class="text-lg font-semibold">Kind coverage</h2>
-				<div class="overflow-x-auto rounded-box border border-neutral bg-base-200">
-					<table class="table table-sm w-full wn-summary-table">
-						<thead>
-							<tr>
-								<th class="text-xs">Kind</th>
-								<th class="text-xs wn-num">New in Forever</th>
-								<th class="text-xs wn-num">Changed vs Classic Era</th>
-								<th class="text-xs wn-num">Only in Classic Era tables</th>
-							</tr>
-						</thead>
-						<tbody>
-							for _, row := range vm.Counts {
-								<tr data-coverage-kind={ row.Kind }>
-									<td class="text-xs font-medium"><a class="link link-hover" href={ templ.SafeURL("/diff?kind=" + row.Kind) }>{ row.Label }</a></td>
-									<td class="text-xs wn-num font-mono" data-cell-verdict="only_live" data-cell-count={ fmt.Sprintf("%d", row.OnlyLive) }>{ render.FormatInt(row.OnlyLive) }</td>
-									<td class="text-xs wn-num font-mono" data-cell-verdict="changed" data-cell-count={ fmt.Sprintf("%d", row.Changed) }>{ render.FormatInt(row.Changed) }</td>
-									<td class="text-xs wn-num font-mono text-base-content/60" data-cell-verdict="only_era" data-cell-count={ fmt.Sprintf("%d", row.OnlyEra) }>{ render.FormatInt(row.OnlyEra) }</td>
-								</tr>
+				<form class="bfilters wn-bfilters" method="get" action="/whats-new">
+					<label class="flex flex-col gap-1 text-xs text-base-content/70">
+						<span>Record kind</span>
+						<select name="kind" class="select select-xs select-bordered bg-base-100 border-neutral text-base-content text-xs">
+							for _, opt := range vm.FilterOptions {
+								<option value={ opt.Value } selected?={ opt.Selected }>{ opt.Label }</option>
 							}
-						</tbody>
-					</table>
-				</div>
-				<p class="text-xs text-base-content/75 max-w-prose">
-					New in Forever = in Forever's tables but not Classic Era's · Changed = same ID with different values · Only in Classic Era = in Classic Era's tables but not Forever's.
-					Some Classic Era-only records are unused data; others still exist in Forever, so these are not confirmed removals.
-				</p>
-				@provDrawer("Headline SQL & build provenance", []string{
-					"Artifact: " + vm.DiffID + " (schema " + vm.SchemaVersion + ", tool " + vm.ToolVersion + ", sha256 " + vm.DiffSHA + ")",
-					"Policy: " + vm.Policy + " · locale " + vm.Locale + " · verdict labels: only_live = new in Forever, only_era (Classic Era-only) = IDs in Classic Era tables not found in Forever tables, changed = same ID with field differences",
-					"Forever pin: " + vm.LiveV + " · product " + vm.Live.Product + " · build_key " + vm.LiveBuildKey + " · locale " + dashIfEmpty(vm.Live.Locale) + " · " + vm.LiveHotfix,
-					"Era pin: " + vm.EraV + " · product " + vm.Era.Product + " · build_key " + vm.EraBuildKey + " · locale " + dashIfEmpty(vm.Era.Locale) + " · " + vm.EraHotfix,
-					"The held diff covers " + fmt.Sprintf("%d", len(vm.ArtifactKinds)) + " kinds: " + vm.ArtifactKindsCSV + " (entity verdicts, not single-table DBC row deltas).",
-					"SQL (item only_live): " + vm.Headlines[0].SQL,
-					"SQL (item only_era): " + vm.Headlines[1].SQL,
-					"SQL (item changed): " + vm.Headlines[2].SQL,
-					fmt.Sprintf("Served DB build: %s · diff summary counts equal diff_entity count(*) cross-check: %t", vm.ServedBuildLabel, vm.AllCountsMatch),
-				})
-				@provDrawer("Kind coverage SQL & provenance", []string{
-					"SQL: SELECT kind, verdict, count FROM diff_kind_summary ORDER BY kind, verdict",
-					"Cross-check SQL per cell: SELECT count(*) FROM diff_entity WHERE kind = '<kind>' AND verdict = '<verdict>'",
-					"Unchanged rows are identical on both builds by client-content hash and are not listed as new finds.",
-				})
-			</section>
+						</select>
+					</label>
+					<button type="submit" class="bf-btn btn btn-xs btn-primary text-xs">Filter</button>
+					if vm.IsFiltered {
+						<a class="bf-clear link link-hover text-xs text-base-content/70 pb-1" href="/whats-new">Clear filter</a>
+					}
+				</form>
 
-			<section id="new-finds" class="space-y-4 scroll-mt-4" aria-labelledby="new-finds-h">
-				<div class="space-y-1">
-					<h2 id="new-finds-h" class="text-lg font-semibold">New finds</h2>
-					<p class="text-xs text-base-content/75">First { fmt.Sprintf("%d", NewSampleSize) } new per kind; names open the live record.</p>
-				</div>
-				for _, sec := range vm.NewSections {
-					@kindNewBlock(sec, vm)
-				}
-			</section>
+				<div class="wn-pair-grid">
+					<section id="new-finds" class="wn-col" aria-labelledby="new-finds-h">
+						<div class="wn-sec-head">
+							<h2 id="new-finds-h" class="wn-sec-h2">New finds</h2>
+							<p class="wn-sec-note">First { fmt.Sprintf("%d", NewSampleSize) } new per kind; names open the live record.</p>
+						</div>
+						for _, sec := range vm.NewSections {
+							@kindNewBlock(sec, vm)
+						}
+					</section>
 
-			<section id="changed" class="space-y-4 scroll-mt-4" aria-labelledby="changed-h">
-				<div class="space-y-1">
-					<h2 id="changed-h" class="text-lg font-semibold">Changed</h2>
-					<p class="text-xs text-base-content/75">Sample of up to { fmt.Sprintf("%d", ChangedSampleSize) } changed rows per kind; each row opens its side-by-side comparison.</p>
+					<section id="changed" class="wn-col" aria-labelledby="changed-h">
+						<div class="wn-sec-head">
+							<h2 id="changed-h" class="wn-sec-h2">Changed</h2>
+							<p class="wn-sec-note">Sample of up to { fmt.Sprintf("%d", ChangedSampleSize) } changed rows per kind; each row opens its side-by-side comparison.</p>
+						</div>
+						for _, sec := range vm.ChangedSections {
+							@kindChangedBlock(sec, vm)
+						}
+					</section>
 				</div>
-				for _, sec := range vm.ChangedSections {
-					@kindChangedBlock(sec, vm)
-				}
-			</section>
 
-			<div class="wn-two-grid">
-				<section id="build-changelog" class="wn-card" aria-labelledby="build-changelog-h">
-					<details>
-						<summary class="cursor-pointer text-base font-semibold"><span id="build-changelog-h">Build changelog</span></summary>
-						<p class="wn-muted wn-measure" style="margin-top:6px">Compare numbers between specific game builds in the diff browser.</p>
-						<ul class="wn-sub-list" style="margin-top:8px">
-							<li><a class="link link-primary" href="/diff?mode=build">Build changelog</a></li>
-							<li><a class="link link-primary" href="/diff">Diff browser</a></li>
-							<li><a class="link link-primary font-mono" href="/api/v1/diff">GET /api/v1/diff</a></li>
-							<li><a class="link link-primary font-mono" href="/api/v1/diff/item?verdict=only_live&amp;page_size=6">GET /api/v1/diff/item</a></li>
-							<li><a class="link link-primary font-mono" href="/api/v1/diff/spell?verdict=changed&amp;page_size=4">GET /api/v1/diff/spell</a></li>
-						</ul>
-					</details>
+				<section id="kind-coverage" class="wn-cov" aria-labelledby="kind-coverage-h">
+					<h2 id="kind-coverage-h" class="wn-sec-h2">Kind coverage</h2>
+					<div class="wn-table-wrap">
+						<table class="table table-sm w-full wn-summary-table">
+							<thead>
+								<tr>
+									<th class="text-xs">Kind</th>
+									<th class="text-xs wn-num">New in Forever</th>
+									<th class="text-xs wn-num">Changed vs Classic Era</th>
+									<th class="text-xs wn-num">Only in Classic Era tables</th>
+								</tr>
+							</thead>
+							<tbody>
+								for _, row := range vm.Counts {
+									<tr data-coverage-kind={ row.Kind }>
+										<td class="text-xs font-medium"><a class="link link-hover" href={ templ.SafeURL("/diff?kind=" + row.Kind) }>{ row.Label }</a></td>
+										<td class="text-xs wn-num font-mono" data-cell-verdict="only_live" data-cell-count={ fmt.Sprintf("%d", row.OnlyLive) }>{ render.FormatInt(row.OnlyLive) }</td>
+										<td class="text-xs wn-num font-mono" data-cell-verdict="changed" data-cell-count={ fmt.Sprintf("%d", row.Changed) }>{ render.FormatInt(row.Changed) }</td>
+										<td class="text-xs wn-num font-mono text-base-content/60" data-cell-verdict="only_era" data-cell-count={ fmt.Sprintf("%d", row.OnlyEra) }>{ render.FormatInt(row.OnlyEra) }</td>
+									</tr>
+								}
+							</tbody>
+						</table>
+					</div>
+					<p class="wn-legend">
+						New in Forever = in Forever's tables but not Classic Era's · Changed = same ID with different values · Only in Classic Era = in Classic Era's tables but not Forever's.
+						Some Classic Era-only records are unused data; others still exist in Forever, so these are not confirmed removals.
+					</p>
+					@provDrawer("Headline SQL & build provenance", []string{
+						"Artifact: " + vm.DiffID + " (schema " + vm.SchemaVersion + ", tool " + vm.ToolVersion + ", sha256 " + vm.DiffSHA + ")",
+						"Policy: " + vm.Policy + " · locale " + vm.Locale + " · verdict labels: only_live = new in Forever, only_era (Classic Era-only) = IDs in Classic Era tables not found in Forever tables, changed = same ID with field differences",
+						"Forever pin: " + vm.LiveV + " · product " + vm.Live.Product + " · build_key " + vm.LiveBuildKey + " · locale " + dashIfEmpty(vm.Live.Locale) + " · " + vm.LiveHotfix,
+						"Era pin: " + vm.EraV + " · product " + vm.Era.Product + " · build_key " + vm.EraBuildKey + " · locale " + dashIfEmpty(vm.Era.Locale) + " · " + vm.EraHotfix,
+						"The held diff covers " + fmt.Sprintf("%d", len(vm.ArtifactKinds)) + " kinds: " + vm.ArtifactKindsCSV + " (entity verdicts, not single-table DBC row deltas).",
+						"SQL (item only_live): " + vm.Headlines[0].SQL,
+						"SQL (item only_era): " + vm.Headlines[1].SQL,
+						"SQL (item changed): " + vm.Headlines[2].SQL,
+						fmt.Sprintf("Served DB build: %s · diff summary counts equal diff_entity count(*) cross-check: %t", vm.ServedBuildLabel, vm.AllCountsMatch),
+					})
+					@provDrawer("Kind coverage SQL & provenance", []string{
+						"SQL: SELECT kind, verdict, count FROM diff_kind_summary ORDER BY kind, verdict",
+						"Cross-check SQL per cell: SELECT count(*) FROM diff_entity WHERE kind = '<kind>' AND verdict = '<verdict>'",
+						"Unchanged rows are identical on both builds by client-content hash and are not listed as new finds.",
+					})
 				</section>
 
-				<section id="buffs-nerfs" class="wn-card" aria-labelledby="buffs-nerfs-h">
-					<details>
-						<summary class="cursor-pointer text-base font-semibold"><span id="buffs-nerfs-h">Latest buffs and nerfs</span></summary>
-						<p class="wn-muted wn-measure" style="margin-top:6px">
-							We don't publish editorial buff/nerf rankings. You can see every changed spell's before-and-after values in the diff browser.
-						</p>
-						<ul class="wn-sub-list" style="margin-top:8px">
-							<li><a class="link link-primary" href="/diff?kind=spell&amp;verdict=changed">Changed spells in the diff browser</a></li>
-							<li><a class="link link-primary font-mono" href="/api/v1/diff/spell?verdict=changed">GET /api/v1/diff/spell?verdict=changed</a></li>
-						</ul>
-					</details>
-				</section>
+				<div class="wn-two-grid">
+					<section id="build-changelog" class="wn-card" aria-labelledby="build-changelog-h">
+						<details>
+							<summary class="cursor-pointer text-base font-semibold"><span id="build-changelog-h">Build changelog</span></summary>
+							<p class="wn-muted wn-measure" style="margin-top:6px">Compare numbers between specific game builds in the diff browser.</p>
+							<ul class="wn-sub-list" style="margin-top:8px">
+								<li><a class="link link-primary" href="/diff?mode=build">Build changelog</a></li>
+								<li><a class="link link-primary" href="/diff">Diff browser</a></li>
+								<li><a class="link link-primary font-mono" href="/api/v1/diff">GET /api/v1/diff</a></li>
+								<li><a class="link link-primary font-mono" href="/api/v1/diff/item?verdict=only_live&amp;page_size=6">GET /api/v1/diff/item</a></li>
+								<li><a class="link link-primary font-mono" href="/api/v1/diff/spell?verdict=changed&amp;page_size=4">GET /api/v1/diff/spell</a></li>
+							</ul>
+						</details>
+					</section>
+
+					<section id="buffs-nerfs" class="wn-card" aria-labelledby="buffs-nerfs-h">
+						<details>
+							<summary class="cursor-pointer text-base font-semibold"><span id="buffs-nerfs-h">Latest buffs and nerfs</span></summary>
+							<p class="wn-muted wn-measure" style="margin-top:6px">
+								We don't publish editorial buff/nerf rankings. You can see every changed spell's before-and-after values in the diff browser.
+							</p>
+							<ul class="wn-sub-list" style="margin-top:8px">
+								<li><a class="link link-primary" href="/diff?kind=spell&amp;verdict=changed">Changed spells in the diff browser</a></li>
+								<li><a class="link link-primary font-mono" href="/api/v1/diff/spell?verdict=changed">GET /api/v1/diff/spell?verdict=changed</a></li>
+							</ul>
+						</details>
+					</section>
+				</div>
 			</div>
 		</div>
 	}

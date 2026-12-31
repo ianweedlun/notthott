@@ -313,6 +313,17 @@ type KindSectionVM struct {
 	SampleCount    int
 }
 
+// KindKPI is one card in the S8 B Dashboard Workspace KPI strip. It is built
+// presentation-side from the held kind summary rows (never hardcoded counts)
+// and links to that kind's diff browser view.
+type KindKPI struct {
+	Kind   string
+	Label  string
+	Count  int64
+	CountF string
+	Href   string
+}
+
 // FilterOption is one bfilters kind option.
 type FilterOption struct {
 	Value    string
@@ -346,6 +357,7 @@ type ViewModel struct {
 	ArtifactKinds    []string
 	ArtifactKindsCSV string
 	Headlines        []HeadlineStat
+	KPIs             []KindKPI
 	Counts           []KindCountRow
 	NewSections      []KindSectionVM
 	ChangedSections  []KindSectionVM
@@ -359,6 +371,23 @@ func statePage(w http.ResponseWriter, r *http.Request, status int, title, messag
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(status)
 	_ = StatePage(meta, title, message).Render(r.Context(), w)
+}
+
+// buildKindKPIs builds the S8 B KPI strip straight from the held kind summary
+// rows: one card per held kind with its real only_live count and a link to
+// /diff?kind=<kind>. No count is ever hardcoded in the template.
+func buildKindKPIs(counts []KindCountRow) []KindKPI {
+	out := make([]KindKPI, 0, len(counts))
+	for _, row := range counts {
+		out = append(out, KindKPI{
+			Kind:   row.Kind,
+			Label:  row.Label,
+			Count:  row.OnlyLive,
+			CountF: render.FormatInt(row.OnlyLive),
+			Href:   "/diff?kind=" + url.QueryEscape(row.Kind),
+		})
+	}
+	return out
 }
 
 func sortedArtifactKinds(kinds []string) []string {
@@ -624,6 +653,7 @@ func handleWhatsNew(w http.ResponseWriter, r *http.Request) {
 				Link: "/diff?kind=item&verdict=changed", LinkLabel: "Browse changed items",
 			},
 		},
+		KPIs:            buildKindKPIs(counts),
 		Counts:          counts,
 		NewSections:     buildSections("only_live", NewSampleSize),
 		ChangedSections: buildSections("changed", ChangedSampleSize),
