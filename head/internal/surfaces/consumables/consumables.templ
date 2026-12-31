@@ -50,6 +50,7 @@ templ BrowsePage(meta render.PageMeta, vm BrowseViewModel) {
 				action="/consumables"
 				hx-get="/consumables"
 				hx-target="#browse-results"
+				hx-swap="outerHTML"
 				hx-push-url="true"
 			>
 				for _, ctrl := range vm.Controls {

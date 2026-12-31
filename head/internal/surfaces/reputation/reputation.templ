@@ -29,6 +29,7 @@ templ OverviewPage(meta render.PageMeta, vm OverviewViewModel) {
 				action="/reputation"
 				hx-get="/reputation"
 				hx-target="#browse-results"
+				hx-swap="outerHTML"
 				hx-push-url="true"
 			>
 				if vm.ShowAll {

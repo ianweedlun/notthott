@@ -22,6 +22,7 @@ templ BrowsePage(meta render.PageMeta, vm BrowseViewModel) {
 				action="/item-sets"
 				hx-get="/item-sets"
 				hx-target="#browse-results"
+				hx-swap="outerHTML"
 				hx-push-url="true"
 			>
 				for _, ctrl := range vm.Controls {

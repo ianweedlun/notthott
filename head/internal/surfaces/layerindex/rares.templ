@@ -35,6 +35,7 @@ templ RareIndexPage(vm RareIndexVM) {
 						action="/rares"
 						hx-get="/rares"
 						hx-target="#browse-results"
+						hx-swap="outerHTML"
 						hx-push-url="true"
 					>
 						<label class="fg-col grow">
