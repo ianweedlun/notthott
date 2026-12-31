@@ -156,7 +156,124 @@ func DevelopersPage(meta render.PageMeta) templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 11, " and imported by a reproducible pipeline. Game names and text remain Blizzard Entertainment's and are not covered by upstream data licenses.</li><li><code>world:questie</code> layer: community quest and world data from <a class=\"link link-primary\" href=\"https://github.com/Questie/QuestieDB\">Questie/QuestieDB</a> (Forever flavor, pinned commit <code>5a68449a377a079b5266ded5ce8bcc132586de17</code>) by the Questie team. Per <code>THIRD_PARTY-NOTICES.md</code>, listed contributors consented to GPLv3 while historic contributions remain unlicensed (\"all rights reserved\"); the QuestieDB dataset is not redistributed in this git repository.</li><li><code>world:inflight</code> layer: measured flight durations from <a class=\"link link-primary\" href=\"https://github.com/LudiusMaximus/InFlight\">LudiusMaximus/InFlight</a> (<code>Defaults.lua</code>, pinned commit <code>38c6a71a612f9dc0b0fa756f985bc518f21d36e4</code>), licensed MIT — Copyright (c) 2009-2024 TotalPackage, 2022 Deranjata, 2025-2026 LudiusMaximus.</li></ul></div></details></section></div>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 11, " and imported by a reproducible pipeline. Game names and text remain Blizzard Entertainment's and are not covered by upstream data licenses.</li><li><code>world:questie</code> layer: community quest and world data from <a class=\"link link-primary\" href=\"https://github.com/Questie/QuestieDB\">Questie/QuestieDB</a> (Forever flavor, pinned commit <code>5a68449a377a079b5266ded5ce8bcc132586de17</code>) by the Questie team. Per <code>THIRD_PARTY-NOTICES.md</code>, listed contributors consented to GPLv3 while historic contributions remain unlicensed (\"all rights reserved\"); the QuestieDB dataset is not redistributed in this git repository.</li><li><code>world:inflight</code> layer: measured flight durations from <a class=\"link link-primary\" href=\"https://github.com/LudiusMaximus/InFlight\">LudiusMaximus/InFlight</a> (<code>Defaults.lua</code>, pinned commit <code>38c6a71a612f9dc0b0fa756f985bc518f21d36e4</code>), licensed MIT — Copyright (c) 2009-2024 TotalPackage, 2022 Deranjata, 2025-2026 LudiusMaximus.</li></ul></div></details></section><section aria-label=\"Additional data sources and licenses\" class=\"space-y-3 min-w-0\"><h2 class=\"text-xs font-mono uppercase tracking-wider text-base-content/70\">Additional data sources &amp; licenses</h2><p class=\"text-sm text-base-content/80 max-w-prose\">Beyond the layers above, the lifted multi-source milestone ingests the sources below. Each keeps its own license and pinned version; full attribution texts sit in the closed details under each entry.</p><div class=\"space-y-2 rounded-box bg-base-200 border border-neutral px-4 py-3\"><h3 class=\"text-sm font-semibold text-base-content\">Client database (DB2)</h3><p class=\"text-sm text-base-content/80\" style=\"max-width:68ch\">In-house extracted DB2 rows, pinned to client build ")
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			var templ_7745c5c3_Var11 string
+			templ_7745c5c3_Var11, templ_7745c5c3_Err = templ.JoinStringErrs(buildVersion)
+			if templ_7745c5c3_Err != nil {
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/developers/developers.templ`, Line: 146, Col: 72}
+			}
+			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var11))
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 12, " and imported by a reproducible pipeline — used here for item effect spell links and pet food labels. Game names and text remain Blizzard Entertainment's and are not covered by upstream data licenses.</p></div><div class=\"space-y-2 rounded-box bg-base-200 border border-neutral px-4 py-3\"><h3 class=\"text-sm font-semibold text-base-content\">CMaNGOS classic-db · GPL-3.0 · <a class=\"link link-primary\" href=\"https://github.com/cmangos/classic-db\" rel=\"noopener noreferrer\">github.com/cmangos/classic-db</a></h3><p class=\"text-sm text-base-content/80\" style=\"max-width:68ch\">Interior NPC spawn positions for dungeon floors, from CMaNGOS classic-db under GPL-3.0.</p><details class=\"text-sm text-base-content/80 rounded-box bg-base-200 border border-neutral px-4 py-2\"><summary class=\"cursor-pointer\">Pinned commit and attribution</summary><p class=\"mt-2\" style=\"max-width:68ch; overflow-wrap:anywhere\">")
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			var templ_7745c5c3_Var12 string
+			templ_7745c5c3_Var12, templ_7745c5c3_Err = templ.JoinStringErrs(cmangosAttributionLine)
+			if templ_7745c5c3_Err != nil {
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/developers/developers.templ`, Line: 160, Col: 93}
+			}
+			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var12))
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 13, "</p><p class=\"mt-2 text-xs font-mono\" style=\"overflow-wrap:anywhere\">commit ")
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			var templ_7745c5c3_Var13 string
+			templ_7745c5c3_Var13, templ_7745c5c3_Err = templ.JoinStringErrs(cmangosPinnedCommit)
+			if templ_7745c5c3_Err != nil {
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/developers/developers.templ`, Line: 161, Col: 99}
+			}
+			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var13))
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 14, "</p></details></div><div class=\"space-y-2 rounded-box bg-base-200 border border-neutral px-4 py-3\"><h3 class=\"text-sm font-semibold text-base-content\">pfQuest · MIT · <a class=\"link link-primary\" href=\"https://github.com/shagu/pfQuest\" rel=\"noopener noreferrer\">github.com/shagu/pfQuest</a></h3><p class=\"text-sm text-base-content/80\" style=\"max-width:68ch\">Classic interior map bounds used to calibrate dungeon floor maps (bounds only, not map art), under the MIT license.</p><details class=\"text-sm text-base-content/80 rounded-box bg-base-200 border border-neutral px-4 py-2\"><summary class=\"cursor-pointer\">MIT license text</summary><pre class=\"mt-2\" style=\"white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px\">")
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			var templ_7745c5c3_Var14 string
+			templ_7745c5c3_Var14, templ_7745c5c3_Err = templ.JoinStringErrs(pfQuestMITLicense)
+			if templ_7745c5c3_Err != nil {
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/developers/developers.templ`, Line: 175, Col: 110}
+			}
+			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var14))
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 15, "</pre><p class=\"mt-2 text-xs font-mono\" style=\"overflow-wrap:anywhere\">commit ")
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			var templ_7745c5c3_Var15 string
+			templ_7745c5c3_Var15, templ_7745c5c3_Err = templ.JoinStringErrs(pfQuestPinnedCommit)
+			if templ_7745c5c3_Err != nil {
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/developers/developers.templ`, Line: 176, Col: 99}
+			}
+			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var15))
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 16, "</p></details></div><div class=\"space-y-2 rounded-box bg-base-200 border border-neutral px-4 py-3\"><h3 class=\"text-sm font-semibold text-base-content\">WhatItDrops · GPL-3.0 · <a class=\"link link-primary\" href=\"https://github.com/SokratisV/WhatItDrops\" rel=\"noopener noreferrer\">github.com/SokratisV/WhatItDrops</a></h3><p class=\"text-sm text-base-content/80\" style=\"max-width:68ch\">Forever NPC loot compilation: resolved drop chances for the Forever server, distributed under GPL-3.0 with the upstream data credits below.</p><details class=\"text-sm text-base-content/80 rounded-box bg-base-200 border border-neutral px-4 py-2\"><summary class=\"cursor-pointer\">Upstream data credits and licenses</summary><pre class=\"mt-2\" style=\"white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px\">")
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			var templ_7745c5c3_Var16 string
+			templ_7745c5c3_Var16, templ_7745c5c3_Err = templ.JoinStringErrs(whatItDropsLicenseData)
+			if templ_7745c5c3_Err != nil {
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/developers/developers.templ`, Line: 190, Col: 115}
+			}
+			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var16))
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 17, "</pre><p class=\"mt-2 text-xs font-mono\" style=\"overflow-wrap:anywhere\">commit ")
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			var templ_7745c5c3_Var17 string
+			templ_7745c5c3_Var17, templ_7745c5c3_Err = templ.JoinStringErrs(whatItDropsPinnedCommit)
+			if templ_7745c5c3_Err != nil {
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/developers/developers.templ`, Line: 191, Col: 103}
+			}
+			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var17))
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 18, "</p></details></div><div class=\"space-y-2 rounded-box bg-base-200 border border-neutral px-4 py-3\"><h3 class=\"text-sm font-semibold text-base-content\">ForeverDB.net quest rates · GPL-3.0</h3><p class=\"text-sm text-base-content/80\" style=\"max-width:68ch\">Quest item drop rates collected via dondata. Data from ForeverDB.net (https://foreverdb.net)</p><details class=\"text-sm text-base-content/80 rounded-box bg-base-200 border border-neutral px-4 py-2\"><summary class=\"cursor-pointer\">Credit details</summary><pre class=\"mt-2\" style=\"white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px\">")
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			var templ_7745c5c3_Var18 string
+			templ_7745c5c3_Var18, templ_7745c5c3_Err = templ.JoinStringErrs(foreverDBCreditBlock)
+			if templ_7745c5c3_Err != nil {
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/developers/developers.templ`, Line: 202, Col: 113}
+			}
+			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var18))
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 19, "</pre></details></div><div class=\"space-y-2 rounded-box bg-base-200 border border-neutral px-4 py-3\"><h3 class=\"text-sm font-semibold text-base-content\">OneForAll - Forever · GPL-3.0-or-later · Copyright (C) 2026 Smoergi · <a class=\"link link-primary\" href=\"https://github.com/smoergi/OneForAll_Forever\" rel=\"noopener noreferrer\">github.com/smoergi/OneForAll_Forever</a></h3><p class=\"text-sm text-base-content/80\" style=\"max-width:68ch\">Used for Camping object and crafting station data only.</p><details class=\"text-sm text-base-content/80 rounded-box bg-base-200 border border-neutral px-4 py-2\"><summary class=\"cursor-pointer\">ProfessionDB MIT notice</summary><pre class=\"mt-2\" style=\"white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px\">")
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			var templ_7745c5c3_Var19 string
+			templ_7745c5c3_Var19, templ_7745c5c3_Err = templ.JoinStringErrs(professionDBMIT)
+			if templ_7745c5c3_Err != nil {
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/developers/developers.templ`, Line: 216, Col: 108}
+			}
+			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var19))
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 20, "</pre></details></div></section></div>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}

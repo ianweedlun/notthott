@@ -7,7 +7,8 @@
 //   - `icon_fdid` on 25 families (all 25 PNGs present in the icon sidecar; absent
 //     on 28 Remote Control and 310 Felguard -> honest placeholder, never broken img);
 //   - `pet_food_mask` on all 27 (diet bitmask; 0 on 8 rows, non-zero on 19; food
-//     bit labels are NOT held in the client export and are never invented);
+//     bit labels come from the client ItemPetFood table — bit (ID-1) — see
+//     formatPetFoodMask; the numeric mask itself stays in provenance drawers);
 //   - `npc` statements carry ONLY name, level, zone, subname — no family property —
 //     so a creature-by-family join is NOT held in the served statement model and
 //     creature links are honestly omitted with the reason stated on page.
@@ -239,12 +240,33 @@ func numericIDLess(a, b string) bool {
 	return a < b
 }
 
-// FoodMaskLabel renders the raw diet bitmask honestly without inventing food labels.
+// FoodMaskLabel renders the raw diet bitmask honestly. It is kept for the
+// provenance drawers, where the numeric mask stays verbatim.
 func FoodMaskLabel(mask int64) string {
 	if mask == 0 {
 		return "Food mask 0 (no diet bits set)"
 	}
 	return fmt.Sprintf("Food mask %d", mask)
+}
+
+// petFoodLabels lists the client ItemPetFood table labels in bit order:
+// bit (ID-1), ID 1..8.
+var petFoodLabels = []string{"Meat", "Fish", "Cheese", "Bread", "Fungus", "Fruit", "Raw Meat", "Raw Fish"}
+
+// formatPetFoodMask converts a pet-food diet bitmask to its clean label list,
+// ordered by ascending bit. Mask 0 (no diet recorded) yields "" so callers
+// render no diet line at all.
+func formatPetFoodMask(mask int) string {
+	if mask <= 0 {
+		return ""
+	}
+	labels := make([]string, 0, len(petFoodLabels))
+	for bit, label := range petFoodLabels {
+		if mask&(1<<uint(bit)) != 0 {
+			labels = append(labels, label)
+		}
+	}
+	return strings.Join(labels, ", ")
 }
 
 // FieldVM is one human-labelled statement row with its provenance drawer.
@@ -267,6 +289,7 @@ type FamilyCardVM struct {
 	IconOK        bool
 	FoodMask      int64
 	FoodLabel     string
+	DietText      string
 	TalentType    int64
 	SkillLine0    int64
 	SkillLine1    int64
@@ -382,6 +405,7 @@ func buildBrowseVM(recs []FamilyRecord, f BrowseFilter) BrowseViewModel {
 			IconOK:        iconSidecarPresent(rec.IconFDID),
 			FoodMask:      rec.PetFoodMask,
 			FoodLabel:     FoodMaskLabel(rec.PetFoodMask),
+			DietText:      formatPetFoodMask(int(rec.PetFoodMask)),
 			TalentType:    rec.PetTalentType,
 			SkillLine0:    rec.SkillLine0,
 			SkillLine1:    rec.SkillLine1,
@@ -438,7 +462,10 @@ func plainValue(r oracle2.FieldRow) (string, string) {
 	switch r.Property {
 	case "pet_food_mask":
 		v, _ := jsonInt(r.ValueJSON)
-		return FoodMaskLabel(v) + " — raw client bitmask, food labels not held", "present"
+		if diet := formatPetFoodMask(int(v)); diet != "" {
+			return diet + fmt.Sprintf(" — %s", FoodMaskLabel(v)), "present"
+		}
+		return FoodMaskLabel(v), "present"
 	case "pet_talent_type":
 		v, _ := jsonInt(r.ValueJSON)
 		if v == 0 {
@@ -457,6 +484,7 @@ type DetailViewModel struct {
 	IconOK        bool
 	HasIconStmt   bool
 	FoodLabel     string
+	DietText      string
 	Fields        []FieldVM
 	TargetBuild   string
 	JSONHref      string
@@ -470,6 +498,7 @@ func buildDetailVM(rec *FamilyRecord, meta oracle2.BuildMeta, stmts []oracle2.St
 		IconOK:      iconSidecarPresent(rec.IconFDID),
 		HasIconStmt: rec.HasIcon,
 		FoodLabel:   FoodMaskLabel(rec.PetFoodMask),
+		DietText:    formatPetFoodMask(int(rec.PetFoodMask)),
 		TargetBuild: meta.TargetBuild,
 		JSONHref:    "/pets/" + rec.ID + "?format=json",
 	}
