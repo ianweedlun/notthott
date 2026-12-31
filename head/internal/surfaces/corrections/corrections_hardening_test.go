@@ -291,8 +291,8 @@ func TestCorrectionsPageShowsAllowedFieldHints(t *testing.T) {
 			t.Errorf("control %d name = %q, want %q", i, name, wantNames[i])
 		}
 	})
-	if got, _ := doc.Find(`form[action="/corrections"] input#f-id[name="id"]`).Attr("type"); got != "number" {
-		t.Errorf("id input type = %q, want number", got)
+	if got, _ := doc.Find(`form[action="/corrections"] input#f-id[name="id"]`).Attr("type"); got != "text" {
+		t.Errorf("id input type = %q, want text", got)
 	}
 
 	// Allowed field names for both kinds are visible in the form hint text.

@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"sort"
@@ -337,6 +338,80 @@ func errorPage(w http.ResponseWriter, r *http.Request, status int, title, messag
 	_ = ErrorPage(pageMetaFor(r.Context(), title), title, message).Render(r.Context(), w)
 }
 
+// parseRecordRef extracts a positive record ID (and, when the input is a
+// record link, the record kind) from the "ID or link" field. Plain digits
+// return an empty kind so the form's kind handling applies unchanged; a
+// pasted path or absolute URL must be exactly /<items|spells>/<digits> with
+// an optional trailing slash (query/fragment are stripped by URL parsing).
+// Only item/spell are supported kinds on this surface, so /quests/ and
+// /npcs/ links are rejected like any other malformed reference.
+func parseRecordRef(raw string) (id string, kind string, err error) {
+	s := strings.TrimSpace(raw)
+	if s == "" {
+		return "", "", fmt.Errorf("empty record reference")
+	}
+	isDigits := func(v string) bool {
+		if v == "" {
+			return false
+		}
+		for _, c := range v {
+			if c < '0' || c > '9' {
+				return false
+			}
+		}
+		return true
+	}
+	positiveID := func(digits string) (string, error) {
+		n, perr := strconv.ParseInt(digits, 10, 64)
+		if perr != nil || n <= 0 {
+			return "", fmt.Errorf("invalid record ID %q", digits)
+		}
+		return strconv.FormatInt(n, 10), nil
+	}
+	if isDigits(s) {
+		id, err := positiveID(s)
+		return id, "", err
+	}
+	var path string
+	switch {
+	case strings.Contains(s, "://"):
+		u, perr := url.Parse(s)
+		if perr != nil || u.Scheme == "" || u.Host == "" {
+			return "", "", fmt.Errorf("invalid record link %q", raw)
+		}
+		path = u.Path
+	case strings.HasPrefix(s, "/"):
+		u, perr := url.Parse(s)
+		if perr != nil {
+			return "", "", fmt.Errorf("invalid record link %q", raw)
+		}
+		path = u.Path
+	default:
+		return "", "", fmt.Errorf("invalid record reference %q", raw)
+	}
+	parts := strings.Split(path, "/")
+	// Strict shape: ["", "<plural>", "<digits>"] with optional trailing "".
+	if len(parts) < 3 || parts[0] != "" || (len(parts) != 3 && !(len(parts) == 4 && parts[3] == "")) {
+		return "", "", fmt.Errorf("invalid record link %q", raw)
+	}
+	switch parts[1] {
+	case "items":
+		kind = "item"
+	case "spells":
+		kind = "spell"
+	default:
+		return "", "", fmt.Errorf("invalid record link %q", raw)
+	}
+	if !isDigits(parts[2]) {
+		return "", "", fmt.Errorf("invalid record link %q", raw)
+	}
+	id, err = positiveID(parts[2])
+	if err != nil {
+		return "", "", err
+	}
+	return id, kind, nil
+}
+
 func handleCorrectionsPost(w http.ResponseWriter, r *http.Request) {
 	if err := r.ParseForm(); err != nil {
 		errorPage(w, r, http.StatusBadRequest, "Bad request", "Malformed form submission.")
@@ -350,8 +425,17 @@ func handleCorrectionsPost(w http.ResponseWriter, r *http.Request) {
 		errorPage(w, r, http.StatusBadRequest, "Bad request", "Kind must be item or spell.")
 		return
 	}
-	idRaw := strings.TrimSpace(r.FormValue("id"))
-	ident, err := strconv.ParseInt(idRaw, 10, 64)
+	idStr, urlKind, err := parseRecordRef(r.FormValue("id"))
+	if err != nil {
+		errorPage(w, r, http.StatusBadRequest, "Bad request", "Record ID must be an integer.")
+		return
+	}
+	// A pasted record link names its kind explicitly; it wins over the
+	// kind select so the proposal is filed against the linked record.
+	if urlKind != "" {
+		kind = urlKind
+	}
+	ident, err := strconv.ParseInt(idStr, 10, 64)
 	if err != nil {
 		errorPage(w, r, http.StatusBadRequest, "Bad request", "Record ID must be an integer.")
 		return
