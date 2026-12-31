@@ -804,11 +804,12 @@ func QueryBrowseRecords(ctx context.Context, pool *pgxpool.Pool, kind string, f 
 		} else if f.Zone != "" {
 			where = append(where, fmt.Sprintf("(zn.value_json #>> '{}') = %s", addArg(f.Zone)))
 		}
+		// NPC level is stored as a 2-element JSON array [low, high]; filters use band overlap.
 		if f.LevelMin != nil {
-			where = append(where, fmt.Sprintf("(lv.value_json #>> '{}') ~ '^-?[0-9]+$' AND (lv.value_json #>> '{}')::int >= %s", addArg(*f.LevelMin)))
+			where = append(where, fmt.Sprintf("jsonb_typeof(lv.value_json) = 'array' AND (lv.value_json->>1) ~ '^-?[0-9]+$' AND (lv.value_json->>1)::int >= %s", addArg(*f.LevelMin)))
 		}
 		if f.LevelMax != nil {
-			where = append(where, fmt.Sprintf("(lv.value_json #>> '{}') ~ '^-?[0-9]+$' AND (lv.value_json #>> '{}')::int <= %s", addArg(*f.LevelMax)))
+			where = append(where, fmt.Sprintf("jsonb_typeof(lv.value_json) = 'array' AND (lv.value_json->>0) ~ '^-?[0-9]+$' AND (lv.value_json->>0)::int <= %s", addArg(*f.LevelMax)))
 		}
 
 	case "object":
