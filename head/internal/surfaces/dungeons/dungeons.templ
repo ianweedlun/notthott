@@ -80,6 +80,7 @@ table.results .dungeons-zone-col { overflow-wrap: break-word; }
 					action="/dungeons"
 					hx-get="/dungeons"
 					hx-target="#browse-results"
+					hx-swap="outerHTML"
 					hx-push-url="true"
 				>
 					for _, ctrl := range vm.Controls {

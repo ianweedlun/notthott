@@ -28,6 +28,7 @@ templ InPlacePage(vm InPlaceVM) {
 				action="/trainers/in_place"
 				hx-get="/trainers/in_place"
 				hx-target="#browse-results"
+				hx-swap="outerHTML"
 				hx-push-url="true"
 			>
 				<label class="flex flex-col gap-1 text-xs text-base-content/70">

@@ -156,6 +156,7 @@ templ LayerPage(vm IndexVM) {
 						action={ templ.SafeURL("/" + vm.Kind) }
 						hx-get={ templ.SafeURL("/" + vm.Kind) }
 						hx-target="#browse-results"
+						hx-swap="outerHTML"
 						hx-push-url="true"
 					>
 						<label class="fg-col grow">
