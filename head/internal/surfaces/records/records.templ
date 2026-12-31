@@ -120,9 +120,11 @@ templ BrowsePage(meta render.PageMeta, vm BrowseViewModel) {
 					}
 					<div class="browse-filter-actions">
 						<button type="submit" class="bf-btn">Filter</button>
-						if vm.HasFilters {
-							<a class="bf-clear link link-hover" href={ templ.SafeURL("/" + vm.Meta.Plural) }>Clear filters</a>
-						}
+						<span id="bf-clear-slot" style="display:contents">
+							if vm.HasFilters {
+								<a class="bf-clear link link-hover" href={ templ.SafeURL("/" + vm.Meta.Plural) }>Clear filters</a>
+							}
+						</span>
 					</div>
 				</div>
 				if len(vm.MoreFields) > 0 {
@@ -363,6 +365,15 @@ templ browseSpellsTable(vm BrowseViewModel) {
 			</tbody>
 		</table>
 	</div>
+}
+
+templ BrowseResultsPartial(vm BrowseViewModel) {
+	@BrowseResults(vm)
+	<span id="bf-clear-slot" hx-swap-oob="innerHTML" style="display:none">
+		if vm.HasFilters {
+			<a class="bf-clear link link-hover" href={ templ.SafeURL("/" + vm.Meta.Plural) }>Clear filters</a>
+		}
+	</span>
 }
 
 templ BrowseResults(vm BrowseViewModel) {
