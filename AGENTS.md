@@ -21,7 +21,7 @@ Old root docs (`PLAN.md`, `FEATURES.md`, `ORACLE.md`, `DECISIONS-LOG.md`, `GOAL.
 
 ## Non-negotiable data and safety boundaries
 
-- Production PostgreSQL (`oracle_v3_gqfill_f882c777`): agents run **`SELECT` only** — never insert/update/delete/drop/rename prod data or the database.
+- Production PostgreSQL (`oracle_v3_gqfill_f882c777`): agents run **`SELECT` only** — never write prod data. For live-PG tests/queries use read-only DSN `NOTTHOTT_DSN="$(cat /home/ian/notthott-serve/agent-ro-dsn)"` (never prod writer DSN).
 - Never bulk-export competitor sites/databases. Never commit Blizzard data files, icon/model art, or asset packs to git — art lives in sidecar directories outside the repo (`/home/ian/notthott-icons`, `/home/ian/notthott-maps`, model sidecar dirs) served by the Go binary.
 - Never copy competitor descriptions or brand strings into served HTML/API payloads (no `wowhead` string in served output). Competitor references (ForeverDB, Wowhead via permitted tools) are for layout inspiration and offline cross-checking only.
 - Keep AGPL license and third-party attribution (`THIRD_PARTY-NOTICES.md`, ForeverDB/Questie/etc. credits and layer attributions) present on the `/developers` page and in provenance drawers — never strip attribution to clean up UI.
@@ -38,7 +38,7 @@ Old root docs (`PLAN.md`, `FEATURES.md`, `ORACLE.md`, `DECISIONS-LOG.md`, `GOAL.
 
 ## Git, PR, landing, and deployment
 
-- **`main` is PR-gated** by GitHub ruleset `main-gate` (owner-managed): **pull request + green required status check `test` + squash merge ONLY** (`ci.yml` runs two Go/PostgreSQL jobs, `test` and `head` — keep both green; never merge with a failing check). Never push directly to `main`, never force-push, never rewrite published history.
+- **`main` is PR-gated** by GitHub ruleset `main-gate` (owner-managed): **pull request + green required status checks `test` and `head` + squash merge ONLY** (both enforced by `main-gate`; never merge with a failing check). Never push directly to `main`, never force-push, never rewrite published history.
 - `gh` CLI works with `GH_CONFIG_DIR=/home/ian/.config/gh` (account `damnithermes`, write — not admin). PR titles use `and` rather than `&`. Verify merges via `gh pr view <n> --json state,mergedAt,statusCheckRollup`.
 - Commit explicit paths in worktrees (`git worktree add --detach /home/ian/notthott-wt/<name> <sha>` or `git worktree add -b <branch> ... origin/main`) — never `git add -A` in the shared checkout (`/home/ian/projects/notthott`, whose local `main` tracks `origin/main`).
 - Never commit `sketches/` or local scratch directories (`.local/`, `qa-logs/`, `qa-tree/`, `repo/`, `wt-sweep/`).
