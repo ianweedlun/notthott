@@ -419,6 +419,43 @@ func parseBrowseFilter(r *http.Request) (oracle2.ZoneBrowseFilter, error) {
 	return f, nil
 }
 
+// validateBrowseFilterOptions rejects filter values the /zones filter selects
+// do not offer: unknown state codes and continent IDs outside the distinct
+// option set returned by QueryZoneBrowseOptions. Valid option values (and the
+// empty "Any" value) always pass so every value the page renders stays
+// reachable with HTTP 200.
+func validateBrowseFilterOptions(f oracle2.ZoneBrowseFilter, opts oracle2.ZoneBrowseOptions) error {
+	if f.State != "" {
+		valid := false
+		for _, st := range opts.States {
+			if st == f.State {
+				valid = true
+				break
+			}
+		}
+		if !valid {
+			return fmt.Errorf("invalid state %q", f.State)
+		}
+	}
+	if f.Continent != "" {
+		id, err := strconv.ParseInt(f.Continent, 10, 64)
+		if err != nil {
+			return fmt.Errorf("invalid continent %q", f.Continent)
+		}
+		valid := false
+		for _, c := range opts.Continents {
+			if c == id {
+				valid = true
+				break
+			}
+		}
+		if !valid {
+			return fmt.Errorf("invalid continent %q", f.Continent)
+		}
+	}
+	return nil
+}
+
 func buildControls(opts oracle2.ZoneBrowseOptions, f oracle2.ZoneBrowseFilter) ([]FilterControl, bool) {
 	controls := []FilterControl{{Param: "q", Label: "Name", Type: "text", Value: f.Query}}
 	if len(opts.States) > 0 {
@@ -532,9 +569,6 @@ func handleBrowse(w http.ResponseWriter, r *http.Request) {
 		if err == nil {
 			opts, err = stub.QueryZoneBrowseOptions(r.Context())
 		}
-		if err == nil {
-			res, err = stub.QueryZonesBrowse(r.Context(), queryFilter)
-		}
 	} else {
 		if pool == nil {
 			http.Error(w, "database pool not configured", http.StatusServiceUnavailable)
@@ -544,9 +578,22 @@ func handleBrowse(w http.ResponseWriter, r *http.Request) {
 		if err == nil {
 			opts, err = oracle2.QueryZoneBrowseOptions(r.Context(), pool)
 		}
-		if err == nil {
-			res, err = oracle2.QueryZonesBrowse(r.Context(), pool, queryFilter)
-		}
+	}
+	if err != nil {
+		http.Error(w, "database error", http.StatusInternalServerError)
+		return
+	}
+	// Enum filter validation runs against the same option set the page renders
+	// in its State and Continent selects, so unknown values return 400 instead
+	// of a misleading 200 zero-results page.
+	if verr := validateBrowseFilterOptions(filter, opts); verr != nil {
+		http.Error(w, verr.Error(), http.StatusBadRequest)
+		return
+	}
+	if hasStub {
+		res, err = stub.QueryZonesBrowse(r.Context(), queryFilter)
+	} else {
+		res, err = oracle2.QueryZonesBrowse(r.Context(), pool, queryFilter)
 	}
 	if err != nil {
 		http.Error(w, "database error", http.StatusInternalServerError)
