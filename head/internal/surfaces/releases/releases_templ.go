@@ -1312,7 +1312,7 @@ func CookbookPage(vm CookbookViewModel) templ.Component {
 					return templ_7745c5c3_Err
 				}
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 123, "<details class=\"text-sm\"><summary class=\"cursor-pointer text-base-content/85 font-semibold\">Where this came from</summary><p class=\"text-xs text-base-content/75 mt-2 max-w-prose\">Recipes mirror the Go cookbook in <code>head/README.md</code>; the live verification values come from the PostgreSQL statement store; pinned layer rows come from the attached release metadata index. The diff pages read the held diff artifact read-only as a pinned display layer — no diff is recomputed from PostgreSQL. <a class=\"link link-primary\" href=\"/diff\">Open /diff</a>.</p></details></div>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 123, "<details class=\"text-sm\"><summary class=\"cursor-pointer text-base-content/85 font-semibold\">Where this came from</summary><p class=\"text-xs text-base-content/75 mt-2 max-w-prose\">Recipes mirror the Go cookbook in <code>head/internal/pipeline/oracle</code>; the live verification values come from the PostgreSQL statement store; pinned layer rows come from the attached release metadata index. The diff pages read the held diff artifact read-only as a pinned display layer — no diff is recomputed from PostgreSQL. <a class=\"link link-primary\" href=\"/diff\">Open /diff</a>.</p></details></div>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}

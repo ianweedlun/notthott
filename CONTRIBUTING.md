@@ -1,12 +1,11 @@
 # CONTRIBUTING.md — Notthott contributor guide
 
-Notthott is a self-hostable World of Warcraft Forever (`wowf`) reference site, JSON API (`/api/v1`), and deterministic Ask service built from pinned client and world data in PostgreSQL. It has a Go/templ HTTP head (`head/`) and a Python extraction/validation toolkit (`toolkit/`). Repo code is licensed under **AGPL-3.0** (`LICENSE`); third-party data licenses and pins are listed in `THIRD_PARTY-NOTICES.md` and `head/THIRD-PARTY-PINS.md` and served on `/developers`.
+Notthott is a self-hostable World of Warcraft Forever (`wowf`) reference site, JSON API (`/api/v1`), and deterministic Ask service built from pinned client and world data in PostgreSQL. It has a Go/templ HTTP head (`head/`) and a Python extraction/validation toolkit (`toolkit/`). Repo code is licensed under **AGPL-3.0** (`LICENSE`); third-party data licenses and pins are listed in `THIRD_PARTY-NOTICES.md` and served on `/developers`.
 
 ## Documentation policy
 
-- `AGENTS.md` and `CONTRIBUTING.md` are the only general documentation files in the repository (besides license/legal notices and package-local README/pin files).
-- Do **not** add `PLAN.md`, `FEATURES.md`, `ORACLE.md`, `DECISIONS-LOG.md`, `GOAL.md`, roadmaps, design briefs, or dated QA/evidence markdown under `docs/`. Verification evidence belongs in PR descriptions and run metadata.
-- `python-legacy` CI runs `scripts/doc_lint.py` and `toolkit/tests/test_doc_lint.py`. Any git-tracked `.md` file outside `docs/evidence/**` must be listed in `references/doc-lint-manifest.json`. If you ever add a required markdown file, update that manifest and run both scripts before pushing.
+- Exactly **7 `.md` files** exist in git: `AGENTS.md`, `CONTRIBUTING.md`, three legal/notice files (`THIRD_PARTY-NOTICES.md`, `ART-AND-TAKEDOWN-POLICY.md`, `NAME-CLEARANCE.md`), and the two `.github/ISSUE_TEMPLATE/*.md` templates (`LICENSE` is non-markdown).
+- Do **not** add any other markdown files to the repository — no `docs/` evidence files, package READMEs, validation logs, manifests, or roadmap files. The doc-lint script, test, and manifest were removed; verification evidence belongs in PR descriptions and run metadata.
 
 ## Repository layout
 
@@ -19,8 +18,8 @@ Notthott is a self-hostable World of Warcraft Forever (`wowf`) reference site, J
   - `internal/askengine/` — deterministic Ask parser/evaluator/renderers (no LLM in answer path); `eval_all_test.go` runs the live PostgreSQL eval suite.
   - `internal/render/` — global page shell, navigation/footer (`nav.go`), shared UI components; `internal/surfaces/` — page handlers, templ templates, and `apiv1` JSON API (`apiv1/openapi.json`); `internal/gatekit/` — test harness for live server/browser checks; `static/` — embedded `app.css` and JS assets.
 - `toolkit/` — Python package `notthott-toolkit`, tests (`toolkit/tests/`), validation eval sets (`toolkit/validation/`), OpenAPI source (`toolkit/scripts/generate_openapi_json.py` writes `toolkit/notthott/data/openapi.json`), and live truth probe (`toolkit/scripts/qa_truth_probe.py`).
-- `scripts/` — CI helper scripts, including `run_unittest_parallel.py`, `smoke_install.sh`, `ci_change_gate.sh`, and `doc_lint.py`. Legacy `scripts/verify_*.sh` scripts are historical — CI rejects newly added ones; write Go tests instead.
-- `.github/workflows/ci.yml` — CI pipeline (`test`, `python-legacy`, `head` jobs). `references/` — `doc-lint-manifest.json` (config for tested doc lint).
+- `scripts/` — CI helper scripts (`run_unittest_parallel.py`, `smoke_install.sh`, `ci_change_gate.sh`). Legacy `scripts/verify_*.sh` scripts are historical — CI rejects newly added ones; write Go tests instead.
+- `.github/workflows/ci.yml` — CI pipeline (`test`, `python-legacy`, `head` jobs).
 
 ## Prerequisites
 
@@ -72,7 +71,7 @@ Load data through one of the real pipeline entry points:
 
 - Staged oracle SQLite into PostgreSQL: `cd head && go run ./cmd/oracle2load --from <oracle-staging.sqlite> --dsn "$NOTTHOTT_DSN"`.
 - Direct Go importers on `notthott` binary: `./bin/notthott world-import`, `import-polestar`, `import-eglink`, `import-cjber` (run `<subcommand> --help` for source directory, commit pin, and `--dry-run` flags).
-- Python extraction tools in `toolkit/` produce exports and staging files (see `toolkit/pyproject.toml` and package modules; Python package layout and release pins are in `head/README.md` and `toolkit/README.md`).
+- Python extraction tools in `toolkit/` produce exports and staging files (after `python -m pip install -e "./toolkit[test]"`, the `notthott` console script provides `notthott --help`).
 - Quick CI fixture smoke without a client install: apply `head/cmd/dbverify/testdata/ci_provenance_fixture.sql` on top of schema + migration `001` in a test database and run `go run ./cmd/dbverify -dsn "$NOTTHOTT_DSN" -fixture` (exact expected reprohash and base-URL check commands are in the `test` job of `.github/workflows/ci.yml`).
 
 ## Testing
@@ -114,8 +113,6 @@ bash scripts/smoke_install.sh
 python3 -m compileall -q toolkit/notthott toolkit/validation
 ```
 
-Note on `test_doc_lint.py`: its manifest assertions expect `immutable_exclusions` to include `docs/evidence/**` and `CLIENT-DISCOVERY-2.md` to be classified `historical` — keep those manifest entries even though `docs/` and `CLIENT-DISCOVERY-2.md` are no longer in the tree. Only general docs marked `living` are link-checked.
-
 ## Pull requests and merging
 
 - Repo uses **SHA-256 Git object format** — full SHAs are **64 hex characters**.
@@ -154,5 +151,5 @@ A self-hosted Notthott instance needs four things outside git: a PostgreSQL 18 d
 ## Legal, licenses, and data attribution
 
 - Repo source code is licensed under the **GNU Affero General Public License v3 (`LICENSE`)**.
-- Third-party data and tool licenses are in `THIRD_PARTY-NOTICES.md` and `head/THIRD-PARTY-PINS.md` and displayed on `/developers`. QuestieDB, ForeverDB, and other source attributions must remain visible on `/developers` and in data provenance `<details>` drawers — never strip them.
+- Third-party data and tool licenses are in `THIRD_PARTY-NOTICES.md` and displayed on `/developers`. QuestieDB, ForeverDB, and other source attributions must remain visible on `/developers` and in data provenance `<details>` drawers — never strip them.
 - Blizzard game names, client strings, and extracted icon/map/model art remain Blizzard Entertainment's property; art sidecars are not redistributed in this repository (`ART-AND-TAKEDOWN-POLICY.md`).
