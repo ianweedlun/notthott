@@ -23,14 +23,7 @@ templ familyIcon(iconID int64, ok bool, name string, large bool) {
 			<img src={ fmt.Sprintf("/icons/%d.png", iconID) } alt={ name } loading="lazy" class="w-full h-full object-cover"/>
 		</span>
 	} else {
-		<span class={ "inline-flex flex-col items-center justify-center rounded border border-neutral bg-base-300 text-base-content/60 shrink-0", templ.KV("pf-tile-lg", large), templ.KV("w-6 h-6", !large) } data-icon-state="placeholder" aria-label="No icon image">
-			if large {
-				<span class="text-sm font-semibold leading-none">?</span>
-				<span class="text-xs leading-tight">no icon</span>
-			} else {
-				<span class="text-xs" aria-hidden="true">?</span>
-			}
-		</span>
+		<span class={ "inline-flex items-center justify-center rounded border border-neutral bg-base-300 overflow-hidden shrink-0", templ.KV("pf-tile-lg", large), templ.KV("w-6 h-6", !large) } aria-hidden="true"></span>
 	}
 }
 
@@ -238,9 +231,9 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 						<p class="text-sm text-base-content/80">Hunter pet family #{ vm.ID }</p>
 						if !vm.IconOK {
 							if vm.HasIconStmt {
-								<p class="text-xs text-base-content/70">This family's icon image ({ fmt.Sprintf("%d", vm.IconID) }) isn't available yet — showing a placeholder.</p>
+								<p class="text-xs text-base-content/70">This family's icon image ({ fmt.Sprintf("%d", vm.IconID) }) isn't available yet.</p>
 							} else {
-								<p class="text-xs text-base-content/70">This family has no icon image recorded — showing a placeholder.</p>
+								<p class="text-xs text-base-content/70">Icon image not recorded in this client build.</p>
 							}
 						}
 					</div>
