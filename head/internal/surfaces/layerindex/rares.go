@@ -163,6 +163,26 @@ type RareDetailVM struct {
 	HasSpawnProv  bool
 }
 
+// rareZoneValid reports whether a non-empty /rares?zone= value is a positive
+// integer present in the rendered rare zone option set. When the option facet
+// query is unavailable (empty set) only the positive-integer shape is required
+// so a facet outage does not reject every filter.
+func rareZoneValid(zone string, zones []RareZoneOption) bool {
+	id, err := strconv.ParseInt(zone, 10, 64)
+	if err != nil || id <= 0 {
+		return false
+	}
+	if len(zones) == 0 {
+		return true
+	}
+	for _, opt := range zones {
+		if optID, err := strconv.ParseInt(opt.ID, 10, 64); err == nil && optID == id {
+			return true
+		}
+	}
+	return false
+}
+
 func rarePageFromRequest(r *http.Request) int {
 	// Match sibling layerindex page handling: non-numeric or <=0 falls back to 1.
 	page := 1
@@ -251,6 +271,15 @@ func handleRareIndex(w http.ResponseWriter, r *http.Request) {
 		queryPage = 1
 	}
 
+	zones, err := qsrc.RareZoneOptions(r.Context())
+	if err != nil {
+		zones = nil
+	}
+	if zone != "" && !rareZoneValid(zone, zones) {
+		writeInvalidFilter(w, "zone must be a known rare zone id.", "/rares", "rares")
+		return
+	}
+
 	rows, total, err := qsrc.RareList(r.Context(), q, zone, queryPage, rarePageSize)
 	if err != nil {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -268,11 +297,6 @@ func handleRareIndex(w http.ResponseWriter, r *http.Request) {
 		writeOutOfRange(w, r, rareBuildMeta(r.Context(), qsrc, "Rares"), "rares", "Rares",
 			page, lastPage, rareIndexHref(lastPage, q, zone), total > 0)
 		return
-	}
-
-	zones, err := qsrc.RareZoneOptions(r.Context())
-	if err != nil {
-		zones = nil
 	}
 
 	vm := RareIndexVM{
@@ -334,7 +358,7 @@ func handleRareIndex(w http.ResponseWriter, r *http.Request) {
 
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	if r.Header.Get("HX-Request") == "true" {
-		_ = RareBrowseResults(vm).Render(r.Context(), w)
+		_ = RareBrowseResultsFragment(vm).Render(r.Context(), w)
 		return
 	}
 	_ = RareIndexPage(vm).Render(r.Context(), w)

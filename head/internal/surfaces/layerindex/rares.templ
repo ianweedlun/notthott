@@ -59,9 +59,11 @@ templ RareIndexPage(vm RareIndexVM) {
 							</label>
 						}
 						<button type="submit" class="bf-btn">Filter</button>
-						if vm.HasFilters {
-							<a class="bf-clear" href="/rares">Clear filters</a>
-						}
+						<span id="bf-clear-slot" style="display:contents">
+							if vm.HasFilters {
+								<a class="bf-clear" href="/rares">Clear filters</a>
+							}
+						</span>
 					</form>
 					<details class="scope-det">
 						<summary>Counts &amp; scope</summary>
@@ -72,6 +74,18 @@ templ RareIndexPage(vm RareIndexVM) {
 			}
 		</div>
 	}
+}
+
+// RareBrowseResultsFragment is the HX-Request response: the #browse-results
+// fragment plus an out-of-band carrier that refreshes the form's
+// #bf-clear-slot whenever the filter state changes.
+templ RareBrowseResultsFragment(vm RareIndexVM) {
+	@RareBrowseResults(vm)
+	<span id="bf-clear-slot" hx-swap-oob="innerHTML" style="display:none">
+		if vm.HasFilters {
+			<a class="bf-clear" href="/rares">Clear filters</a>
+		}
+	</span>
 }
 
 templ RareBrowseResults(vm RareIndexVM) {
