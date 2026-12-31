@@ -30,14 +30,14 @@ templ recordMapPins(m RecordMapVM) {
 templ RecordMapFigure(m RecordMapVM) {
 	<figure class="record-map space-y-2 mx-auto" style="max-width:560px;">
 		if m.HasArt {
-			<div class="rounded-box overflow-hidden border border-neutral bg-[#181c20]" style={ fmt.Sprintf("position:relative;aspect-ratio:%d / %d;", m.ArtW, m.ArtH) }>
+			<div class="rec-map-stage rounded-box overflow-hidden border border-neutral bg-[#181c20]" style={ fmt.Sprintf("position:relative;aspect-ratio:%d / %d;", m.ArtW, m.ArtH) }>
 				<img src={ templ.SafeURL(m.ArtURL) } alt={ "Map of " + m.ZoneName } style="position:absolute;inset:0;width:100%;height:100%;" loading="lazy" decoding="async"/>
 				<svg viewBox={ mapViewBox(m) } preserveAspectRatio="xMidYMid meet" style="position:absolute;inset:0;width:100%;height:100%;" role="img" aria-label={ "Map pins in " + m.ZoneName }>
 					@recordMapPins(m)
 				</svg>
 			</div>
 		} else {
-			<div class="rounded-box overflow-hidden border border-neutral bg-[#181c20]" style="position:relative;aspect-ratio:1 / 1;">
+			<div class="rec-map-stage rounded-box overflow-hidden border border-neutral bg-[#181c20]" style="position:relative;aspect-ratio:1 / 1;">
 				<svg viewBox="0 0 100 100" preserveAspectRatio="xMidYMid meet" style="position:absolute;inset:0;width:100%;height:100%;" role="img" aria-label={ "Schematic map of " + m.ZoneName }>
 					<line x1="0" y1="25" x2="100" y2="25" stroke="#3a4249" stroke-width="0.3"></line>
 					<line x1="0" y1="50" x2="100" y2="50" stroke="#3a4249" stroke-width="0.3"></line>
@@ -110,9 +110,10 @@ templ locationsProvenance(sec LocationsSectionVM) {
 
 templ LocationsSection(sec LocationsSectionVM) {
 	if len(sec.Rows) == 0 && sec.VendorLink == nil {
-		<section data-section="locations" aria-label="Locations" class="text-xs text-base-content/70" if sec.Kind == "npc" {
+		<section data-section="locations" aria-label="Locations" class="rec-sec sec-card rec-loc-card rec-loc-empty text-xs text-base-content/70" if sec.Kind == "npc" {
 			id="npc-locations"
 		}>
+			<h2 class="rec-h2">Location</h2>
 			<details class="text-xs">
 				<summary>Locations</summary>
 				if sec.HasPolestar {
@@ -133,11 +134,15 @@ templ LocationsSection(sec LocationsSectionVM) {
 			}
 		</section>
 	} else {
-	<section data-section="locations" aria-label="Locations" class="space-y-3 rounded-box bg-base-200 border border-neutral p-4" if sec.Kind == "npc" {
+	<section data-section="locations" aria-label="Locations" class="rec-sec sec-card rec-loc-card space-y-3" if sec.Kind == "npc" {
 		id="npc-locations"
 	}>
 		<div class="flex flex-wrap items-baseline justify-between gap-2">
-			<h2 class="text-xs font-mono uppercase tracking-wider text-base-content/70">Locations</h2>
+			if sec.Kind == "npc" {
+				<h2 class="rec-h2">Location</h2>
+			} else {
+				<h2 class="rec-h2">Locations</h2>
+			}
 		</div>
 		if sec.VendorLink != nil {
 			<p class="text-xs text-base-content/85">
@@ -146,13 +151,12 @@ templ LocationsSection(sec LocationsSectionVM) {
 			</p>
 		}
 		if len(sec.Rows) > 0 {
-			<div class="overflow-x-auto rounded-box bg-base-100 border border-neutral">
+			<div class="rec-tbl-wrap">
 				<table class="locations-table table table-sm">
 					<thead>
 						<tr class="text-xs text-base-content/70 border-neutral">
 							<th>Zone</th>
-							<th>X %</th>
-							<th>Y %</th>
+							<th>Coords</th>
 							if uniformLocationLayerString(sec.Rows) == "" {
 								<th>Source layer</th>
 							}
@@ -162,8 +166,7 @@ templ LocationsSection(sec LocationsSectionVM) {
 						for _, r := range sec.Rows {
 							<tr class="border-neutral align-top">
 								<td>@detailRecordLink(r.ZoneHref, r.ZoneName, nil)</td>
-								<td class="tabular-nums">{ r.XPct }</td>
-								<td class="tabular-nums">{ r.YPct }</td>
+								<td class="num-c rec-coord-bare">{ r.XPct }, { r.YPct }</td>
 								if uniformLocationLayerString(sec.Rows) == "" {
 									<td class="font-mono text-xs">{ r.Layer }</td>
 								}
@@ -186,6 +189,10 @@ templ LocationsSection(sec LocationsSectionVM) {
 					}
 				</p>
 			}
+			<details class="rec-loc-note text-xs">
+				<summary>Location source details</summary>
+				<p>Raw X % and Y % coordinate columns normalized to bare coords for reading. { locationNoteText(sec) }</p>
+			</details>
 		}
 		if sec.Build != "" {
 			if sectionProvenanceInline(ctx) {
@@ -210,9 +217,9 @@ templ questLocationsProvenance(q QuestLocationsVM) {
 }
 
 templ QuestLocationsSection(q QuestLocationsVM) {
-	<section id="quest-locations" data-section="quest-locations" aria-label="Quest locations" class="space-y-3 rounded-box bg-base-200 border border-neutral p-4">
+	<section id="quest-locations" data-section="quest-locations" aria-label="Quest locations" class="rec-sec sec-card space-y-3">
 		<div class="flex flex-wrap items-baseline justify-between gap-2">
-			<h2 class="text-xs font-mono uppercase tracking-wider text-base-content/70">Quest locations</h2>
+			<h2 class="rec-h2">Quest locations</h2>
 		</div>
 		if len(q.Maps) > 0 {
 			<div class="space-y-4">
@@ -266,107 +273,112 @@ templ vendorStockProvenance(v VendorExtrasVM) {
 
 templ VendorHeaderSummary(v VendorExtrasVM) {
 	if len(v.Positions) > 0 {
-		<div class="vendor-summary flex flex-wrap items-baseline gap-x-2 text-sm" data-vendor-summary="1">
-			<span class="text-xs text-base-content/70">Vendor in</span>
+		<div class="vendor-summary z-meta rec-npc-meta" data-vendor-summary="1">
+			<span class="rec-muted-label">Vendor in</span>{ " " }
 			@detailRecordLink(v.Positions[0].ZoneLink.Href, v.Positions[0].ZoneLink.Name, v.Positions[0].ZoneLink.Quality)
 			if v.Positions[0].Coords != "" {
-				<span class="text-xs tabular-nums text-base-content/70">{ v.Positions[0].Coords }</span>
+				{ " " }
+				<span class="rec-coord-bare tabular-nums">{ v.Positions[0].Coords }</span>
 			}
 		</div>
 	}
 }
 
 templ VendorExtrasSections(v VendorExtrasVM) {
-	if v.StockTotal > 0 || len(v.Stock) > 0 {
-		<section data-section="vendor-stock" aria-label="Stock" class="space-y-3 rounded-box bg-base-200 border border-neutral p-4">
-			<style>
-				.vendor-stock-table th,.vendor-stock-table td{padding-inline:.25rem}
-				.vendor-stock-table td:not(:first-child){white-space:nowrap}
-			</style>
-			<div class="flex flex-wrap items-baseline justify-between gap-2">
-				<h2 class="text-xs font-mono uppercase tracking-wider text-base-content/70">Stock</h2>
-				<span class="text-xs text-base-content/70">{ pluralCount(v.StockTotal, "item", "items") }</span>
-			</div>
-			<div class="overflow-x-auto rounded-box bg-base-100 border border-neutral">
-				<table class="vendor-stock-table stock-table table table-sm">
-					<thead>
-						<tr class="text-xs text-base-content/70 border-neutral">
-							<th>Item</th>
-							<th>Stack</th>
-							if v.HasLimitColumn {
-								<th>Limit</th>
-							}
-							<th>Price</th>
-						</tr>
-					</thead>
-					<tbody>
-						for _, row := range v.Stock {
-							<tr class="border-neutral align-top" data-stock-price={ fmt.Sprintf("%d", row.PriceCopper) }>
-								<td class="flex items-center gap-1">
-									if row.IconID > 0 {
-										<span class="tt-icon inline-flex items-center justify-center rounded border border-neutral bg-base-300 shrink-0" style="width:18px;height:18px">
-											<img src={ fmt.Sprintf("/icons/%d.png", row.IconID) } alt={ row.ItemLink.Name } loading="lazy" class="w-full h-full object-cover rounded"/>
-										</span>
-									}
-									<span>@detailRecordLink(row.ItemLink.Href, row.ItemLink.Name, row.ItemLink.Quality)</span>
-								</td>
-								<td class="tabular-nums">{ row.StackText }</td>
-								if v.HasLimitColumn {
-									<td class="tabular-nums">{ row.LimitText }</td>
-								}
-								<td class="tabular-nums">{ row.PriceText }</td>
-							</tr>
-						}
-					</tbody>
-				</table>
-			</div>
-			if v.Build != "" {
-				if sectionProvenanceInline(ctx) {
-					<details class="record-section-prov text-xs">
-						<summary>Sources &amp; provenance</summary>
-						@vendorStockProvenance(v)
-					</details>
-				} else {
-					{{ render.CollectPageProvExtra(ctx, "vendor-stock-prov", vendorStockProvenance(v)) }}
-				}
-			}
-		</section>
-	}
-	if len(v.Positions) > 0 || v.NPCPageLink != nil {
-		<section data-section="vendor-positions" aria-label="Vendor locations" class="space-y-3 rounded-box bg-base-200 border border-neutral p-4">
-			<div class="flex flex-wrap items-baseline justify-between gap-2">
-				<h2 class="text-xs font-mono uppercase tracking-wider text-base-content/70">Vendor locations</h2>
-			</div>
-			if v.NPCPageLink != nil {
-				<p class="text-xs text-base-content/85 flex flex-wrap items-baseline gap-x-2">
-					<span>NPC page:</span>
-					@detailRecordLink(v.NPCPageLink.Href, v.NPCPageLink.Name, v.NPCPageLink.Quality)
-				</p>
-			}
-			if len(v.Positions) > 0 {
-				<ul class="space-y-1 text-xs text-base-content/90">
-					for _, p := range v.Positions {
-						<li class="flex flex-wrap items-baseline gap-x-2">
-							<span class="font-medium text-base-content">{ render.BracketName(recordDisplayName(p.ZoneLink.Name)) }</span>
-							<span class="tabular-nums text-base-content/70">{ p.Coords }</span>
-						</li>
+	if v.StockTotal > 0 || len(v.Stock) > 0 || len(v.Positions) > 0 || v.NPCPageLink != nil {
+		<div class={ "rec-split-a map-split-a" + recVendorSplitClass(v) }>
+			if len(v.Positions) > 0 || v.NPCPageLink != nil {
+				<section data-section="vendor-positions" aria-label="Vendor locations" class="rec-sec sec-card rec-loc-card space-y-3">
+					<div class="flex flex-wrap items-baseline justify-between gap-2">
+						<h2 class="rec-h2">Location</h2>
+					</div>
+					if v.NPCPageLink != nil {
+						<p class="text-xs text-base-content/85 flex flex-wrap items-baseline gap-x-2">
+							<span>NPC page:</span>
+							@detailRecordLink(v.NPCPageLink.Href, v.NPCPageLink.Name, v.NPCPageLink.Quality)
+						</p>
 					}
-				</ul>
+					if len(v.Positions) > 0 {
+						<ul class="space-y-1 text-xs text-base-content/90">
+							for _, p := range v.Positions {
+								<li class="flex flex-wrap items-baseline gap-x-2">
+									<span class="font-medium text-base-content">{ render.BracketName(recordDisplayName(p.ZoneLink.Name)) }</span>
+									<span class="tabular-nums text-base-content/70">{ p.Coords }</span>
+								</li>
+							}
+						</ul>
+					}
+					if v.PositionMap != nil {
+						@RecordMapFigure(*v.PositionMap)
+					}
+					if v.Build != "" {
+						if sectionProvenanceInline(ctx) {
+							<details class="record-section-prov text-xs">
+								<summary>Sources &amp; provenance</summary>
+								@vendorExtrasProvenance(v)
+							</details>
+						} else {
+							{{ render.CollectPageProvExtra(ctx, "vendor-positions-prov", vendorExtrasProvenance(v)) }}
+						}
+					}
+				</section>
 			}
-			if v.PositionMap != nil {
-				@RecordMapFigure(*v.PositionMap)
+			if v.StockTotal > 0 || len(v.Stock) > 0 {
+				<section data-section="vendor-stock" aria-label="Stock" class="rec-sec sec-card rec-main-card space-y-3">
+					<style>
+						.vendor-stock-table th,.vendor-stock-table td{padding-inline:.25rem}
+						.vendor-stock-table td:not(:first-child){white-space:nowrap}
+					</style>
+					<div class="flex flex-wrap items-baseline justify-between gap-2">
+						<h2 class="rec-h2">Stock</h2>
+						<span class="text-xs text-base-content/70">{ pluralCount(v.StockTotal, "item", "items") }</span>
+					</div>
+					<div class="rec-tbl-wrap">
+						<table class="vendor-stock-table stock-table table table-sm">
+							<thead>
+								<tr class="text-xs text-base-content/70 border-neutral">
+									<th>Item</th>
+									<th>Stack</th>
+									if v.HasLimitColumn {
+										<th>Limit</th>
+									}
+									<th>Price</th>
+								</tr>
+							</thead>
+							<tbody>
+								for _, row := range v.Stock {
+									<tr class="border-neutral align-top" data-stock-price={ fmt.Sprintf("%d", row.PriceCopper) }>
+										<td>
+											<div class="ic-cell">
+												if row.IconID > 0 {
+													<img class="rec-row-ic" src={ fmt.Sprintf("/icons/%d.png", row.IconID) } alt="" width="22" height="22" loading="lazy"/>
+												}
+												<span>@detailRecordLink(row.ItemLink.Href, row.ItemLink.Name, row.ItemLink.Quality)</span>
+											</div>
+										</td>
+										<td class="num-c tabular-nums">{ row.StackText }</td>
+										if v.HasLimitColumn {
+											<td class="num-c tabular-nums">{ row.LimitText }</td>
+										}
+										<td class="num-c price-c tabular-nums">{ row.PriceText }</td>
+									</tr>
+								}
+							</tbody>
+						</table>
+					</div>
+					if v.Build != "" {
+						if sectionProvenanceInline(ctx) {
+							<details class="record-section-prov text-xs">
+								<summary>Sources &amp; provenance</summary>
+								@vendorStockProvenance(v)
+							</details>
+						} else {
+							{{ render.CollectPageProvExtra(ctx, "vendor-stock-prov", vendorStockProvenance(v)) }}
+						}
+					}
+				</section>
 			}
-			if v.Build != "" {
-				if sectionProvenanceInline(ctx) {
-					<details class="record-section-prov text-xs">
-						<summary>Sources &amp; provenance</summary>
-						@vendorExtrasProvenance(v)
-					</details>
-				} else {
-					{{ render.CollectPageProvExtra(ctx, "vendor-positions-prov", vendorExtrasProvenance(v)) }}
-				}
-			}
-		</section>
+		</div>
 	}
 }
 
@@ -411,16 +423,16 @@ templ ItemSourcesSection(s ItemSourcesVM) {
 			{{ render.CollectPageProvExtra(ctx, "item-sources-empty", itemSourcesEmptyNote()) }}
 		}
 	} else {
-		<section id="item-sources" data-section="item-sources" aria-label="Sources" class="space-y-3 rounded-box bg-base-200 border border-neutral p-4">
+		<section id="item-sources" data-section="item-sources" aria-label="Sources" class="rec-sec sec-card space-y-3">
 			<div class="flex flex-wrap items-baseline justify-between gap-2">
-				<h2 class="text-xs font-mono uppercase tracking-wider text-base-content/70">Sources</h2>
+				<h2 class="rec-h2">Sources</h2>
 				if s.Total > len(s.Rows) {
 					<span class="text-xs text-base-content/70">{ fmt.Sprintf("Showing %d of %d sources", len(s.Rows), s.Total) }</span>
 				} else {
 					<span class="text-xs text-base-content/70">{ pluralCount(s.Total, "source", "sources") }</span>
 				}
 			</div>
-			<div class="overflow-x-auto rounded-box bg-base-100 border border-neutral">
+			<div class="rec-tbl-wrap">
 				<table class="sources-table table table-sm">
 					<thead>
 						<tr class="text-xs text-base-content/70 border-neutral">
@@ -471,9 +483,9 @@ templ itemSoldByProvenance(s ItemSoldByVM) {
 }
 
 templ ItemSoldBySection(s ItemSoldByVM) {
-	<section id="item-sold-by" data-section="item-sold-by" aria-label="Sold by" class="space-y-3 rounded-box bg-base-200 border border-neutral p-4">
+	<section id="item-sold-by" data-section="item-sold-by" aria-label="Sold by" class="rec-sec sec-card space-y-3">
 		<div class="flex flex-wrap items-baseline justify-between gap-2">
-			<h2 class="text-xs font-mono uppercase tracking-wider text-base-content/70">Sold by</h2>
+			<h2 class="rec-h2">Sold by</h2>
 			if len(s.Rows) > 0 {
 				<span class="text-xs text-base-content/70">{ pluralCount(s.Total, "vendor source", "vendor sources") }</span>
 			}
@@ -516,9 +528,9 @@ templ itemDroppedByProvenance(s ItemDroppedByVM) {
 }
 
 templ ItemDroppedBySection(s ItemDroppedByVM) {
-	<section id="item-dropped-by" data-section="item-dropped-by" aria-label="Dropped by" class="space-y-3 rounded-box bg-base-200 border border-neutral p-4">
+	<section id="item-dropped-by" data-section="item-dropped-by" aria-label="Dropped by" class="rec-sec sec-card space-y-3">
 		<div class="flex flex-wrap items-baseline justify-between gap-2">
-			<h2 class="text-xs font-mono uppercase tracking-wider text-base-content/70">Dropped by</h2>
+			<h2 class="rec-h2">Dropped by</h2>
 			if len(s.Rows) > 0 {
 				<span class="text-xs text-base-content/70">{ pluralCount(s.Total, "NPC source", "NPC sources") }</span>
 			}
@@ -562,9 +574,9 @@ templ itemCraftedByProvenance(s ItemCraftedByVM) {
 }
 
 templ ItemCraftedBySection(s ItemCraftedByVM) {
-	<section id="item-crafted-by" data-section="item-crafted-by" aria-label="Crafted by" class="space-y-3 rounded-box bg-base-200 border border-neutral p-4">
+	<section id="item-crafted-by" data-section="item-crafted-by" aria-label="Crafted by" class="rec-sec sec-card space-y-3">
 		<div class="flex flex-wrap items-baseline justify-between gap-2">
-			<h2 class="text-xs font-mono uppercase tracking-wider text-base-content/70">Crafted by</h2>
+			<h2 class="rec-h2">Crafted by</h2>
 			if len(s.Recipes) > 0 {
 				if s.Total > len(s.Recipes) {
 					<span class="text-xs text-base-content/70">{ fmt.Sprintf("Showing %d of %d recipes", len(s.Recipes), s.Total) }</span>
@@ -666,9 +678,9 @@ templ questStarterItemsProvenance(s QuestStarterItemsVM) {
 }
 
 templ QuestStarterItemsSection(s QuestStarterItemsVM) {
-	<section data-section="quest-starter-items" aria-label="Started by item" class="space-y-3 rounded-box bg-base-200 border border-neutral p-4">
+	<section data-section="quest-starter-items" aria-label="Started by item" class="rec-sec sec-card space-y-3">
 		<div class="flex flex-wrap items-baseline justify-between gap-2">
-			<h2 class="text-xs font-mono uppercase tracking-wider text-base-content/70">Started by item</h2>
+			<h2 class="rec-h2">Started by item</h2>
 			if len(s.Rows) > 0 {
 				<span class="text-xs text-base-content/70">{ pluralCount(s.Total, "starter item", "starter items") }</span>
 			}
@@ -710,9 +722,9 @@ templ questObjectStartersProvenance(s QuestObjectStartersVM) {
 }
 
 templ QuestObjectStartersSection(s QuestObjectStartersVM) {
-	<section data-section="quest-object-starters" aria-label="Object starters" class="space-y-3 rounded-box bg-base-200 border border-neutral p-4">
+	<section data-section="quest-object-starters" aria-label="Object starters" class="rec-sec sec-card space-y-3">
 		<div class="flex flex-wrap items-baseline justify-between gap-2">
-			<h2 class="text-xs font-mono uppercase tracking-wider text-base-content/70">Object starters</h2>
+			<h2 class="rec-h2">Object starters</h2>
 			<span class="text-xs text-base-content/70">{ pluralCount(s.Total, "object", "objects") }</span>
 		</div>
 		<ul class="object-starters-list space-y-1">
@@ -746,9 +758,9 @@ templ objectStarterExtraProvenance(s ObjectStarterExtraQuestsVM) {
 }
 
 templ ObjectStarterExtraQuestsSection(s ObjectStarterExtraQuestsVM) {
-	<section data-section="object-starter-quests-extra" aria-label="Additional object-started quests" class="space-y-3 rounded-box bg-base-200 border border-neutral p-4">
+	<section data-section="object-starter-quests-extra" aria-label="Additional object-started quests" class="rec-sec sec-card space-y-3">
 		<div class="flex flex-wrap items-baseline justify-between gap-2">
-			<h2 class="text-xs font-mono uppercase tracking-wider text-base-content/70">Additional object-started quests</h2>
+			<h2 class="rec-h2">Additional object-started quests</h2>
 			<span class="text-xs text-base-content/70">{ pluralCount(s.Total, "quest", "quests") }</span>
 		</div>
 		<ul class="object-starter-quests-list space-y-1">
@@ -802,6 +814,9 @@ templ spellTrainersProvenance(t SpellTrainersVM) {
 					if r.RankText != "" {
 						<span> · { r.RankText }</span>
 					}
+					if r.CoordsText != "" {
+						<span> · coords { r.CoordsText }</span>
+					}
 				</li>
 			}
 		</ul>
@@ -812,7 +827,7 @@ templ spellLearnedFromBlock(t SpellTrainersVM) {
 	if len(t.LearnedFrom) > 0 {
 		<div data-block="learned-from" class="space-y-2">
 			<div class="flex flex-wrap items-baseline justify-between gap-2">
-				<h2 class="text-xs font-mono uppercase tracking-wider text-base-content/70">Learned from (client item)</h2>
+				<h2 class="rec-subh">Learned from (client item)</h2>
 				<span class="text-xs text-base-content/70">{ pluralCount(t.LearnedFromTotal, "source-backed client item", "source-backed client items") }</span>
 			</div>
 			<ul class="learned-from-list space-y-1">
@@ -842,7 +857,7 @@ templ spellLearnedFromBlock(t SpellTrainersVM) {
 
 templ spellTaughtByHead(t SpellTrainersVM) {
 	<div class="flex flex-wrap items-baseline justify-between gap-2">
-		<h2 class="text-xs font-mono uppercase tracking-wider text-base-content/70">Taught by</h2>
+		<h2 class="rec-h2">Taught by</h2>
 		if len(t.Rows) > 0 {
 			<span class="text-xs text-base-content/70">{ trainerCountLabel(t) }</span>
 		}
@@ -853,7 +868,7 @@ templ spellTrainersTableBlock(t SpellTrainersVM) {
 	if len(t.Rows) == 0 {
 		<p class="text-xs text-base-content/75">Not taught by trainers</p>
 	} else {
-		<div class="overflow-x-auto rounded-box bg-base-100 border border-neutral">
+		<div class="rec-tbl-wrap">
 			<table class="trainers-table table table-sm">
 				<thead>
 					<tr class="text-xs text-base-content/70 border-neutral">
@@ -867,20 +882,27 @@ templ spellTrainersTableBlock(t SpellTrainersVM) {
 					for _, r := range t.Rows {
 						<tr class="border-neutral align-top">
 							<td>@detailRecordLink(r.TrainerLink.Href, r.TrainerLink.Name, r.TrainerLink.Quality)</td>
-							<td class="text-xs">
+							<td class="text-xs loc-c">
 								if r.ZoneHref != "" {
 									@detailRecordLink(r.ZoneHref, r.ZoneName, nil)
 									if r.CoordsText != "" {
-										<span class="ml-1 text-base-content/70 tabular-nums">{ r.CoordsText }</span>
+										{ " " }
+										<span class="coord-txt">{ bareTrainerCoords(r.CoordsText) }</span>
 									}
 								} else if r.CoordsText != "" {
-									<span class="tabular-nums text-base-content/70">{ r.CoordsText }</span>
+									<span class="coord-txt">{ bareTrainerCoords(r.CoordsText) }</span>
 								} else {
-									<span>—</span>
+									<span class="rec-missing">Not recorded</span>
 								}
 							</td>
 							<td class="tabular-nums text-xs">{ r.LevelText }</td>
-							<td class="text-xs tabular-nums">{ r.CostText }</td>
+							<td class="text-xs tabular-nums">
+								if r.CostText != "" {
+									{ r.CostText }
+								} else {
+									<span class="rec-missing">Not recorded</span>
+								}
+							</td>
 						</tr>
 					}
 				</tbody>
@@ -898,7 +920,7 @@ templ spellTrainersTableBlock(t SpellTrainersVM) {
 }
 
 templ SpellTrainersSection(t SpellTrainersVM) {
-	<section data-section="spell-trainers" id="spell-trainers" aria-label="Taught by (trainer records)" class="space-y-3 rounded-box bg-base-200 border border-neutral p-4">
+	<section data-section="spell-trainers" id="spell-trainers" aria-label="Taught by (trainer records)" class="rec-sec sec-card space-y-3">
 		@spellLearnedFromBlock(t)
 		@spellTaughtByHead(t)
 		@spellTrainersTableBlock(t)
@@ -909,18 +931,11 @@ templ SpellTrainersSection(t SpellTrainersVM) {
 // placed above the long trainer table (lead heading/count -> map -> table), so
 // the map is visible near the top of the page while every trainer row stays
 // outside <details>.
-templ SpellTaughtBySection(t SpellTrainersVM, m *SpellTrainerMapVM) {
-	<section data-section="spell-trainers" id="spell-trainers" aria-label="Taught by (trainer records)" class="space-y-3">
-		<div class="space-y-3 rounded-box bg-base-200 border border-neutral p-4">
-			@spellLearnedFromBlock(t)
-			@spellTaughtByHead(t)
-		</div>
-		if m != nil {
-			@SpellTrainerMapSection(*m)
-		}
-		<div class="space-y-3 rounded-box bg-base-200 border border-neutral p-4">
-			@spellTrainersTableBlock(t)
-		</div>
+templ SpellTaughtBySection(t SpellTrainersVM) {
+	<section data-section="spell-trainers" id="spell-trainers" aria-label="Taught by (trainer records)" class="rec-sec sec-card space-y-3">
+		@spellLearnedFromBlock(t)
+		@spellTaughtByHead(t)
+		@spellTrainersTableBlock(t)
 	</section>
 }
 
@@ -940,9 +955,9 @@ templ spellRecipeBooksProvenance(t SpellTrainersVM) {
 
 templ SpellRecipeBooksSection(t SpellTrainersVM) {
 	if len(t.RecipeBooks) > 0 {
-		<section id="spell-recipe-books" data-section="spell-recipe-books" aria-label="Recipe books" class="space-y-3 rounded-box bg-base-200 border border-neutral p-4">
+		<section id="spell-recipe-books" data-section="spell-recipe-books" aria-label="Recipe books" class="rec-sec sec-card space-y-3">
 			<div class="flex flex-wrap items-baseline justify-between gap-2">
-				<h2 class="text-xs font-mono uppercase tracking-wider text-base-content/70">Recipe books</h2>
+				<h2 class="rec-h2">Recipe books</h2>
 				<span class="text-xs text-base-content/70">{ pluralCount(t.RecipeBooksTotal, "recipe book", "recipe books") }</span>
 			</div>
 			<ul class="recipe-books-list space-y-1">
@@ -988,9 +1003,9 @@ templ ItemSourceMapSection(s ItemSourceMapVM) {
 			@itemSourceMapEmpty(s)
 		</section>
 	} else {
-		<section id="item-source-map" data-section="item-source-map" aria-labelledby="item-source-map-heading" class="space-y-3 rounded-box bg-base-200 border border-neutral p-4">
+		<section id="item-source-map" data-section="item-source-map" aria-labelledby="item-source-map-heading" class="rec-sec sec-card space-y-3">
 			<div class="flex flex-wrap items-baseline justify-between gap-2">
-				<h2 id="item-source-map-heading" class="text-xs font-mono uppercase tracking-wider text-base-content/70">Source map</h2>
+				<h2 id="item-source-map-heading" class="rec-h2">Source map</h2>
 			</div>
 			<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,18rem),1fr));gap:1rem;">
 				for _, m := range s.Maps {
@@ -1033,9 +1048,9 @@ templ SpellTrainerMapSection(s SpellTrainerMapVM) {
 			@spellTrainerMapEmpty(s)
 		</section>
 	} else {
-		<section id="spell-trainer-map" data-section="spell-trainer-map" aria-labelledby="spell-trainer-map-heading" class="space-y-3 rounded-box bg-base-200 border border-neutral p-4">
+		<section id="spell-trainer-map" data-section="spell-trainer-map" aria-labelledby="spell-trainer-map-heading" class="rec-sec sec-card space-y-3">
 			<div class="flex flex-wrap items-baseline justify-between gap-2">
-				<h2 id="spell-trainer-map-heading" class="text-xs font-mono uppercase tracking-wider text-base-content/70">Trainer map</h2>
+				<h2 id="spell-trainer-map-heading" class="rec-h2">Trainer locations</h2>
 			</div>
 			<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,18rem),1fr));gap:1rem;">
 				for _, m := range s.Maps {
@@ -1073,16 +1088,16 @@ templ spellRankClassicProvenance(r SpellRankFamily) {
 }
 
 templ SpellRankClassicSection(r SpellRankFamily) {
-	<section id="spell-ranks" data-section="spell-ranks" aria-labelledby="spell-ranks-heading" class="space-y-3 rounded-box bg-base-200 border border-neutral p-4" data-rank-verdict={ r.Verdict }>
+	<section id="spell-ranks" data-section="spell-ranks" aria-labelledby="spell-ranks-heading" class="rec-sec sec-card space-y-3" data-rank-verdict={ r.Verdict }>
 		<style>
 .spell-ranks-table th, .spell-ranks-table td { padding-inline: 0.2rem; }
 @media (min-width: 640px) { .spell-ranks-table th, .spell-ranks-table td { padding-inline: 0.75rem; } }
 		</style>
 		<div class="flex flex-wrap items-baseline justify-between gap-2">
-			<h2 id="spell-ranks-heading" class="text-xs font-mono uppercase tracking-wider text-base-content/70">All ranks vs Classic</h2>
+			<h2 id="spell-ranks-heading" class="rec-h2">Classic Era comparison</h2>
 		</div>
 		<p class="text-xs text-base-content/85 rank-diff-summary max-w-[65ch]" data-rank-diff-summary={ r.Verdict }>{ r.Summary }</p>
-		<div class="overflow-x-auto rounded-box bg-base-100 border border-neutral">
+		<div class="overflow-x-auto rec-tbl-wrap">
 			<table class="spell-ranks-table table table-sm w-full">
 				<thead>
 					<tr class="text-xs text-base-content/70 border-neutral">
@@ -1097,7 +1112,13 @@ templ SpellRankClassicSection(r SpellRankFamily) {
 				<tbody>
 					for _, row := range r.Rows {
 						<tr class="border-neutral align-top" data-rank-row={ fmt.Sprintf("%d", row.Rank) } data-spell-id={ fmt.Sprintf("%d", row.SpellID) } data-rank-verdict={ row.Verdict }>
-							<td class="whitespace-nowrap">@detailRecordLink(row.Href, row.RankText, nil)</td>
+							<td class="whitespace-nowrap">
+								if spec := dataNotthottForHref(row.Href); spec != "" {
+									<a class="rank-l link link-hover" href={ templ.SafeURL(row.Href) } data-notthott={ spec }>{ row.RankText }</a>
+								} else {
+									<a class="rank-l link link-hover" href={ templ.SafeURL(row.Href) }>{ row.RankText }</a>
+								}
+							</td>
 							<td class="tabular-nums whitespace-nowrap">{ row.LevelText }</td>
 							<td class="tabular-nums whitespace-nowrap">
 								if row.Forever != nil {
@@ -1113,13 +1134,17 @@ templ SpellRankClassicSection(r SpellRankFamily) {
 									<span>—</span>
 								}
 							</td>
-							<td class="tabular-nums whitespace-nowrap">{ row.CoefficientText }</td>
-							<td class="tabular-nums whitespace-nowrap">{ row.ClassicCoefficientText }</td>
+							<td class="tabular-nums whitespace-nowrap col-coeff">{ row.CoefficientText }</td>
+							<td class="tabular-nums whitespace-nowrap col-coeff">{ row.ClassicCoefficientText }</td>
 						</tr>
 					}
 				</tbody>
 			</table>
 		</div>
+		<details class="rec-compare-note text-xs">
+			<summary>Comparison details</summary>
+			<p>Full Classic Era comparison for All ranks vs Classic — coefficients are computed from held SpellEffect values; raw fields (damage_range, spell_power_coefficient) are listed in the provenance drawer.</p>
+		</details>
 		if sectionProvenanceInline(ctx) {
 			<details class="record-section-prov text-xs">
 				<summary>Sources &amp; provenance</summary>
@@ -1144,9 +1169,9 @@ templ itemTeachesProvenance(t ItemTeachesResult) {
 }
 
 templ ItemTeachesSection(t ItemTeachesResult) {
-	<section id="item-teaches" data-section="item-teaches" aria-labelledby="item-teaches-heading" class="space-y-3 rounded-box bg-base-200 border border-neutral p-4">
+	<section id="item-teaches" data-section="item-teaches" aria-labelledby="item-teaches-heading" class="rec-sec sec-card space-y-3">
 		<div class="flex flex-wrap items-baseline justify-between gap-2">
-			<h2 id="item-teaches-heading" class="text-xs font-mono uppercase tracking-wider text-base-content/70">Teaches</h2>
+			<h2 id="item-teaches-heading" class="rec-h2">Teaches</h2>
 		</div>
 		<ul class="item-teaches-list space-y-2">
 			for _, sp := range t.Spells {
@@ -1188,9 +1213,9 @@ templ npcServicesProvenance(s NPCServicesVM) {
 }
 
 templ NPCServicesSection(s NPCServicesVM) {
-	<section id="npc-services" data-section="npc-services" aria-label="Services" class="space-y-3 rounded-box bg-base-200 border border-neutral p-4">
+	<section id="npc-services" data-section="npc-services" aria-label="Services" class="rec-sec sec-card space-y-3">
 		<div class="flex flex-wrap items-baseline justify-between gap-2">
-			<h2 class="text-xs font-mono uppercase tracking-wider text-base-content/70">Services</h2>
+			<h2 class="rec-h2">Services</h2>
 		</div>
 		<ul class="npc-services-list list-disc pl-5 space-y-0.5 text-sm">
 			for _, e := range s.Entries {
@@ -1219,11 +1244,11 @@ templ npcVendorStockProvenance(s NPCVendorStockVM) {
 }
 
 templ NPCSellsTable(s NPCVendorStockVM, rows []NPCVendorStockRowVM) {
-	<table class="vendors-stock-table table table-sm">
+	<table class="vendors-stock-table stock-table table table-sm sells-clean">
 		<thead>
 			<tr class="text-xs text-base-content/70 border-neutral">
 				<th>Item</th>
-				<th>Source</th>
+				<th class="col-source">Source</th>
 				<th>Stack</th>
 				<th>Price</th>
 			</tr>
@@ -1232,14 +1257,21 @@ templ NPCSellsTable(s NPCVendorStockVM, rows []NPCVendorStockRowVM) {
 			for _, r := range rows {
 				<tr class="border-neutral align-top" data-vendor-stock-row="1" data-item-id={ fmt.Sprintf("%d", r.ItemID) } data-source={ r.SourceKey }>
 					<td>
-						@detailRecordLink(r.ItemLink.Href, r.ItemLink.Name, r.ItemLink.Quality)
-						if r.LimitedStockNote != "" {
-							<span class="block text-xs text-base-content/70" data-limited-stock-note="1">{ r.LimitedStockNote }</span>
-						}
+						<div class="ic-cell">
+							if r.IconID > 0 {
+								<img class="rec-row-ic" src={ fmt.Sprintf("/icons/%d.png", r.IconID) } alt="" width="22" height="22" loading="lazy"/>
+							}
+							<div class="min-w-0">
+								@detailRecordLink(r.ItemLink.Href, r.ItemLink.Name, r.ItemLink.Quality)
+								if r.RestockLabel != "" {
+									<span class="restock-note" data-restock-note="1">{ r.RestockLabel }</span>
+								}
+							</div>
+						</div>
 					</td>
-					<td class="font-mono text-xs" data-source-flag={ r.SourceKey }>{ r.SourceKey }</td>
-					<td class="tabular-nums">{ r.StackText }</td>
-					<td class="tabular-nums">{ r.CostText }</td>
+					<td class="font-mono text-xs col-source" data-source-flag={ r.SourceKey }>{ r.SourceKey }</td>
+					<td class="num-c tabular-nums">{ r.StackText }</td>
+					<td class="num-c price-c tabular-nums">{ r.CostText }</td>
 				</tr>
 			}
 		</tbody>
@@ -1247,14 +1279,43 @@ templ NPCSellsTable(s NPCVendorStockVM, rows []NPCVendorStockRowVM) {
 }
 
 templ NPCVendorStockSection(s NPCVendorStockVM) {
-	<section id="npc-sells" data-section="npc-sells" aria-label="Sells" class="space-y-3 rounded-box bg-base-200 border border-neutral p-4">
+	<section id="npc-sells" data-section="npc-sells" aria-label="Sells" class="rec-sec sec-card space-y-3">
 		<div class="flex flex-wrap items-baseline justify-between gap-2">
-			<h2 class="text-xs font-mono uppercase tracking-wider text-base-content/70">Sells</h2>
+			<h2 class="rec-h2">Sells</h2>
 			<span class="text-xs text-base-content/70">{ pluralCount(s.Total, "item", "items") }</span>
 		</div>
-		<div class="overflow-x-auto rounded-box bg-base-100 border border-neutral">
+		<div class="rec-tbl-wrap">
 			@NPCSellsTable(s, s.Rows)
 		</div>
+		<details class="rec-inline-details rec-stock-src">
+			<summary>Stock source details</summary>
+			<div class="rec-drawer-body">
+				<div class="rec-tbl-wrap">
+					<table class="table table-sm rec-src-table">
+						<thead>
+							<tr class="text-xs text-base-content/70 border-neutral">
+								<th>Item</th>
+								<th>Source</th>
+								<th>Stack</th>
+								<th>Price</th>
+								<th>Stock note</th>
+							</tr>
+						</thead>
+						for _, r := range s.Rows {
+							<tr class="border-neutral align-top">
+								<td>{ recordDisplayName(r.ItemLink.Name) }</td>
+								<td class="font-mono text-xs">{ r.SourceKey }</td>
+								<td class="num-c tabular-nums">{ r.StackText }</td>
+								<td class="num-c tabular-nums">{ r.CostText }</td>
+								<td class="font-mono text-xs" if r.LimitedStockNote != "" {
+									data-limited-stock-note="1"
+								}>{ r.LimitedStockNote }</td>
+							</tr>
+						}
+					</table>
+				</div>
+			</div>
+		</details>
 		if sectionProvenanceInline(ctx) {
 			<details class="record-section-prov text-xs">
 				<summary>Sources &amp; provenance</summary>
@@ -1280,7 +1341,7 @@ templ npcLootProvenance(s NPCLootVM) {
 }
 
 templ NPCLootTable(s NPCLootVM, rows []NPCLootRowVM, showSource bool) {
-	<table class="vendors-stock-table table table-sm">
+	<table class="vendors-stock-table loot-table table table-sm">
 		<thead>
 			<tr class="text-xs text-base-content/70 border-neutral">
 				<th>Item</th>
@@ -1293,11 +1354,18 @@ templ NPCLootTable(s NPCLootVM, rows []NPCLootRowVM, showSource bool) {
 		<tbody>
 			for _, r := range rows {
 				<tr class="border-neutral align-top" data-npc-loot-row="1" data-item-id={ fmt.Sprintf("%d", r.ItemID) } data-source={ r.SourceKey }>
-					<td>@detailRecordLink(r.ItemLink.Href, r.ItemLink.Name, r.ItemLink.Quality)</td>
+					<td>
+						<div class="ic-cell">
+							if r.IconID > 0 {
+								<img class="rec-row-ic" src={ fmt.Sprintf("/icons/%d.png", r.IconID) } alt="" width="22" height="22" loading="lazy"/>
+							}
+							<span class="min-w-0">@detailRecordLink(r.ItemLink.Href, r.ItemLink.Name, r.ItemLink.Quality)</span>
+						</div>
+					</td>
 					if showSource {
 						<td class="font-mono text-xs" data-source-flag={ r.SourceKey }>{ r.SourceKey }</td>
 					}
-					<td class="tabular-nums" data-loot-rate={ npcLootRateLabel(r.RateText) }>{ npcLootRateLabel(r.RateText) }</td>
+					<td class="rate-c rec-rate tabular-nums" data-loot-rate={ npcLootRateLabel(r.RateText) }>{ npcLootRateLabel(r.RateText) }</td>
 				</tr>
 			}
 		</tbody>
@@ -1305,17 +1373,17 @@ templ NPCLootTable(s NPCLootVM, rows []NPCLootRowVM, showSource bool) {
 }
 
 templ NPCLootSection(s NPCLootVM) {
-	<section id="npc-loot" data-section="npc-loot" aria-label="Loot" class="space-y-3 rounded-box bg-base-200 border border-neutral p-4">
+	<section id="npc-loot" data-section="npc-loot" aria-label="Loot" class="rec-sec sec-card space-y-3">
 		<div class="flex flex-wrap items-baseline justify-between gap-2">
-			<h2 class="text-xs font-mono uppercase tracking-wider text-base-content/70">Loot</h2>
+			<h2 class="rec-h2">Loot</h2>
 			<span class="text-xs text-base-content/70">{ pluralCount(s.Total, "item", "items") }</span>
 		</div>
-		<div class="overflow-x-auto rounded-box bg-base-100 border border-neutral">
+		<div class="rec-tbl-wrap">
 			if len(s.Rows) > 40 {
 				@NPCLootTable(s, s.Rows[:25], lootUniformSourceKey(s.Rows) == "")
 				<details class="record-more-rows text-xs">
 					<summary>Show remaining { fmt.Sprintf("%d", len(s.Rows)-25) } items</summary>
-					<div class="mt-2 overflow-x-auto rounded-box bg-base-100 border border-neutral">
+					<div class="mt-2 rec-tbl-wrap">
 						@NPCLootTable(s, s.Rows[25:], lootUniformSourceKey(s.Rows) == "")
 					</div>
 				</details>
@@ -1343,9 +1411,9 @@ templ npcProfessionRanksProvenance(s NPCProfessionRanksVM) {
 }
 
 templ NPCProfessionRanksSection(s NPCProfessionRanksVM) {
-	<section id="npc-profession-ranks" data-section="npc-profession-ranks" aria-label="Profession training" class="space-y-3 rounded-box bg-base-200 border border-neutral p-4">
+	<section id="npc-profession-ranks" data-section="npc-profession-ranks" aria-label="Profession training" class="rec-sec sec-card space-y-3">
 		<div class="flex flex-wrap items-baseline justify-between gap-2">
-			<h2 class="text-xs font-mono uppercase tracking-wider text-base-content/70">Profession training</h2>
+			<h2 class="rec-h2">Profession training</h2>
 		</div>
 		<ul class="npc-profession-ranks-list list-disc pl-5 space-y-0.5 text-sm">
 			for _, e := range s.Entries {

@@ -37,13 +37,15 @@ func TestFormatItemAllowableClass(t *testing.T) {
 }
 
 func TestItemAllowableClassDetailViewModelAndHTML(t *testing.T) {
+	// Locked S3 C display: the visible label stays human ("Allowed classes")
+	// and the "(client mask)" jargon moves into the Fields provenance note.
 	cases := []struct {
 		id      string
 		raw     string
 		wantVal string
 	}{
 		{"7508", `128`, "Mage"},
-		{"22011", `-1`, "Unrestricted (client mask)"},
+		{"22011", `-1`, "Unrestricted"},
 		{"2589", `32767`, "Warrior, Paladin, Hunter, Rogue, Priest, Shaman, Mage, Warlock, Druid"},
 		{"209047", `5`, "Warrior, Hunter"},
 	}
@@ -63,9 +65,15 @@ func TestItemAllowableClassDetailViewModelAndHTML(t *testing.T) {
 		if found == nil {
 			t.Fatalf("item %s: allowable_class missing from vm.Fields", tc.id)
 		}
-		if found.Label != itemAllowableLabel || found.Text != tc.wantVal || found.Status != "present" {
+		if found.Label != itemAllowableCleanLabel || found.Text != tc.wantVal || found.Status != "present" {
 			t.Errorf("item %s: field = (label=%q, text=%q, status=%q), want (%q, %q, present)",
-				tc.id, found.Label, found.Text, found.Status, itemAllowableLabel, tc.wantVal)
+				tc.id, found.Label, found.Text, found.Status, itemAllowableCleanLabel, tc.wantVal)
+		}
+		if itemAllowableCleanLabel != "Allowed classes" {
+			t.Errorf("item %s: human label = %q, want %q", tc.id, itemAllowableCleanLabel, "Allowed classes")
+		}
+		if strings.Contains(found.Label, "(client mask)") || strings.Contains(found.Text, "(client mask)") {
+			t.Errorf("item %s: visible label/value still carry client-mask jargon: (%q, %q)", tc.id, found.Label, found.Text)
 		}
 		if found.ProvRow.ValueJSON != tc.raw {
 			t.Errorf("item %s: ProvRow.ValueJSON = %q, want raw %s", tc.id, found.ProvRow.ValueJSON, tc.raw)
@@ -77,12 +85,18 @@ func TestItemAllowableClassDetailViewModelAndHTML(t *testing.T) {
 			t.Fatalf("item %s: tr[data-field=allowable_class] count = %d, want 1", tc.id, tr.Length())
 		}
 		lblText := strings.TrimSpace(tr.Find("th").First().Text())
-		if lblText != itemAllowableLabel {
-			t.Errorf("item %s: visible th label = %q, want %q", tc.id, lblText, itemAllowableLabel)
+		if lblText != "Allowed classes" {
+			t.Errorf("item %s: visible th label = %q, want %q", tc.id, lblText, "Allowed classes")
 		}
 		valText := strings.TrimSpace(tr.Find("td").First().Text())
 		if valText != tc.wantVal {
 			t.Errorf("item %s: visible td value = %q, want %q", tc.id, valText, tc.wantVal)
+		}
+		if strings.Contains(valText, "(client mask)") {
+			t.Errorf("item %s: visible td value still carries (client mask): %q", tc.id, valText)
+		}
+		if drawer := doc.Find("details #record-fields, details#record-fields").Text(); !strings.Contains(drawer, "client mask") {
+			t.Errorf("item %s: Fields details drawer missing the client mask note", tc.id)
 		}
 		// Provenance drawer keeps raw value and client source untouched.
 		drawerText := strings.Join(strings.Fields(doc.Find("footer div[data-field='allowable_class']").First().Text()), " ")

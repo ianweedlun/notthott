@@ -499,23 +499,173 @@ templ recordVersionChip(layerBuild, siteBuild string) {
 templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 	@render.Shell(meta) {
 		<style>
-/* Records-only: release the shell's viewport min-height stretch on tall
-   captures so detail pages never leave a dead void between content and the
-   footer (shell.templ is outside the records/ allowlist). */
+/* Locked S3 C (Sub-Nav Jump Bar + Section Cards) + S4 A (Side-by-Side Profile)
+   detail-page presentation. All rules are scoped under .wrap-detail so other
+   surfaces (browse, shell chrome) are untouched. */
 @media (min-height: 1200px) { body:has(.wrap-detail) { min-height: 0; } }
-/* Wave-2 W2-1: detail section quick-jump strip, compact quick facts, Fields drawer. */
-.detail-section-nav { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; font-size: 0.75rem; }
-.detail-section-nav a { display: inline-block; padding: 4px 10px; border: 1px solid #23262c; border-radius: 0.375rem; background: #14161a; color: var(--color-primary); text-decoration: none; font-size: 0.75rem; line-height: 1.2; }
-.detail-section-nav a:hover { border-color: #3a4249; }
-.detail-quick-facts { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.25rem 0.75rem; font-size: 0.8125rem; color: #e8e9ec; }
-.detail-quick-facts .qf-label { color: #9aa0a8; font-size: 0.75rem; }
-.record-fields-drawer { border: 1px solid #23262c; border-radius: 0.5rem; background: #14161a; padding: 0.5rem 0.75rem; }
-.record-fields-drawer > summary { cursor: pointer; font-size: 0.8125rem; font-weight: 600; color: #9aa0a8; }
-.record-fields-drawer[open] > summary { margin-bottom: 0.5rem; }
+.wrap-detail { line-height: 1.5; }
+.wrap-detail p, .wrap-detail li, .wrap-detail dd { text-wrap: pretty; }
+.wrap-detail a, .wrap-detail p, .wrap-detail td, .wrap-detail th, .wrap-detail dd, .wrap-detail dt, .wrap-detail li, .wrap-detail span { overflow-wrap: break-word; word-break: normal; }
+.wrap-detail details, .wrap-detail details * { overflow-wrap: anywhere; }
+.wrap-detail section[id], .wrap-detail div[id] { scroll-margin-top: 56px; }
+.rec-hero { display: grid; margin-bottom: 22px; }
+.rec-hero > * { min-width: 0; }
+.rec-hero-3c { grid-template-columns: 330px minmax(0, 1fr); gap: 28px; align-items: start; }
+.rec-hero-4a { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 20px; align-items: stretch; margin-bottom: 18px; }
+@media (max-width: 1023px) { .rec-hero-3c, .rec-hero-4a { grid-template-columns: minmax(0, 1fr); gap: 20px; } }
+.rec-hero-tip, .rec-hero-sum { min-width: 0; }
+.wrap-detail .rec-tooltip { width: 100%; max-width: 330px; background: linear-gradient(180deg, #101216 0%, #0b0c0f 100%); border: 1px solid #6b5f4a; border-radius: 4px; padding: 16px; box-shadow: 0 10px 26px rgba(0, 0, 0, .42); color: #e8e9ec; }
+.rec-tt-top { display: flex; align-items: flex-start; gap: 12px; }
+.rec-tooltip .tt-icon { flex: none; width: 40px; height: 40px; border-radius: 4px; border: 1px solid rgba(107, 95, 74, .55); overflow: hidden; }
+.rec-tooltip .tt-icon img { width: 100%; height: 100%; object-fit:cover; display: block; }
+.rec-tt-h1 { font-size: 22px; font-weight: 600; line-height: 1.28; margin: 0; overflow-wrap: break-word; word-break: normal; }
+.rec-tt-spell { color: #8fb3e8; }
+.rec-tt-sub { font-size: 12px; color: #b0b6be; margin: 6px 0 8px; line-height: 1.45; }
+.rec-tt-line { font-size: 14px; color: #e8e9ec; margin: 3px 0; font-variant-numeric: tabular-nums; }
+.rec-tt-line strong { font-weight: 600; }
+.rec-tt-amber { color: #c9a86a; }
+.rec-tt-desc { font-size: 13px; color: #e8e9ec; line-height: 1.48; margin: 10px 0 8px; white-space: pre-line; }
+.rec-tt-aura { font-size: 13px; color: #5eb98a; margin-top: 8px; white-space: pre-line; }
+.rec-quest-card { background: #14161a; border: 1px solid #2e3239; border-radius: 12px; padding: 18px; }
+.rec-quest-sub { font-size: 13px; color: #9aa0a8; margin-bottom: 4px; }
+.rec-quest-h1 { font-size: 22px; font-weight: 600; line-height: 1.25; letter-spacing: -0.01em; margin: 4px 0 8px; overflow-wrap: break-word; color: #e8e9ec; }
+.rec-quest-line { font-size: 14px; color: #b0b6be; margin: 0; }
+.wrap-detail .hero-sum-card { background: #14161a; border: 1px solid #23262c; border-radius: 12px; padding: 16px 18px; max-width: 620px; }
+.fact-grid { margin: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 24px; }
+.fg-cell { min-width: 0; border-bottom: 1px solid rgba(35, 38, 44, .7); padding-bottom: 7px; }
+.fg-cell dt { font-size: 12px; color: #b0b6be; margin-bottom: 2px; font-weight: 400; }
+.fg-cell dd { margin: 0; font-size: 14px; font-weight: 600; color: #e8e9ec; font-variant-numeric: tabular-nums; overflow-wrap: break-word; text-wrap: pretty; }
+.meta-strip { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 14px; margin-top: 12px; font-size: 12px; color: #9aa0a8; }
+.meta-strip .id-mono { font-family: ui-monospace, Menlo, monospace; font-size: 12px; border: 1px solid #2e3239; border-radius: 4px; padding: 1px 7px; color: #b0b6be; }
+.meta-strip a { font-size: 12px; color: #b0b6be; }
+.meta-strip a:hover { color: #5eb98a; }
+@media (max-width: 767px) {
+  .wrap-detail .hero-sum-card { background: transparent; border: 0; padding: 0 2px; max-width: 100%; }
+  .fact-grid { gap: 8px 16px; }
+}
+.rec-subnav { position: sticky; top: 0; z-index: 30; background: #0d0e11; border-top: 1px solid #23262c; border-bottom: 1px solid #23262c; display: flex; flex-wrap: wrap; gap: 4px 22px; padding: 8px 2px; margin-bottom: 18px; }
+.rec-subnav-a { font-size: 13px; color: #b0b6be; padding: 4px 0; border-bottom: 2px solid transparent; font-weight: 500; text-decoration: none; }
+.rec-subnav-a:hover, .rec-subnav-a.on { color: #5eb98a; border-bottom-color: #5eb98a; }
+@media (max-width: 639px) {
+  .rec-subnav { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; gap: 16px; padding: 6px 0; margin-bottom: 12px; }
+  .rec-subnav-a { white-space: nowrap; flex: none; font-size: 12px; }
+}
+.sec-flow { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; min-width: 0; }
+.rec-extra-flow { margin-top: 18px; }
+.pair-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; min-width: 0; }
+.pair-grid > * { min-width: 0; }
+@media (max-width: 1023px) { .pair-grid { grid-template-columns: minmax(0, 1fr); } }
+.sec-card { background: #14161a; border: 1px solid #23262c; border-radius: 12px; padding: 18px 20px; min-width: 0; }
+@media (max-width: 639px) { .sec-card { padding: 14px 10px; } }
+.rec-h2, .sec-card h2.rec-h2 { font-family: inherit; font-size: 18px; font-weight: 600; letter-spacing: -0.01em; line-height: 1.3; margin: 0 0 12px; color: #e8e9ec; text-transform: none; }
+.rec-h3, .rec-drawer h2, .record-fields-drawer h2 { font-family: inherit; font-size: 13px; font-weight: 600; margin: 0 0 8px; color: #e8e9ec; text-transform: none; letter-spacing: 0; }
+.rec-subh, .rec-chain-check h2 { font-family: inherit; font-size: 14px; font-weight: 600; margin: 16px 0 8px; color: #e8e9ec; text-transform: none; letter-spacing: 0; }
+.rec-kv { margin: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 24px; }
+.rec-kv-row { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 7px 0; border-bottom: 1px solid rgba(35, 38, 44, .65); min-width: 0; }
+.rec-kv dt { font-size: 13px; color: #b0b6be; flex: none; font-weight: 400; }
+.rec-kv dd { margin: 0; font-size: 14px; color: #e8e9ec; font-variant-numeric: tabular-nums; text-align: right; overflow-wrap: break-word; font-weight: 500; text-wrap: pretty; }
+@media (max-width: 767px) { .rec-kv { grid-template-columns: minmax(0, 1fr); } }
+.quiet-line { font-size: 13px; color: #b0b6be; margin: 0 0 10px; overflow-wrap: break-word; }
+.rec-muted { font-size: 13px; color: #9aa0a8; }
+.rec-missing { color: #9aa0a8; font-size: 12px; font-style: italic; }
+.note-amber { display: flex; align-items: flex-start; gap: 10px; color: #c9a86a; font-size: 14px; margin: 0; line-height: 1.45; max-width: 68ch; }
+.dot-amber { width: 7px; height: 7px; border-radius: 50%; background: #c9a86a; flex: none; margin-top: 7px; }
+.rec-sum-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; font-size: 14px; }
+.rec-sum-list a { color: #e8e9ec; text-decoration: none; border-bottom: 1px solid #2e3239; }
+.rec-sum-list a:hover { color: #5eb98a; border-bottom-color: #5eb98a; }
+.obj-text { font-size: 15px; line-height: 1.6; margin: 0 0 12px; max-width: 68ch; color: #e8e9ec; }
+.rec-endpoint-line { margin: 0 0 4px; }
+.rec-endpoint-prefix { color: #9aa0a8; }
+.sec-card table, .rec-tbl-wrap table, .record-fields-drawer table, .rec-drawer table { width: 100%; border-collapse: collapse; }
+.sec-card table { font-size: 14px; }
+.sec-card table th { text-align: left; font-size: 12px; font-weight: 500; color: #b0b6be; padding: 9px 12px 9px 0; border-bottom: 1px solid #2e3239; vertical-align: bottom; background: transparent; }
+.sec-card table td { padding: 9px 12px 9px 0; border-bottom: 1px solid #23262c; vertical-align: middle; font-size: 14px; color: #e8e9ec; }
+.sec-card table th:last-child, .sec-card table td:last-child { padding-right: 0; }
+.sec-card table tbody tr:hover td { background: rgba(24, 26, 31, .6); }
+.record-fields-drawer table, .rec-drawer table { font-size: 13px; }
+.record-fields-drawer table th, .rec-drawer table th { text-align: left; font-weight: 500; font-size: 12px; color: #b0b6be; padding: 6px 8px 6px 0; border-bottom: 1px solid #23262c; background: transparent; }
+.record-fields-drawer table td, .rec-drawer table td { padding: 6px 8px 6px 0; border-bottom: 1px solid #23262c; font-size: 13px; vertical-align: top; color: #e8e9ec; }
+.rec-tbl-wrap { overflow-x: auto; max-width: 100%; }
+.rec-drawer, .record-fields-drawer { background: #14161a; border: 1px solid #23262c; border-radius: 10px; margin-bottom: 10px; }
+.rec-drawer > summary, .record-fields-drawer > summary { list-style: none; display: flex; align-items: center; gap: 10px; padding: 12px 14px; cursor: pointer; font-size: 13px; font-weight: 500; color: #e8e9ec; min-height: 44px; }
+.rec-drawer > summary::-webkit-details-marker, .record-fields-drawer > summary::-webkit-details-marker { display: none; }
+.rec-drawer > summary:hover, .record-fields-drawer > summary:hover { background: #181a1f; }
+.rec-drawer[open] > summary, .record-fields-drawer[open] > summary { border-bottom: 1px solid #23262c; }
+.rec-drawer-body { padding: 14px; }
+.rec-drawers { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; min-width: 0; }
+.rec-sec details:not(.rec-drawer), .wrap-detail .record-map-prov, .wrap-detail .record-section-prov, .wrap-detail details.record-inline-prov { font-size: 12px; color: #9aa0a8; margin-top: 8px; }
+.rec-sec details:not(.rec-drawer) > summary, .record-map-prov > summary, .record-section-prov > summary { cursor: pointer; font-size: 12px; }
+.rec-fields-note { font-size: 12px; color: #9aa0a8; margin: 8px 0 0; }
+.rec-model-plain { background: transparent; border: 0; padding: 0; }
+.rec-model-plain .model-canvas-wrap { border: 1px solid #23262c; border-radius: 8px; background: #0d0e11; }
+.rec-model-plain .model-table th, .rec-model-plain .model-table td { font-size: 12px; }
+.rec-model-empty { font-size: 12px; color: #9aa0a8; }
+.zhead.rec-npc-head { background: #14161a; border: 1px solid #2e3239; border-radius: 12px; padding: 18px 20px; }
+.rec-npc-sub { font-size: 13px; color: #9aa0a8; margin-bottom: 4px; }
+.rec-npc-h1 { font-size: 24px; font-weight: 600; letter-spacing: -0.02em; margin: 0 0 8px; color: #e8e9ec; overflow-wrap: break-word; }
+.rec-npc-meta, .vendor-summary { font-size: 14px; color: #b0b6be; display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; }
+.rec-npc-meta a, .vendor-summary a { color: #e8e9ec; font-weight: 500; }
+.rec-sep { color: #6c727a; }
+.rec-tag-quiet { display: inline-block; font-size: 12px; color: #b0b6be; border: 1px solid #2e3239; border-radius: 999px; padding: 1px 9px; }
+.rec-coord-bare { font-size: 13px; color: #e8e9ec; font-variant-numeric: tabular-nums; }
+.rec-split-a { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); gap: 20px; align-items: start; margin-top: 18px; }
+.rec-split-a > .rec-loc-card { grid-column: 2; grid-row: 1; }
+.rec-split-a > .rec-main-card, .rec-split-a > .rec-main-col { grid-column: 1; grid-row: 1; min-width: 0; }
+.rec-main-col { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+.rec-split-a.rec-split-single { grid-template-columns: minmax(0, 1fr); }
+.rec-split-a.rec-split-single > .rec-loc-card, .rec-split-a.rec-split-single > .rec-main-card { grid-column: auto; grid-row: auto; }
+@media (max-width: 1023px) {
+  .rec-split-a { grid-template-columns: minmax(0, 1fr); }
+  .rec-split-a > * { grid-column: auto !important; grid-row: auto !important; }
+}
+.wrap-detail .record-map { margin: 10px auto; max-width: 560px; width: 100%; }
+.wrap-detail .record-map > div, .wrap-detail .rec-map-stage { position: relative; }
+.wrap-detail .record-map img, .wrap-detail .record-map svg { max-width: 100%; }
+.ic-cell { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.rec-row-ic { width: 22px; height: 22px; border-radius: 4px; flex: none; object-fit:cover; border: 1px solid #2e3239; background: #1c2026; }
+.rec-rate { color: #9aa0a8; font-size: 13px; white-space: nowrap; }
+.restock-note { display: block; font-size: 12px; color: #9aa0a8; margin-top: 2px; }
+.num-c { font-variant-numeric: tabular-nums; color: #e8e9ec; white-space: nowrap; }
+.price-c { font-weight: 500; }
+.sells-clean .col-source { display: none; }
+.coord-txt { color: #9aa0a8; font-size: 12px; font-variant-numeric: tabular-nums; margin-left: 8px; white-space: nowrap; }
+@media (max-width: 639px) { .coord-txt { display: block; margin-left: 0; margin-top: 2px; white-space: normal; } }
+.rec-steps { list-style: none; margin: 0; padding: 0; counter-reset: recstep; }
+.rec-steps > li { counter-increment: recstep; position: relative; padding: 9px 0 9px 32px; border-bottom: 1px solid #23262c; font-size: 14px; }
+.rec-steps > li::before { content: counter(recstep); position: absolute; left: 0; top: 9px; font-size: 12px; font-family: ui-monospace, Menlo, monospace; color: #5eb98a; border: 1px solid rgba(94, 185, 138, .35); width: 22px; height: 22px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; }
+.rec-steps > li:last-child { border-bottom: 0; }
+.rec-steps > li > .font-medium { font-size: 13px; font-weight: 500; color: #b0b6be; }
+[data-reward-group] h3 { font-size: 14px; font-weight: 600; margin: 16px 0 8px; color: #e8e9ec; }
+[data-reward-group] ul { list-style: none; padding: 0; margin: 0; }
+[data-reward-group="received"] ul, [data-reward-group="choice"] ul { display: grid; gap: 6px; }
+[data-reward-group="reputation"] ul { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 20px; }
+[data-reward-group="reputation"] li { display: flex; align-items: baseline; gap: 8px; font-size: 13px; min-width: 0; }
+@media (max-width: 767px) { [data-reward-group="reputation"] ul { grid-template-columns: minmax(0, 1fr); } }
+[data-reward-group="money"] { border-bottom: 1px solid #23262c; padding-bottom: 8px; }
+.rec-chain-card .rec-chain-sec { min-width: 0; }
+.rec-chain-check { min-width: 0; }
+.rec-chain-check > h2 { margin-top: 16px; padding-top: 14px; border-top: 1px solid #23262c; }
+.rec-chain-check p { text-wrap: pretty; }
+.rec-sec details.rec-inline-details { font-size: 12px; color: #9aa0a8; margin-top: 8px; border-top: 1px solid #23262c; padding-top: 8px; }
+.rec-sec details.rec-inline-details > summary { cursor: pointer; font-size: 13px; font-weight: 500; color: #e8e9ec; }
+.rec-sec details.rec-inline-details .rec-drawer-body { padding: 8px 0 0; }
+.rec-chk-table { width: 100%; border-collapse: collapse; }
+.rec-chk-table td { border: 0 !important; padding: 0 !important; }
+.chk-row { display: flex; align-items: flex-start; gap: 10px; padding: 7px 0; cursor: pointer; min-height: 36px; }
+.chk-row input { margin: 3px 0 0; width: 16px; height: 16px; accent-color: #5eb98a; flex: none; }
+.rec-chain-check .flex.items-start { gap: 10px; }
+.rec-chain-check .rec-chk-foot { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 8px; }
+.rec-chain-check .rec-chk-count { font-size: 12px; color: #5eb98a; font-variant-numeric: tabular-nums; }
+.rec-chain-check button#guide-clear { background: transparent; border: 1px solid #2e3239; color: #b0b6be; font-size: 12px; border-radius: 6px; padding: 5px 10px; cursor: pointer; }
+.rec-chain-check button#guide-clear:hover { border-color: #5eb98a; color: #e8e9ec; }
+.rec-diff-notes { margin-top: 10px; }
 @media (max-width: 640px) { .trainers-table th, .trainers-table td { padding-left: 0.25rem; padding-right: 0.25rem; } }
-.quest-endpoints { font-size: 0.875rem; }
+@media (max-width: 639px) {
+  .spell-ranks-table th:nth-child(5), .spell-ranks-table th:nth-child(6),
+  .spell-ranks-table td:nth-child(5), .spell-ranks-table td:nth-child(6) { display: none; }
+}
 		</style>
-		<div class="wrap-detail space-y-6">
+		<div class="wrap-detail rec-detail">
 			if vm.Meta.Kind == "item" || vm.Meta.Kind == "spell" || vm.Meta.Kind == "quest" {
 				if vm.DiffPinNote != "" {
 					{{ render.CollectPageProvExtra(ctx, fmt.Sprintf("%s-diff-pin-gate", vm.Meta.Kind), kindDiffProvNote(vm.DiffPinNote)) }}
@@ -537,84 +687,15 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 			</div>
 
 			if vm.Meta.Kind == "item" {
-				<div class="flex flex-wrap items-start gap-6">
-					<div class="tooltip-hero max-w-sm w-full rounded bg-base-200 border border-[#6b5f4a] p-4 space-y-2 shadow-md">
-						<div class="flex items-start gap-3">
-							@render.IconTile(vm.IconID, heroName(vm))
-							<div class="min-w-0">
-								if vm.Quality != nil {
-									<h1 class="text-lg font-semibold leading-snug" style={ fmt.Sprintf("color: %s;", render.QualityColor(*vm.Quality)) }>{ heroName(vm) }</h1>
-								} else {
-									<h1 class="text-lg font-semibold leading-snug text-base-content">{ heroName(vm) }</h1>
-								}
-								if vm.TypeLine != "" {
-									<div class="text-xs text-base-content/75">{ vm.TypeLine }</div>
-								}
-							</div>
-						</div>
-						if vm.ItemLevel != "" {
-							<div class="text-xs text-base-content">Item Level { vm.ItemLevel }</div>
-						}
-						if vm.ReqLevel != "" {
-							<div class="text-xs text-warning">Requires Level { vm.ReqLevel }</div>
-						}
-					</div>
-					<div class="space-y-2 text-xs text-base-content/75">
-						<div class="flex flex-wrap items-center gap-2">
-							<span class="badge badge-sm badge-outline font-mono">{ vm.Meta.Upper } #{ vm.ID }</span>
-						</div>
-						if vm.ItemDiffBadge != nil {
-							if vm.ItemDiffBadge.ShowBadge {
-								<div class="item-diff-badge-row flex flex-wrap items-center gap-2">
-									@diffBadgeInline(vm.ItemDiffBadge)
-								</div>
-							} else if vm.ItemDiffBadge.ShowNoVerdict {
-								<p class="diff-no-verdict text-xs text-base-content/70" title={ vm.ItemDiffBadge.Title }>{ vm.ItemDiffBadge.NoVerdictText }</p>
-							}
-						}
-						@diffRawFieldsDrawer(vm.ItemDiffBadge)
-					</div>
-				</div>
+				@recItemDetail(vm)
 			} else if vm.Meta.Kind == "spell" {
-				<div class="flex flex-wrap items-start gap-6">
-					<div class="tooltip-hero spell-tooltip-hero max-w-sm w-full rounded bg-base-200 border border-[#6b5f4a] p-4 space-y-2 shadow-md">
-						<div class="flex items-start gap-3">
-							@render.IconTile(vm.IconID, heroName(vm))
-							<div class="min-w-0">
-								<h1 class="text-lg font-semibold leading-snug" style="color: #8fb3e8;">{ heroName(vm) }</h1>
-								<div class="text-xs text-base-content/75">Spell</div>
-							</div>
-						</div>
-						for _, line := range spellHeroLines(vm) {
-							<div class={ line.Class } data-hero-field={ line.Property }>{ line.Text }</div>
-						}
-						if len(spellHeroLines(vm)) == 0 {
-							<div class="empty-note text-xs text-base-content/70">empty — present, no text</div>
-						}
-					</div>
-					<div class="space-y-2 text-xs text-base-content/75">
-						<div class="flex flex-wrap items-center gap-2 text-xs">
-							<span class="badge badge-sm badge-outline font-mono">{ vm.Meta.Upper } #{ vm.ID }</span>
-						</div>
-						if vm.ItemDiffBadge != nil || vm.DiffVerdict != "" {
-							<div class="kind-diff-badges flex flex-wrap items-center gap-2 text-xs" data-diff-verdict={ vm.DiffVerdict }>
-								if vm.ItemDiffBadge != nil {
-									if vm.ItemDiffBadge.ShowBadge {
-										@diffBadgeInline(vm.ItemDiffBadge)
-									} else if vm.ItemDiffBadge.ShowNoVerdict {
-										<span class="diff-no-verdict text-xs text-base-content/70" title={ vm.ItemDiffBadge.Title }>{ vm.ItemDiffBadge.NoVerdictText }</span>
-									}
-								}
-							</div>
-						}
-						@diffRawFieldsDrawer(vm.ItemDiffBadge)
-						if vm.RankFamily != nil && vm.RankFamily.Compared > 0 {
-							<p class="classic-comparison text-xs text-base-content/80">
-								<span class="font-semibold">Classic Era comparison:</span> <a class="link link-primary" href="#spell-ranks">All ranks vs Classic</a>
-							</p>
-						}
-					</div>
-				</div>
+				@recSpellDetail(vm)
+			} else if vm.Meta.Kind == "quest" {
+				@recQuestDetail(vm)
+			} else if vm.Meta.Kind == "npc" {
+				@recNPCDetail(vm)
+			} else if vm.Meta.Kind == "vendor" {
+				@recVendorDetail(vm)
 			} else {
 				<div class="flex items-start gap-3">
 					if vm.IconID > 0 {
@@ -625,170 +706,11 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 							<span class="badge badge-sm badge-outline font-mono">{ vm.Meta.Upper } #{ vm.ID }</span>
 						</div>
 						<h1 class="text-2xl font-semibold tracking-tight">{ heroName(vm) }</h1>
-						if (vm.Meta.Kind == "spell" || vm.Meta.Kind == "quest") && (vm.ItemDiffBadge != nil || vm.DiffVerdict != "") {
-							<div class="kind-diff-badges flex flex-wrap items-center gap-2 text-xs" data-diff-verdict={ vm.DiffVerdict }>
-								if vm.ItemDiffBadge != nil {
-									if vm.ItemDiffBadge.ShowBadge {
-										@diffBadgeInline(vm.ItemDiffBadge)
-									} else if vm.ItemDiffBadge.ShowNoVerdict {
-										<span class="diff-no-verdict text-xs text-base-content/70" title={ vm.ItemDiffBadge.Title }>{ vm.ItemDiffBadge.NoVerdictText }</span>
-									}
-								}
-							</div>
-						}
-						if vm.Meta.Kind == "spell" || vm.Meta.Kind == "quest" {
-							@diffRawFieldsDrawer(vm.ItemDiffBadge)
-						}
-						if vm.Meta.Kind == "quest" && vm.SummaryLine != "" {
+						if vm.SummaryLine != "" {
 							<p class="text-sm text-base-content/80">{ vm.SummaryLine }</p>
 						}
 					</div>
 				</div>
-			}
-
-			if note := itemDataGapNote(vm); note != "" {
-				<p class="item-data-gap text-sm text-base-content/80" data-item-data-gap="1">{ note }</p>
-			}
-
-			if vm.Meta.Kind == "quest" {
-				if obj := questObjectiveText(vm.Fields); obj != "" {
-					<section id="quest-objective" aria-label="Objective" class="quest-objective max-w-prose space-y-1" data-quest-objective="1">
-						<h2 class="text-xs font-mono uppercase tracking-wider text-base-content/70">Objective</h2>
-						<p class="text-sm text-base-content/90 whitespace-pre-line break-words">@render.ClientText(obj)</p>
-					</section>
-				}
-			}
-
-			@detailSectionNav(vm)
-
-			if vm.Meta.Kind == "quest" {
-				@questEndpointStrip(vm.Fields)
-				if vm.QuestRewards != nil {
-					@W7QuestRewardsSection(*vm.QuestRewards)
-				}
-				if vm.QuestLocations != nil {
-					@QuestLocationsSection(*vm.QuestLocations)
-				}
-				if vm.QuestSteps != nil {
-					@QuestStepsSection(*vm.QuestSteps)
-				}
-				if vm.QuestChain != nil {
-					@QuestChainSection(*vm.QuestChain)
-					@ChainQuestChecklistSection(chainQCheckBuildVM(vm.ID, vm.Name, *vm.QuestChain))
-				}
-				if vm.QuestStarterItems != nil {
-					@QuestStarterItemsSection(*vm.QuestStarterItems)
-				}
-				if vm.QuestObjectStarters != nil {
-					@QuestObjectStartersSection(*vm.QuestObjectStarters)
-				}
-				if vm.ObjectStarterExtraQuests != nil {
-					@ObjectStarterExtraQuestsSection(*vm.ObjectStarterExtraQuests)
-				}
-				if vm.Vendor != nil {
-					@VendorExtrasSections(*vm.Vendor)
-				}
-				if vm.Trainers != nil {
-					@SpellTrainersSection(*vm.Trainers)
-					@SpellRecipeBooksSection(*vm.Trainers)
-				}
-				if vm.TrainerMap != nil {
-					@SpellTrainerMapSection(*vm.TrainerMap)
-				}
-				if vm.NPCQuests != nil {
-					@W7NPCQuestsSection(*vm.NPCQuests)
-				}
-				if vm.Model != nil {
-					@ModelViewerSection(vm.Model)
-				}
-				@detailFieldsDrawer(vm)
-			} else if vm.Meta.Kind == "item" {
-				if vm.ItemTeaches != nil {
-					@ItemTeachesSection(*vm.ItemTeaches)
-				}
-				if vm.ItemCraftedBy != nil {
-					@ItemCraftedBySection(*vm.ItemCraftedBy)
-				}
-				if vm.ItemSoldBy != nil {
-					@ItemSoldBySection(*vm.ItemSoldBy)
-				}
-				if vm.ItemDroppedBy != nil {
-					@ItemDroppedBySection(*vm.ItemDroppedBy)
-				}
-				if vm.ItemSources != nil {
-					@ItemSourcesSection(*vm.ItemSources)
-				}
-				if vm.ItemSourceMap != nil {
-					@ItemSourceMapSection(*vm.ItemSourceMap)
-				}
-				if vm.Vendor != nil {
-					@VendorExtrasSections(*vm.Vendor)
-				}
-				if vm.Model != nil {
-					@ModelViewerSection(vm.Model)
-				}
-				@detailFieldsDrawer(vm)
-			} else if vm.Meta.Kind == "npc" {
-				@npcQuickFacts(vm.Fields)
-				if vm.NPCQuests != nil {
-					@W7NPCQuestsSection(*vm.NPCQuests)
-				}
-				if vm.NPCServices != nil {
-					@NPCServicesSection(*vm.NPCServices)
-				}
-				if vm.NPCProfessionRanks != nil {
-					@NPCProfessionRanksSection(*vm.NPCProfessionRanks)
-				}
-				if vm.NPCVendorStock != nil {
-					@NPCVendorStockSection(*vm.NPCVendorStock)
-				}
-				if vm.NPCLoot != nil {
-					@NPCLootSection(*vm.NPCLoot)
-				}
-				if vm.Locations != nil {
-					@LocationsSection(*vm.Locations)
-				}
-				if vm.Model != nil {
-					@ModelViewerSection(vm.Model)
-				}
-				@detailFieldsDrawer(vm)
-			} else if vm.Meta.Kind == "spell" {
-				@spellQuickFacts(vm.Fields)
-				if vm.RankFamily != nil {
-					@SpellRankClassicSection(*vm.RankFamily)
-				}
-				if vm.Trainers != nil && len(vm.Trainers.Rows) > 0 {
-					@SpellTaughtBySection(*vm.Trainers, vm.TrainerMap)
-					@SpellRecipeBooksSection(*vm.Trainers)
-				} else if vm.Trainers != nil {
-					@SpellTrainersSection(*vm.Trainers)
-					if vm.TrainerMap != nil {
-						@SpellTrainerMapSection(*vm.TrainerMap)
-					}
-					@SpellRecipeBooksSection(*vm.Trainers)
-				} else if vm.TrainerMap != nil {
-					@SpellTrainerMapSection(*vm.TrainerMap)
-				}
-				if vm.ItemSources != nil {
-					@ItemSourcesSection(*vm.ItemSources)
-				}
-				if vm.ItemSourceMap != nil {
-					@ItemSourceMapSection(*vm.ItemSourceMap)
-				}
-				if vm.Vendor != nil {
-					@VendorExtrasSections(*vm.Vendor)
-				}
-				if vm.Model != nil {
-					@ModelViewerSection(vm.Model)
-				}
-				@detailFieldsDrawer(vm)
-			} else if vm.Meta.Kind == "vendor" {
-				if vm.Vendor != nil {
-					@VendorHeaderSummary(*vm.Vendor)
-					@VendorExtrasSections(*vm.Vendor)
-				}
-				@vendorFieldsDrawer(vm)
-			} else {
 				@DetailFieldsSection(vm)
 				if vm.RankFamily != nil {
 					@SpellRankClassicSection(*vm.RankFamily)
@@ -852,12 +774,35 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 				if vm.NPCQuests != nil {
 					@W7NPCQuestsSection(*vm.NPCQuests)
 				}
+				<div class="flex justify-end">
+					<a class="link link-primary font-mono" href={ templ.SafeURL("/api/v1/" + vm.Meta.Plural + "/" + fmt.Sprintf("%s", vm.ID)) }>Raw data (JSON)</a>
+				</div>
 			}
-			<div class="flex justify-end">
-				<a class="link link-primary font-mono" href={ templ.SafeURL("/api/v1/" + vm.Meta.Plural + "/" + fmt.Sprintf("%s", vm.ID)) }>Raw data (JSON)</a>
-			</div>
 		</div>
 		<script src="/embed/tooltips.js" defer></script>
+		<script>
+		(function () {
+		  try {
+		    var preferReduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+		    var nav = document.querySelector('.rec-subnav');
+		    if (nav) {
+		      var links = Array.prototype.slice.call(nav.querySelectorAll('a[href^="#"]'));
+		      links.forEach(function (a) {
+		        a.addEventListener('click', function (ev) {
+		          links.forEach(function (l) { l.classList.toggle('on', l === a); });
+		          var id = (a.getAttribute('href') || '').slice(1);
+		          var target = id ? document.getElementById(id) : null;
+		          if (target && !preferReduced && target.scrollIntoView) {
+		            ev.preventDefault();
+		            target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+		            if (history.replaceState) { history.replaceState(null, '', '#' + id); }
+		          }
+		        });
+		      });
+		    }
+		  } catch (e) {}
+		})();
+		</script>
 	}
 }
 
@@ -875,16 +820,20 @@ templ detailSectionNav(vm DetailViewModel) {
 }
 
 templ detailFieldsDrawer(vm DetailViewModel) {
-	<details id="record-fields" class="record-fields-drawer">
+	<details id="record-fields" class="record-fields-drawer rec-drawer">
 		<summary>Fields</summary>
-		@DetailFieldsSection(vm)
+		<div class="rec-drawer-body">
+			@DetailFieldsSection(vm)
+		</div>
 	</details>
 }
 
 templ vendorFieldsDrawer(vm DetailViewModel) {
-	<details id="record-fields" class="record-fields-drawer">
+	<details id="record-fields" class="record-fields-drawer rec-drawer">
 		<summary>Data &amp; provenance</summary>
-		@DetailFieldsSection(vm)
+		<div class="rec-drawer-body">
+			@DetailFieldsSection(vm)
+		</div>
 	</details>
 }
 
@@ -1039,8 +988,11 @@ func collectRecordVersionChip(ctx context.Context, vm DetailViewModel, metaBuild
 
 templ DetailFieldsSection(vm DetailViewModel) {
 	<section aria-label="Record fields" class="space-y-2">
-		<h2 class="text-xs font-mono uppercase tracking-wider text-base-content/70">Fields</h2>
-		<div class="overflow-x-auto rounded-box bg-base-200 border border-neutral">
+		<h2 class="rec-h3">Fields</h2>
+		if vm.Meta.Kind == "item" {
+			<p class="rec-fields-note">Allowed classes is the client class mask (client mask); raw mask values stay in the provenance rows.</p>
+		}
+		<div class="rec-tbl-wrap">
 			<table class="table table-sm">
 				<thead>
 					<tr class="text-xs text-base-content/70 border-neutral">
@@ -1158,14 +1110,17 @@ templ ModelEmptyProvenance(m *models.RecordModelView) {
 
 templ ModelViewerSection(m *models.RecordModelView) {
 	if m.State == "exported" {
+		<details id="record-model" class="rec-drawer rec-model-drawer">
+			<summary>3D model</summary>
+			<div class="rec-drawer-body">
 		<section
 			aria-label="3D model"
-			class="model-section space-y-3 rounded-box bg-base-200 border border-neutral p-4"
+			class="model-section rec-model-plain space-y-3"
 			data-model-status={ m.ManifestStatus }
 			data-model-url={ m.FileURL }
 		>
 			<div class="flex flex-wrap items-baseline justify-between gap-2">
-				<h2 class="text-xs font-mono uppercase tracking-wider text-base-content/70">3D model (display only)</h2>
+				<h3 class="rec-h3">3D model (display only)</h3>
 			</div>
 			<div class="model-frame space-y-2">
 				<div class="model-canvas-wrap w-full h-72 sm:h-96 rounded-box bg-base-100 border border-neutral overflow-hidden relative">
@@ -1196,7 +1151,7 @@ templ ModelViewerSection(m *models.RecordModelView) {
 					<p class="font-mono text-xs text-base-content/65">
 						FileDataID { fmt.Sprintf("%d", m.FDID) } · asset { m.AssetBuildPin } · { m.BytesUnchangedNote } · display only, no download
 					</p>
-					<div class="overflow-x-auto rounded-box bg-base-100 border border-neutral">
+					<div class="rec-tbl-wrap">
 						<table class="model-table table table-sm">
 							<thead>
 								<tr class="text-xs text-base-content/70 border-neutral">
@@ -1232,9 +1187,11 @@ templ ModelViewerSection(m *models.RecordModelView) {
 			<script type="importmap">{"imports":{"three":"/static/vendor/three.module.min.js","three/addons/":"/static/vendor/addons/"}}</script>
 			<script type="module" src="/static/model-viewer.js"></script>
 		</section>
+			</div>
+		</details>
 	} else {
-		<section aria-label="3D model" class="model-section model-unavailable text-xs" data-model-status={ m.ManifestStatus }>
-			<details class="model-unavailable-details text-xs">
+		<section aria-label="3D model" class="model-section model-unavailable rec-model-empty text-xs" data-model-status={ m.ManifestStatus }>
+			<details class="model-unavailable-details rec-drawer rec-model-drawer text-xs">
 				<summary class="cursor-pointer select-none text-xs text-base-content/70">3D model</summary>
 				<div class="space-y-1 pt-1">
 					if m.State == "not-in-client-export" {
@@ -1256,35 +1213,37 @@ templ ModelViewerSection(m *models.RecordModelView) {
 }
 
 templ ChainQuestChecklistSection(vm ChainQCheckVM) {
-	<section data-section="chain-quest-checklist" class="space-y-3 rounded-box bg-base-200 border border-neutral p-4">
+	<section data-section="chain-quest-checklist" class="rec-chain-check">
 		<h2>Chain checklist</h2>
-		<p class="text-xs text-base-content/75">Checklist ticks are stored on this device only — local to this browser, with no sync across browsers or accounts.</p>
+		<p class="text-xs text-base-content/75">Ticks are stored on this device only — local to this browser, with no sync across browsers or accounts.</p>
 		if vm.OnlySelf {
 			<p class="text-xs text-base-content/70">Checklist covers this quest (no chain links recorded)</p>
 		} else if vm.Total > len(vm.Items) {
 			<p class="text-xs text-base-content/70">Showing { fmt.Sprintf("%d", len(vm.Items)) } of { fmt.Sprintf("%d", vm.Total) } chain quests in checklist</p>
 		}
-		<div class="flex flex-wrap items-center gap-3">
+		<div class="rec-chk-foot">
+			<span data-chain-check-count class="rec-chk-count" aria-live="polite">0 of { fmt.Sprintf("%d", len(vm.Items)) } ticked</span>
 			<button type="button" id="guide-clear" class="btn btn-xs text-xs">Clear all checklist ticks</button>
-			<span data-chain-check-count aria-live="polite">0 of { fmt.Sprintf("%d", len(vm.Items)) } ticked</span>
 		</div>
-		<noscript><p>Checklist ticking needs JavaScript. The quest links below and chain section above work without JavaScript.</p></noscript>
+		<noscript>Checklist ticking needs JavaScript. The quest links below and chain section above work without JavaScript.</noscript>
 		<div class="sources-tablewrap" style="overflow-x: auto; max-width: 100%;">
-			<table class="table table-sm">
+			<table class="table table-sm rec-chk-table">
 				<tbody>
 					for _, item := range vm.Items {
 						<tr data-chain-check-row={ item.ID }>
 							<td colspan="2">
-								<div class="flex items-start gap-2">
-									<input type="checkbox" class="shrink-0" data-chain-quest-check={ item.ID } id={ "cqc-" + item.ID } disabled/>
-									<span class="min-w-0 break-words">
-										if spec := dataNotthottForHref(item.Href); spec != "" {
-											<a href={ item.Href } data-notthott={ spec } class="link link-hover">[{ item.Title }]</a>
-										} else {
-											<a href={ item.Href } class="link link-hover">[{ item.Title }]</a>
-										}
+								<label class="chk-row" for={ "cqc-" + item.ID }>
+									<span class="flex items-start gap-2">
+										<input type="checkbox" class="shrink-0" data-chain-quest-check={ item.ID } id={ "cqc-" + item.ID } disabled/>
+										<span class="min-w-0 break-words">
+											if spec := dataNotthottForHref(item.Href); spec != "" {
+												<a href={ item.Href } data-notthott={ spec } class="link link-hover">[{ item.Title }]</a>
+											} else {
+												<a href={ item.Href } class="link link-hover">[{ item.Title }]</a>
+											}
+										</span>
 									</span>
-								</div>
+								</label>
 							</td>
 						</tr>
 					}

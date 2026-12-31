@@ -17,6 +17,8 @@ import (
 type NPCLootRowVM struct {
 	ItemID      int64
 	ItemLink    LinkedEntity
+	IconID      int64
+	Quality     *int
 	InDroppedBy bool
 	LootRecorded bool
 	Designed    bool
@@ -99,4 +101,27 @@ func attachNPCLootDisplay(ctx context.Context, vm *DetailViewModel, id string, s
 		return
 	}
 	vm.NPCLoot = NPCLootForResult(res)
+	enrichNPCLootRowMeta(ctx, stmtSrc, vm.NPCLoot)
+}
+
+// enrichNPCLootRowMeta resolves client icons and quality colors for every
+// rendered Loot row in one batched query.
+func enrichNPCLootRowMeta(ctx context.Context, stmtSrc StatementQuerier, vm *NPCLootVM) {
+	if vm == nil || len(vm.Rows) == 0 {
+		return
+	}
+	ids := make([]int64, 0, len(vm.Rows))
+	for _, r := range vm.Rows {
+		ids = append(ids, r.ItemID)
+	}
+	meta := resolveItemRowMeta(ctx, stmtSrc, ids)
+	for i := range vm.Rows {
+		m, ok := meta[vm.Rows[i].ItemID]
+		if !ok {
+			continue
+		}
+		vm.Rows[i].IconID = m.IconID
+		vm.Rows[i].Quality = m.Quality
+		vm.Rows[i].ItemLink.Quality = m.Quality
+	}
 }

@@ -1877,28 +1877,17 @@ func buildVendorExtras(
 			}
 		}
 	}
-	// Item icon FDIDs for stock rows: the same client icon_id field provenance
-	// the item detail/browse pages render with render.IconTile.
-	stockIcons := map[int64]int64{}
+	// Item icons and quality colors for stock rows, resolved in one batched
+	// statements query shared with the NPC Loot/Sells tables.
+	stockMeta := map[int64]itemRowMeta{}
 	if stmtSrc != nil && len(stockItemIDs) > 0 {
-		if stmts, qerr := stmtSrc.QueryStatementsByKinds(ctx, []string{"item"}, stockItemIDs); qerr == nil {
-			for _, st := range stmts {
-				if st.Kind != "item" || st.Property != "icon_id" {
-					continue
-				}
-				iid, perr := strconv.ParseInt(st.EntityID, 10, 64)
-				if perr != nil {
-					continue
-				}
-				var icon int64
-				if v, derr := strconv.ParseInt(strings.Trim(strings.TrimSpace(st.ValueJSON), `"`), 10, 64); derr == nil {
-					icon = v
-				}
-				if icon > 0 && stockIcons[iid] == 0 {
-					stockIcons[iid] = icon
-				}
+		ids := make([]int64, 0, len(stockItemIDs))
+		for _, sid := range stockItemIDs {
+			if v, perr := strconv.ParseInt(sid, 10, 64); perr == nil && v > 0 {
+				ids = append(ids, v)
 			}
 		}
+		stockMeta = resolveItemRowMeta(ctx, stmtSrc, ids)
 	}
 	// NPC name for /npcs/<id> link on vendor detail.
 	itemRefs = append(itemRefs, oracle2.EntityRef{Kind: "npc", ID: id})
@@ -1956,9 +1945,10 @@ func buildVendorExtras(
 		if s.Stack != nil {
 			stackTxt = strconv.FormatInt(*s.Stack, 10)
 		}
+		meta := stockMeta[s.ItemID]
 		row := VendorStockRowVM{
-			ItemLink:    LinkedEntity{Href: "/items/" + is, Name: nm},
-			IconID:      stockIcons[s.ItemID],
+			ItemLink:    LinkedEntity{Href: "/items/" + is, Name: nm, Quality: meta.Quality},
+			IconID:      meta.IconID,
 			StackText:   stackTxt,
 			PriceText:   render.FormatMoney(price),
 			PriceCopper: price,

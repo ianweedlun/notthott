@@ -7,11 +7,11 @@ import (
 )
 
 templ QuestStepsSection(s QuestStepsVM) {
-	<section id="quest-steps" data-section="quest-steps" aria-labelledby="quest-steps-heading" class="space-y-3 rounded-box bg-base-200 border border-neutral p-4">
+	<section id="quest-steps" data-section="quest-steps" aria-labelledby="quest-steps-heading" class="rec-sec sec-card space-y-3">
 		<div class="flex flex-wrap items-baseline justify-between gap-2">
-			<h2 id="quest-steps-heading" class="text-xs font-mono uppercase tracking-wider text-base-content/70">Quest steps</h2>
+			<h2 id="quest-steps-heading" class="rec-h2">Quest steps</h2>
 		</div>
-		<ol class="list-decimal pl-5 space-y-3 text-sm">
+		<ol class="rec-steps">
 			<li data-step="pickup">
 				<div class="font-medium text-base-content">Pick up</div>
 				if len(s.Givers) > 0 {
@@ -99,54 +99,72 @@ templ questStepEndpoint(step QuestStepNPC) {
 	</span>
 }
 
-templ QuestChainSection(c QuestChainVM) {
-	<section id="quest-chain" data-section="quest-chain" aria-labelledby="quest-chain-heading" class="space-y-3 rounded-box bg-base-200 border border-neutral p-4">
-		<div class="flex flex-wrap items-baseline justify-between gap-2">
-			<h2 id="quest-chain-heading" class="text-xs font-mono uppercase tracking-wider text-base-content/70">Quest chain</h2>
-		</div>
-		if !c.HasLinks {
-			if c.LookupFailed {
-				<p class="text-sm text-base-content/75">Chain link lookup unavailable.</p>
-			} else {
-				<p class="text-sm text-base-content/75">No chain or prerequisite links recorded.</p>
-			}
+templ questChainGroupsBody(c QuestChainVM) {
+	if !c.HasLinks {
+		if c.LookupFailed {
+			<p class="text-sm text-base-content/75">Chain link lookup unavailable.</p>
 		} else {
-			<div class="space-y-2.5 text-sm">
-				for _, g := range c.Groups {
-					<div data-chain-group={ g.Key } class="space-y-1">
-						<p class="text-xs font-medium text-base-content/80">{ g.Label }</p>
-						<div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-							for i, q := range g.Items {
-								if i > 0 {
-									{ " " }
-								}
-								<span>@detailRecordLink(q.Href, q.Title, nil)</span>
+			<p class="text-sm text-base-content/75">No chain or prerequisite links recorded.</p>
+		}
+	} else {
+		<div class="space-y-2.5 text-sm">
+			for _, g := range c.Groups {
+				<div data-chain-group={ g.Key } class="space-y-1">
+					<p class="text-xs font-medium text-base-content/80">{ g.Label }</p>
+					<div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+						for i, q := range g.Items {
+							if i > 0 {
+								{ " " }
 							}
-							for i, mid := range g.MissingIDs {
-								if i > 0 || len(g.Items) > 0 {
-									{ " " }
-								}
-								<span class="text-xs text-base-content/60">{ fmt.Sprintf("Quest #%d", mid) }</span>
+							<span>@detailRecordLink(q.Href, q.Title, nil)</span>
+						}
+						for i, mid := range g.MissingIDs {
+							if i > 0 || len(g.Items) > 0 {
+								{ " " }
 							}
-						</div>
-						if g.Total > len(g.Items) {
-							<p class="text-xs text-base-content/65">Showing { fmt.Sprintf("%d", len(g.Items)) } of { fmt.Sprintf("%d", g.Total) }</p>
+							<span class="text-xs text-base-content/60">{ fmt.Sprintf("Quest #%d", mid) }</span>
 						}
 					</div>
-				}
-			</div>
-		}
-		if c.LayerNote != "" {
-			if sectionProvenanceInline(ctx) {
-				<details class="record-section-prov text-xs">
-					<summary>Sources &amp; provenance</summary>
-					@questChainProvenance(c)
-				</details>
-			} else {
-				{{ render.CollectPageProvExtra(ctx, "quest-chain-prov", questChainProvenance(c)) }}
+					if g.Total > len(g.Items) {
+						<p class="text-xs text-base-content/65">Showing { fmt.Sprintf("%d", len(g.Items)) } of { fmt.Sprintf("%d", g.Total) }</p>
+					}
+				</div>
 			}
+		</div>
+	}
+	if c.LayerNote != "" {
+		if sectionProvenanceInline(ctx) {
+			<details class="record-section-prov text-xs">
+				<summary>Sources &amp; provenance</summary>
+				@questChainProvenance(c)
+			</details>
+		} else {
+			{{ render.CollectPageProvExtra(ctx, "quest-chain-prov", questChainProvenance(c)) }}
 		}
+	}
+}
+
+templ QuestChainSection(c QuestChainVM) {
+	<section id="quest-chain" data-section="quest-chain" aria-labelledby="quest-chain-heading" class="rec-sec sec-card space-y-3">
+		<div class="flex flex-wrap items-baseline justify-between gap-2">
+			<h2 id="quest-chain-heading" class="rec-h2">Quest chain</h2>
+		</div>
+		@questChainGroupsBody(c)
 	</section>
+}
+
+// QuestChainCard merges the chain links and the chain checklist into one
+// visible card. The checklist stays its own <section> so the shared
+// chain_quest_check contract (section data-section, heading, link isolation)
+// is preserved verbatim.
+templ QuestChainCard(c QuestChainVM, chk ChainQCheckVM) {
+	<div class="rec-sec sec-card rec-chain-card" id="quest-chain">
+		<h2 class="rec-h2">Quest chain</h2>
+		<section data-section="quest-chain" class="rec-chain-sec" aria-label="Quest chain links">
+			@questChainGroupsBody(c)
+		</section>
+		@ChainQuestChecklistSection(chk)
+	</div>
 }
 
 templ questChainProvenance(c QuestChainVM) {
