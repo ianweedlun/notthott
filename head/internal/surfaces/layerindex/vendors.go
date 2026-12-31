@@ -189,7 +189,7 @@ func handleVendors(w http.ResponseWriter, r *http.Request) {
 		},
 		fmt.Sprintf("Stock recorded for %s vendors so far (observed by players — not every vendor in the game).", render.FormatInt(total)),
 		vendorsAttribution(), total, page, pageSize)
-	vm.CellClasses = []string{"li-num"}
+	vm.CellClasses = []string{"li-num num-c items-h"}
 	vm.DetailHeaders = []string{"Stock entries", "Distinct items", "Seen (sessions / players)", "Last seen"}
 	vm.Meta = meta
 	vm.Query = q

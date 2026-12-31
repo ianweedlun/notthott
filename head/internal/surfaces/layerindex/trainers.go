@@ -1,6 +1,7 @@
 package layerindex
 
 import (
+	"context"
 	"fmt"
 	"github.com/ianweedlun/notthott/head/internal/oracle2"
 	"github.com/ianweedlun/notthott/head/internal/platform"
@@ -41,41 +42,79 @@ type trainerUnionStore interface {
 	TrainersUnion(page, pageSize int) (*oracle2.TrainerIndexAPI, error)
 }
 
-// trainerZoneOptions lists every area with at least one mapped trainer position
-// (from the membership map), plus the current zone when it has no rows so the
-// select always reflects the active filter. Options are sorted by area id and
-// labeled like the record page's "Zone #<id>" rendering.
-func trainerZoneOptions(membership map[int64]map[int64]struct{}, current oracle2.TrainerZone) []FilterOption {
+// trainerZoneNameStore is the optional batched zone-name capability of an
+// IndexStore: one PG query resolves the held zone names for a set of area ids,
+// so the zone filter labels read "Elwynn Forest" instead of "Zone #12" while
+// the option VALUE stays the exact area id. Production poolIndexStore
+// implements it; a stub without it (or a missing name) falls back to
+// "Zone <id>".
+type trainerZoneNameStore interface {
+	ZoneNamesFor(ctx context.Context, ids []int64) (map[int64]string, error)
+}
+
+// trainerZoneNames resolves the held zone names for the given area ids with ONE
+// batched query, through the store's optional ZoneNamesFor capability or the
+// request pool. Missing names stay absent so the caller can fall back.
+func trainerZoneNames(ctx context.Context, store IndexStore, ids []int64) map[int64]string {
+	if len(ids) == 0 {
+		return nil
+	}
+	if ns, ok := store.(trainerZoneNameStore); ok {
+		if names, err := ns.ZoneNamesFor(ctx, ids); err == nil && len(names) > 0 {
+			return names
+		}
+	}
+	if pool := platform.PoolFromContext(ctx); pool != nil {
+		if names, err := oracle2.QueryZoneNamesFor(ctx, pool, ids); err == nil {
+			return names
+		}
+	}
+	return nil
+}
+
+// trainerZoneAreaIDs returns every area id the zone filter offers (all areas
+// with at least one mapped trainer position, plus the active zone when it has
+// no rows), sorted ascending.
+func trainerZoneAreaIDs(membership map[int64]map[int64]struct{}, current oracle2.TrainerZone) []int64 {
 	areas := map[int64]struct{}{}
 	for _, set := range membership {
 		for areaID := range set {
 			areas[areaID] = struct{}{}
 		}
 	}
+	if current.IsArea() {
+		areas[current.AreaID] = struct{}{}
+	}
 	keys := make([]int64, 0, len(areas))
 	for areaID := range areas {
 		keys = append(keys, areaID)
 	}
 	sort.Slice(keys, func(i, j int) bool { return keys[i] < keys[j] })
-	opts := make([]FilterOption, 0, len(keys)+1)
+	return keys
+}
+
+// trainerZoneLabel is the player-facing label for one zone option: the held
+// zone name when resolved, else "Zone <id>" (never a map of names hardcoded in
+// source — the names always come from the held zone records).
+func trainerZoneLabel(areaID int64, names map[int64]string) string {
+	if name, ok := names[areaID]; ok && strings.TrimSpace(name) != "" {
+		return strings.TrimSpace(name)
+	}
+	return fmt.Sprintf("Zone %d", areaID)
+}
+
+// trainerZoneOptions lists every area with at least one mapped trainer position
+// (from the membership map), plus the current zone when it has no rows so the
+// select always reflects the active filter. Options are sorted by area id and
+// labeled with the held zone name (falling back to "Zone <id>").
+func trainerZoneOptions(membership map[int64]map[int64]struct{}, current oracle2.TrainerZone, names map[int64]string) []FilterOption {
+	keys := trainerZoneAreaIDs(membership, current)
+	opts := make([]FilterOption, 0, len(keys))
 	for _, areaID := range keys {
 		opts = append(opts, FilterOption{
 			Value: strconv.FormatInt(areaID, 10),
-			Label: fmt.Sprintf("Zone #%d", areaID),
+			Label: trainerZoneLabel(areaID, names),
 		})
-	}
-	if current.IsArea() {
-		value := strconv.FormatInt(current.AreaID, 10)
-		found := false
-		for _, opt := range opts {
-			if opt.Value == value {
-				found = true
-				break
-			}
-		}
-		if !found {
-			opts = append(opts, FilterOption{Value: value, Label: fmt.Sprintf("Zone #%d", current.AreaID)})
-		}
 	}
 	return opts
 }
@@ -101,6 +140,23 @@ func writeInvalidZone(w http.ResponseWriter) {
 <p><a href="/trainers">Back to trainers</a></p></main></body></html>`)
 }
 
+// titleCaseClass turns an all-caps alphabetic class string into plain Title
+// Case ("MAGE" → "Mage", "WARLOCK" → "Warlock") for the visible Class cell. Any
+// other held value is returned untouched — never invented — and an empty value
+// stays empty so the template renders the "Not recorded" placeholder.
+func titleCaseClass(raw string) string {
+	s := strings.TrimSpace(raw)
+	if s == "" {
+		return ""
+	}
+	for _, r := range s {
+		if r < 'A' || r > 'Z' {
+			return s
+		}
+	}
+	return strings.ToUpper(s[:1]) + strings.ToLower(s[1:])
+}
+
 func appendTrainerRows(vm *IndexVM, rows []oracle2.TrainerIndexAPIRow) {
 	for _, r := range rows {
 		vm.Rows = append(vm.Rows, IndexRow{
@@ -108,9 +164,9 @@ func appendTrainerRows(vm *IndexVM, rows []oracle2.TrainerIndexAPIRow) {
 			Href: "/trainers/" + strconv.FormatInt(r.NPCID, 10),
 			Name: nameOr(derefString(r.Name), r.NPCID),
 			Cells: []string{
-				orDash(derefString(r.CjberClass)),
+				titleCaseClass(derefString(r.CjberClass)),
 				render.FormatInt(int64(len(r.CjberSetIDs))),
-				orDash(derefString(r.LastSeen)),
+				strings.TrimSpace(derefString(r.LastSeen)),
 			},
 			DetailCells: []string{
 				optInt64(r.ServicesCount),
@@ -388,9 +444,11 @@ func handleTrainers(w http.ResponseWriter, r *http.Request) {
 		lead, attr, total, page, pageSize)
 	vm.ProvenanceLead = provenanceLead
 	vm.DetailHeaders = []string{"EG services", "Tier"}
-	// Narrow viewports keep Trainer and Class; the secondary columns stay in
-	// the DOM for tests and desktop users without squeezing the name column.
-	vm.CellClasses = []string{"li-nowrap", "li-num hidden md:table-cell", "li-date hidden md:table-cell"}
+	// S4 A: the mobile cut keeps Trainer | Class | Sets; Last seen stays in the
+	// DOM and hides via .col-seen below 768px. Empty Class / Last seen cells
+	// render plain-English placeholders instead of a bare em dash.
+	vm.CellClasses = []string{"cls-c", "li-num num-c", "seen-c col-seen"}
+	vm.MissingLabels = []string{"Not recorded", "", "Not observed"}
 	vm.Meta = meta
 	vm.Query = q
 	vm.Tier = tier
@@ -398,7 +456,9 @@ func handleTrainers(w http.ResponseWriter, r *http.Request) {
 	vm.TierOptions = tierOpts
 	vm.Zone = zoneString(zone, hasZone)
 	if hasMembership {
-		vm.ZoneOptions = trainerZoneOptions(membership, zone)
+		ids := trainerZoneAreaIDs(membership, zone)
+		names := trainerZoneNames(r.Context(), store, ids)
+		vm.ZoneOptions = trainerZoneOptions(membership, zone, names)
 	}
 	setIndexNav(&vm, q, tier, vm.Zone)
 	appendTrainerRows(&vm, pageRows)
