@@ -1559,6 +1559,52 @@ func expandPriceCell(gscText string, copper any) string {
 	return "not held"
 }
 
+// lootSourceEntryLabel maps the internal npc_drops source flags to a clean
+// player-readable label for the visible "Source entries" cell. Raw tags
+// (dropped_by, designed, recorded, source_origin values with underscores)
+// never render outside the provenance drawer; the JSON /api/v1 payload keeps
+// the verbatim fields untouched.
+func lootSourceEntryLabel(sourceOrigin string, inDrop, designed bool) string {
+	if inDrop && designed {
+		return "Drop table + designed"
+	}
+	if inDrop {
+		return "Drop table"
+	}
+	origin := strings.ToLower(strings.TrimSpace(sourceOrigin))
+	if strings.Contains(origin, "dropped_by") && strings.Contains(origin, "designed") {
+		return "Drop table + designed"
+	}
+	if strings.Contains(origin, "dropped_by") {
+		return "Drop table"
+	}
+	switch origin {
+	case "designed":
+		return "Game data"
+	case "recorded":
+		return "Player sample"
+	case "":
+		return "Game data"
+	}
+	// Humanize any other internal tag: drop a layer prefix (annot:/world:),
+	// turn underscores/hyphens into spaces, and title-case each word so no
+	// underscore tag leaks into visible table text.
+	if i := strings.LastIndex(origin, ":"); i >= 0 {
+		origin = origin[i+1:]
+	}
+	origin = strings.NewReplacer("_", " ", "-", " ").Replace(origin)
+	words := strings.Fields(origin)
+	if len(words) == 0 {
+		return "Game data"
+	}
+	for i, w := range words {
+		if w != "" {
+			words[i] = strings.ToUpper(w[:1]) + w[1:]
+		}
+	}
+	return strings.Join(words, " ")
+}
+
 func expandTableData(v *askengine.ViewPayload) expandTableVM {
 	tv := expandTableVM{Kind: v.Kind, Mode: v.Mode, Truncated: v.Truncated, Cap: v.Cap, ProvenanceText: strings.Join(v.Provenance, ", ")}
 	if v.TotalMatch != nil {
@@ -1628,15 +1674,9 @@ func expandTableData(v *askengine.ViewPayload) expandTableVM {
 	case "npc_drops":
 		tv.Headers = []string{"Item", "Source entries", "Rate", "Source"}
 		for _, r := range v.Rows {
-			sourceEntry := strOf(r["source_origin"])
 			inDrop, _ := r["in_dropped_by"].(bool)
 			designed, _ := r["designed"].(bool)
-			switch {
-			case inDrop && designed:
-				sourceEntry = "dropped_by + designed"
-			case inDrop:
-				sourceEntry = "dropped_by"
-			}
+			sourceEntry := lootSourceEntryLabel(strOf(r["source_origin"]), inDrop, designed)
 			rate := strOf(r["rate"])
 			if rate == "" {
 				rate = "not recorded"
