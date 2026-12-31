@@ -57,8 +57,62 @@ templ detailRows(rows []DetailRow) {
 
 templ DataReleasesStyles() {
 	<style>
-		@media (max-width: 639px) {
-			.rel-optional-col { display: none !important; }
+		/* S8 B — Data Releases dashboard workspace (owner-locked 2026-12-30).
+		   Scoped rel-* classes only; static/app.css is untouched. */
+		.rel-page { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; min-width: 0; }
+		.rel-page > * { min-width: 0; }
+		.rel-title-row { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; }
+		.rel-title-row h1 { margin: 0; }
+		.rel-cookbook-link { display: inline-block; padding: 6px 12px; background: #14161a; border: 1px solid #2e3239; border-radius: 8px; color: #e8e9ec; font-size: 13px; line-height: 1.3; text-decoration: none; overflow-wrap: break-word; word-break: normal; }
+		.rel-cookbook-link:hover { border-color: #5eb98a; color: #ffffff; }
+		.rel-cookbook-link:focus-visible { outline: 2px solid #5eb98a; outline-offset: 2px; }
+		.rel-meta { margin: 0; font-size: 13px; line-height: 1.5; color: #b0b6be; max-width: 70ch; }
+		.rel-banner { margin: 0; font-size: 13px; line-height: 1.5; color: #b0b6be; }
+		.rel-c-split { display: grid; grid-template-columns: 270px minmax(0, 1fr); gap: 18px; align-items: start; min-width: 0; }
+		.rel-c-split > * { min-width: 0; }
+		.rel-side-card { background: #14161a; border: 1px solid #23262c; border-radius: 12px; padding: 16px; min-width: 0; }
+		.rel-side-label { font-size: 12px; line-height: 1.4; color: #b0b6be; }
+		.rel-side-ver { margin-top: 4px; font-size: 20px; font-weight: 700; line-height: 1.25; color: #5eb98a; font-variant-numeric: tabular-nums; overflow-wrap: break-word; word-break: normal; }
+		.rel-side-empty { color: #9aa0a8; font-weight: 500; }
+		.rel-side-note { margin: 8px 0 0; font-size: 12px; line-height: 1.45; color: #b0b6be; }
+		.rel-panel { background: #14161a; border: 1px solid #23262c; border-radius: 12px; padding: 14px; min-width: 0; }
+		.rel-tbl-wrap { min-width: 0; max-width: 100%; overflow: visible; }
+		.rel-tbl-wrap table { width: 100%; margin: 0; border-collapse: collapse; border-spacing: 0; table-layout: auto; background: transparent; color: #e8e9ec; font-size: 13px; }
+		.rel-tbl-wrap th { padding: 8px 10px 8px 0; border: 0; border-bottom: 1px solid #2e3239; background: transparent; color: #b0b6be; font-size: 12px; font-weight: 500; line-height: 1.4; text-align: left; white-space: nowrap; }
+		.rel-tbl-wrap td { padding: 8px 10px 8px 0; border: 0; border-bottom: 1px solid #23262c; background: transparent; color: #e8e9ec; font-size: 13px; line-height: 1.45; vertical-align: top; text-align: left; overflow-wrap: break-word; word-break: normal; }
+		.rel-tbl-wrap tbody tr:last-child td { border-bottom: 0; }
+		.rel-tbl-wrap th:last-child, .rel-tbl-wrap td:last-child { padding-right: 0; }
+		.rel-tbl-wrap a { color: #d6d9de; text-decoration: none; }
+		.rel-tbl-wrap a:hover { color: #ffffff; text-decoration: underline; text-underline-offset: 3px; }
+		.rel-tbl-wrap a:focus-visible { outline: 2px solid #5eb98a; outline-offset: 2px; border-radius: 4px; }
+		.rel-tbl-wrap .rel-date { font-variant-numeric: tabular-nums; white-space: nowrap; }
+		.rel-tbl-wrap .badge { font-size: 12px; }
+		.rel-tbl-wrap details { margin: 0; }
+		.rel-tbl-wrap details > summary { display: inline-block; padding: 2px 6px; background: #1a1d22; border: 1px solid #23262c; border-radius: 5px; color: #b0b6be; font-size: 12px; line-height: 1.4; }
+		.rel-tbl-wrap details[open] > summary { display: block; margin-bottom: 6px; }
+		.rel-tbl-wrap details div { overflow-wrap: anywhere; word-break: break-word; }
+		.rel-tbl-wrap details pre { white-space: pre-wrap; }
+		.rel-drawers { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; max-width: 100%; }
+		.rel-drawers > * { min-width: 0; max-width: 100%; }
+		.rel-drawers details > summary { cursor: pointer; }
+		.rel-drawers details p { overflow-wrap: anywhere; }
+		@media (max-width: 1023px) {
+			.rel-c-split { grid-template-columns: minmax(0, 1fr); }
+		}
+		@media (max-width: 767px) {
+			.rel-panel { padding: 10px; }
+			.rel-tbl-wrap table { table-layout: fixed; width: 100%; }
+			.rel-tbl-wrap th, .rel-tbl-wrap td { padding: 8px 6px 8px 0; font-size: 12px; }
+			.rel-tbl-wrap th { white-space: normal; }
+			.rel-tbl-wrap th:nth-child(1) { width: 23%; }
+			.rel-tbl-wrap th:nth-child(2) { width: 33%; }
+			.rel-tbl-wrap th:nth-child(4) { width: 22%; }
+			.rel-tbl-wrap th:nth-child(5) { width: 22%; }
+			.rel-tbl-wrap th:nth-child(1), .rel-tbl-wrap td:nth-child(1) { padding-right: 0; }
+			.rel-tbl-wrap th:nth-child(2), .rel-tbl-wrap td:nth-child(2) { padding-left: 4px; }
+			.rel-tbl-wrap .col-layers { display: none; }
+			.rel-tbl-wrap td:first-child a { font-family: var(--font-sans); }
+			.rel-tbl-wrap .rel-date { white-space: normal; }
 		}
 	</style>
 }
@@ -66,90 +120,107 @@ templ DataReleasesStyles() {
 templ DataReleasesPage(vm DataReleasesViewModel) {
 	@render.Shell(vm.Meta) {
 		@DataReleasesStyles()
-		<div class="wrap-wide space-y-5">
+		<div class="wrap-wide rel-page">
 			<div class="breadcrumbs text-xs text-base-content/70">
 				<ul>
 					<li><a href="/">Home</a></li>
 					<li>Data releases</li>
 				</ul>
 			</div>
-			<h1 class="text-2xl font-semibold tracking-tight">Data releases</h1>
-			<p class="rmeta text-sm text-base-content/80 max-w-prose">
+			<div class="rel-title-row">
+				<h1 class="text-2xl font-semibold tracking-tight">Data releases</h1>
+				<a class="rel-cookbook-link" href={ templ.SafeURL(vm.CookbookHref) }>Data-release cookbook</a>
+			</div>
+			<p class="rmeta rel-meta">
 				Each release pins every input layer; re-pinned on every Forever build re-pin and on every layer re-import.
 				Release ids (vYYYY.M.P) are minted by an operator and never reused.
-				<a class="link link-primary" href={ templ.SafeURL(vm.CookbookHref) }>Data-release cookbook</a>.
 			</p>
 			if vm.Banner.Show {
 				if vm.Banner.Mismatch {
-					<p class="annot-line text-sm text-base-content/80">
+					<p class="annot-line rel-banner">
 						<span class="badge badge-sm badge-error">Release pins do not match served data</span>
 						<span class="text-base-content/70">{ vm.Banner.Text }</span>
 					</p>
 				} else {
-					<p class="annot-line text-sm text-base-content/80">
+					<p class="annot-line rel-banner">
 						<span class="text-base-content/70">{ vm.Banner.Text }</span>
 					</p>
 				}
 			}
-			<div class="overflow-x-auto bg-base-200 border border-neutral rounded-box">
-				<table class="table table-sm">
-					<thead>
-						<tr>
-							<th>Release</th>
-							<th>Date</th>
-							<th class="rel-optional-col">Layers</th>
-							<th>Diff</th>
-							<th class="rel-optional-col">Pins</th>
-						</tr>
-					</thead>
-					<tbody>
-						for _, row := range vm.Rows {
-							<tr>
-								<td>
-									<a class="link link-hover font-mono text-xs" href={ templ.SafeURL(row.Href) }>{ row.ID }</a>
-								</td>
-								<td class="text-xs whitespace-nowrap">
-									if row.CreatedAt != "" {
-										{ row.CreatedAt }
-									} else {
-										<span class="text-base-content/60">—</span>
-									}
-								</td>
-								<td class="text-xs rel-optional-col">{
-									row.LayerCount
-								}</td>
-								<td class="text-xs">
-									if row.HasDiff {
-										<span class="text-base-content/75">recorded</span>
-									} else {
-										<span class="badge badge-xs badge-warning text-xs">not recorded</span>
-									}
-								</td>
-								<td class="text-xs rel-optional-col">
-									<details>
-										<summary class="cursor-pointer text-xs text-base-content/70">Pins</summary>
-										<div class="mt-1 space-y-0.5 font-mono text-xs text-base-content/75 break-all">
-											<div>Live build: { row.Version }</div>
-											<div>Product: { row.Product }</div>
-											<div>Layers: { row.LayerNames }</div>
-											if row.HasDiff {
-												<div>Diff: { row.DiffID }</div>
-											}
-										</div>
-									</details>
-								</td>
-							</tr>
+			<div class="rel-c-split">
+				<aside class="rel-side-card" aria-label="Latest release in list">
+					<div class="rel-side-label">Latest release in list</div>
+					<div class="rel-side-ver">
+						if vm.LatestRelease != "" {
+							{ vm.LatestRelease }
+						} else {
+							<span class="rel-side-empty">—</span>
 						}
-					</tbody>
-				</table>
+					</div>
+					<p class="rel-side-note">Latest pinned input release in this list.</p>
+				</aside>
+				<section class="panel rel-panel" id="rel-host" aria-label="Data releases">
+					<div class="rel-tbl-wrap">
+						<table class="table table-sm">
+							<thead>
+								<tr>
+									<th>Release</th>
+									<th>Date</th>
+									<th class="col-layers">Layers</th>
+									<th>Diff</th>
+									<th>Pins</th>
+								</tr>
+							</thead>
+							<tbody>
+								for _, row := range vm.Rows {
+									<tr>
+										<td>
+											<a class="link link-hover font-mono text-xs" href={ templ.SafeURL(row.Href) }>{ row.ID }</a>
+										</td>
+										<td class="text-xs rel-date">
+											if row.CreatedAt != "" {
+												<time datetime={ row.CreatedAt } title={ row.CreatedAt }>{ formatReleaseDate(row.CreatedAt) }</time>
+											} else {
+												<span class="text-base-content/60">—</span>
+											}
+										</td>
+										<td class="text-xs col-layers">{ row.LayerCount }</td>
+										<td class="text-xs">
+											if row.HasDiff {
+												<span class="text-base-content/75">recorded</span>
+											} else {
+												<span class="badge badge-xs badge-warning text-xs">not recorded</span>
+											}
+										</td>
+										<td class="text-xs">
+											<details>
+												<summary class="cursor-pointer text-xs text-base-content/70">Pins</summary>
+												<div class="mt-1 space-y-0.5 font-mono text-xs text-base-content/75 break-all">
+													<div>Live build: { row.Version }</div>
+													<div>Product: { row.Product }</div>
+													<div>Layers: { row.LayerNames }</div>
+													if row.HasDiff {
+														<div>Diff: { row.DiffID }</div>
+													}
+												</div>
+											</details>
+										</td>
+									</tr>
+								}
+							</tbody>
+						</table>
+					</div>
+				</section>
 			</div>
-			<details class="text-sm">
-				<summary class="cursor-pointer text-base-content/85 font-semibold">Where this came from</summary>
-				<p class="text-xs text-base-content/75 mt-2 max-w-prose">
-					Every value on this page comes from the private release metadata index attached to this server
-					(one source: the same record backs the manifest release block and this page). No release id is ever fabricated.
-				</p>
-			</details>
+			<div class="rel-drawers">
+				<details class="text-sm">
+					<summary class="cursor-pointer text-base-content/85 font-semibold">Where this came from</summary>
+					<p class="text-xs text-base-content/75 mt-2 max-w-prose">
+						Every value on this page comes from the private release metadata index attached to this server
+						(one source: the same record backs the manifest release block and this page). No release id is ever fabricated.
+					</p>
+				</details>
+			</div>
 		</div>
 	}
 }

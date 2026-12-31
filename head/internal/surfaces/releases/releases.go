@@ -192,11 +192,12 @@ type PinBanner struct {
 
 // DataReleasesViewModel is the index page data.
 type DataReleasesViewModel struct {
-	Meta         render.PageMeta
-	Rows         []ReleaseIndexRow
-	Banner       PinBanner
-	HasIndex     bool
-	CookbookHref string
+	Meta          render.PageMeta
+	Rows          []ReleaseIndexRow
+	Banner        PinBanner
+	HasIndex      bool
+	CookbookHref  string
+	LatestRelease string
 }
 
 // LayerSection is one layer pin block on the detail page.
@@ -385,11 +386,17 @@ func handleDataReleases(w http.ResponseWriter, r *http.Request) {
 			"/", "Back to home")
 		return
 	}
+	rows := buildIndexRows(rels)
+	rowIDs := make([]string, 0, len(rows))
+	for _, row := range rows {
+		rowIDs = append(rowIDs, row.ID)
+	}
 	vm := DataReleasesViewModel{
-		Meta:         pageMetaFor(ctx, "Data releases"),
-		Rows:         buildIndexRows(rels),
-		HasIndex:     true,
-		CookbookHref: "/data-releases/cookbook",
+		Meta:          pageMetaFor(ctx, "Data releases"),
+		Rows:          rows,
+		HasIndex:      true,
+		CookbookHref:  "/data-releases/cookbook",
+		LatestRelease: maxReleaseID(rowIDs),
 	}
 	if current := oracle2.CurrentRelease(rels); current != nil {
 		diffPath, diffSHA, diffState := diffArtifact()
