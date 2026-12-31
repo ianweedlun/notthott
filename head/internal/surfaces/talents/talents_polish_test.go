@@ -158,8 +158,26 @@ func TestPlannerHelpDisclosureKeepsControlsOutside(t *testing.T) {
 					t.Errorf("planner control %s is inside a <details>", sel)
 				}
 			}
-			if doc.Find("details article.talent-cell").Length() != 0 {
-				t.Error("talent cells rendered inside a <details>")
+			// S5 B: talent cells live inside the open per-tree <details
+			// class="tree-disc"> cards; no other disclosure (planner help,
+			// single-tree views, depth drawers) may hide talent cells, and a
+			// tree disclosure must never start collapsed in SSR.
+			cells := doc.Find("article.talent-cell")
+			if cells.Length() == 0 {
+				t.Fatal("page rendered no talent cells")
+			}
+			if n := doc.Find("details[data-planner-help] article.talent-cell, details[data-single-tree-views] article.talent-cell, details[data-trainable-ranks-details] article.talent-cell").Length(); n != 0 {
+				t.Errorf("talent cells rendered inside planner/auxiliary disclosures: %d", n)
+			}
+			if n := doc.Find("details.tree-disc:not([open]) article.talent-cell").Length(); n != 0 {
+				t.Errorf("talent cells rendered inside a closed tree disclosure: %d", n)
+			}
+			if doc.Find(".trees-3col").Length() > 0 {
+				if n := doc.Find("details.tree-disc[open] article.talent-cell").Length(); n != cells.Length() {
+					t.Errorf("class page talent cells inside open tree disclosures = %d, want all %d", n, cells.Length())
+				}
+			} else if doc.Find("details article.talent-cell").Length() != 0 {
+				t.Error("single-tree page talent cells rendered inside a <details>")
 			}
 			// No paragraph outside a disclosure repeats the collapsed prose.
 			clone := panel.Clone()
