@@ -205,7 +205,12 @@ var dungeonFloorImageRe = regexp.MustCompile(`^d[0-9]+_f[0-9]+\.png$`)
 func round2Pct(v float64) float64 { return math.Round(v*100) / 100 }
 
 func pinStyle(uPct, vPct float64) string {
-	return fmt.Sprintf("position:absolute;left:%s%%;top:%s%%;transform:translate(-50%%,-50%%);width:12px;height:12px;border-radius:9999px;background:#5eb98a;border:2px solid #0d0e11;",
+	// Clamp the pin center at least 10px from the wrapper edges: the pin is
+	// 12px wide/high (border-box, so border included) centered via
+	// translate(-50%,-50%), giving a 6px half-width; 10px keeps a 4px inner
+	// margin even for raw points at 0%/100% (real data reaches v=99.88), so
+	// the pin box never protrudes past the <img> box at any viewport width.
+	return fmt.Sprintf("position:absolute;left:clamp(10px,%s%%,calc(100%% - 10px));top:clamp(10px,%s%%,calc(100%% - 10px));transform:translate(-50%%,-50%%);width:12px;height:12px;border-radius:9999px;background:#5eb98a;border:2px solid #0d0e11;",
 		strconv.FormatFloat(uPct, 'f', 2, 64), strconv.FormatFloat(vPct, 'f', 2, 64))
 }
 
