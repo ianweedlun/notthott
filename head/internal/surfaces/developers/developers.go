@@ -47,7 +47,7 @@ var endpointDirectory = []endpointDoc{
 	{"/api/v1/pet-families", "Pet family collection with optional q filter, limit and offset.", "/api/v1/pet-families"},
 	{"/api/v1/trainers", "Trainer index with zone filter and pagination (page_size up to 200).", "/api/v1/trainers"},
 	{"/api/v1/trainers/{npcId}", "Spells taught by a specific trainer NPC ID.", "/api/v1/trainers/542"},
-	{"/api/v1/vendors", "Vendor index with pagination (page_size up to 200).", "/api/v1/vendors"},
+	{"/api/v1/vendors", "Vendor index with pagination (page_size up to 100).", "/api/v1/vendors"},
 	{"/api/v1/travel/flights", "Measured flight durations from the InFlight layer (from, to, limit, offset).", "/api/v1/travel/flights?from=2&to=4"},
 	{"/api/v1/diff", "Build or live_vs_era diff report; directional view with mode=build.", "/api/v1/diff?mode=build&view=directional"},
 	{"/api/v1/compare", "Side-by-side field comparison of two records of one kind (kind, a, b).", "/api/v1/compare?kind=spell&a=116&b=133"},
