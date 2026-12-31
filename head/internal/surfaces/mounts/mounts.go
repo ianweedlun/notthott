@@ -10,18 +10,19 @@
 //   - icon = spell icon_id statement of source_spell_id, resolved against the
 //     self-hosted icon sidecar (a missing sidecar PNG renders an honest
 //     placeholder tile with no <img>, mirroring the browse-icon contract);
-//   - speed = derived from mount_type_id through the pinned export's
-//     MountType.Capability_0 -> MountCapability.ModSpellAuraID ->
-//     SpellEffect (EffectAura 32) EffectBasePointsF chain (60 or 100 percent;
-//     mount type 485 lists both, rendered as "+100% (or +60%)"). The export
-//     holds no speed statement, so the derivation is disclosed on every page
-//     and never presented as a stored client statement.
+//   - speed = read from the PG Assertion Ledger (public.statement_assertions
+//     kind='mount_type', property='speed', origin_key='client...peed',
+//     rank='preferred', layer='client', keyed by MountTypeID). When the
+//     Ledger holds no row (or the lookup fails) no speed is rendered.
+//     Mount type 485 lists both percentages, rendered as
+//     "+100% (or +60%)".
 package mounts
 
 import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log"
 	"net/http"
 	"net/url"
 	"os"
@@ -60,57 +61,17 @@ func iconSidecarPresent(id int64) bool {
 	return err == nil && !info.IsDir()
 }
 
-// mountSpeed is the derived flat mounted-speed percentage for one MountTypeID.
-// Primary is MountType.Capability_0's aura percentage; Alt is a second
-// capability's percentage where the export lists one (mount type 485 only).
+// mountSpeed is the flat mounted-speed percentage for one MountTypeID,
+// stored in the PG Assertion Ledger as {"primary":…,"alt":…}.
+// Primary is the mount type's aura percentage; Alt is a second percentage
+// where the Ledger lists one (mount type 485 only).
 type mountSpeed struct {
-	Primary int
-	Alt     int
+	Primary int `json:"primary"`
+	Alt     int `json:"alt"`
 }
 
-// mountSpeeds is measured from the pinned export (wowf-1.60.1.71619.sqlite):
-//
-//	Mount.MountTypeID -> MountType.ID -> MountType.Capability_0 ->
-//	MountCapability.ID -> MountCapability.ModSpellAuraID ->
-//	SpellEffect.SpellID = ModSpellAuraID AND EffectAura = 32 ->
-//	EffectBasePointsF (60 or 100)
-//
-// All 144 mounts resolve a speed (50 at 60%, 94 at 100%); mount type 485
-// ("Veteran Adventurer's Loyal Companion") carries both capabilities and is
-// rendered as "+100% (or +60%)".
-var mountSpeeds = map[string]mountSpeed{
-	"241": {Primary: 100},
-	"453": {Primary: 60},
-	"454": {Primary: 100},
-	"455": {Primary: 60},
-	"456": {Primary: 100},
-	"457": {Primary: 60},
-	"458": {Primary: 100},
-	"459": {Primary: 60},
-	"460": {Primary: 100},
-	"461": {Primary: 60},
-	"462": {Primary: 100},
-	"463": {Primary: 60},
-	"464": {Primary: 100},
-	"465": {Primary: 60},
-	"466": {Primary: 100},
-	"467": {Primary: 60},
-	"468": {Primary: 100},
-	"469": {Primary: 60},
-	"470": {Primary: 100},
-	"471": {Primary: 60},
-	"472": {Primary: 100},
-	"473": {Primary: 100},
-	"474": {Primary: 60},
-	"475": {Primary: 60},
-	"476": {Primary: 100},
-	"485": {Primary: 100, Alt: 60},
-	"487": {Primary: 100},
-	"488": {Primary: 100},
-}
-
-func speedText(typeID string) string {
-	sp, ok := mountSpeeds[typeID]
+func speedTextFrom(speeds map[string]mountSpeed, typeID string) string {
+	sp, ok := speeds[typeID]
 	if !ok {
 		return ""
 	}
@@ -120,11 +81,11 @@ func speedText(typeID string) string {
 	return fmt.Sprintf("+%d%%", sp.Primary)
 }
 
-func speedMatches(typeID, want string) bool {
+func speedMatchesFrom(speeds map[string]mountSpeed, typeID, want string) bool {
 	if want == "" {
 		return true
 	}
-	sp, ok := mountSpeeds[typeID]
+	sp, ok := speeds[typeID]
 	if !ok {
 		return false
 	}
@@ -153,6 +114,30 @@ type Querier interface {
 // implement it (existing test stubs) keep the previous always-link behavior.
 type spellPresenceQuerier interface {
 	SpellPresent(ctx context.Context, spellID string) (bool, error)
+}
+
+// mountSpeedQuerier is an optional extension returning MountType speed percentages
+// from PostgreSQL (Ledger mount_type.speed assertions). Production poolQuerier
+// implements it via indexed SQL; test stubs that do not implement it yield no speed text.
+type mountSpeedQuerier interface {
+	MountSpeeds(ctx context.Context) (map[string]mountSpeed, error)
+}
+
+// resolveMountSpeeds loads MountType speeds once per request from the
+// optional mountSpeedQuerier extension. A lookup error (Ledger temporarily
+// unavailable) degrades to no speed text rather than failing the page.
+func resolveMountSpeeds(ctx context.Context, q Querier) map[string]mountSpeed {
+	if sq, ok := q.(mountSpeedQuerier); ok {
+		speeds, err := sq.MountSpeeds(ctx)
+		if err != nil {
+			log.Printf("mounts: mount speeds unavailable: %v", err)
+			return map[string]mountSpeed{}
+		}
+		if speeds != nil {
+			return speeds
+		}
+	}
+	return map[string]mountSpeed{}
 }
 
 type storeKey struct{}
@@ -331,6 +316,39 @@ SELECT EXISTS (
 		return false, fmt.Errorf("query spell presence: %w", err)
 	}
 	return present, nil
+}
+
+// MountSpeeds returns MountType speed percentages from the PG Assertion
+// Ledger (kind='mount_type', property='speed'), keyed by MountTypeID
+// string. Zero rows yield an empty non-nil map and no error, so pages still
+// render (with no speed text) while the Ledger is unloaded.
+func (q poolQuerier) MountSpeeds(ctx context.Context) (map[string]mountSpeed, error) {
+	rows, err := q.pool.Query(ctx, `
+SELECT entity_id, value_json::text
+  FROM public.statement_assertions
+ WHERE kind = 'mount_type' AND property = 'speed' AND origin_key = 'client...peed'
+   AND rank = 'preferred' AND layer = 'client'
+ ORDER BY entity_id, assertion_id`)
+	if err != nil {
+		return nil, fmt.Errorf("query mount speeds: %w", err)
+	}
+	defer rows.Close()
+	out := make(map[string]mountSpeed)
+	for rows.Next() {
+		var entityID, raw string
+		if err := rows.Scan(&entityID, &raw); err != nil {
+			return nil, fmt.Errorf("scan mount speed: %w", err)
+		}
+		var sp mountSpeed
+		if err := json.Unmarshal([]byte(raw), &sp); err != nil {
+			return nil, fmt.Errorf("decode mount speed for %s: %w", entityID, err)
+		}
+		out[entityID] = sp
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate mount speeds: %w", err)
+	}
+	return out, nil
 }
 
 func jsonString(raw string) string {
@@ -527,7 +545,7 @@ func lastPageFor(total int64, pageSize int) int {
 	return int((total + int64(pageSize) - 1) / int64(pageSize))
 }
 
-func buildBrowseVM(recs []MountRecord, icons map[string]int64, f BrowseFilter) BrowseViewModel {
+func buildBrowseVM(recs []MountRecord, icons map[string]int64, speeds map[string]mountSpeed, f BrowseFilter) BrowseViewModel {
 	all := make([]MountVM, 0, len(recs))
 	iconCount, speedCount := 0, 0
 	nameEmptyCount, sourceEmptyCount := 0, 0
@@ -543,7 +561,7 @@ func buildBrowseVM(recs []MountRecord, icons map[string]int64, f BrowseFilter) B
 		if rec.SourceText == "" {
 			sourceEmptyCount++
 		}
-		sp := speedText(rec.MountTypeID)
+		sp := speedTextFrom(speeds, rec.MountTypeID)
 		if sp != "" {
 			speedCount++
 		}
@@ -567,7 +585,7 @@ func buildBrowseVM(recs []MountRecord, icons map[string]int64, f BrowseFilter) B
 		if queryLower != "" && !strings.Contains(strings.ToLower(displayName(rec.Name)), queryLower) {
 			continue
 		}
-		if !speedMatches(rec.MountTypeID, f.Speed) {
+		if !speedMatchesFrom(speeds, rec.MountTypeID, f.Speed) {
 			continue
 		}
 		filtered = append(filtered, vm)
@@ -648,7 +666,8 @@ func handleBrowse(w http.ResponseWriter, r *http.Request) {
 		icons = nil
 	}
 	// Count filtered total without paginating twice.
-	vm := buildBrowseVM(recs, icons, filter)
+	speeds := resolveMountSpeeds(r.Context(), q)
+	vm := buildBrowseVM(recs, icons, speeds, filter)
 	lastPage := lastPageFor(vm.Total, vm.PageSize)
 	if filter.Page > lastPage {
 		pageMeta := render.PageMeta{Title: "Mounts", Build: meta.TargetBuild, StatementCount: meta.StatementCount}
@@ -718,7 +737,8 @@ func handleDetail(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	vm := buildDetailVM(rec, meta, stmts, icons, sourceSpellPresent)
+	speeds := resolveMountSpeeds(r.Context(), q)
+	vm := buildDetailVM(rec, meta, stmts, icons, speeds, sourceSpellPresent)
 	title := vm.DisplayName
 	if vm.NameEmpty {
 		title = "Mount #" + vm.ID
@@ -730,7 +750,7 @@ func handleDetail(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func buildDetailVM(rec *MountRecord, meta oracle2.BuildMeta, stmts []oracle2.StatementRow, icons map[string]int64, sourceSpellPresent bool) DetailViewModel {
+func buildDetailVM(rec *MountRecord, meta oracle2.BuildMeta, stmts []oracle2.StatementRow, icons map[string]int64, speeds map[string]mountSpeed, sourceSpellPresent bool) DetailViewModel {
 	iconID := icons[rec.SourceSpellID]
 	vm := DetailViewModel{
 		ID:              rec.ID,
@@ -738,7 +758,7 @@ func buildDetailVM(rec *MountRecord, meta oracle2.BuildMeta, stmts []oracle2.Sta
 		NameEmpty:       rec.Name == "",
 		IconID:          iconID,
 		IconAvailable:   iconSidecarPresent(iconID),
-		SpeedText:       speedText(rec.MountTypeID),
+		SpeedText:       speedTextFrom(speeds, rec.MountTypeID),
 		MountTypeID:     rec.MountTypeID,
 		SourceSpellID:   rec.SourceSpellID,
 		SourceText:      rec.SourceText,

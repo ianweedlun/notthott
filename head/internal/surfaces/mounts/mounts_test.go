@@ -70,6 +70,17 @@ func (s *stubQuerier) Statements(_ context.Context, id string) ([]oracle2.Statem
 	return s.stmts[id], nil
 }
 
+// MountSpeeds implements the optional mountSpeedQuerier extension for tests,
+// returning the speeds for the MountTypeIDs used by the fixtures above
+// (469 and 453 at 60%, 485 dual-speed at 100%/60%).
+func (s stubQuerier) MountSpeeds(_ context.Context) (map[string]mountSpeed, error) {
+	return map[string]mountSpeed{
+		"453": {Primary: 60},
+		"469": {Primary: 60},
+		"485": {Primary: 100, Alt: 60},
+	}, nil
+}
+
 func testMeta() oracle2.BuildMeta {
 	return oracle2.BuildMeta{TargetBuild: "1.60.1.71619", StatementCount: 868731}
 }
