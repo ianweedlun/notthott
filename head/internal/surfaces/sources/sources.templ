@@ -168,6 +168,7 @@ templ SourcesPage(meta render.PageMeta, vm PageVM) {
 					} else {
 						<p class="src-confline">Cross-source differences currently tracked: <strong>{ fmt.Sprintf("%d", vm.ConflictCount) }</strong></p>
 						if len(vm.Conflicts) > 0 {
+							<p class="src-confline">{ conflictCaption(len(vm.Conflicts), vm.ConflictCount) }</p>
 							<div class="src-tablewrap">
 								<table class="src-table">
 									<thead>
@@ -181,7 +182,9 @@ templ SourcesPage(meta render.PageMeta, vm PageVM) {
 										for _, c := range vm.Conflicts {
 											<tr>
 												<td>
-													if c.RecordHref != "" {
+													if c.RecordHref != "" && c.RecordName != "" {
+														<a href={ templ.SafeURL(c.RecordHref) }>[{ c.RecordName }]</a> #{ c.RecordText }
+													} else if c.RecordHref != "" {
 														<a href={ templ.SafeURL(c.RecordHref) }>#{ c.RecordText }</a>
 													} else {
 														<code>{ c.RecordText }</code>

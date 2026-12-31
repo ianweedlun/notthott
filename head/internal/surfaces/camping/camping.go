@@ -139,6 +139,14 @@ func parseReagents(raw []byte) ([]Reagent, error) {
 	return out, nil
 }
 
+// isPlaceholderReagent reports whether a reagent name is upstream
+// placeholder text (e.g. "Current beta profession recipe") rather than a
+// real item/reagent name. Such entries are never rendered as item names.
+func isPlaceholderReagent(name string) bool {
+	n := strings.ToLower(strings.TrimSpace(name))
+	return strings.Contains(n, "beta profession recipe") || strings.Contains(n, "placeholder")
+}
+
 func parseStatementText(raw string) string {
 	raw = strings.TrimSpace(raw)
 	if strings.HasPrefix(raw, "\"") {
@@ -323,13 +331,20 @@ func buildVM(objects []CampingObject, links []StationLink, items map[string]Item
 			if r.ItemID != nil {
 				rvm.HasItem = true
 				rvm.ItemID = *r.ItemID
-				if rvm.Name == "" {
-					if ri, rok := items[strconv.FormatInt(*r.ItemID, 10)]; rok && ri.Name != "" {
+				if rvm.Name == "" || isPlaceholderReagent(rvm.Name) {
+					if ri, rok := items[strconv.FormatInt(*r.ItemID, 10)]; rok && ri.Name != "" && !isPlaceholderReagent(ri.Name) {
 						rvm.Name = ri.Name
-					} else {
+					} else if rvm.Name == "" {
 						rvm.Name = fmt.Sprintf("Item %d", *r.ItemID)
 					}
 				}
+			}
+			// Placeholder upstream text (e.g. "Current beta profession
+			// recipe") is never rendered outside a drawer; omit it
+			// cleanly. A card left with no real reagents shows
+			// "Reagents not yet recorded" in the template instead.
+			if isPlaceholderReagent(rvm.Name) {
+				continue
 			}
 			if rvm.Name == "" {
 				rvm.Name = "Unknown reagent"
