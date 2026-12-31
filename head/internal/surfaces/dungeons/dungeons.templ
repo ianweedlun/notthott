@@ -114,9 +114,43 @@ table.results .dungeons-zone-col { overflow-wrap: break-word; }
 					</span>
 				</form>
 				@BrowseResults(vm)
+				@filterHistorySync()
 			</div>
 		</div>
 	}
+}
+
+// filterHistorySync keeps the out-of-fragment filter form in sync with the URL
+// when htmx restores a cached history entry on Back/Forward. The form lives
+// outside #browse-results so it is not restored from the swapped partial.
+templ filterHistorySync() {
+	<script>
+/* filter-history-sync */
+(function () {
+  function sync() {
+    var p = new URLSearchParams(window.location.search);
+    document.querySelectorAll('form.bfilters').forEach(function (f) {
+      f.querySelectorAll('input[name], select[name]').forEach(function (el) {
+        var t = (el.type || '').toLowerCase();
+        if (t === 'submit' || t === 'button' || t === 'hidden') return;
+        if (t === 'checkbox' || t === 'radio') { el.checked = p.getAll(el.name).indexOf(el.value) !== -1; return; }
+        if (t === 'select-one') {
+          if (p.has(el.name)) { el.value = p.get(el.name); return; }
+          var empty = null;
+          for (var i = 0; i < el.options.length; i++) {
+            if (el.options[i].value === '') { empty = el.options[i]; break; }
+          }
+          if (empty) { el.value = ''; } else { el.selectedIndex = 0; }
+          return;
+        }
+        el.value = p.has(el.name) ? p.get(el.name) : '';
+      });
+    });
+  }
+  document.body.addEventListener('htmx:restored', sync);
+  window.addEventListener('popstate', function () { setTimeout(sync, 0); });
+})();
+	</script>
 }
 
 templ BrowseResultsPartial(vm BrowseViewModel) {
