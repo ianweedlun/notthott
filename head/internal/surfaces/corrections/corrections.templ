@@ -59,6 +59,8 @@ templ CorrectionsPage(meta render.PageMeta, params CorrectionParams) {
 									<span class="text-base-content/70">What needs fixing?</span>
 									<input id="f-field" name="field" required value={ params.Field } placeholder="item: description / spell: description" class="input input-xs input-bordered bg-base-100 border-neutral text-xs"/>
 									<span class="text-base-content/60">The field name to correct, e.g. description or name.</span>
+									<span class="block text-xs text-base-content/60">Item fields: { sortedAllowedFields(itemFields) }.</span>
+									<span class="block text-xs text-base-content/60">Spell fields: { sortedAllowedFields(spellFields) }.</span>
 								</label>
 								<label class="flex flex-col gap-1 text-xs">
 									<span class="text-base-content/70">Current value <span class="text-base-content/50">optional</span></span>
@@ -90,7 +92,7 @@ templ CorrectionsPage(meta render.PageMeta, params CorrectionParams) {
 						<ol class="text-xs text-base-content/80 space-y-2 list-none">
 							<li><b>1 · Recorded</b> — appended to the audit log with the current value it was compared against.</li>
 							<li><b>2 · Reviewed</b> — a human approves or rejects it, always with a written note.</li>
-							<li><b>3 · Applied at export</b> — approved values only reach the site after the next export cycle, with the new provenance attached.</li>
+							<li><b>3 · Applied at export</b> — approved values only reach the site after the next export cycle, with the new provenance{ "\u00a0" }attached.</li>
 						</ol>
 						<p class="text-xs text-base-content/70">The export row is never edited in place, and nothing changes on a record page on its own.</p>
 					</div>

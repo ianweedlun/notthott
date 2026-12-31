@@ -146,9 +146,13 @@ func publicLogPageHref(filterKind string, page int) string {
 	return "/corrections?" + v.Encode()
 }
 
-func publicLogJSONHref(filterKind string) string {
+func publicLogJSONHref(filterKind string, page int) string {
+	if page < 1 {
+		page = 1
+	}
 	v := url.Values{}
 	v.Set("format", "json")
+	v.Set("page", strconv.Itoa(page))
 	if filterKind != "all" {
 		v.Set("log_kind", filterKind)
 	}
@@ -168,7 +172,7 @@ func loadPublicLog(path string, filterKind string, page int) publicLogVM {
 		Page:       page,
 		PageSize:   publicLogPageSize,
 		Proposals:  make([]publicLogEntry, 0),
-		JSONURL:    publicLogJSONHref(filterKind),
+		JSONURL:    publicLogJSONHref(filterKind, page),
 		FirstURL:   publicLogPageHref(filterKind, 1),
 	}
 
