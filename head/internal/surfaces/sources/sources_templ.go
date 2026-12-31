@@ -466,7 +466,7 @@ func SourcesPage(meta render.PageMeta, vm PageVM) templ.Component {
 						return templ_7745c5c3_Err
 					}
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 45, " <section aria-label=\"Cross-source differences\" class=\"src-section min-w-0\"><h2>Cross-source agreement</h2>")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 45, " <section aria-label=\"Cross-source differences\" class=\"src-section min-w-0\"><h2>Cross-source differences</h2>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
