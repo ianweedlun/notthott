@@ -113,6 +113,15 @@ SELECT count(DISTINCT npc_id) FROM (SELECT npc_id FROM db UNION SELECT npc_id FR
 	return n
 }
 
+// formatLootItemCount renders the visible NPC loot count with correct
+// pluralization ("1 loot-drop item" vs "N loot-drop items").
+func formatLootItemCount(n int) string {
+	if n == 1 {
+		return "1 loot-drop item"
+	}
+	return fmt.Sprintf("%d loot-drop items", n)
+}
+
 // NPCLootForNPCResponse builds the npc.drops answer from the shared oracle2
 // held loot-drop union (annot:foreverfraddons item_source.dropped_by +
 // designed/recorded item_source rows naming the NPC). The row set/count equals
@@ -151,13 +160,13 @@ func NPCLootForNPCResponse(rec *RecordData, res *oracle2.NPCLootForNPC, npcSourc
 	var alt string
 	switch {
 	case res.DroppedByTotal > 0 && res.DesignedOnlyTotal > 0:
-		alt = fmt.Sprintf("%s (#%d): %d held loot-drop items (%d dropped_by rows with recorded drop rates, %d designed-only item-source rows from %s).",
-			rec.Name, rec.ID, total, res.DroppedByTotal, res.DesignedOnlyTotal, res.DesignedLayerName())
+		alt = fmt.Sprintf("%s (#%d): %s (%d drop-table entries with recorded drop rates, %d game-data-only item-source entries from %s).",
+			rec.Name, rec.ID, formatLootItemCount(total), res.DroppedByTotal, res.DesignedOnlyTotal, res.DesignedLayerName())
 	case res.DroppedByTotal > 0:
-		alt = fmt.Sprintf("%s (#%d): %d held loot-drop items (%d dropped_by rows from %s with recorded drop rates).",
-			rec.Name, rec.ID, total, res.DroppedByTotal, res.DroppedByLayerName())
+		alt = fmt.Sprintf("%s (#%d): %s (%d drop-table entries from %s with recorded drop rates).",
+			rec.Name, rec.ID, formatLootItemCount(total), res.DroppedByTotal, res.DroppedByLayerName())
 	default:
-		alt = fmt.Sprintf("%s (#%d): %d held designed item-source rows (%s; designed acquisition, not mob drop rolls; no held drop rate).",
+		alt = fmt.Sprintf("%s (#%d): %d designed item-source entries (%s; game-data acquisition, not mob drop rolls; rate not recorded).",
 			rec.Name, rec.ID, total, res.DesignedLayerName())
 	}
 

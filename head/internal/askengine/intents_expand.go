@@ -940,7 +940,7 @@ func expandHeadline(resp Response) (string, string) {
 			body := alt + attr + " Held vendor stock is the union of annot:foreverfraddons item_source.sold_by (recorded vendor-stock annotation) and world:eglink observed vendor stock (in_vend / eg_observed per row); recorded layers, not a complete live in-game census."
 			return main, body
 		case viewKindNPCDrops:
-			main := fmt.Sprintf("%s: %d held loot-drop items", entityName(resp, "NPC"), derefIntPtr(v.TotalMatch))
+			main := fmt.Sprintf("%s: %s", entityName(resp, "NPC"), formatLootItemCount(derefIntPtr(v.TotalMatch)))
 			body := alt + " Loot is the union of annot:foreverfraddons item_source.dropped_by (recorded loot-drop table; chance_per_10000, 'rate unknown' when 0, never 0%) and held designed/recorded item_source rows naming this NPC (designed acquisition, not mob drop rolls; designed-only rows carry 'no held drop rate')."
 			return main, body
 		case viewKindItemPrice:
