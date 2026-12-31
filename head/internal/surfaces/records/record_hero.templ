@@ -97,7 +97,13 @@ templ recItemSourcesCard(vm DetailViewModel) {
 templ recItemTooltipCard(vm DetailViewModel) {
 	<div class="tooltip-hero rec-tooltip" data-hero-kind="item">
 		<div class="rec-tt-top">
-			@render.IconTile(vm.IconID, heroName(vm))
+			if vm.IconID > 0 {
+				if browseIconAvailable(vm.IconID) {
+					@render.IconTile(vm.IconID, heroName(vm))
+				} else {
+					<span class="tt-icon inline-flex items-center justify-center w-6 h-6 rounded border border-neutral bg-base-300 shrink-0" aria-hidden="true"></span>
+				}
+			}
 			<div class="min-w-0">
 				if vm.Quality != nil {
 					<h1 class="rec-tt-h1" style={ recQualityStyle(*vm.Quality) }>{ heroName(vm) }</h1>
@@ -121,7 +127,13 @@ templ recItemTooltipCard(vm DetailViewModel) {
 templ recSpellTooltipCard(vm DetailViewModel) {
 	<div class="tooltip-hero spell-tooltip-hero rec-tooltip" data-hero-kind="spell">
 		<div class="rec-tt-top">
-			@render.IconTile(vm.IconID, heroName(vm))
+			if vm.IconID > 0 {
+				if browseIconAvailable(vm.IconID) {
+					@render.IconTile(vm.IconID, heroName(vm))
+				} else {
+					<span class="tt-icon inline-flex items-center justify-center w-6 h-6 rounded border border-neutral bg-base-300 shrink-0" aria-hidden="true"></span>
+				}
+			}
 			<div class="min-w-0">
 				<h1 class="rec-tt-h1 rec-tt-spell">{ heroName(vm) }</h1>
 				<div class="rec-tt-sub">Spell</div>
