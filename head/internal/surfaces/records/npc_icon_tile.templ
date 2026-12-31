@@ -21,9 +21,13 @@ templ NpcIconTile(fdid int64, tier, alt string) {
 
 // BrowseIcon picks the list tile for a row: the NPC-aware tile for /npcs and
 // the shared render.IconTile everywhere else, so item/spell/quest/object 0
-// behavior is untouched.
+// behavior is untouched. When the icon sidecar check is enabled and the PNG is
+// missing, a plain non-data-icon-state 22px slot keeps the column aligned
+// without emitting a broken <img> request.
 templ BrowseIcon(vm BrowseViewModel, item BrowseItem) {
-	if vm.Meta.Kind == "npc" {
+	if item.IconID > 0 && !browseIconAvailable(item.IconID) {
+		<span class="rec-row-ic" aria-hidden="true" style="display:inline-block;width:22px;height:22px;border-radius:4px;background:#1c2026;border:1px solid #23262c;box-sizing:border-box;"></span>
+	} else if vm.Meta.Kind == "npc" {
 		@NpcIconTile(item.IconID, item.IconTier, item.Name)
 	} else {
 		@render.IconTile(item.IconID, item.Name)
