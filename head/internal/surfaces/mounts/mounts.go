@@ -146,6 +146,15 @@ type Querier interface {
 	Statements(ctx context.Context, id string) ([]oracle2.StatementRow, error)
 }
 
+// spellPresenceQuerier is an optional extension a Querier may implement to
+// report whether a source spell exists in the spell model. The detail
+// handler uses it (when available) to suppress dead /spells/<id> links for
+// mounts whose source_spell_id has no spell rows. Queriers that do not
+// implement it (existing test stubs) keep the previous always-link behavior.
+type spellPresenceQuerier interface {
+	SpellPresent(ctx context.Context, spellID string) (bool, error)
+}
+
 type storeKey struct{}
 
 // WithQuerier attaches a Querier to ctx (for tests).
@@ -307,6 +316,21 @@ SELECT entity_id, value_json::text
 
 func (q poolQuerier) Statements(ctx context.Context, id string) ([]oracle2.StatementRow, error) {
 	return oracle2.QueryEntityStatements(ctx, q.pool, kindMount, id)
+}
+
+// SpellPresent reports whether any spell rows exist for spellID in the
+// pinned model. It backs the optional spellPresenceQuerier extension.
+func (q poolQuerier) SpellPresent(ctx context.Context, spellID string) (bool, error) {
+	var present bool
+	err := q.pool.QueryRow(ctx, `
+SELECT EXISTS (
+  SELECT 1 FROM public.v_field_provenance
+   WHERE kind = 'spell' AND entity_id = $1
+)`, spellID).Scan(&present)
+	if err != nil {
+		return false, fmt.Errorf("query spell presence: %w", err)
+	}
+	return present, nil
 }
 
 func jsonString(raw string) string {
@@ -681,7 +705,20 @@ func handleDetail(w http.ResponseWriter, r *http.Request) {
 			icons = got
 		}
 	}
-	vm := buildDetailVM(rec, meta, stmts, icons)
+	// Suppress the source-spell link when the target spell is absent from
+	// the spell model (its /spells/<id> page would 404). Queriers without
+	// the optional presence extension keep the previous always-link
+	// behavior, and a lookup error also keeps the link rather than
+	// suppressing a possibly-valid one.
+	sourceSpellPresent := true
+	if rec.SourceSpellID != "" && rec.SourceSpellID != "0" {
+		if spq, ok := q.(spellPresenceQuerier); ok {
+			if present, perr := spq.SpellPresent(r.Context(), rec.SourceSpellID); perr == nil {
+				sourceSpellPresent = present
+			}
+		}
+	}
+	vm := buildDetailVM(rec, meta, stmts, icons, sourceSpellPresent)
 	title := vm.DisplayName
 	if vm.NameEmpty {
 		title = "Mount #" + vm.ID
@@ -693,7 +730,7 @@ func handleDetail(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func buildDetailVM(rec *MountRecord, meta oracle2.BuildMeta, stmts []oracle2.StatementRow, icons map[string]int64) DetailViewModel {
+func buildDetailVM(rec *MountRecord, meta oracle2.BuildMeta, stmts []oracle2.StatementRow, icons map[string]int64, sourceSpellPresent bool) DetailViewModel {
 	iconID := icons[rec.SourceSpellID]
 	vm := DetailViewModel{
 		ID:              rec.ID,
@@ -709,7 +746,8 @@ func buildDetailVM(rec *MountRecord, meta oracle2.BuildMeta, stmts []oracle2.Sta
 		TargetBuild:     meta.TargetBuild,
 		StatementCount:  meta.StatementCount,
 	}
-	if rec.SourceSpellID != "" && rec.SourceSpellID != "0" {
+	spellLinked := sourceSpellPresent && rec.SourceSpellID != "" && rec.SourceSpellID != "0"
+	if spellLinked {
 		vm.SourceSpellHref = "/spells/" + rec.SourceSpellID
 		if rec.Name != "" {
 			vm.SourceSpellLabel = render.BracketName(rec.Name)
@@ -730,7 +768,7 @@ func buildDetailVM(rec *MountRecord, meta oracle2.BuildMeta, stmts []oracle2.Sta
 		}
 		switch r.Property {
 		case "source_spell_id":
-			if rec.SourceSpellID != "" && rec.SourceSpellID != "0" {
+			if spellLinked {
 				f.Href = "/spells/" + rec.SourceSpellID
 				f.DataNotthott = "spell:" + rec.SourceSpellID
 				if rec.Name != "" {
@@ -738,6 +776,9 @@ func buildDetailVM(rec *MountRecord, meta oracle2.BuildMeta, stmts []oracle2.Sta
 				} else {
 					f.LinkText = render.BracketName("Spell " + rec.SourceSpellID + " (name not available)")
 				}
+				f.Status = "present"
+			} else if rec.SourceSpellID != "" && rec.SourceSpellID != "0" {
+				f.ValueText = "Spell " + rec.SourceSpellID + " (not in model)"
 				f.Status = "present"
 			} else {
 				f.ValueText = "0"

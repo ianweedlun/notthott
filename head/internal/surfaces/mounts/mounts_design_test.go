@@ -58,8 +58,8 @@ func TestS5VariantBDesignContracts(t *testing.T) {
 	}
 	if link := row.Find("a.m5-name"); link.Length() != 1 {
 		t.Errorf("mount name link class count = %d, want 1", link.Length())
-	} else if dn, _ := link.Attr("data-notthott"); dn != "mount:6" {
-		t.Errorf("data-notthott = %q, want existing mount:6", dn)
+	} else if dn, has := link.Attr("data-notthott"); has {
+		t.Errorf("data-notthott = %q, want no mount: hook on mount index link", dn)
 	}
 	// Speed option labels stay verbatim.
 	labels := []string{}
