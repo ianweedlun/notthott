@@ -357,6 +357,8 @@ type Report struct {
 	GapEntries       []GapEntry
 	Layers           []KV
 	OKBySurface      []KV
+	// TypeAccordions is the mobile <768px per-type accordion view of Matrix.
+	TypeAccordions []TypeAccordionRow
 }
 
 func newCell(status string) Cell { return Cell{Status: status} }
@@ -890,6 +892,7 @@ func buildReport(ctx context.Context, facts oracle2.CoverageFacts, sqlQ mapSQLQu
 	for _, def := range gapCounterDefs {
 		rep.GapCounterRows = append(rep.GapCounterRows, GapCounterRow{Name: def.Key, Count: render.FormatInt(counts[def.Key]), Definition: def.Value})
 	}
+	rep.TypeAccordions = buildTypeAccordions(rep)
 	return rep
 }
 

@@ -53,57 +53,195 @@ templ coverageProvenanceExtra(rep Report) {
 templ CoveragePage(meta render.PageMeta, rep Report) {
 	@render.Shell(meta) {
 		{{ render.CollectPageProvExtra(ctx, "coverage-provenance", coverageProvenanceExtra(rep)) }}
-		<div class="wrap-wide space-y-6">
+		<style>
+			/* Locked S6 `/coverage` Status-Dot Matrix (owner 2026-12-30). Every rule is
+			   scoped to .cov-page so shared chrome and head/static/app.css stay untouched. */
+			.cov-page { line-height: 1.5; }
+			.cov-page p { text-wrap: pretty; }
+			.cov-page a, .cov-page p, .cov-page td, .cov-page th, .cov-page span, .cov-page li, .cov-page summary, .cov-page dt, .cov-page dd { overflow-wrap: break-word; word-break: normal; }
+			.cov-page a { color: #d6d9de; text-decoration: none; }
+			.cov-page a:hover { color: #5eb98a; text-decoration: underline; text-underline-offset: 2px; }
+			.cov-page a:focus-visible, .cov-page summary:focus-visible { outline: 2px solid #5eb98a; outline-offset: 2px; }
+			.cov-page .cov-h1 { font-size: 24px; font-weight: 600; letter-spacing: -0.02em; line-height: 1.25; margin: 0 0 6px; color: #e8e9ec; }
+			.cov-page .cov-sub { margin: 0; font-size: 16px; line-height: 1.5; color: #d6d9de; max-width: 65ch; }
+			.cov-page .cov-sub-note { margin: 2px 0 0; font-size: 12px; line-height: 1.45; color: #9aa0a8; max-width: 65ch; }
+			.cov-scroll { max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+			.cov-table { width: 100%; }
+			@media (max-width: 639px) {
+				.cov-table .cov-col-media, .cov-table .cov-col-opt { display: none; }
+				.cov-table th, .cov-table td { padding: 4px 4px; }
+			}
+
+			/* 4 KPI cards: 4 cols desktop, 2 cols <768px. */
+			.cov-page .kpi-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin: 10px 0 0; }
+			.cov-page .kpi-card { background: #14161a; border: 1px solid #23262c; border-radius: 12px; padding: 14px; min-width: 0; }
+			.cov-page a.kpi-card { display: block; }
+			.cov-page a.kpi-card:hover { border-color: #3a3f48; }
+			.cov-page .kpi-n { font-size: 24px; font-weight: 700; line-height: 1.15; font-variant-numeric: tabular-nums; color: #e8e9ec; }
+			.cov-page .cov-kpi.k-ok .kpi-n { color: #5eb98a; }
+			.cov-page .cov-kpi.k-miss .kpi-n { color: #e6a35c; }
+			.cov-page .cov-kpi.k-pl .kpi-n { color: #8fb3e8; }
+			.cov-page .cov-kpi.k-na .kpi-n { color: #9aa0a8; }
+			.cov-page .kpi-l { display: flex; align-items: center; gap: 6px; font-size: 13px; line-height: 1.35; color: #b0b6be; margin-top: 6px; }
+			.cov-page .kpi-l::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; flex: none; }
+			.cov-page .k-ok .kpi-l::before { background: #5eb98a; }
+			.cov-page .k-miss .kpi-l::before { background: #e6a35c; }
+			.cov-page .k-pl .kpi-l::before { background: #8fb3e8; }
+			.cov-page .k-na .kpi-l::before { background: #6e7480; }
+			.cov-page .kpi-legend { display: flex; flex-wrap: wrap; gap: 8px 20px; margin: 0; padding: 0; list-style: none; font-size: 12px; line-height: 1.45; color: #9aa0a8; }
+			.cov-page .kpi-legend li { display: flex; align-items: center; gap: 6px; font-size: 12px; }
+			.cov-page .kpi-legend strong { color: #e8e9ec; font-weight: 600; }
+			.cov-page .sdot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; flex: none; }
+			.cov-page .st-ok { background: #5eb98a; }
+			.cov-page .st-missing { background: #e6a35c; }
+			.cov-page .st-held_pending_slice { background: #8fb3e8; }
+			.cov-page .st-by_design { background: #6e7480; }
+
+			/* Feature availability by type — ONE live matrix table (desktop) or
+			   per-type <details> accordions (mobile <768px), both from the same rows. */
+			.cov-page .sec-card.cov-mx-card { background: #14161a; border: 1px solid #23262c; border-radius: 12px; padding: 14px 16px; min-width: 0; }
+			.cov-page .mx-top { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 10px; margin-bottom: 10px; }
+			.cov-page .cov-mx-card .mx-top h2 { font-family: inherit; font-size: 18px; font-weight: 600; letter-spacing: -0.01em; line-height: 1.3; margin: 0; color: #e8e9ec; text-transform: none; }
+			.cov-page .quiet-top-link { font-size: 12px; color: #9aa0a8; }
+			.cov-page .quiet-top-link:hover { color: #5eb98a; text-decoration: underline; text-underline-offset: 2px; }
+			.cov-page .cov-mx-wrap { max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+			.cov-page .cov-mx-wrap table { width: 100%; border-collapse: collapse; font-size: 12px; table-layout: auto; background: transparent; }
+			.cov-page .cov-mx-wrap th { font-size: 12px; font-weight: 500; color: #9aa0a8; padding: 8px 5px; border-bottom: 1px solid #2e3239; text-align: center; white-space: normal; line-height: 1.25; background: transparent; }
+			.cov-page .cov-mx-wrap th:nth-child(1) { text-align: left; }
+			.cov-page .cov-mx-wrap th:nth-child(2) { text-align: right !important; padding-right: 12px; }
+			.cov-page .cov-mx-wrap td, .cov-page .cov-mx-wrap tbody th { padding: 8px 5px; border-bottom: 1px solid #23262c; text-align: center; font-size: 12px; line-height: 1.3; background: transparent; }
+			.cov-page .cov-mx-wrap tbody th { text-align: left; font-weight: 600; color: #e8e9ec; white-space: nowrap; }
+			.cov-page .cov-mx-wrap td:nth-child(2) { text-align: right; font-variant-numeric: tabular-nums; color: #9aa0a8; padding-right: 12px; white-space: nowrap; }
+			.cov-page .cov-mx-wrap tbody tr:last-child th, .cov-page .cov-mx-wrap tbody tr:last-child td { border-bottom: 0; }
+			.cov-page .cov-mx-wrap td[data-status] { position: relative; vertical-align: middle; }
+			.cov-page .cov-mx-wrap td[data-status] > span[aria-hidden="true"] { display: inline-block; width: 11px !important; height: 11px !important; margin: 0 !important; opacity: .95; vertical-align: middle; }
+			.cov-page .cov-mx-wrap td[data-status][data-state="ok"] > span[aria-hidden="true"] { background: #5eb98a !important; }
+			.cov-page .cov-mx-wrap td[data-status][data-state="missing"] > span[aria-hidden="true"] { background: #e6a35c !important; }
+			.cov-page .cov-mx-wrap td[data-status][data-state="held_pending_slice"] > span[aria-hidden="true"] { background: #8fb3e8 !important; }
+			.cov-page .cov-mx-wrap td[data-status][data-state="by_design"] > span[aria-hidden="true"] { background: #6e7480 !important; }
+			/* Visually clip the status word in matrix cells (kept in DOM/textContent for tests & screen readers). */
+			.cov-page .cov-mx-wrap td[data-status] > span:last-child { position: absolute !important; width: 1px !important; height: 1px !important; padding: 0 !important; margin: -1px !important; overflow: hidden !important; clip: rect(0, 0, 0, 0) !important; clip-path: inset(50%) !important; white-space: nowrap !important; border: 0 !important; }
+			.cov-page .cov-rec-note { margin: 10px 0 0; font-size: 12px; line-height: 1.45; color: #9aa0a8; }
+			.cov-page .cov-rec-note code { font-size: 12px; }
+			.cov-page .cov-mob-list { display: none; }
+			.cov-page .type-acc { border-bottom: 1px solid #23262c; background: transparent; border-radius: 0; margin: 0; }
+			.cov-page .type-acc:last-child { border-bottom: 0; }
+			.cov-page .type-acc > summary { list-style: none; display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; padding: 11px 2px; cursor: pointer; min-height: 44px; }
+			.cov-page .type-acc > summary::-webkit-details-marker { display: none; }
+			.cov-page .ta-name { font-size: 14px; font-weight: 600; color: #e8e9ec; flex: 1; min-width: 0; }
+			.cov-page .ta-rec { font-size: 12px; color: #9aa0a8; font-variant-numeric: tabular-nums; }
+			.cov-page .ta-pills { display: flex; gap: 6px; flex-wrap: wrap; min-width: 0; }
+			.cov-page .cov-pill-ok, .cov-page .cov-pill-miss, .cov-page .cov-pill-pl { font-size: 12px; line-height: 1.4; padding: 2px 8px; border-radius: 999px; border: 1px solid #2e3239; white-space: nowrap; }
+			.cov-page .cov-pill-ok { color: #5eb98a; border-color: rgba(94, 185, 138, .35); }
+			.cov-page .cov-pill-miss { color: #e6a35c; border-color: rgba(230, 163, 92, .4); }
+			.cov-page .cov-pill-pl { color: #8fb3e8; border-color: rgba(143, 179, 232, .35); }
+			.cov-page .ta-dl { margin: 0; padding: 4px 2px 12px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
+			.cov-page .fkv-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 12px; min-width: 0; }
+			.cov-page .fkv-row dt { color: #b0b6be; font-size: 12px; line-height: 1.4; min-width: 0; }
+			.cov-page .fkv-row dd { margin: 0; display: flex; align-items: center; gap: 6px; font-size: 12px; line-height: 1.4; color: #e8e9ec; white-space: nowrap; }
+
+			/* Missing / Planned pair. */
+			.cov-page .pair-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
+			.cov-page .pair-grid > * { min-width: 0; }
+			.cov-page .gap-sec-wrap { min-width: 0; }
+			.cov-page .gap-sec-wrap section { background: #14161a; border: 1px solid #23262c; border-radius: 12px; padding: 14px 16px; min-width: 0; }
+			.cov-page .gap-sec-wrap h2 { text-transform: none !important; font-family: inherit !important; font-size: 17px !important; font-weight: 600 !important; letter-spacing: 0 !important; line-height: 1.3 !important; margin: 0 0 10px !important; color: #e8e9ec !important; }
+			.cov-page .gap-sec-wrap .cov-scroll { border: 0; background: transparent; border-radius: 0; padding: 0; max-width: 100%; overflow-x: auto; }
+			.cov-page .gap-sec-wrap table { width: 100%; border-collapse: collapse; font-size: 12px; background: transparent; }
+			.cov-page .gap-sec-wrap th { text-align: left; font-size: 12px; color: #9aa0a8; font-weight: 500; padding: 7px 8px 7px 0; border-bottom: 1px solid #2e3239; line-height: 1.3; background: transparent; }
+			.cov-page .gap-sec-wrap td { padding: 8px 8px 8px 0; border-bottom: 1px solid #23262c; font-size: 12px; line-height: 1.45; vertical-align: top; overflow-wrap: break-word; word-break: normal; background: transparent; }
+			.cov-page .gap-sec-wrap tbody tr:last-child td, .cov-page .gap-sec-wrap tbody tr:last-child th { border-bottom: 0; }
+			.cov-page .gap-sec-wrap td details { font-size: 12px; }
+			.cov-page .gap-sec-wrap td details, .cov-page .gap-sec-wrap td details * { overflow-wrap: anywhere; }
+			.cov-page .gap-sec-wrap td details summary { font-size: 12px; color: #9aa0a8; cursor: pointer; }
+
+			/* Bottom <details> drawers. */
+			.cov-page .drawers-stack { display: grid; gap: 8px; min-width: 0; }
+			.cov-page .drawers-stack details { background: #14161a; border: 1px solid #23262c; border-radius: 10px; font-size: 12px; min-width: 0; overflow: hidden; }
+			.cov-page .drawers-stack details > summary { list-style: none; display: flex; align-items: center; gap: 8px; padding: 11px 14px; cursor: pointer; font-size: 13px; font-weight: 500; color: #e8e9ec; min-height: 44px; }
+			.cov-page .drawers-stack details > summary::-webkit-details-marker { display: none; }
+			.cov-page .drawers-stack details[open] > summary { border-bottom: 1px solid #23262c; }
+			.cov-page .drawers-stack details > section { padding: 10px 14px 14px; margin-top: 0 !important; }
+			.cov-page .drawers-stack details > section > h2 { font-family: inherit !important; text-transform: none !important; font-size: 13px !important; font-weight: 600 !important; letter-spacing: 0 !important; line-height: 1.3 !important; color: #e8e9ec !important; margin: 0 0 8px !important; }
+			.cov-page .drawers-stack .cov-scroll { border: 0; background: transparent; border-radius: 0; padding: 0; max-width: 100%; overflow-x: auto; margin-bottom: 8px; }
+			.cov-page .drawers-stack table { width: 100%; border-collapse: collapse; font-size: 12px; background: transparent; }
+			.cov-page .drawers-stack th, .cov-page .drawers-stack td { padding: 6px 8px 6px 0; font-size: 12px; line-height: 1.45; border-bottom: 1px solid rgba(35, 38, 44, .7); vertical-align: top; text-align: left; overflow-wrap: anywhere; word-break: normal; white-space: normal; background: transparent; }
+			.cov-page .drawers-stack tbody tr:last-child th, .cov-page .drawers-stack tbody tr:last-child td { border-bottom: 0; }
+			.cov-page .drawers-stack details, .cov-page .drawers-stack details * { overflow-wrap: anywhere; }
+			.cov-page .drawers-stack details > section > p { font-size: 12px; line-height: 1.5; color: #9aa0a8; margin: 8px 0 0; }
+			.cov-page .drawers-stack details > section > p a { color: #5eb98a; text-decoration: underline; text-underline-offset: 2px; }
+
+			@media (max-width: 1023px) {
+				.cov-page .pair-grid { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+			}
+			@media (max-width: 767px) {
+				.cov-page .cov-h1 { font-size: 22px; }
+				.cov-page .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+				.cov-page .sec-card.cov-mx-card { padding: 12px; }
+				.cov-page .cov-mx-wrap { display: none; }
+				.cov-page .cov-mob-list { display: block; }
+				.cov-page .gap-sec-wrap section { padding: 12px 10px; }
+				.cov-page .gap-sec-wrap .cov-scroll { overflow: visible; }
+				.cov-page .gap-sec-wrap table, .cov-page .drawers-stack table { table-layout: fixed !important; width: 100% !important; min-width: 0 !important; }
+				.cov-page .gap-sec-wrap .cov-nonok th:nth-child(1) { width: 34%; }
+				.cov-page .gap-sec-wrap .cov-nonok th:nth-child(2) { width: 22%; }
+				.cov-page .gap-sec-wrap .cov-nonok th:nth-child(3) { width: 44%; }
+				.cov-page .gap-sec-wrap th, .cov-page .gap-sec-wrap td { padding-right: 5px; font-size: 12px; overflow-wrap: break-word !important; word-break: normal !important; white-space: normal !important; }
+				.cov-page .gap-sec-wrap td details, .cov-page .gap-sec-wrap td details * { overflow-wrap: anywhere !important; }
+				.cov-page .drawers-stack .cov-scroll { overflow: visible; }
+				.cov-page .drawers-stack th, .cov-page .drawers-stack td { width: auto !important; max-width: 100% !important; padding-right: 5px; overflow-wrap: anywhere !important; word-break: normal !important; white-space: normal !important; }
+				.cov-page .drawers-stack details > summary { padding: 11px 10px; }
+				.cov-page .drawers-stack details > section { padding: 10px 10px 12px; }
+			}
+		</style>
+		<div class="wrap-wide space-y-6 cov-page">
 			<div class="breadcrumbs text-xs text-base-content/70">
 				<ul>
 					<li><a href="/">Home</a></li>
 					<li>Coverage</li>
 				</ul>
 			</div>
-			<h1 class="text-2xl font-semibold tracking-tight">Coverage</h1>
-			<p class="text-base text-base-content/85 max-w-prose" style="font-size:16px">
-				What works on this site right now — and what's still missing.
-			</p>
-			<p class="text-xs text-base-content/70 max-w-prose">
-				Counts are measured live from the database.
-			</p>
-			<style>
-				.cov-scroll { max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
-				.cov-table { width: 100%; }
-				@media (max-width: 639px) {
-					.cov-table .cov-col-media, .cov-table .cov-col-opt { display: none; }
-					.cov-table th, .cov-table td { padding: 4px 4px; }
-				}
-			</style>
+			<div class="cov-head">
+				<h1 class="cov-h1 text-2xl font-semibold tracking-tight">Coverage</h1>
+				<p class="cov-sub" style="font-size:16px">
+					What works on this site right now — and what's still missing.
+				</p>
+				<p class="cov-sub-note">
+					Counts are measured live from the database.
+				</p>
+			</div>
 
-			<div class="cov-kpis" style="display:flex; flex-wrap:wrap; gap:12px" aria-label="Coverage summary">
-				<div class="cov-kpi" style="background:#14161a; border:1px solid #23262c; border-radius:8px; padding:10px 16px; min-width:110px">
-					<div class="cov-kpi-value" style="font-size:24px; font-weight:700; line-height:1.15; color:#5eb98a; font-variant-numeric:tabular-nums">{ fmt.Sprintf("%d", rep.StateCounts["ok"]) }</div>
-					<div class="cov-kpi-label" style="font-size:12px; color:#9aa0a8">Working</div>
+			<div class="kpi-grid cov-kpis" aria-label="Coverage summary">
+				<div class="kpi-card cov-kpi k-ok">
+					<div class="kpi-n cov-kpi-value">{ fmt.Sprintf("%d", rep.StateCounts["ok"]) }</div>
+					<div class="kpi-l cov-kpi-label">Working</div>
 				</div>
-				<a class="cov-kpi" href="#missing" style="background:#14161a; border:1px solid #23262c; border-radius:8px; padding:10px 16px; min-width:110px; text-decoration:none">
-					<div class="cov-kpi-value" style="font-size:24px; font-weight:700; line-height:1.15; color:#e2b341; font-variant-numeric:tabular-nums">{ fmt.Sprintf("%d", rep.StateCounts["missing"]) }</div>
-					<div class="cov-kpi-label" style="font-size:12px; color:#9aa0a8">Missing</div>
+				<a class="kpi-card cov-kpi k-miss" href="#missing">
+					<div class="kpi-n cov-kpi-value">{ fmt.Sprintf("%d", rep.StateCounts["missing"]) }</div>
+					<div class="kpi-l cov-kpi-label">Missing</div>
 				</a>
-				<div class="cov-kpi" style="background:#14161a; border:1px solid #23262c; border-radius:8px; padding:10px 16px; min-width:110px">
-					<div class="cov-kpi-value" style="font-size:24px; font-weight:700; line-height:1.15; color:#58a6e8; font-variant-numeric:tabular-nums">{ fmt.Sprintf("%d", rep.StateCounts["held_pending_slice"]) }</div>
-					<div class="cov-kpi-label" style="font-size:12px; color:#9aa0a8">Planned</div>
+				<div class="kpi-card cov-kpi k-pl">
+					<div class="kpi-n cov-kpi-value">{ fmt.Sprintf("%d", rep.StateCounts["held_pending_slice"]) }</div>
+					<div class="kpi-l cov-kpi-label">Planned</div>
 				</div>
-				<div class="cov-kpi" style="background:#14161a; border:1px solid #23262c; border-radius:8px; padding:10px 16px; min-width:110px">
-					<div class="cov-kpi-value" style="font-size:24px; font-weight:700; line-height:1.15; color:#9aa0a8; font-variant-numeric:tabular-nums">{ fmt.Sprintf("%d", rep.StateCounts["by_design"]) }</div>
-					<div class="cov-kpi-label" style="font-size:12px; color:#9aa0a8">Not applicable</div>
+				<div class="kpi-card cov-kpi k-na">
+					<div class="kpi-n cov-kpi-value">{ fmt.Sprintf("%d", rep.StateCounts["by_design"]) }</div>
+					<div class="kpi-l cov-kpi-label">Not applicable</div>
 				</div>
 			</div>
-			<ul class="cov-legend text-xs text-base-content/70" style="max-width:70ch;padding:0;list-style:none">
-				<li><strong>Working</strong> — the feature is live for that type.</li>
-				<li><strong>Missing</strong> — expected data is missing.</li>
-				<li><strong>Planned</strong> — we have the data, but the page isn't built yet.</li>
-				<li><strong>Not applicable</strong> — the feature doesn't apply to that type.</li>
+			<ul class="kpi-legend cov-legend" aria-label="Status legend">
+				<li><span class="sdot st-ok" aria-hidden="true"></span><strong>Working</strong> — the feature is live for that type.</li>
+				<li><span class="sdot st-missing" aria-hidden="true"></span><strong>Missing</strong> — expected data is missing.</li>
+				<li><span class="sdot st-held_pending_slice" aria-hidden="true"></span><strong>Planned</strong> — we have the data, but the page isn't built yet.</li>
+				<li><span class="sdot st-by_design" aria-hidden="true"></span><strong>Not applicable</strong> — the feature doesn't apply to that type.</li>
 			</ul>
 
-			<section aria-label="Feature availability" class="space-y-2">
-				<h2 class="text-xs font-mono uppercase tracking-wider text-base-content/70">Feature availability by type</h2>
-				<div class="cov-scroll overflow-x-auto rounded-box bg-base-200 border border-neutral">
+			<section aria-label="Feature availability" class="sec-card cov-mx-card">
+				<div class="mx-top">
+					<h2 class="text-xs font-mono uppercase tracking-wider text-base-content/70">Feature availability by type</h2>
+					<a class="quiet-top-link" href="/models/coverage">Model coverage</a>
+				</div>
+				<div class="cov-scroll cov-mx-wrap">
 					<table class="table table-xs cov-table">
 						<thead>
 							<tr class="text-base-content/70 border-neutral">
@@ -130,121 +268,155 @@ templ CoveragePage(meta render.PageMeta, rep Report) {
 						</tbody>
 					</table>
 				</div>
-				<p class="text-xs text-base-content/70">
+				<div class="cov-mob-list">
+					for _, row := range rep.TypeAccordions {
+						<details class="type-acc">
+							<summary>
+								<span class="ta-name">{ row.Label }</span>
+								<span class="ta-rec">{ row.Records }</span>
+								<span class="ta-pills">
+									<span class="cov-pill-ok">{ fmt.Sprintf("%d/%d working", row.Working, row.Total) }</span>
+									if row.Missing > 0 {
+										<span class="cov-pill-miss">{ fmt.Sprintf("%d missing", row.Missing) }</span>
+									}
+									if row.Planned > 0 {
+										<span class="cov-pill-pl">{ fmt.Sprintf("%d planned", row.Planned) }</span>
+									}
+								</span>
+							</summary>
+							<dl class="ta-dl">
+								for _, f := range row.Features {
+									<div class="fkv-row">
+										<dt>{ f.Label }</dt>
+										<dd><span class={ "sdot st-" + f.State } aria-hidden="true"></span>{ f.Status }</dd>
+									</div>
+								}
+							</dl>
+						</details>
+					}
+				</div>
+				<p class="cov-rec-note">
 					<code>Records</code> is the number of entries in the database. <code>0</code> means this type is empty, not absent.
 				</p>
 			</section>
 
-			<section aria-label="Missing" id="missing" class="space-y-2">
-				<h2 class="text-xs font-mono uppercase tracking-wider text-base-content/70">Missing — expected data not available yet</h2>
-				@nonOKTable(rep.MissingRows, "Nothing is missing: expected data is present for every in-scope surface.")
-			</section>
+			<div class="pair-grid gap-pair">
+				<div class="gap-sec-wrap">
+					<section aria-label="Missing" id="missing" class="space-y-2">
+						<h2 class="text-xs font-mono uppercase tracking-wider text-base-content/70">Missing — expected data not available yet</h2>
+						@nonOKTable(rep.MissingRows, "Nothing is missing: expected data is present for every in-scope surface.")
+					</section>
+				</div>
+				<div class="gap-sec-wrap">
+					<section aria-label="Planned" id="planned" class="space-y-2">
+						<h2 class="text-xs font-mono uppercase tracking-wider text-base-content/70">Planned — not shown yet</h2>
+						@nonOKTable(rep.HeldRows, "Nothing is planned: no page is waiting on a planned slice.")
+					</section>
+				</div>
+			</div>
 
-			<section aria-label="Planned" class="space-y-2">
-				<h2 class="text-xs font-mono uppercase tracking-wider text-base-content/70">Planned — not shown yet</h2>
-				@nonOKTable(rep.HeldRows, "Nothing is planned: no page is waiting on a planned slice.")
-			</section>
+			<div class="drawers-stack">
+				<details class="cov-drawer prov-drawer">
+					<summary class="cursor-pointer select-none text-xs font-medium text-base-content/80">Not applicable — reasons and evidence ({ fmt.Sprintf("%d", rep.StateCounts["by_design"]) } cells)</summary>
+					<section aria-label="By design" class="space-y-2 mt-3">
+						<h2 class="text-xs font-mono uppercase tracking-wider text-base-content/70">Not applicable (no work planned)</h2>
+						@nonOKTable(rep.DesignRows, "No cells are not applicable.")
+					</section>
+				</details>
 
-			<details class="cov-drawer prov-drawer" style="border-top:1px solid #23262c;padding:8px 0">
-				<summary class="cursor-pointer select-none text-xs font-medium text-base-content/80">Not applicable — reasons and evidence ({ fmt.Sprintf("%d", rep.StateCounts["by_design"]) } cells)</summary>
-				<section aria-label="By design" class="space-y-2 mt-3">
-					<h2 class="text-xs font-mono uppercase tracking-wider text-base-content/70">Not applicable (no work planned)</h2>
-					@nonOKTable(rep.DesignRows, "No cells are not applicable.")
-				</section>
-			</details>
+				<details class="cov-drawer prov-drawer">
+					<summary class="cursor-pointer select-none text-xs font-medium text-base-content/80">What each column means — glossary</summary>
+					<section aria-label="Surface definitions" class="space-y-2 mt-3">
+						<h2 class="text-xs font-mono uppercase tracking-wider text-base-content/70">What each column means</h2>
+						<div class="cov-scroll overflow-x-auto rounded-box bg-base-200 border border-neutral">
+							<table class="table table-xs cov-defs max-w-3xl">
+								<tbody>
+									for _, d := range rep.Definitions {
+										<tr class="border-neutral align-top">
+											<th class="w-40 text-xs">{ d.Key }</th>
+											<td class="text-xs">{ d.Value }</td>
+										</tr>
+									}
+								</tbody>
+							</table>
+						</div>
+					</section>
+				</details>
 
-			<details class="cov-drawer prov-drawer" style="border-top:1px solid #23262c;padding:8px 0">
-				<summary class="cursor-pointer select-none text-xs font-medium text-base-content/80">What each column means — glossary</summary>
-				<section aria-label="Surface definitions" class="space-y-2 mt-3">
-					<h2 class="text-xs font-mono uppercase tracking-wider text-base-content/70">What each column means</h2>
-					<div class="overflow-x-auto rounded-box bg-base-200 border border-neutral">
-						<table class="table table-xs cov-defs max-w-3xl">
-							<tbody>
-								for _, d := range rep.Definitions {
-									<tr class="border-neutral align-top">
-										<th class="w-40 text-xs">{ d.Key }</th>
-										<td class="text-xs">{ d.Value }</td>
+				<details class="cov-drawer prov-drawer">
+					<summary class="cursor-pointer select-none text-xs font-medium text-base-content/80">Manifest gaps — counters and registry entries</summary>
+					<section aria-label="Gaps registry" class="space-y-2 mt-3">
+						<h2 class="text-xs font-mono uppercase tracking-wider text-base-content/70">Manifest gaps</h2>
+						<div class="cov-scroll overflow-x-auto rounded-box bg-base-200 border border-neutral">
+							<table class="table table-xs">
+								<thead>
+									<tr class="text-base-content/70 border-neutral">
+										<th>Counter</th>
+										<th>Count</th>
+										<th>Definition</th>
 									</tr>
-								}
-							</tbody>
-						</table>
-					</div>
-				</section>
-			</details>
+								</thead>
+								<tbody>
+									for _, row := range rep.GapCounterRows {
+										<tr class="border-neutral align-top">
+											<th class="font-mono text-xs">{ row.Name }</th>
+											<td class="tabular-nums text-xs">{ row.Count }</td>
+											<td class="text-xs">{ row.Definition }</td>
+										</tr>
+									}
+								</tbody>
+							</table>
+						</div>
+						<div class="cov-scroll overflow-x-auto rounded-box bg-base-200 border border-neutral">
+							<table class="table table-xs">
+								<thead>
+									<tr class="text-base-content/70 border-neutral">
+										<th>Gap</th>
+										<th>Title</th>
+										<th>Layer</th>
+										<th>Scope</th>
+										<th>Status</th>
+									</tr>
+								</thead>
+								<tbody>
+									for _, g := range rep.GapEntries {
+										<tr class="border-neutral">
+											<td class="font-mono text-xs">{ g.ID }</td>
+											<td class="text-xs">{ g.Title }</td>
+											<td class="text-xs">{ g.Layer }</td>
+											<td class="text-xs">{ g.Scope }</td>
+											<td class="text-xs">{ g.Status }</td>
+										</tr>
+									}
+								</tbody>
+							</table>
+						</div>
+					</section>
+				</details>
 
-			<details class="cov-drawer prov-drawer" style="border-top:1px solid #23262c;padding:8px 0">
-				<summary class="cursor-pointer select-none text-xs font-medium text-base-content/80">Manifest gaps — counters and registry entries</summary>
-				<section aria-label="Gaps registry" class="space-y-2 mt-3">
-					<h2 class="text-xs font-mono uppercase tracking-wider text-base-content/70">Manifest gaps</h2>
-					<div class="overflow-x-auto rounded-box bg-base-200 border border-neutral">
-						<table class="table table-xs">
-							<thead>
-								<tr class="text-base-content/70 border-neutral">
-									<th>Counter</th>
-									<th>Count</th>
-									<th>Definition</th>
-								</tr>
-							</thead>
-							<tbody>
-								for _, row := range rep.GapCounterRows {
-									<tr class="border-neutral align-top">
-										<th class="font-mono text-xs">{ row.Name }</th>
-										<td class="tabular-nums text-xs">{ row.Count }</td>
-										<td class="text-xs">{ row.Definition }</td>
-									</tr>
-								}
-							</tbody>
-						</table>
-					</div>
-					<div class="overflow-x-auto rounded-box bg-base-200 border border-neutral">
-						<table class="table table-xs">
-							<thead>
-								<tr class="text-base-content/70 border-neutral">
-									<th>Gap</th>
-									<th>Title</th>
-									<th>Layer</th>
-									<th>Scope</th>
-									<th>Status</th>
-								</tr>
-							</thead>
-							<tbody>
-								for _, g := range rep.GapEntries {
-									<tr class="border-neutral">
-										<td class="font-mono text-xs">{ g.ID }</td>
-										<td class="text-xs">{ g.Title }</td>
-										<td class="text-xs">{ g.Layer }</td>
-										<td class="text-xs">{ g.Scope }</td>
-										<td class="text-xs">{ g.Status }</td>
-									</tr>
-								}
-							</tbody>
-						</table>
-					</div>
-				</section>
-			</details>
-
-			<details class="cov-drawer prov-drawer" style="border-top:1px solid #23262c;padding:8px 0">
-				<summary class="cursor-pointer select-none text-xs font-medium text-base-content/80">Serving layers — database and sidecars</summary>
-				<section aria-label="Serving layers" class="space-y-2 mt-3">
-					<h2 class="text-xs font-mono uppercase tracking-wider text-base-content/70">Serving layers</h2>
-					<div class="overflow-x-auto rounded-box bg-base-200 border border-neutral">
-						<table class="table table-xs">
-							<tbody>
-								for _, l := range rep.Layers {
-									<tr class="border-neutral">
-										<th class="font-mono text-xs">{ l.Key }</th>
-										<td class="text-xs">{ l.Value }</td>
-									</tr>
-								}
-							</tbody>
-						</table>
-					</div>
-					<p class="text-xs text-base-content/70">
-						Model-detail counts live on <a class="link link-primary" href="/models/coverage">Model coverage</a>; this page carries counts and states only.
-					</p>
-				</section>
-			</details>
-			<p class="text-xs text-base-content/60">
+				<details class="cov-drawer prov-drawer">
+					<summary class="cursor-pointer select-none text-xs font-medium text-base-content/80">Serving layers — database and sidecars</summary>
+					<section aria-label="Serving layers" class="space-y-2 mt-3">
+						<h2 class="text-xs font-mono uppercase tracking-wider text-base-content/70">Serving layers</h2>
+						<div class="cov-scroll overflow-x-auto rounded-box bg-base-200 border border-neutral">
+							<table class="table table-xs">
+								<tbody>
+									for _, l := range rep.Layers {
+										<tr class="border-neutral">
+											<th class="font-mono text-xs">{ l.Key }</th>
+											<td class="text-xs">{ l.Value }</td>
+										</tr>
+									}
+								</tbody>
+							</table>
+						</div>
+						<p class="text-xs text-base-content/70">
+							Model-detail counts live on <a class="link link-primary" href="/models/coverage">Model coverage</a>; this page carries counts and states only.
+						</p>
+					</section>
+				</details>
+			</div>
+			<p class="cov-json-link text-xs text-base-content/60">
 				<a class="link link-hover" href="/api/v1/coverage">JSON data</a>
 			</p>
 		</div>
