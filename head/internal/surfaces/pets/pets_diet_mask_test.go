@@ -7,6 +7,8 @@ import (
 	"github.com/ianweedlun/notthott/head/internal/oracle2"
 )
 
+var testPetFoodLabels = []string{"Meat", "Fish", "Cheese", "Bread", "Fungus", "Fruit", "Raw Meat", "Raw Fish"}
+
 func TestFormatPetFoodMaskTable(t *testing.T) {
 	cases := []struct {
 		mask int
@@ -24,7 +26,7 @@ func TestFormatPetFoodMaskTable(t *testing.T) {
 		{255, "Meat, Fish, Cheese, Bread, Fungus, Fruit, Raw Meat, Raw Fish"},
 	}
 	for _, tc := range cases {
-		if got := formatPetFoodMask(tc.mask); got != tc.want {
+		if got := formatPetFoodMaskLabels(testPetFoodLabels, tc.mask); got != tc.want {
 			t.Errorf("formatPetFoodMask(%d) = %q, want %q", tc.mask, got, tc.want)
 		}
 	}

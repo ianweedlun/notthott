@@ -31,6 +31,9 @@ func (f fakeQuerier) Family(_ context.Context, id string) (*FamilyRecord, error)
 func (f fakeQuerier) Statements(context.Context, string) ([]oracle2.StatementRow, error) {
 	return nil, nil
 }
+func (f fakeQuerier) PetFoodLabels(ctx context.Context) ([]string, error) {
+	return []string{"Meat", "Fish", "Cheese", "Bread", "Fungus", "Fruit", "Raw Meat", "Raw Fish"}, nil
+}
 
 func fr(eid, prop, val string) oracle2.FieldRow {
 	return oracle2.FieldRow{

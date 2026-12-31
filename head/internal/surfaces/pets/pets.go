@@ -7,8 +7,9 @@
 //   - `icon_fdid` on 25 families (all 25 PNGs present in the icon sidecar; absent
 //     on 28 Remote Control and 310 Felguard -> honest placeholder, never broken img);
 //   - `pet_food_mask` on all 27 (diet bitmask; 0 on 8 rows, non-zero on 19; food
-//     bit labels come from the client ItemPetFood table — bit (ID-1) — see
-//     formatPetFoodMask; the numeric mask itself stays in provenance drawers);
+//     bit labels come from the client ItemPetFood table — bit (ID-1) — read
+//     from the Assertion Ledger (see PetFoodLabels); the numeric mask itself
+//     stays in provenance drawers);
 //   - `npc` statements carry ONLY name, level, zone, subname — no family property —
 //     so a creature-by-family join is NOT held in the served statement model and
 //     creature links are honestly omitted with the reason stated on page.
@@ -18,6 +19,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -188,6 +190,59 @@ func (q poolQuerier) Statements(ctx context.Context, id string) ([]oracle2.State
 	return oracle2.QueryEntityStatements(ctx, q.pool, kindFamily, id)
 }
 
+// petFoodLabelQuerier is an optional extension a Querier may implement to
+// supply ItemPetFood labels (indexed by bit, ID-1) from the Assertion Ledger.
+type petFoodLabelQuerier interface {
+	PetFoodLabels(ctx context.Context) ([]string, error)
+}
+
+func resolveFoodLabels(ctx context.Context, q Querier) ([]string, error) {
+	if lq, ok := q.(petFoodLabelQuerier); ok {
+		return lq.PetFoodLabels(ctx)
+	}
+	return nil, fmt.Errorf("pet food labels: querier does not provide ledger labels")
+}
+
+// PetFoodLabels reads the 8 ItemPetFood labels from the PostgreSQL Assertion
+// Ledger, indexed by bit (entity_id - 1). It errors unless all 8 bits have a
+// non-empty label, so partial/missing data never renders half-labels.
+func (q poolQuerier) PetFoodLabels(ctx context.Context) ([]string, error) {
+	if q.pool == nil {
+		return nil, fmt.Errorf("pet food labels: database pool not configured")
+	}
+	rows, err := q.pool.Query(ctx, `SELECT entity_id, value_json #>> '{}' FROM public.statement_assertions WHERE kind = 'item_pet_food' AND property = 'name' AND origin_key = 'client-db2-item-pet-food' AND rank = 'preferred' AND layer = 'client'`)
+	if err != nil {
+		return nil, fmt.Errorf("query pet food labels: %w", err)
+	}
+	defer rows.Close()
+	labels := make([]string, 8)
+	for rows.Next() {
+		var entityID string
+		var value *string
+		if err := rows.Scan(&entityID, &value); err != nil {
+			return nil, fmt.Errorf("scan pet food labels: %w", err)
+		}
+		id, err := strconv.Atoi(strings.TrimSpace(entityID))
+		if err != nil || id < 1 || id > 8 || value == nil {
+			continue
+		}
+		labels[id-1] = *value
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("query pet food labels: %w", err)
+	}
+	n := 0
+	for _, l := range labels {
+		if strings.TrimSpace(l) != "" {
+			n++
+		}
+	}
+	if n != 8 {
+		return nil, fmt.Errorf("pet food labels incomplete from ledger (%d/8 present)", n)
+	}
+	return labels, nil
+}
+
 func jsonString(raw string) string {
 	var s string
 	if err := json.Unmarshal([]byte(raw), &s); err != nil {
@@ -249,24 +304,26 @@ func FoodMaskLabel(mask int64) string {
 	return fmt.Sprintf("Food mask %d", mask)
 }
 
-// petFoodLabels lists the client ItemPetFood table labels in bit order:
-// bit (ID-1), ID 1..8.
-var petFoodLabels = []string{"Meat", "Fish", "Cheese", "Bread", "Fungus", "Fruit", "Raw Meat", "Raw Fish"}
-
-// formatPetFoodMask converts a pet-food diet bitmask to its clean label list,
-// ordered by ascending bit. Mask 0 (no diet recorded) yields "" so callers
-// render no diet line at all.
-func formatPetFoodMask(mask int) string {
+// foodLabelsForMask returns the labels for set bits in ascending bit order,
+// skipping empty/missing labels. labels is indexed by bit (ItemPetFood ID-1).
+func foodLabelsForMask(labels []string, mask int) []string {
 	if mask <= 0 {
-		return ""
+		return nil
 	}
-	labels := make([]string, 0, len(petFoodLabels))
-	for bit, label := range petFoodLabels {
-		if mask&(1<<uint(bit)) != 0 {
-			labels = append(labels, label)
+	out := make([]string, 0, len(labels))
+	for bit, label := range labels {
+		if mask&(1<<uint(bit)) != 0 && strings.TrimSpace(label) != "" {
+			out = append(out, label)
 		}
 	}
-	return strings.Join(labels, ", ")
+	return out
+}
+
+// formatPetFoodMaskLabels converts a pet-food diet bitmask to its clean label
+// list, ordered by ascending bit. Mask 0 yields "" so callers render no diet
+// line at all. Nil/partial labels are skipped without stray commas.
+func formatPetFoodMaskLabels(labels []string, mask int) string {
+	return strings.Join(foodLabelsForMask(labels, mask), ", ")
 }
 
 // FieldVM is one human-labelled statement row with its provenance drawer.
@@ -363,7 +420,7 @@ func monogramInitial(name string) string {
 	return "?"
 }
 
-func buildBrowseVM(recs []FamilyRecord, f BrowseFilter) BrowseViewModel {
+func buildBrowseVM(recs []FamilyRecord, f BrowseFilter, labels []string) BrowseViewModel {
 	nonzero, zero, iconCount := 0, 0, 0
 	for _, rec := range recs {
 		if rec.PetFoodMask == 0 {
@@ -405,7 +462,7 @@ func buildBrowseVM(recs []FamilyRecord, f BrowseFilter) BrowseViewModel {
 			IconOK:        iconSidecarPresent(rec.IconFDID),
 			FoodMask:      rec.PetFoodMask,
 			FoodLabel:     FoodMaskLabel(rec.PetFoodMask),
-			DietText:      formatPetFoodMask(int(rec.PetFoodMask)),
+			DietText:      formatPetFoodMaskLabels(labels, int(rec.PetFoodMask)),
 			TalentType:    rec.PetTalentType,
 			SkillLine0:    rec.SkillLine0,
 			SkillLine1:    rec.SkillLine1,
@@ -449,7 +506,7 @@ func fieldLabel(prop string) string {
 	return strings.ToUpper(s[:1]) + s[1:]
 }
 
-func plainValue(r oracle2.FieldRow) (string, string) {
+func plainValue(r oracle2.FieldRow, labels []string) (string, string) {
 	if strings.TrimSpace(r.ValueJSON) == "" || r.ValueJSON == "null" {
 		return "Missing value", "missing"
 	}
@@ -462,7 +519,7 @@ func plainValue(r oracle2.FieldRow) (string, string) {
 	switch r.Property {
 	case "pet_food_mask":
 		v, _ := jsonInt(r.ValueJSON)
-		if diet := formatPetFoodMask(int(v)); diet != "" {
+		if diet := formatPetFoodMaskLabels(labels, int(v)); diet != "" {
 			return diet + fmt.Sprintf(" — %s", FoodMaskLabel(v)), "present"
 		}
 		return FoodMaskLabel(v), "present"
@@ -490,7 +547,7 @@ type DetailViewModel struct {
 	JSONHref      string
 }
 
-func buildDetailVM(rec *FamilyRecord, meta oracle2.BuildMeta, stmts []oracle2.StatementRow) DetailViewModel {
+func buildDetailVM(rec *FamilyRecord, meta oracle2.BuildMeta, stmts []oracle2.StatementRow, labels []string) DetailViewModel {
 	vm := DetailViewModel{
 		ID:          rec.ID,
 		Name:        rec.Name,
@@ -498,7 +555,7 @@ func buildDetailVM(rec *FamilyRecord, meta oracle2.BuildMeta, stmts []oracle2.St
 		IconOK:      iconSidecarPresent(rec.IconFDID),
 		HasIconStmt: rec.HasIcon,
 		FoodLabel:   FoodMaskLabel(rec.PetFoodMask),
-		DietText:    formatPetFoodMask(int(rec.PetFoodMask)),
+		DietText:    formatPetFoodMaskLabels(labels, int(rec.PetFoodMask)),
 		TargetBuild: meta.TargetBuild,
 		JSONHref:    "/pets/" + rec.ID + "?format=json",
 	}
@@ -507,7 +564,7 @@ func buildDetailVM(rec *FamilyRecord, meta oracle2.BuildMeta, stmts []oracle2.St
 		stmtsByProp[st.Property] = append(stmtsByProp[st.Property], st)
 	}
 	for _, r := range rec.Fields {
-		vtext, status := plainValue(r)
+		vtext, status := plainValue(r, labels)
 		vm.Fields = append(vm.Fields, FieldVM{
 			Property:  r.Property,
 			Label:     fieldLabel(r.Property),
@@ -570,7 +627,12 @@ func handleBrowse(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "database error: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
-	vm := buildBrowseVM(recs, f)
+	labels, err := resolveFoodLabels(r.Context(), q)
+	if err != nil {
+		log.Printf("pets: pet food labels unavailable: %v", err)
+		labels = nil
+	}
+	vm := buildBrowseVM(recs, f, labels)
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	if err := BrowsePage(pageMetaFor("Hunter pet families", meta), vm).Render(r.Context(), w); err != nil {
 		http.Error(w, "render error: "+err.Error(), http.StatusInternalServerError)
@@ -636,7 +698,12 @@ func handleDetail(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "database error: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
-	vm := buildDetailVM(rec, meta, stmts)
+	labels, err := resolveFoodLabels(r.Context(), q)
+	if err != nil {
+		log.Printf("pets: pet food labels unavailable: %v", err)
+		labels = nil
+	}
+	vm := buildDetailVM(rec, meta, stmts, labels)
 	if r.URL.Query().Get("format") == "json" {
 		resp := familyDetailJSON{
 			Kind:     kindFamily,
