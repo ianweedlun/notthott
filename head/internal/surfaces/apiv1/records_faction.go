@@ -200,8 +200,20 @@ func handleReputation(w http.ResponseWriter, r *http.Request) {
 		if !ok {
 			return
 		}
+		if one("parent") != "" && parent < 0 {
+			writeJSON(w, http.StatusBadRequest, map[string]any{
+				"error": "invalid_parent", "detail": "parent must be an integer >= 0 (got “" + strconv.FormatInt(parent, 10) + "”).",
+			})
+			return
+		}
 		minRep, ok := ones("min_rep_quests")
 		if !ok {
+			return
+		}
+		if one("min_rep_quests") != "" && minRep < 0 {
+			writeJSON(w, http.StatusBadRequest, map[string]any{
+				"error": "invalid_min_rep_quests", "detail": "min_rep_quests must be an integer >= 0 (got “" + strconv.FormatInt(minRep, 10) + "”).",
+			})
 			return
 		}
 		if one("parent") != "" {
@@ -259,6 +271,12 @@ func handleReputation(w http.ResponseWriter, r *http.Request) {
 	} else {
 		factionID, ok := ones("faction")
 		if !ok {
+			return
+		}
+		if one("faction") != "" && factionID < 1 {
+			writeJSON(w, http.StatusBadRequest, map[string]any{
+				"error": "invalid_faction", "detail": "faction must be an integer >= 1 (got “" + strconv.FormatInt(factionID, 10) + "”).",
+			})
 			return
 		}
 		conflictFilter, ok := parseReputationBoolParam(one("conflict"), "conflict", w)
