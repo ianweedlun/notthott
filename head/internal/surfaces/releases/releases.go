@@ -170,6 +170,38 @@ type DetailRow struct {
 	Served    *ServedCell
 }
 
+// isHashToken reports whether s is a long lowercase hex commit/digest token
+// (40-hex git commit, 32-hex build key, 64-hex sha256).
+func isHashToken(s string) bool {
+	if len(s) < 16 {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if !((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f')) {
+			return false
+		}
+	}
+	return true
+}
+
+// IsHashValue reports whether Value holds a long hex commit/digest (possibly
+// inside labels such as the diff live/era side) so narrow mobile pin tables
+// wrap it without breaking ordinary words.
+func (r DetailRow) IsHashValue() bool {
+	if isHashToken(r.Value) {
+		return true
+	}
+	for _, tok := range strings.FieldsFunc(r.Value, func(c rune) bool {
+		return !((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'))
+	}) {
+		if isHashToken(tok) {
+			return true
+		}
+	}
+	return false
+}
+
 // ReleaseIndexRow is one row of the data-releases index table.
 type ReleaseIndexRow struct {
 	ID         string

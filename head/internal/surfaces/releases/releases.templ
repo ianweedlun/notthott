@@ -33,22 +33,32 @@ templ servedValue(cell *ServedCell) {
 }
 
 templ detailRows(rows []DetailRow) {
-	<table class="table table-sm">
+	<table class="table table-sm rel-pin-table">
 		<tbody>
 			for _, row := range rows {
 				<tr>
 					<th class="text-xs text-base-content/70 w-48 align-top">{ row.Label }</th>
-					<td class="text-xs">
-						if row.Served != nil {
+					if row.Served != nil {
+						<td class="text-xs">
 							@servedValue(row.Served)
-						} else if row.NotRecord {
+						</td>
+					} else if row.NotRecord {
+						<td class="text-xs">
 							<span class="badge badge-xs badge-warning text-xs">not recorded</span>
-						} else if row.IsCode {
-							<code class="font-mono break-all">{ row.Value }</code>
-						} else {
+						</td>
+					} else if row.IsCode || row.IsHashValue() {
+						<td class="text-xs rel-pin-hash">
+							if row.IsCode {
+								<code class="font-mono break-all">{ row.Value }</code>
+							} else {
+								{ row.Value }
+							}
+						</td>
+					} else {
+						<td class="text-xs">
 							{ row.Value }
-						}
-					</td>
+						</td>
+					}
 				</tr>
 			}
 		</tbody>
@@ -113,6 +123,29 @@ templ DataReleasesStyles() {
 			.rel-tbl-wrap .col-layers { display: none; }
 			.rel-tbl-wrap td:first-child a { font-family: var(--font-sans); }
 			.rel-tbl-wrap .rel-date { white-space: normal; }
+		}
+	</style>
+}
+
+templ DataReleaseDetailStyles() {
+	<style>
+		/* Mobile fit for the /data-releases/<id> detail pin tables. Scoped to
+		   .rel-detail so shared static/app.css stays untouched. Hex commit/digest
+		   cells (.rel-pin-hash) may break anywhere; ordinary labels and artifact
+		   names keep normal word wrapping. */
+		.rel-detail .rel-pin-table { width: 100%; table-layout: auto; }
+		.rel-detail .rel-pin-table td.rel-pin-hash,
+		.rel-detail .rel-pin-table td.rel-pin-hash code { overflow-wrap: anywhere; word-break: break-word; }
+		@media (max-width: 767px) {
+			.rel-detail .rel-pin-table { width: 100%; table-layout: fixed; }
+			.rel-detail .rel-pin-table th,
+			.rel-detail .rel-pin-table td { padding: 6px 8px 6px 0; font-size: 12px; }
+			.rel-detail .rel-pin-table th:first-child,
+			.rel-detail .rel-pin-table td:first-child { width: 38%; }
+			.rel-detail .rel-pin-table th:first-child { padding-right: 10px; }
+			.rel-detail .rel-pin-table th { white-space: normal; }
+			.rel-detail .rel-pin-table th:last-child,
+			.rel-detail .rel-pin-table td:last-child { padding-right: 0; }
 		}
 	</style>
 }
@@ -227,7 +260,8 @@ templ DataReleasesPage(vm DataReleasesViewModel) {
 
 templ DataReleaseDetailPage(vm DataReleaseDetailViewModel) {
 	@render.Shell(vm.Meta) {
-		<div class="wrap-wide space-y-5">
+		@DataReleaseDetailStyles()
+		<div class="wrap-wide rel-detail space-y-5">
 			<div class="breadcrumbs text-xs text-base-content/70">
 				<ul>
 					<li><a href="/">Home</a></li>
