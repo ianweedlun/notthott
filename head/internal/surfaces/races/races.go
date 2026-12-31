@@ -510,6 +510,8 @@ type RaceCardVM struct {
 	LoreText     string
 	LoreEmpty    bool
 	HasClasses   bool
+	ClassCount   int
+	ClassTotal   int
 	Crest        CrestVM
 	Racials      []RacialCardItem
 	LoreProv     oracle2.FieldRow
@@ -537,6 +539,7 @@ type MatrixRowVM struct {
 type MatrixVM struct {
 	Classes []ClassCol
 	Rows    []MatrixRowVM
+	Mobile  []RaceMobileRow
 	Pairs   int
 	Cells   int
 }
@@ -724,6 +727,7 @@ func buildMatrix(recs []RaceRecord, names map[int]string) MatrixVM {
 		}
 		vm.Rows = append(vm.Rows, row)
 	}
+	vm.Mobile = buildRaceMobileRows(cols, vm.Rows)
 	return vm
 }
 
@@ -851,6 +855,7 @@ func buildBrowseVM(recs []RaceRecord, names map[int]string, f BrowseFilter) Brow
 			LoreText:     rec.LoreDescription,
 			LoreEmpty:    rec.LoreDescription == "",
 			HasClasses:   rec.HasClasses,
+			ClassTotal:   len(defaultClasses),
 			Crest: CrestVM{
 				FDID:       rec.CreateScreenFDID,
 				ImageID:    crestID,
@@ -860,6 +865,17 @@ func buildBrowseVM(recs []RaceRecord, names map[int]string, f BrowseFilter) Brow
 		}
 		if !rec.HasCreateScreenFD {
 			card.Crest.FDID = rec.SelectScreenFDID
+		}
+		// Presentation summary: count held classes against the same 9 canonical
+		// class columns the matrix renders (single source of truth with avail).
+		hasClass := map[int]bool{}
+		for _, cid := range rec.Classes {
+			hasClass[cid] = true
+		}
+		for _, dc := range defaultClasses {
+			if hasClass[dc.ID] {
+				card.ClassCount++
+			}
 		}
 		for _, a := range rec.RacialAbilities {
 			card.Racials = append(card.Racials, RacialCardItem{
