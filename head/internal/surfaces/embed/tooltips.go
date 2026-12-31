@@ -28,7 +28,12 @@ const tooltipsJS = `
     '.notthott-tip .nt-missing{color:#c9a86a;font-size:12px;font-style:italic;margin-top:4px}' +
     '.notthott-tip .nt-prov{border-top:1px solid #23262c;font-size: 12px;margin-top:8px;padding-top:6px}' +
     '.notthott-tip .nt-prov a{color:#5eb98a;text-decoration:none}' +
-    '.notthott-tip .nt-prov a:hover{text-decoration:underline}';
+    '.notthott-tip .nt-prov a:hover{text-decoration:underline}' +
+    // Invisible hover bridges across the 8px position() gap above/below the box so
+    // moving the pointer from the anchor to the tooltip link never crosses bare body.
+    '.notthott-tip::before,.notthott-tip::after{content:"";position:absolute;left:0;right:0;height:10px}' +
+    '.notthott-tip::before{top:-10px}' +
+    '.notthott-tip::after{bottom:-10px}';
   document.head.appendChild(style);
 
   var tip = document.createElement('div');
@@ -91,7 +96,8 @@ const tooltipsJS = `
       if (f.objective_text != null && f.objective_text !== '') line(String(f.objective_text).replace(/\$[bB]/g, '\n'));
       if (f.zone_id != null) line(f.zone_name ? 'Zone: ' + f.zone_name + ' (ID ' + f.zone_id + ')' : 'Zone ID ' + f.zone_id + ' (name not resolved)');
     } else if (kind === 'npc') {
-      if (f.level != null && f.level !== '') line('Level ' + f.level);
+      if (f.level_display != null && f.level_display !== '') line('Level ' + f.level_display);
+      else if (f.level != null && f.level !== '') line('Level ' + (Array.isArray(f.level) ? (f.level[0] === f.level[1] ? String(f.level[0]) : String(f.level[0]) + '–' + String(f.level[1])) : String(f.level)));
       if (f.zone_id != null) line(f.zone_name ? 'Zone: ' + f.zone_name + ' (ID ' + f.zone_id + ')' : 'Zone ID ' + f.zone_id + ' (name not resolved)');
       if (f.spawns && f.spawns.point_count != null) line(f.spawns.point_count + ' spawn point(s) recorded');
       if (f.gives_quests && f.gives_quests.length) line('Gives ' + f.gives_quests.length + ' quest(s)');
@@ -235,6 +241,11 @@ const tooltipsJS = `
     if (anchor && anchor !== current) show(anchor);
   });
   document.addEventListener('mouseout', function (ev) {
+    if (ev.relatedTarget && tip.contains(ev.relatedTarget)) return;
+    if (tip.contains(ev.target)) {
+      if (!ev.relatedTarget || (!tip.contains(ev.relatedTarget) && !(current && current.contains(ev.relatedTarget)))) hide();
+      return;
+    }
     var anchor = anchorFor(ev);
     if (anchor && (!ev.relatedTarget || !anchor.contains(ev.relatedTarget))) hide();
   });
@@ -245,6 +256,11 @@ const tooltipsJS = `
   });
   document.addEventListener('focusout', function (ev) {
     var anchor = anchorFor(ev);
+    if (ev.relatedTarget && tip.contains(ev.relatedTarget)) return;
+    if (tip.contains(ev.target)) {
+      if (!ev.relatedTarget || !tip.contains(ev.relatedTarget)) hide();
+      return;
+    }
     if (anchor && (!ev.relatedTarget || !anchor.contains(ev.relatedTarget))) hide();
   });
   document.addEventListener('click', function (ev) {
