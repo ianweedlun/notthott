@@ -115,6 +115,8 @@ func buildApp() *cli.Command {
 					races.SetIconDir(cmd.String("icons-dir"))
 					pets.SetIconDir(cmd.String("icons-dir"))
 					records.SetIconDir(cmd.String("icons-dir"))
+					consumables.SetIconDir(cmd.String("icons-dir"))
+					itemsets.SetIconDir(cmd.String("icons-dir"))
 					if err := models.SetDir(cmd.String("models-dir")); err != nil {
 						return fmt.Errorf("load models-dir: %w", err)
 					}
