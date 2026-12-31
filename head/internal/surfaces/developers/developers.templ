@@ -78,15 +78,15 @@ templ DevelopersPage(meta render.PageMeta) {
 						<div class="space-y-2 text-xs text-base-content/80" style="max-width:64ch">
 								<h3 class="text-sm font-semibold text-base-content">Query parameters &amp; pagination</h3>
 								<ul class="list-disc pl-4 space-y-1">
-									<li>Paged endpoints take <code>page</code> (minimum 1, default 1) and <code>page_size</code> (minimum 1, default 50).</li>
-									<li><code>page_size</code> maximum is <strong>100</strong> on items, quests, reputation, vendors and data-releases; it is <strong>200</strong> on trainers and trainers/in_place.</li>
-									<li><code>limit</code> caps: <code>search</code> default 20, maximum <strong>20</strong>; mounts, titles and pet-families maximum <strong>500</strong>; <code>travel/flights</code> default 50, maximum <strong>200</strong> (with <code>offset</code> default 0).</li>
+									<li>Paged endpoints take <code>page</code> (minimum 1, default 1) and <code>page_size</code> (minimum 1, default 50). <code>/api/v1/corrections</code> is the exception with a fixed page_size of 25 per page (only <code>page</code> and <code>log_kind</code> query parameters).</li>
+									<li><code>page_size</code> maximum is <strong>100</strong> on items, quests, reputation, vendors, data-releases, spells, item-sets, diff/{"{kind}"} and factions/{"{factionId}"}/quests; it is <strong>200</strong> on trainers and trainers/in_place.</li>
+									<li><code>limit</code> caps: <code>search</code> default 20, maximum <strong>20</strong>; mounts, titles, pet-families and events maximum <strong>500</strong>; <code>travel/flights</code> default 50, maximum <strong>200</strong> (with <code>offset</code> default 0); <code>offset</code> default 0 also applies to mounts, titles, pet-families and events.</li>
 								</ul>
 							</div>
 						<div class="space-y-2 text-xs text-base-content/80" style="max-width:64ch">
 								<h3 class="text-sm font-semibold text-base-content">Errors &amp; status codes</h3>
 								<ul class="list-disc pl-4 space-y-1">
-									<li>Invalid parameter values return <code>400</code> — verified: <code>/api/v1/items?quality=abc</code> (<code>invalid_filters</code>) and <code>/api/v1/search?q=Frostbolt&amp;limit=100</code> (<code>limit_exceeds_max</code>). Blank <code>q</code> on <code>ask</code> also returns <code>400</code>.</li>
+									<li>Invalid parameter values return <code>400</code> — verified: <code>/api/v1/items?quality=abc</code> (<code>invalid_filters</code>) and <code>/api/v1/search?q=Frostbolt&amp;limit=100</code> (<code>limit_exceeds_max</code>). Blank <code>q</code> on <code>ask</code> also returns <code>400</code>. Other endpoints use the <code>invalid_param</code> code with a <code>detail</code> string (for example <code>vendors</code> or <code>mounts</code>), or <code>invalid_page_size</code> with <code>detail</code> or with <code>max</code> and <code>page_size</code> fields.</li>
 									<li>Missing record IDs return <code>404</code> — verified: <code>/api/v1/items/999999999</code> responds with a JSON body carrying <code>"availability": "not_available"</code>.</li>
 									<li><code>429</code> when search or ask request caps are exceeded (with <code>Retry-After</code>); <code>503</code> when the database is unavailable.</li>
 								</ul>
