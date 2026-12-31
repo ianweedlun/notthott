@@ -93,43 +93,81 @@ templ candidateGrid(cands []askengine.Candidate) {
 templ AskPage(meta render.PageMeta, vm AskViewModel) {
 	@render.Shell(meta) {
 		<script src="/embed/tooltips.js" defer></script>
-		<div class="max-w-4xl mx-auto space-y-6">
-			<header class="space-y-2">
-				<h1 class="text-2xl font-semibold tracking-tight">Ask</h1>
-				<p class="text-sm text-base-content/75 max-w-prose">
-					Answers from the pinned WoW Forever client data; nothing is made up. Hover linked names for tooltips.
-				</p>
-			</header>
-			<form
-				class="bfilters flex flex-wrap items-center gap-2 bg-base-200 border border-neutral rounded-box p-3"
-				method="get"
-				action="/ask"
-				hx-get="/ask"
-				hx-target="#ask-result"
-				hx-push-url="true"
-			>
-				<input
-					class="input input-sm input-bordered flex-1 min-w-56 bg-base-100 border-neutral"
-					type="search"
-					name="q"
-					value={ vm.Query }
-					placeholder="Ask a question (e.g. What are the rewards for Jitters' Growling Gut?)…"
-					autocomplete="off"
-					spellcheck="false"
-					aria-label="Ask question"
-				/>
-				<button type="submit" class="btn btn-sm btn-primary">Ask</button>
-			</form>
-			<div class="flex flex-wrap gap-2 text-xs">
-				<a class="btn btn-xs btn-ghost border border-neutral rounded-full text-xs" href="/ask?q=What+is+the+mana+cost+of+Frostbolt+rank+1%3F" aria-label="What is the mana cost of Frostbolt rank 1?">Frostbolt rank 1 mana cost</a>
-				<a class="btn btn-xs btn-ghost border border-neutral rounded-full text-xs" href="/ask?q=How+much+gold+does+An+Earnest+Proposition+cost%3F" aria-label="How much gold does An Earnest Proposition cost?">An Earnest Proposition cost</a>
-				<a class="btn btn-xs btn-ghost border border-neutral rounded-full text-xs" href="/ask?q=What+are+the+rewards+for+Jitters%27+Growling+Gut%3F" aria-label="What are the rewards for Jitters' Growling Gut?">Jitters rewards</a>
-				<a class="btn btn-xs btn-ghost border border-neutral rounded-full text-xs" href="/ask?q=What+level+is+Westfall%3F" aria-label="What level is Westfall?">Westfall levels</a>
-				<a class="btn btn-xs btn-ghost border border-neutral rounded-full text-xs" href="/ask?q=What+quests+does+Marshal+McBride+give%3F" aria-label="What quests does Marshal McBride give?">Marshal McBride quests</a>
-				<a class="btn btn-xs btn-ghost border border-neutral rounded-full text-xs" href="/ask?q=Where+is+Jitters%3F" aria-label="Where is Jitters?">Where is Jitters?</a>
-			</div>
-			<div id="ask-result">
-				@AskResult(vm)
+		<style>
+			/* Locked S8 B (owner 2026-12-30): Sticky Ask Rail workspace on /ask.
+			   Every rule is scoped to .ask-c-split so shared chrome and head/static/app.css stay untouched. */
+			.ask-c-split { display: grid; grid-template-columns: 320px minmax(0, 1fr); gap: 22px; align-items: start; width: 100%; max-width: 1280px !important; min-width: 0; }
+			.ask-c-split > * { min-width: 0; }
+			.ask-c-split .ask-rail { position: sticky; top: 16px; min-width: 0; margin: 0 !important; padding: 0 !important; background: transparent !important; border: 0 !important; box-shadow: none !important; }
+			.ask-c-split .ask-rail > header { margin: 0 0 10px; }
+			.ask-c-split .ask-rail > header h1 { margin: 0 0 4px; font-size: 23px; line-height: 1.25; font-weight: 600; letter-spacing: -0.02em; color: #e8e9ec; }
+			.ask-c-split .ask-rail > header p { margin: 0 0 8px; max-width: none !important; font-size: 13px; line-height: 1.45; color: #b0b6be; overflow-wrap: break-word; word-break: normal; }
+			.ask-c-split .ask-rail form.bfilters { display: flex !important; flex-direction: column !important; align-items: stretch !important; gap: 10px !important; width: 100%; margin: 0 !important; padding: 14px !important; box-sizing: border-box; background: #14161a !important; border: 1px solid #23262c !important; border-radius: 12px !important; }
+			.ask-c-split .ask-rail form.bfilters input[name="q"] { display: block !important; flex: none !important; width: 100% !important; min-width: 0 !important; max-width: 100%; height: 38px !important; margin: 0 !important; padding: 0 14px !important; box-sizing: border-box; background: #0d0e11 !important; border: 1px solid #2e3239 !important; border-radius: 999px !important; color: #e8e9ec !important; font-size: 14px !important; line-height: 1.3 !important; box-shadow: none !important; outline: none !important; }
+			.ask-c-split .ask-rail form.bfilters input[name="q"]::placeholder { color: #9aa0a8; }
+			.ask-c-split .ask-rail form.bfilters input[name="q"]:focus { border-color: #5eb98a !important; box-shadow: none !important; outline: none !important; }
+			.ask-c-split .ask-rail form.bfilters button[type="submit"] { flex: none !important; width: 100%; height: 36px !important; margin: 0 !important; padding: 0 16px !important; background: #5eb98a !important; color: #0d0e11 !important; border: 0 !important; border-radius: 999px !important; font-size: 14px !important; font-weight: 600 !important; line-height: 1 !important; }
+			.ask-c-split .ask-rail form.bfilters button[type="submit"]:focus-visible { outline: 2px solid #e8e9ec; outline-offset: 2px; }
+			.ask-c-split .ask-rail form + div { display: flex !important; flex-wrap: wrap !important; gap: 6px !important; margin: 12px 0 0 !important; }
+			.ask-c-split .ask-rail a[href^="/ask?q="] { display: inline-block !important; height: auto !important; min-height: 0 !important; margin: 0 !important; padding: 5px 11px !important; background: #14161a !important; color: #e8e9ec !important; border: 1px solid #2e3239 !important; border-radius: 999px !important; font-size: 12px !important; font-weight: 400 !important; line-height: 1.35 !important; text-decoration: none !important; white-space: normal !important; }
+			.ask-c-split .ask-rail a[href^="/ask?q="]:hover { border-color: #5eb98a !important; color: #5eb98a !important; }
+			.ask-c-split .ask-stage { min-width: 0; }
+			.ask-c-split .ask-stage > #ask-result > section.card[data-ask-status] { background: #14161a !important; border: 1px solid #2e3239 !important; border-radius: 12px !important; box-shadow: none !important; padding: 20px !important; min-width: 0; }
+			.ask-c-split .ask-stage section[data-ask-status] > h2 { font-size: 18px !important; font-weight: 600 !important; line-height: 1.35; letter-spacing: -0.01em; }
+			.ask-c-split .ask-stage section[data-ask-status] section h2 { font-size: 14px !important; font-weight: 600 !important; }
+			.ask-c-split .ask-stage details { width: 100%; box-sizing: border-box; margin: 12px 0 0 !important; padding: 10px 12px !important; background: transparent !important; border: 1px solid #23262c !important; border-radius: 8px !important; }
+			.ask-c-split .ask-stage details > summary { font-size: 12px !important; font-weight: 500 !important; color: #b0b6be; cursor: pointer; }
+			.ask-c-split .ask-stage details div, .ask-c-split .ask-stage details p, .ask-c-split .ask-stage details span, .ask-c-split .ask-stage details a, .ask-c-split .ask-stage details li, .ask-c-split .ask-stage details td, .ask-c-split .ask-stage details th, .ask-c-split .ask-stage details dt, .ask-c-split .ask-stage details dd { font-size: 12px; }
+			.ask-c-split .ask-stage details, .ask-c-split .ask-stage details div, .ask-c-split .ask-stage details p, .ask-c-split .ask-stage details span, .ask-c-split .ask-stage details a, .ask-c-split .ask-stage details li, .ask-c-split .ask-stage details td, .ask-c-split .ask-stage details th { overflow-wrap: anywhere; word-break: break-word; }
+			@media (max-width: 1023px) {
+				.ask-c-split { grid-template-columns: minmax(0, 1fr); }
+				.ask-c-split .ask-rail { position: static !important; }
+			}
+			@media (max-width: 767px) {
+				.ask-c-split .ask-stage > #ask-result > section.card[data-ask-status] { padding: 14px !important; }
+			}
+		</style>
+		<div class="ask-c-split max-w-6xl mx-auto">
+			<aside class="ask-rail">
+				<header class="space-y-2">
+					<h1 class="text-2xl font-semibold tracking-tight">Ask</h1>
+					<p class="text-sm text-base-content/75 max-w-prose">
+						Answers from the pinned WoW Forever client data; nothing is made up. Hover linked names for tooltips.
+					</p>
+				</header>
+				<form
+					class="bfilters flex flex-wrap items-center gap-2 bg-base-200 border border-neutral rounded-box p-3"
+					method="get"
+					action="/ask"
+					hx-get="/ask"
+					hx-target="#ask-result"
+					hx-push-url="true"
+				>
+					<input
+						class="input input-sm input-bordered flex-1 min-w-56 bg-base-100 border-neutral"
+						type="search"
+						name="q"
+						value={ vm.Query }
+						placeholder="Ask a question (e.g. What are the rewards for Jitters' Growling Gut?)…"
+						autocomplete="off"
+						spellcheck="false"
+						aria-label="Ask question"
+					/>
+					<button type="submit" class="btn btn-sm btn-primary">Ask</button>
+				</form>
+				<div class="flex flex-wrap gap-2 text-xs">
+					<a class="btn btn-xs btn-ghost border border-neutral rounded-full text-xs" href="/ask?q=What+is+the+mana+cost+of+Frostbolt+rank+1%3F" aria-label="What is the mana cost of Frostbolt rank 1?">Frostbolt rank 1 mana cost</a>
+					<a class="btn btn-xs btn-ghost border border-neutral rounded-full text-xs" href="/ask?q=How+much+gold+does+An+Earnest+Proposition+cost%3F" aria-label="How much gold does An Earnest Proposition cost?">An Earnest Proposition cost</a>
+					<a class="btn btn-xs btn-ghost border border-neutral rounded-full text-xs" href="/ask?q=What+are+the+rewards+for+Jitters%27+Growling+Gut%3F" aria-label="What are the rewards for Jitters' Growling Gut?">Jitters rewards</a>
+					<a class="btn btn-xs btn-ghost border border-neutral rounded-full text-xs" href="/ask?q=What+level+is+Westfall%3F" aria-label="What level is Westfall?">Westfall levels</a>
+					<a class="btn btn-xs btn-ghost border border-neutral rounded-full text-xs" href="/ask?q=What+quests+does+Marshal+McBride+give%3F" aria-label="What quests does Marshal McBride give?">Marshal McBride quests</a>
+					<a class="btn btn-xs btn-ghost border border-neutral rounded-full text-xs" href="/ask?q=Where+is+Jitters%3F" aria-label="Where is Jitters?">Where is Jitters?</a>
+				</div>
+			</aside>
+			<div class="ask-stage" style="min-width:0">
+				<div id="ask-result">
+					@AskResult(vm)
+				</div>
 			</div>
 		</div>
 	}

@@ -525,20 +525,20 @@ func AskPage(meta render.PageMeta, vm AskViewModel) templ.Component {
 				}()
 			}
 			ctx = templ.InitializeContext(ctx)
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 41, "<script src=\"/embed/tooltips.js\" defer></script> <div class=\"max-w-4xl mx-auto space-y-6\"><header class=\"space-y-2\"><h1 class=\"text-2xl font-semibold tracking-tight\">Ask</h1><p class=\"text-sm text-base-content/75 max-w-prose\">Answers from the pinned WoW Forever client data; nothing is made up. Hover linked names for tooltips.</p></header><form class=\"bfilters flex flex-wrap items-center gap-2 bg-base-200 border border-neutral rounded-box p-3\" method=\"get\" action=\"/ask\" hx-get=\"/ask\" hx-target=\"#ask-result\" hx-push-url=\"true\"><input class=\"input input-sm input-bordered flex-1 min-w-56 bg-base-100 border-neutral\" type=\"search\" name=\"q\" value=\"")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 41, "<script src=\"/embed/tooltips.js\" defer></script> <style>\n\t\t\t/* Locked S8 B (owner 2026-12-30): Sticky Ask Rail workspace on /ask.\n\t\t\t   Every rule is scoped to .ask-c-split so shared chrome and head/static/app.css stay untouched. */\n\t\t\t.ask-c-split { display: grid; grid-template-columns: 320px minmax(0, 1fr); gap: 22px; align-items: start; width: 100%; max-width: 1280px !important; min-width: 0; }\n\t\t\t.ask-c-split > * { min-width: 0; }\n\t\t\t.ask-c-split .ask-rail { position: sticky; top: 16px; min-width: 0; margin: 0 !important; padding: 0 !important; background: transparent !important; border: 0 !important; box-shadow: none !important; }\n\t\t\t.ask-c-split .ask-rail > header { margin: 0 0 10px; }\n\t\t\t.ask-c-split .ask-rail > header h1 { margin: 0 0 4px; font-size: 23px; line-height: 1.25; font-weight: 600; letter-spacing: -0.02em; color: #e8e9ec; }\n\t\t\t.ask-c-split .ask-rail > header p { margin: 0 0 8px; max-width: none !important; font-size: 13px; line-height: 1.45; color: #b0b6be; overflow-wrap: break-word; word-break: normal; }\n\t\t\t.ask-c-split .ask-rail form.bfilters { display: flex !important; flex-direction: column !important; align-items: stretch !important; gap: 10px !important; width: 100%; margin: 0 !important; padding: 14px !important; box-sizing: border-box; background: #14161a !important; border: 1px solid #23262c !important; border-radius: 12px !important; }\n\t\t\t.ask-c-split .ask-rail form.bfilters input[name=\"q\"] { display: block !important; flex: none !important; width: 100% !important; min-width: 0 !important; max-width: 100%; height: 38px !important; margin: 0 !important; padding: 0 14px !important; box-sizing: border-box; background: #0d0e11 !important; border: 1px solid #2e3239 !important; border-radius: 999px !important; color: #e8e9ec !important; font-size: 14px !important; line-height: 1.3 !important; box-shadow: none !important; outline: none !important; }\n\t\t\t.ask-c-split .ask-rail form.bfilters input[name=\"q\"]::placeholder { color: #9aa0a8; }\n\t\t\t.ask-c-split .ask-rail form.bfilters input[name=\"q\"]:focus { border-color: #5eb98a !important; box-shadow: none !important; outline: none !important; }\n\t\t\t.ask-c-split .ask-rail form.bfilters button[type=\"submit\"] { flex: none !important; width: 100%; height: 36px !important; margin: 0 !important; padding: 0 16px !important; background: #5eb98a !important; color: #0d0e11 !important; border: 0 !important; border-radius: 999px !important; font-size: 14px !important; font-weight: 600 !important; line-height: 1 !important; }\n\t\t\t.ask-c-split .ask-rail form.bfilters button[type=\"submit\"]:focus-visible { outline: 2px solid #e8e9ec; outline-offset: 2px; }\n\t\t\t.ask-c-split .ask-rail form + div { display: flex !important; flex-wrap: wrap !important; gap: 6px !important; margin: 12px 0 0 !important; }\n\t\t\t.ask-c-split .ask-rail a[href^=\"/ask?q=\"] { display: inline-block !important; height: auto !important; min-height: 0 !important; margin: 0 !important; padding: 5px 11px !important; background: #14161a !important; color: #e8e9ec !important; border: 1px solid #2e3239 !important; border-radius: 999px !important; font-size: 12px !important; font-weight: 400 !important; line-height: 1.35 !important; text-decoration: none !important; white-space: normal !important; }\n\t\t\t.ask-c-split .ask-rail a[href^=\"/ask?q=\"]:hover { border-color: #5eb98a !important; color: #5eb98a !important; }\n\t\t\t.ask-c-split .ask-stage { min-width: 0; }\n\t\t\t.ask-c-split .ask-stage > #ask-result > section.card[data-ask-status] { background: #14161a !important; border: 1px solid #2e3239 !important; border-radius: 12px !important; box-shadow: none !important; padding: 20px !important; min-width: 0; }\n\t\t\t.ask-c-split .ask-stage section[data-ask-status] > h2 { font-size: 18px !important; font-weight: 600 !important; line-height: 1.35; letter-spacing: -0.01em; }\n\t\t\t.ask-c-split .ask-stage section[data-ask-status] section h2 { font-size: 14px !important; font-weight: 600 !important; }\n\t\t\t.ask-c-split .ask-stage details { width: 100%; box-sizing: border-box; margin: 12px 0 0 !important; padding: 10px 12px !important; background: transparent !important; border: 1px solid #23262c !important; border-radius: 8px !important; }\n\t\t\t.ask-c-split .ask-stage details > summary { font-size: 12px !important; font-weight: 500 !important; color: #b0b6be; cursor: pointer; }\n\t\t\t.ask-c-split .ask-stage details div, .ask-c-split .ask-stage details p, .ask-c-split .ask-stage details span, .ask-c-split .ask-stage details a, .ask-c-split .ask-stage details li, .ask-c-split .ask-stage details td, .ask-c-split .ask-stage details th, .ask-c-split .ask-stage details dt, .ask-c-split .ask-stage details dd { font-size: 12px; }\n\t\t\t.ask-c-split .ask-stage details, .ask-c-split .ask-stage details div, .ask-c-split .ask-stage details p, .ask-c-split .ask-stage details span, .ask-c-split .ask-stage details a, .ask-c-split .ask-stage details li, .ask-c-split .ask-stage details td, .ask-c-split .ask-stage details th { overflow-wrap: anywhere; word-break: break-word; }\n\t\t\t@media (max-width: 1023px) {\n\t\t\t\t.ask-c-split { grid-template-columns: minmax(0, 1fr); }\n\t\t\t\t.ask-c-split .ask-rail { position: static !important; }\n\t\t\t}\n\t\t\t@media (max-width: 767px) {\n\t\t\t\t.ask-c-split .ask-stage > #ask-result > section.card[data-ask-status] { padding: 14px !important; }\n\t\t\t}\n\t\t</style> <div class=\"ask-c-split max-w-6xl mx-auto\"><aside class=\"ask-rail\"><header class=\"space-y-2\"><h1 class=\"text-2xl font-semibold tracking-tight\">Ask</h1><p class=\"text-sm text-base-content/75 max-w-prose\">Answers from the pinned WoW Forever client data; nothing is made up. Hover linked names for tooltips.</p></header><form class=\"bfilters flex flex-wrap items-center gap-2 bg-base-200 border border-neutral rounded-box p-3\" method=\"get\" action=\"/ask\" hx-get=\"/ask\" hx-target=\"#ask-result\" hx-push-url=\"true\"><input class=\"input input-sm input-bordered flex-1 min-w-56 bg-base-100 border-neutral\" type=\"search\" name=\"q\" value=\"")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			var templ_7745c5c3_Var27 string
 			templ_7745c5c3_Var27, templ_7745c5c3_Err = templruntime.NewAttributeExpression(vm.Query).Resolve(ctx)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/ask/ask.templ`, Line: 115, Col: 21}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/ask/ask.templ`, Line: 150, Col: 22}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var27)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 42, "\" placeholder=\"Ask a question (e.g. What are the rewards for Jitters' Growling Gut?)…\" autocomplete=\"off\" spellcheck=\"false\" aria-label=\"Ask question\"> <button type=\"submit\" class=\"btn btn-sm btn-primary\">Ask</button></form><div class=\"flex flex-wrap gap-2 text-xs\"><a class=\"btn btn-xs btn-ghost border border-neutral rounded-full text-xs\" href=\"/ask?q=What+is+the+mana+cost+of+Frostbolt+rank+1%3F\" aria-label=\"What is the mana cost of Frostbolt rank 1?\">Frostbolt rank 1 mana cost</a> <a class=\"btn btn-xs btn-ghost border border-neutral rounded-full text-xs\" href=\"/ask?q=How+much+gold+does+An+Earnest+Proposition+cost%3F\" aria-label=\"How much gold does An Earnest Proposition cost?\">An Earnest Proposition cost</a> <a class=\"btn btn-xs btn-ghost border border-neutral rounded-full text-xs\" href=\"/ask?q=What+are+the+rewards+for+Jitters%27+Growling+Gut%3F\" aria-label=\"What are the rewards for Jitters' Growling Gut?\">Jitters rewards</a> <a class=\"btn btn-xs btn-ghost border border-neutral rounded-full text-xs\" href=\"/ask?q=What+level+is+Westfall%3F\" aria-label=\"What level is Westfall?\">Westfall levels</a> <a class=\"btn btn-xs btn-ghost border border-neutral rounded-full text-xs\" href=\"/ask?q=What+quests+does+Marshal+McBride+give%3F\" aria-label=\"What quests does Marshal McBride give?\">Marshal McBride quests</a> <a class=\"btn btn-xs btn-ghost border border-neutral rounded-full text-xs\" href=\"/ask?q=Where+is+Jitters%3F\" aria-label=\"Where is Jitters?\">Where is Jitters?</a></div><div id=\"ask-result\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 42, "\" placeholder=\"Ask a question (e.g. What are the rewards for Jitters' Growling Gut?)…\" autocomplete=\"off\" spellcheck=\"false\" aria-label=\"Ask question\"> <button type=\"submit\" class=\"btn btn-sm btn-primary\">Ask</button></form><div class=\"flex flex-wrap gap-2 text-xs\"><a class=\"btn btn-xs btn-ghost border border-neutral rounded-full text-xs\" href=\"/ask?q=What+is+the+mana+cost+of+Frostbolt+rank+1%3F\" aria-label=\"What is the mana cost of Frostbolt rank 1?\">Frostbolt rank 1 mana cost</a> <a class=\"btn btn-xs btn-ghost border border-neutral rounded-full text-xs\" href=\"/ask?q=How+much+gold+does+An+Earnest+Proposition+cost%3F\" aria-label=\"How much gold does An Earnest Proposition cost?\">An Earnest Proposition cost</a> <a class=\"btn btn-xs btn-ghost border border-neutral rounded-full text-xs\" href=\"/ask?q=What+are+the+rewards+for+Jitters%27+Growling+Gut%3F\" aria-label=\"What are the rewards for Jitters' Growling Gut?\">Jitters rewards</a> <a class=\"btn btn-xs btn-ghost border border-neutral rounded-full text-xs\" href=\"/ask?q=What+level+is+Westfall%3F\" aria-label=\"What level is Westfall?\">Westfall levels</a> <a class=\"btn btn-xs btn-ghost border border-neutral rounded-full text-xs\" href=\"/ask?q=What+quests+does+Marshal+McBride+give%3F\" aria-label=\"What quests does Marshal McBride give?\">Marshal McBride quests</a> <a class=\"btn btn-xs btn-ghost border border-neutral rounded-full text-xs\" href=\"/ask?q=Where+is+Jitters%3F\" aria-label=\"Where is Jitters?\">Where is Jitters?</a></div></aside><div class=\"ask-stage\" style=\"min-width:0\"><div id=\"ask-result\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -546,7 +546,7 @@ func AskPage(meta render.PageMeta, vm AskViewModel) templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 43, "</div></div>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 43, "</div></div></div>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -590,7 +590,7 @@ func AskResult(vm AskViewModel) templ.Component {
 			var templ_7745c5c3_Var29 string
 			templ_7745c5c3_Var29, templ_7745c5c3_Err = templruntime.NewAttributeExpression(vm.Resp.Status).Resolve(ctx)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/ask/ask.templ`, Line: 144, Col: 104}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/ask/ask.templ`, Line: 182, Col: 104}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var29)
 			if templ_7745c5c3_Err != nil {
@@ -603,7 +603,7 @@ func AskResult(vm AskViewModel) templ.Component {
 			var templ_7745c5c3_Var30 string
 			templ_7745c5c3_Var30, templ_7745c5c3_Err = templruntime.NewAttributeExpression(vm.Resp.Intent).Resolve(ctx)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/ask/ask.templ`, Line: 144, Col: 139}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/ask/ask.templ`, Line: 182, Col: 139}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var30)
 			if templ_7745c5c3_Err != nil {
@@ -629,7 +629,7 @@ func AskResult(vm AskViewModel) templ.Component {
 				var templ_7745c5c3_Var31 string
 				templ_7745c5c3_Var31, templ_7745c5c3_Err = templ.JoinStringErrs(body)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/ask/ask.templ`, Line: 148, Col: 64}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/ask/ask.templ`, Line: 186, Col: 64}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var31))
 				if templ_7745c5c3_Err != nil {
@@ -752,7 +752,7 @@ func AskResult(vm AskViewModel) templ.Component {
 					var templ_7745c5c3_Var32 string
 					templ_7745c5c3_Var32, templ_7745c5c3_Err = templ.JoinStringErrs(linkGroupDisplayLabel(lg.Label))
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/ask/ask.templ`, Line: 196, Col: 128}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/ask/ask.templ`, Line: 234, Col: 128}
 					}
 					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var32))
 					if templ_7745c5c3_Err != nil {
@@ -805,7 +805,7 @@ func AskResult(vm AskViewModel) templ.Component {
 						var templ_7745c5c3_Var33 string
 						templ_7745c5c3_Var33, templ_7745c5c3_Err = templ.JoinStringErrs(formatFieldVal(row["name"]))
 						if templ_7745c5c3_Err != nil {
-							return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/ask/ask.templ`, Line: 223, Col: 46}
+							return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/ask/ask.templ`, Line: 261, Col: 46}
 						}
 						_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var33))
 						if templ_7745c5c3_Err != nil {
@@ -823,7 +823,7 @@ func AskResult(vm AskViewModel) templ.Component {
 					var templ_7745c5c3_Var34 string
 					templ_7745c5c3_Var34, templ_7745c5c3_Err = templ.JoinStringErrs(formatFieldVal(row["item_level"]))
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/ask/ask.templ`, Line: 226, Col: 137}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/ask/ask.templ`, Line: 264, Col: 137}
 					}
 					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var34))
 					if templ_7745c5c3_Err != nil {
@@ -836,7 +836,7 @@ func AskResult(vm AskViewModel) templ.Component {
 					var templ_7745c5c3_Var35 string
 					templ_7745c5c3_Var35, templ_7745c5c3_Err = templ.JoinStringErrs(formatFieldVal(row["quality_id"]))
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/ask/ask.templ`, Line: 227, Col: 137}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/ask/ask.templ`, Line: 265, Col: 137}
 					}
 					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var35))
 					if templ_7745c5c3_Err != nil {
@@ -849,7 +849,7 @@ func AskResult(vm AskViewModel) templ.Component {
 					var templ_7745c5c3_Var36 string
 					templ_7745c5c3_Var36, templ_7745c5c3_Err = templ.JoinStringErrs(formatFieldVal(row["required_level"]))
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/ask/ask.templ`, Line: 228, Col: 141}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/ask/ask.templ`, Line: 266, Col: 141}
 					}
 					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var36))
 					if templ_7745c5c3_Err != nil {
@@ -911,7 +911,7 @@ func AskResult(vm AskViewModel) templ.Component {
 				var templ_7745c5c3_Var37 string
 				templ_7745c5c3_Var37, templ_7745c5c3_Err = templ.JoinStringErrs(fmt.Sprintf("%d", len(vm.Resp.Candidates)))
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/ask/ask.templ`, Line: 250, Col: 135}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/ask/ask.templ`, Line: 288, Col: 135}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var37))
 				if templ_7745c5c3_Err != nil {
@@ -933,7 +933,7 @@ func AskResult(vm AskViewModel) templ.Component {
 					var templ_7745c5c3_Var38 string
 					templ_7745c5c3_Var38, templ_7745c5c3_Err = templ.JoinStringErrs(fmt.Sprintf("Show all %d matches", len(vm.Resp.Candidates)))
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/ask/ask.templ`, Line: 254, Col: 164}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/ask/ask.templ`, Line: 292, Col: 164}
 					}
 					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var38))
 					if templ_7745c5c3_Err != nil {
@@ -978,7 +978,7 @@ func AskResult(vm AskViewModel) templ.Component {
 					var templ_7745c5c3_Var39 string
 					templ_7745c5c3_Var39, templ_7745c5c3_Err = templ.JoinStringErrs(s.Kind)
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/ask/ask.templ`, Line: 269, Col: 59}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/ask/ask.templ`, Line: 307, Col: 59}
 					}
 					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var39))
 					if templ_7745c5c3_Err != nil {
@@ -1002,7 +1002,7 @@ func AskResult(vm AskViewModel) templ.Component {
 				var templ_7745c5c3_Var40 string
 				templ_7745c5c3_Var40, templ_7745c5c3_Err = templ.JoinStringErrs(strings.Join(vm.Resp.Missing, ", "))
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/ask/ask.templ`, Line: 277, Col: 65}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/ask/ask.templ`, Line: 315, Col: 65}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var40))
 				if templ_7745c5c3_Err != nil {
@@ -1021,7 +1021,7 @@ func AskResult(vm AskViewModel) templ.Component {
 				var templ_7745c5c3_Var41 string
 				templ_7745c5c3_Var41, templ_7745c5c3_Err = templ.JoinStringErrs(strings.Join(vm.Resp.EmptyText, ", "))
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/ask/ask.templ`, Line: 282, Col: 65}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/ask/ask.templ`, Line: 320, Col: 65}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var41))
 				if templ_7745c5c3_Err != nil {
@@ -1071,7 +1071,7 @@ func ExpandRowsView(v *askengine.ViewPayload) templ.Component {
 			var templ_7745c5c3_Var43 string
 			templ_7745c5c3_Var43, templ_7745c5c3_Err = templruntime.NewAttributeExpression(tv.Kind).Resolve(ctx)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/ask/ask.templ`, Line: 293, Col: 110}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/ask/ask.templ`, Line: 331, Col: 110}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var43)
 			if templ_7745c5c3_Err != nil {
@@ -1084,7 +1084,7 @@ func ExpandRowsView(v *askengine.ViewPayload) templ.Component {
 			var templ_7745c5c3_Var44 string
 			templ_7745c5c3_Var44, templ_7745c5c3_Err = templruntime.NewAttributeExpression(tv.Kind).Resolve(ctx)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/ask/ask.templ`, Line: 293, Col: 137}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/ask/ask.templ`, Line: 331, Col: 137}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var44)
 			if templ_7745c5c3_Err != nil {
@@ -1097,7 +1097,7 @@ func ExpandRowsView(v *askengine.ViewPayload) templ.Component {
 			var templ_7745c5c3_Var45 string
 			templ_7745c5c3_Var45, templ_7745c5c3_Err = templruntime.NewAttributeExpression(tv.Mode).Resolve(ctx)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/ask/ask.templ`, Line: 293, Col: 164}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/ask/ask.templ`, Line: 331, Col: 164}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var45)
 			if templ_7745c5c3_Err != nil {
@@ -1120,7 +1120,7 @@ func ExpandRowsView(v *askengine.ViewPayload) templ.Component {
 					var templ_7745c5c3_Var46 string
 					templ_7745c5c3_Var46, templ_7745c5c3_Err = templ.JoinStringErrs(h)
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/ask/ask.templ`, Line: 300, Col: 57}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/ask/ask.templ`, Line: 338, Col: 57}
 					}
 					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var46))
 					if templ_7745c5c3_Err != nil {
@@ -1158,7 +1158,7 @@ func ExpandRowsView(v *askengine.ViewPayload) templ.Component {
 								var templ_7745c5c3_Var47 string
 								templ_7745c5c3_Var47, templ_7745c5c3_Err = templ.JoinStringErrs(cell.Text)
 								if templ_7745c5c3_Err != nil {
-									return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/ask/ask.templ`, Line: 312, Col: 68}
+									return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/ask/ask.templ`, Line: 350, Col: 68}
 								}
 								_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var47))
 								if templ_7745c5c3_Err != nil {
@@ -1177,7 +1177,7 @@ func ExpandRowsView(v *askengine.ViewPayload) templ.Component {
 							var templ_7745c5c3_Var48 string
 							templ_7745c5c3_Var48, templ_7745c5c3_Err = templ.JoinStringErrs(cell.Text)
 							if templ_7745c5c3_Err != nil {
-								return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/ask/ask.templ`, Line: 315, Col: 45}
+								return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/ask/ask.templ`, Line: 353, Col: 45}
 							}
 							_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var48))
 							if templ_7745c5c3_Err != nil {
@@ -1216,7 +1216,7 @@ func ExpandRowsView(v *askengine.ViewPayload) templ.Component {
 					var templ_7745c5c3_Var49 string
 					templ_7745c5c3_Var49, templ_7745c5c3_Err = templ.JoinStringErrs(h)
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/ask/ask.templ`, Line: 333, Col: 58}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/ask/ask.templ`, Line: 371, Col: 58}
 					}
 					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var49))
 					if templ_7745c5c3_Err != nil {
@@ -1244,7 +1244,7 @@ func ExpandRowsView(v *askengine.ViewPayload) templ.Component {
 						var templ_7745c5c3_Var50 string
 						templ_7745c5c3_Var50, templ_7745c5c3_Err = templ.JoinStringErrs(cell.Text)
 						if templ_7745c5c3_Err != nil {
-							return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/ask/ask.templ`, Line: 341, Col: 100}
+							return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/ask/ask.templ`, Line: 379, Col: 100}
 						}
 						_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var50))
 						if templ_7745c5c3_Err != nil {
@@ -1273,7 +1273,7 @@ func ExpandRowsView(v *askengine.ViewPayload) templ.Component {
 				var templ_7745c5c3_Var51 string
 				templ_7745c5c3_Var51, templ_7745c5c3_Err = templ.JoinStringErrs(fmt.Sprintf("%d", tv.Cap))
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/ask/ask.templ`, Line: 351, Col: 103}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/ask/ask.templ`, Line: 389, Col: 103}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var51))
 				if templ_7745c5c3_Err != nil {
@@ -1286,7 +1286,7 @@ func ExpandRowsView(v *askengine.ViewPayload) templ.Component {
 				var templ_7745c5c3_Var52 string
 				templ_7745c5c3_Var52, templ_7745c5c3_Err = templ.JoinStringErrs(fmt.Sprintf("%d", tv.Total))
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/ask/ask.templ`, Line: 351, Col: 138}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/ask/ask.templ`, Line: 389, Col: 138}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var52))
 				if templ_7745c5c3_Err != nil {
