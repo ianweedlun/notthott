@@ -841,7 +841,10 @@ func buildBrowseVM(recs []RaceRecord, names map[int]string, f BrowseFilter) Brow
 		// R12 playable default: without ?all=1 the browse view shows only the
 		// races with held character-creation class rows (the playable races);
 		// all client races stay reachable via the toggle link (?all=1).
-		if !f.All && !rec.HasClasses {
+		// Owner ruling (2026-12-31): an explicit classes=none filter opts
+		// into the classless rows themselves, so the playable default must
+		// not intersect it to an empty view.
+		if !f.All && !rec.HasClasses && f.Classes != "none" {
 			continue
 		}
 
