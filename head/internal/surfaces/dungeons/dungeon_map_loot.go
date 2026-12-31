@@ -74,7 +74,7 @@ func (q poolQuerier) ItemMetaRows(ctx context.Context, itemIDs []string) ([]orac
 	const sqlText = `
 SELECT s.entity_id, s.property, s.value_json::text
   FROM public.statements s
- WHERE s.kind = 'item' AND s.property IN ('name', 'icon_id') AND s.entity_id = ANY($1::text[])
+ WHERE s.kind = 'item' AND s.property IN ('name', 'icon_id', 'quality') AND s.entity_id = ANY($1::text[])
  ORDER BY s.property, s.entity_id, s.rank DESC, s.guid`
 	rows, err := q.pool.Query(ctx, sqlText, itemIDs)
 	if err != nil {
@@ -270,10 +270,32 @@ type LootRowVM struct {
 	ItemID     string
 	ItemName   string
 	IconID     int64
+	Quality    int64
 	BossNPCID  int64
 	BossName   string
 	ChanceText string
 	Basis      string
+}
+
+// lootQualityColor maps an item quality id (client Item.Quality) to the
+// display-only name color used on item records. Unknown/absent quality keeps
+// the default foreground (empty string means no inline color).
+func lootQualityColor(q int64) string {
+	switch q {
+	case 0:
+		return "#9d9d9d"
+	case 1:
+		return "#ffffff"
+	case 2:
+		return "#1eff00"
+	case 3:
+		return "#3d8fe8"
+	case 4:
+		return "#b06ae8"
+	case 5:
+		return "#ff8000"
+	}
+	return ""
 }
 
 // matchedBossNPCs returns only encounter bosses with a matched boss_npc link.
@@ -366,6 +388,7 @@ func formatLootChance(c *float64) string {
 func buildLootRows(collected []collectedLoot, bossNames map[int64]string, meta []oracle2.StatementRow) []LootRowVM {
 	itemNames := map[string]string{}
 	itemIcons := map[string]int64{}
+	itemQuality := map[string]int64{}
 	for _, m := range meta {
 		switch m.Property {
 		case "name":
@@ -380,6 +403,16 @@ func buildLootRows(collected []collectedLoot, bossNames map[int64]string, meta [
 					if _, exists := itemIcons[m.EntityID]; !exists {
 						itemIcons[m.EntityID] = n
 					}
+				}
+			}
+		case "quality":
+			raw := strings.TrimSpace(m.ValueJSON)
+			if s, ok := oracle2.DecodeJSONString(m.ValueJSON); ok {
+				raw = strings.TrimSpace(s)
+			}
+			if n, err := strconv.ParseInt(raw, 10, 64); err == nil && n >= 0 {
+				if _, exists := itemQuality[m.EntityID]; !exists {
+					itemQuality[m.EntityID] = n
 				}
 			}
 		}
@@ -398,6 +431,7 @@ func buildLootRows(collected []collectedLoot, bossNames map[int64]string, meta [
 			ItemID:     c.itemID,
 			ItemName:   name,
 			IconID:     itemIcons[c.itemID],
+			Quality:    itemQuality[c.itemID],
 			BossNPCID:  c.npcID,
 			BossName:   bossNames[c.npcID],
 			ChanceText: formatLootChance(c.chance),

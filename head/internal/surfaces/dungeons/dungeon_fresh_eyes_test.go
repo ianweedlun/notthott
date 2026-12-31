@@ -170,10 +170,19 @@ func TestDungeonDetailFreshEyesDrawers(t *testing.T) {
 			t.Errorf("visible /dungeons/36 text outside <details> contains %q: %s", bad, vt)
 		}
 	}
-	for _, want := range []string{"Group finder:", "Entrance: [Westfall] (38.2, 77.5)", "Normal · levels 17–26 · 5 players", "Recorded drop table"} {
+	for _, want := range []string{"Group finder", "Entrance: [Westfall] (38.2, 77.5)", "Normal · levels 17–26 · 5 players", "Recorded drop table"} {
 		if !strings.Contains(vt, want) {
 			t.Errorf("visible /dungeons/36 text missing %q: %s", want, vt)
 		}
+	}
+	// Locked S7 B (owner-locked 2026-12-30): the group finder sub-block is an
+	// <h3>Group finder</h3> sub-heading inside the Encounters card — the old
+	// trailing-colon "Group finder:" h2 must never come back.
+	if strings.Contains(vt, "Group finder:") {
+		t.Errorf("visible /dungeons/36 text still renders the trailing-colon 'Group finder:' heading: %s", vt)
+	}
+	if got := strings.Join(strings.Fields(doc.Find(`section[aria-labelledby="encounters-heading"] h3`).First().Text()), " "); got != "Group finder" {
+		t.Errorf("group finder sub-heading = %q, want %q", got, "Group finder")
 	}
 
 	// Raw HTML keeps machine values inside drawers/attributes.
