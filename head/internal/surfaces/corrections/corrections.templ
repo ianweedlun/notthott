@@ -126,7 +126,7 @@ templ publicLogSection(vm publicLogVM) {
 			<p class="empty-note text-sm text-base-content/80">{ publicLogUnavailableMsg }</p>
 		} else if len(vm.Proposals) == 0 {
 			if vm.Count == 0 {
-				<p class="empty-note text-sm text-base-content/80">{ publicLogEmptyMsg }</p>
+				<p class="empty-note text-sm text-base-content/80">{ vm.emptyNote() }</p>
 			} else {
 				<p class="empty-note text-sm text-base-content/80">
 					No proposals on this page. <a class="link link-primary" href={ templ.SafeURL(vm.FirstURL) }>Back to page 1</a>
