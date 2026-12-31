@@ -11,7 +11,7 @@ import (
 
 func loadCSVQueriesByName(t *testing.T, names []string) []string {
 	t.Helper()
-	dir := filepath.Join("..", "..", "..", "toolkit", "validation")
+	dir := filepath.Join("testdata", "eval")
 	var out []string
 	for _, name := range names {
 		f, err := os.Open(filepath.Join(dir, name))

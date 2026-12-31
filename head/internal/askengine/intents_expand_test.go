@@ -28,7 +28,7 @@ var frozenAskEvalFiles = []string{
 
 func loadFrozen323Queries(t *testing.T) []string {
 	t.Helper()
-	dir := filepath.Join("..", "..", "..", "toolkit", "validation")
+	dir := filepath.Join("testdata", "eval")
 	var queries []string
 	for _, name := range frozenAskEvalFiles {
 		f, err := os.Open(filepath.Join(dir, name))

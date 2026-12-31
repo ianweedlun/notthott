@@ -34,7 +34,7 @@ func TestTrainersInPlaceCollisionGateHermetic(t *testing.T) {
 	// Class check across EVERY pre-existing eval CSV (not only 344) so the
 	// offline routing gate (TestAskEvalAll302RoutingOffline) never re-routes an
 	// existing row. Only our own new additive CSV is excluded.
-	dir := filepath.Join("..", "..", "..", "toolkit", "validation")
+	dir := filepath.Join("testdata", "eval")
 	files, err := filepath.Glob(filepath.Join(dir, "ask-eval-*.csv"))
 	if err != nil {
 		t.Fatal(err)
@@ -109,7 +109,7 @@ func TestTrainersInPlaceCollisionGateHermetic(t *testing.T) {
 
 func loadCSVRowsByName(t *testing.T, name string) [][]string {
 	t.Helper()
-	f, err := os.Open(filepath.Join("..", "..", "..", "toolkit", "validation", name))
+	f, err := os.Open(filepath.Join("testdata", "eval", name))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -1,6 +1,6 @@
 # CONTRIBUTING.md — Notthott contributor guide
 
-Notthott is a self-hostable World of Warcraft Forever (`wowf`) reference site, JSON API (`/api/v1`), and deterministic Ask service built from pinned client and world data in PostgreSQL. It has a Go/templ HTTP head (`head/`) and a Python extraction/validation toolkit (`toolkit/`). Repo code is licensed under **AGPL-3.0** (`LICENSE`); third-party data licenses and pins are listed in `THIRD_PARTY-NOTICES.md` and served on `/developers`.
+Notthott is a self-hostable World of Warcraft Forever (`wowf`) reference site, JSON API (`/api/v1`), and deterministic Ask service built from pinned client and world data in PostgreSQL. Its HTTP head, statement pipeline, and tests are Go/PostgreSQL in `head/` (the retired Python `toolkit/` package and `python-legacy` CI job have been removed). Repo code is licensed under **AGPL-3.0** (`LICENSE`); third-party data licenses and pins are listed in `THIRD_PARTY-NOTICES.md` and served on `/developers`.
 
 ## Documentation policy
 
@@ -17,9 +17,9 @@ Notthott is a self-hostable World of Warcraft Forever (`wowf`) reference site, J
   - `internal/oracle2/` — PostgreSQL schema (`schema.sql`), migrations (`migrations/*.sql`), queries, and search. `internal/pipeline/oracle/` — oracle cookbook/rules builder (`RulesVersion` in `oracle.go`).
   - `internal/askengine/` — deterministic Ask parser/evaluator/renderers (no LLM in answer path); `eval_all_test.go` runs the live PostgreSQL eval suite.
   - `internal/render/` — global page shell, navigation/footer (`nav.go`), shared UI components; `internal/surfaces/` — page handlers, templ templates, and `apiv1` JSON API (`apiv1/openapi.json`); `internal/gatekit/` — test harness for live server/browser checks; `static/` — embedded `app.css` and JS assets.
-- `toolkit/` — Python package `notthott-toolkit`, tests (`toolkit/tests/`), validation eval sets (`toolkit/validation/`), OpenAPI source (`toolkit/scripts/generate_openapi_json.py` writes `toolkit/notthott/data/openapi.json`), and live truth probe (`toolkit/scripts/qa_truth_probe.py`).
+- `head/internal/askengine/testdata/eval/` and `head/internal/surfaces/apiv1/testdata/` — live eval CSV and comparison fixtures owned by Go tests. `scripts/` holds the live truth probe (`qa_truth_probe.py` + `qa-ground-truth-v1.json`), `browser_probe.py` (invoked by Go `gatekit`), and `watch_build.py` (15-minute build-watch cron).
 - `scripts/` — CI helper scripts (`run_unittest_parallel.py`, `smoke_install.sh`, `ci_change_gate.sh`). Legacy `scripts/verify_*.sh` scripts are historical — CI rejects newly added ones; write Go tests instead.
-- `.github/workflows/ci.yml` — CI pipeline (`test`, `python-legacy`, `head` jobs).
+- `.github/workflows/ci.yml` — CI pipeline (`test` and `head` Go/PostgreSQL jobs).
 
 ## Prerequisites
 
@@ -71,7 +71,7 @@ Load data through one of the real pipeline entry points:
 
 - Staged oracle SQLite into PostgreSQL: `cd head && go run ./cmd/oracle2load --from <oracle-staging.sqlite> --dsn "$NOTTHOTT_DSN"`.
 - Direct Go importers on `notthott` binary: `./bin/notthott world-import`, `import-polestar`, `import-eglink`, `import-cjber` (run `<subcommand> --help` for source directory, commit pin, and `--dry-run` flags).
-- Python extraction tools in `toolkit/` produce exports and staging files (after `python -m pip install -e "./toolkit[test]"`, the `notthott` console script provides `notthott --help`).
+- Pinned client and world exports are loaded into PostgreSQL via the Go `notthott` import and `oracle2load` commands under `head/cmd/notthott`. The legacy SQLite-based Python `toolkit/` package and its unit tests are retired.
 - Quick CI fixture smoke without a client install: apply `head/cmd/dbverify/testdata/ci_provenance_fixture.sql` on top of schema + migration `001` in a test database and run `go run ./cmd/dbverify -dsn "$NOTTHOTT_DSN" -fixture` (exact expected reprohash and base-URL check commands are in the `test` job of `.github/workflows/ci.yml`).
 
 ## Testing
@@ -96,27 +96,22 @@ The hermetic suite covers 57 packages and passes without `NOTTHOTT_DSN`. Live-on
 cd head && NOTTHOTT_DSN="<pg-dsn>" go test ./internal/askengine -run '^TestAskEvalAll302Live$' -count=1 -v
 
 # Live truth gate (run from repo root; 9 checks)
-python3 toolkit/scripts/qa_truth_probe.py --base http://127.0.0.1:8123 --expect-sha <full64-code-sha>
+python3 scripts/qa_truth_probe.py --base http://127.0.0.1:8123 --expect-sha <full64-code-sha>
 ```
 
 Never loosen existing Ask eval expectations to make a run pass. Never write to a production PostgreSQL database during tests (`SELECT` only).
 
-### Python toolkit (matches `python-legacy` CI job)
+### Live truth probe
 
 ```bash
-python3 -m pip install -e "./toolkit[test]"
-(cd toolkit && python scripts/generate_openapi_json.py)
-git diff --exit-code -- toolkit/notthott/data/openapi.json   # OpenAPI drift guard
-python3 scripts/run_unittest_parallel.py --root toolkit --jobs 4
-python3 toolkit/scripts/validate_model_assets.py
-bash scripts/smoke_install.sh
-python3 -m compileall -q toolkit/notthott toolkit/validation
+python3 scripts/qa_truth_probe.py --base https://notthott.bot --expect-sha "$(cat /home/ian/notthott-serve/deploy.commit)"   # expect total=9 passed=9 failed=0
 ```
+
 
 ## Pull requests and merging
 
 - Repo uses **SHA-256 Git object format** — full SHAs are **64 hex characters**.
-- `main` is protected by GitHub ruleset `main-gate`: merge via **pull request with `test` status check green, squash merge only**. `ci.yml` also runs `head` and `python-legacy` (the `head` job runs full Go tests on PRs that touch `head/`); keep all three green.
+- `main` is protected by GitHub ruleset `main-gate`: merge via **pull request with `test` status check green, squash merge only**. `ci.yml` runs `test` and `head` (the `head` job runs full Go tests on PRs that touch `head/`); keep both green.
 - Branch from `origin/main` in a dedicated worktree (`git worktree add -b <branch> ../<dir> origin/main` or `/home/ian/notthott-wt/<name>`). Commit explicit paths (`git add <files>`) — never `git add -A` on a dirty tree and never commit `sketches/`.
 - Never push directly to `main` or force-push. Enable auto-merge only if you do not need non-required checks to finish first; otherwise wait for all three checks to report `SUCCESS` and then merge with `gh pr merge <n> --squash --delete-branch`.
 - PR descriptions state **what changed** (files/packages), **what was verified** (exact test commands and pass counts), and link any external evidence files (screenshots, reports stored outside the repo) rather than adding markdown report files.
@@ -128,7 +123,7 @@ In this repository's deployment environment, production is deployed from `origin
 ```bash
 bash /home/ian/notthott-serve/deploy.sh $(git rev-parse origin/main)
 bash /home/ian/notthott-serve/check-sha.sh        # must print "verdict MATCH"
-TMPDIR=/home/ian/notthott-backups/go-tmp python3 toolkit/scripts/qa_truth_probe.py \
+TMPDIR=/home/ian/notthott-backups/go-tmp python3 scripts/qa_truth_probe.py \
   --base https://notthott.bot --expect-sha "$(git rev-parse origin/main)"
 ```
 
@@ -146,7 +141,7 @@ A self-hosted Notthott instance needs four things outside git: a PostgreSQL 18 d
    ```
    In systemd drop-in overrides, the last `ExecStart=` line wins. Pass `--icons-dir ""`, `--map-art-dir ""`, or `--models-dir ""` to run without a sidecar; UI templates already handle missing icon maps (never emit broken `<img>` URLs to non-existent sidecar files).
 4. Client icons in `icons-dir` are named `<icon_fdid>.png` and decoded from local WoW CASC (`BLP` to `PNG`) outside the repo; art files are never committed into git (see `ART-AND-TAKEDOWN-POLICY.md` for asset policy). Icons are private display-only client art served by the same Go process (`IconsHandler`), so no separate static icon server is needed.
-5. Verify health and identity after starting: `GET /api/v1/manifest` reports `code.sha` (deployed commit), `build.version` (`1.60.1.71619` for the current pinned client), and `layers`; `python3 toolkit/scripts/qa_truth_probe.py --base http://127.0.0.1:8123 --expect-sha <full64-sha>` runs the public truth gate.
+5. Verify health and identity after starting: `GET /api/v1/manifest` reports `code.sha` (deployed commit), `build.version` (`1.60.1.71619` for the current pinned client), and `layers`; `python3 scripts/qa_truth_probe.py --base http://127.0.0.1:8123 --expect-sha <full64-sha>` runs the public truth gate.
 
 ## Legal, licenses, and data attribution
 

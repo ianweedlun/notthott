@@ -6,9 +6,9 @@ Old root docs (`PLAN.md`, `FEATURES.md`, `ORACLE.md`, `DECISIONS-LOG.md`, `GOAL.
 
 ## Project facts (current)
 
-- Notthott is a WoW Forever (`wowf`) reference site, JSON API (`/api/v1`), and deterministic Ask service backed by a PostgreSQL statement model, plus a Python client-extraction toolkit.
+- Notthott is a WoW Forever (`wowf`) reference site, JSON API (`/api/v1`), and deterministic Ask service backed by a PostgreSQL statement model and a Go HTTP head (`head/`).
 - Repo: `github.com/ianweedlun/notthott`. **Git object format is SHA-256** — full commit SHAs are **64 hex characters** (never `{40}` regexes on commit SHAs).
-- Stack: Go `1.27.1` module `github.com/ianweedlun/notthott/head`, templ `v0.3.1118`, chi, pgx/v5, PostgreSQL 18; Python package `notthott-toolkit` in `toolkit/` (Python `>=3.10`, CI uses `3.12`).
+- Stack: Go `1.27.1` module `github.com/ianweedlun/notthott/head`, templ `v0.3.1118`, chi, pgx/v5, PostgreSQL 18. The retired Python `toolkit/` package and its unit tests were removed.
 - Served client build: `1.60.1.71619` (build key `2544a6cbf19971cf97258bcc87b3285c`, enUS).
 - Production PostgreSQL DB: `oracle_v3_gqfill_f882c777` (reprohash pin `f882c77780733423b2ad591a60940740b65cc5ed5a67dee9d771121189b42002`). Production service: systemd unit `notthott-go.service` on `:8123` (the legacy Python `notthott-serve.service` and Python icon server on `:8125` are retired — never restart them).
 - Oracle rules version lives **in code** at `RulesVersion` in `head/internal/pipeline/oracle/oracle.go` (currently `1.6.1`). There is no prose spec file to sync with version bumps.
@@ -38,7 +38,7 @@ Old root docs (`PLAN.md`, `FEATURES.md`, `ORACLE.md`, `DECISIONS-LOG.md`, `GOAL.
 
 ## Git, PR, landing, and deployment
 
-- **`main` is PR-gated** by GitHub ruleset `main-gate` (owner-managed): **pull request + green required status check `test` + squash merge ONLY** (`ci.yml` also runs `head` and `python-legacy` — keep all three green; never merge with a failing check). Never push directly to `main`, never force-push, never rewrite published history.
+- **`main` is PR-gated** by GitHub ruleset `main-gate` (owner-managed): **pull request + green required status check `test` + squash merge ONLY** (`ci.yml` runs two Go/PostgreSQL jobs, `test` and `head` — keep both green; never merge with a failing check). Never push directly to `main`, never force-push, never rewrite published history.
 - `gh` CLI works with `GH_CONFIG_DIR=/home/ian/.config/gh` (account `damnithermes`, write — not admin). PR titles use `and` rather than `&`. Verify merges via `gh pr view <n> --json state,mergedAt,statusCheckRollup`.
 - Commit explicit paths in worktrees (`git worktree add --detach /home/ian/notthott-wt/<name> <sha>` or `git worktree add -b <branch> ... origin/main`) — never `git add -A` in the shared checkout (`/home/ian/projects/notthott`, whose local `main` tracks `origin/main`).
 - Never commit `sketches/` or local scratch directories (`.local/`, `qa-logs/`, `qa-tree/`, `repo/`, `wt-sweep/`).
@@ -47,13 +47,13 @@ Old root docs (`PLAN.md`, `FEATURES.md`, `ORACLE.md`, `DECISIONS-LOG.md`, `GOAL.
 - **A merge is not landed until deployed and verified:**
   1. `bash /home/ian/notthott-serve/deploy.sh $(git rev-parse origin/main)` (non-zero exit = broken; fix or roll back).
   2. `bash /home/ian/notthott-serve/check-sha.sh` prints `verdict MATCH` (and `/api/v1/manifest` `code.sha` equals deployed SHA).
-  3. `TMPDIR=/home/ian/notthott-backups/go-tmp python3 toolkit/scripts/qa_truth_probe.py --base https://notthott.bot --expect-sha <full64_deployed_sha>` prints `passed=9 failed=0`.
+  3. `TMPDIR=/home/ian/notthott-backups/go-tmp python3 scripts/qa_truth_probe.py --base https://notthott.bot --expect-sha <full64_deployed_sha>` prints `passed=9 failed=0`.
 
 ## Verification discipline (code gates, not prose)
 
 - Pre-push in `head/`: `go tool templ generate` (commit generated `_templ.go`, never hand-edit) → `go tool templ generate && git diff --exit-code` clean; `go build ./... && go vet ./...`; hermetic `TMPDIR=/home/ian/notthott-backups/go-tmp GOTMPDIR=/home/ian/notthott-backups/go-tmp env -u NOTTHOTT_DSN go test ./... -count=1` → **57 ok packages**.
 - Every bug fix ships a **Go regression gate test** failing on pre-fix code (`gatekit` or package harness for live checks). CI rejects new `scripts/verify_*.sh` files — never add shell verify gates or delete/weaken existing tests to pass.
-- Live Ask & truth gates (`NOTTHOTT_DSN` set): `cd head && NOTTHOTT_DSN=<dsn> go test ./internal/askengine -run '^TestAskEvalAll302Live$' -count=1 -v` (**100%** pass — current 442 rows) and `python3 toolkit/scripts/qa_truth_probe.py --base <base-url>` (**9/9**). Ask is **deterministic** (no LLM in answers; extend eval rows, never loosen). `askengine/` Go logic stays 0-byte on presentation cards.
+- Live Ask & truth gates (`NOTTHOTT_DSN` set): `cd head && NOTTHOTT_DSN=<dsn> go test ./internal/askengine -run '^TestAskEvalAll302Live$' -count=1 -v` (**100%** pass — current 442 rows) and `python3 scripts/qa_truth_probe.py --base <base-url>` (**9/9**). Ask is **deterministic** (no LLM in answers; extend eval rows, never loosen). `askengine/` Go logic stays 0-byte on presentation cards.
 - Wave/UI guards unless explicitly authorized: `browse_curation_gate_test.go` **0-byte** (pins `<p class="rmeta">` `of N results` == uncapped count and `?all=1` parity); `head/static/app.css` **0-byte** (prebuilt — use unique prefixed component `<style>` blocks); `apiv1/` and `/api/v1` JSON schemas unchanged (check JSON deep-equality when touching HTML); `<option value>` arrays and input `name`s verbatim.
 - Tests: aim for `amended_legacy_tests: []`. If locked spec and pinned legacy assertion truly conflict, surface it; equal-or-stricter amendments touch only the pinned literal (never loosen to set/substring) and are listed for amy audit.
 

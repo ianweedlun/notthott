@@ -87,7 +87,7 @@ func TestNPCQuestNaturalCaptures(t *testing.T) {
 }
 
 func TestNPCQuestNaturalEvalCollision(t *testing.T) {
-	paths, err := filepath.Glob("../../../toolkit/validation/ask-eval-*.csv")
+	paths, err := filepath.Glob("testdata/eval/ask-eval-*.csv")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -193,7 +193,7 @@ func TestNPCServicesAskRoutingAndHonestAbsence(t *testing.T) {
 }
 
 func TestNPCServicesPatternsCollideWithNoExistingEvalQuery(t *testing.T) {
-	dir := filepath.Join("..", "..", "..", "toolkit", "validation")
+	dir := filepath.Join("testdata", "eval")
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		t.Fatalf("read validation dir: %v", err)

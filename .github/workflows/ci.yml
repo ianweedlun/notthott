@@ -110,50 +110,6 @@ jobs:
   # Legacy Python toolkit checks. Non-required in ruleset `main-gate` (which
   # requires only `test`, owner-managed), but NOT continue-on-error so a failing
   # check marks the workflow run failed instead of hiding red inside green.
-  python-legacy:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - name: Configure Git object format
-        run: git config --global init.defaultObjectFormat sha256
-
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-          cache: pip
-          cache-dependency-path: toolkit/pyproject.toml
-
-      - name: Install LuaJIT (annot_cjber importer reads Lua tables)
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq luajit
-
-      - name: Install toolkit with test extras
-        run: |
-          python -m pip install --upgrade pip
-          python -m pip install -e "./toolkit[test]"
-
-      - name: OpenAPI drift guard (generated JSON must match openapi.yaml)
-        run: |
-          cd toolkit && python scripts/generate_openapi_json.py
-          git diff --exit-code -- toolkit/notthott/data/openapi.json
-
-      - name: Unit tests
-        run: python3 scripts/run_unittest_parallel.py --root toolkit --jobs 4
-
-      - name: Model asset gate
-        run: python toolkit/scripts/validate_model_assets.py
-
-      - name: Clean-env packaging smoke
-        run: bash scripts/smoke_install.sh
-
-      - name: Compile
-        run: python -m compileall -q toolkit/notthott toolkit/validation
-
   head:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -176,7 +132,7 @@ jobs:
           else
             git fetch origin "$BASE_REF"
             BASE="$(git merge-base HEAD FETCH_HEAD)"
-            if git diff --name-only "$BASE" HEAD -- head .github/workflows/ci.yml ':(glob)toolkit/validation/ask-eval-*.csv' | grep -q .; then
+            if git diff --name-only "$BASE" HEAD -- head .github/workflows/ci.yml | grep -q .; then
               echo "changed=true" >> "$GITHUB_OUTPUT"
             else
               echo "changed=false" >> "$GITHUB_OUTPUT"

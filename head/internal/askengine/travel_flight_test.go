@@ -42,7 +42,7 @@ func TestTravelFlightParsePhrasings(t *testing.T) {
 }
 
 func TestTravelFlightFrozenQueriesUnclaimed(t *testing.T) {
-	files, err := filepath.Glob("../../../toolkit/validation/ask-eval-*.csv")
+	files, err := filepath.Glob("testdata/eval/ask-eval-*.csv")
 	if err != nil || len(files) < 2 {
 		t.Fatalf("find eval fixtures: %v, %v", files, err)
 	}
@@ -246,7 +246,7 @@ func TestTravelFlightDispatchAndNeighborsHermetic(t *testing.T) {
 
 func readTravelFlightCSVStrict(t *testing.T) ([][]string, []evalRow) {
 	t.Helper()
-	path := filepath.Join("..", "..", "..", "toolkit", "validation", travelFlightCSVName)
+	path := filepath.Join("testdata", "eval", travelFlightCSVName)
 	f, err := os.Open(path)
 	if err != nil {
 		t.Fatalf("open %s: %v", path, err)
@@ -261,7 +261,7 @@ func readTravelFlightCSVStrict(t *testing.T) ([][]string, []evalRow) {
 	if len(recs) < 2 {
 		t.Fatalf("csv has no data rows")
 	}
-	h24, err := os.Open(filepath.Join("..", "..", "..", "toolkit", "validation", "ask-eval-24-chain-grammar.csv"))
+	h24, err := os.Open(filepath.Join("testdata", "eval", "ask-eval-24-chain-grammar.csv"))
 	if err != nil {
 		t.Fatal(err)
 	}

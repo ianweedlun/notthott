@@ -26,7 +26,7 @@
 #      inline shell <script> blocks are counted and reported separately), and 0
 #      src=/href= attributes start with http://, https://, or // outside the
 #      explicit allowlist of intentional GitHub documentation/repository links.
-#   3. Official toolkit/scripts/density_budget.py CLI on all 13 budget rows:
+#   3. Official scripts/density_budget.py CLI on all 13 budget rows:
 #      breaches == [], '/' reading <= 235, and before/after reading vs BASELINE_BASE.
 #   4. Served DB statements count matches manifest export.statement_count via read-only SELECT.
 # Trap-kills its own preview, removes temp binaries, verifies port free, prints
@@ -282,7 +282,7 @@ report(stmt_count > 0 and type(manifest_cnt) is int and manifest_cnt == stmt_cou
        "served_db_statements_count", f"count={stmt_count} rc={psql.returncode} manifest={manifest_cnt!r}{manifest_error}")
 
 # 4. Official density CLI (all 13 rows) + before/after '/' reading
-spec = importlib.util.spec_from_file_location("density_budget", os.path.join(ROOT, "toolkit", "scripts", "density_budget.py"))
+spec = importlib.util.spec_from_file_location("density_budget", os.path.join(ROOT, "scripts", "density_budget.py"))
 db = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(db)
 
@@ -290,8 +290,8 @@ before_reading = db.measure_html(fetch(BASELINE_BASE, "/")[1])["reading"]
 cli_cwd = tempfile.mkdtemp(prefix="density-cli-cwd-", dir="/tmp")
 try:
     cli = subprocess.run(
-        [sys.executable, os.path.join(ROOT, "toolkit", "scripts", "density_budget.py"),
-         "--base", BASE, "--budget", os.path.join(ROOT, "toolkit", "density-budget.json"), "--json"],
+        [sys.executable, os.path.join(ROOT, "scripts", "density_budget.py"),
+         "--base", BASE, "--budget", os.path.join(ROOT, "head", "internal", "askengine", "testdata", "density-budget.json"), "--json"],
         cwd=cli_cwd, env=dict(os.environ, PYTHONDONTWRITEBYTECODE="1"),
         capture_output=True, text=True, timeout=180,
     )
