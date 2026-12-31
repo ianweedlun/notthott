@@ -7953,46 +7953,57 @@
                 "description": "Total verified world:questie zone-% spawn points for this npc/object before any list cap."
               },
               "sources": {
-                "type": "array",
-                "description": "First 30 item_source rows in the same basis order as the HTML Sources table (designed, recorded, chance); chance is null when the page renders \"not recorded\". Empty array when no source rows exist.",
-                "items": {
-                  "type": "object",
-                  "properties": {
-                    "source_kind": {
-                      "type": "string"
-                    },
-                    "source_id": {
-                      "type": "integer"
-                    },
-                    "basis": {
-                      "type": "string",
-                      "enum": [
-                        "designed",
-                        "recorded",
-                        "chance"
+                "description": "Item source rows on item records (array), or integer source count on vendor records (or null).",
+                "oneOf": [
+                  {
+                    "type": "array",
+                    "description": "First 30 item_source rows in the same basis order as the HTML Sources table (designed, recorded, chance); chance is null when the page renders \"not recorded\". Empty array when no source rows exist.",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "source_kind": {
+                          "type": "string"
+                        },
+                        "source_id": {
+                          "type": "integer"
+                        },
+                        "basis": {
+                          "type": "string",
+                          "enum": [
+                            "designed",
+                            "recorded",
+                            "chance"
+                          ]
+                        },
+                        "chance": {
+                          "type": [
+                            "number",
+                            "null"
+                          ]
+                        },
+                        "layer": {
+                          "type": "string"
+                        },
+                        "windows": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "source_kind",
+                        "source_id",
+                        "basis",
+                        "chance",
+                        "layer"
                       ]
-                    },
-                    "chance": {
-                      "type": [
-                        "number",
-                        "null"
-                      ]
-                    },
-                    "layer": {
-                      "type": "string"
-                    },
-                    "windows": {
-                      "type": "integer"
                     }
                   },
-                  "required": [
-                    "source_kind",
-                    "source_id",
-                    "basis",
-                    "chance",
-                    "layer"
-                  ]
-                }
+                  {
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  }
+                ]
               },
               "sources_total": {
                 "type": "integer",
