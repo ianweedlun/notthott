@@ -35,16 +35,19 @@ func TestSearchTableNarrowScreenHidesIDColumn(t *testing.T) {
 
 	for _, want := range []string{
 		`@media (max-width: 639px)`,
-		`table.search-results .search-id-col { display: none; }`,
+		`table.search-results .col-id { display: none; }`,
 		`table.search-results .search-record-row { flex-wrap: wrap;`,
-		`table.search-results .search-record-row a { overflow-wrap: anywhere;`,
+		`table.search-results .search-record-row a.s-name { overflow-wrap: break-word; word-break: normal; min-width: 0; }`,
 		`class="table table-sm w-full search-results"`,
-		`<th class="search-id-col">ID</th>`,
-		`class="font-mono text-xs tabular-nums text-base-content/70 search-id-col"`,
+		`<th scope="col" class="col-id">ID</th>`,
+		`class="font-mono text-xs tabular-nums text-base-content/70 col-id"`,
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("search results HTML missing %q", want)
 		}
+	}
+	if strings.Contains(body, "overflow-wrap: anywhere") {
+		t.Error("search results CSS must keep overflow-wrap: break-word (no anywhere mid-word splits)")
 	}
 
 	doc, err := goquery.NewDocumentFromReader(strings.NewReader(body))
@@ -60,12 +63,12 @@ func TestSearchTableNarrowScreenHidesIDColumn(t *testing.T) {
 		if got := tr.Find("td").Length(); got != 3 {
 			t.Errorf("row %d <td> count = %d, want 3 (ID cell must remain in DOM)", i, got)
 		}
-		if got := tr.Find("td.search-id-col").Length(); got != 1 {
+		if got := tr.Find("td.col-id").Length(); got != 1 {
 			t.Errorf("row %d ID cell class count = %d, want 1", i, got)
 		}
 	})
-	if got := doc.Find("table.search-results thead th.search-id-col").Length(); got != 1 {
-		t.Fatalf("ID header .search-id-col count = %d, want 1", got)
+	if got := doc.Find("table.search-results thead th.col-id").Length(); got != 1 {
+		t.Fatalf("ID header .col-id count = %d, want 1", got)
 	}
 	// The long record name stays intact (CSS wraps it, markup is not truncated).
 	if !strings.Contains(body, "[Thunderfury, Blessed Blade of the Windseeker]") {

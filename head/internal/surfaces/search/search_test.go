@@ -61,8 +61,14 @@ func TestSearchSurfaceOffline(t *testing.T) {
 	if linkText != "[Thunderfury, Blessed Blade of the Windseeker]" {
 		t.Fatalf("expected bracket link, got %q", linkText)
 	}
-	if doc.Find("img[src='/icons/135349.png']").Length() != 1 {
-		t.Fatal("expected icon img for item 19019")
+	if doc.Find("img[src='/icons/135349.png']").Length() != 2 {
+		t.Fatal("expected icon img for item 19019 once in each view (Grouped + Ranked)")
+	}
+	if got := doc.Find("section.gsec img[src='/icons/135349.png']").Length(); got != 1 {
+		t.Fatalf("expected 1 grouped-view icon img for item 19019, got %d", got)
+	}
+	if got := doc.Find("table.search-results img[src='/icons/135349.png']").Length(); got != 1 {
+		t.Fatalf("expected 1 ranked-view icon img for item 19019, got %d", got)
 	}
 
 	// HX fragment request
