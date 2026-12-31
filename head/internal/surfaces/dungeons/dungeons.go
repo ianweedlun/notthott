@@ -498,7 +498,7 @@ func handleBrowse(w http.ResponseWriter, r *http.Request) {
 	pageMeta := render.PageMeta{Title: "Dungeons", Build: meta.TargetBuild, StatementCount: meta.StatementCount}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	if r.Header.Get("HX-Request") == "true" {
-		if err := BrowseResults(vm).Render(r.Context(), w); err != nil {
+		if err := BrowseResultsPartial(vm).Render(r.Context(), w); err != nil {
 			http.Error(w, "render error: "+err.Error(), http.StatusInternalServerError)
 		}
 		return
