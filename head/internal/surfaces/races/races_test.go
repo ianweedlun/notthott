@@ -161,15 +161,17 @@ func TestBrowseFiltersAndInvalidParams(t *testing.T) {
 		t.Fatalf("horde filter cards = %d, want 1", got)
 	}
 	_, doc2 := serveTest(t, q, "/races?classes=none")
-	// 2026-12-29 playable-default ruling (R12/C1=A): under the playable default,
-	// "no class rows held" intersects the 10 playable default set to zero cards
-	// (the 48 no-class races stay reachable via ?all=1, covered in
-	// races_playable_test.go).
-	if got := doc2.Find("[data-race-card]").Length(); got != 0 {
-		t.Fatalf("classes=none cards = %d, want 0 under the playable default", got)
+	// Owner ruling (2026-12-31): classes=none explicitly opts into the
+	// classless rows even without ?all=1 — of the 3 fixtures only Fel Orc
+	// (12) lacks class rows, so exactly that one card renders.
+	if got := doc2.Find("[data-race-card]").Length(); got != 1 {
+		t.Fatalf("classes=none cards = %d, want 1 (only Fel Orc lacks classes)", got)
 	}
-	if doc2.Find("[data-empty-results]").Length() != 1 {
-		t.Fatalf("classes=none must render the honest empty state")
+	if doc2.Find(`[data-race-card="12"]`).Length() != 1 {
+		t.Fatalf("classes=none must show Fel Orc")
+	}
+	if doc2.Find("[data-empty-results]").Length() != 0 {
+		t.Fatalf("classes=none must not render the empty state when classless races match")
 	}
 	_, doc3 := serveTest(t, q, "/races?q=human")
 	if got := doc3.Find("[data-race-card]").Length(); got != 1 {
