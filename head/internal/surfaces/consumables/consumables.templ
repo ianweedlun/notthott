@@ -76,9 +76,11 @@ templ BrowsePage(meta render.PageMeta, vm BrowseViewModel) {
 					}
 				}
 				<button type="submit" class="bf-btn btn btn-xs btn-primary text-xs">Filter</button>
-				if vm.HasFilters {
-					<a class="bf-clear link link-hover text-xs text-base-content/70 pb-1" href="/consumables">Clear filters</a>
-				}
+				<span id="bf-clear-slot" style="display:contents">
+					if vm.HasFilters {
+						<a class="bf-clear link link-hover text-xs text-base-content/70 pb-1" href="/consumables">Clear filters</a>
+					}
+				</span>
 			</form>
 			@BrowseResults(vm)
 			<script src="/embed/tooltips.js" defer></script>
@@ -183,6 +185,15 @@ templ BrowseResults(vm BrowseViewModel) {
 			</nav>
 		}
 	</div>
+}
+
+templ BrowseResultsFragment(vm BrowseViewModel) {
+	@BrowseResults(vm)
+	<span id="bf-clear-slot" hx-swap-oob="innerHTML" style="display:none">
+		if vm.HasFilters {
+			<a class="bf-clear link link-hover text-xs text-base-content/70 pb-1" href="/consumables">Clear filters</a>
+		}
+	</span>
 }
 
 templ consumableLink(item BrowseItem) {

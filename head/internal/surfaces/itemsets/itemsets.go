@@ -216,6 +216,11 @@ func parseFilter(r *http.Request) (oracle2.ItemSetBrowseFilter, error) {
 		Page:     1,
 		PageSize: 50,
 	}
+	if f.Skill != "" {
+		if _, err := strconv.Atoi(f.Skill); err != nil {
+			return f, fmt.Errorf("invalid skill filter: %q", f.Skill)
+		}
+	}
 	if raw := strings.TrimSpace(q.Get("page")); raw != "" {
 		v, err := strconv.Atoi(raw)
 		if err != nil || v < 1 {
@@ -404,7 +409,7 @@ func handleBrowse(w http.ResponseWriter, r *http.Request) {
 	pageMeta := render.PageMeta{Title: "Item sets", Build: meta.TargetBuild, StatementCount: meta.StatementCount}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	if r.Header.Get("HX-Request") == "true" {
-		if err := BrowseResults(vm).Render(r.Context(), w); err != nil {
+		if err := BrowseResultsFragment(vm).Render(r.Context(), w); err != nil {
 			http.Error(w, "render error: "+err.Error(), http.StatusInternalServerError)
 		}
 		return

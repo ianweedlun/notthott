@@ -57,9 +57,11 @@ templ OverviewPage(meta render.PageMeta, vm OverviewViewModel) {
 					</label>
 				}
 				<button type="submit" class="bf-btn btn btn-xs btn-primary text-xs">Filter</button>
-				if vm.HasFilters {
-					<a class="bf-clear link link-hover text-xs text-base-content/70 pb-1" href="/reputation">Clear filters</a>
-				}
+				<span id="bf-clear-slot" style="display:contents">
+					if vm.HasFilters {
+						<a class="bf-clear link link-hover text-xs text-base-content/70 pb-1" href="/reputation">Clear filters</a>
+					}
+				</span>
 			</form>
 			@OverviewResults(vm)
 		</div>
@@ -139,6 +141,15 @@ templ OverviewResults(vm OverviewViewModel) {
 			</nav>
 		}
 	</div>
+}
+
+templ OverviewResultsFragment(vm OverviewViewModel) {
+	@OverviewResults(vm)
+	<span id="bf-clear-slot" hx-swap-oob="innerHTML" style="display:none">
+		if vm.HasFilters {
+			<a class="bf-clear link link-hover text-xs text-base-content/70 pb-1" href="/reputation">Clear filters</a>
+		}
+	</span>
 }
 
 templ OutOfRangePage(meta render.PageMeta, page int, lastPage int, validHref string, hasRecords bool, hasFilters bool) {
