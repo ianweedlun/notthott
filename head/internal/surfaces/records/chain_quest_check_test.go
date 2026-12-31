@@ -55,8 +55,32 @@ func TestChainQuestChecklistSectionRenderedHTML(t *testing.T) {
 	if !strings.Contains(sec.Text(), "stored on this device only") {
 		t.Errorf("missing exact 'stored on this device only' literal")
 	}
-	if sec.Find("h2").Text() != "Chain checklist" {
-		t.Errorf("h2 text = %q", sec.Find("h2").Text())
+	if sec.Find("h2").Length() != 0 {
+		t.Errorf("checklist section must not render its own h2, got %d", sec.Find("h2").Length())
+	}
+	if got := strings.TrimSpace(sec.Find("strong").First().Text()); got != "Chain checklist" {
+		t.Errorf("checklist strong sub-label = %q, want %q", got, "Chain checklist")
+	}
+	if got := doc.Find("h2").FilterFunction(func(_ int, s *goquery.Selection) bool {
+		return strings.TrimSpace(s.Text()) == "Chain checklist"
+	}).Length(); got != 0 {
+		t.Errorf("document-wide h2 'Chain checklist' count = %d, want 0", got)
+	}
+	if got := doc.Find("h2").FilterFunction(func(_ int, s *goquery.Selection) bool {
+		return strings.Contains(s.Text(), "Quest chain")
+	}).Length(); got != 1 {
+		t.Errorf("document-wide h2 'Quest chain' count = %d, want 1", got)
+	}
+	card := sec.ParentsFiltered(".rec-chain-card")
+	if card.Length() != 1 {
+		t.Errorf("checklist must live inside the single Quest chain card, ancestor count = %d", card.Length())
+	} else {
+		if got := card.Find(`[data-section="chain-quest-checklist"]`).Length(); got != 1 {
+			t.Errorf("chain-quest-checklist count inside Quest chain card = %d, want 1", got)
+		}
+		if got := strings.TrimSpace(card.Find("h2").First().Text()); !strings.Contains(got, "Quest chain") {
+			t.Errorf("Quest chain card h2 = %q, want 'Quest chain'", got)
+		}
 	}
 	if sec.Find(`button#guide-clear`).Length() != 1 {
 		t.Errorf("missing button#guide-clear")

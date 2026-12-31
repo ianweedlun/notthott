@@ -644,7 +644,8 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 [data-reward-group="money"] { border-bottom: 1px solid #23262c; padding-bottom: 8px; }
 .rec-chain-card .rec-chain-sec { min-width: 0; }
 .rec-chain-check { min-width: 0; }
-.rec-chain-check > h2 { margin-top: 16px; padding-top: 14px; border-top: 1px solid #23262c; }
+.rec-subhead { display: block; font-family: inherit; font-size: 14px; font-weight: 600; margin: 12px 0 8px; color: #e8e9ec; }
+.rec-chain-check > h2, .rec-chain-check > .rec-subhead { margin-top: 16px; padding-top: 14px; border-top: 1px solid #23262c; }
 .rec-chain-check p { text-wrap: pretty; }
 .rec-sec details.rec-inline-details { font-size: 12px; color: #9aa0a8; margin-top: 8px; border-top: 1px solid #23262c; padding-top: 8px; }
 .rec-sec details.rec-inline-details > summary { cursor: pointer; font-size: 13px; font-weight: 500; color: #e8e9ec; }
@@ -1214,7 +1215,7 @@ templ ModelViewerSection(m *models.RecordModelView) {
 
 templ ChainQuestChecklistSection(vm ChainQCheckVM) {
 	<section data-section="chain-quest-checklist" class="rec-chain-check">
-		<h2>Chain checklist</h2>
+		<strong class="rec-subhead">Chain checklist</strong>
 		<p class="text-xs text-base-content/75">Ticks are stored on this device only — local to this browser, with no sync across browsers or accounts.</p>
 		if vm.OnlySelf {
 			<p class="text-xs text-base-content/70">Checklist covers this quest (no chain links recorded)</p>
