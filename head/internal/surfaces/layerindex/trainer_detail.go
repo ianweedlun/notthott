@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -12,7 +13,7 @@ import (
 	"github.com/ianweedlun/notthott/head/internal/render"
 )
 
-const trainerDetailCapRows = 100
+const trainerDetailCapRows = 500
 
 // TrainerDetailVM is the server-rendered /trainers/{id} view model. The two
 // layers (EG Link observed services and cjber server-derived annotations) are
@@ -44,6 +45,9 @@ type TrainerDetailVM struct {
 	ClassCaveat      string
 	ClassSpells      []TrainerClassSpellVM
 	ClassSpellsShown int
+	// ClassSkillLineIDs holds the distinct raw class skill_line IDs for the
+	// closed provenance drawer only (never visible body text).
+	ClassSkillLineIDs string
 
 	TrainerSets []TrainerSetVM
 	Abilities   []TrainerAbilityVM
@@ -83,6 +87,7 @@ type TrainerClassSpellVM struct {
 
 type TrainerSetVM struct {
 	SetID        int64
+	Profession   string
 	Confidence   string
 	NPCs         []TrainerNPCLinkVM
 	Recipes      []TrainerSetRecipeVM
@@ -95,13 +100,17 @@ type TrainerNPCLinkVM struct {
 }
 
 type TrainerSetRecipeVM struct {
-	SpellID       int64
-	Name          string
-	Resolved      bool
-	Fee           string
-	RequiredSkill string
-	RequiredLevel string
-	Confidence    string
+	SpellID         int64
+	Name            string
+	Resolved        bool
+	Fee             string
+	RequiredSkill   string
+	RequiredLevel   string
+	Confidence      string
+	SkillLineName   string
+	CraftedItemID   int64
+	CraftedItemName string
+	Reagents        []TrainerReagentVM
 }
 
 type TrainerAbilityVM struct {
@@ -160,6 +169,7 @@ func handleTrainerDetail(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	vm := buildTrainerDetailVM(id, core, meta)
+	enrichTrainerDetailCrafted(ctx, pool, &vm)
 	if vm.Name != "" {
 		pageMeta.Title = vm.Name
 	}
@@ -254,7 +264,11 @@ func buildTrainerDetailVM(id int64, core *oracle2.TrainerRecordCore, meta oracle
 			vm.ClassConfidence = c
 		}
 		vm.ClassCaveat = anyString(ct["caveat"])
+		rawSkillIDs := map[int64]bool{}
 		for i, s := range anyMapSlice(ct["spells"]) {
+			if sid, ok := anyInt64OK(s["skill_line"]); ok && sid > 0 {
+				rawSkillIDs[sid] = true
+			}
 			if i >= trainerDetailCapRows {
 				break
 			}
@@ -263,9 +277,21 @@ func buildTrainerDetailVM(id int64, core *oracle2.TrainerRecordCore, meta oracle
 				Name:      anyString(s["name"]),
 				Level:     dashIfEmpty(anyStringOr(s["level"], "")),
 				Fee:       formatCopperAny(s["fee_copper"]),
-				SkillLine: anyStringOr(s["skill_line"], "—"),
+				SkillLine: trainerSkillLineLabel(s["skill_line"]),
 			}
 			vm.ClassSpells = append(vm.ClassSpells, sp)
+		}
+		if len(rawSkillIDs) > 0 {
+			ids := make([]int64, 0, len(rawSkillIDs))
+			for sid := range rawSkillIDs {
+				ids = append(ids, sid)
+			}
+			sortInt64s(ids)
+			parts := make([]string, 0, len(ids))
+			for _, sid := range ids {
+				parts = append(parts, strconv.FormatInt(sid, 10))
+			}
+			vm.ClassSkillLineIDs = strings.Join(parts, ", ")
 		}
 		vm.ClassSpellsShown = len(vm.ClassSpells)
 	}
@@ -488,6 +514,8 @@ func anyMapSlice(v any) []map[string]any {
 	}
 	return nil
 }
+
+func sortInt64s(ids []int64) { sort.Slice(ids, func(i, j int) bool { return ids[i] < ids[j] }) }
 
 func sortedMapKeys[V any](m map[string]V) []string {
 	keys := make([]string, 0, len(m))

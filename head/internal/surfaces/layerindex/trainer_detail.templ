@@ -169,6 +169,9 @@ templ TrainerDetailPage(vm TrainerDetailVM) {
 								<span class="font-mono text-xs text-base-content/80">({ st.Confidence })</span>
 							}
 						</h3>
+						if st.Profession != "" {
+							<p class="text-xs text-base-content/80 max-w-[65ch]">Profession: { st.Profession }</p>
+						}
 						if len(st.NPCs) > 0 {
 							<p class="text-xs text-base-content/75 max-w-sm">
 								Co-set trainer NPCs:
@@ -199,6 +202,22 @@ templ TrainerDetailPage(vm TrainerDetailVM) {
 													@trainerTooltipLink(fmt.Sprintf("/spells/%d", rc.SpellID), rc.Name, fmt.Sprintf("spell:%d", rc.SpellID))
 												} else {
 													<span class="font-mono">unresolved spell id { fmt.Sprintf("%d", rc.SpellID) }</span>
+												}
+												if rc.CraftedItemID > 0 {
+													<span class="block text-xs text-base-content/80 mt-1">
+														<span>Crafts </span>
+														@trainerTooltipLink(fmt.Sprintf("/items/%d", rc.CraftedItemID), rc.CraftedItemName, fmt.Sprintf("item:%d", rc.CraftedItemID))
+														if len(rc.Reagents) > 0 {
+															<span> · reagents: </span>
+															for i, rg := range rc.Reagents {
+																if i > 0 {
+																	<span>, </span>
+																}
+																@trainerTooltipLink(fmt.Sprintf("/items/%d", rg.ItemID), rg.Name, fmt.Sprintf("item:%d", rg.ItemID))
+																<span> ×{ fmt.Sprintf("%d", rg.Count) }</span>
+															}
+														}
+													</span>
 												}
 											</td>
 											<td class="font-mono">{ rc.Fee }</td>
@@ -296,6 +315,9 @@ templ trainerProvenance(vm TrainerDetailVM) {
 		}
 		if len(vm.Gaps) > 0 {
 			<div><span class="text-base-content/60">gaps:</span> { fmt.Sprintf("%v", vm.Gaps) }</div>
+		}
+		if vm.ClassSkillLineIDs != "" {
+			<div><span class="text-base-content/60">class skill_line:</span> { vm.ClassSkillLineIDs }</div>
 		}
 		<div>
 			<span class="text-base-content/60">statement build:</span> { vm.TargetBuild } · <span class="text-base-content/60">statements:</span> { fmt.Sprintf("%d", vm.StatementCnt) }
