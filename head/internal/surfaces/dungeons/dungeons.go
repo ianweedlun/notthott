@@ -189,6 +189,50 @@ type DetailViewModel struct {
 	StatementCount  int64
 }
 
+// HeroFactVM is one cell of the locked S7 B detail summary fact grid.
+type HeroFactVM struct {
+	Label string
+	Value string
+}
+
+// HeroFacts returns the held dungeon facts shown in the summary fact grid.
+// Every value is derived from fields already present on the view model and
+// missing data is labelled "Not recorded" — nothing is invented.
+func (vm DetailViewModel) HeroFacts() []HeroFactVM {
+	level := "Not recorded"
+	switch {
+	case vm.MinLevel != "" && vm.MaxLevel != "" && vm.MinLevel == vm.MaxLevel:
+		level = vm.MinLevel
+	case vm.MinLevel != "" && vm.MaxLevel != "":
+		level = vm.MinLevel + "–" + vm.MaxLevel
+	case vm.MinLevel != "":
+		level = vm.MinLevel + "+"
+	case vm.MaxLevel != "":
+		level = "Up to " + vm.MaxLevel
+	}
+	zone := strings.TrimSpace(vm.Entrance.ZoneName)
+	if zone == "" {
+		zone = strings.TrimSpace(vm.ZoneName)
+	}
+	if zone == "" {
+		zone = "Not recorded"
+	}
+	typ := dungeonTypeLabel(vm.InstanceType)
+	if typ == "" {
+		typ = "Not recorded"
+	}
+	group := "Not recorded"
+	if vm.MaxPlayers != "" && vm.MaxPlayers != "0" {
+		group = maxPlayersText(vm.MaxPlayers)
+	}
+	return []HeroFactVM{
+		{Label: "Level range", Value: level},
+		{Label: "Entrance zone", Value: zone},
+		{Label: "Instance type", Value: typ},
+		{Label: "Group size", Value: group},
+	}
+}
+
 func parseFilter(r *http.Request) (oracle2.DungeonBrowseFilter, error) {
 	q := r.URL.Query()
 	f := oracle2.DungeonBrowseFilter{
