@@ -226,6 +226,11 @@ type LocationsSectionVM struct {
 	HasPolestar bool
 	Build       string
 	VendorLink  *LinkedEntity
+	// InteriorLinks are the distinct dungeon interiors from npc_spawn
+	// interior_points statements (empty/nil keeps legacy markup identical).
+	InteriorLinks []NPCInteriorLinkVM
+	InteriorTotal int
+	InteriorProv  []string
 }
 
 type QuestLocationsVM struct {

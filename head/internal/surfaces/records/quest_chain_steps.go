@@ -83,6 +83,79 @@ type QuestChainGroupVM struct {
 	Items      []QuestChainItemVM
 	Total      int
 	MissingIDs []int64
+	// OneOfGroups holds same-name pre_quest_single alternate prerequisites
+	// (e.g. race variants sharing one title) rendered under a single
+	// "Complete one of these alternate prerequisites:" label. Empty for the
+	// legacy layout; Items still carries every link for the checklist.
+	OneOfGroups []QuestChainOneOfVM
+}
+
+// QuestChainOneOfVM is one same-name alternate-prerequisite group.
+type QuestChainOneOfVM struct {
+	Name    string
+	Items   []QuestChainItemVM
+	IDsText string
+}
+
+// questChainUngroupedItems returns group items that are not part of any
+// one-of alternate-prerequisite group, preserving sorted order.
+func questChainUngroupedItems(g QuestChainGroupVM) []QuestChainItemVM {
+	if len(g.OneOfGroups) == 0 {
+		return g.Items
+	}
+	grouped := map[int64]bool{}
+	for _, og := range g.OneOfGroups {
+		for _, it := range og.Items {
+			grouped[it.ID] = true
+		}
+	}
+	var out []QuestChainItemVM
+	for _, it := range g.Items {
+		if !grouped[it.ID] {
+			out = append(out, it)
+		}
+	}
+	return out
+}
+
+// questChainOneOfGroups groups valid pre_quest_single items sharing an exact
+// non-empty title (>=2 items). Groups keep ascending quest-ID order and are
+// ordered by their first item's ID for deterministic rendering.
+func questChainOneOfGroups(items []QuestChainItemVM) []QuestChainOneOfVM {
+	byName := map[string][]QuestChainItemVM{}
+	var names []string
+	for _, it := range items {
+		if it.Relation != "pre_quest_single" {
+			continue
+		}
+		name := strings.TrimSpace(it.Title)
+		if name == "" || name == fmt.Sprintf("Quest #%d", it.ID) {
+			continue
+		}
+		if _, seen := byName[name]; !seen {
+			names = append(names, name)
+		}
+		byName[name] = append(byName[name], it)
+	}
+	var groups []QuestChainOneOfVM
+	for _, name := range names {
+		grp := byName[name]
+		if len(grp) < 2 {
+			continue
+		}
+		idParts := make([]string, 0, len(grp))
+		for _, it := range grp {
+			idParts = append(idParts, fmt.Sprintf("#%d", it.ID))
+		}
+		groups = append(groups, QuestChainOneOfVM{Name: name, Items: grp, IDsText: name + ": " + strings.Join(idParts, ", ")})
+	}
+	sort.SliceStable(groups, func(i, j int) bool {
+		if len(groups[i].Items) > 0 && len(groups[j].Items) > 0 {
+			return groups[i].Items[0].ID < groups[j].Items[0].ID
+		}
+		return groups[i].Name < groups[j].Name
+	})
+	return groups
 }
 
 type QuestChainVM struct {
@@ -439,7 +512,11 @@ func buildQuestStepsAndChain(ctx context.Context, id string, byProp map[string]o
 		if total == 0 {
 			return QuestChainGroupVM{}, 0
 		}
-		return QuestChainGroupVM{Key: key, Label: label, Items: valid, Total: total, MissingIDs: missing}, total
+		g := QuestChainGroupVM{Key: key, Label: label, Items: valid, Total: total, MissingIDs: missing}
+		if key == "previous" {
+			g.OneOfGroups = questChainOneOfGroups(valid)
+		}
+		return g, total
 	}
 
 	chainVM := &QuestChainVM{Layers: chainLayers, LayerNote: strings.Join(chainLayers, " · ")}

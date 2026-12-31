@@ -111,20 +111,56 @@ templ questChainGroupsBody(c QuestChainVM) {
 			for _, g := range c.Groups {
 				<div data-chain-group={ g.Key } class="space-y-1">
 					<p class="text-xs font-medium text-base-content/80">{ g.Label }</p>
-					<div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-						for i, q := range g.Items {
-							if i > 0 {
-								{ " " }
-							}
-							<span>@detailRecordLink(q.Href, q.Title, nil)</span>
+					if len(g.OneOfGroups) > 0 {
+						if ungrouped := questChainUngroupedItems(g); len(ungrouped) > 0 || len(g.MissingIDs) > 0 {
+							<div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+								for i, q := range ungrouped {
+									if i > 0 {
+										{ " " }
+									}
+									<span>@detailRecordLink(q.Href, q.Title, nil)</span>
+								}
+								for i, mid := range g.MissingIDs {
+									if i > 0 || len(ungrouped) > 0 {
+										{ " " }
+									}
+									<span class="text-xs text-base-content/60">{ fmt.Sprintf("Quest #%d", mid) }</span>
+								}
+							</div>
 						}
-						for i, mid := range g.MissingIDs {
-							if i > 0 || len(g.Items) > 0 {
-								{ " " }
-							}
-							<span class="text-xs text-base-content/60">{ fmt.Sprintf("Quest #%d", mid) }</span>
+						for _, og := range g.OneOfGroups {
+							<div data-chain-oneof={ og.Name } class="space-y-1">
+								<p class="text-xs font-medium text-base-content/80">Complete one of these alternate prerequisites:</p>
+								<div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+									for i, q := range og.Items {
+										if i > 0 {
+											{ " " }
+										}
+										<span>@detailRecordLink(q.Href, q.Title, nil)</span>
+									}
+								</div>
+								<details class="text-xs">
+									<summary>Prerequisite variants</summary>
+									<p class="text-xs text-base-content/70">{ og.IDsText }</p>
+								</details>
+							</div>
 						}
-					</div>
+					} else {
+						<div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+							for i, q := range g.Items {
+								if i > 0 {
+									{ " " }
+								}
+								<span>@detailRecordLink(q.Href, q.Title, nil)</span>
+							}
+							for i, mid := range g.MissingIDs {
+								if i > 0 || len(g.Items) > 0 {
+									{ " " }
+								}
+								<span class="text-xs text-base-content/60">{ fmt.Sprintf("Quest #%d", mid) }</span>
+							}
+						</div>
+					}
 					if g.Total > len(g.Items) {
 						<p class="text-xs text-base-content/65">Showing { fmt.Sprintf("%d", len(g.Items)) } of { fmt.Sprintf("%d", g.Total) }</p>
 					}
