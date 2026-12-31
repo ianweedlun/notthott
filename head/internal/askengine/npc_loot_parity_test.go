@@ -153,7 +153,7 @@ func TestNPCLootAnswerParityAndRates(t *testing.T) {
 	if resp.View.Cap != expandRowCap || resp.View.Truncated {
 		t.Errorf("cap=%d truncated=%v, want 200/false", resp.View.Cap, resp.View.Truncated)
 	}
-	if resp.View.Alt == "" || !strings.Contains(resp.View.Alt, "dropped_by") || !strings.Contains(resp.View.Alt, "designed-only") {
+	if resp.View.Alt == "" || !strings.Contains(resp.View.Alt, "drop-table entries") || !strings.Contains(resp.View.Alt, "game-data-only") {
 		t.Errorf("alt not honest about source mix: %q", resp.View.Alt)
 	}
 	byID := map[int64]map[string]any{}
@@ -226,7 +226,7 @@ func TestNPCLootAnswerParityAndRates(t *testing.T) {
 	}
 	// Headline honesty.
 	main, body := Headline(resp)
-	if !strings.Contains(main, "5 held loot-drop items") {
+	if !strings.Contains(main, "5 loot-drop items") {
 		t.Errorf("headline main = %q", main)
 	}
 	if !strings.Contains(body, "dropped_by") || !strings.Contains(body, "designed") {
