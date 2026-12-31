@@ -15,30 +15,32 @@ import (
 // answer_templates.templ own all element structure and escaping.
 
 var fieldLabelOverrides = map[string]string{
-	"power_cost":           "Power cost",
-	"cast_time_ms":         "Cast time",
-	"range_max":            "Max range",
-	"range_min":            "Min range",
-	"duration_ms":          "Duration",
-	"cooldown_ms":          "Cooldown",
-	"instance_type":        "Instance type",
-	"min_level":            "Min level",
-	"max_level":            "Max level",
-	"max_level_suggestion": "Max level suggestion",
-	"max_players":          "Max players",
-	"allowable_class":      "Allowable class mask",
-	"allowed_classes":      "Allowed classes",
-	"queried_class":        "Queried class",
-	"mask_allows_class":    "Allows queried class",
-	"item_level":           "Item level",
-	"required_level":       "Required level",
-	"level":                "Level",
-	"name":                 "Name",
-	"title":                "Title",
-	"subtext":              "Subtext",
-	"money_text":           "Money",
-	"method_label":         "Method",
-	"zone_name":            "Zone",
+	"power_cost":            "Power cost",
+	"cast_time_ms":          "Cast time",
+	"range_max":             "Max range",
+	"range_min":             "Min range",
+	"duration_ms":           "Duration",
+	"cooldown_ms":           "Cooldown",
+	"instance_type":         "Instance type",
+	"min_level":             "Min level",
+	"max_level":             "Max level",
+	"max_level_suggestion":  "Max level suggestion",
+	"max_players":           "Max players",
+	"allowable_class":       "Allowable class mask",
+	"allowed_classes":       "Allowed classes",
+	"queried_class":         "Queried class",
+	"mask_allows_class":     "Allows queried class",
+	"item_level":            "Item level",
+	"required_level":        "Required level",
+	"level":                 "Level",
+	"name":                  "Name",
+	"title":                 "Title",
+	"subtext":               "Subtext",
+	"money_text":            "Money",
+	"method_label":          "Method",
+	"zone_name":             "Zone",
+	"both_count":            "In both sources",
+	"item_source_npcs_held": "NPCs with recorded loot data",
 }
 
 // fieldDisplayLabel converts a raw field key to a human Title Case-ish label
@@ -570,6 +572,54 @@ func filterRedundantPrimaryPairs(intent string, primary, detail []FieldPair) ([]
 			continue
 		}
 		newPrimary = append(newPrimary, fp)
+	}
+	return newPrimary, append(append([]FieldPair(nil), detail...), moved...)
+}
+
+// tidyNPCDropPrimaryPairs cleans the npc_drops summary chips in the HTML
+// view model only (resp.Fields / API JSON untouched): the corpus-wide
+// item_source_npcs_held count and a zero both_count move from primary into
+// the provenance drawer, where fieldLabelOverrides gives them clean labels.
+// A non-zero both_count stays primary. Idempotent: pairs already in detail
+// are never duplicated. partitionFieldPairs stays untouched.
+func tidyNPCDropPrimaryPairs(mode string, primary, detail []FieldPair) ([]FieldPair, []FieldPair) {
+	if mode != "npc_drops" {
+		return primary, detail
+	}
+	seen := make(map[string]bool, len(detail))
+	for _, fp := range detail {
+		seen[fp.Key] = true
+	}
+	newPrimary := make([]FieldPair, 0, len(primary))
+	var moved []FieldPair
+	for _, fp := range primary {
+		switch fp.Key {
+		case "item_source_npcs_held":
+			if !seen[fp.Key] {
+				moved = append(moved, fp)
+				seen[fp.Key] = true
+			}
+			continue
+		case "both_count":
+			v := strings.TrimSpace(fp.Value)
+			isZero := v == "0"
+			if !isZero {
+				if n, err := strconv.ParseFloat(v, 64); err == nil && n == 0 {
+					isZero = true
+				}
+			}
+			if isZero {
+				if !seen[fp.Key] {
+					moved = append(moved, fp)
+					seen[fp.Key] = true
+				}
+				continue
+			}
+		}
+		newPrimary = append(newPrimary, fp)
+	}
+	if len(moved) == 0 {
+		return primary, detail
 	}
 	return newPrimary, append(append([]FieldPair(nil), detail...), moved...)
 }

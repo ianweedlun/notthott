@@ -343,6 +343,9 @@ func formatFieldVal(v any) string {
 // collected once for the same drawer. resp.Fields and resp.Body (the JSON API
 // surface) are never mutated.
 func finalizeAskPresentation(vm *AskViewModel) {
+	if vm.Resp.View != nil {
+		vm.FieldPairs, vm.DetailFieldPairs = tidyNPCDropPrimaryPairs(vm.Resp.View.Mode, vm.FieldPairs, vm.DetailFieldPairs)
+	}
 	vm.FieldPairs, vm.DetailFieldPairs = filterAskMachinePairs(vm.FieldPairs, vm.DetailFieldPairs)
 	if b := strings.TrimSpace(vm.Body); b != "" {
 		if redundantBodyWithView(*vm) || cleanDisplayBody(*vm) != b {
@@ -474,6 +477,11 @@ func handleAsk(w http.ResponseWriter, r *http.Request) {
 				}
 			}
 			vm.FieldPairs, vm.DetailFieldPairs = filterRedundantPrimaryPairs(resp.Intent, vm.FieldPairs, vm.DetailFieldPairs)
+			npcDropMode := ""
+			if resp.View != nil {
+				npcDropMode = resp.View.Mode
+			}
+			vm.FieldPairs, vm.DetailFieldPairs = tidyNPCDropPrimaryPairs(npcDropMode, vm.FieldPairs, vm.DetailFieldPairs)
 		}
 		finalizeAskPresentation(&vm)
 		if buildMeta.TargetBuild == "" {
