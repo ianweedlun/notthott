@@ -2,6 +2,7 @@ package embed
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"html"
 	"net/http"
@@ -9,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/ianweedlun/notthott/head/internal/oracle2"
+	"github.com/ianweedlun/notthott/head/internal/pipeline/recipes"
 	"github.com/ianweedlun/notthott/head/internal/platform"
 	"github.com/ianweedlun/notthott/head/internal/render"
 )
@@ -45,6 +47,7 @@ func Routes() []platform.Route {
 		{Method: http.MethodHead, Pattern: "/embed/tooltips.js", Handler: handleTooltipsJS},
 		{Method: http.MethodOptions, Pattern: "/embed/tooltips.js", Handler: handleTooltipsOptions},
 		{Method: http.MethodGet, Pattern: "/embed", Handler: handleEmbedDocs},
+		{Method: http.MethodGet, Pattern: "/embed/tooltip/item-stats/{id}", Handler: handleItemStats},
 	}
 }
 
@@ -68,6 +71,66 @@ func handleTooltipsOptions(w http.ResponseWriter, r *http.Request) {
 	setCORSReadOnly(w)
 	w.Header().Set("Access-Control-Allow-Methods", "GET, HEAD")
 	w.WriteHeader(http.StatusNoContent)
+}
+
+type itemStatJSON struct {
+	Label string `json:"label"`
+	Value int    `json:"value"`
+}
+
+// handleItemStats serves the top mapped item_stats bonuses for the tooltip
+// script. Unmapped stat_type_id values are omitted from the visible tooltip
+// payload. Without a pool or the item_stats sidecar it answers 503 so the
+// script simply renders the tooltip without stat lines.
+func handleItemStats(w http.ResponseWriter, r *http.Request) {
+	setCORSReadOnly(w)
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	id, err := strconv.ParseInt(platform.URLParam(r, "id"), 10, 64)
+	if err != nil || id <= 0 {
+		w.WriteHeader(http.StatusBadRequest)
+		_, _ = w.Write([]byte(`{"error":"invalid item id"}`))
+		return
+	}
+	pool := platform.PoolFromContext(r.Context())
+	if pool == nil {
+		w.WriteHeader(http.StatusServiceUnavailable)
+		_, _ = w.Write([]byte(`{"error":"item_stats sidecar not loaded"}`))
+		return
+	}
+	ctx := r.Context()
+	var hasSidecar bool
+	if err := pool.QueryRow(ctx, `SELECT to_regclass('item_stats') IS NOT NULL`).Scan(&hasSidecar); err != nil || !hasSidecar {
+		w.WriteHeader(http.StatusServiceUnavailable)
+		_, _ = w.Write([]byte(`{"error":"item_stats sidecar not loaded"}`))
+		return
+	}
+	rows, err := pool.Query(ctx, `SELECT stat_type_id, value_int FROM item_stats WHERE item_id = $1 ORDER BY stat_type_id LIMIT 12`, id)
+	if err != nil {
+		w.WriteHeader(http.StatusServiceUnavailable)
+		_, _ = w.Write([]byte(`{"error":"item_stats sidecar not loaded"}`))
+		return
+	}
+	defer rows.Close()
+	stats := []itemStatJSON{}
+	for rows.Next() {
+		var statTypeID, valueInt int
+		if err := rows.Scan(&statTypeID, &valueInt); err != nil {
+			break
+		}
+		if valueInt == 0 {
+			continue
+		}
+		label := recipes.StatTypeName(statTypeID)
+		if strings.HasPrefix(label, "Stat type ") {
+			continue
+		}
+		stats = append(stats, itemStatJSON{Label: label, Value: valueInt})
+		if len(stats) >= 8 {
+			break
+		}
+	}
+	w.Header().Set("Cache-Control", "public, max-age=300")
+	_ = json.NewEncoder(w).Encode(map[string]any{"id": id, "stats": stats})
 }
 
 // KindRow describes an example used by the table, snippet and live demos.
