@@ -107,10 +107,13 @@ func TestSpell116LearnedFromClientItemAndTrainerLocations(t *testing.T) {
 	}
 	r0 := rows.Eq(0)
 	r0txt := r0.Text()
-	for _, want := range []string{"22.8%, 14.5%"} {
+	for _, want := range []string{"22.8, 14.5"} {
 		if !strings.Contains(r0txt, want) {
-			t.Errorf("row0 missing coords %q: %q", want, r0txt)
+			t.Errorf("row0 missing bare coords %q: %q", want, r0txt)
 		}
+	}
+	if strings.Contains(r0txt, "%") {
+		t.Errorf("row0 visible trainer row still shows %% coords: %q", r0txt)
 	}
 	if got := strings.TrimSpace(r0.Find("td").Eq(0).Text()); got != "[Archmage Shymm]" {
 		t.Errorf("row0 trainer link = %q, want [Archmage Shymm]", got)
@@ -118,16 +121,16 @@ func TestSpell116LearnedFromClientItemAndTrainerLocations(t *testing.T) {
 	// Per-row synthesis layer/derivation moved from the visible table cell into
 	// the page provenance drawer (still per-row, still in HTML).
 	provText := doc.Find("footer details.prov-drawer").Text()
-	for _, want := range []string{"reference:wowhead-forever", "cross_checked_reference", "EG observed"} {
+	for _, want := range []string{"reference:wowhead-forever", "cross_checked_reference", "EG observed", "22.8%, 14.5%"} {
 		if !strings.Contains(provText, want) {
-			t.Errorf("provenance drawer missing synthesis label %q: %q", want, provText)
+			t.Errorf("provenance drawer missing %q: %q", want, provText)
 		}
 	}
 	if z := r0.Find("a[href='/zones/1638']"); z.Length() != 1 || strings.TrimSpace(z.Text()) != "[Orgrimmar]" {
 		t.Errorf("row0 zone link = %d %q, want [Orgrimmar]", z.Length(), z.Text())
 	}
-	if !strings.Contains(r0.Text(), "22.8%, 14.5%") {
-		t.Errorf("row0 coords missing: %q", r0.Text())
+	if !strings.Contains(r0.Text(), "22.8, 14.5") {
+		t.Errorf("row0 bare coords missing: %q", r0.Text())
 	}
 	r1 := rows.Eq(1)
 	if z := r1.Find("a[href='/zones/1497']"); z.Length() != 1 || strings.TrimSpace(z.Text()) != "[Undercity]" {

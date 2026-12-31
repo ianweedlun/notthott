@@ -1691,7 +1691,7 @@ func buildDetailViewModel(kind, id string, fieldRows []oracle2.FieldRow, stmts [
 		case "allowable_class":
 			if kind == "item" {
 				if text, ok := formatItemAllowableClass(s); ok {
-					return makeField(prop, itemAllowableLabel, text, "present", false, nil)
+					return makeField(prop, itemAllowableCleanLabel, itemAllowableCleanText(text), "present", false, nil)
 				}
 			}
 		case "cast_time_ms":

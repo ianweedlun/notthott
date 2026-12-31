@@ -32,7 +32,7 @@ func W7QuestRewardsSection(s W7QuestRewardsVM) templ.Component {
 		}
 		ctx = templ.InitializeContext(ctx)
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 1, "<section id=\"quest-rewards\" data-section=\"quest-rewards\" aria-labelledby=\"quest-rewards-heading\" class=\"space-y-3 rounded-box bg-base-200 border border-neutral p-4\"><h2 id=\"quest-rewards-heading\" class=\"text-xs font-mono uppercase tracking-wider text-base-content/70\">Rewards</h2>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 1, "<section id=\"quest-rewards\" data-section=\"quest-rewards\" aria-labelledby=\"quest-rewards-heading\" class=\"rec-sec sec-card space-y-3\"><h2 id=\"quest-rewards-heading\" class=\"rec-h2\">Rewards</h2>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -47,7 +47,7 @@ func W7QuestRewardsSection(s W7QuestRewardsVM) templ.Component {
 				return templ_7745c5c3_Err
 			}
 			if len(s.Received) > 0 {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 4, "<div data-reward-group=\"received\" class=\"space-y-1\"><h3 class=\"text-sm font-medium text-base-content\">You receive</h3><ul class=\"list-disc pl-5 space-y-0.5\">")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 4, "<div data-reward-group=\"received\" class=\"space-y-1\"><h3 class=\"rec-subh\">You receive</h3><ul class=\"list-disc pl-5 space-y-0.5\">")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
@@ -186,7 +186,7 @@ func W7QuestRewardsSection(s W7QuestRewardsVM) templ.Component {
 				}
 			}
 			if len(s.Choices) > 0 {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 16, "<div data-reward-group=\"choice\" class=\"space-y-1\"><h3 class=\"text-sm font-medium text-base-content\">Choose one</h3><ul class=\"list-disc pl-5 space-y-0.5\">")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 16, "<div data-reward-group=\"choice\" class=\"space-y-1\"><h3 class=\"rec-subh\">Choose one</h3><ul class=\"list-disc pl-5 space-y-0.5\">")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
@@ -325,7 +325,7 @@ func W7QuestRewardsSection(s W7QuestRewardsVM) templ.Component {
 				}
 			}
 			if s.HasMoney {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 28, "<div class=\"space-y-0.5\" data-reward-group=\"money\"><div class=\"text-sm font-medium text-base-content\">Money</div><div data-reward-money=\"1\" data-money-kind=\"")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 28, "<div class=\"space-y-0.5\" data-reward-group=\"money\"><div class=\"text-xs font-medium text-base-content/70\">Money</div><div data-reward-money=\"1\" data-money-kind=\"")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
@@ -357,7 +357,7 @@ func W7QuestRewardsSection(s W7QuestRewardsVM) templ.Component {
 				}
 			}
 			if len(s.Reputation) > 0 {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 31, "<div data-reward-group=\"reputation\" class=\"space-y-1\"><h3 class=\"text-sm font-medium text-base-content\">Reputation rewards</h3><ul class=\"list-disc pl-5 space-y-0.5\">")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 31, "<div data-reward-group=\"reputation\" class=\"space-y-1\"><h3 class=\"rec-subh\">Reputation rewards</h3><ul class=\"list-disc pl-5 space-y-0.5\">")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
@@ -553,7 +553,7 @@ func W7NPCQuestsSection(s W7NPCQuestsVM) templ.Component {
 		ctx = templ.ClearChildren(ctx)
 		if len(s.Given) == 0 && len(s.Finished) == 0 && s.Caption == "" {
 			if sectionProvenanceInline(ctx) {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 46, "<section id=\"npc-quests\" data-section=\"npc-quests\" aria-labelledby=\"npc-quests-heading\" class=\"space-y-3 rounded-box bg-base-200 border border-neutral p-4\"><h2 id=\"npc-quests-heading\" class=\"text-xs font-mono uppercase tracking-wider text-base-content/70\">Quests given &amp; turn-ins</h2><div class=\"space-y-4 text-sm\"><div data-npc-quests-group=\"given\" class=\"space-y-1\"><h3 class=\"text-sm font-medium text-base-content\">Quests given</h3><p class=\"text-sm text-base-content/75\">No quests record this NPC as a quest giver.</p></div><div data-npc-quests-group=\"finished\" class=\"space-y-1\"><h3 class=\"text-sm font-medium text-base-content\">Quest turn-ins</h3><p class=\"text-sm text-base-content/75\">No quests record this NPC as a quest finisher.</p></div></div></section>")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 46, "<section id=\"npc-quests\" data-section=\"npc-quests\" aria-labelledby=\"npc-quests-heading\" class=\"rec-sec sec-card space-y-3\"><h2 id=\"npc-quests-heading\" class=\"rec-h2\">Quests given &amp; turn-ins</h2><div class=\"space-y-4 text-sm\"><div data-npc-quests-group=\"given\" class=\"space-y-1\"><h3 class=\"rec-subh\">Quests given</h3><p class=\"text-sm text-base-content/75\">No quests record this NPC as a quest giver.</p></div><div data-npc-quests-group=\"finished\" class=\"space-y-1\"><h3 class=\"rec-subh\">Quest turn-ins</h3><p class=\"text-sm text-base-content/75\">No quests record this NPC as a quest finisher.</p></div></div></section>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
@@ -561,7 +561,7 @@ func W7NPCQuestsSection(s W7NPCQuestsVM) templ.Component {
 				render.CollectPageProvExtra(ctx, "npc-quests-empty", npcQuestsEmptyNote())
 			}
 		} else {
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 47, "<section id=\"npc-quests\" data-section=\"npc-quests\" aria-labelledby=\"npc-quests-heading\" class=\"space-y-3 rounded-box bg-base-200 border border-neutral p-4\"><h2 id=\"npc-quests-heading\" class=\"text-xs font-mono uppercase tracking-wider text-base-content/70\">Quests given &amp; turn-ins</h2><div class=\"space-y-4 text-sm\"><div data-npc-quests-group=\"given\" class=\"space-y-1\"><h3 class=\"text-sm font-medium text-base-content\">Quests given</h3>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 47, "<section id=\"npc-quests\" data-section=\"npc-quests\" aria-labelledby=\"npc-quests-heading\" class=\"rec-sec sec-card space-y-3\"><h2 id=\"npc-quests-heading\" class=\"rec-h2\">Quests given &amp; turn-ins</h2><div class=\"space-y-4 text-sm\"><div data-npc-quests-group=\"given\" class=\"space-y-1\"><h3 class=\"rec-subh\">Quests given</h3>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -638,7 +638,7 @@ func W7NPCQuestsSection(s W7NPCQuestsVM) templ.Component {
 					return templ_7745c5c3_Err
 				}
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 56, "</div><div data-npc-quests-group=\"finished\" class=\"space-y-1\"><h3 class=\"text-sm font-medium text-base-content\">Quest turn-ins</h3>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 56, "</div><div data-npc-quests-group=\"finished\" class=\"space-y-1\"><h3 class=\"rec-subh\">Quest turn-ins</h3>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}

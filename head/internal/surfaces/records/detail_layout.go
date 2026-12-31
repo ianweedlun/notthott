@@ -20,9 +20,7 @@ func detailSectionAnchors(vm DetailViewModel) []DetailAnchor {
 	}
 	switch vm.Meta.Kind {
 	case "quest":
-		if questObjectiveText(vm.Fields) != "" {
-			add("#quest-objective", "Objective")
-		}
+		add("#quest-objective", "Objective")
 		if vm.QuestRewards != nil {
 			add("#quest-rewards", "Rewards")
 		}
@@ -36,17 +34,38 @@ func detailSectionAnchors(vm DetailViewModel) []DetailAnchor {
 			add("#quest-chain", "Quest chain")
 		}
 	case "item":
+		add("#rec-key-facts", "Key facts")
+		add("#rec-sources", "Sources")
 		if vm.ItemTeaches != nil && len(vm.ItemTeaches.Spells) > 0 {
 			add("#item-teaches", "Teaches")
 		}
-		if vm.ItemCraftedBy != nil {
+		if vm.ItemCraftedBy != nil && len(vm.ItemCraftedBy.Recipes) > 0 {
 			add("#item-crafted-by", "Crafted by")
 		}
-		if vm.ItemSoldBy != nil {
+		if vm.ItemSoldBy != nil && len(vm.ItemSoldBy.Rows) > 0 {
 			add("#item-sold-by", "Sold by")
 		}
-		if vm.ItemDroppedBy != nil {
+		if vm.ItemDroppedBy != nil && len(vm.ItemDroppedBy.Rows) > 0 {
 			add("#item-dropped-by", "Dropped by")
+		}
+		if vm.ItemSources != nil && len(vm.ItemSources.Rows) > 0 {
+			add("#item-sources", "Source rows")
+		}
+		if vm.ItemSourceMap != nil && len(vm.ItemSourceMap.Maps) > 0 {
+			add("#item-source-map", "Source map")
+		}
+	case "spell":
+		if vm.Trainers != nil {
+			add("#spell-trainers", "Taught by")
+		}
+		if vm.TrainerMap != nil && len(vm.TrainerMap.Maps) > 0 {
+			add("#spell-trainer-map", "Trainer locations")
+		}
+		if vm.RankFamily != nil && len(vm.RankFamily.Rows) > 0 {
+			add("#spell-ranks", "Classic Era comparison")
+		}
+		if vm.Trainers != nil && len(vm.Trainers.RecipeBooks) > 0 {
+			add("#spell-recipe-books", "Recipe books")
 		}
 		if vm.ItemSources != nil && len(vm.ItemSources.Rows) > 0 {
 			add("#item-sources", "Sources")
@@ -54,46 +73,9 @@ func detailSectionAnchors(vm DetailViewModel) []DetailAnchor {
 		if vm.ItemSourceMap != nil && len(vm.ItemSourceMap.Maps) > 0 {
 			add("#item-source-map", "Source map")
 		}
-	case "npc":
-		if vm.NPCQuests != nil && (len(vm.NPCQuests.Given) > 0 || len(vm.NPCQuests.Finished) > 0 || vm.NPCQuests.Caption != "") {
-			add("#npc-quests", "Quests")
-		}
-		if vm.NPCServices != nil {
-			add("#npc-services", "Services")
-		}
-		if vm.NPCProfessionRanks != nil {
-			add("#npc-profession-ranks", "Profession training")
-		}
-		if vm.NPCVendorStock != nil {
-			add("#npc-sells", "Sells")
-		}
-		if vm.NPCLoot != nil {
-			add("#npc-loot", "Loot")
-		}
-		if vm.Locations != nil && (len(vm.Locations.Rows) > 0 || vm.Locations.VendorLink != nil) {
-			add("#npc-locations", "Locations")
-		}
-	case "spell":
-		if vm.RankFamily != nil && len(vm.RankFamily.Rows) > 0 {
-			add("#spell-ranks", "Ranks")
-		}
-		if vm.Trainers != nil && len(vm.Trainers.Rows) > 0 {
-			add("#spell-trainers", "Taught by")
-		}
-		if vm.TrainerMap != nil && len(vm.TrainerMap.Maps) > 0 {
-			add("#spell-trainer-map", "Trainer map")
-		}
-		if vm.Trainers != nil && len(vm.Trainers.RecipeBooks) > 0 {
-			add("#spell-recipe-books", "Recipe books")
-		}
 	default:
 		return nil
 	}
-	// Keep the strip compact: at most 5 player anchors plus Fields.
-	if len(out) > 5 {
-		out = out[:5]
-	}
-	out = append(out, DetailAnchor{Href: "#record-fields", Label: "Fields"})
 	return out
 }
 

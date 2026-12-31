@@ -80,9 +80,12 @@ func TestVendorStockTableCompactNowrapMarkup(t *testing.T) {
 		`class="vendor-stock-table stock-table table table-sm"`,
 		`.vendor-stock-table th,.vendor-stock-table td{padding-inline:.25rem}`,
 		`.vendor-stock-table td:not(:first-child){white-space:nowrap}`,
-		`style="width:18px;height:18px"`,
-		`<td class="flex items-center gap-1">`,
-		`class="tabular-nums">1s 24c</td>`,
+		`class="rec-row-ic"`,
+		`width="22" height="22"`,
+		`<div class="ic-cell">`,
+		`class="num-c price-c tabular-nums">1s 24c</td>`,
+		`href="/items/2592"`,
+		`data-notthott="item:2592"`,
 	} {
 		if !strings.Contains(html, want) {
 			t.Errorf("vendor stock HTML missing %q", want)

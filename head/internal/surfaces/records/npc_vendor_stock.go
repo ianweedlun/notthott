@@ -17,11 +17,15 @@ import (
 type NPCVendorStockRowVM struct {
 	ItemID     int64
 	ItemLink   LinkedEntity
+	IconID     int64
+	Quality    *int
 	InVend     bool
 	EGObserved bool
 	SourceKey  string
 	StackText  string
 	CostText   string
+	// RestockLabel is the clean human cadence ("Restocks every 2 hours").
+	RestockLabel string
 	// StockMax/RestockSeconds are set only for limited-stock items: base stock
 	// capacity and base restock interval from server config.
 	StockMax         *int64
@@ -93,6 +97,7 @@ func NPCVendorStockForResult(res *oracle2.VendorStockForNPC) *NPCVendorStockVM {
 			StockMax:         r.StockMax,
 			RestockSeconds:   r.RestockSeconds,
 			LimitedStockNote: note,
+			RestockLabel:     restockLabel(r.RestockSeconds),
 			Layer:            r.Layer,
 		})
 	}
@@ -128,4 +133,27 @@ func attachNPCVendorStockDisplay(ctx context.Context, vm *DetailViewModel, id st
 		return
 	}
 	vm.NPCVendorStock = NPCVendorStockForResult(res)
+	enrichNPCVendorStockRowMeta(ctx, stmtSrc, vm.NPCVendorStock)
+}
+
+// enrichNPCVendorStockRowMeta resolves client icons and quality colors for the
+// rendered Sells rows in one batched query.
+func enrichNPCVendorStockRowMeta(ctx context.Context, stmtSrc StatementQuerier, vm *NPCVendorStockVM) {
+	if vm == nil || len(vm.Rows) == 0 {
+		return
+	}
+	ids := make([]int64, 0, len(vm.Rows))
+	for _, r := range vm.Rows {
+		ids = append(ids, r.ItemID)
+	}
+	meta := resolveItemRowMeta(ctx, stmtSrc, ids)
+	for i := range vm.Rows {
+		m, ok := meta[vm.Rows[i].ItemID]
+		if !ok {
+			continue
+		}
+		vm.Rows[i].IconID = m.IconID
+		vm.Rows[i].Quality = m.Quality
+		vm.Rows[i].ItemLink.Quality = m.Quality
+	}
 }
