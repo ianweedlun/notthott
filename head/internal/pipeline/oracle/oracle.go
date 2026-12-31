@@ -24,7 +24,7 @@ import (
 )
 
 const (
-	RulesVersion       = "1.6.1"
+	RulesVersion       = "1.7.0"
 	DefaultTargetBuild = "1.60.1.71619"
 	// DefaultZoneAnchorsPath is the Forever reference zone level anchor JSON
 	// (lives outside git in /home/ian/notthott-data; missing file = empty map).
@@ -1327,7 +1327,18 @@ func parseLevelRange(s string) (int64, int64, bool) {
 	if idx := strings.IndexByte(s, '-'); idx > 0 {
 		a, err1 := strconv.ParseInt(s[:idx], 10, 64)
 		b, err2 := strconv.ParseInt(s[idx+1:], 10, 64)
-		return a, b, err1 == nil && err2 == nil
+		if err1 != nil || err2 != nil {
+			return a, b, false
+		}
+		// Reject inverted ranges (a > b) instead of swapping them: Questie
+		// NPC 89 ("Infernal") carries the source typo '51-50', while Polestar
+		// has the clean [51,60]. Swapping would invent [50,51]; rejecting lets
+		// chooseNPCLevel fall through to the Polestar range. Equal bounds
+		// (a == b) remain a valid single-point range.
+		if a > b {
+			return 0, 0, false
+		}
+		return a, b, true
 	}
 	a, err := strconv.ParseInt(s, 10, 64)
 	return a, a, err == nil
