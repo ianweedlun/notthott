@@ -45,7 +45,7 @@ func TestFlightDeparturePlace(t *testing.T) {
 }
 
 func TestFlightDepartureFrozenQueries(t *testing.T) {
-	files, err := filepath.Glob("../../../toolkit/validation/ask-eval-*.csv")
+	files, err := filepath.Glob("testdata/eval/ask-eval-*.csv")
 	if err != nil || len(files) < 2 {
 		t.Fatalf("find eval fixtures: %v, %v", files, err)
 	}

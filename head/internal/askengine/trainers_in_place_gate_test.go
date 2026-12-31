@@ -362,7 +362,7 @@ func TestTrainersInPlaceAskLiveGate(t *testing.T) {
 	}
 
 	// 6. Density budget on budgeted /ask routes (unmodified budget file) + new-state readings.
-	budgetRaw, err := os.ReadFile(filepath.Join("..", "..", "..", "toolkit", "density-budget.json"))
+	budgetRaw, err := os.ReadFile(filepath.Join("testdata", "density-budget.json"))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -71,7 +71,7 @@ type evalRow struct {
 
 func loadAllEvalRows(t *testing.T) []evalRow {
 	t.Helper()
-	pattern := filepath.Join("..", "..", "..", "toolkit", "validation", "ask-eval-*.csv")
+	pattern := filepath.Join("testdata", "eval", "ask-eval-*.csv")
 	files, err := filepath.Glob(pattern)
 	if err != nil {
 		t.Fatalf("glob eval csvs: %v", err)

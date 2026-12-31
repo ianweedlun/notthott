@@ -262,7 +262,7 @@ func TestCompareOpenAPIContract(t *testing.T) {
 
 func readCompareEvalCSV(t *testing.T) [][]string {
 	t.Helper()
-	p := filepath.Join("..", "..", "..", "..", "toolkit", "validation", "compare-api-eval-01.csv")
+	p := filepath.Join("testdata", "compare-api-eval-01.csv")
 	f, err := os.Open(p)
 	if err != nil {
 		t.Fatalf("open compare eval CSV: %v", err)
