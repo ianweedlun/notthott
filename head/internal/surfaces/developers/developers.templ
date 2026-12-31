@@ -21,7 +21,7 @@ templ DevelopersPage(meta render.PageMeta) {
 				</div>
 				<p class="text-sm text-base-content/80 max-w-prose">
 					Free, keyless public JSON API under <code>/api/v1</code> — no API keys, no accounts and no paid tiers.
-					JSON responses send <code>Access-Control-Allow-Origin: *</code> and allow <code>GET, HEAD</code>, so browser and command-line clients can read them cross-origin.
+					JSON responses send <code>Access-Control-Allow-Origin: *</code> and serve <code>GET</code> requests (<code>HEAD</code> is supported on <code>/api/v1/openapi.json</code>), so browser and command-line clients can read them cross-origin.
 				</p>
 				<div class="flex flex-wrap items-center gap-2 pt-1">
 					<a class="btn btn-sm btn-primary text-xs" href="/api/v1/openapi.json">OpenAPI 3 JSON spec (/api/v1/openapi.json)</a>
@@ -63,10 +63,10 @@ templ DevelopersPage(meta render.PageMeta) {
 					</table>
 				</div>
 				<details class="text-xs text-base-content/70 rounded-box bg-base-200 border border-neutral px-4 py-2">
-					<summary class="cursor-pointer">Planned list endpoints</summary>
+					<summary class="cursor-pointer">More live collections in OpenAPI</summary>
 					<p class="mt-2 max-w-prose">
-						List endpoints <code>/api/v1/spells</code>, <code>/api/v1/item-sets</code> and <code>/api/v1/events</code> are being added in a parallel slice and are not listed as live URLs above.
-						The <a class="link link-primary" href="/api/v1/openapi.json">OpenAPI 3 JSON spec</a> served by this server is the authoritative list of live API routes.
+						Additional list endpoints such as <code>/api/v1/spells</code>, <code>/api/v1/item-sets</code> and <code>/api/v1/events</code> are live on this server and documented in the <a class="link link-primary" href="/api/v1/openapi.json">OpenAPI 3 JSON spec</a>.
+						The spec served by this server is the authoritative list of live API routes.
 					</p>
 				</details>
 			</section>
@@ -79,7 +79,7 @@ templ DevelopersPage(meta render.PageMeta) {
 								<h3 class="text-sm font-semibold text-base-content">Query parameters &amp; pagination</h3>
 								<ul class="list-disc pl-4 space-y-1">
 									<li>Paged endpoints take <code>page</code> (minimum 1, default 1) and <code>page_size</code> (minimum 1, default 50).</li>
-									<li><code>page_size</code> maximum is <strong>100</strong> on items, quests, reputation and data-releases; it is <strong>200</strong> on trainers, trainers/in_place and vendors.</li>
+									<li><code>page_size</code> maximum is <strong>100</strong> on items, quests, reputation, vendors and data-releases; it is <strong>200</strong> on trainers and trainers/in_place.</li>
 									<li><code>limit</code> caps: <code>search</code> default 20, maximum <strong>20</strong>; mounts, titles and pet-families maximum <strong>500</strong>; <code>travel/flights</code> default 50, maximum <strong>200</strong> (with <code>offset</code> default 0).</li>
 								</ul>
 							</div>
