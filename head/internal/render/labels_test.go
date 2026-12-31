@@ -63,7 +63,7 @@ func TestFormatNPCLevelDisplay(t *testing.T) {
 		{"60", "60", true},
 		{`"abc"`, "", false},
 		{"[0, 10]", "", false},
-		{"[12, 8]", "", false},
+		{"[12, 8]", "8-12", true},
 		{"[8]", "", false},
 		{"null", "", false},
 	}
