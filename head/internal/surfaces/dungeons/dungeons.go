@@ -178,6 +178,7 @@ type DetailViewModel struct {
 	LootRows        []LootRowVM
 	LootShown       int
 	LootTotal       int
+	FloorMap        FloorMapPanelVM
 	Encounters      []EncounterVM
 	EncountersEmpty bool
 	Activities      []ActivityVM
@@ -563,6 +564,7 @@ func handleDetail(w http.ResponseWriter, r *http.Request) {
 	vm.LootRows = lootRows
 	vm.LootTotal = lootTotal
 	vm.LootShown = len(lootRows)
+	vm.FloorMap = loadDungeonFloorPanel(r.Context(), q, int64(n), vm.Name, r.URL.Query().Get("floor"))
 	title := vm.Name
 	if title == "" {
 		title = "Dungeon #" + id
