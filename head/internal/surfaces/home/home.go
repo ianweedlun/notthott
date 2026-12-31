@@ -107,6 +107,7 @@ func buildKindCards(counts map[string]int64) []KindCard {
 type IntentCard struct {
 	Label        string
 	Href         string
+	Glyph        string
 	CountText    string
 	CountKind    string
 	HasCount     bool
@@ -117,6 +118,7 @@ type IntentCard struct {
 
 // IntentCardGroup is one titled group of intent cards on home.
 type IntentCardGroup struct {
+	Key   string
 	Title string
 	Cards []IntentCard
 }
@@ -128,6 +130,9 @@ type IntentHomeSummary struct {
 	HasStmt   bool
 	Kinds     int
 	Surfaces  int
+	// Showcase holds the three featured preview records read from the held
+	// statement store (owner-locked S1 Variant C). Zero value = not rendered.
+	Showcase HomeShowcase
 }
 
 // applyCardCount fills the count fields of one intent card from the raw and
@@ -166,7 +171,7 @@ func buildIntentHomeSummary(counts, curated map[string]int64, meta oracle2.Build
 	// point to the /reputation overview hub) and carry over a known count kind.
 	var groups []IntentCardGroup
 	for _, g := range render.DatabaseGroups() {
-		ig := IntentCardGroup{Title: g.Title}
+		ig := IntentCardGroup{Key: g.Key, Title: g.Title}
 		localIdx := map[string]int{}
 		for _, l := range g.Links {
 			if idx, ok := localIdx[l.Href]; ok {
@@ -175,7 +180,7 @@ func buildIntentHomeSummary(counts, curated map[string]int64, meta oracle2.Build
 				}
 				continue
 			}
-			ic := IntentCard{Label: l.Label, Href: l.Href, CountText: "Browse"}
+			ic := IntentCard{Label: l.Label, Href: l.Href, Glyph: l.Glyph, CountText: "Browse"}
 			if l.CountKind != "" {
 				applyCardCount(&ic, l.CountKind, counts, curated)
 			}
@@ -344,6 +349,14 @@ func handleHome(w http.ResponseWriter, r *http.Request) {
 	}
 	cards := buildKindCards(counts)
 	summary := buildIntentHomeSummary(counts, curated, meta)
+	if sq, ok := q.(ShowcaseQuerier); ok {
+		showcase, serr := sq.QueryHomeShowcase(r.Context())
+		if serr != nil {
+			http.Error(w, "database error: "+serr.Error(), http.StatusInternalServerError)
+			return
+		}
+		summary.Showcase = showcase
+	}
 
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	if err := HomePageWithSummary(pageMeta, cards, summary).Render(r.Context(), w); err != nil {
