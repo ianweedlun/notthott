@@ -1,0 +1,170 @@
+package camping
+
+import (
+	"fmt"
+
+	"github.com/ianweedlun/notthott/head/internal/render"
+)
+
+templ campingStyle() {
+	<style type="text/css">
+		.camp { color: #e8e9ec; font-size: 14px; }
+		.camp h1 { font-size: 26px; font-weight: 600; letter-spacing: -0.02em; margin: 0 0 6px; color: #e8e9ec; overflow-wrap: break-word; word-break: normal; }
+		.camp h2 { font-size: 18px; font-weight: 600; margin: 0 0 10px; color: #e8e9ec; overflow-wrap: break-word; word-break: normal; }
+		.camp p { font-size: 14px; line-height: 1.55; overflow-wrap: break-word; word-break: normal; }
+		.camp a { color: #8fb3e8; }
+		.camp .camp-credit { font-size: 12px; color: #9aa0a8; margin: 6px 0 0; }
+		.camp .camp-desc { font-size: 14px; color: #b0b6be; margin: 0; max-width: 72ch; }
+		.camp-filters { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0; min-width: 0; }
+		.camp-pill { display: inline-block; font-size: 13px; color: #b0b6be; text-decoration: none; border: 1px solid #2e3239; border-radius: 999px; padding: 6px 12px; background: #14161a; overflow-wrap: anywhere; word-break: normal; max-width: 100%; box-sizing: border-box; }
+		.camp-pill:hover { color: #fff; border-color: #5eb98a; }
+		.camp-pill.camp-active { color: #5eb98a; border-color: #5eb98a; font-weight: 600; }
+		.camp-section { background: #14161a; border: 1px solid #2e3239; border-radius: 12px; padding: 14px; margin: 0 0 16px; min-width: 0; box-sizing: border-box; }
+		.camp-grid { display: grid; grid-template-columns: 1fr; gap: 12px; min-width: 0; }
+		@media (min-width: 720px) { .camp-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+		.camp-card { background: #0d0e11; border: 1px solid #2e3239; border-radius: 10px; padding: 12px; min-width: 0; box-sizing: border-box; }
+		.camp-row { display: flex; align-items: flex-start; gap: 10px; min-width: 0; }
+		.camp-icon { width: 24px; height: 24px; flex: none; display: block; border-radius: 4px; }
+		.camp-iconimg { width: 24px; height: 24px; border-radius: 4px; display: block; }
+		.camp-name { font-size: 14px; font-weight: 600; color: #8fb3e8; text-decoration: none; overflow-wrap: break-word; word-break: normal; line-height: 1.35; }
+		.camp-name:hover { color: #fff; text-decoration: underline; }
+		.camp-meta { font-size: 12px; color: #9aa0a8; margin-top: 2px; }
+		.camp-effect { font-size: 13px; color: #b0b6be; margin: 8px 0 0; line-height: 1.5; }
+		.camp-reagents { font-size: 13px; color: #b0b6be; margin: 8px 0 0; line-height: 1.5; overflow-wrap: break-word; word-break: normal; }
+		.camp-reagents a { color: #8fb3e8; }
+		.camp-details { margin-top: 10px; font-size: 12px; color: #9aa0a8; }
+		.camp-details > summary { cursor: pointer; font-size: 12px; color: #9aa0a8; }
+		.camp-details-body { margin-top: 6px; font-size: 12px; line-height: 1.55; overflow-wrap: anywhere; word-break: normal; min-width: 0; }
+		.camp-details-body p { margin: 0 0 4px; font-size: 12px; overflow-wrap: anywhere; word-break: normal; }
+		.camp-stations { display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; }
+		.camp-recipes { display: flex; flex-wrap: wrap; gap: 8px 14px; min-width: 0; }
+		.camp-recipes a { font-size: 14px; overflow-wrap: anywhere; word-break: normal; }
+		.camp-empty { background: #14161a; border: 1px solid #2e3239; border-radius: 12px; padding: 14px; font-size: 14px; color: #e8e9ec; }
+		.camp-empty p { margin: 0; font-size: 14px; }
+	</style>
+}
+
+templ CampingPage(meta render.PageMeta, vm PageVM) {
+	@render.Shell(meta) {
+		@campingStyle()
+		<div class="camp" style="max-width:1100px; margin:0 auto; padding:16px 12px 32px; min-width:0; box-sizing:border-box">
+			<div style="font-size:12px; color:#9aa0a8; margin-bottom:8px">
+				<a href="/" style="color:#8fb3e8">Home</a> <span aria-hidden="true">/</span> Camping
+			</div>
+			<h1>Camping</h1>
+			<p class="camp-desc">
+				Camping items are useful objects you can place or use outdoors and around camp — tents, wells, fires, anvils and similar gear.
+				Each profession crafts its own camp objects; the skill line below each item shows the profession level needed, followed by the materials it takes.
+				Recipes that need a special crafting station are linked by station at the bottom of this page.
+			</p>
+			<p class="camp-credit">Camping object data from OneForAll - Forever (GPL-3.0-or-later).</p>
+			if !vm.Loaded {
+				<div class="camp-empty" style="margin-top:16px">
+					<p>Camping data is not loaded yet.</p>
+				</div>
+			} else {
+				<nav class="camp-filters" aria-label="Filter by profession">
+					for _, pf := range vm.Professions {
+						if pf.Active {
+							<a class="camp-pill camp-active" href={ pf.Href } aria-current="page">{ pf.Name }</a>
+						} else {
+							<a class="camp-pill" href={ pf.Href }>{ pf.Name }</a>
+						}
+					}
+				</nav>
+				if vm.HasStation {
+					<section class="camp-section" aria-label="Recipes for station">
+						<h2>Recipes requiring { vm.StationCanon }</h2>
+						if len(vm.Recipes) == 0 {
+							<p style="font-size:13px; color:#b0b6be; margin:0">No named recipes are listed for this station yet.</p>
+						} else {
+							<div class="camp-recipes">
+								for _, rec := range vm.Recipes {
+									<a href={ fmt.Sprintf("/spells/%d", rec.SpellID) } data-notthott={ fmt.Sprintf("spell:%d", rec.SpellID) }>[{ rec.Name }]</a>
+								}
+							</div>
+						}
+						if len(vm.StationProvs) > 0 {
+							<details class="camp-details">
+								<summary>Source details</summary>
+								<div class="camp-details-body">
+									for _, sp := range vm.StationProvs {
+										<p>{ sp.Source } · { sp.SourceCommit }</p>
+									}
+								</div>
+							</details>
+						}
+						<p style="margin:10px 0 0"><a href="/camping">Back to all camping objects</a></p>
+					</section>
+				}
+				if len(vm.Sections) == 0 {
+					<div class="camp-empty">
+						<p>No camping objects match this filter.</p>
+					</div>
+				}
+				for _, sec := range vm.Sections {
+					<section class="camp-section" aria-label={ sec.Profession }>
+						<h2>{ sec.Profession }</h2>
+						<div class="camp-grid">
+							for _, obj := range sec.Objects {
+								<article class="camp-card">
+									<div class="camp-row">
+										if obj.IconOK {
+											<span class="camp-icon"><img src={ fmt.Sprintf("/icons/%d.png", obj.IconID) } width="24" height="24" alt="" style="border-radius:4px" class="camp-iconimg"/></span>
+										}
+										<div style="min-width:0">
+											<a class="camp-name" href={ fmt.Sprintf("/items/%d", obj.ItemID) } data-notthott={ fmt.Sprintf("item:%d", obj.ItemID) }>[{ obj.Name }]</a>
+											if obj.HasSkill {
+												<div class="camp-meta">Requires skill { fmt.Sprintf("%d", obj.SkillRequired) }</div>
+											}
+										</div>
+									</div>
+									if obj.EffectText != "" {
+										<p class="camp-effect">{ obj.EffectText }</p>
+									}
+									if len(obj.Reagents) > 0 {
+										<p class="camp-reagents">
+											Reagents:
+											for idx, rg := range obj.Reagents {
+												if idx > 0 {
+													<span>, </span>
+												}
+												if rg.HasItem {
+													<span>{ fmt.Sprintf("%dx ", rg.Count) }<a href={ fmt.Sprintf("/items/%d", rg.ItemID) } data-notthott={ fmt.Sprintf("item:%d", rg.ItemID) }>[{ rg.Name }]</a></span>
+												} else {
+													<span>{ fmt.Sprintf("%dx %s", rg.Count, rg.Name) }</span>
+												}
+											}
+										</p>
+									}
+									<details class="camp-details">
+										<summary>Source details</summary>
+										<div class="camp-details-body">
+											<p>{ obj.Source }</p>
+											<p>{ obj.SourceCommit }</p>
+											<p>{ obj.SourceLicense }</p>
+										</div>
+									</details>
+								</article>
+							}
+						</div>
+					</section>
+				}
+				if len(vm.Stations) > 0 {
+					<section class="camp-section" aria-label="Crafting stations">
+						<h2>Crafting stations</h2>
+						<div class="camp-stations">
+							for _, st := range vm.Stations {
+								if st.Active {
+									<a class="camp-pill camp-active" href={ st.Href } aria-current="page">{ fmt.Sprintf("%s (%d recipes)", st.Name, st.Count) }</a>
+								} else {
+									<a class="camp-pill" href={ st.Href }>{ fmt.Sprintf("%s (%d recipes)", st.Name, st.Count) }</a>
+								}
+							}
+						</div>
+					</section>
+				}
+			}
+		</div>
+	}
+}
