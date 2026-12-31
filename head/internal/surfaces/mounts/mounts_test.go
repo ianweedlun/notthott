@@ -332,8 +332,8 @@ func TestBrowsePageHouseConventions(t *testing.T) {
 	if text := strings.TrimSpace(link.Text()); text != "[Brown Horse]" {
 		t.Errorf("mount 6 link text = %q, want [Brown Horse]", text)
 	}
-	if v, _ := link.Attr("data-notthott"); v != "mount:6" {
-		t.Errorf("mount 6 data-notthott = %q, want mount:6", v)
+	if v, has := link.Attr("data-notthott"); has {
+		t.Errorf("mount 6 data-notthott = %q, want no mount: hook on index link", v)
 	}
 	if img := row.Find("img[src='/icons/132261.png']"); img.Length() != 1 {
 		t.Errorf("mount 6 icon img count = %d, want 1", img.Length())
@@ -571,7 +571,12 @@ func TestDetailPageRendersAllStatementsWithDrawers(t *testing.T) {
 
 func TestDetailEmptyNameAndNotFound(t *testing.T) {
 	setupIconDir(t)
-	q := newTestStub()
+	// Mount 3112's source spell (1292482 in this fixture) is absent from
+	// the spell model, so its detail page must not link to /spells/1292482.
+	q := spellPresenceStub{
+		stubQuerier:  newTestStub(),
+		absentSpells: map[string]bool{"1292482": true},
+	}
 	rec := doDetail(t, "/mounts/3112", q)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("GET /mounts/3112 status = %d", rec.Code)
@@ -584,20 +589,21 @@ func TestDetailEmptyNameAndNotFound(t *testing.T) {
 	if h1 := strings.TrimSpace(doc.Find("h1").Text()); h1 != "(name not available)" {
 		t.Errorf("empty-name h1 = %q", h1)
 	}
-	spellLink := doc.Find("tr[data-field='source_spell_id'] a[href='/spells/1292482']")
-	if spellLink.Length() != 1 {
-		t.Fatalf("empty-name spell link count = %d, want 1", spellLink.Length())
+	if got := doc.Find("tr[data-field='source_spell_id'] a[href='/spells/1292482']").Length(); got != 0 {
+		t.Errorf("absent-spell field link count = %d, want 0 (spell not in model)", got)
 	}
-	if text := strings.TrimSpace(spellLink.Text()); text != "[Spell 1292482 (name not available)]" {
-		t.Errorf("empty-name spell link text = %q", text)
+	if strings.Contains(body, `href="/spells/1292482"`) {
+		t.Error("absent-spell detail must not contain a /spells/1292482 href anywhere")
+	}
+	srcRow := doc.Find("tr[data-field='source_spell_id']")
+	if val := strings.TrimSpace(srcRow.Find("td").Eq(1).Text()); val != "Spell 1292482 (not in model)" {
+		t.Errorf("absent-spell row plain text = %q, want Spell 1292482 (not in model)", val)
 	}
 	if doc.Find("img").Length() != 0 {
 		t.Error("empty-name mount without icon FDID must not render <img>")
 	}
-	if link := doc.Find("h1").Parent().Find("a[href='/spells/1292482']"); link.Length() != 1 {
-		t.Errorf("empty-name summary spell link count = %d, want 1", link.Length())
-	} else if got := strings.TrimSpace(link.Text()); got != "[Spell 1292482 (name not available)]" {
-		t.Errorf("empty-name summary spell link text = %q", got)
+	if link := doc.Find("h1").Parent().Find("a[href='/spells/1292482']"); link.Length() != 0 {
+		t.Errorf("absent-spell summary link count = %d, want 0", link.Length())
 	}
 	if vis := visibleMainText(t, body); strings.Contains(vis, "1.60.") {
 		t.Error("empty-name detail build string visible outside <details>")
