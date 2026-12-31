@@ -27,6 +27,25 @@ const classZeroCTE = `WITH class0 AS MATERIALIZED (
      AND (c.value_json #>> '{}') = '0'
 )`
 
+// consumableSlotCuratedWhere curates /consumables to non-equippable items
+// (owner ruling C1, 2026-12-31): client ClassID=0 items that are also
+// InventoryType=0. The 6 client ClassID=0 rows carrying non-zero
+// InventoryType (test junk + deprecated/odd equip-slot rows) are curated
+// out of this index only while staying canonical at /items/{id}.
+const consumableSlotCuratedWhere = "inventory_type ~ '^-?[0-9]+$' AND inventory_type::int = 0"
+
+// curatedInventoryTypeSlots filters distinct inventory_type facet values to
+// the non-equippable slot (owner ruling C1), preserving order.
+func curatedInventoryTypeSlots(vals []int) []int {
+	var out []int
+	for _, v := range vals {
+		if v == 0 {
+			out = append(out, v)
+		}
+	}
+	return out
+}
+
 // effectiveItemProp is a correlated lookup that picks the same effective
 // statement public.v_field_provenance picks for kind='item' (rank DESC, guid).
 // It is only ever called with constant property names. Reading the six index
@@ -98,8 +117,9 @@ func (q poolQuerier) BuildMeta(ctx context.Context) (oracle2.BuildMeta, error) {
 	return oracle2.QueryBuildMeta(ctx, q.pool)
 }
 
-// BrowseOptions returns the distinct quality / inventory_type values held by
-// class-0 items, so every select facet has real rows behind it.
+// BrowseOptions returns the distinct quality values held by class-0 items
+// and the inventory_type facet curated to non-equippable (inventory_type = 0,
+// owner ruling C1), so every select facet has real rows behind it.
 func (q poolQuerier) BrowseOptions(ctx context.Context) (BrowseOptions, error) {
 	var opts BrowseOptions
 	distinctInts := func(prop string) ([]int, error) {
@@ -133,9 +153,11 @@ SELECT DISTINCT v::int
 	if opts.Qualities, err = distinctInts("quality"); err != nil {
 		return opts, err
 	}
-	if opts.Slots, err = distinctInts("inventory_type"); err != nil {
+	var slotVals []int
+	if slotVals, err = distinctInts("inventory_type"); err != nil {
 		return opts, err
 	}
+	opts.Slots = curatedInventoryTypeSlots(slotVals)
 	return opts, nil
 }
 
@@ -188,7 +210,9 @@ rows AS (
     JOIN class0 c0 ON c0.id = e.id
    WHERE e.kind = 'item'
 )`
-	where := []string{"TRUE"}
+	// Owner ruling C1: curate to non-equippable (inventory_type = 0) in
+	// addition to ClassID=0; see consumableSlotCuratedWhere.
+	where := []string{consumableSlotCuratedWhere}
 
 	if f.Query != "" {
 		where = append(where, likeNameSQL(addArg("%"+escapeLikeQuery(f.Query)+"%")))
