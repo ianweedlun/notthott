@@ -124,6 +124,31 @@ templ layerIndexStyle() {
 	</style>
 }
 
+// layerIndexHistorySync restores form.bfilters control values from the URL
+// after htmx history navigation (Back/Forward) so a stale form never overwrites
+// the restored query on the next Filter submit. Full-page only: never emitted
+// in the HX fragment so swaps never duplicate it.
+templ layerIndexHistorySync() {
+	<script>
+		/* filter-history-sync */
+		(function () {
+		  function sync() {
+		    var p = new URLSearchParams(window.location.search);
+		    document.querySelectorAll('form.bfilters').forEach(function (f) {
+		      f.querySelectorAll('input[name], select[name]').forEach(function (el) {
+		        var t = (el.type || '').toLowerCase();
+		        if (t === 'submit' || t === 'button' || t === 'hidden') return;
+		        if (t === 'checkbox' || t === 'radio') { el.checked = p.getAll(el.name).indexOf(el.value) !== -1; return; }
+		        if (t === 'select-one') { if (p.has(el.name)) { el.value = p.get(el.name); } else { el.selectedIndex = 0; } } else { el.value = p.has(el.name) ? p.get(el.name) : ''; }
+		      });
+		    });
+		  }
+		  document.body.addEventListener('htmx:restored', sync);
+		  window.addEventListener('popstate', function () { setTimeout(sync, 0); });
+		})();
+	</script>
+}
+
 // LayerPage renders one layer index (/vendors or /trainers) or, when the layer
 // is unavailable, the honest 503 note. It is server-rendered only: no JS is
 // required to read the rows.
@@ -255,6 +280,7 @@ templ LayerPage(vm IndexVM) {
 			if vm.Kind == "trainers" {
 				<script src="/embed/tooltips.js" defer></script>
 			}
+			@layerIndexHistorySync()
 		</div>
 	}
 }
