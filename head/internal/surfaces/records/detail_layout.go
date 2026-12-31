@@ -36,6 +36,12 @@ func detailSectionAnchors(vm DetailViewModel) []DetailAnchor {
 	case "item":
 		add("#rec-key-facts", "Key facts")
 		add("#rec-sources", "Sources")
+		if vm.ItemStats != nil && len(vm.ItemStats.Rows) > 0 {
+			add("#item-stats", "Stats")
+		}
+		if len(vm.ItemSets) > 0 {
+			add("#item-set", "Item set")
+		}
 		if vm.ItemTeaches != nil && len(vm.ItemTeaches.Spells) > 0 {
 			add("#item-teaches", "Teaches")
 		}

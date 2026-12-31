@@ -800,7 +800,7 @@ func browseItemsTable(vm BrowseViewModel) templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = render.RecordLink(item.Href, item.Name, item.Quality).Render(ctx, templ_7745c5c3_Buffer)
+			templ_7745c5c3_Err = detailRecordLink(item.Href, item.Name, item.Quality).Render(ctx, templ_7745c5c3_Buffer)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -992,7 +992,7 @@ func browseQuestsTable(vm BrowseViewModel) templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = render.RecordLink(item.Href, item.Name, item.Quality).Render(ctx, templ_7745c5c3_Buffer)
+			templ_7745c5c3_Err = detailRecordLink(item.Href, item.Name, item.Quality).Render(ctx, templ_7745c5c3_Buffer)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -1237,7 +1237,7 @@ func browseNPCsTable(vm BrowseViewModel) templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = render.RecordLink(item.Href, item.Name, item.Quality).Render(ctx, templ_7745c5c3_Buffer)
+			templ_7745c5c3_Err = detailRecordLink(item.Href, item.Name, item.Quality).Render(ctx, templ_7745c5c3_Buffer)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -1482,7 +1482,7 @@ func browseSpellsTable(vm BrowseViewModel) templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = render.RecordLink(item.Href, item.Name, item.Quality).Render(ctx, templ_7745c5c3_Buffer)
+			templ_7745c5c3_Err = detailRecordLink(item.Href, item.Name, item.Quality).Render(ctx, templ_7745c5c3_Buffer)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -1976,7 +1976,7 @@ func BrowseResults(vm BrowseViewModel) templ.Component {
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
-					templ_7745c5c3_Err = render.RecordLink(item.Href, item.Name, item.Quality).Render(ctx, templ_7745c5c3_Buffer)
+					templ_7745c5c3_Err = detailRecordLink(item.Href, item.Name, item.Quality).Render(ctx, templ_7745c5c3_Buffer)
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
