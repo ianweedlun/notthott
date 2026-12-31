@@ -138,7 +138,7 @@ templ BrowseResults(vm BrowseViewModel) {
 							<tr class="browse-row">
 								<td>
 									<span class="inline-flex items-center gap-2 flex-wrap min-w-0">
-										@render.IconTile(item.IconID, item.Name)
+										@consumableIcon(item)
 										@consumableLink(item)
 									</span>
 									<span class="id font-mono text-base-content/60 tabular-nums" style="margin-left:0.5rem;color:#8b909a;font-size:12px">#{ item.ID }</span>
@@ -194,6 +194,17 @@ templ BrowseResultsFragment(vm BrowseViewModel) {
 			<a class="bf-clear link link-hover text-xs text-base-content/70 pb-1" href="/consumables">Clear filters</a>
 		}
 	</span>
+}
+
+// consumableIcon renders the row icon tile when the icon sidecar holds the PNG
+// (or no sidecar dir is configured); otherwise a plain non-data-icon-state
+// 24px slot keeps the item-name column aligned without emitting a broken <img>.
+templ consumableIcon(item BrowseItem) {
+	if consumableIconAvailable(item.IconID) {
+		@render.IconTile(item.IconID, item.Name)
+	} else {
+		<span class="consumable-icon-slot" aria-hidden="true" style="display:inline-block;width:24px;height:24px;border-radius:4px;background:#1c2026;border:1px solid #23262c;box-sizing:border-box;"></span>
+	}
 }
 
 templ consumableLink(item BrowseItem) {
