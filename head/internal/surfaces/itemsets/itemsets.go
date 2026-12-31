@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/ianweedlun/notthott/head/internal/oracle2"
 	"github.com/ianweedlun/notthott/head/internal/platform"
@@ -215,6 +216,9 @@ func parseFilter(r *http.Request) (oracle2.ItemSetBrowseFilter, error) {
 		Skill:    strings.TrimSpace(q.Get("skill")),
 		Page:     1,
 		PageSize: 50,
+	}
+	if rawQ := q.Get("q"); strings.ContainsRune(rawQ, 0) || !utf8.ValidString(rawQ) {
+		return f, fmt.Errorf("invalid search query text")
 	}
 	if f.Skill != "" {
 		if _, err := strconv.Atoi(f.Skill); err != nil {
