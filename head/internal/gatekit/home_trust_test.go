@@ -17,7 +17,7 @@ import (
 const homeTrustScriptRel = "scripts/verify_home_trust.sh"
 
 var homeTrustWantAllowlist = []string{
-	"https://github.com/ianweedlun/notthott/blob/main/docs/evidence/SELF-HOST.md",
+	"https://github.com/ianweedlun/notthott/blob/main/CONTRIBUTING.md",
 	"https://github.com/ianweedlun/notthott",
 }
 
@@ -66,7 +66,7 @@ def probe(html):
         "bad_scripts": p.script_src_non_first_party,
     }
 
-self_host = "https://github.com/ianweedlun/notthott/blob/main/docs/evidence/SELF-HOST.md"
+self_host = "https://github.com/ianweedlun/notthott/blob/main/CONTRIBUTING.md"
 repo = "https://github.com/ianweedlun/notthott"
 clean_html = "".join('<a href="%s">x</a>' % u for u in (self_host, self_host, self_host, repo)) + '<script src="/static/app.js"></script>'
 

@@ -146,7 +146,7 @@ func DataAPILinks() []SurfaceLink {
 		{Label: "Diff", Href: "/diff", Glyph: "diff"},
 		{Label: "Data releases", Href: "/data-releases", Glyph: "tag"},
 		{Label: "API docs", Href: "/api/v1/openapi.json", Glyph: "code"},
-		{Label: "Self-host guide", Href: "https://github.com/ianweedlun/notthott/blob/main/docs/evidence/SELF-HOST.md", Glyph: "server", External: true},
+		{Label: "Self-host guide", Href: "https://github.com/ianweedlun/notthott/blob/main/CONTRIBUTING.md", Glyph: "server", External: true},
 	}
 }
 
@@ -191,7 +191,7 @@ func FooterLinks() []SurfaceLink {
 		{Label: "Diff", Href: "/diff"},
 		{Label: "Releases", Href: "/data-releases"},
 		{Label: "API", Href: "/api/v1/openapi.json"},
-		{Label: "Self-host", Href: "https://github.com/ianweedlun/notthott/blob/main/docs/evidence/SELF-HOST.md", External: true},
+		{Label: "Self-host", Href: "https://github.com/ianweedlun/notthott/blob/main/CONTRIBUTING.md", External: true},
 		{Label: "GitHub", Href: "https://github.com/ianweedlun/notthott", External: true},
 		{Label: "Search", Href: "/search"},
 		{Label: "Ask", Href: "/ask"},

@@ -237,7 +237,7 @@ report(ok_trust, "home_trust_copy", f"status={code} count={p.trust_count} text={
 # 2. Claim-truth probe on 4 routes
 # Exact intentional GitHub documentation/repository hrefs (issue #430); allowed by URL, never by count or origin wildcard.
 ALLOWED_EXTERNAL_HREFS = frozenset({
-    "https://github.com/ianweedlun/notthott/blob/main/docs/evidence/SELF-HOST.md",
+    "https://github.com/ianweedlun/notthott/blob/main/CONTRIBUTING.md",
     "https://github.com/ianweedlun/notthott",
 })
 

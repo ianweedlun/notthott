@@ -1,27 +1,16 @@
 package oracle
 
 import (
-	"os"
-	"path/filepath"
 	"regexp"
-	"strings"
 	"testing"
 
 	"github.com/ianweedlun/notthott/head/internal/pipeline/client"
 )
 
 func TestItemAllowableClassEmissionAndRulesVersion(t *testing.T) {
-	// Pin code<->spec consistency rather than a literal version string so bumps edit
-	// oracle.go + ORACLE.md only (no test churn).
+	// RulesVersion is owned in code (oracle.go); pin semver format without prose-file coupling.
 	if !regexp.MustCompile(`^\d+\.\d+(\.\d+)?$`).MatchString(RulesVersion) {
 		t.Fatalf("RulesVersion %q is not a semver-like version", RulesVersion)
-	}
-	ormd, err := os.ReadFile(filepath.Join("..", "..", "..", "..", "ORACLE.md"))
-	if err != nil {
-		t.Fatalf("read ORACLE.md: %v", err)
-	}
-	if !strings.Contains(string(ormd), `"`+RulesVersion+`"`) {
-		t.Fatalf("RulesVersion %q is not recorded in ORACLE.md", RulesVersion)
 	}
 	if layerForSource("client:ItemSparse.AllowableClass") != "client" {
 		t.Fatalf("layerForSource(client:ItemSparse.AllowableClass) = %q, want client", layerForSource("client:ItemSparse.AllowableClass"))
