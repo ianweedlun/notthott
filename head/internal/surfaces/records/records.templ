@@ -675,7 +675,7 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 .rec-gen-head-row { max-width: 100%; }
 .rec-gen-head-text { min-width: 0 !important; flex: 1 1 auto; max-width: 100%; }
 .rec-gen-title { overflow-wrap: anywhere; max-width: 100%; }
-.wrap-detail:has(> .rec-gen-head-row) details td .break-words { overflow-wrap: anywhere; word-break: normal; }
+body:has(.rec-gen-head-row) footer details td .break-words { overflow-wrap: anywhere; word-break: normal; }
 .rec-rate { color: #9aa0a8; font-size: 13px; white-space: nowrap; }
 .restock-note { display: block; font-size: 12px; color: #9aa0a8; margin-top: 2px; }
 .num-c { font-variant-numeric: tabular-nums; color: #e8e9ec; white-space: nowrap; }
