@@ -228,7 +228,7 @@ templ TreePage(meta render.PageMeta, vm TreeViewModel) {
 					}
 				</h1>
 				<p class="text-sm text-base-content/80">
-					{ fmt.Sprintf("%s · %d tier(s) · source details are listed once at the bottom of the page", talentCountText(int64(vm.TalentCount)), len(vm.Tiers)) }
+					{ fmt.Sprintf("%s · %s · source details are listed once at the bottom of the page", talentCountText(int64(vm.TalentCount)), tierCountLabel(len(vm.Tiers))) }
 				</p>
 				if vm.ClassSlug != "" {
 					<p class="text-xs text-base-content/85"><a class="link link-hover text-xs font-medium" href={ templ.SafeURL("/talents/" + vm.ClassSlug) }>Open { vm.ClassName } class talent calculator (all 3 trees side by side)</a></p>

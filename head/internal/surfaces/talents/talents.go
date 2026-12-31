@@ -751,6 +751,16 @@ func talentCountText(n int64) string {
 	return fmt.Sprintf("%s talent%s", render.FormatInt(n), suffix)
 }
 
+// tierCountLabel formats the single-tree header tier count with a proper
+// plural ("1 tier", "7 tiers", "0 tiers").
+func tierCountLabel(n int) string {
+	suffix := "s"
+	if n == 1 {
+		suffix = ""
+	}
+	return fmt.Sprintf("%d tier%s", n, suffix)
+}
+
 func numericIDLess(a, b string) bool {
 	ai, aerr := strconv.ParseInt(a, 10, 64)
 	bi, berr := strconv.ParseInt(b, 10, 64)
