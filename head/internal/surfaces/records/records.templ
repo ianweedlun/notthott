@@ -21,41 +21,83 @@ func heroName(vm DetailViewModel) string {
 templ BrowsePage(meta render.PageMeta, vm BrowseViewModel) {
 	@render.Shell(meta) {
 		<style>
-/* Records-only browse polish (NA-1): primary/More filter grid + reference tables. */
-.browse-filters-primary { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.75rem; align-items: end; }
-.browse-filters-more { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.75rem; align-items: end; padding-top: 0.75rem; }
-@media (min-width: 768px) {
-	.browse-filters-primary, .browse-filters-more { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+/* Records browse index presentation (owner-locked S2 C, 2026-12-30):
+   shared browse filter bar card, label-above-control 4/2 grid, unframed
+   hairline result tables. Scoped under .b2-browse so detail pages are
+   untouched. */
+.b2-browse form.bfilters { margin: 12px 0 14px; padding: 14px; background-color: #14161a; border: 1px solid #23262c; border-radius: 12px; display: flex; flex-direction: column; gap: 12px; }
+.b2-browse .browse-filters-primary,
+.b2-browse .browse-filters-more { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; align-items: end; }
+.b2-browse .browse-filters-primary > *,
+.b2-browse .browse-filters-more > * { min-width: 0; }
+.b2-browse .b2-wide { grid-column: span 2; }
+@media (max-width: 767px) {
+  .b2-browse .browse-filters-primary,
+  .b2-browse .browse-filters-more { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
-.browse-filter-field { display: flex; flex-direction: column; gap: 0.25rem; min-width: 0; font-size: 0.75rem; color: #9aa0a8; }
-.browse-filter-field select, .browse-filter-field input { width: 100%; min-width: 0; }
-.browse-filter-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5rem; min-width: 0; }
-.browse-filter-actions { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; }
-.browse-more-filters { border-top: 1px solid #23262c; padding-top: 0.5rem; }
-.browse-table-wrap { overflow-x: auto; padding: 0.5rem; }
-.browse-table { width: 100%; border-collapse: collapse; font-size: 0.8125rem; }
-.browse-table td.bt-dashcell::after { content: "\2014"; color: #9aa0a8; }
-.browse-table th { text-align: left; font-size: 0.75rem; font-weight: 600; color: #9aa0a8; padding: 0.5rem 0.75rem; border-bottom: 1px solid #23262c; white-space: nowrap; }
-.browse-table td { padding: 0.5rem 0.75rem; vertical-align: top; border-top: 1px solid #23262c; color: #e8e9ec; overflow-wrap: anywhere; }
-.browse-table tbody tr:first-child td { border-top: 0; }
-.browse-table tbody tr:hover { background-color: #1b1e23; }
-.browse-table .bt-name { min-width: 0; }
-.browse-table .bt-item-line { display: inline-flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; min-width: 0; }
-.browse-table .bt-num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.browse-table .bt-muted { color: #9aa0a8; }
-.browse-table .bt-id { color: #9aa0a8; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.75rem; white-space: nowrap; }
-.browse-table .bt-lvl { width: 4rem; }
-.browse-table .bt-side { width: 5.5rem; }
-.browse-table .bt-slot { width: 8.5rem; }
-.browse-table .bt-zone { width: 10rem; color: #9aa0a8; }
-.browse-table .diff-fields-details { display: inline-block; margin-left: 0.25rem; }
+.b2-browse .browse-filter-field { display: flex; flex-direction: column; gap: 4px; min-width: 0; font-size: 13px; line-height: 1.3; color: #b0b6be; }
+.b2-browse .browse-filter-field > span { font-size: 13px; line-height: 1.3; font-weight: 400; color: #b0b6be; }
+.b2-browse .browse-filter-field select,
+.b2-browse .browse-filter-field input { width: 100%; min-width: 0; max-width: 100%; height: 34px; margin: 0; padding: 0 10px; background-color: #0d0e11; border: 1px solid #2e3239; border-radius: 8px; color: #e8e9ec; font-size: 13px; line-height: 1.2; }
+.b2-browse .browse-filter-field input::placeholder { color: #9aa0a8; }
+.b2-browse .browse-filter-field select:focus-visible,
+.b2-browse .browse-filter-field input:focus-visible { outline: 2px solid #5eb98a; outline-offset: 1px; }
+.b2-browse .browse-filter-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; min-width: 0; }
+.b2-browse .browse-filter-actions { display: flex; align-items: center; align-self: end; flex-wrap: wrap; gap: 12px; min-width: 0; }
+.b2-browse .bf-btn { display: inline-flex; align-items: center; justify-content: center; height: 34px; padding: 0 18px; background-color: #5eb98a; border: 0; border-radius: 8px; color: #0d0e11; font-size: 13px; font-weight: 600; line-height: 1; cursor: pointer; }
+.b2-browse .bf-btn:hover { background-color: #6ec89a; }
+.b2-browse .bf-btn:focus-visible { outline: 2px solid #e8e9ec; outline-offset: 2px; }
+.b2-browse .bf-clear { display: inline-flex; align-items: center; height: 34px; font-size: 12px; color: #9aa0a8; text-decoration: underline; text-underline-offset: 3px; white-space: nowrap; }
+.b2-browse details.browse-more-filters { border-top: 1px solid #23262c; padding-top: 10px; margin-top: 2px; }
+.b2-browse details.browse-more-filters > summary { cursor: pointer; font-size: 13px; font-weight: 500; line-height: 1.4; color: #5eb98a; width: fit-content; }
+.b2-browse details.browse-more-filters > summary:focus-visible { outline: 2px solid #5eb98a; outline-offset: 2px; }
+.b2-browse details.browse-more-filters .browse-filters-more { padding-top: 10px; }
+.b2-browse details.b2-scope { font-size: 12px; line-height: 1.4; color: #b0b6be; min-width: 0; }
+.b2-browse details.b2-scope > summary { cursor: pointer; font-size: 12px; line-height: 1.4; color: #9aa0a8; width: fit-content; }
+.b2-browse details.b2-scope > summary:focus-visible { outline: 2px solid #5eb98a; outline-offset: 2px; }
+.b2-browse details.b2-scope p { margin: 6px 0 0; font-size: 12px; line-height: 1.5; color: #b0b6be; }
+.b2-browse .b2-results-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 14px; min-width: 0; }
+.b2-browse .b2-results-head .rmeta { margin: 0; min-width: 0; }
+.b2-browse .b2-showall { font-size: 12px; line-height: 1.4; color: #8fb3e8; white-space: nowrap; }
+.b2-browse .b2-showall:hover { color: #5eb98a; }
+.b2-browse .browse-table-wrap { overflow-x: auto; max-width: 100%; padding: 0; background: transparent; border: 0; border-radius: 0; }
+.b2-browse .browse-table { width: 100%; border-collapse: collapse; font-size: 14px; table-layout: auto; }
+.b2-browse .browse-table th { text-align: left; font-size: 12px; font-weight: 500; line-height: 1.3; color: #b0b6be; padding: 8px 10px 8px 0; border-bottom: 1px solid #2e3239; white-space: nowrap; background: transparent; }
+.b2-browse .browse-table td { padding: 9px 10px 9px 0; vertical-align: middle; border-top: 0; border-bottom: 1px solid #23262c; font-size: 14px; line-height: 1.45; color: #e8e9ec; overflow-wrap: break-word; word-break: normal; }
+.b2-browse .browse-table th:last-child, .b2-browse .browse-table td:last-child { padding-right: 0; }
+.b2-browse .browse-table tbody tr:last-child td { border-bottom: 0; }
+.b2-browse .browse-table tbody tr:hover td { background-color: rgba(24, 26, 31, 0.6); }
+.b2-browse .browse-table td a { overflow-wrap: break-word; word-break: normal; }
+.b2-browse .browse-table td.bt-dashcell::after { content: "\2014"; color: #9aa0a8; }
+.b2-browse .browse-table .bt-name { min-width: 0; }
+.b2-browse .browse-table .bt-item-line { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; }
+.b2-browse .browse-table .bt-num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.b2-browse .browse-table .bt-muted { color: #9aa0a8; }
+.b2-browse .browse-table .bt-id { color: #9aa0a8; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; white-space: nowrap; }
+.b2-browse .browse-table .bt-lvl { width: 4rem; }
+.b2-browse .browse-table .bt-side { width: 5.5rem; }
+.b2-browse .browse-table .bt-slot { width: 8.5rem; }
+.b2-browse .browse-table .bt-zone { width: 10rem; color: #9aa0a8; }
+.b2-browse .browse-table .diff-fields-details { display: inline-block; margin-left: 4px; }
+.b2-browse .b2-row-diff { display: inline-block; font-size: 12px; line-height: 1.2; }
+.b2-browse .b2-row-diff > summary { cursor: pointer; font-size: 12px; line-height: 1.2; color: #9aa0a8; }
+.b2-browse .b2-row-diff > summary:hover { color: #5eb98a; }
+.b2-browse .browse-table .diff-verdict-badge,
+.b2-browse .browse-table .diff-no-verdict { font-size: 12px; }
+.b2-browse ul.results { margin: 0; padding: 0; list-style: none; background: transparent; border: 0; border-radius: 0; }
+.b2-browse ul.results > li { padding: 9px 0; display: flex; align-items: center; gap: 12px; border-bottom: 1px solid #23262c; min-width: 0; }
+.b2-browse ul.results > li:first-child { border-top: 1px solid #2e3239; }
+.b2-browse ul.results > li:hover { background-color: rgba(24, 26, 31, 0.6); }
+.b2-browse ul.results > li > span { min-width: 0; }
+.b2-browse ul.results a { overflow-wrap: break-word; word-break: normal; }
 @media (max-width: 639px) {
-	.browse-table .bt-optional { display: none; }
-	.browse-table .bt-zone { width: 6.5rem; }
-	.browse-table th, .browse-table td { padding: 0.5rem; }
+  .b2-browse .browse-table .bt-optional { display: none; }
+  .b2-browse .browse-table .bt-zone { width: 6.5rem; }
+  .b2-browse .browse-table th, .b2-browse .browse-table td { padding: 8px 8px 8px 0; }
+  .b2-browse .browse-table td { font-size: 13px; }
 }
 		</style>
-		<div class="wrap-wide space-y-5">
+		<div class="wrap-wide space-y-5 b2-browse">
 			<div class="breadcrumbs text-xs text-base-content/70">
 				<ul>
 					<li><a href="/">Home</a></li>
@@ -63,81 +105,36 @@ templ BrowsePage(meta render.PageMeta, vm BrowseViewModel) {
 				</ul>
 			</div>
 			<h1 class="text-2xl font-semibold tracking-tight">{ vm.Meta.Label }</h1>
-			if vm.Meta.Kind == "item" || vm.Meta.Kind == "quest" {
-				<form
-					class="bfilters browse-filters flex flex-col gap-3 p-4 rounded-box bg-base-200 border border-neutral"
-					method="get"
-					action={ templ.SafeURL("/" + vm.Meta.Plural) }
-					hx-get={ "/" + vm.Meta.Plural }
-					hx-target="#browse-results"
-					hx-push-url="true"
-				>
-					<div class="browse-filters-primary">
-						for _, f := range vm.PrimaryFields {
-							@browseFilterField(vm.Meta.Kind, f)
+			<form
+				class="bfilters"
+				method="get"
+				action={ templ.SafeURL("/" + vm.Meta.Plural) }
+				hx-get={ "/" + vm.Meta.Plural }
+				hx-target="#browse-results"
+				hx-push-url="true"
+			>
+				<div class="browse-filters-primary">
+					for _, f := range vm.PrimaryFields {
+						@browseFilterField(vm.Meta.Kind, f)
+					}
+					<div class="browse-filter-actions">
+						<button type="submit" class="bf-btn">Filter</button>
+						if vm.HasFilters {
+							<a class="bf-clear link link-hover" href={ templ.SafeURL("/" + vm.Meta.Plural) }>Clear filters</a>
 						}
-						<div class="browse-filter-actions">
-							<button type="submit" class="bf-btn btn btn-xs btn-primary text-xs">Filter</button>
-							if vm.HasFilters {
-								<a class="bf-clear link link-hover text-xs text-base-content/70" href={ templ.SafeURL("/" + vm.Meta.Plural) }>Clear filters</a>
+					</div>
+				</div>
+				if len(vm.MoreFields) > 0 {
+					<details class="browse-more-filters b2-more">
+						<summary class="cursor-pointer select-none">More filters</summary>
+						<div class="browse-filters-more">
+							for _, f := range vm.MoreFields {
+								@browseFilterField(vm.Meta.Kind, f)
 							}
 						</div>
-					</div>
-					if len(vm.MoreFields) > 0 {
-						<details class="browse-more-filters text-xs">
-							<summary class="cursor-pointer select-none text-xs text-base-content/80">More filters</summary>
-							<div class="browse-filters-more">
-								for _, f := range vm.MoreFields {
-									@browseFilterField(vm.Meta.Kind, f)
-								}
-							</div>
-						</details>
-					}
-				</form>
-			} else {
-				<form
-					class="bfilters flex flex-wrap items-end gap-3 p-4 rounded-box bg-base-200 border border-neutral"
-					method="get"
-					action={ templ.SafeURL("/" + vm.Meta.Plural) }
-					hx-get={ "/" + vm.Meta.Plural }
-					hx-target="#browse-results"
-					hx-push-url="true"
-				>
-					for _, ctrl := range vm.Controls {
-						<label class="flex flex-col gap-1 text-xs text-base-content/70">
-							<span>{ ctrl.Label }</span>
-							if ctrl.Type == "select" {
-								<select name={ ctrl.Param } class="select select-xs select-bordered bg-base-100 border-neutral text-base-content text-xs">
-									<option value="">{ filterEmptyLabel(ctrl) }</option>
-									for _, opt := range ctrl.Options {
-										<option value={ opt.Value } selected?={ ctrl.Value == opt.Value }>{ opt.Label }</option>
-									}
-								</select>
-							} else if ctrl.Type == "number" {
-								<input
-									type="number"
-									name={ ctrl.Param }
-									inputmode="numeric"
-									value={ ctrl.Value }
-									class="input input-xs input-bordered bg-base-100 border-neutral w-28 text-base-content text-xs"
-								/>
-							} else {
-								<input
-									type="text"
-									name={ ctrl.Param }
-									placeholder="Name…"
-									value={ ctrl.Value }
-									class="input input-xs input-bordered bg-base-100 border-neutral w-44 text-base-content text-xs"
-								/>
-							}
-						</label>
-					}
-					<button type="submit" class="bf-btn btn btn-xs btn-primary text-xs">Filter</button>
-					if vm.HasFilters {
-						<a class="bf-clear link link-hover text-xs text-base-content/70 pb-1" href={ templ.SafeURL("/" + vm.Meta.Plural) }>Clear filters</a>
-					}
-				</form>
-			}
+					</details>
+				}
+			</form>
 			if len(vm.Notes) > 0 {
 				<details class="bfilter-notes text-xs text-base-content/70">
 					<summary class="cursor-pointer select-none text-xs">Filter notes</summary>
@@ -155,13 +152,33 @@ templ BrowsePage(meta render.PageMeta, vm BrowseViewModel) {
 
 templ browseFilterField(kind string, f BrowseFilterField) {
 	if len(f.Controls) == 2 {
-		<div class="browse-filter-pair">
-			for _, ctrl := range f.Controls {
-				@browseFilterSingle(kind, ctrl, true)
-			}
-		</div>
+		if f.Wide {
+			<div class="browse-filter-cell b2-wide">
+				<div class="browse-filter-pair">
+					for _, ctrl := range f.Controls {
+						@browseFilterSingle(kind, ctrl, true)
+					}
+				</div>
+			</div>
+		} else {
+			<div class="browse-filter-cell">
+				<div class="browse-filter-pair">
+					for _, ctrl := range f.Controls {
+						@browseFilterSingle(kind, ctrl, true)
+					}
+				</div>
+			</div>
+		}
 	} else if len(f.Controls) == 1 {
-		@browseFilterSingle(kind, f.Controls[0], false)
+		if f.Wide {
+			<div class="browse-filter-cell b2-wide">
+				@browseFilterSingle(kind, f.Controls[0], false)
+			</div>
+		} else {
+			<div class="browse-filter-cell">
+				@browseFilterSingle(kind, f.Controls[0], false)
+			</div>
+		}
 	}
 }
 
@@ -202,21 +219,27 @@ templ browseFilterSingle(kind string, ctrl FilterControl, paired bool) {
 templ browseDiffBadge(item BrowseItem) {
 	if item.DiffBadge != nil {
 		if item.DiffBadge.ShowBadge {
-			<span class={ item.DiffBadge.BadgeClass } title={ item.DiffBadge.Title }>{ item.DiffBadge.Label }</span>
-			if item.DiffBadge.FieldsSummary != "" {
-				<details class="diff-fields-details text-xs text-base-content/75">
-					<summary class="cursor-pointer select-none text-xs">fields</summary>
-					<span class="diff-changed-fields text-xs text-base-content/75" title={ item.DiffBadge.FullFields }>{ item.DiffBadge.FieldsSummary }</span>
-				</details>
-			}
+			<details class="b2-row-diff">
+				<summary class="cursor-pointer select-none">Diff</summary>
+				<span class={ item.DiffBadge.BadgeClass } title={ item.DiffBadge.Title }>{ item.DiffBadge.Label }</span>
+				if item.DiffBadge.FieldsSummary != "" {
+					<details class="diff-fields-details text-xs text-base-content/75">
+						<summary class="cursor-pointer select-none text-xs">fields</summary>
+						<span class="diff-changed-fields text-xs text-base-content/75" title={ item.DiffBadge.FullFields }>{ item.DiffBadge.FieldsSummary }</span>
+					</details>
+				}
+			</details>
 		} else if item.DiffBadge.ShowNoVerdict {
-			<span class="diff-no-verdict text-xs text-base-content/60" title={ item.DiffBadge.Title }>{ item.DiffBadge.NoVerdictText }</span>
+			<details class="b2-row-diff">
+				<summary class="cursor-pointer select-none">Diff</summary>
+				<span class="diff-no-verdict text-xs text-base-content/60" title={ item.DiffBadge.Title }>{ item.DiffBadge.NoVerdictText }</span>
+			</details>
 		}
 	}
 }
 
 templ browseItemsTable(vm BrowseViewModel) {
-	<div class="browse-table-wrap rounded-box bg-base-200 border border-neutral">
+	<div class="browse-table-wrap">
 		<table class="browse-table items-table" data-browse-table="item">
 			<thead>
 				<tr>
@@ -247,7 +270,7 @@ templ browseItemsTable(vm BrowseViewModel) {
 }
 
 templ browseQuestsTable(vm BrowseViewModel) {
-	<div class="browse-table-wrap rounded-box bg-base-200 border border-neutral">
+	<div class="browse-table-wrap">
 		<table class="browse-table quests-table" data-browse-table="quest">
 			<thead>
 				<tr>
@@ -280,7 +303,7 @@ templ browseQuestsTable(vm BrowseViewModel) {
 }
 
 templ browseNPCsTable(vm BrowseViewModel) {
-	<div class="browse-table-wrap rounded-box bg-base-200 border border-neutral">
+	<div class="browse-table-wrap">
 		<table class="browse-table npcs-table" data-browse-table="npc">
 			<thead>
 				<tr>
@@ -313,7 +336,7 @@ templ browseNPCsTable(vm BrowseViewModel) {
 }
 
 templ browseSpellsTable(vm BrowseViewModel) {
-	<div class="browse-table-wrap rounded-box bg-base-200 border border-neutral">
+	<div class="browse-table-wrap">
 		<table class="browse-table spells-table" data-browse-table="spell">
 			<thead>
 				<tr>
@@ -347,30 +370,44 @@ templ BrowseResults(vm BrowseViewModel) {
 			{{ render.CollectPageProvExtra(ctx, "item-diff-pin-gate", itemDiffNote(vm.DiffPinNote)) }}
 		}
 		if len(vm.Items) > 0 {
-			<p class="rmeta text-xs text-base-content/75">
-				Showing <strong>{ fmt.Sprintf("%d–%d", vm.Start, vm.End) }</strong> of <strong>{ render.FormatInt(vm.RmetaTotal()) }</strong> results
-				if vm.AllEntries {
-					<span> (all entries)</span>
-				}
-				if vm.RmetaTotal() > int64(vm.PageSize) {
-					<span> (capped at { fmt.Sprintf("%d", vm.PageSize) } per page)</span>
-				}
-			</p>
-			if vm.CuratedDefault {
-				<p class="rmeta text-xs text-base-content/70">
-					Player-facing view (internal and test entries hidden)
-					<span aria-hidden="true">{ " · " }</span>
-					{ vm.CuratedNameCountLabel() }
-					<span aria-hidden="true">{ " · " }</span>
-					<a class="link link-hover" href={ templ.SafeURL(vm.ShowAllHref) }>Show all { vm.Meta.Plural } ({ render.FormatInt(vm.RawTotal) })</a>
+			<div class="b2-results-head">
+				<p class="rmeta text-xs text-base-content/75">
+					Showing <strong>{ fmt.Sprintf("%d–%d", vm.Start, vm.End) }</strong> of <strong>{ render.FormatInt(vm.RmetaTotal()) }</strong> results
+					if vm.AllEntries {
+						<span> (all entries)</span>
+					}
+					if vm.RmetaTotal() > int64(vm.PageSize) {
+						<span> (capped at { fmt.Sprintf("%d", vm.PageSize) } per page)</span>
+					}
 				</p>
+				if vm.CuratedDefault {
+					<a class="b2-showall" href={ templ.SafeURL(vm.ShowAllHref) }>Show all { vm.Meta.Plural } ({ render.FormatInt(vm.RawTotal) })</a>
+				}
+				if vm.AllEntries {
+					<a class="b2-showall" href={ templ.SafeURL(vm.CuratedHref) }>Back to curated player view</a>
+				}
+			</div>
+			if vm.CuratedDefault {
+				<details class="b2-scope">
+					<summary>Counts &amp; scope</summary>
+					<p class="rmeta text-xs text-base-content/70">
+						Player-facing view (internal and test entries hidden)
+						<span aria-hidden="true">{ " · " }</span>
+						{ vm.CuratedNameCountLabel() }
+						<span aria-hidden="true">{ " · " }</span>
+						<a class="link link-hover" href={ templ.SafeURL(vm.ShowAllHref) }>Show all { vm.Meta.Plural } ({ render.FormatInt(vm.RawTotal) })</a>
+					</p>
+				</details>
 			}
 			if vm.AllEntries {
-				<p class="rmeta text-xs text-base-content/70">
-					All entries, including internal and test rows
-					<span aria-hidden="true">{ " · " }</span>
-					<a class="link link-hover" href={ templ.SafeURL(vm.CuratedHref) }>Back to curated player view</a>
-				</p>
+				<details class="b2-scope">
+					<summary>Counts &amp; scope</summary>
+					<p class="rmeta text-xs text-base-content/70">
+						All entries, including internal and test rows
+						<span aria-hidden="true">{ " · " }</span>
+						<a class="link link-hover" href={ templ.SafeURL(vm.CuratedHref) }>Back to curated player view</a>
+					</p>
+				</details>
 			}
 			if vm.Meta.Kind == "item" {
 				@browseItemsTable(vm)
@@ -381,7 +418,7 @@ templ BrowseResults(vm BrowseViewModel) {
 			} else if vm.Meta.Kind == "spell" {
 				@browseSpellsTable(vm)
 			} else {
-				<ul class="results divide-y divide-neutral rounded-box bg-base-200 border border-neutral" role="list">
+				<ul class="results" role="list">
 					for _, item := range vm.Items {
 						<li class="px-4 py-2.5 flex items-center gap-3 hover:bg-base-300/40 transition-colors" { ItemDiffRowAttrs(vm.Meta.Kind, item.DiffVerdict)... }>
 							@BrowseIcon(vm, item)

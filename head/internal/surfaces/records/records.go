@@ -118,6 +118,7 @@ type BrowseItem struct {
 // input explicitly labeled.
 type BrowseFilterField struct {
 	Controls []FilterControl
+	Wide     bool
 }
 
 // BrowseViewModel holds all data needed to render a browse page or htmx results fragment.
@@ -135,9 +136,9 @@ type BrowseViewModel struct {
 	PrevHref    string
 	NextHref    string
 	DiffPinNote string
-	// PrimaryFields / MoreFields are the Wowhead-style primary grid + More
-	// filters split for /items and /quests (nil for the other browse kinds,
-	// which keep rendering the flat Controls list).
+	// PrimaryFields / MoreFields are the shared S2 primary filter grid + More
+	// filters split, populated for all five browse kinds (item, spell, quest,
+	// npc, object).
 	PrimaryFields []BrowseFilterField
 	MoreFields    []BrowseFilterField
 	// Curated default view state for /spells and /objects: RawTotal is the raw
@@ -282,7 +283,7 @@ func buildControls(kind string, opts oracle2.BrowseOptions, f oracle2.BrowseFilt
 			for _, qid := range opts.Qualities {
 				sel = append(sel, oracle2.SelectOption{
 					Value: strconv.Itoa(qid),
-					Label: render.DecodeQuality(qid),
+					Label: browseQualityLabel(qid),
 				})
 			}
 			controls = append(controls, FilterControl{
@@ -541,10 +542,11 @@ func browseFilterLabel(kind string, ctrl FilterControl, paired bool) string {
 	return ctrl.Label
 }
 
-// splitBrowseFilterFields splits the assembled browse controls into the
-// Wowhead-style primary filter grid and the "More filters" disclosure cells.
-// A two-param cell renders a labeled min/max pair; any control the explicit
-// layout did not name is appended to More filters so no control is ever lost.
+// splitBrowseFilterFields splits the assembled browse controls into the shared
+// S2 primary filter grid and the "More filters" disclosure cells for all five
+// browse kinds. A two-param cell renders a labeled min/max pair; any control
+// the explicit layout did not name is appended to More filters so no control
+// is ever lost.
 func splitBrowseFilterFields(kind string, controls []FilterControl) (primary, more []BrowseFilterField) {
 	byParam := make(map[string]FilterControl, len(controls))
 	for _, c := range controls {
@@ -560,6 +562,9 @@ func splitBrowseFilterFields(kind string, controls []FilterControl) (primary, mo
 			}
 		}
 		if len(f.Controls) > 0 {
+			if len(params) > 0 {
+				f.Wide = browseFilterFieldWide(kind, params[0])
+			}
 			*dst = append(*dst, f)
 		}
 	}
@@ -575,11 +580,29 @@ func splitBrowseFilterFields(kind string, controls []FilterControl) (primary, mo
 		add(&more, "required_level_min", "required_level_max")
 		add(&more, "stat")
 	case "quest":
-		for _, p := range []string{"q", "side", "class"} {
+		for _, p := range []string{"q", "side"} {
 			add(&primary, p)
 		}
 		add(&primary, "level_min", "level_max")
-		add(&more, "zone")
+		for _, p := range []string{"zone", "class"} {
+			add(&more, p)
+		}
+	case "spell":
+		for _, p := range []string{"q", "power"} {
+			add(&primary, p)
+		}
+		for _, p := range []string{"rank", "class_set"} {
+			add(&more, p)
+		}
+	case "npc":
+		for _, p := range []string{"q", "zone"} {
+			add(&primary, p)
+		}
+		add(&primary, "level_min", "level_max")
+	case "object":
+		for _, p := range []string{"q", "zone"} {
+			add(&primary, p)
+		}
 	default:
 		return nil, nil
 	}
@@ -999,9 +1022,7 @@ func handleBrowse(kind string) http.HandlerFunc {
 			vm.AllEntries = true
 			vm.CuratedHref = browseToggleHref(km.Plural, r.URL.Query(), false)
 		}
-		if kind == "item" || kind == "quest" {
-			vm.PrimaryFields, vm.MoreFields = splitBrowseFilterFields(kind, controls)
-		}
+		vm.PrimaryFields, vm.MoreFields = splitBrowseFilterFields(kind, controls)
 
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		if r.Header.Get("HX-Request") == "true" {
