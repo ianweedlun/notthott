@@ -12,10 +12,10 @@ what does Tharynn Bouden sell?,vendors.stock_by_npc,npc,66,total_matching,answer
 how many items does Tharynn Bouden sell?,vendors.stock_by_npc,npc,66,total_matching,answered,21,,vendor_stock_by_npc,vendor_stock,
 what is on vendor 66's stock?,vendors.stock_by_npc,npc,66,total_matching,answered,21,,vendor_stock_by_npc,vendor_stock,
 what does Marshal McBride sell?,vendors.stock_by_npc,,,,not_found,,vendor_stock_not_recorded,,,
-what can NPC 288 drop?,npc.drops,,,,not_found,,npc_drop_sources_not_recorded,,,
-what can Jitters drop?,npc.drops,,,,not_found,,npc_drop_sources_not_recorded,,,
-what can Gorishi Hive Guard drop?,npc.drops,npc,10040,total_matching,answered,5,,npc_drops,npc_drops,
-what can NPC 10040 drop?,npc.drops,npc,10040,total_matching,answered,5,,npc_drops,npc_drops,
+what can NPC 288 drop?,npc.drops,,,total_matching,answered,1,,npc_drops,npc_drops,,"Re-baselined 2026-12-31 (Lifted-Wikidata WhatItDrops ingest PR #681): NPC 288/Jitters now has 1 WhatItDrops drop (Melon Juice 1205, 5%); answers npc_drops total_matching=1."
+what can Jitters drop?,npc.drops,,,total_matching,answered,1,,npc_drops,npc_drops,,"Re-baselined 2026-12-31 (Lifted-Wikidata WhatItDrops ingest PR #681): NPC 288/Jitters now has 1 WhatItDrops drop (Melon Juice 1205, 5%); answers npc_drops total_matching=1."
+what can Gorishi Hive Guard drop?,npc.drops,npc,10040,total_matching,answered,10,,npc_drops,npc_drops,,Re-baselined 2026-12-31 (Lifted-Wikidata WhatItDrops ingest PR #681): Gorishi Hive Guard (NPC 10040) canonical dropped_by union now has 10 items (was 5 before WhatItDrops).
+what can NPC 10040 drop?,npc.drops,npc,10040,total_matching,answered,10,,npc_drops,npc_drops,,Re-baselined 2026-12-31 (Lifted-Wikidata WhatItDrops ingest PR #681): Gorishi Hive Guard (NPC 10040) canonical dropped_by union now has 10 items (was 5 before WhatItDrops).
 how much does Coarse Thread cost?,item.price,item,2320,buy_price,answered,10,,item_price,item_price,
 what does item 2320 sell for?,item.price,item,2320,sell_price,answered,2,,item_price,item_price,
 how much is item 2320?,item.price,item,2320,buy_price,answered,10,,item_price,item_price,
