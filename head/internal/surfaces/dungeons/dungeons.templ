@@ -609,6 +609,61 @@ table.dungeons-fields-table th, table.dungeons-fields-table td { overflow-wrap: 
 				</div>
 			</div>
 
+			if vm.FloorMap.Has {
+				<style>
+.dg-floor-panel { min-width: 0; }
+.dg-floor-heading { font-size: 18px; font-weight: 600; line-height: 1.3; margin: 0 0 12px; color: #e8e9ec; }
+.dg-floor-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 12px; }
+.dg-floor-tab { display: inline-flex; align-items: center; min-height: 36px; padding: 6px 14px; font-size: 13px; line-height: 1.2; color: #8fb3e8; background: #14161a; border: 1px solid #2e3239; border-radius: 8px; text-decoration: none; }
+.dg-floor-tab:hover { color: #8fb3e8; border-color: #5eb98a; }
+.dg-floor-tab-active { color: #0d0e11; background: #5eb98a; border-color: #5eb98a; font-weight: 600; }
+.dg-floor-tab-active:hover { color: #0d0e11; }
+.dg-floor-frame { position: relative; width: 100%; max-width: 100%; overflow: hidden; border: 1px solid #2e3239; border-radius: 8px; background: #14161a; }
+.dg-floor-inner { position: relative; width: 100%; }
+.dg-floor-pin { display: block; }
+.dg-floor-list-heading { font-size: 14px; font-weight: 600; line-height: 1.35; margin: 14px 0 8px; color: #e8e9ec; }
+.dg-floor-list { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 0; padding: 0; list-style: none; }
+.dg-floor-list li { font-size: 13px; line-height: 1.45; min-width: 0; }
+.dg-floor-list a, .dg-floor-zone-link { color: #8fb3e8; font-size: 13px; }
+.dg-floor-zone-row { margin: 12px 0 0; font-size: 13px; }
+				</style>
+				<section class="dg-floor-panel" aria-labelledby="dungeon-map-heading">
+					<h2 id="dungeon-map-heading" class="dg-floor-heading">Dungeon map</h2>
+					<nav class="dg-floor-tabs" aria-label="Dungeon floors">
+						for _, fl := range vm.FloorMap.Floors {
+							<a class={ "dg-floor-tab" + floorTabActive(fl.Active) } href={ templ.SafeURL(fl.Href) }>{ fl.Label }</a>
+						}
+					</nav>
+					<div class="dg-floor-frame">
+						<div class="dg-floor-inner">
+							<img src={ templ.SafeURL(vm.FloorMap.ImageURL) } alt={ vm.FloorMap.ImageAlt } style="display:block;width:100%;height:auto"/>
+							for _, pin := range vm.FloorMap.Pins {
+								<a class="dg-floor-pin" href={ templ.SafeURL(pin.Href) } aria-label={ "View " + pin.Name } data-npc-id={ pin.DataNPCID } style={ pin.Style }></a>
+							}
+						</div>
+					</div>
+					<p class="dg-floor-list-heading">{ vm.FloorMap.OnFloorHeading }</p>
+					if len(vm.FloorMap.NPCs) > 0 {
+						<ul class="dg-floor-list">
+							for _, npc := range vm.FloorMap.NPCs {
+								<li><a href={ templ.SafeURL(npc.Href) } data-notthott={ "npc:" + npc.NPCID }>{ render.BracketName(npc.Name) }</a></li>
+							}
+						</ul>
+					}
+					if vm.FloorMap.ZoneHref != "" {
+						<p class="dg-floor-zone-row"><a class="dg-floor-zone-link" href={ templ.SafeURL(vm.FloorMap.ZoneHref) }>Open zone overview</a></p>
+					}
+					<details class="prov-drawer dg-drawer">
+						<summary>Where this map and these positions came from</summary>
+						<div class="dg-drawer-body">
+							<p class="dg-drawer-p">NPC positions: world:cmangos (world:cmangos creature_1_12_1), source commit c68b2b7a3a97381fc28310549fcd1949fffc32a9, license GPL-3.0 (CMaNGOS classic-db).</p>
+							<p class="dg-drawer-p">Map art: client:CASC WorldMap BLP, build 1.60.1.71619.</p>
+							<p class="dg-drawer-p">Map bounds: pfQuest (MIT).</p>
+						</div>
+					</details>
+				</section>
+			}
+
 			<section class="dg-loot-section" aria-labelledby="loot-sources-heading">
 				<div class="sec-card dg-sec-card dg-loot-card">
 					<h2 id="loot-sources-heading" class="dg-h2">Loot and item sources</h2>

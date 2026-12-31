@@ -56,12 +56,65 @@ func Routes() []platform.Route {
 		{Method: http.MethodGet, Pattern: "/zones", Handler: handleBrowse},
 		{Method: http.MethodGet, Pattern: "/zones/{id}", Handler: handleDetail},
 		{Method: http.MethodGet, Pattern: "/map-art/{file}", Handler: handleMapArt},
+		{Method: http.MethodGet, Pattern: "/map-art/dungeon/{file}", Handler: handleDungeonMapArt},
 		{Method: http.MethodGet, Pattern: "/maps", Handler: handleMapsGallery},
 		{Method: http.MethodGet, Pattern: "/maps/{id}", Handler: handleMapsByID},
 	}
 }
 
 var validMapArtRe = regexp.MustCompile(`^[0-9]+\.(png|webp)$`)
+
+// validDungeonMapArtRe is the strict allowlist for dungeon floor PNGs
+// (d<map_id>_f<floor>.png). Anything else is rejected before any path join.
+var validDungeonMapArtRe = regexp.MustCompile(`^d[0-9]+_f[0-9]+\.png$`)
+
+// dungeonMapCandidates returns the on-disk locations checked for a dungeon
+// floor PNG. The primary location is <mapArtDir>/dungeon/<name>. The second
+// covers production, where --map-art-dir points at <maps>/zone/art, so the
+// dungeon sidecar lives at <maps>/dungeon/. Both are built only from a
+// regex-validated name, so neither can escape its dungeon directory.
+func dungeonMapCandidates(mapDir, name string) []string {
+	if mapDir == "" || !validDungeonMapArtRe.MatchString(name) {
+		return nil
+	}
+	return []string{
+		filepath.Join(mapDir, "dungeon", name),
+		filepath.Join(mapDir, "..", "..", "dungeon", name),
+	}
+}
+
+// DungeonMapImageExists reports whether a dungeon floor PNG passes the
+// allowlist and exists as a regular file in the map-art sidecar. Other
+// surfaces call it so they only emit <img> tags for art that will serve.
+func DungeonMapImageExists(name string) bool {
+	for _, full := range dungeonMapCandidates(mapArtDir, name) {
+		if info, err := os.Stat(full); err == nil && !info.IsDir() {
+			return true
+		}
+	}
+	return false
+}
+
+func handleDungeonMapArt(w http.ResponseWriter, r *http.Request) {
+	if mapArtDir == "" {
+		http.NotFound(w, r)
+		return
+	}
+	file := platform.URLParam(r, "file")
+	if !validDungeonMapArtRe.MatchString(file) {
+		http.NotFound(w, r)
+		return
+	}
+	for _, full := range dungeonMapCandidates(mapArtDir, file) {
+		if info, err := os.Stat(full); err == nil && !info.IsDir() {
+			w.Header().Set("Content-Type", "image/png")
+			w.Header().Set("Cache-Control", "public, max-age=604800, immutable")
+			http.ServeFile(w, r, full)
+			return
+		}
+	}
+	http.NotFound(w, r)
+}
 
 func findArtFile(uimapID int64, name string) (string, string) {
 	if mapArtDir == "" {
