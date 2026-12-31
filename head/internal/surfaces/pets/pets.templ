@@ -34,28 +34,96 @@ templ familyIcon(iconID int64, ok bool, name string, large bool) {
 	}
 }
 
+templ p5BrowseStyle() {
+	<style type="text/css">
+		.p5-browse { color: #e8e9ec; }
+		.p5-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 12px; }
+		.p5-head h1 { font-size: 24px; font-weight: 600; letter-spacing: -0.02em; margin: 0 0 6px; color: #e8e9ec; overflow-wrap: break-word; word-break: normal; }
+		.p5-sub { font-size: 14px; color: #b0b6be; margin: 0; }
+		.p5-toplink { font-size: 13px; color: #b0b6be; text-decoration: none; white-space: nowrap; padding-top: 5px; }
+		.p5-toplink:hover { color: #fff; text-decoration: underline; }
+		.p5-scope { background: #14161a; border: 1px solid #23262c; border-radius: 10px; padding: 10px 14px; font-size: 12px; color: #b0b6be; }
+		.p5-scope > summary { cursor: pointer; font-size: 12px; color: #b0b6be; }
+		.p5-scope .pf-measure { font-size: 12px; color: #b0b6be; margin: 6px 0 0; line-height: 1.55; overflow-wrap: anywhere; word-break: normal; }
+		.p5-filters { background: #14161a; border: 1px solid #23262c; border-radius: 12px; padding: 12px 14px; display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; min-width: 0; margin: 0; }
+		.p5-fg { display: flex; flex-direction: column; gap: 4px; min-width: 0; flex: 0 1 230px; }
+		.p5-fg.p5-grow { flex: 1 1 240px; }
+		.p5-fg > span { font-size: 12px; color: #b0b6be; line-height: 1.4; }
+		.p5-filters input { height: 34px; box-sizing: border-box; background: #0d0e11; border: 1px solid #2e3239; border-radius: 8px; padding: 0 10px; color: #e8e9ec; font-size: 13px; width: 100%; min-width: 0; }
+		.p5-filters input:focus-visible,
+		.p5-btn:focus-visible,
+		.p5-clear:focus-visible,
+		.p5-diet > summary:focus-visible,
+		.p5-diet select:focus-visible { outline: 2px solid #5eb98a; outline-offset: 2px; }
+		.p5-btn { background: #5eb98a; color: #0d0e11; border: 0; font-weight: 600; font-size: 13px; height: 34px; padding: 0 18px; border-radius: 8px; cursor: pointer; }
+		.p5-clear { font-size: 12px; color: #b0b6be; display: inline-flex; align-items: center; height: 34px; text-decoration: none; }
+		.p5-clear:hover { color: #fff; text-decoration: underline; }
+		.p5-diet { min-width: 0; }
+		.p5-diet > summary { list-style: none; height: 34px; box-sizing: border-box; display: flex; align-items: center; justify-content: space-between; gap: 8px; background: #0d0e11; border: 1px solid #2e3239; border-radius: 8px; padding: 0 10px; color: #e8e9ec; font-size: 13px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+		.p5-diet > summary::-webkit-details-marker { display: none; }
+		.p5-diet > summary::after { content: "▾"; color: #b0b6be; font-size: 12px; line-height: 1; flex: none; }
+		.p5-diet[open] > summary::after { content: "▴"; }
+		.p5-dbody { margin-top: 6px; min-width: 0; }
+		.p5-dbody select { height: 34px; box-sizing: border-box; background: #0d0e11; border: 1px solid #2e3239; border-radius: 8px; padding: 0 10px; color: #e8e9ec; font-size: 13px; width: 100%; min-width: 0; max-width: 100%; }
+		.p5-show { font-size: 13px; color: #b0b6be; margin: 0; }
+		.p5-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
+		.p5-card { background: #14161a; border: 1px solid #23262c; border-radius: 10px; padding: 12px; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+		.p5-cardrow { display: flex; align-items: center; gap: 12px; min-width: 0; }
+		.p5-ic { width: 44px; height: 44px; border-radius: 6px; overflow: hidden; flex: none; display: block; background: #181a1f; box-sizing: border-box; }
+		.p5-icimg { width: 44px; height: 44px; box-sizing: border-box; object-fit: cover; display: block; border: 1px solid #2e3239; border-radius: 6px; }
+		.p5-mono { width: 44px; height: 44px; border-radius: 8px; background: #1c2026; border: 1px solid #2e3239; color: #b0b6be; font-size: 18px; font-weight: 700; display: flex; align-items: center; justify-content: center; flex: none; line-height: 1; box-sizing: border-box; }
+		.p5-cinfo { min-width: 0; flex: 1 1 auto; }
+		.p5-name { display: inline-block; color: #e8e9ec; font-weight: 600; font-size: 14px; text-decoration: none; overflow-wrap: break-word; word-break: normal; line-height: 1.35; }
+		.p5-name:hover { color: #fff; text-decoration: underline; }
+		.p5-meta { font-size: 12px; color: #9aa0a8; margin-top: 2px; font-variant-numeric: tabular-nums; }
+		.p5-notes { font-size: 12px; color: #b0b6be; border-top: 1px solid #23262c; padding-top: 8px; margin-top: 2px; }
+		.p5-notes > summary { cursor: pointer; font-size: 12px; color: #b0b6be; }
+		.p5-notesbody { margin-top: 6px; font-size: 12px; line-height: 1.55; overflow-wrap: anywhere; word-break: normal; }
+		.p5-notesbody p { margin: 0 0 4px; font-size: 12px; overflow-wrap: anywhere; word-break: normal; }
+		.p5-notesbody p:last-child { margin-bottom: 0; }
+		.p5-provrow { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; color: #9aa0a8; }
+		.p5-empty { background: #14161a; border: 1px solid #23262c; border-radius: 12px; padding: 14px; font-size: 14px; color: #e8e9ec; }
+		.p5-empty p { margin: 0 0 6px; font-size: 14px; }
+		.p5-empty a { color: #5eb98a; text-decoration: underline; }
+		@media (max-width: 767px) {
+			.p5-fg, .p5-fg.p5-grow { flex: 1 1 100%; }
+			.p5-grid { grid-template-columns: minmax(0, 1fr); }
+		}
+	</style>
+}
+
+templ cardIcon(iconID int64, ok bool, name string, mono string) {
+	if ok {
+		<span class="p5-ic" data-icon-state="image">
+			<img src={ fmt.Sprintf("/icons/%d.png", iconID) } alt={ name } loading="lazy" class="p5-icimg"/>
+		</span>
+	} else {
+		<span class="p5-mono" data-icon-state="placeholder" aria-hidden="true">{ mono }</span>
+	}
+}
+
 templ BrowsePage(meta render.PageMeta, vm BrowseViewModel) {
 	@render.Shell(meta) {
-		@surfaceStyle()
-		<div class="space-y-5" data-surface="pets">
+		@p5BrowseStyle()
+		<div class="space-y-5 p5-browse" data-surface="pets">
 			<div class="breadcrumbs text-xs text-base-content/70">
 				<ul>
 					<li><a href="/">Home</a></li>
 					<li>Hunter pet families</li>
 				</ul>
 			</div>
-			<div class="flex flex-wrap items-start justify-between gap-3">
-				<div class="space-y-2">
-					<h1 class="text-2xl font-semibold tracking-tight">Hunter pet families</h1>
-					<p class="text-sm text-base-content/80 max-w-3xl">
+			<div class="p5-head">
+				<div>
+					<h1>Hunter pet families</h1>
+					<p class="p5-sub">
 						{ fmt.Sprintf("%d", vm.TotalAll) } hunter pet families from the game client.
 					</p>
 				</div>
-				<a class="btn btn-xs btn-outline text-xs" href="/races">Races</a>
+				<a class="p5-toplink" href="/races">Pet classes &amp; races</a>
 			</div>
-			<details class="rounded border border-neutral bg-base-200 p-3 text-xs text-base-content/80">
-				<summary class="cursor-pointer">How pet families are counted</summary>
-				<div class="space-y-2 mt-2">
+			<details class="p5-scope">
+				<summary>How pet families are counted</summary>
+				<div>
 					<p class="pf-measure">
 						<strong>{ fmt.Sprintf("%d", vm.TotalAll) }</strong> families ·
 						<strong>{ fmt.Sprintf("%d", vm.IconCountAll) }</strong> with sidecar icon images ·
@@ -70,51 +138,57 @@ templ BrowsePage(meta render.PageMeta, vm BrowseViewModel) {
 					</p>
 				</div>
 			</details>
-			<form class="bfilters flex flex-wrap items-end gap-3 p-3 rounded bg-base-200 border border-neutral" method="get" action="/pets">
-				<label class="flex flex-col gap-1 text-xs text-base-content/80">
+			<form class="bfilters p5-filters" method="get" action="/pets">
+				<label class="p5-fg p5-grow">
 					<span>Family name</span>
-					<input type="text" name="q" placeholder="Wolf, Cat…" value={ vm.Query } class="input input-xs bg-base-100 border border-neutral text-xs w-44"/>
+					<input type="text" name="q" placeholder="Wolf, Cat…" value={ vm.Query }/>
 				</label>
-				<details class="rounded border border-neutral bg-base-100 px-4 py-2 text-xs text-base-content/80" data-diet-filter-details="true">
-					<summary class="cursor-pointer select-none">Advanced diet filter</summary>
-					<label class="flex flex-col gap-1 text-xs text-base-content/80 mt-2">
-						<span>Diet food mask</span>
-						<select name="food" class="select select-xs bg-base-100 border border-neutral text-xs">
+				<div class="p5-fg">
+					<span>Food preference</span>
+					<details class="p5-diet" data-diet-filter-details="true">
+						<summary>
 							for _, opt := range vm.FoodOptions {
-								<option value={ opt.Value } selected?={ vm.FoodFilter == opt.Value }>{ opt.Label }</option>
+								if vm.FoodFilter == opt.Value {
+									{ opt.Label }
+								}
 							}
-						</select>
-					</label>
-				</details>
-				<button type="submit" class="btn btn-xs btn-primary text-xs">Filter</button>
+						</summary>
+						<div class="p5-dbody">
+							<select name="food" aria-label="Food preference">
+								for _, opt := range vm.FoodOptions {
+									<option value={ opt.Value } selected?={ vm.FoodFilter == opt.Value }>{ opt.Label }</option>
+								}
+							</select>
+						</div>
+					</details>
+				</div>
+				<button type="submit" class="p5-btn">Filter</button>
 				if vm.HasFilters {
-					<a class="link link-hover text-xs text-base-content/70" href="/pets">Clear filters</a>
+					<a class="p5-clear" href="/pets">Clear filters</a>
 				}
 			</form>
-			<p class="text-xs text-base-content/80" data-pet-shown={ fmt.Sprintf("%d", vm.ShownCount) }>
+			<p class="p5-show" data-pet-shown={ fmt.Sprintf("%d", vm.ShownCount) }>
 				Showing <strong>{ fmt.Sprintf("%d", vm.ShownCount) }</strong> of <strong>{ fmt.Sprintf("%d", vm.TotalAll) }</strong> family cards
 			</p>
 			if vm.Empty {
-				<div class="rounded border border-neutral bg-base-200 p-4 text-sm text-base-content/80" data-empty-results="true">
+				<div class="p5-empty" data-empty-results="true">
 					<p>No pet families match these filters.</p>
-					<a class="link link-primary text-sm" href="/pets">Clear the filters</a>
+					<p><a href="/pets">Clear the filters</a></p>
 				</div>
 			} else {
-				<div class="pf-grid" id="family-cards">
+				<div class="p5-grid" id="family-cards">
 					for _, card := range vm.Cards {
-						<article class="rounded border border-neutral bg-base-200 p-3 flex flex-col gap-2" data-family-card={ card.ID }>
-							<div class="flex items-start gap-3">
-								@familyIcon(card.IconID, card.IconOK, card.Name, true)
-								<div class="min-w-0 flex-1 space-y-1">
-									<div class="flex items-baseline justify-between gap-2">
-										<a class="link link-hover font-semibold text-sm" href={ templ.SafeURL(card.Href) }>{ render.BracketName(card.Name) }</a>
-										<span class="id font-mono text-xs text-base-content/60 shrink-0 tabular-nums" aria-hidden="true">#{ card.ID }</span>
-									</div>
+						<article class="p5-card" data-family-card={ card.ID }>
+							<div class="p5-cardrow">
+								@cardIcon(card.IconID, card.IconOK, card.Name, card.Monogram)
+								<div class="p5-cinfo">
+									<a class="p5-name" href={ templ.SafeURL(card.Href) }>{ render.BracketName(card.Name) }</a>
+									<div class="p5-meta">Family #{ card.ID }</div>
 								</div>
 							</div>
-							<details class="text-xs text-base-content/70">
-								<summary class="cursor-pointer select-none">Data notes</summary>
-								<div class="space-y-1 mt-1" style="padding-left: 0.15rem;">
+							<details class="p5-notes">
+								<summary>Data notes</summary>
+								<div class="p5-notesbody">
 									<p>{ card.FoodLabel }</p>
 									if card.TalentType != 0 {
 										<p>Talent category code { fmt.Sprintf("%d", card.TalentType) } (label not held)</p>
@@ -125,8 +199,11 @@ templ BrowsePage(meta render.PageMeta, vm BrowseViewModel) {
 											<span>· { fmt.Sprintf("%d", card.SkillLine1) }</span>
 										}
 									</p>
+									if !card.IconOK {
+										<p>Icon: no icon image recorded for this family in the client export.</p>
+									}
 									if card.HasFoodProv {
-										<div class="flex items-center justify-between gap-2 text-base-content/60">
+										<div class="p5-provrow">
 											<span>Diet mask source</span>
 											@render.ProvenanceDrawer(card.FoodProv, nil)
 										</div>

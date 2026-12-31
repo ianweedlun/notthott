@@ -262,6 +262,7 @@ type FamilyCardVM struct {
 	ID            string
 	Href          string
 	Name          string
+	Monogram      string
 	IconID        int64
 	IconOK        bool
 	FoodMask      int64
@@ -324,9 +325,19 @@ func parseBrowseFilter(r *http.Request) (BrowseFilter, error) {
 func foodOptions(nonzero, zero int) []SelectOption {
 	return []SelectOption{
 		{Value: "", Label: "Any food mask"},
-		{Value: "nonzero", Label: fmt.Sprintf("Food mask set (%d)", nonzero)},
-		{Value: "zero", Label: fmt.Sprintf("Food mask 0 (%d)", zero)},
+		{Value: "nonzero", Label: fmt.Sprintf("Food preference recorded (%d)", nonzero)},
+		{Value: "zero", Label: fmt.Sprintf("No food preference recorded (%d)", zero)},
 	}
+}
+
+// monogramInitial returns the rune-safe uppercase first letter of a family name
+// for the clean monogram tile shown when no client icon is held. Never slices a
+// multi-byte rune, and never fabricates a letter for an empty name.
+func monogramInitial(name string) string {
+	for _, r := range strings.TrimSpace(name) {
+		return strings.ToUpper(string(r))
+	}
+	return "?"
 }
 
 func buildBrowseVM(recs []FamilyRecord, f BrowseFilter) BrowseViewModel {
@@ -366,6 +377,7 @@ func buildBrowseVM(recs []FamilyRecord, f BrowseFilter) BrowseViewModel {
 			ID:            rec.ID,
 			Href:          "/pets/" + rec.ID,
 			Name:          rec.Name,
+			Monogram:      monogramInitial(rec.Name),
 			IconID:        rec.IconFDID,
 			IconOK:        iconSidecarPresent(rec.IconFDID),
 			FoodMask:      rec.PetFoodMask,

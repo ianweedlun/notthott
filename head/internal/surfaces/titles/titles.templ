@@ -10,93 +10,130 @@ import (
 // the "%s" placeholder is rendered inside a code/mono span with zero inserted
 // whitespace (templ interpolates a space between adjacent template nodes).
 
+templ tiBrowseStyle() {
+	<style type="text/css">
+		.ti-browse { color: #e8e9ec; }
+		.ti-head h1 { font-size: 24px; font-weight: 600; letter-spacing: -0.02em; margin: 0 0 6px; color: #e8e9ec; overflow-wrap: break-word; word-break: normal; }
+		.ti-sub { font-size: 14px; color: #b0b6be; margin: 0; }
+		.ti-filters { background: #14161a; border: 1px solid #23262c; border-radius: 12px; padding: 12px 14px; display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; min-width: 0; margin: 0; }
+		.ti-fg { display: flex; flex-direction: column; gap: 4px; min-width: 0; flex: 1 1 240px; }
+		.ti-fg > span { font-size: 12px; color: #b0b6be; line-height: 1.4; }
+		.ti-filters input { height: 34px; box-sizing: border-box; background: #0d0e11; border: 1px solid #2e3239; border-radius: 8px; padding: 0 10px; color: #e8e9ec; font-size: 13px; width: 100%; min-width: 0; }
+		.ti-filters input:focus-visible,
+		.ti-btn:focus-visible,
+		.ti-clear:focus-visible,
+		.ti-drawer > summary:focus-visible { outline: 2px solid #5eb98a; outline-offset: 2px; }
+		.ti-btn { background: #5eb98a; color: #0d0e11; border: 0; font-weight: 600; font-size: 13px; height: 34px; padding: 0 18px; border-radius: 8px; cursor: pointer; }
+		.ti-clear { font-size: 12px; color: #b0b6be; display: inline-flex; align-items: center; height: 34px; text-decoration: none; }
+		.ti-clear:hover { color: #fff; text-decoration: underline; }
+		.ti-browse .rmeta { font-size: 13px; color: #b0b6be; margin: 0; }
+		.ti-browse .ti-gap { margin-top: 2px; }
+		.ti-table { width: 100%; border-collapse: collapse; table-layout: auto; font-size: 14px; }
+		.ti-table th { text-align: left; font-size: 12px; font-weight: 500; color: #b0b6be; padding: 9px 10px 9px 0; border-bottom: 1px solid #2e3239; white-space: nowrap; }
+		.ti-table th.ti-idcol,
+		.ti-table td.ti-idcol { text-align: right; padding-right: 0; width: 4.5rem; }
+		.ti-table td { padding: 9px 10px 9px 0; border-bottom: 1px solid #23262c; vertical-align: middle; font-size: 14px; }
+		.ti-table tbody tr:last-child td { border-bottom: 0; }
+		.ti-table tbody tr:hover td { background: rgba(24, 26, 31, 0.6); }
+		.ti-name { color: #e8e9ec; font-weight: 500; font-size: 14px; text-decoration: none; overflow-wrap: break-word; word-break: normal; }
+		.ti-name:hover { color: #fff; text-decoration: underline; }
+		.ti-idv { font-family: ui-monospace, Menlo, monospace; font-size: 12px; color: #9aa0a8; font-variant-numeric: tabular-nums; white-space: nowrap; }
+		.ti-drawer { background: #14161a; border: 1px solid #23262c; border-radius: 10px; padding: 10px 14px; font-size: 12px; color: #b0b6be; }
+		.ti-drawer > summary { cursor: pointer; font-size: 12px; font-weight: 500; color: #e8e9ec; }
+		.ti-drawer .rmeta { font-size: 12px; color: #b0b6be; margin: 6px 0; overflow-wrap: anywhere; word-break: normal; }
+		.ti-drawer ul { margin: 6px 0 0; padding: 0; list-style: none; }
+		.ti-drawer li { font-family: ui-monospace, Menlo, monospace; font-size: 12px; color: #b0b6be; overflow-wrap: anywhere; word-break: break-word; }
+		.ti-empty { background: #14161a; border: 1px solid #23262c; border-radius: 12px; padding: 14px; font-size: 14px; color: #e8e9ec; }
+		.ti-empty p { margin: 0 0 6px; font-size: 14px; }
+		.ti-empty p:last-child { margin-bottom: 0; }
+		.ti-empty a { color: #5eb98a; text-decoration: underline; }
+		.ti-pager-btn { font-size: 12px; }
+		@media (max-width: 767px) {
+			.ti-fg { flex: 1 1 100%; }
+			.ti-table th, .ti-table td { font-size: 13px; padding-right: 8px; }
+			.ti-table th.ti-idcol, .ti-table td.ti-idcol { width: 3.75rem; padding-right: 0; }
+		}
+	</style>
+}
+
 templ BrowsePage(meta render.PageMeta, vm BrowseViewModel) {
 	@render.Shell(meta) {
-		<div class="wrap-wide space-y-5">
+		@tiBrowseStyle()
+		<div class="wrap-wide space-y-5 ti-browse" data-surface="titles">
 			<div class="breadcrumbs text-xs text-base-content/70">
 				<ul>
 					<li><a href="/">Home</a></li>
 					<li>Titles</li>
 				</ul>
 			</div>
-			<h1 class="text-2xl font-semibold tracking-tight">Titles</h1>
-			<p class="text-sm text-base-content/80">
-				{ fmt.Sprintf("%d titles from the client CharTitles table", vm.TotalAll) }
-			</p>
-			<form
-				class="bfilters flex flex-wrap items-end gap-3 p-4 rounded-box bg-base-200 border border-neutral"
-				method="get"
-				action="/titles"
-			>
-				<label class="flex flex-col gap-1 text-xs text-base-content/70">
+			<div class="ti-head">
+				<h1>Titles</h1>
+				<p class="ti-sub">
+					{ fmt.Sprintf("%d titles from the client CharTitles table", vm.TotalAll) }
+				</p>
+			</div>
+			<form class="bfilters ti-filters" method="get" action="/titles">
+				<label class="ti-fg">
 					<span>Name</span>
-					<input
-						type="text"
-						name="q"
-						placeholder="Name…"
-						value={ vm.Query }
-						class="input input-xs input-bordered bg-base-100 border-neutral w-44 text-base-content text-xs"
-					/>
+					<input type="text" name="q" placeholder="Name…" value={ vm.Query }/>
 				</label>
-				<button type="submit" class="bf-btn btn btn-xs btn-primary text-xs">Filter</button>
+				<button type="submit" class="ti-btn">Filter</button>
 				if vm.HasFilters {
-					<a class="bf-clear link link-hover text-xs text-base-content/70 pb-1" href="/titles">Clear filters</a>
+					<a class="ti-clear" href="/titles">Clear filters</a>
 				}
 			</form>
 			if len(vm.Items) > 0 {
-				<p class="rmeta text-xs text-base-content/75">
+				<p class="rmeta">
 					Showing <strong>{ fmt.Sprintf("%d–%d", vm.Start, vm.End) }</strong> of <strong>{ render.FormatInt(vm.Total) }</strong> results
 					if vm.Total > int64(vm.PageSize) {
 						<span> (capped at { fmt.Sprintf("%d", vm.PageSize) } per page)</span>
 					}
 				</p>
-				<div class="overflow-x-auto rounded-box bg-base-200 border border-neutral" style="padding:0.5rem">
-					<table class="table table-zebra w-full text-sm">
-						<thead>
-							<tr>
-								<th scope="col">Title</th>
-								<th scope="col" style="text-align:right; width:5rem">ID</th>
+				<table class="ti-table">
+					<thead>
+						<tr>
+							<th scope="col">Title</th>
+							<th scope="col" class="ti-idcol">ID</th>
+						</tr>
+					</thead>
+					<tbody>
+						for _, item := range vm.Items {
+							<tr class="title-row" data-title-id={ item.ID }>
+								<td>
+									<a
+										class="ti-name"
+										href={ templ.SafeURL(item.Href) }
+										data-notthott={ "title:" + item.ID }
+									>
+										@TitleBracket(item.DisplayName)
+									</a>
+								</td>
+								<td class="ti-idcol">
+									<span class="ti-idv">#{ item.ID }</span>
+								</td>
 							</tr>
-						</thead>
-						<tbody>
-							for _, item := range vm.Items {
-								<tr class="title-row hover:bg-base-300/40 transition-colors" data-title-id={ item.ID }>
-									<td>
-										<a
-											class="link link-hover font-medium text-base-content"
-											href={ templ.SafeURL(item.Href) }
-											data-notthott={ "title:" + item.ID }
-										>
-											@TitleBracket(item.DisplayName)
-										</a>
-									</td>
-									<td style="text-align:right">
-										<span class="id font-mono text-xs text-base-content/60 tabular-nums">#{ item.ID }</span>
-									</td>
-								</tr>
-							}
-						</tbody>
-					</table>
-				</div>
-				<p class="rmeta text-xs text-base-content/70">How-to-earn is not recorded in this build — see Notes &amp; provenance below.</p>
-				<details class="prov-drawer text-xs">
-					<summary class="cursor-pointer select-none text-xs font-medium">Notes &amp; provenance</summary>
-					<div class="mt-2 text-xs text-left space-y-2">
-						<p class="rmeta text-xs text-base-content/70">
+						}
+					</tbody>
+				</table>
+				<p class="rmeta ti-gap">How-to-earn is not recorded in this build — see Notes &amp; provenance below.</p>
+				<details class="ti-drawer prov-drawer">
+					<summary>Notes &amp; provenance</summary>
+					<div>
+						<p class="rmeta">
 							Display names drop the game's "%s" character-name token — no character name is invented. The original strings are listed under "Raw game title strings". How-to-earn is not recorded: CharTitles in this build holds no quest or unlock column, so no quest link can be shown. Client build 1.60.1.71619.
 						</p>
-						<p class="rmeta text-xs text-base-content/70">
+						<p class="rmeta">
 							How to earn: not recorded for every title on this page (CharTitles holds no quest or unlock column in this build).
 						</p>
 					</div>
 				</details>
-				<details class="prov-drawer text-xs">
-					<summary class="cursor-pointer select-none text-xs font-medium">Raw game title strings</summary>
-					<div class="mt-2 text-xs text-left space-y-2">
-						<p class="rmeta text-xs text-base-content/70">
+				<details class="ti-drawer prov-drawer">
+					<summary>Raw game title strings</summary>
+					<div>
+						<p class="rmeta">
 							The game data stores a "%s" token where the character name goes. The labels above drop that token; the original strings are kept here unchanged.
 						</p>
-						<ul class="list-none space-y-0.5 font-mono">
+						<ul>
 							for _, item := range vm.Items {
 								<li data-raw-title-id={ item.ID }>{ item.Name }</li>
 							}
@@ -104,23 +141,27 @@ templ BrowsePage(meta render.PageMeta, vm BrowseViewModel) {
 					</div>
 				</details>
 			} else if vm.HasFilters {
-				<p class="rmeta text-xs text-base-content/75"><strong>0</strong> results matching these filters</p>
-				<p class="empty-note text-sm text-base-content/70">
-					No titles match these filters.
-					<a class="link link-primary" href="/titles">Clear the filters</a>
-					to see every title.
-				</p>
+				<div class="ti-empty">
+					<p class="rmeta"><strong>0</strong> results matching these filters</p>
+					<p class="empty-note">
+						No titles match these filters.
+						<a href="/titles">Clear the filters</a>
+						to see every title.
+					</p>
+				</div>
 			} else {
-				<p class="rmeta text-xs text-base-content/75"><strong>0</strong> results</p>
-				<p class="empty-note text-sm text-base-content/70">No titles are recorded for this build.</p>
+				<div class="ti-empty">
+					<p class="rmeta"><strong>0</strong> results</p>
+					<p class="empty-note">No titles are recorded for this build.</p>
+				</div>
 			}
 			if vm.PrevHref != "" || vm.NextHref != "" {
 				<nav class="pager flex items-center gap-3 text-xs" aria-label="Index pages">
 					if vm.PrevHref != "" {
-						<a class="btn btn-xs btn-outline border-neutral text-xs" rel="prev" href={ templ.SafeURL(vm.PrevHref) }>‹ Previous</a>
+						<a class="btn btn-xs btn-outline border-neutral text-xs ti-pager-btn" rel="prev" href={ templ.SafeURL(vm.PrevHref) }>‹ Previous</a>
 					}
 					if vm.NextHref != "" {
-						<a class="btn btn-xs btn-outline border-neutral text-xs" rel="next" href={ templ.SafeURL(vm.NextHref) }>Next ›</a>
+						<a class="btn btn-xs btn-outline border-neutral text-xs ti-pager-btn" rel="next" href={ templ.SafeURL(vm.NextHref) }>Next ›</a>
 					}
 					<span class="pmeta text-base-content/70 font-mono">Page { fmt.Sprintf("%d", vm.Page) }</span>
 				</nav>
