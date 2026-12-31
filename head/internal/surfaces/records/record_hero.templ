@@ -219,6 +219,9 @@ templ recItemDetail(vm DetailViewModel) {
 		if vm.ItemStats != nil {
 			@ItemStatsSection(*vm.ItemStats)
 		}
+		if vm.ItemSpellEffects != nil {
+			@ItemSpellEffectsSection(*vm.ItemSpellEffects)
+		}
 		if len(vm.ItemSets) > 0 {
 			@ItemSetSection(vm.ItemSets)
 		}

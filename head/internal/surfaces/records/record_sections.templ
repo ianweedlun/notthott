@@ -122,6 +122,7 @@ templ LocationsSection(sec LocationsSectionVM) {
 					<p>No verified world:questie spawn points recorded.</p>
 				}
 			</details>
+			@npcInteriorBlock(sec)
 			if sec.Build != "" {
 				if sectionProvenanceInline(ctx) {
 					<details class="record-section-prov text-xs">
@@ -194,6 +195,7 @@ templ LocationsSection(sec LocationsSectionVM) {
 				<p>Raw X % and Y % coordinate columns normalized to bare coords for reading. { locationNoteText(sec) }</p>
 			</details>
 		}
+		@npcInteriorBlock(sec)
 		if sec.Build != "" {
 			if sectionProvenanceInline(ctx) {
 				<details class="record-section-prov text-xs">

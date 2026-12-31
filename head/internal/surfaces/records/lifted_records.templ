@@ -1,0 +1,91 @@
+package records
+
+import (
+	"fmt"
+
+	"github.com/ianweedlun/notthott/head/internal/render"
+)
+
+templ itemSpellEffectsProvenance(s ItemSpellEffectsVM) {
+	<div class="text-xs space-y-1">
+		for _, r := range s.Rows {
+			<div class="font-mono">
+				if r.Source != "" {
+					{ r.Source }
+					{ " · " }
+				}
+				if r.Layer != "" {
+					{ r.Layer }
+					{ " · " }
+				}
+				{ fmt.Sprintf("spell_trigger · spell_id %d · trigger_type %d · cooldown_ms %d", r.SpellID, r.TriggerType, r.CooldownMS) }
+			</div>
+		}
+	</div>
+}
+
+templ ItemSpellEffectsSection(s ItemSpellEffectsVM) {
+	if len(s.Rows) > 0 {
+		<section id="item-effects" data-section="item-effects" aria-label="Effects" class="rec-sec sec-card space-y-3">
+			<h2 class="rec-h2">Effects</h2>
+			<ul class="item-effects-list space-y-2">
+				for _, r := range s.Rows {
+					<li class="space-y-1" data-spell-effect={ fmt.Sprintf("%d", r.SpellID) }>
+						<p class="text-sm flex flex-wrap items-baseline gap-x-2 gap-y-1">
+							if r.IconID > 0 && browseIconAvailable(r.IconID) {
+								@render.IconTile(r.IconID, r.Name)
+							}
+							<span class="font-medium text-base-content/85">{ r.TriggerLabel }:</span>
+							@detailRecordLink(r.Href, r.Name, nil)
+							if r.CooldownText != "" {
+								<span class="text-xs text-base-content/70">{ r.CooldownText + " cooldown" }</span>
+							}
+						</p>
+						if r.Description != "" {
+							<p class="text-xs text-base-content/85 break-words">{ r.Description }</p>
+						}
+					</li>
+				}
+			</ul>
+			if sectionProvenanceInline(ctx) {
+				<details class="record-section-prov text-xs">
+					<summary>Sources &amp; provenance</summary>
+					@itemSpellEffectsProvenance(s)
+				</details>
+			} else {
+				{{ render.CollectPageProvExtra(ctx, "item-effects-prov", itemSpellEffectsProvenance(s)) }}
+			}
+		</section>
+	}
+}
+
+// npcInteriorBlock renders the dungeon-interior links inside the Location
+// section. It emits nothing when there are no interior links, keeping the
+// legacy Location markup byte-identical.
+templ npcInteriorBlock(sec LocationsSectionVM) {
+	if len(sec.InteriorLinks) > 0 {
+		<div class="space-y-1" data-npc-interior="1">
+			<p class="text-sm text-base-content/90 flex flex-wrap items-baseline gap-x-2 gap-y-1">
+				<span class="font-medium">Dungeon interiors:</span>
+				for i, l := range sec.InteriorLinks {
+					if i > 0 {
+						{ " " }
+					}
+					<a class="link link-hover font-medium" href={ templ.SafeURL(l.Href) }>{ "[" + l.Name + "]" }</a>
+				}
+				if sec.InteriorTotal > len(sec.InteriorLinks) {
+					<span class="text-xs text-base-content/70">{ fmt.Sprintf("Showing %d of %d dungeon interiors", len(sec.InteriorLinks), sec.InteriorTotal) }</span>
+				}
+			</p>
+			<p class="text-xs text-base-content/70">Interior map pins shown on the dungeon page.</p>
+			<details class="record-section-prov text-xs">
+				<summary>Interior source details</summary>
+				<div class="text-xs space-y-1">
+					for _, line := range sec.InteriorProv {
+						<div class="font-mono">{ line }</div>
+					}
+				</div>
+			</details>
+		</div>
+	}
+}

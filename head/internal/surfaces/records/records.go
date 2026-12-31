@@ -1187,6 +1187,9 @@ type DetailViewModel struct {
 	// ItemSets is the Wave A item-set membership block (empty when the item
 	// belongs to no set).
 	ItemSets []ItemSetVM
+	// ItemSpellEffects is the lifted item spell_trigger effects block (nil
+	// when the item holds no spell_trigger statements).
+	ItemSpellEffects *ItemSpellEffectsVM
 }
 
 type jsonEntityLink struct {
@@ -2238,6 +2241,7 @@ func handleDetail(kind string) http.HandlerFunc {
 				waveQ = v
 			}
 			attachItemWaveA(r.Context(), &vm, platform.PoolFromContext(r.Context()), waveQ, resolveNamesFn)
+			attachItemSpellEffects(r.Context(), &vm, stmtSrc)
 		}
 		if kind == "npc" {
 			attachNpcRareDisplay(r.Context(), &vm, rawID, stmts, stmtSrc, meta.TargetBuild)
@@ -2245,6 +2249,7 @@ func handleDetail(kind string) http.HandlerFunc {
 			attachNPCProfessionRanksDisplay(r.Context(), &vm, rawID, stmtSrc)
 			attachNPCVendorStockDisplay(r.Context(), &vm, rawID, stmtSrc)
 			attachNPCLootDisplay(r.Context(), &vm, rawID, stmtSrc)
+			attachNPCInteriorDisplay(r.Context(), &vm, stmtSrc)
 		}
 		if kind == "quest" {
 			byProp := make(map[string]oracle2.FieldRow, len(fieldRows))
