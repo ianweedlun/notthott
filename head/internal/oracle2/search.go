@@ -393,7 +393,10 @@ SELECT e.kind, e.id,
 		if !isNumeric {
 			resp.ShortCircuited = true
 		}
-		resp.Hits = MergeSearchHits(candidates, idQuery, limit)
+		resp.Hits, err = rankSearchHitsForQuery(ctx, pool, candidates, idQuery, limit)
+		if err != nil {
+			return resp, err
+		}
 		if err := enrichItemHits(ctx, pool, resp.Hits); err != nil {
 			return resp, err
 		}
@@ -485,11 +488,80 @@ LIMIT $4`
 	}
 	rows.Close()
 
-	resp.Hits = MergeSearchHits(candidates, q, limit)
+	resp.Hits, err = rankSearchHitsForQuery(ctx, pool, candidates, q, limit)
+	if err != nil {
+		return resp, err
+	}
 	if err := enrichItemHits(ctx, pool, resp.Hits); err != nil {
 		return resp, err
 	}
 	return resp, nil
+}
+
+// rankSearchHitsForQuery merges candidates at a deeper fair-share cap, applies
+// the locked tier-first rank (dwight W1-search review: exact name before
+// prefixes before related records, with spell rank tie-breaks) and slices to
+// the requested limit. Every SearchEntities caller (/search Ranked list,
+// /api/v1/search and the omnibar dropdown, CLI) shares this one rank rule.
+func rankSearchHitsForQuery(ctx context.Context, pool *pgxpool.Pool, candidates []SearchHit, query string, limit int) ([]SearchHit, error) {
+	merged := MergeSearchHits(candidates, query, SearchTierMergeCap(limit))
+	if len(merged) == 0 {
+		return merged, nil
+	}
+	spellRanks, err := searchSpellRanks(ctx, pool, merged)
+	if err != nil {
+		return nil, err
+	}
+	ranked := RankSearchHitsTierFirst(merged, query, spellRanks)
+	if len(ranked) > limit {
+		ranked = ranked[:limit]
+	}
+	return ranked, nil
+}
+
+// searchSpellRanks fetches the "subtext" statement for every candidate spell in
+// ONE batched read-only query (same semantics as the /search page's
+// SpellRankSubtexts) and parses "Rank N" values into entity ID -> rank.
+func searchSpellRanks(ctx context.Context, pool *pgxpool.Pool, hits []SearchHit) (map[string]int, error) {
+	seen := make(map[string]bool)
+	var ids []string
+	for _, h := range hits {
+		if h.Kind != "spell" || seen[h.ID] {
+			continue
+		}
+		seen[h.ID] = true
+		ids = append(ids, h.ID)
+	}
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	rows, err := pool.Query(ctx, `
+SELECT DISTINCT ON (entity_id)
+       entity_id, value_json #>> '{}'
+  FROM public.statements
+ WHERE kind = 'spell'
+   AND property = 'subtext'
+   AND entity_id = ANY($1)
+ ORDER BY entity_id, rank DESC, guid ASC`, ids)
+	if err != nil {
+		return nil, fmt.Errorf("search spell ranks: %w", err)
+	}
+	defer rows.Close()
+
+	ranks := make(map[string]int, len(ids))
+	for rows.Next() {
+		var id, subtext string
+		if err := rows.Scan(&id, &subtext); err != nil {
+			return nil, fmt.Errorf("scan spell rank: %w", err)
+		}
+		if n, _, ok := ParseSpellRank(subtext); ok {
+			ranks[id] = n
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate spell ranks: %w", err)
+	}
+	return ranks, nil
 }
 
 func escapeLike(s string) string {
