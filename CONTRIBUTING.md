@@ -99,7 +99,7 @@ cd head && NOTTHOTT_DSN="<pg-dsn>" go test ./internal/askengine -run '^TestAskEv
 python3 scripts/qa_truth_probe.py --base http://127.0.0.1:8123 --expect-sha <full64-code-sha>
 ```
 
-Never loosen existing Ask eval expectations to make a run pass. Never write to a production PostgreSQL database during tests (`SELECT` only).
+Never loosen existing Ask eval expectations to make a run pass. Never write to a production PostgreSQL database (`SELECT` only; live tests use `NOTTHOTT_DSN="$(cat /home/ian/notthott-serve/agent-ro-dsn)"`).
 
 ### Live truth probe
 
@@ -111,7 +111,7 @@ python3 scripts/qa_truth_probe.py --base https://notthott.bot --expect-sha "$(ca
 ## Pull requests and merging
 
 - Repo uses **SHA-256 Git object format** — full SHAs are **64 hex characters**.
-- `main` is protected by GitHub ruleset `main-gate`: merge via **pull request with `test` status check green, squash merge only**. `ci.yml` runs `test` and `head` (the `head` job runs full Go tests on PRs that touch `head/`); keep both green.
+- `main` is protected by GitHub ruleset `main-gate`: merge via **pull request with `test` and `head` status checks green, squash merge only** (`test` also locks the 7-markdown allowlist and htmx browse `hx-swap` guard).
 - Branch from `origin/main` in a dedicated worktree (`git worktree add -b <branch> ../<dir> origin/main` or `/home/ian/notthott-wt/<name>`). Commit explicit paths (`git add <files>`) — never `git add -A` on a dirty tree and never commit `sketches/`.
 - Never push directly to `main` or force-push. Enable auto-merge only if you do not need non-required checks to finish first; otherwise wait for all three checks to report `SUCCESS` and then merge with `gh pr merge <n> --squash --delete-branch`.
 - PR descriptions state **what changed** (files/packages), **what was verified** (exact test commands and pass counts), and link any external evidence files (screenshots, reports stored outside the repo) rather than adding markdown report files.

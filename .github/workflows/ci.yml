@@ -46,6 +46,48 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Enforce canonical 7-markdown allowlist
+        run: |
+          python3 - <<'PY'
+          import os, subprocess
+          root = os.environ.get('GITHUB_WORKSPACE') or subprocess.check_output(['git', 'rev-parse', '--show-toplevel'], text=True).strip()
+          expected = {
+              '.github/ISSUE_TEMPLATE/bug_report.md',
+              '.github/ISSUE_TEMPLATE/work_item.md',
+              'AGENTS.md',
+              'ART-AND-TAKEDOWN-POLICY.md',
+              'CONTRIBUTING.md',
+              'NAME-CLEARANCE.md',
+              'THIRD_PARTY-NOTICES.md',
+          }
+          actual = set(subprocess.check_output(['git', '-C', root, 'ls-files', '*.md'], text=True).split())
+          if actual != expected:
+              extra = sorted(actual - expected)
+              missing = sorted(expected - actual)
+              raise SystemExit(f"Markdown allowlist violated (only the 7 canonical .md files are allowed). Extra: {extra}; missing: {missing}")
+          print("Markdown allowlist OK: 7 canonical files")
+          PY
+
+      - name: Enforce hx-swap outerHTML on browse filter forms
+        run: |
+          python3 - <<'PY'
+          import os, pathlib, re, subprocess
+          root = pathlib.Path(os.environ.get('GITHUB_WORKSPACE') or subprocess.check_output(['git', 'rev-parse', '--show-toplevel'], text=True).strip())
+          checked = 0
+          bad = []
+          for p in (root / 'head').rglob('*.templ'):
+              text = p.read_text(encoding='utf-8')
+              for m in re.finditer(r'<form\b[^>]*>', text, re.S):
+                  tag = m.group(0)
+                  if 'hx-target="#browse-results"' in tag:
+                      checked += 1
+                      if 'hx-swap="outerHTML"' not in tag:
+                          bad.append(f"{p.relative_to(root)}: {tag[:120]}")
+          if checked == 0 or bad:
+              raise SystemExit(f"htmx browse form guard failed (checked={checked}): {bad}")
+          print(f"hx-swap outerHTML OK: {checked} browse forms checked")
+          PY
+
       - name: Ensure psql client is available
         run: |
           if ! command -v psql >/dev/null 2>&1; then
