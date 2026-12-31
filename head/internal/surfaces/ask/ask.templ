@@ -2,7 +2,6 @@ package ask
 
 import (
 	"fmt"
-	"strings"
 
 	"github.com/ianweedlun/notthott/head/internal/askengine"
 	"github.com/ianweedlun/notthott/head/internal/render"
@@ -312,12 +311,12 @@ templ AskResult(vm AskViewModel) {
 			}
 			if len(vm.Resp.Missing) > 0 {
 				<div class="text-xs text-warning">
-					Missing in this build: { strings.Join(vm.Resp.Missing, ", ") }
+					Missing in this build: { humanGapLabels(vm.Resp.Missing) }
 				</div>
 			}
 			if len(vm.Resp.EmptyText) > 0 {
-				<div class="text-xs font-mono text-base-content/70">
-					Explicit empty text: { strings.Join(vm.Resp.EmptyText, ", ") }
+				<div class="text-xs text-base-content/70">
+					Explicit empty text: { humanGapLabels(vm.Resp.EmptyText) }
 				</div>
 			}
 		</section>
