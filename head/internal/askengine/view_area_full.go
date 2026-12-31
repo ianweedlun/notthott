@@ -311,7 +311,13 @@ func queryAreaText(ctx context.Context, pool *pgxpool.Pool, text string) (*Respo
 	}
 
 	npcNames := map[int64]string{}
-	if names, err := pgWorldNPCNames(ctx, pool); err == nil {
+	giverIDs := make([]int64, 0, len(matched))
+	for _, q := range matched {
+		if len(q.giverNPCs) > 0 {
+			giverIDs = append(giverIDs, q.giverNPCs[0])
+		}
+	}
+	if names, err := pgWorldNPCNamesByIDs(ctx, pool, giverIDs); err == nil {
 		for _, n := range names {
 			npcNames[n.ID] = n.Name
 		}
