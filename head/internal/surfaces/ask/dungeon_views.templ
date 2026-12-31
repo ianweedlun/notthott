@@ -39,6 +39,12 @@ templ DungeonBossesView(v *askengine.ViewPayload) {
 					</table>
 				</div>
 			}
+			if d.DetailsText != "" {
+				<details style="margin-top:4px;">
+					<summary class="cursor-pointer text-xs font-medium text-base-content/80" style="cursor:pointer;padding:4px 0;">Match records</summary>
+					<p class="text-xs text-base-content/75" style="margin:6px 0 0;overflow-wrap:anywhere;">{ d.DetailsText }</p>
+				</details>
+			}
 			if d.GapsText != "" {
 				<p class="area-gaps text-xs text-base-content/75 max-w-[65ch]" style="max-width:65ch;overflow-wrap:break-word;margin:0;">Gaps: { d.GapsText }.</p>
 			}
@@ -84,6 +90,9 @@ templ DungeonEntranceView(v *askengine.ViewPayload) {
 				<div style="margin-top:6px;display:grid;row-gap:8px;">
 					if d.Map.Caption != "" {
 						<p class="locate-cap text-xs text-base-content/75" style="margin:0;">{ d.Map.Caption }</p>
+					}
+					if d.DetailsText != "" {
+						<p class="text-xs text-base-content/75" style="margin:0;overflow-wrap:anywhere;">{ d.DetailsText }</p>
 					}
 					<div class="sources-tablewrap overflow-x-auto max-w-full min-w-0" style="max-width:100%;">
 						<table class="sources-table table table-sm w-full" style="max-width:100%;width:100%;table-layout:fixed;border-collapse:collapse;">
@@ -152,6 +161,12 @@ templ DungeonOverviewView(v *askengine.ViewPayload) {
 						</li>
 					}
 				</ul>
+			}
+			if d.DetailsText != "" {
+				<details style="margin-top:4px;">
+					<summary class="cursor-pointer text-xs font-medium text-base-content/80" style="cursor:pointer;padding:4px 0;">Record details</summary>
+					<p class="text-xs text-base-content/75" style="margin:6px 0 0;overflow-wrap:anywhere;">{ d.DetailsText }</p>
+				</details>
 			}
 			if d.GapsText != "" {
 				<p class="area-gaps text-xs text-base-content/75 max-w-[65ch]" style="max-width:65ch;overflow-wrap:break-word;margin:0;">Gaps: { d.GapsText }.</p>

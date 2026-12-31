@@ -78,8 +78,8 @@ func TestDungeonBossesViewTemplateConvertedAndParity(t *testing.T) {
 	text := visDoc.Text()
 	for _, want := range []string{
 		"Client DungeonEncounter names in client order.",
-		"no NPC match recorded (client DungeonEncounter name)",
-		"derived name match (derived_name_match)",
+		"No NPC match recorded",
+		"Derived name match",
 		"Rhahk'Zor",
 	} {
 		if !strings.Contains(text, want) {
@@ -274,7 +274,7 @@ func TestDungeonOverviewViewTemplateConvertedAndParity(t *testing.T) {
 	for _, want := range []string{
 		"Deadmines", "dungeon", "Levels 17–26", "8 encounters",
 		"7 derived boss matches, 1 without NPC match", "5 players",
-		"Zone: not recorded (zone_not_recorded)", "Entrance: 38.2, 77.5",
+		"Zone: not recorded", "Entrance: 38.2, 77.5",
 		"Gaps: zone not recorded.",
 	} {
 		if !strings.Contains(text, want) {
