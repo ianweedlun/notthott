@@ -283,7 +283,7 @@ templ browseItemsTable(vm BrowseViewModel) {
 						<td class="bt-name">
 							<span class="bt-item-line">
 								@BrowseIcon(vm, item)
-								@render.RecordLink(item.Href, item.Name, item.Quality)
+								@detailRecordLink(item.Href, item.Name, item.Quality)
 								@browseDiffBadge(item)
 							</span>
 						</td>
@@ -315,7 +315,7 @@ templ browseQuestsTable(vm BrowseViewModel) {
 						<td class="bt-name">
 							<span class="bt-item-line">
 								@BrowseIcon(vm, item)
-								@render.RecordLink(item.Href, item.Name, item.Quality)
+								@detailRecordLink(item.Href, item.Name, item.Quality)
 								@browseDiffBadge(item)
 							</span>
 						</td>
@@ -348,7 +348,7 @@ templ browseNPCsTable(vm BrowseViewModel) {
 						<td class="bt-name">
 							<span class="bt-item-line">
 								@BrowseIcon(vm, item)
-								@render.RecordLink(item.Href, item.Name, item.Quality)
+								@detailRecordLink(item.Href, item.Name, item.Quality)
 								@browseDiffBadge(item)
 							</span>
 						</td>
@@ -379,7 +379,7 @@ templ browseSpellsTable(vm BrowseViewModel) {
 						<td class="bt-name">
 							<span class="bt-item-line">
 								@BrowseIcon(vm, item)
-								@render.RecordLink(item.Href, item.Name, item.Quality)
+								@detailRecordLink(item.Href, item.Name, item.Quality)
 								@browseDiffBadge(item)
 							</span>
 						</td>
@@ -463,7 +463,7 @@ templ BrowseResults(vm BrowseViewModel) {
 								<span class="badge badge-xs badge-outline font-mono text-xs shrink-0">{ vm.Meta.Upper }</span>
 							}
 							<span class="min-w-0 flex-1 flex flex-wrap items-baseline gap-x-2">
-								@render.RecordLink(item.Href, item.Name, item.Quality)
+								@detailRecordLink(item.Href, item.Name, item.Quality)
 								if item.Detail != "" {
 									<span class="bdet text-xs text-base-content/70">{ item.Detail }</span>
 								}

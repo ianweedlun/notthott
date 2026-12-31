@@ -216,6 +216,12 @@ templ recItemDetail(vm DetailViewModel) {
 				@recItemSourcesCard(vm)
 			</section>
 		</div>
+		if vm.ItemStats != nil {
+			@ItemStatsSection(*vm.ItemStats)
+		}
+		if len(vm.ItemSets) > 0 {
+			@ItemSetSection(vm.ItemSets)
+		}
 		if vm.ItemTeaches != nil {
 			@ItemTeachesSection(*vm.ItemTeaches)
 		}

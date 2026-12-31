@@ -1181,6 +1181,12 @@ type DetailViewModel struct {
 	// teach-spell edge survived the rules-v1.6 availability gate (nil otherwise;
 	// zero-source DB2 links like item 3090 never render here).
 	ItemTeaches *ItemTeachesResult
+	// ItemStats is the Wave A human stat block from item_stats (nil when the
+	// item has no mapped positive stats); raw provenance stays in its drawer.
+	ItemStats *ItemStatsVM
+	// ItemSets is the Wave A item-set membership block (empty when the item
+	// belongs to no set).
+	ItemSets []ItemSetVM
 }
 
 type jsonEntityLink struct {
@@ -2227,6 +2233,11 @@ func handleDetail(kind string) http.HandlerFunc {
 		}
 		if kind == "item" {
 			vm.ItemTeaches = ItemTeachesForDetail(r.Context(), rawID, stmtSrc)
+			var waveQ Querier
+			if v, ok := getQuerier(r.Context()); ok {
+				waveQ = v
+			}
+			attachItemWaveA(r.Context(), &vm, platform.PoolFromContext(r.Context()), waveQ, resolveNamesFn)
 		}
 		if kind == "npc" {
 			attachNpcRareDisplay(r.Context(), &vm, rawID, stmts, stmtSrc, meta.TargetBuild)

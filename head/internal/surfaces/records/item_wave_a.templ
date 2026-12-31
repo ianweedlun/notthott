@@ -1,0 +1,59 @@
+package records
+
+import "fmt"
+
+templ itemStatsProvenance(s ItemStatsVM) {
+	<div class="text-xs space-y-1">
+		for _, p := range s.Provenance {
+			<p class="font-mono text-xs">
+				{ fmt.Sprintf("stat_type_id %d · %+d", p.StatTypeID, p.ValueInt) }
+				if p.SourceField != "" {
+					{ " · " + p.SourceField }
+				}
+			</p>
+		}
+	</div>
+}
+
+templ ItemStatsSection(s ItemStatsVM) {
+	if len(s.Rows) > 0 {
+		<section id="item-stats" data-section="item-stats" aria-label="Stats" class="rec-sec sec-card space-y-3">
+			<h2 class="rec-h2">Stats</h2>
+			<ul class="item-stats-list rec-sum-list">
+				for _, r := range s.Rows {
+					<li>{ r.Text }</li>
+				}
+			</ul>
+			if len(s.Provenance) > 0 {
+				<details class="record-section-prov text-xs">
+					<summary>Stats &amp; provenance</summary>
+					@itemStatsProvenance(s)
+				</details>
+			}
+		</section>
+	}
+}
+
+templ ItemSetSection(sets []ItemSetVM) {
+	if len(sets) > 0 {
+		<section id="item-set" data-section="item-set" aria-label="Item set" class="rec-sec sec-card space-y-3">
+			<h2 class="rec-h2">Item set</h2>
+			for _, set := range sets {
+				<div class="space-y-2">
+					<p class="text-sm"><a class="link link-hover font-medium" href={ templ.SafeURL(set.Href) }>{ set.Name }</a></p>
+					<ul class="item-set-members rec-sum-list">
+						for _, m := range set.Members {
+							<li>
+								if m.Current {
+									<a class="link link-hover font-medium" href={ templ.SafeURL(m.Href) } data-notthott={ "item:" + m.ID } aria-current="page"><strong>{ "[" + m.Name + "]" }</strong></a>
+								} else {
+									<a class="link link-hover font-medium" href={ templ.SafeURL(m.Href) } data-notthott={ "item:" + m.ID }>{ "[" + m.Name + "]" }</a>
+								}
+							</li>
+						}
+					</ul>
+				</div>
+			}
+		</section>
+	}
+}
