@@ -132,12 +132,7 @@ func zoneString(zone oracle2.TrainerZone, hasZone bool) string {
 // zone value on the HTML browse, so the filter fails loudly instead of silently
 // ignoring the parameter. The message is static and never echoes the raw input.
 func writeInvalidZone(w http.ResponseWriter) {
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.WriteHeader(http.StatusBadRequest)
-	fmt.Fprint(w, `<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><title>Invalid filter</title></head>
-<body><main><h1>Invalid filter</h1><p><b>invalid_filter</b> — zone must be a whole number or "unknown".</p>
-<p><a href="/trainers">Back to trainers</a></p></main></body></html>`)
+	writeInvalidFilter(w, `zone must be a whole number or "unknown".`, "/trainers", "trainers")
 }
 
 // titleCaseClass turns an all-caps alphabetic class string into plain Title
@@ -272,6 +267,18 @@ func trainerTierFilterLabel(k string) string {
 	return k
 }
 
+// trainerTierOptionValid reports whether tier is one of the rendered tier
+// option values (unknown values fail loudly with 400 invalid_filter instead of
+// silently rendering an unfiltered index).
+func trainerTierOptionValid(opts []FilterOption, tier string) bool {
+	for _, opt := range opts {
+		if opt.Value == tier {
+			return true
+		}
+	}
+	return false
+}
+
 func trainerTierOptions(all []oracle2.TrainerIndexAPIRow) []FilterOption {
 	counts := map[string]int{}
 	for _, r := range all {
@@ -318,6 +325,15 @@ func handleTrainers(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		zone, hasZone = parsed, true
+		// Legacy HTML contracts pin /trainers?zone=1 (a real area with no
+		// held trainers) and negative ids as valid 200 zero-match filters, so
+		// the HTML browse rejects only the never-valid zero area and area ids
+		// beyond the 16-bit area-id range here. ParseTrainerZone and the
+		// /api/v1/trainers filter stay untouched.
+		if zone.IsArea() && (zone.AreaID == 0 || zone.AreaID > 65535) {
+			writeInvalidFilter(w, "zone must be a known area id.", "/trainers", "trainers")
+			return
+		}
 	}
 	hasFilters := q != "" || tier != "" || hasZone
 	queryPage := page
@@ -343,6 +359,10 @@ func handleTrainers(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	tierOpts := trainerTierOptions(allRows)
+	if tier != "" && !trainerTierOptionValid(tierOpts, tier) {
+		writeInvalidFilter(w, "tier must be one of the trainer source options.", "/trainers", "trainers")
+		return
+	}
 
 	var membership map[int64]map[int64]struct{}
 	ms, hasMembership := store.(trainerZoneMembershipStore)

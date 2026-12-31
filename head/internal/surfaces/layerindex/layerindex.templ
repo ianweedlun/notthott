@@ -193,9 +193,11 @@ templ LayerPage(vm IndexVM) {
 							<input type="hidden" name="page_size" value={ fmt.Sprintf("%d", vm.PageSize) }/>
 						}
 						<button type="submit" class="bf-btn">Filter</button>
-						if vm.HasFilters {
-							<a class="bf-clear" href={ templ.SafeURL("/" + vm.Kind) }>Clear filters</a>
-						}
+						<span id="bf-clear-slot" style="display:contents">
+							if vm.HasFilters {
+								<a class="bf-clear" href={ templ.SafeURL("/" + vm.Kind) }>Clear filters</a>
+							}
+						</span>
 					</form>
 					<details class="scope-det">
 						<summary>Counts &amp; scope</summary>
@@ -255,6 +257,18 @@ templ LayerPage(vm IndexVM) {
 			}
 		</div>
 	}
+}
+
+// BrowseResultsFragment is the HX-Request response: the #browse-results
+// fragment plus an out-of-band carrier that refreshes the form's
+// #bf-clear-slot whenever the filter state changes.
+templ BrowseResultsFragment(vm IndexVM) {
+	@BrowseResults(vm)
+	<span id="bf-clear-slot" hx-swap-oob="innerHTML" style="display:none">
+		if vm.HasFilters {
+			<a class="bf-clear" href={ templ.SafeURL("/" + vm.Kind) }>Clear filters</a>
+		}
+	</span>
 }
 
 // BrowseResults is the #browse-results fragment swapped by house bfilters and

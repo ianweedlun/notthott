@@ -220,6 +220,25 @@ func indexPlaceholder(kind string) string {
 	return "Vendor name…"
 }
 
+// escapeLikeWildcards escapes ILIKE wildcard metacharacters so a literal %, _
+// or backslash in the filter matches that character instead of every row. The
+// SQL predicates use ESCAPE '\' so the escape character matches these prefixes.
+func escapeLikeWildcards(s string) string {
+	return strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(s)
+}
+
+// writeInvalidFilter answers 400 with a static HTML page carrying the
+// invalid_filter token; the detail text is always a static message and never
+// echoes the raw query value.
+func writeInvalidFilter(w http.ResponseWriter, detail, backHref, backLabel string) {
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.WriteHeader(http.StatusBadRequest)
+	fmt.Fprintf(w, `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Invalid filter</title></head>
+<body><main><h1>Invalid filter</h1><p><b>invalid_filter</b> — %s</p>
+<p><a href="%s">Back to %s</a></p></main></body></html>`, detail, backHref, backLabel)
+}
+
 func nameOr(name string, id int64) string {
 	if strings.TrimSpace(name) == "" {
 		return fmt.Sprintf("Entity %d", id)
@@ -324,7 +343,7 @@ func renderIndex(w http.ResponseWriter, r *http.Request, vm IndexVM) {
 		return
 	}
 	if r.Header.Get("HX-Request") == "true" {
-		_ = BrowseResults(vm).Render(r.Context(), w)
+		_ = BrowseResultsFragment(vm).Render(r.Context(), w)
 		return
 	}
 	_ = LayerPage(vm).Render(r.Context(), w)

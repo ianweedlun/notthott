@@ -55,7 +55,7 @@ LEFT JOIN public.v_field_provenance zn
 LEFT JOIN sp ON sp.entity_id = l.entity_id`
 
 const rareListWhere = `
- WHERE ($1 = '' OR COALESCE(f.name, '') ILIKE '%' || $1 || '%')
+ WHERE ($1 = '' OR COALESCE(f.name, '') ILIKE '%' || $1 || '%' ESCAPE '\')
    AND ($2 = '' OR COALESCE(f.zone_id, '') = $2)`
 
 func (s pgRareQuerier) RareList(ctx context.Context, q, zone string, page, pageSize int) ([]RareListRow, int64, error) {
@@ -66,6 +66,9 @@ func (s pgRareQuerier) RareList(ctx context.Context, q, zone string, page, pageS
 		pageSize = rarePageSize
 	}
 	q = strings.TrimSpace(q)
+	if q != "" {
+		q = escapeLikeWildcards(q)
+	}
 	zone = strings.TrimSpace(zone)
 
 	var total int64

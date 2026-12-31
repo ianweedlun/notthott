@@ -32,13 +32,16 @@ func (s poolIndexStore) VendorsIndexFiltered(ctx context.Context, q string, page
 		pageSize = 60
 	}
 	q = strings.TrimSpace(q)
+	if q != "" {
+		q = escapeLikeWildcards(q)
+	}
 	const whereVendor = `
  WHERE e.kind = 'vendor'
    AND ($1 = '' OR EXISTS (
        SELECT 1 FROM public.v_field_provenance vn
         WHERE vn.kind = e.kind AND vn.entity_id = e.id
           AND vn.property = 'name'
-          AND (vn.value_json #>> '{}') ILIKE '%' || $1 || '%'
+          AND (vn.value_json #>> '{}') ILIKE '%' || $1 || '%' ESCAPE '\'
    ))`
 	var total int64
 	if err := s.pool.QueryRow(ctx, `SELECT count(*)::bigint FROM public.entities e`+whereVendor, q).Scan(&total); err != nil {
