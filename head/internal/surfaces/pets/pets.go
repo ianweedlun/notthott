@@ -549,29 +549,50 @@ func handleBrowse(w http.ResponseWriter, r *http.Request) {
 }
 
 func handleDetail(w http.ResponseWriter, r *http.Request) {
+	wantJSON := r.URL.Query().Get("format") == "json"
 	rawID := strings.TrimSpace(platform.URLParam(r, "id"))
 	idVal, err := strconv.ParseInt(rawID, 10, 64)
 	if rawID == "" || err != nil || idVal <= 0 {
+		if wantJSON {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid_id", "detail": "Invalid family ID."})
+			return
+		}
 		http.Error(w, "Invalid family ID.", http.StatusBadRequest)
 		return
 	}
 	id := strconv.FormatInt(idVal, 10)
 	q, err := resolve(r.Context())
 	if err != nil {
+		if wantJSON {
+			writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": "unavailable", "detail": "database pool not configured"})
+			return
+		}
 		http.Error(w, "database pool not configured", http.StatusServiceUnavailable)
 		return
 	}
 	meta, err := q.BuildMeta(r.Context())
 	if err != nil {
+		if wantJSON {
+			writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "database_error", "detail": "database error: " + err.Error()})
+			return
+		}
 		http.Error(w, "database error: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
 	rec, err := q.Family(r.Context(), id)
 	if err != nil {
+		if wantJSON {
+			writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "database_error", "detail": "database error: " + err.Error()})
+			return
+		}
 		http.Error(w, "database error: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
 	if rec == nil {
+		if wantJSON {
+			writeJSON(w, http.StatusNotFound, map[string]any{"error": "not_found", "detail": "Pet family not available"})
+			return
+		}
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.WriteHeader(http.StatusNotFound)
 		_ = NotFoundPage(pageMetaFor("Family not available", meta), id).Render(r.Context(), w)
@@ -579,6 +600,10 @@ func handleDetail(w http.ResponseWriter, r *http.Request) {
 	}
 	stmts, err := q.Statements(r.Context(), id)
 	if err != nil {
+		if wantJSON {
+			writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "database_error", "detail": "database error: " + err.Error()})
+			return
+		}
 		http.Error(w, "database error: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
