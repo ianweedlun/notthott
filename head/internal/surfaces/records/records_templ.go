@@ -2632,7 +2632,7 @@ func DetailPage(meta render.PageMeta, vm DetailViewModel) templ.Component {
 				}()
 			}
 			ctx = templ.InitializeContext(ctx)
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 222, "<style>\n/* Locked S3 C (Sub-Nav Jump Bar + Section Cards) + S4 A (Side-by-Side Profile)\n   detail-page presentation. All rules are scoped under .wrap-detail so other\n   surfaces (browse, shell chrome) are untouched. */\n@media (min-height: 1200px) { body:has(.wrap-detail) { min-height: 0; } }\n.wrap-detail { line-height: 1.5; }\n.wrap-detail p, .wrap-detail li, .wrap-detail dd { text-wrap: pretty; }\n.wrap-detail a, .wrap-detail p, .wrap-detail td, .wrap-detail th, .wrap-detail dd, .wrap-detail dt, .wrap-detail li, .wrap-detail span { overflow-wrap: break-word; word-break: normal; }\n.wrap-detail details, .wrap-detail details * { overflow-wrap: anywhere; }\n.wrap-detail section[id], .wrap-detail div[id] { scroll-margin-top: 56px; }\n.rec-hero { display: grid; margin-bottom: 22px; }\n.rec-hero > * { min-width: 0; }\n.rec-hero-3c { grid-template-columns: 330px minmax(0, 1fr); gap: 28px; align-items: start; }\n.rec-hero-4a { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 20px; align-items: stretch; margin-bottom: 18px; }\n@media (max-width: 1023px) { .rec-hero-3c, .rec-hero-4a { grid-template-columns: minmax(0, 1fr); gap: 20px; } }\n.rec-hero-tip, .rec-hero-sum { min-width: 0; }\n.wrap-detail .rec-tooltip { width: 100%; max-width: 330px; background: linear-gradient(180deg, #101216 0%, #0b0c0f 100%); border: 1px solid #6b5f4a; border-radius: 4px; padding: 16px; box-shadow: 0 10px 26px rgba(0, 0, 0, .42); color: #e8e9ec; }\n.rec-tt-top { display: flex; align-items: flex-start; gap: 12px; }\n.rec-tooltip .tt-icon { flex: none; width: 40px; height: 40px; border-radius: 4px; border: 1px solid rgba(107, 95, 74, .55); overflow: hidden; }\n.rec-tooltip .tt-icon img { width: 100%; height: 100%; object-fit:cover; display: block; }\n.rec-tt-h1 { font-size: 22px; font-weight: 600; line-height: 1.28; margin: 0; overflow-wrap: break-word; word-break: normal; }\n.rec-tt-spell { color: #8fb3e8; }\n.rec-tt-sub { font-size: 12px; color: #b0b6be; margin: 6px 0 8px; line-height: 1.45; }\n.rec-tt-line { font-size: 14px; color: #e8e9ec; margin: 3px 0; font-variant-numeric: tabular-nums; }\n.rec-tt-line strong { font-weight: 600; }\n.rec-tt-amber { color: #c9a86a; }\n.rec-tt-desc { font-size: 13px; color: #e8e9ec; line-height: 1.48; margin: 10px 0 8px; white-space: pre-line; }\n.rec-tt-aura { font-size: 13px; color: #5eb98a; margin-top: 8px; white-space: pre-line; }\n.rec-quest-card { background: #14161a; border: 1px solid #2e3239; border-radius: 12px; padding: 18px; }\n.rec-quest-sub { font-size: 13px; color: #9aa0a8; margin-bottom: 4px; }\n.rec-quest-h1 { font-size: 22px; font-weight: 600; line-height: 1.25; letter-spacing: -0.01em; margin: 4px 0 8px; overflow-wrap: break-word; color: #e8e9ec; }\n.rec-quest-line { font-size: 14px; color: #b0b6be; margin: 0; }\n.wrap-detail .hero-sum-card { background: #14161a; border: 1px solid #23262c; border-radius: 12px; padding: 16px 18px; max-width: 620px; }\n.fact-grid { margin: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 24px; }\n.fg-cell { min-width: 0; border-bottom: 1px solid rgba(35, 38, 44, .7); padding-bottom: 7px; }\n.fg-cell dt { font-size: 12px; color: #b0b6be; margin-bottom: 2px; font-weight: 400; }\n.fg-cell dd { margin: 0; font-size: 14px; font-weight: 600; color: #e8e9ec; font-variant-numeric: tabular-nums; overflow-wrap: break-word; text-wrap: pretty; }\n.meta-strip { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 14px; margin-top: 12px; font-size: 12px; color: #9aa0a8; }\n.meta-strip .id-mono { font-family: ui-monospace, Menlo, monospace; font-size: 12px; border: 1px solid #2e3239; border-radius: 4px; padding: 1px 7px; color: #b0b6be; }\n.meta-strip a { font-size: 12px; color: #b0b6be; }\n.meta-strip a:hover { color: #5eb98a; }\n@media (max-width: 767px) {\n  .wrap-detail .hero-sum-card { background: transparent; border: 0; padding: 0 2px; max-width: 100%; }\n  .fact-grid { gap: 8px 16px; }\n}\n.rec-subnav { position: sticky; top: 0; z-index: 30; background: #0d0e11; border-top: 1px solid #23262c; border-bottom: 1px solid #23262c; display: flex; flex-wrap: wrap; gap: 4px 22px; padding: 8px 2px; margin-bottom: 18px; }\n.rec-subnav-a { font-size: 13px; color: #b0b6be; padding: 4px 0; border-bottom: 2px solid transparent; font-weight: 500; text-decoration: none; }\n.rec-subnav-a:hover, .rec-subnav-a.on { color: #5eb98a; border-bottom-color: #5eb98a; }\n@media (max-width: 639px) {\n  .rec-subnav { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; gap: 16px; padding: 6px 0; margin-bottom: 12px; }\n  .rec-subnav-a { white-space: nowrap; flex: none; font-size: 12px; }\n}\n.sec-flow { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; min-width: 0; }\n.rec-extra-flow { margin-top: 18px; }\n.pair-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; min-width: 0; }\n.pair-grid > * { min-width: 0; }\n@media (max-width: 1023px) { .pair-grid { grid-template-columns: minmax(0, 1fr); } }\n.sec-card { background: #14161a; border: 1px solid #23262c; border-radius: 12px; padding: 18px 20px; min-width: 0; }\n@media (max-width: 639px) { .sec-card { padding: 14px 10px; } }\n.rec-h2, .sec-card h2.rec-h2 { font-family: inherit; font-size: 18px; font-weight: 600; letter-spacing: -0.01em; line-height: 1.3; margin: 0 0 12px; color: #e8e9ec; text-transform: none; }\n.rec-h3, .rec-drawer h2, .record-fields-drawer h2 { font-family: inherit; font-size: 13px; font-weight: 600; margin: 0 0 8px; color: #e8e9ec; text-transform: none; letter-spacing: 0; }\n.rec-subh, .rec-chain-check h2 { font-family: inherit; font-size: 14px; font-weight: 600; margin: 16px 0 8px; color: #e8e9ec; text-transform: none; letter-spacing: 0; }\n.rec-kv { margin: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 24px; }\n.rec-kv-row { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 7px 0; border-bottom: 1px solid rgba(35, 38, 44, .65); min-width: 0; }\n.rec-kv dt { font-size: 13px; color: #b0b6be; flex: none; font-weight: 400; }\n.rec-kv dd { margin: 0; font-size: 14px; color: #e8e9ec; font-variant-numeric: tabular-nums; text-align: right; overflow-wrap: break-word; font-weight: 500; text-wrap: pretty; }\n@media (max-width: 767px) { .rec-kv { grid-template-columns: minmax(0, 1fr); } }\n.quiet-line { font-size: 13px; color: #b0b6be; margin: 0 0 10px; overflow-wrap: break-word; }\n.rec-muted { font-size: 13px; color: #9aa0a8; }\n.rec-missing { color: #9aa0a8; font-size: 12px; font-style: italic; }\n.note-amber { display: flex; align-items: flex-start; gap: 10px; color: #c9a86a; font-size: 14px; margin: 0; line-height: 1.45; max-width: 68ch; }\n.dot-amber { width: 7px; height: 7px; border-radius: 50%; background: #c9a86a; flex: none; margin-top: 7px; }\n.rec-sum-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; font-size: 14px; }\n.rec-sum-list a { color: #e8e9ec; text-decoration: none; border-bottom: 1px solid #2e3239; }\n.rec-sum-list a:hover { color: #5eb98a; border-bottom-color: #5eb98a; }\n.obj-text { font-size: 15px; line-height: 1.6; margin: 0 0 12px; max-width: 68ch; color: #e8e9ec; }\n.rec-endpoint-line { margin: 0 0 4px; }\n.rec-endpoint-prefix { color: #9aa0a8; }\n.sec-card table, .rec-tbl-wrap table, .record-fields-drawer table, .rec-drawer table { width: 100%; border-collapse: collapse; }\n.sec-card table { font-size: 14px; }\n.sec-card table th { text-align: left; font-size: 12px; font-weight: 500; color: #b0b6be; padding: 9px 12px 9px 0; border-bottom: 1px solid #2e3239; vertical-align: bottom; background: transparent; }\n.sec-card table td { padding: 9px 12px 9px 0; border-bottom: 1px solid #23262c; vertical-align: middle; font-size: 14px; color: #e8e9ec; }\n.sec-card table th:last-child, .sec-card table td:last-child { padding-right: 0; }\n.sec-card table tbody tr:hover td { background: rgba(24, 26, 31, .6); }\n.record-fields-drawer table, .rec-drawer table { font-size: 13px; }\n.record-fields-drawer table th, .rec-drawer table th { text-align: left; font-weight: 500; font-size: 12px; color: #b0b6be; padding: 6px 8px 6px 0; border-bottom: 1px solid #23262c; background: transparent; }\n.record-fields-drawer table td, .rec-drawer table td { padding: 6px 8px 6px 0; border-bottom: 1px solid #23262c; font-size: 13px; vertical-align: top; color: #e8e9ec; }\n.rec-tbl-wrap { overflow-x: auto; max-width: 100%; }\n.rec-drawer, .record-fields-drawer { background: #14161a; border: 1px solid #23262c; border-radius: 10px; margin-bottom: 10px; }\n.rec-drawer > summary, .record-fields-drawer > summary { list-style: none; display: flex; align-items: center; gap: 10px; padding: 12px 14px; cursor: pointer; font-size: 13px; font-weight: 500; color: #e8e9ec; min-height: 44px; }\n.rec-drawer > summary::-webkit-details-marker, .record-fields-drawer > summary::-webkit-details-marker { display: none; }\n.rec-drawer > summary:hover, .record-fields-drawer > summary:hover { background: #181a1f; }\n.rec-drawer[open] > summary, .record-fields-drawer[open] > summary { border-bottom: 1px solid #23262c; }\n.rec-drawer-body { padding: 14px; }\n.rec-drawers { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; min-width: 0; }\n.rec-sec details:not(.rec-drawer), .wrap-detail .record-map-prov, .wrap-detail .record-section-prov, .wrap-detail details.record-inline-prov { font-size: 12px; color: #9aa0a8; margin-top: 8px; }\n.rec-sec details:not(.rec-drawer) > summary, .record-map-prov > summary, .record-section-prov > summary { cursor: pointer; font-size: 12px; }\n.rec-fields-note { font-size: 12px; color: #9aa0a8; margin: 8px 0 0; }\n.rec-model-plain { background: transparent; border: 0; padding: 0; }\n.rec-model-plain .model-canvas-wrap { border: 1px solid #23262c; border-radius: 8px; background: #0d0e11; }\n.rec-model-plain .model-table th, .rec-model-plain .model-table td { font-size: 12px; }\n.rec-model-empty { font-size: 12px; color: #9aa0a8; }\n.zhead.rec-npc-head { background: #14161a; border: 1px solid #2e3239; border-radius: 12px; padding: 18px 20px; }\n.rec-npc-sub { font-size: 13px; color: #9aa0a8; margin-bottom: 4px; }\n.rec-npc-h1 { font-size: 24px; font-weight: 600; letter-spacing: -0.02em; margin: 0 0 8px; color: #e8e9ec; overflow-wrap: break-word; }\n.rec-npc-meta, .vendor-summary { font-size: 14px; color: #b0b6be; display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; }\n.rec-npc-meta a, .vendor-summary a { color: #e8e9ec; font-weight: 500; }\n.rec-sep { color: #6c727a; }\n.rec-tag-quiet { display: inline-block; font-size: 12px; color: #b0b6be; border: 1px solid #2e3239; border-radius: 999px; padding: 1px 9px; }\n.rec-coord-bare { font-size: 13px; color: #e8e9ec; font-variant-numeric: tabular-nums; }\n.rec-split-a { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); gap: 20px; align-items: start; margin-top: 18px; }\n.rec-split-a > .rec-loc-card { grid-column: 2; grid-row: 1; }\n.rec-split-a > .rec-main-card, .rec-split-a > .rec-main-col { grid-column: 1; grid-row: 1; min-width: 0; }\n.rec-main-col { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }\n.rec-split-a.rec-split-single { grid-template-columns: minmax(0, 1fr); }\n.rec-split-a.rec-split-single > .rec-loc-card, .rec-split-a.rec-split-single > .rec-main-card { grid-column: auto; grid-row: auto; }\n@media (max-width: 1023px) {\n  .rec-split-a { grid-template-columns: minmax(0, 1fr); }\n  .rec-split-a > * { grid-column: auto !important; grid-row: auto !important; }\n}\n.wrap-detail .record-map { margin: 10px auto; max-width: 560px; width: 100%; }\n.wrap-detail .record-map > div, .wrap-detail .rec-map-stage { position: relative; }\n.wrap-detail .record-map img, .wrap-detail .record-map svg { max-width: 100%; }\n.ic-cell { display: flex; align-items: center; gap: 10px; min-width: 0; }\n.rec-row-ic { width: 22px; height: 22px; border-radius: 4px; flex: none; object-fit:cover; border: 1px solid #2e3239; background: #1c2026; }\n.rec-gen-head-row { max-width: 100%; }\n.rec-gen-head-text { min-width: 0 !important; flex: 1 1 auto; max-width: 100%; }\n.rec-gen-title { overflow-wrap: anywhere; max-width: 100%; }\n.rec-rate { color: #9aa0a8; font-size: 13px; white-space: nowrap; }\n.restock-note { display: block; font-size: 12px; color: #9aa0a8; margin-top: 2px; }\n.num-c { font-variant-numeric: tabular-nums; color: #e8e9ec; white-space: nowrap; }\n.price-c { font-weight: 500; }\n.sells-clean .col-source { display: none; }\n.coord-txt { color: #9aa0a8; font-size: 12px; font-variant-numeric: tabular-nums; margin-left: 8px; white-space: nowrap; }\n@media (max-width: 639px) { .coord-txt { display: block; margin-left: 0; margin-top: 2px; white-space: normal; } }\n.rec-steps { list-style: none; margin: 0; padding: 0; counter-reset: recstep; }\n.rec-steps > li { counter-increment: recstep; position: relative; padding: 9px 0 9px 32px; border-bottom: 1px solid #23262c; font-size: 14px; }\n.rec-steps > li::before { content: counter(recstep); position: absolute; left: 0; top: 9px; font-size: 12px; font-family: ui-monospace, Menlo, monospace; color: #5eb98a; border: 1px solid rgba(94, 185, 138, .35); width: 22px; height: 22px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; }\n.rec-steps > li:last-child { border-bottom: 0; }\n.rec-steps > li > .font-medium { font-size: 13px; font-weight: 500; color: #b0b6be; }\n[data-reward-group] h3 { font-size: 14px; font-weight: 600; margin: 16px 0 8px; color: #e8e9ec; }\n[data-reward-group] ul { list-style: none; padding: 0; margin: 0; }\n[data-reward-group=\"received\"] ul, [data-reward-group=\"choice\"] ul { display: grid; gap: 6px; }\n[data-reward-group=\"reputation\"] ul { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 20px; }\n[data-reward-group=\"reputation\"] li { display: flex; align-items: baseline; gap: 8px; font-size: 13px; min-width: 0; }\n@media (max-width: 767px) { [data-reward-group=\"reputation\"] ul { grid-template-columns: minmax(0, 1fr); } }\n[data-reward-group=\"money\"] { border-bottom: 1px solid #23262c; padding-bottom: 8px; }\n.rec-chain-card .rec-chain-sec { min-width: 0; }\n.rec-chain-check { min-width: 0; }\n.rec-subhead { display: block; font-family: inherit; font-size: 14px; font-weight: 600; margin: 12px 0 8px; color: #e8e9ec; }\n.rec-chain-check > h2, .rec-chain-check > .rec-subhead { margin-top: 16px; padding-top: 14px; border-top: 1px solid #23262c; }\n.rec-chain-check p { text-wrap: pretty; }\n.rec-sec details.rec-inline-details { font-size: 12px; color: #9aa0a8; margin-top: 8px; border-top: 1px solid #23262c; padding-top: 8px; }\n.rec-sec details.rec-inline-details > summary { cursor: pointer; font-size: 13px; font-weight: 500; color: #e8e9ec; }\n.rec-sec details.rec-inline-details .rec-drawer-body { padding: 8px 0 0; }\n.rec-chk-table { width: 100%; border-collapse: collapse; }\n.rec-chk-table td { border: 0 !important; padding: 0 !important; }\n.chk-row { display: flex; align-items: flex-start; gap: 10px; padding: 7px 0; cursor: pointer; min-height: 36px; }\n.chk-row input { margin: 3px 0 0; width: 16px; height: 16px; accent-color: #5eb98a; flex: none; }\n.rec-chain-check .flex.items-start { gap: 10px; }\n.rec-chain-check .rec-chk-foot { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 8px; }\n.rec-chain-check .rec-chk-count { font-size: 12px; color: #5eb98a; font-variant-numeric: tabular-nums; }\n.rec-chain-check button#guide-clear { background: transparent; border: 1px solid #2e3239; color: #b0b6be; font-size: 12px; border-radius: 6px; padding: 5px 10px; cursor: pointer; }\n.rec-chain-check button#guide-clear:hover { border-color: #5eb98a; color: #e8e9ec; }\n.rec-diff-notes { margin-top: 10px; }\n@media (max-width: 640px) { .trainers-table th, .trainers-table td { padding-left: 0.25rem; padding-right: 0.25rem; } }\n@media (max-width: 639px) {\n  .spell-ranks-table th:nth-child(5), .spell-ranks-table th:nth-child(6),\n  .spell-ranks-table td:nth-child(5), .spell-ranks-table td:nth-child(6) { display: none; }\n}\n\t\t</style> <div class=\"wrap-detail rec-detail\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 222, "<style>\n/* Locked S3 C (Sub-Nav Jump Bar + Section Cards) + S4 A (Side-by-Side Profile)\n   detail-page presentation. All rules are scoped under .wrap-detail so other\n   surfaces (browse, shell chrome) are untouched. */\n@media (min-height: 1200px) { body:has(.wrap-detail) { min-height: 0; } }\n.wrap-detail { line-height: 1.5; }\n.wrap-detail p, .wrap-detail li, .wrap-detail dd { text-wrap: pretty; }\n.wrap-detail a, .wrap-detail p, .wrap-detail td, .wrap-detail th, .wrap-detail dd, .wrap-detail dt, .wrap-detail li, .wrap-detail span { overflow-wrap: break-word; word-break: normal; }\n.wrap-detail details, .wrap-detail details * { overflow-wrap: anywhere; }\n.wrap-detail section[id], .wrap-detail div[id] { scroll-margin-top: 56px; }\n.rec-hero { display: grid; margin-bottom: 22px; }\n.rec-hero > * { min-width: 0; }\n.rec-hero-3c { grid-template-columns: 330px minmax(0, 1fr); gap: 28px; align-items: start; }\n.rec-hero-4a { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 20px; align-items: stretch; margin-bottom: 18px; }\n@media (max-width: 1023px) { .rec-hero-3c, .rec-hero-4a { grid-template-columns: minmax(0, 1fr); gap: 20px; } }\n.rec-hero-tip, .rec-hero-sum { min-width: 0; }\n.wrap-detail .rec-tooltip { width: 100%; max-width: 330px; background: linear-gradient(180deg, #101216 0%, #0b0c0f 100%); border: 1px solid #6b5f4a; border-radius: 4px; padding: 16px; box-shadow: 0 10px 26px rgba(0, 0, 0, .42); color: #e8e9ec; }\n.rec-tt-top { display: flex; align-items: flex-start; gap: 12px; }\n.rec-tooltip .tt-icon { flex: none; width: 40px; height: 40px; border-radius: 4px; border: 1px solid rgba(107, 95, 74, .55); overflow: hidden; }\n.rec-tooltip .tt-icon img { width: 100%; height: 100%; object-fit:cover; display: block; }\n.rec-tt-h1 { font-size: 22px; font-weight: 600; line-height: 1.28; margin: 0; overflow-wrap: break-word; word-break: normal; }\n.rec-tt-spell { color: #8fb3e8; }\n.rec-tt-sub { font-size: 12px; color: #b0b6be; margin: 6px 0 8px; line-height: 1.45; }\n.rec-tt-line { font-size: 14px; color: #e8e9ec; margin: 3px 0; font-variant-numeric: tabular-nums; }\n.rec-tt-line strong { font-weight: 600; }\n.rec-tt-amber { color: #c9a86a; }\n.rec-tt-desc { font-size: 13px; color: #e8e9ec; line-height: 1.48; margin: 10px 0 8px; white-space: pre-line; }\n.rec-tt-aura { font-size: 13px; color: #5eb98a; margin-top: 8px; white-space: pre-line; }\n.rec-quest-card { background: #14161a; border: 1px solid #2e3239; border-radius: 12px; padding: 18px; }\n.rec-quest-sub { font-size: 13px; color: #9aa0a8; margin-bottom: 4px; }\n.rec-quest-h1 { font-size: 22px; font-weight: 600; line-height: 1.25; letter-spacing: -0.01em; margin: 4px 0 8px; overflow-wrap: break-word; color: #e8e9ec; }\n.rec-quest-line { font-size: 14px; color: #b0b6be; margin: 0; }\n.wrap-detail .hero-sum-card { background: #14161a; border: 1px solid #23262c; border-radius: 12px; padding: 16px 18px; max-width: 620px; }\n.fact-grid { margin: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 24px; }\n.fg-cell { min-width: 0; border-bottom: 1px solid rgba(35, 38, 44, .7); padding-bottom: 7px; }\n.fg-cell dt { font-size: 12px; color: #b0b6be; margin-bottom: 2px; font-weight: 400; }\n.fg-cell dd { margin: 0; font-size: 14px; font-weight: 600; color: #e8e9ec; font-variant-numeric: tabular-nums; overflow-wrap: break-word; text-wrap: pretty; }\n.meta-strip { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 14px; margin-top: 12px; font-size: 12px; color: #9aa0a8; }\n.meta-strip .id-mono { font-family: ui-monospace, Menlo, monospace; font-size: 12px; border: 1px solid #2e3239; border-radius: 4px; padding: 1px 7px; color: #b0b6be; }\n.meta-strip a { font-size: 12px; color: #b0b6be; }\n.meta-strip a:hover { color: #5eb98a; }\n@media (max-width: 767px) {\n  .wrap-detail .hero-sum-card { background: transparent; border: 0; padding: 0 2px; max-width: 100%; }\n  .fact-grid { gap: 8px 16px; }\n}\n.rec-subnav { position: sticky; top: 0; z-index: 30; background: #0d0e11; border-top: 1px solid #23262c; border-bottom: 1px solid #23262c; display: flex; flex-wrap: wrap; gap: 4px 22px; padding: 8px 2px; margin-bottom: 18px; }\n.rec-subnav-a { font-size: 13px; color: #b0b6be; padding: 4px 0; border-bottom: 2px solid transparent; font-weight: 500; text-decoration: none; }\n.rec-subnav-a:hover, .rec-subnav-a.on { color: #5eb98a; border-bottom-color: #5eb98a; }\n@media (max-width: 639px) {\n  .rec-subnav { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; gap: 16px; padding: 6px 0; margin-bottom: 12px; }\n  .rec-subnav-a { white-space: nowrap; flex: none; font-size: 12px; }\n}\n.sec-flow { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; min-width: 0; }\n.rec-extra-flow { margin-top: 18px; }\n.pair-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; min-width: 0; }\n.pair-grid > * { min-width: 0; }\n@media (max-width: 1023px) { .pair-grid { grid-template-columns: minmax(0, 1fr); } }\n.sec-card { background: #14161a; border: 1px solid #23262c; border-radius: 12px; padding: 18px 20px; min-width: 0; }\n@media (max-width: 639px) { .sec-card { padding: 14px 10px; } }\n.rec-h2, .sec-card h2.rec-h2 { font-family: inherit; font-size: 18px; font-weight: 600; letter-spacing: -0.01em; line-height: 1.3; margin: 0 0 12px; color: #e8e9ec; text-transform: none; }\n.rec-h3, .rec-drawer h2, .record-fields-drawer h2 { font-family: inherit; font-size: 13px; font-weight: 600; margin: 0 0 8px; color: #e8e9ec; text-transform: none; letter-spacing: 0; }\n.rec-subh, .rec-chain-check h2 { font-family: inherit; font-size: 14px; font-weight: 600; margin: 16px 0 8px; color: #e8e9ec; text-transform: none; letter-spacing: 0; }\n.rec-kv { margin: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 24px; }\n.rec-kv-row { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 7px 0; border-bottom: 1px solid rgba(35, 38, 44, .65); min-width: 0; }\n.rec-kv dt { font-size: 13px; color: #b0b6be; flex: none; font-weight: 400; }\n.rec-kv dd { margin: 0; font-size: 14px; color: #e8e9ec; font-variant-numeric: tabular-nums; text-align: right; overflow-wrap: break-word; font-weight: 500; text-wrap: pretty; }\n@media (max-width: 767px) { .rec-kv { grid-template-columns: minmax(0, 1fr); } }\n.quiet-line { font-size: 13px; color: #b0b6be; margin: 0 0 10px; overflow-wrap: break-word; }\n.rec-muted { font-size: 13px; color: #9aa0a8; }\n.rec-missing { color: #9aa0a8; font-size: 12px; font-style: italic; }\n.note-amber { display: flex; align-items: flex-start; gap: 10px; color: #c9a86a; font-size: 14px; margin: 0; line-height: 1.45; max-width: 68ch; }\n.dot-amber { width: 7px; height: 7px; border-radius: 50%; background: #c9a86a; flex: none; margin-top: 7px; }\n.rec-sum-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; font-size: 14px; }\n.rec-sum-list a { color: #e8e9ec; text-decoration: none; border-bottom: 1px solid #2e3239; }\n.rec-sum-list a:hover { color: #5eb98a; border-bottom-color: #5eb98a; }\n.obj-text { font-size: 15px; line-height: 1.6; margin: 0 0 12px; max-width: 68ch; color: #e8e9ec; }\n.rec-endpoint-line { margin: 0 0 4px; }\n.rec-endpoint-prefix { color: #9aa0a8; }\n.sec-card table, .rec-tbl-wrap table, .record-fields-drawer table, .rec-drawer table { width: 100%; border-collapse: collapse; }\n.sec-card table { font-size: 14px; }\n.sec-card table th { text-align: left; font-size: 12px; font-weight: 500; color: #b0b6be; padding: 9px 12px 9px 0; border-bottom: 1px solid #2e3239; vertical-align: bottom; background: transparent; }\n.sec-card table td { padding: 9px 12px 9px 0; border-bottom: 1px solid #23262c; vertical-align: middle; font-size: 14px; color: #e8e9ec; }\n.sec-card table th:last-child, .sec-card table td:last-child { padding-right: 0; }\n.sec-card table tbody tr:hover td { background: rgba(24, 26, 31, .6); }\n.record-fields-drawer table, .rec-drawer table { font-size: 13px; }\n.record-fields-drawer table th, .rec-drawer table th { text-align: left; font-weight: 500; font-size: 12px; color: #b0b6be; padding: 6px 8px 6px 0; border-bottom: 1px solid #23262c; background: transparent; }\n.record-fields-drawer table td, .rec-drawer table td { padding: 6px 8px 6px 0; border-bottom: 1px solid #23262c; font-size: 13px; vertical-align: top; color: #e8e9ec; }\n.rec-tbl-wrap { overflow-x: auto; max-width: 100%; }\n.rec-drawer, .record-fields-drawer { background: #14161a; border: 1px solid #23262c; border-radius: 10px; margin-bottom: 10px; }\n.rec-drawer > summary, .record-fields-drawer > summary { list-style: none; display: flex; align-items: center; gap: 10px; padding: 12px 14px; cursor: pointer; font-size: 13px; font-weight: 500; color: #e8e9ec; min-height: 44px; }\n.rec-drawer > summary::-webkit-details-marker, .record-fields-drawer > summary::-webkit-details-marker { display: none; }\n.rec-drawer > summary:hover, .record-fields-drawer > summary:hover { background: #181a1f; }\n.rec-drawer[open] > summary, .record-fields-drawer[open] > summary { border-bottom: 1px solid #23262c; }\n.rec-drawer-body { padding: 14px; }\n.rec-drawers { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; min-width: 0; }\n.rec-sec details:not(.rec-drawer), .wrap-detail .record-map-prov, .wrap-detail .record-section-prov, .wrap-detail details.record-inline-prov { font-size: 12px; color: #9aa0a8; margin-top: 8px; }\n.rec-sec details:not(.rec-drawer) > summary, .record-map-prov > summary, .record-section-prov > summary { cursor: pointer; font-size: 12px; }\n.rec-fields-note { font-size: 12px; color: #9aa0a8; margin: 8px 0 0; }\n.rec-model-plain { background: transparent; border: 0; padding: 0; }\n.rec-model-plain .model-canvas-wrap { border: 1px solid #23262c; border-radius: 8px; background: #0d0e11; }\n.rec-model-plain .model-table th, .rec-model-plain .model-table td { font-size: 12px; }\n.rec-model-empty { font-size: 12px; color: #9aa0a8; }\n.zhead.rec-npc-head { background: #14161a; border: 1px solid #2e3239; border-radius: 12px; padding: 18px 20px; }\n.rec-npc-sub { font-size: 13px; color: #9aa0a8; margin-bottom: 4px; }\n.rec-npc-h1 { font-size: 24px; font-weight: 600; letter-spacing: -0.02em; margin: 0 0 8px; color: #e8e9ec; overflow-wrap: break-word; }\n.rec-npc-meta, .vendor-summary { font-size: 14px; color: #b0b6be; display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; }\n.rec-npc-meta a, .vendor-summary a { color: #e8e9ec; font-weight: 500; }\n.rec-sep { color: #6c727a; }\n.rec-tag-quiet { display: inline-block; font-size: 12px; color: #b0b6be; border: 1px solid #2e3239; border-radius: 999px; padding: 1px 9px; }\n.rec-coord-bare { font-size: 13px; color: #e8e9ec; font-variant-numeric: tabular-nums; }\n.rec-split-a { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); gap: 20px; align-items: start; margin-top: 18px; }\n.rec-split-a > .rec-loc-card { grid-column: 2; grid-row: 1; }\n.rec-split-a > .rec-main-card, .rec-split-a > .rec-main-col { grid-column: 1; grid-row: 1; min-width: 0; }\n.rec-main-col { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }\n.rec-split-a.rec-split-single { grid-template-columns: minmax(0, 1fr); }\n.rec-split-a.rec-split-single > .rec-loc-card, .rec-split-a.rec-split-single > .rec-main-card { grid-column: auto; grid-row: auto; }\n@media (max-width: 1023px) {\n  .rec-split-a { grid-template-columns: minmax(0, 1fr); }\n  .rec-split-a > * { grid-column: auto !important; grid-row: auto !important; }\n}\n.wrap-detail .record-map { margin: 10px auto; max-width: 560px; width: 100%; }\n.wrap-detail .record-map > div, .wrap-detail .rec-map-stage { position: relative; }\n.wrap-detail .record-map img, .wrap-detail .record-map svg { max-width: 100%; }\n.ic-cell { display: flex; align-items: center; gap: 10px; min-width: 0; }\n.rec-row-ic { width: 22px; height: 22px; border-radius: 4px; flex: none; object-fit:cover; border: 1px solid #2e3239; background: #1c2026; }\n.rec-gen-head-row { max-width: 100%; }\n.rec-gen-head-text { min-width: 0 !important; flex: 1 1 auto; max-width: 100%; }\n.rec-gen-title { overflow-wrap: anywhere; max-width: 100%; }\n.wrap-detail:has(> .rec-gen-head-row) details td .break-words { overflow-wrap: anywhere; word-break: normal; }\n.rec-rate { color: #9aa0a8; font-size: 13px; white-space: nowrap; }\n.restock-note { display: block; font-size: 12px; color: #9aa0a8; margin-top: 2px; }\n.num-c { font-variant-numeric: tabular-nums; color: #e8e9ec; white-space: nowrap; }\n.price-c { font-weight: 500; }\n.sells-clean .col-source { display: none; }\n.coord-txt { color: #9aa0a8; font-size: 12px; font-variant-numeric: tabular-nums; margin-left: 8px; white-space: nowrap; }\n@media (max-width: 639px) { .coord-txt { display: block; margin-left: 0; margin-top: 2px; white-space: normal; } }\n.rec-steps { list-style: none; margin: 0; padding: 0; counter-reset: recstep; }\n.rec-steps > li { counter-increment: recstep; position: relative; padding: 9px 0 9px 32px; border-bottom: 1px solid #23262c; font-size: 14px; }\n.rec-steps > li::before { content: counter(recstep); position: absolute; left: 0; top: 9px; font-size: 12px; font-family: ui-monospace, Menlo, monospace; color: #5eb98a; border: 1px solid rgba(94, 185, 138, .35); width: 22px; height: 22px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; }\n.rec-steps > li:last-child { border-bottom: 0; }\n.rec-steps > li > .font-medium { font-size: 13px; font-weight: 500; color: #b0b6be; }\n[data-reward-group] h3 { font-size: 14px; font-weight: 600; margin: 16px 0 8px; color: #e8e9ec; }\n[data-reward-group] ul { list-style: none; padding: 0; margin: 0; }\n[data-reward-group=\"received\"] ul, [data-reward-group=\"choice\"] ul { display: grid; gap: 6px; }\n[data-reward-group=\"reputation\"] ul { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 20px; }\n[data-reward-group=\"reputation\"] li { display: flex; align-items: baseline; gap: 8px; font-size: 13px; min-width: 0; }\n@media (max-width: 767px) { [data-reward-group=\"reputation\"] ul { grid-template-columns: minmax(0, 1fr); } }\n[data-reward-group=\"money\"] { border-bottom: 1px solid #23262c; padding-bottom: 8px; }\n.rec-chain-card .rec-chain-sec { min-width: 0; }\n.rec-chain-check { min-width: 0; }\n.rec-subhead { display: block; font-family: inherit; font-size: 14px; font-weight: 600; margin: 12px 0 8px; color: #e8e9ec; }\n.rec-chain-check > h2, .rec-chain-check > .rec-subhead { margin-top: 16px; padding-top: 14px; border-top: 1px solid #23262c; }\n.rec-chain-check p { text-wrap: pretty; }\n.rec-sec details.rec-inline-details { font-size: 12px; color: #9aa0a8; margin-top: 8px; border-top: 1px solid #23262c; padding-top: 8px; }\n.rec-sec details.rec-inline-details > summary { cursor: pointer; font-size: 13px; font-weight: 500; color: #e8e9ec; }\n.rec-sec details.rec-inline-details .rec-drawer-body { padding: 8px 0 0; }\n.rec-chk-table { width: 100%; border-collapse: collapse; }\n.rec-chk-table td { border: 0 !important; padding: 0 !important; }\n.chk-row { display: flex; align-items: flex-start; gap: 10px; padding: 7px 0; cursor: pointer; min-height: 36px; }\n.chk-row input { margin: 3px 0 0; width: 16px; height: 16px; accent-color: #5eb98a; flex: none; }\n.rec-chain-check .flex.items-start { gap: 10px; }\n.rec-chain-check .rec-chk-foot { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 8px; }\n.rec-chain-check .rec-chk-count { font-size: 12px; color: #5eb98a; font-variant-numeric: tabular-nums; }\n.rec-chain-check button#guide-clear { background: transparent; border: 1px solid #2e3239; color: #b0b6be; font-size: 12px; border-radius: 6px; padding: 5px 10px; cursor: pointer; }\n.rec-chain-check button#guide-clear:hover { border-color: #5eb98a; color: #e8e9ec; }\n.rec-diff-notes { margin-top: 10px; }\n@media (max-width: 640px) { .trainers-table th, .trainers-table td { padding-left: 0.25rem; padding-right: 0.25rem; } }\n@media (max-width: 639px) {\n  .spell-ranks-table th:nth-child(5), .spell-ranks-table th:nth-child(6),\n  .spell-ranks-table td:nth-child(5), .spell-ranks-table td:nth-child(6) { display: none; }\n}\n\t\t</style> <div class=\"wrap-detail rec-detail\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -2659,7 +2659,7 @@ func DetailPage(meta render.PageMeta, vm DetailViewModel) templ.Component {
 			var templ_7745c5c3_Var125 string
 			templ_7745c5c3_Var125, templ_7745c5c3_Err = templruntime.NewAttributeExpression(templ.SafeURL("/" + vm.Meta.Plural)).ResolveURL(ctx)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 737, Col: 54}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 738, Col: 54}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var125)
 			if templ_7745c5c3_Err != nil {
@@ -2672,7 +2672,7 @@ func DetailPage(meta render.PageMeta, vm DetailViewModel) templ.Component {
 			var templ_7745c5c3_Var126 string
 			templ_7745c5c3_Var126, templ_7745c5c3_Err = templ.JoinStringErrs(vm.Meta.Label)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 737, Col: 72}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 738, Col: 72}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var126))
 			if templ_7745c5c3_Err != nil {
@@ -2685,7 +2685,7 @@ func DetailPage(meta render.PageMeta, vm DetailViewModel) templ.Component {
 			var templ_7745c5c3_Var127 string
 			templ_7745c5c3_Var127, templ_7745c5c3_Err = templ.JoinStringErrs(vm.ID)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 738, Col: 17}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 739, Col: 17}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var127))
 			if templ_7745c5c3_Err != nil {
@@ -2745,7 +2745,7 @@ func DetailPage(meta render.PageMeta, vm DetailViewModel) templ.Component {
 				var templ_7745c5c3_Var128 string
 				templ_7745c5c3_Var128, templ_7745c5c3_Err = templ.JoinStringErrs(vm.Meta.Upper)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 763, Col: 75}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 764, Col: 75}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var128))
 				if templ_7745c5c3_Err != nil {
@@ -2758,7 +2758,7 @@ func DetailPage(meta render.PageMeta, vm DetailViewModel) templ.Component {
 				var templ_7745c5c3_Var129 string
 				templ_7745c5c3_Var129, templ_7745c5c3_Err = templ.JoinStringErrs(vm.ID)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 763, Col: 86}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 764, Col: 86}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var129))
 				if templ_7745c5c3_Err != nil {
@@ -2771,7 +2771,7 @@ func DetailPage(meta render.PageMeta, vm DetailViewModel) templ.Component {
 				var templ_7745c5c3_Var130 string
 				templ_7745c5c3_Var130, templ_7745c5c3_Err = templ.JoinStringErrs(heroName(vm))
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 765, Col: 84}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 766, Col: 84}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var130))
 				if templ_7745c5c3_Err != nil {
@@ -2789,7 +2789,7 @@ func DetailPage(meta render.PageMeta, vm DetailViewModel) templ.Component {
 					var templ_7745c5c3_Var131 string
 					templ_7745c5c3_Var131, templ_7745c5c3_Err = templ.JoinStringErrs(vm.SummaryLine)
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 767, Col: 63}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 768, Col: 63}
 					}
 					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var131))
 					if templ_7745c5c3_Err != nil {
@@ -3019,7 +3019,7 @@ func DetailPage(meta render.PageMeta, vm DetailViewModel) templ.Component {
 				var templ_7745c5c3_Var132 string
 				templ_7745c5c3_Var132, templ_7745c5c3_Err = templruntime.NewAttributeExpression(templ.SafeURL("/api/v1/" + vm.Meta.Plural + "/" + fmt.Sprintf("%s", vm.ID))).ResolveURL(ctx)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 835, Col: 126}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 836, Col: 126}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var132)
 				if templ_7745c5c3_Err != nil {
@@ -3071,7 +3071,7 @@ func detailSectionNav(vm DetailViewModel) templ.Component {
 					var templ_7745c5c3_Var134 string
 					templ_7745c5c3_Var134, templ_7745c5c3_Err = templ.JoinStringErrs(" ")
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 871, Col: 10}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 872, Col: 10}
 					}
 					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var134))
 					if templ_7745c5c3_Err != nil {
@@ -3085,7 +3085,7 @@ func detailSectionNav(vm DetailViewModel) templ.Component {
 				var templ_7745c5c3_Var135 string
 				templ_7745c5c3_Var135, templ_7745c5c3_Err = templruntime.NewAttributeExpression(templ.SafeURL(a.Href)).ResolveURL(ctx)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 873, Col: 35}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 874, Col: 35}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var135)
 				if templ_7745c5c3_Err != nil {
@@ -3098,7 +3098,7 @@ func detailSectionNav(vm DetailViewModel) templ.Component {
 				var templ_7745c5c3_Var136 string
 				templ_7745c5c3_Var136, templ_7745c5c3_Err = templ.JoinStringErrs(a.Label)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 873, Col: 47}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 874, Col: 47}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var136))
 				if templ_7745c5c3_Err != nil {
@@ -3236,7 +3236,7 @@ func diffBadgeInline(b *ItemDiffBadgeVM) templ.Component {
 					var templ_7745c5c3_Var142 string
 					templ_7745c5c3_Var142, templ_7745c5c3_Err = templruntime.NewAttributeExpression(b.Title).Resolve(ctx)
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 900, Col: 53}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 901, Col: 53}
 					}
 					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var142)
 					if templ_7745c5c3_Err != nil {
@@ -3263,7 +3263,7 @@ func diffBadgeInline(b *ItemDiffBadgeVM) templ.Component {
 				var templ_7745c5c3_Var143 string
 				templ_7745c5c3_Var143, templ_7745c5c3_Err = templ.JoinStringErrs(detailDiffBadgeLabel(b))
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 900, Col: 81}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 901, Col: 81}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var143))
 				if templ_7745c5c3_Err != nil {
@@ -3276,7 +3276,7 @@ func diffBadgeInline(b *ItemDiffBadgeVM) templ.Component {
 				var templ_7745c5c3_Var144 string
 				templ_7745c5c3_Var144, templ_7745c5c3_Err = templruntime.NewAttributeExpression(b.FullFields).Resolve(ctx)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 900, Col: 173}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 901, Col: 173}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var144)
 				if templ_7745c5c3_Err != nil {
@@ -3289,7 +3289,7 @@ func diffBadgeInline(b *ItemDiffBadgeVM) templ.Component {
 				var templ_7745c5c3_Var145 string
 				templ_7745c5c3_Var145, templ_7745c5c3_Err = templ.JoinStringErrs(diffBadgeFieldsText(b))
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 900, Col: 200}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 901, Col: 200}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var145))
 				if templ_7745c5c3_Err != nil {
@@ -3329,7 +3329,7 @@ func diffBadgeInline(b *ItemDiffBadgeVM) templ.Component {
 					var templ_7745c5c3_Var148 string
 					templ_7745c5c3_Var148, templ_7745c5c3_Err = templruntime.NewAttributeExpression(b.Title).Resolve(ctx)
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 902, Col: 47}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 903, Col: 47}
 					}
 					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var148)
 					if templ_7745c5c3_Err != nil {
@@ -3356,7 +3356,7 @@ func diffBadgeInline(b *ItemDiffBadgeVM) templ.Component {
 				var templ_7745c5c3_Var149 string
 				templ_7745c5c3_Var149, templ_7745c5c3_Err = templ.JoinStringErrs(detailDiffBadgeLabel(b))
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 902, Col: 75}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 903, Col: 75}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var149))
 				if templ_7745c5c3_Err != nil {
@@ -3397,7 +3397,7 @@ func diffRawFieldsDrawer(b *ItemDiffBadgeVM) templ.Component {
 			var templ_7745c5c3_Var151 string
 			templ_7745c5c3_Var151, templ_7745c5c3_Err = templ.JoinStringErrs(b.FullFields)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 911, Col: 61}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 912, Col: 61}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var151))
 			if templ_7745c5c3_Err != nil {
@@ -3443,7 +3443,7 @@ func questEndpointStrip(fields []DetailField) templ.Component {
 					var templ_7745c5c3_Var153 string
 					templ_7745c5c3_Var153, templ_7745c5c3_Err = templ.JoinStringErrs(" · ")
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 921, Col: 67}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 922, Col: 67}
 					}
 					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var153))
 					if templ_7745c5c3_Err != nil {
@@ -3461,7 +3461,7 @@ func questEndpointStrip(fields []DetailField) templ.Component {
 				var templ_7745c5c3_Var154 string
 				templ_7745c5c3_Var154, templ_7745c5c3_Err = templ.JoinStringErrs(f.Label)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 924, Col: 92}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 925, Col: 92}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var154))
 				if templ_7745c5c3_Err != nil {
@@ -3474,7 +3474,7 @@ func questEndpointStrip(fields []DetailField) templ.Component {
 				var templ_7745c5c3_Var155 string
 				templ_7745c5c3_Var155, templ_7745c5c3_Err = templ.JoinStringErrs(" ")
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 925, Col: 10}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 926, Col: 10}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var155))
 				if templ_7745c5c3_Err != nil {
@@ -3489,7 +3489,7 @@ func questEndpointStrip(fields []DetailField) templ.Component {
 						var templ_7745c5c3_Var156 string
 						templ_7745c5c3_Var156, templ_7745c5c3_Err = templ.JoinStringErrs(" ")
 						if templ_7745c5c3_Err != nil {
-							return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 928, Col: 12}
+							return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 929, Col: 12}
 						}
 						_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var156))
 						if templ_7745c5c3_Err != nil {
@@ -3504,7 +3504,7 @@ func questEndpointStrip(fields []DetailField) templ.Component {
 						var templ_7745c5c3_Var157 string
 						templ_7745c5c3_Var157, templ_7745c5c3_Err = templ.JoinStringErrs(lnk.Prefix)
 						if templ_7745c5c3_Err != nil {
-							return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 932, Col: 20}
+							return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 933, Col: 20}
 						}
 						_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var157))
 						if templ_7745c5c3_Err != nil {
@@ -3536,7 +3536,7 @@ func questEndpointStrip(fields []DetailField) templ.Component {
 						var templ_7745c5c3_Var159 string
 						templ_7745c5c3_Var159, templ_7745c5c3_Err = templ.JoinStringErrs(lnk.Name)
 						if templ_7745c5c3_Err != nil {
-							return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 934, Col: 18}
+							return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 935, Col: 18}
 						}
 						_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var159))
 						if templ_7745c5c3_Err != nil {
@@ -3586,7 +3586,7 @@ func detailQuickFactItem(f DetailField) templ.Component {
 		var templ_7745c5c3_Var161 string
 		templ_7745c5c3_Var161, templ_7745c5c3_Err = templ.JoinStringErrs(f.Label)
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 946, Col: 34}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 947, Col: 34}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var161))
 		if templ_7745c5c3_Err != nil {
@@ -3599,7 +3599,7 @@ func detailQuickFactItem(f DetailField) templ.Component {
 		var templ_7745c5c3_Var162 string
 		templ_7745c5c3_Var162, templ_7745c5c3_Err = templ.JoinStringErrs(" ")
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 947, Col: 7}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 948, Col: 7}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var162))
 		if templ_7745c5c3_Err != nil {
@@ -3615,7 +3615,7 @@ func detailQuickFactItem(f DetailField) templ.Component {
 					var templ_7745c5c3_Var163 string
 					templ_7745c5c3_Var163, templ_7745c5c3_Err = templ.JoinStringErrs(" ")
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 951, Col: 10}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 952, Col: 10}
 					}
 					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var163))
 					if templ_7745c5c3_Err != nil {
@@ -3643,7 +3643,7 @@ func detailQuickFactItem(f DetailField) templ.Component {
 			var templ_7745c5c3_Var164 string
 			templ_7745c5c3_Var164, templ_7745c5c3_Err = templ.JoinStringErrs(fieldVisibleText(f))
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 956, Col: 30}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 957, Col: 30}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var164))
 			if templ_7745c5c3_Err != nil {
@@ -3693,7 +3693,7 @@ func npcQuickFacts(fields []DetailField) templ.Component {
 					var templ_7745c5c3_Var166 string
 					templ_7745c5c3_Var166, templ_7745c5c3_Err = templ.JoinStringErrs(" · ")
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 966, Col: 67}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 967, Col: 67}
 					}
 					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var166))
 					if templ_7745c5c3_Err != nil {
@@ -3753,7 +3753,7 @@ func spellQuickFacts(fields []DetailField) templ.Component {
 					var templ_7745c5c3_Var168 string
 					templ_7745c5c3_Var168, templ_7745c5c3_Err = templ.JoinStringErrs(" · ")
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 979, Col: 67}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 980, Col: 67}
 					}
 					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var168))
 					if templ_7745c5c3_Err != nil {
@@ -3806,7 +3806,7 @@ func itemDiffNote(text string) templ.Component {
 		var templ_7745c5c3_Var170 string
 		templ_7745c5c3_Var170, templ_7745c5c3_Err = templ.JoinStringErrs(text)
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 988, Col: 82}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 989, Col: 82}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var170))
 		if templ_7745c5c3_Err != nil {
@@ -3844,7 +3844,7 @@ func kindDiffProvNote(text string) templ.Component {
 		var templ_7745c5c3_Var172 string
 		templ_7745c5c3_Var172, templ_7745c5c3_Err = templ.JoinStringErrs(text)
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 992, Col: 82}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 993, Col: 82}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var172))
 		if templ_7745c5c3_Err != nil {
@@ -3882,7 +3882,7 @@ func spellClientProvText(text string) templ.Component {
 		var templ_7745c5c3_Var174 string
 		templ_7745c5c3_Var174, templ_7745c5c3_Err = templ.JoinStringErrs(text)
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 996, Col: 57}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 997, Col: 57}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var174))
 		if templ_7745c5c3_Err != nil {
@@ -3939,7 +3939,7 @@ func detailRecordLink(href string, name string, qualityID *int) templ.Component 
 				var templ_7745c5c3_Var176 string
 				templ_7745c5c3_Var176, templ_7745c5c3_Err = templruntime.SanitizeStyleAttributeValues(fmt.Sprintf("color: %s;", render.QualityColor(*qualityID)))
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 1019, Col: 108}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 1020, Col: 108}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var176))
 				if templ_7745c5c3_Err != nil {
@@ -3952,7 +3952,7 @@ func detailRecordLink(href string, name string, qualityID *int) templ.Component 
 				var templ_7745c5c3_Var177 string
 				templ_7745c5c3_Var177, templ_7745c5c3_Err = templruntime.NewAttributeExpression(templ.SafeURL(href)).ResolveURL(ctx)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 1019, Col: 137}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 1020, Col: 137}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var177)
 				if templ_7745c5c3_Err != nil {
@@ -3965,7 +3965,7 @@ func detailRecordLink(href string, name string, qualityID *int) templ.Component 
 				var templ_7745c5c3_Var178 string
 				templ_7745c5c3_Var178, templ_7745c5c3_Err = templruntime.NewAttributeExpression(spec).Resolve(ctx)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 1019, Col: 160}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 1020, Col: 160}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var178)
 				if templ_7745c5c3_Err != nil {
@@ -3978,7 +3978,7 @@ func detailRecordLink(href string, name string, qualityID *int) templ.Component 
 				var templ_7745c5c3_Var179 string
 				templ_7745c5c3_Var179, templ_7745c5c3_Err = templ.JoinStringErrs(render.BracketName(recordDisplayName(name)))
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 1019, Col: 208}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 1020, Col: 208}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var179))
 				if templ_7745c5c3_Err != nil {
@@ -3996,7 +3996,7 @@ func detailRecordLink(href string, name string, qualityID *int) templ.Component 
 				var templ_7745c5c3_Var180 string
 				templ_7745c5c3_Var180, templ_7745c5c3_Err = templruntime.NewAttributeExpression(templ.SafeURL(href)).ResolveURL(ctx)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 1021, Col: 86}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 1022, Col: 86}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var180)
 				if templ_7745c5c3_Err != nil {
@@ -4009,7 +4009,7 @@ func detailRecordLink(href string, name string, qualityID *int) templ.Component 
 				var templ_7745c5c3_Var181 string
 				templ_7745c5c3_Var181, templ_7745c5c3_Err = templruntime.NewAttributeExpression(spec).Resolve(ctx)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 1021, Col: 109}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 1022, Col: 109}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var181)
 				if templ_7745c5c3_Err != nil {
@@ -4022,7 +4022,7 @@ func detailRecordLink(href string, name string, qualityID *int) templ.Component 
 				var templ_7745c5c3_Var182 string
 				templ_7745c5c3_Var182, templ_7745c5c3_Err = templ.JoinStringErrs(render.BracketName(recordDisplayName(name)))
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 1021, Col: 157}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 1022, Col: 157}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var182))
 				if templ_7745c5c3_Err != nil {
@@ -4106,7 +4106,7 @@ func DetailFieldsSection(vm DetailViewModel) templ.Component {
 			var templ_7745c5c3_Var184 string
 			templ_7745c5c3_Var184, templ_7745c5c3_Err = templruntime.NewAttributeExpression(f.Property).Resolve(ctx)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 1065, Col: 66}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 1066, Col: 66}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var184)
 			if templ_7745c5c3_Err != nil {
@@ -4119,7 +4119,7 @@ func DetailFieldsSection(vm DetailViewModel) templ.Component {
 			var templ_7745c5c3_Var185 string
 			templ_7745c5c3_Var185, templ_7745c5c3_Err = templ.JoinStringErrs(f.Label)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 1066, Col: 69}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 1067, Col: 69}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var185))
 			if templ_7745c5c3_Err != nil {
@@ -4153,7 +4153,7 @@ func DetailFieldsSection(vm DetailViewModel) templ.Component {
 						var templ_7745c5c3_Var186 string
 						templ_7745c5c3_Var186, templ_7745c5c3_Err = templ.JoinStringErrs(lnk.Prefix)
 						if templ_7745c5c3_Err != nil {
-							return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 1078, Col: 26}
+							return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 1079, Col: 26}
 						}
 						_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var186))
 						if templ_7745c5c3_Err != nil {
@@ -4167,7 +4167,7 @@ func DetailFieldsSection(vm DetailViewModel) templ.Component {
 						var templ_7745c5c3_Var187 string
 						templ_7745c5c3_Var187, templ_7745c5c3_Err = templ.JoinStringErrs(lnk.Name)
 						if templ_7745c5c3_Err != nil {
-							return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 1080, Col: 24}
+							return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 1081, Col: 24}
 						}
 						_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var187))
 						if templ_7745c5c3_Err != nil {
@@ -4186,7 +4186,7 @@ func DetailFieldsSection(vm DetailViewModel) templ.Component {
 						var templ_7745c5c3_Var188 string
 						templ_7745c5c3_Var188, templ_7745c5c3_Err = templ.JoinStringErrs(lnk.Suffix)
 						if templ_7745c5c3_Err != nil {
-							return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 1083, Col: 74}
+							return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 1084, Col: 74}
 						}
 						_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var188))
 						if templ_7745c5c3_Err != nil {
@@ -4215,7 +4215,7 @@ func DetailFieldsSection(vm DetailViewModel) templ.Component {
 				var templ_7745c5c3_Var189 string
 				templ_7745c5c3_Var189, templ_7745c5c3_Err = templ.JoinStringErrs(fieldVisibleText(f))
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 1091, Col: 31}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 1092, Col: 31}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var189))
 				if templ_7745c5c3_Err != nil {
@@ -4280,7 +4280,7 @@ func recordHiddenFields(fields []DetailField) templ.Component {
 			var templ_7745c5c3_Var191 string
 			templ_7745c5c3_Var191, templ_7745c5c3_Err = templruntime.NewAttributeExpression(f.Property).Resolve(ctx)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 1119, Col: 65}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 1120, Col: 65}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var191)
 			if templ_7745c5c3_Err != nil {
@@ -4293,7 +4293,7 @@ func recordHiddenFields(fields []DetailField) templ.Component {
 			var templ_7745c5c3_Var192 string
 			templ_7745c5c3_Var192, templ_7745c5c3_Err = templ.JoinStringErrs(f.Label)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 1120, Col: 47}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 1121, Col: 47}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var192))
 			if templ_7745c5c3_Err != nil {
@@ -4319,7 +4319,7 @@ func recordHiddenFields(fields []DetailField) templ.Component {
 						var templ_7745c5c3_Var193 string
 						templ_7745c5c3_Var193, templ_7745c5c3_Err = templ.JoinStringErrs(" ")
 						if templ_7745c5c3_Err != nil {
-							return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 1129, Col: 15}
+							return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 1130, Col: 15}
 						}
 						_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var193))
 						if templ_7745c5c3_Err != nil {
@@ -4333,7 +4333,7 @@ func recordHiddenFields(fields []DetailField) templ.Component {
 					var templ_7745c5c3_Var194 string
 					templ_7745c5c3_Var194, templ_7745c5c3_Err = templ.JoinStringErrs(lnk.Name)
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 1131, Col: 25}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 1132, Col: 25}
 					}
 					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var194))
 					if templ_7745c5c3_Err != nil {
@@ -4352,7 +4352,7 @@ func recordHiddenFields(fields []DetailField) templ.Component {
 				var templ_7745c5c3_Var195 string
 				templ_7745c5c3_Var195, templ_7745c5c3_Err = templ.JoinStringErrs(f.Text)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 1134, Col: 42}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 1135, Col: 42}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var195))
 				if templ_7745c5c3_Err != nil {
@@ -4405,7 +4405,7 @@ func ModelEmptyProvenance(m *models.RecordModelView) templ.Component {
 			var templ_7745c5c3_Var197 string
 			templ_7745c5c3_Var197, templ_7745c5c3_Err = templ.JoinStringErrs(m.ManifestCountsSummary)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 1149, Col: 87}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 1150, Col: 87}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var197))
 			if templ_7745c5c3_Err != nil {
@@ -4418,7 +4418,7 @@ func ModelEmptyProvenance(m *models.RecordModelView) templ.Component {
 			var templ_7745c5c3_Var198 string
 			templ_7745c5c3_Var198, templ_7745c5c3_Err = templ.JoinStringErrs(m.AssetBuildPin)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 1149, Col: 116}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 1150, Col: 116}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var198))
 			if templ_7745c5c3_Err != nil {
@@ -4436,7 +4436,7 @@ func ModelEmptyProvenance(m *models.RecordModelView) templ.Component {
 			var templ_7745c5c3_Var199 string
 			templ_7745c5c3_Var199, templ_7745c5c3_Err = templ.JoinStringErrs(fmt.Sprintf("%d", m.FDID))
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 1153, Col: 66}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 1154, Col: 66}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var199))
 			if templ_7745c5c3_Err != nil {
@@ -4449,7 +4449,7 @@ func ModelEmptyProvenance(m *models.RecordModelView) templ.Component {
 			var templ_7745c5c3_Var200 string
 			templ_7745c5c3_Var200, templ_7745c5c3_Err = templ.JoinStringErrs(m.FailureClass)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 1154, Col: 21}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 1155, Col: 21}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var200))
 			if templ_7745c5c3_Err != nil {
@@ -4462,7 +4462,7 @@ func ModelEmptyProvenance(m *models.RecordModelView) templ.Component {
 			var templ_7745c5c3_Var201 string
 			templ_7745c5c3_Var201, templ_7745c5c3_Err = templ.JoinStringErrs(m.AssetBuildPin)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 1154, Col: 49}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 1155, Col: 49}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var201))
 			if templ_7745c5c3_Err != nil {
@@ -4475,7 +4475,7 @@ func ModelEmptyProvenance(m *models.RecordModelView) templ.Component {
 			var templ_7745c5c3_Var202 string
 			templ_7745c5c3_Var202, templ_7745c5c3_Err = templ.JoinStringErrs(m.ManifestCountsSummary)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 1155, Col: 39}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 1156, Col: 39}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var202))
 			if templ_7745c5c3_Err != nil {
@@ -4493,7 +4493,7 @@ func ModelEmptyProvenance(m *models.RecordModelView) templ.Component {
 			var templ_7745c5c3_Var203 string
 			templ_7745c5c3_Var203, templ_7745c5c3_Err = templ.JoinStringErrs(m.AssetBuildPin)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 1159, Col: 62}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 1160, Col: 62}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var203))
 			if templ_7745c5c3_Err != nil {
@@ -4506,7 +4506,7 @@ func ModelEmptyProvenance(m *models.RecordModelView) templ.Component {
 			var templ_7745c5c3_Var204 string
 			templ_7745c5c3_Var204, templ_7745c5c3_Err = templ.JoinStringErrs(m.ManifestCountsSummary)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 1162, Col: 39}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 1163, Col: 39}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var204))
 			if templ_7745c5c3_Err != nil {
@@ -4550,7 +4550,7 @@ func ModelViewerSection(m *models.RecordModelView) templ.Component {
 			var templ_7745c5c3_Var206 string
 			templ_7745c5c3_Var206, templ_7745c5c3_Err = templruntime.NewAttributeExpression(m.ManifestStatus).Resolve(ctx)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 1176, Col: 39}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 1177, Col: 39}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var206)
 			if templ_7745c5c3_Err != nil {
@@ -4563,7 +4563,7 @@ func ModelViewerSection(m *models.RecordModelView) templ.Component {
 			var templ_7745c5c3_Var207 string
 			templ_7745c5c3_Var207, templ_7745c5c3_Err = templruntime.NewAttributeExpression(m.FileURL).ResolveURL(ctx)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 1177, Col: 29}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 1178, Col: 29}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var207)
 			if templ_7745c5c3_Err != nil {
@@ -4576,7 +4576,7 @@ func ModelViewerSection(m *models.RecordModelView) templ.Component {
 			var templ_7745c5c3_Var208 string
 			templ_7745c5c3_Var208, templ_7745c5c3_Err = templ.JoinStringErrs(fmt.Sprintf("%d", m.FDID))
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 1209, Col: 44}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 1210, Col: 44}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var208))
 			if templ_7745c5c3_Err != nil {
@@ -4589,7 +4589,7 @@ func ModelViewerSection(m *models.RecordModelView) templ.Component {
 			var templ_7745c5c3_Var209 string
 			templ_7745c5c3_Var209, templ_7745c5c3_Err = templ.JoinStringErrs(m.AssetBuildPin)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 1209, Col: 73}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 1210, Col: 73}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var209))
 			if templ_7745c5c3_Err != nil {
@@ -4602,7 +4602,7 @@ func ModelViewerSection(m *models.RecordModelView) templ.Component {
 			var templ_7745c5c3_Var210 string
 			templ_7745c5c3_Var210, templ_7745c5c3_Err = templ.JoinStringErrs(m.BytesUnchangedNote)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 1209, Col: 101}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 1210, Col: 101}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var210))
 			if templ_7745c5c3_Err != nil {
@@ -4615,7 +4615,7 @@ func ModelViewerSection(m *models.RecordModelView) templ.Component {
 			var templ_7745c5c3_Var211 string
 			templ_7745c5c3_Var211, templ_7745c5c3_Err = templ.JoinStringErrs(m.Name)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 1220, Col: 60}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 1221, Col: 60}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var211))
 			if templ_7745c5c3_Err != nil {
@@ -4628,7 +4628,7 @@ func ModelViewerSection(m *models.RecordModelView) templ.Component {
 			var templ_7745c5c3_Var212 string
 			templ_7745c5c3_Var212, templ_7745c5c3_Err = templ.JoinStringErrs(fmt.Sprintf("%d", m.FDID))
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 1221, Col: 116}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 1222, Col: 116}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var212))
 			if templ_7745c5c3_Err != nil {
@@ -4641,7 +4641,7 @@ func ModelViewerSection(m *models.RecordModelView) templ.Component {
 			var templ_7745c5c3_Var213 string
 			templ_7745c5c3_Var213, templ_7745c5c3_Err = templ.JoinStringErrs(m.Triangles)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 1222, Col: 101}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 1223, Col: 101}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var213))
 			if templ_7745c5c3_Err != nil {
@@ -4654,7 +4654,7 @@ func ModelViewerSection(m *models.RecordModelView) templ.Component {
 			var templ_7745c5c3_Var214 string
 			templ_7745c5c3_Var214, templ_7745c5c3_Err = templ.JoinStringErrs(m.Materials)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 1223, Col: 101}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 1224, Col: 101}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var214))
 			if templ_7745c5c3_Err != nil {
@@ -4667,7 +4667,7 @@ func ModelViewerSection(m *models.RecordModelView) templ.Component {
 			var templ_7745c5c3_Var215 string
 			templ_7745c5c3_Var215, templ_7745c5c3_Err = templ.JoinStringErrs(m.Textures)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 1224, Col: 99}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 1225, Col: 99}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var215))
 			if templ_7745c5c3_Err != nil {
@@ -4680,7 +4680,7 @@ func ModelViewerSection(m *models.RecordModelView) templ.Component {
 			var templ_7745c5c3_Var216 string
 			templ_7745c5c3_Var216, templ_7745c5c3_Err = templ.JoinStringErrs(m.Bytes)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 1225, Col: 93}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 1226, Col: 93}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var216))
 			if templ_7745c5c3_Err != nil {
@@ -4693,7 +4693,7 @@ func ModelViewerSection(m *models.RecordModelView) templ.Component {
 			var templ_7745c5c3_Var217 string
 			templ_7745c5c3_Var217, templ_7745c5c3_Err = templ.JoinStringErrs(m.SHA256)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 1226, Col: 93}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 1227, Col: 93}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var217))
 			if templ_7745c5c3_Err != nil {
@@ -4706,7 +4706,7 @@ func ModelViewerSection(m *models.RecordModelView) templ.Component {
 			var templ_7745c5c3_Var218 string
 			templ_7745c5c3_Var218, templ_7745c5c3_Err = templ.JoinStringErrs(m.ManifestStatus)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 1227, Col: 90}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 1228, Col: 90}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var218))
 			if templ_7745c5c3_Err != nil {
@@ -4719,7 +4719,7 @@ func ModelViewerSection(m *models.RecordModelView) templ.Component {
 			var templ_7745c5c3_Var219 string
 			templ_7745c5c3_Var219, templ_7745c5c3_Err = templ.JoinStringErrs(m.AssetBuildPin)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 1228, Col: 94}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 1229, Col: 94}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var219))
 			if templ_7745c5c3_Err != nil {
@@ -4732,7 +4732,7 @@ func ModelViewerSection(m *models.RecordModelView) templ.Component {
 			var templ_7745c5c3_Var220 string
 			templ_7745c5c3_Var220, templ_7745c5c3_Err = templ.JoinStringErrs(m.SourcePath)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 1229, Col: 101}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 1230, Col: 101}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var220))
 			if templ_7745c5c3_Err != nil {
@@ -4745,7 +4745,7 @@ func ModelViewerSection(m *models.RecordModelView) templ.Component {
 			var templ_7745c5c3_Var221 string
 			templ_7745c5c3_Var221, templ_7745c5c3_Err = templ.JoinStringErrs(m.ManifestCountsSummary)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 1230, Col: 88}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 1231, Col: 88}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var221))
 			if templ_7745c5c3_Err != nil {
@@ -4773,7 +4773,7 @@ func ModelViewerSection(m *models.RecordModelView) templ.Component {
 			var templ_7745c5c3_Var222 string
 			templ_7745c5c3_Var222, templ_7745c5c3_Err = templruntime.NewAttributeExpression(m.ManifestStatus).Resolve(ctx)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 1250, Col: 133}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 1251, Col: 133}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var222)
 			if templ_7745c5c3_Err != nil {
@@ -4850,7 +4850,7 @@ func ChainQuestChecklistSection(vm ChainQCheckVM) templ.Component {
 			var templ_7745c5c3_Var224 string
 			templ_7745c5c3_Var224, templ_7745c5c3_Err = templ.JoinStringErrs(fmt.Sprintf("%d", len(vm.Items)))
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 1279, Col: 85}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 1280, Col: 85}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var224))
 			if templ_7745c5c3_Err != nil {
@@ -4863,7 +4863,7 @@ func ChainQuestChecklistSection(vm ChainQCheckVM) templ.Component {
 			var templ_7745c5c3_Var225 string
 			templ_7745c5c3_Var225, templ_7745c5c3_Err = templ.JoinStringErrs(fmt.Sprintf("%d", vm.Total))
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 1279, Col: 120}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 1280, Col: 120}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var225))
 			if templ_7745c5c3_Err != nil {
@@ -4881,7 +4881,7 @@ func ChainQuestChecklistSection(vm ChainQCheckVM) templ.Component {
 		var templ_7745c5c3_Var226 string
 		templ_7745c5c3_Var226, templ_7745c5c3_Err = templ.JoinStringErrs(fmt.Sprintf("%d", len(vm.Items)))
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 1282, Col: 112}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 1283, Col: 112}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var226))
 		if templ_7745c5c3_Err != nil {
@@ -4899,7 +4899,7 @@ func ChainQuestChecklistSection(vm ChainQCheckVM) templ.Component {
 			var templ_7745c5c3_Var227 string
 			templ_7745c5c3_Var227, templ_7745c5c3_Err = templruntime.NewAttributeExpression(item.ID).Resolve(ctx)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 1290, Col: 40}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 1291, Col: 40}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var227)
 			if templ_7745c5c3_Err != nil {
@@ -4912,7 +4912,7 @@ func ChainQuestChecklistSection(vm ChainQCheckVM) templ.Component {
 			var templ_7745c5c3_Var228 string
 			templ_7745c5c3_Var228, templ_7745c5c3_Err = templruntime.NewAttributeExpression("cqc-" + item.ID).Resolve(ctx)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 1292, Col: 53}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 1293, Col: 53}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var228)
 			if templ_7745c5c3_Err != nil {
@@ -4925,7 +4925,7 @@ func ChainQuestChecklistSection(vm ChainQCheckVM) templ.Component {
 			var templ_7745c5c3_Var229 string
 			templ_7745c5c3_Var229, templ_7745c5c3_Err = templruntime.NewAttributeExpression(item.ID).Resolve(ctx)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 1294, Col: 82}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 1295, Col: 82}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var229)
 			if templ_7745c5c3_Err != nil {
@@ -4938,7 +4938,7 @@ func ChainQuestChecklistSection(vm ChainQCheckVM) templ.Component {
 			var templ_7745c5c3_Var230 string
 			templ_7745c5c3_Var230, templ_7745c5c3_Err = templruntime.NewAttributeExpression("cqc-" + item.ID).Resolve(ctx)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 1294, Col: 106}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 1295, Col: 106}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var230)
 			if templ_7745c5c3_Err != nil {
@@ -4956,7 +4956,7 @@ func ChainQuestChecklistSection(vm ChainQCheckVM) templ.Component {
 				var templ_7745c5c3_Var231 string
 				templ_7745c5c3_Var231, templ_7745c5c3_Err = templruntime.NewAttributeExpression(item.Href).ResolveURL(ctx)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 1297, Col: 31}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 1298, Col: 31}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var231)
 				if templ_7745c5c3_Err != nil {
@@ -4969,7 +4969,7 @@ func ChainQuestChecklistSection(vm ChainQCheckVM) templ.Component {
 				var templ_7745c5c3_Var232 string
 				templ_7745c5c3_Var232, templ_7745c5c3_Err = templruntime.NewAttributeExpression(spec).Resolve(ctx)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 1297, Col: 54}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 1298, Col: 54}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var232)
 				if templ_7745c5c3_Err != nil {
@@ -4982,7 +4982,7 @@ func ChainQuestChecklistSection(vm ChainQCheckVM) templ.Component {
 				var templ_7745c5c3_Var233 string
 				templ_7745c5c3_Var233, templ_7745c5c3_Err = templ.JoinStringErrs(item.Title)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 1297, Col: 94}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 1298, Col: 94}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var233))
 				if templ_7745c5c3_Err != nil {
@@ -5000,7 +5000,7 @@ func ChainQuestChecklistSection(vm ChainQCheckVM) templ.Component {
 				var templ_7745c5c3_Var234 string
 				templ_7745c5c3_Var234, templ_7745c5c3_Err = templruntime.NewAttributeExpression(item.Href).ResolveURL(ctx)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 1299, Col: 31}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 1300, Col: 31}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var234)
 				if templ_7745c5c3_Err != nil {
@@ -5013,7 +5013,7 @@ func ChainQuestChecklistSection(vm ChainQCheckVM) templ.Component {
 				var templ_7745c5c3_Var235 string
 				templ_7745c5c3_Var235, templ_7745c5c3_Err = templ.JoinStringErrs(item.Title)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 1299, Col: 71}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 1300, Col: 71}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var235))
 				if templ_7745c5c3_Err != nil {
@@ -5073,7 +5073,7 @@ func NotFoundPage(meta render.PageMeta, km kindMeta, id string) templ.Component 
 			var templ_7745c5c3_Var238 string
 			templ_7745c5c3_Var238, templ_7745c5c3_Err = templruntime.NewAttributeExpression(templ.SafeURL("/" + km.Plural)).ResolveURL(ctx)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 1374, Col: 49}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 1375, Col: 49}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var238)
 			if templ_7745c5c3_Err != nil {
@@ -5086,7 +5086,7 @@ func NotFoundPage(meta render.PageMeta, km kindMeta, id string) templ.Component 
 			var templ_7745c5c3_Var239 string
 			templ_7745c5c3_Var239, templ_7745c5c3_Err = templ.JoinStringErrs(km.Label)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 1374, Col: 62}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 1375, Col: 62}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var239))
 			if templ_7745c5c3_Err != nil {
@@ -5099,7 +5099,7 @@ func NotFoundPage(meta render.PageMeta, km kindMeta, id string) templ.Component 
 			var templ_7745c5c3_Var240 string
 			templ_7745c5c3_Var240, templ_7745c5c3_Err = templ.JoinStringErrs(id)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 1375, Col: 14}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 1376, Col: 14}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var240))
 			if templ_7745c5c3_Err != nil {
@@ -5112,7 +5112,7 @@ func NotFoundPage(meta render.PageMeta, km kindMeta, id string) templ.Component 
 			var templ_7745c5c3_Var241 string
 			templ_7745c5c3_Var241, templ_7745c5c3_Err = templ.JoinStringErrs(km.Kind)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 1379, Col: 55}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 1380, Col: 55}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var241))
 			if templ_7745c5c3_Err != nil {
@@ -5125,7 +5125,7 @@ func NotFoundPage(meta render.PageMeta, km kindMeta, id string) templ.Component 
 			var templ_7745c5c3_Var242 string
 			templ_7745c5c3_Var242, templ_7745c5c3_Err = templ.JoinStringErrs(id)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 1379, Col: 77}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/records.templ`, Line: 1380, Col: 77}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var242))
 			if templ_7745c5c3_Err != nil {
