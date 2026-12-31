@@ -40,6 +40,9 @@ templ CorrectionsPage(meta render.PageMeta, params CorrectionParams) {
 					<div class="card-body p-4 sm:p-5 space-y-3">
 						<h2 class="card-title text-base">Propose a correction</h2>
 						<p class="text-xs text-base-content/70">One field per proposal. Every submission is recorded with the value it was compared against.</p>
+						if params.ErrorMsg != "" {
+							<p role="alert" class="text-sm font-medium text-warning">{ params.ErrorMsg }</p>
+						}
 						<form method="post" action="/corrections" class="space-y-3">
 							<div class="grid gap-3 sm:grid-cols-2">
 								<label class="flex flex-col gap-1 text-xs">
@@ -64,19 +67,19 @@ templ CorrectionsPage(meta render.PageMeta, params CorrectionParams) {
 								</label>
 								<label class="flex flex-col gap-1 text-xs">
 									<span class="text-base-content/70">Current value <span class="text-base-content/50">optional</span></span>
-									<input id="f-current" name="current" class="input input-xs input-bordered bg-base-100 border-neutral text-xs"/>
+									<input id="f-current" name="current" value={ params.Current } class="input input-xs input-bordered bg-base-100 border-neutral text-xs"/>
 								</label>
 								<label class="flex flex-col gap-1 text-xs sm:col-span-2">
 									<span class="text-base-content/70">Proposed value <span class="text-warning">required</span></span>
-									<textarea id="f-proposed" name="proposed" required class="w-full rounded border border-neutral bg-base-100 p-2 text-xs" rows="3"></textarea>
+									<textarea id="f-proposed" name="proposed" required class="w-full rounded border border-neutral bg-base-100 p-2 text-xs" rows="3">{ params.Proposed }</textarea>
 								</label>
 								<label class="flex flex-col gap-1 text-xs sm:col-span-2">
 									<span class="text-base-content/70">Source <span class="text-warning">required</span></span>
-									<textarea id="f-evidence" name="evidence" required placeholder="URL or quote supporting the change" class="w-full rounded border border-neutral bg-base-100 p-2 text-xs" rows="2"></textarea>
+									<textarea id="f-evidence" name="evidence" required placeholder="URL or quote supporting the change" class="w-full rounded border border-neutral bg-base-100 p-2 text-xs" rows="2">{ params.Evidence }</textarea>
 								</label>
 								<label class="flex flex-col gap-1 text-xs sm:col-span-2">
 									<span class="text-base-content/70">Note <span class="text-base-content/50">optional</span></span>
-									<textarea id="f-notes" name="notes" class="w-full rounded border border-neutral bg-base-100 p-2 text-xs" rows="2"></textarea>
+									<textarea id="f-notes" name="notes" class="w-full rounded border border-neutral bg-base-100 p-2 text-xs" rows="2">{ params.Notes }</textarea>
 								</label>
 							</div>
 							<div class="flex flex-wrap items-center gap-3">

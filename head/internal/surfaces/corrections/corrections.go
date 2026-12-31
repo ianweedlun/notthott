@@ -102,9 +102,16 @@ func Routes() []platform.Route {
 
 // CorrectionParams carries pre-filled form values from a record page link.
 type CorrectionParams struct {
-	Kind  string
-	ID    string
-	Field string
+	Kind     string
+	ID       string
+	Field    string
+	Current  string
+	Proposed string
+	Evidence string
+	Notes    string
+	// ErrorMsg, when set, renders an inline alert above the form while
+	// echoing the submitted values back (400 validation re-render).
+	ErrorMsg string
 	// Log is the optional public read-only proposal log rendered below the form.
 	Log *publicLogVM
 }
@@ -338,6 +345,20 @@ func errorPage(w http.ResponseWriter, r *http.Request, status int, title, messag
 	_ = ErrorPage(pageMetaFor(r.Context(), title), title, message).Render(r.Context(), w)
 }
 
+// correctionFormErrorPage re-renders the proposal form with an inline error
+// banner (HTTP 400), preserving every typed value in params. Mirrors the GET
+// render (public log page 1, kind "all") so the page below the form is identical.
+func correctionFormErrorPage(w http.ResponseWriter, r *http.Request, params CorrectionParams, message string) {
+	params.ErrorMsg = message
+	logVM := loadPublicLog(oracle2.ResolveAuditLogPath(), "all", 1)
+	params.Log = &logVM
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.WriteHeader(http.StatusBadRequest)
+	if err := CorrectionsPage(pageMetaFor(r.Context(), "Corrections"), params).Render(r.Context(), w); err != nil {
+		http.Error(w, "render error: "+err.Error(), http.StatusInternalServerError)
+	}
+}
+
 // parseRecordRef extracts a positive record ID (and, when the input is a
 // record link, the record kind) from the "ID or link" field. Plain digits
 // return an empty kind so the form's kind handling applies unchanged; a
@@ -417,27 +438,39 @@ func handleCorrectionsPost(w http.ResponseWriter, r *http.Request) {
 		errorPage(w, r, http.StatusBadRequest, "Bad request", "Malformed form submission.")
 		return
 	}
+	// Echo params carry the raw submitted strings so a 400 re-render shows
+	// exactly what was typed; validation below keeps using trimmed values.
+	echoParams := CorrectionParams{
+		Kind:     strings.TrimSpace(r.FormValue("kind")),
+		ID:       r.FormValue("id"),
+		Field:    r.FormValue("field"),
+		Current:  r.FormValue("current"),
+		Proposed: r.FormValue("proposed"),
+		Evidence: r.FormValue("evidence"),
+		Notes:    r.FormValue("notes"),
+	}
 	kind := strings.TrimSpace(r.FormValue("kind"))
 	if kind == "" {
 		kind = "item"
 	}
 	if kind != "item" && kind != "spell" {
-		errorPage(w, r, http.StatusBadRequest, "Bad request", "Kind must be item or spell.")
+		correctionFormErrorPage(w, r, echoParams, "Kind must be item or spell.")
 		return
 	}
 	idStr, urlKind, err := parseRecordRef(r.FormValue("id"))
 	if err != nil {
-		errorPage(w, r, http.StatusBadRequest, "Bad request", "Record ID must be an integer.")
+		correctionFormErrorPage(w, r, echoParams, "Record ID must be an integer.")
 		return
 	}
 	// A pasted record link names its kind explicitly; it wins over the
 	// kind select so the proposal is filed against the linked record.
 	if urlKind != "" {
 		kind = urlKind
+		echoParams.Kind = kind
 	}
 	ident, err := strconv.ParseInt(idStr, 10, 64)
 	if err != nil {
-		errorPage(w, r, http.StatusBadRequest, "Bad request", "Record ID must be an integer.")
+		correctionFormErrorPage(w, r, echoParams, "Record ID must be an integer.")
 		return
 	}
 	field := strings.TrimSpace(r.FormValue("field"))
@@ -446,7 +479,7 @@ func handleCorrectionsPost(w http.ResponseWriter, r *http.Request) {
 		allowed = spellFields
 	}
 	if !allowed[field] {
-		errorPage(w, r, http.StatusBadRequest, "Bad request", "Unknown field for this record kind.")
+		correctionFormErrorPage(w, r, echoParams, "Unknown field for this record kind.")
 		return
 	}
 	proposed := strings.TrimSpace(r.FormValue("proposed"))
@@ -454,11 +487,11 @@ func handleCorrectionsPost(w http.ResponseWriter, r *http.Request) {
 	notes := strings.TrimSpace(r.FormValue("notes"))
 	currentRaw := r.FormValue("current")
 	if proposed == "" {
-		errorPage(w, r, http.StatusBadRequest, "Bad request", "Proposed value is required.")
+		correctionFormErrorPage(w, r, echoParams, "Proposed value is required.")
 		return
 	}
 	if evidence == "" {
-		errorPage(w, r, http.StatusBadRequest, "Bad request", "Evidence is required.")
+		correctionFormErrorPage(w, r, echoParams, "Evidence is required.")
 		return
 	}
 
@@ -491,12 +524,12 @@ func handleCorrectionsPost(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if currentRaw != "" && current != currentRaw {
-		errorPage(w, r, http.StatusBadRequest, "Bad request",
+		correctionFormErrorPage(w, r, echoParams,
 			fmt.Sprintf("Current value does not match the record (current: %s).", current))
 		return
 	}
 	if proposed == current {
-		errorPage(w, r, http.StatusBadRequest, "Bad request", "Proposed value equals the current value.")
+		correctionFormErrorPage(w, r, echoParams, "Proposed value equals the current value.")
 		return
 	}
 
