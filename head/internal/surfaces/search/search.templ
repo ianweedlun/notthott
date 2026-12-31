@@ -304,6 +304,48 @@ templ searchRankedTable(vm SearchViewModel) {
 	</div>
 }
 
+// SearchKindTabs renders the kind quick-tab nav for the current query. It is
+// shared by the full page and the htmx out-of-band swap so both always carry
+// the same tabs, counts and SearchURL hrefs.
+templ SearchKindTabs(vm SearchViewModel) {
+	if vm.Query != "" {
+		<nav class="kind-tabs" aria-label="Filter by kind">
+			for _, tab := range vm.QuickTabs() {
+				<a class={ searchTabClass(tab) } href={ templ.SafeURL(tab.Href) }>
+					{ tab.Label }
+					if tab.ShowCount {
+						<span class="cnt">{ fmt.Sprintf("%d", tab.Count) }</span>
+					}
+				</a>
+			}
+		</nav>
+	}
+}
+
+// searchHiddenQuery renders the hidden q input carried by the kind filter form
+// so submitting the form preserves the current query. Shared by the full page
+// and the htmx out-of-band swap.
+templ searchHiddenQuery(vm SearchViewModel) {
+	if vm.Query != "" {
+		<input type="hidden" name="q" value={ vm.Query }/>
+	}
+}
+
+// searchHTMXResponse renders the htmx partial response: the #search-results
+// wrapper (outerHTML swap target) plus out-of-band swaps that keep the kind
+// tabs and the kind form's hidden q in sync with the new query.
+templ searchHTMXResponse(vm SearchViewModel) {
+	<div id="search-results">
+		@SearchResults(vm)
+	</div>
+	<div id="search-kind-tabs-slot" hx-swap-oob="innerHTML" style="display:none">
+		@SearchKindTabs(vm)
+	</div>
+	<span id="search-hidden-q-slot" hx-swap-oob="innerHTML" style="display:none">
+		@searchHiddenQuery(vm)
+	</span>
+}
+
 templ SearchPage(meta render.PageMeta, vm SearchViewModel) {
 	@render.Shell(meta) {
 		<script src="/embed/tooltips.js" defer></script>
@@ -327,6 +369,7 @@ templ SearchPage(meta render.PageMeta, vm SearchViewModel) {
 					role="search"
 					hx-get="/search"
 					hx-target="#search-results"
+					hx-swap="outerHTML"
 					hx-push-url="true"
 				>
 					<input
@@ -340,29 +383,20 @@ templ SearchPage(meta render.PageMeta, vm SearchViewModel) {
 						aria-label="Search query"
 						hx-get="/search"
 						hx-target="#search-results"
+						hx-swap="outerHTML"
 						hx-trigger="input changed delay:250ms, search"
-						hx-include="closest form, #search-kind-form"
 						hx-push-url="true"
 					/>
 					<button type="submit" class="sbar-btn">Search</button>
 				</form>
 			</header>
-			if vm.Query != "" {
-				<nav class="kind-tabs" aria-label="Filter by kind">
-					for _, tab := range vm.QuickTabs() {
-						<a class={ searchTabClass(tab) } href={ templ.SafeURL(tab.Href) }>
-							{ tab.Label }
-							if tab.ShowCount {
-								<span class="cnt">{ fmt.Sprintf("%d", tab.Count) }</span>
-							}
-						</a>
-					}
-				</nav>
-			}
+			<div id="search-kind-tabs-slot">
+				@SearchKindTabs(vm)
+			</div>
 			<form id="search-kind-form" class="bfilters s-panel" method="get" action="/search">
-				if vm.Query != "" {
-					<input type="hidden" name="q" value={ vm.Query }/>
-				}
+				<span id="search-hidden-q-slot" style="display:contents">
+					@searchHiddenQuery(vm)
+				</span>
 				<label class="s-flabel" for="search-kind-select">Kind</label>
 				<select id="search-kind-select" class="select select-sm select-bordered s-select" name="kind" aria-label="Filter by kind">
 					<option value="" selected?={ vm.KindFilter == "" }>All live kinds</option>

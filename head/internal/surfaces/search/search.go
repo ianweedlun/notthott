@@ -293,7 +293,11 @@ func handleSearch(w http.ResponseWriter, r *http.Request) {
 
 	if strings.EqualFold(r.Header.Get("HX-Request"), "true") {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		if err := SearchResults(vm).Render(ctx, w); err != nil {
+		// Canonical pushed URL built by the same SearchURL helper the tabs use
+		// (single q, kind only when non-empty) so htmx history never records a
+		// duplicated q or an empty kind=.
+		w.Header().Set("HX-Push-Url", vm.SearchURL(vm.KindFilter))
+		if err := searchHTMXResponse(vm).Render(ctx, w); err != nil {
 			http.Error(w, "render error", http.StatusInternalServerError)
 		}
 		return
