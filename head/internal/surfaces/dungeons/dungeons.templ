@@ -362,6 +362,8 @@ table.dungeons-loot-table tbody tr:hover td { background-color: rgba(24, 26, 31,
 table.dungeons-loot-table th:nth-child(3), table.dungeons-loot-table td:nth-child(3) { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 table.dungeons-loot-table td:nth-child(3) { font-family: ui-monospace, Menlo, Monaco, Consolas, "Liberation Mono", monospace; font-size: 13px; color: #e8e9ec; }
 table.dungeons-loot-table .dungeons-loot-basis-col { display: none; }
+/* Wide desktop: show Source column alongside loot rows; narrow screens stay compact. */
+@media (min-width: 1280px) { table.dungeons-loot-table .dungeons-loot-basis-col { display: table-cell; } }
 table.dungeons-loot-table .dungeons-loot-item { display: inline-flex; align-items: center; gap: 10px; min-width: 0; }
 table.dungeons-loot-table .dungeons-loot-item img { width: 22px; height: 22px; border-radius: 4px; flex: none; display: block; }
 table.dungeons-loot-table a { font-weight: 500; color: #e8e9ec; }

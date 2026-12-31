@@ -67,7 +67,7 @@ func TestNPCLootCopyPolishMainAltAndFields(t *testing.T) {
 				DroppedByTotal: 1,
 			},
 			wantMain: "1 loot-drop item",
-			wantAlt:  "1 loot-drop item (1 drop-table entries from",
+			wantAlt:  "1 loot-drop item (1 drop-table entry from",
 		},
 		{
 			name: "branch2 dropped-only total=10",
