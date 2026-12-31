@@ -74,6 +74,102 @@ Load data through one of the real pipeline entry points:
 - Pinned client and world exports are loaded into PostgreSQL via the Go `notthott` import and `oracle2load` commands under `head/cmd/notthott`. The legacy SQLite-based Python `toolkit/` package and its unit tests are retired.
 - Quick CI fixture smoke without a client install: apply `head/cmd/dbverify/testdata/ci_provenance_fixture.sql` on top of schema + migration `001` in a test database and run `go run ./cmd/dbverify -dsn "$NOTTHOTT_DSN" -fixture` (exact expected reprohash and base-URL check commands are in the `test` job of `.github/workflows/ci.yml`).
 
+## PostgreSQL statement model (Wikidata and Wikibase)
+
+Wikidata's data model is Wikibase; Oracle v2 (`head/internal/oracle2/schema.sql`, embedded `SchemaSQL`) adapts it to PostgreSQL (relational entity/statement/qualifier/reference tables + JSONB + ranks + layers). Rulings: provenance lives in the DB, conflicts are rank/layer data, **one value per statement**, the renderer never assembles provenance.
+
+**Safety:** `schema.sql` starts with `DROP ... CASCADE` — fresh/staging DBs only, never a loaded one. Agents: PostgreSQL `SELECT`-only (prod `oracle_v3_gqfill_f882c777`, `notthott_ro`, `NOTTHOTT_DSN="$(cat /home/ian/notthott-serve/agent-ro-dsn)"`); never writer DSN or DDL/DML on prod.
+
+| Wikibase concept | PostgreSQL |
+| --- | --- |
+| Entity (item) | `entities(kind, id)` |
+| Statement | `statements` (one value per row) |
+| Qualifier | `qualifiers(guid, qualifier, value_json)` |
+| Reference | `references_(guid, ref_url, ref_note)` |
+
+### Core tables
+
+- `entities` PK `(kind, id)`: registry. `kind` is a domain string (many kinds, not just the four browse tables); `id` is `TEXT`, negative IDs exist (`zone` `-1`) — compare as text/`CASE`, don't assume `entity_id::int` casts.
+- `statements` PK `guid` (`<kind>:<id>:<property>:<n>` base, `:c<n>` conflict, e.g. `item:10057:name:1`). Subject `(kind, entity_id)`; `property` is a text field name (`name`, `positions`), not numeric `P...` IDs. `value_json JSONB NOT NULL` holds one canonical JSON value — scalar, array, or object (`positions` is an array of objects; layers can even disagree on shape, see below). `rank TEXT NOT NULL DEFAULT 'normal'` CHECK (rank IN ('preferred','normal','deprecated')) (prod currently only `normal`). `layer` is the source layer (`client`, `world:questie`, `annot:*`, `derived*`, ...; may contain colons — never split `guid` naively). Provenance: `source`, `source_commit`, `target_build` (per-layer pin), `retrieved_at`. Indexes: `idx_stmt_ent (kind, entity_id, property)`; partial trigram GIN `idx_stmt_name_trgm` on `(value_json #>> '{}') WHERE property IN ('name','title')` (`pg_trgm` created by `schema.sql`).
+- `qualifiers` PK `(guid, qualifier)`: prod's only key is `conflict_with_layer` on `:cN` statements, `value_json` = competing layer as JSON string (e.g. `"world:questie"`).
+- `references_` PK `(guid, ref_url, ref_note)`: reference analog in DDL, currently empty in prod — attribution/build pins live on `statements` columns.
+
+### Winner resolution and derived projections
+
+One field `(kind, entity_id, property)` can have many statements. The winner is **`ORDER BY rank DESC, guid ASC`** (`rank` compared as text: `preferred` > `normal` > `deprecated`; ties break on `guid`, not a layer-priority table — `client` does **not** always win. For equal-rank `:1` vs `:c1` pairs `'1' < 'c'`, so the `:1` statement sorts first; other suffixes could order differently).
+
+- `field_provenance_mat` PK `(kind, entity_id, property)`, index `idx_field_provenance_mat_prop_kind (property, kind)`: one row per field with winning `value_json`, `rank`, `layer`, `source`, `target_build`, plus `statement_count` and `all_statements` (`<rank>:<layer>=<json> | ...` via window `string_agg` with no aggregate `ORDER BY` — segment order not guaranteed; take the winner from the row columns, never parse `all_statements`).
+- `v_field_provenance`: pass-through view over `field_provenance_mat` with historical column names/order/types (Go: `oracle2.QueryFieldProvenance`).
+- `entity_positions` PK `(kind, entity_id, pos_idx)`, index `idx_entity_positions_uimap_kind_ent (ui_map, kind, entity_id)`: one row per element of the winning `positions` array (JSONB or JSON-encoded string array, migration `001`), with `ui_map`, `x`/`y` (`map_x`/`x`, `map_y`/`y`), `pos_json`. Use for map queries instead of expanding `v_field_provenance` per request.
+
+### Loading, materialization, and integrity
+
+Every loader that writes `statements` (`LoadStatements`, `UpsertLayerStatements`, `LoadFromSQLite` in `loader.go`) calls `materializeFieldProvenance` **in the same transaction before `tx.Commit`**, running migration `001`'s body (between `BEGIN;`/`COMMIT;` via `materializeFieldProvenanceBody`) to drop/recreate `field_provenance_mat`, `entity_positions`, and `v_field_provenance` from current `statements` (repeatable; `field_provenance_mat_test.go` asserts this). `LoadStatements` applies `SchemaSQL`, truncates core tables, bulk-loads (`pgx.CopyFrom`), populates `entities` (`SELECT DISTINCT kind, entity_id FROM statements`), materializes. `UpsertLayerStatements` replaces one layer (`DELETE ... WHERE layer = $1` + insert; `entities` via `ON CONFLICT DO NOTHING`, unreferenced rows kept) and materializes. Manual DML on `statements` outside these loaders leaves the derived tables stale — never on a running DB.
+
+`cmd/dbverify` checks provenance invariants, view/mat `EXCEPT` parity (= 0), `statement_count` parity vs `GROUP BY statements`, winner (`rank DESC, guid ASC`) parity, and reprohash (`-expected-reprohash`); DB-to-HTTP/`-fixture` are optional CI checks.
+
+Sidecars (outside reprohash): `flight_durations`/`flight_duration_sources` (migration `002`/`head/cmd/inflightload`, idempotent `IF NOT EXISTS`, not in `schema.sql`) and `item_stats` (`head/cmd/itemstatsload` from pinned DB2 `StatPercentEditor` x `RandPropPoints`, `idx_item_stats_type_val`; absent unless loaded). Neither touches core/provenance tables.
+
+### Reprohash
+
+Canonical `reprohash` is lowercase hex **SHA-256** (`ComputeReproHash`, `head/internal/oracle2/queries.go`) — not the stale `md5(...)` in `schema.sql`'s trailing comment. Inputs in order: (1) `statements ORDER BY guid` as `S\0<guid>\0<kind>\0<entity_id>\0<property>\0<value_json::text>\0<rank>\0<layer>\0<COALESCE(source,'')>\0<COALESCE(source_commit,'')>\0<COALESCE(target_build,'')>\0<COALESCE(retrieved_at,'')>\n` (11 NUL-separated fields); (2) `qualifiers ORDER BY guid, qualifier`: `Q\0<guid>\0<qualifier>\0<COALESCE(value_json::text,'')>\n`; (3) `entities ORDER BY kind, id`: `E\0<kind>\0<id>\n`. Only those tables feed the hash (materialization/sidecars never change it); `retrieved_at` **is** hashed (`LoadStatements`/`UpsertLayerStatements` pass it through; `LoadFromSQLite` sets `NULL`). Prod pin: `AGENTS.md`, `/home/ian/notthott-serve/canon-reprohash`:
+
+```bash
+export NOTTHOTT_DSN="$(cat /home/ian/notthott-serve/agent-ro-dsn)"
+cd head && go run ./cmd/reprohash -dsn "$NOTTHOTT_DSN"
+cd head && go run ./cmd/notthott reprohash --dsn "$NOTTHOTT_DSN"
+cd head && go run ./cmd/dbverify -dsn "$NOTTHOTT_DSN"   # add -expected-reprohash <64hex> to pin; -fixture is CI-fixture-only
+```
+
+### Reading examples (read-only)
+
+Winning values + provenance for one entity:
+
+```sql
+SELECT property, value_json, layer, source, target_build, statement_count
+FROM v_field_provenance
+WHERE kind = 'item' AND entity_id = '2589'
+ORDER BY property;
+```
+
+All statements + conflict qualifiers for a conflicted field (layers can disagree on JSON shape):
+
+```sql
+SELECT s.guid, s.rank, s.layer, s.value_json, q.qualifier, q.value_json AS qualifier_value
+FROM statements s
+LEFT JOIN qualifiers q USING (guid)
+WHERE s.kind = 'quest' AND s.entity_id = '2' AND s.property = 'reputation_rewards'
+ORDER BY s.rank DESC, s.guid ASC;
+```
+
+Conflict evidence for one field:
+
+```sql
+SELECT entity_id, property, statement_count, all_statements
+FROM v_field_provenance
+WHERE kind = 'item' AND entity_id = '10057' AND property = 'name';
+```
+
+JSONB idioms: `value_json #>> '{}'` gives unquoted scalar text (`value_json::text` keeps JSON quotes/spacing); `value_json -> 'key'` / `->> 'key'` extract nested JSON/text from objects. Name search matching the trigram index expression (one row per matching statement, so duplicates across layers are expected):
+
+```sql
+SELECT entity_id, value_json #>> '{}' AS name
+FROM statements
+WHERE property = 'name' AND (value_json #>> '{}') ILIKE '%Frostbolt%'
+ORDER BY entity_id
+LIMIT 10;
+```
+
+Map positions from the materialized index:
+
+```sql
+SELECT kind, entity_id, pos_idx, ui_map, x, y
+FROM entity_positions
+WHERE ui_map = 1458
+ORDER BY kind, entity_id, pos_idx
+LIMIT 5;
+```
+
 ## Testing
 
 ### Go (canonical checks before pushing `head/` changes)
