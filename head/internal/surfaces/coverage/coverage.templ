@@ -187,6 +187,9 @@ templ CoveragePage(meta render.PageMeta, rep Report) {
 				.cov-page .gap-sec-wrap .cov-nonok th:nth-child(2) { width: 22%; }
 				.cov-page .gap-sec-wrap .cov-nonok th:nth-child(3) { width: 44%; }
 				.cov-page .gap-sec-wrap th, .cov-page .gap-sec-wrap td { padding-right: 5px; font-size: 12px; overflow-wrap: break-word !important; word-break: normal !important; white-space: normal !important; }
+				.cov-page .gap-sec-wrap .cov-nonok { table-layout: auto !important; }
+				.cov-page .gap-sec-wrap .cov-nonok th { width: auto !important; }
+				.cov-page .gap-sec-wrap .cov-nonok td.cov-ref-cell { white-space: nowrap !important; overflow-wrap: normal !important; word-break: normal !important; }
 				.cov-page .gap-sec-wrap td details, .cov-page .gap-sec-wrap td details * { overflow-wrap: anywhere !important; }
 				.cov-page .drawers-stack .cov-scroll { overflow: visible; }
 				.cov-page .drawers-stack th, .cov-page .drawers-stack td { width: auto !important; max-width: 100% !important; padding-right: 5px; overflow-wrap: anywhere !important; word-break: normal !important; white-space: normal !important; }
@@ -439,7 +442,7 @@ templ nonOKTable(rows []NonOKRow, emptyText string) {
 				<tbody>
 					for _, r := range rows {
 						<tr class="border-neutral align-top" style="font-size:12px">
-							<td class="font-mono text-xs whitespace-nowrap">{ r.Ref }</td>
+							<td class="cov-ref-cell font-mono text-xs whitespace-nowrap">{ r.Ref }</td>
 							<td class="whitespace-nowrap"><span class={ stateClass(r.State) }>{ r.Label }</span></td>
 							<td class="text-xs">
 								<details class="prov-drawer text-xs">
