@@ -405,7 +405,7 @@ func buildBrowseVM(recs []TitleRecord, f BrowseFilter) BrowseViewModel {
 	queryLower := strings.ToLower(f.Query)
 	for _, rec := range recs {
 		if queryLower != "" {
-			hay := strings.ToLower(rec.Name + " " + rec.NameAlt)
+			hay := strings.ToLower(cleanTitleDisplay(rec.Name) + " " + cleanTitleDisplay(rec.NameAlt))
 			if !strings.Contains(hay, queryLower) {
 				continue
 			}
