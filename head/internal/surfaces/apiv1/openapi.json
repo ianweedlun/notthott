@@ -3,11 +3,11 @@
   "info": {
     "title": "Notthott Read API",
     "version": "0.6.2",
-    "description": "Read-only single-record API for the Notthott vertical slice.\n\nThe surface is deliberately small: item detail, spell detail, capped search,\na deterministic ask projection, and the export/build/hotfix manifest. There\nis no bulk export, no download path, no asset serving, and no write endpoint.\nCorrections are separate HTML/admin intake and append-only audit; they never\nchange the source export.\n\nMissing data is explicit. A record can be `available`, `partial`,\n`not_available`, `stale`, or `conflicting`; missing fields are named and\ncarry provenance. `stale`/`conflicting` come from an optional secondary\nsource adapter, never from invented values.\n\nThis spec is served publicly at `/api/v1/openapi.json` (generated from\n`toolkit/openapi.yaml`). The JSON API is read-only and credential-free:\nCORS allows `GET`/`HEAD` only, with no cookies, API keys, or analytics.\nEmbeddable tooltips are served at `/embed/tooltips.js` with docs at\n`/embed`; versioning promise: `v1` is frozen, additive only.\n"
+    "description": "Read-only JSON API for Notthott reference data on the pinned client build: records (items, spells, quests, NPCs, objects), zones, dungeons, mounts, titles, item sets, vendors, trainers, reputation and factions, events, data releases, travel flight lookups, corrections, search, compare, diff, coverage, deterministic ask projection, and build manifest. There is no bulk export and no write endpoint; corrections intake is separate HTML and never changes the source export. Missing data is explicit: a record can be `available`, `partial`, `not_available`, `stale`, or `conflicting`; missing fields are named and carry provenance. Keyless and credential-free with CORS allowing `GET`/`HEAD` only; `v1` is frozen, additive only."
   },
   "servers": [
     {
-      "url": "https://example.invalid"
+      "url": "https://notthott.bot"
     }
   ],
   "paths": {
