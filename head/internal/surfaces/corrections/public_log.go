@@ -75,6 +75,7 @@ type publicLogVM struct {
 	Page        int
 	PageSize    int
 	Count       int
+	TotalInLog  int
 	Returned    int
 	Proposals   []publicLogEntry
 	Unavailable bool
@@ -83,6 +84,20 @@ type publicLogVM struct {
 	PrevURL     string
 	NextURL     string
 	FirstURL    string
+}
+
+// emptyNote returns the truthful empty-state message for the public log:
+// the empty-log claim only when the log itself is empty, a filter-specific
+// note when log_kind matched nothing, and a page note when the requested
+// page is out of range.
+func (vm publicLogVM) emptyNote() string {
+	if vm.TotalInLog == 0 {
+		return publicLogEmptyMsg
+	}
+	if vm.FilterKind != "all" && vm.Count == 0 {
+		return fmt.Sprintf("No proposals of this kind match the current filter (%d total proposals in the public log).", vm.TotalInLog)
+	}
+	return fmt.Sprintf("No proposals on page %d (%d proposals match the current filter).", vm.Page, vm.Count)
 }
 
 // publicLogJSONResponse documents count (total matching proposals across all
@@ -194,6 +209,7 @@ func loadPublicLog(path string, filterKind string, page int) publicLogVM {
 		}
 		folded = append(folded, rec)
 	}
+	vm.TotalInLog = len(folded)
 
 	entries := make([]publicLogEntry, 0, len(folded))
 	for _, e := range folded {
