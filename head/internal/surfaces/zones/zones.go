@@ -325,6 +325,69 @@ type DetailViewModel struct {
 	ContentEmpty bool
 }
 
+
+// zoneFilterGrowClass widens the text filter control in the /zones filter card.
+func zoneFilterGrowClass(c FilterControl) string {
+	if c.Type != "select" {
+		return " zn-fg-grow"
+	}
+	return ""
+}
+
+// zoneQuestsListed renders the header meta count of quests listed for the zone.
+func zoneQuestsListed(n int) string {
+	word := "quests"
+	if n == 1 {
+		word = "quest"
+	}
+	return fmt.Sprintf("%s %s listed", render.FormatInt(int64(n)), word)
+}
+
+// zoneShortLevel strips the leading "Level " word for the fact grid value.
+func zoneShortLevel(levelText string) string {
+	if levelText == "" {
+		return "–"
+	}
+	if strings.HasPrefix(levelText, "Level ") {
+		if rest := strings.TrimSpace(strings.TrimPrefix(levelText, "Level ")); rest != "" {
+			return rest
+		}
+	}
+	return levelText
+}
+
+const zoneQuestPreviewMax = 12
+
+// zoneQuestPreview returns at most the first 12 quests for the side card preview.
+func zoneQuestPreview(quests []QuestVM) []QuestVM {
+	if len(quests) > zoneQuestPreviewMax {
+		return quests[:zoneQuestPreviewMax]
+	}
+	return quests
+}
+
+// zoneQuestPreviewNote is the muted note explaining the full checklist drawer.
+func zoneQuestPreviewNote(total, shown, checklist int) string {
+	if shown >= total {
+		return fmt.Sprintf("Showing all %d quests listed on this page; the full %d-quest checklist table is in the Zone quest checklist drawer below.", total, checklist)
+	}
+	return fmt.Sprintf("Showing %d of the %d quests listed on this page; the full %d-quest checklist table is in the Zone quest checklist drawer below.", shown, total, checklist)
+}
+
+// zoneHasRightColumn reports whether the side-by-side right column has cards.
+func zoneHasRightColumn(vm DetailViewModel) bool {
+	return len(vm.Dungeons) > 0 || len(vm.DerivedDungeons) > 0 || !vm.QuestEmpty
+}
+
+// zoneSplitSingleClass collapses the split to one column when the right column
+// has no cards (no empty heading panels).
+func zoneSplitSingleClass(vm DetailViewModel) string {
+	if zoneHasRightColumn(vm) {
+		return ""
+	}
+	return " zn-split-single"
+}
+
 func parseBrowseFilter(r *http.Request) (oracle2.ZoneBrowseFilter, error) {
 	q := r.URL.Query()
 	f := oracle2.ZoneBrowseFilter{

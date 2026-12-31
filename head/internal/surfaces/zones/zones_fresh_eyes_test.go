@@ -60,9 +60,10 @@ func TestZonesIndexSubtitleAndOptionValues(t *testing.T) {
 	}
 }
 
-// Fresh-eyes P0-3 / P1: /zones/12 hides the raw Fields table and level
-// provenance inside one closed Data & provenance drawer, keeps every
-// tr[data-field], and uses the plain empty-dungeons sentence.
+// Fresh-eyes P0-3 / P1 + locked S7 B: /zones/12 hides the raw Fields table and
+// level provenance inside one closed Fields & provenance drawer, keeps every
+// tr[data-field], and omits the empty Dungeons in this zone panel entirely
+// (no empty heading card when the zone holds no dungeon links).
 func TestZoneDetailFreshEyesDrawerAndCopy(t *testing.T) {
 	minLv, maxLv := int64(1), int64(10)
 	q := &detailStubQuerier{
@@ -96,18 +97,18 @@ func TestZoneDetailFreshEyesDrawerAndCopy(t *testing.T) {
 		t.Error("subtitle still shows level provenance outside details")
 	}
 
-	// One closed details titled Data & provenance holds every tr[data-field].
+	// One closed details titled Fields & provenance holds every tr[data-field].
 	var drawer *goquery.Selection
 	doc.Find("details").Each(func(_ int, s *goquery.Selection) {
-		if strings.TrimSpace(s.Find("summary").First().Text()) == "Data & provenance" {
+		if strings.TrimSpace(s.Find("summary").First().Text()) == "Fields & provenance" {
 			drawer = s
 		}
 	})
 	if drawer == nil {
-		t.Fatal("missing Data & provenance details drawer")
+		t.Fatal("missing Fields & provenance details drawer")
 	}
 	if _, hasOpen := drawer.Attr("open"); hasOpen {
-		t.Error("Data & provenance drawer must be closed by default")
+		t.Error("Fields & provenance drawer must be closed by default")
 	}
 	rows := doc.Find("tr[data-field]")
 	if rows.Length() != 4 {
@@ -133,12 +134,15 @@ func TestZoneDetailFreshEyesDrawerAndCopy(t *testing.T) {
 		}
 	}
 
-	sec := doc.Find(`section[aria-label="Dungeons in this zone"]`)
-	if !strings.Contains(sec.Text(), "No dungeons recorded in this zone yet.") {
-		t.Errorf("empty dungeons sentence missing: %q", sec.Text())
+	// Locked S7 B: a zone with no dungeon links renders no Dungeons in this
+	// zone card at all (never an empty heading panel).
+	if n := doc.Find(`section[aria-label="Dungeons in this zone"]`).Length(); n != 0 {
+		t.Errorf("empty zone rendered %d Dungeons in this zone card(s), want 0", n)
 	}
-	link := sec.Find(`a[href="/dungeons"]`)
-	if link.Length() != 1 || strings.TrimSpace(link.Text()) != "browse all dungeons" {
-		t.Errorf("browse all dungeons link = count %d text %q", link.Length(), link.Text())
+	if strings.Contains(vt, "Dungeons in this zone") {
+		t.Errorf("visible /zones/12 text outside <details> still shows an empty Dungeons heading: %q", vt)
+	}
+	if strings.Contains(vt, "No dungeons recorded in this zone yet.") {
+		t.Error("visible /zones/12 text outside <details> still shows the old empty dungeons sentence")
 	}
 }
