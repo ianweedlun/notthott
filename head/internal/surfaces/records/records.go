@@ -525,13 +525,19 @@ func browseFilterLabel(kind string, ctrl FilterControl, paired bool) string {
 	}
 	switch ctrl.Param {
 	case "level_min":
-		if kind == "quest" {
+		switch kind {
+		case "quest":
 			return "Quest level ≥"
+		case "npc":
+			return "NPC level ≥"
 		}
 		return "Item level ≥"
 	case "level_max":
-		if kind == "quest" {
+		switch kind {
+		case "quest":
 			return "Quest level ≤"
+		case "npc":
+			return "NPC level ≤"
 		}
 		return "Item level ≤"
 	case "required_level_min":

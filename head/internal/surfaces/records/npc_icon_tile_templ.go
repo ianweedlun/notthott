@@ -101,7 +101,9 @@ func NpcIconTile(fdid int64, tier, alt string) templ.Component {
 
 // BrowseIcon picks the list tile for a row: the NPC-aware tile for /npcs and
 // the shared render.IconTile everywhere else, so item/spell/quest/object 0
-// behavior is untouched.
+// behavior is untouched. When the icon sidecar check is enabled and the PNG is
+// missing, a plain non-data-icon-state 22px slot keeps the column aligned
+// without emitting a broken <img> request.
 func BrowseIcon(vm BrowseViewModel, item BrowseItem) templ.Component {
 	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
 		templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context
@@ -119,7 +121,12 @@ func BrowseIcon(vm BrowseViewModel, item BrowseItem) templ.Component {
 		}
 		ctx = templ.InitializeContext(ctx)
 		ctx = templ.ClearChildren(ctx)
-		if vm.Meta.Kind == "npc" {
+		if item.IconID > 0 && !browseIconAvailable(item.IconID) {
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 6, "<span class=\"rec-row-ic\" aria-hidden=\"true\" style=\"display:inline-block;width:22px;height:22px;border-radius:4px;background:#1c2026;border:1px solid #23262c;box-sizing:border-box;\"></span>")
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+		} else if vm.Meta.Kind == "npc" {
 			templ_7745c5c3_Err = NpcIconTile(item.IconID, item.IconTier, item.Name).Render(ctx, templ_7745c5c3_Buffer)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
