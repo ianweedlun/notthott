@@ -107,14 +107,25 @@ table.results .dungeons-zone-col { overflow-wrap: break-word; }
 						}
 					}
 					<button type="submit" class="bf-btn">Filter</button>
-					if vm.HasFilters {
-						<a class="bf-clear" href="/dungeons">Clear filters</a>
-					}
+					<span id="bf-clear-slot" style="display:contents">
+						if vm.HasFilters {
+							<a class="bf-clear" href="/dungeons">Clear filters</a>
+						}
+					</span>
 				</form>
 				@BrowseResults(vm)
 			</div>
 		</div>
 	}
+}
+
+templ BrowseResultsPartial(vm BrowseViewModel) {
+	@BrowseResults(vm)
+	<span id="bf-clear-slot" hx-swap-oob="innerHTML" style="display:none">
+		if vm.HasFilters {
+			<a class="bf-clear" href="/dungeons">Clear filters</a>
+		}
+	</span>
 }
 
 templ BrowseResults(vm BrowseViewModel) {
