@@ -9,90 +9,171 @@ import (
 
 templ BrowsePage(meta render.PageMeta, vm BrowseViewModel) {
 	@render.Shell(meta) {
-		<div class="wrap-wide space-y-5">
+		<style>
+/* Locked S7 B (owner 2026-12-30): side-by-side route finder + clean unframed
+   flight tables on /travel. Every rule is scoped to .tv-page so shared chrome
+   and head/static/app.css stay untouched. */
+.tv-page { line-height: 1.5; }
+.tv-page p { text-wrap: pretty; }
+.tv-page a, .tv-page p, .tv-page td, .tv-page th, .tv-page span, .tv-page li, .tv-page label { overflow-wrap: break-word; word-break: normal; }
+.tv-page details, .tv-page details * { overflow-wrap: anywhere; }
+.tv-page a { color: #d6d9de; text-decoration: none; }
+.tv-page a:hover { color: #5eb98a; text-decoration: underline; text-underline-offset: 2px; }
+.zhead.tv-zhead { background: #14161a; border: 1px solid #2e3239; border-radius: 12px; padding: 16px 20px; min-width: 0; }
+@media (max-width: 639px) { .zhead.tv-zhead { padding: 14px 12px; } }
+.tv-h1 { font-size: 24px; font-weight: 600; letter-spacing: -0.02em; line-height: 1.25; margin: 0 0 6px; color: #e8e9ec; }
+.tv-sub { margin: 0; font-size: 14px; line-height: 1.5; color: #b0b6be; }
+.tv-sub strong { color: #e8e9ec; font-weight: 600; }
+.map-split-b.tv-split { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+@media (max-width: 1023px) { .map-split-b.tv-split { grid-template-columns: minmax(0, 1fr); gap: 14px; } }
+.map-split-b.tv-split > * { min-width: 0; }
+.sec-card.tv-card { background: #14161a; border: 1px solid #23262c; border-radius: 12px; padding: 14px 16px; min-width: 0; }
+@media (max-width: 639px) { .sec-card.tv-card { padding: 14px 12px; } }
+.tv-card > h2.tv-h2 { font-family: inherit; font-size: 18px; font-weight: 600; letter-spacing: -0.01em; line-height: 1.3; margin: 0 0 12px; color: #e8e9ec; text-transform: none; }
+.tv-finder form.flight-picker { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: end; margin: 0; padding: 0; background: transparent; border: 0; border-radius: 0; }
+.tv-finder form.flight-picker > * { min-width: 0; }
+@media (max-width: 767px) { .tv-finder form.flight-picker { grid-template-columns: minmax(0, 1fr); } }
+.rf-col { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.tv-finder .rf-col > span { font-size: 12px; line-height: 1.3; color: #b0b6be; }
+.tv-page form.flight-picker select,
+.tv-page form.bfilters-clean select,
+.tv-page form.bfilters-clean input { width: 100%; min-width: 0; max-width: 100%; height: 34px; margin: 0; padding: 0 10px; background-color: #0d0e11; border: 1px solid #2e3239; border-radius: 8px; color: #e8e9ec; font-size: 13px; line-height: 1.2; }
+.tv-page form.bfilters-clean input::placeholder { color: #9aa0a8; }
+.tv-page form.flight-picker select:focus-visible,
+.tv-page form.bfilters-clean select:focus-visible,
+.tv-page form.bfilters-clean input:focus-visible { outline: 2px solid #5eb98a; outline-offset: 1px; }
+.tv-page form.flight-picker button[type="submit"] { grid-column: 1 / -1; justify-self: start; height: 34px; padding: 0 16px; background-color: #5eb98a; border: 0; border-radius: 8px; color: #0d0e11; font-size: 13px; font-weight: 600; line-height: 1; cursor: pointer; }
+.tv-page form.flight-picker button[type="submit"]:focus-visible { outline: 2px solid #e8e9ec; outline-offset: 2px; }
+.tv-page p.flight-duration-result { margin: 12px 0 0; padding: 10px 12px; background-color: #181a1f; border: 1px solid #2e3239; border-radius: 8px; font-size: 14px; line-height: 1.5; color: #e8e9ec; }
+.tv-page p.flight-duration-result .flight-duration-text { color: #5eb98a; font-weight: 600; font-variant-numeric: tabular-nums; }
+.tv-page p.flight-duration-none, .tv-page p.flight-duration-missing, .tv-page p.flight-duration-unavailable { color: #b0b6be; }
+.tv-legend { margin: 10px 0 0; font-size: 12px; line-height: 1.45; color: #b0b6be; }
+.tv-count-line { margin: 0 0 10px; font-size: 14px; line-height: 1.5; color: #b0b6be; }
+.tv-count-line .measured-route-count { color: #e8e9ec; font-weight: 600; }
+.tv-note { margin: 0 0 8px; font-size: 13px; color: #b0b6be; }
+table.measured-summary-table, table.travel-table { width: 100%; border-collapse: collapse; table-layout: auto; background: transparent; }
+table.measured-summary-table th, table.travel-table th { padding: 8px 10px 8px 0; border-bottom: 1px solid #2e3239; font-size: 12px; font-weight: 500; line-height: 1.3; color: #b0b6be; text-align: left; white-space: nowrap; background: transparent; }
+table.measured-summary-table td, table.travel-table td { padding: 9px 10px 9px 0; border-bottom: 1px solid #23262c; font-size: 14px; line-height: 1.45; color: #e8e9ec; text-align: left; vertical-align: middle; overflow-wrap: break-word; word-break: normal; }
+table.measured-summary-table th:last-child, table.measured-summary-table td:last-child, table.travel-table th:last-child, table.travel-table td:last-child { padding-right: 0; }
+table.measured-summary-table tbody tr:last-child td, table.travel-table tbody tr:last-child td { border-bottom: 0; }
+table.measured-summary-table tbody tr:hover td, table.travel-table tbody tr:hover td { background-color: rgba(24, 26, 31, 0.6); }
+table.measured-summary-table th.text-right, table.measured-summary-table td.text-right, table.travel-table th.text-right, table.travel-table td.text-right { text-align: right; }
+.tv-page .tabular-nums, .tv-page .num-c { font-variant-numeric: tabular-nums; }
+table.measured-summary-table a, table.travel-table a { font-weight: 500; color: #e8e9ec; }
+table.measured-summary-table a:hover, table.travel-table a:hover { color: #5eb98a; text-decoration: underline; text-underline-offset: 2px; }
+.tv-page .cost-range { font-variant-numeric: tabular-nums; color: #e8e9ec; }
+details.tv-prov-details { margin: 12px 0 0; font-size: 12px; color: #9aa0a8; }
+details.tv-prov-details > summary { cursor: pointer; font-size: 12px; font-weight: 500; color: #9aa0a8; }
+details.tv-prov-details > summary:hover { color: #e8e9ec; }
+.tv-prov-body { margin-top: 8px; display: grid; gap: 6px; min-width: 0; }
+.tv-prov-body p { margin: 0; font-size: 12px; line-height: 1.5; color: #9aa0a8; }
+.tv-prov-body code, .tv-prov-body .font-mono { font-family: ui-monospace, Menlo, Monaco, Consolas, "Liberation Mono", monospace; font-size: 12px; }
+.tv-links { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin: 12px 0 0; font-size: 12px; }
+.tv-links a { font-size: 12px; color: #5eb98a; text-decoration: underline; text-underline-offset: 3px; }
+form.bfilters-clean { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; margin: 0 0 12px; padding: 0 0 12px; background: transparent; border: 0; border-bottom: 1px solid #23262c; border-radius: 0; }
+form.bfilters-clean .fg-col { display: flex; flex-direction: column; gap: 4px; min-width: 140px; flex: 0 1 220px; }
+form.bfilters-clean .fg-col.grow { flex: 1 1 220px; }
+form.bfilters-clean .fg-col > span { font-size: 12px; line-height: 1.3; color: #b0b6be; }
+form.bfilters-clean .bf-btn { height: 34px; padding: 0 18px; background-color: #5eb98a; border: 0; border-radius: 8px; color: #0d0e11; font-size: 13px; font-weight: 600; line-height: 1; cursor: pointer; }
+form.bfilters-clean .bf-btn:focus-visible { outline: 2px solid #e8e9ec; outline-offset: 2px; }
+form.bfilters-clean .bf-clear { display: inline-flex; align-items: center; height: 34px; font-size: 12px; color: #9aa0a8; text-decoration: underline; text-underline-offset: 3px; white-space: nowrap; }
+.tv-page .rmeta { margin: 0 0 8px; font-size: 13px; color: #b0b6be; font-variant-numeric: tabular-nums; }
+.tv-page .rmeta strong { color: #e8e9ec; font-weight: 600; }
+.tv-page .empty-note { margin: 0 0 8px; font-size: 14px; color: #b0b6be; }
+.tv-page .empty-note a { color: #5eb98a; text-decoration: underline; text-underline-offset: 3px; }
+.tv-page nav.pager { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; font-size: 12px; }
+.tv-page nav.pager a { display: inline-flex; align-items: center; height: 30px; padding: 0 12px; font-size: 12px; color: #e8e9ec; border: 1px solid #2e3239; border-radius: 8px; background-color: transparent; text-decoration: none; }
+.tv-page nav.pager a:hover { border-color: #5eb98a; color: #5eb98a; }
+.tv-page nav.pager .pager-last { height: auto; padding: 0 4px; border: 0; color: #5eb98a; text-decoration: underline; text-underline-offset: 3px; }
+.tv-page nav.pager span[aria-current="page"] { padding: 0 6px; font-size: 12px; color: #9aa0a8; }
+@media (max-width: 767px) {
+  table.measured-summary-table th, table.travel-table th { white-space: normal; }
+  table.measured-summary-table th, table.measured-summary-table td, table.travel-table th, table.travel-table td { padding: 8px 8px 8px 0; }
+  table.measured-summary-table td, table.travel-table td { font-size: 13px; }
+  table.travel-table .col-cont, table.travel-table .col-out { display: none; }
+}
+		</style>
+		<div class="wrap-wide tv-page space-y-5">
 			<div class="breadcrumbs text-xs text-base-content/80">
 				<ul>
 					<li><a href="/">Home</a></li>
 					<li>Flight points</li>
 				</ul>
 			</div>
-			<h1 class="text-2xl font-semibold tracking-tight">Flight points</h1>
-			<p class="travel-summary text-sm text-base-content/90" data-flight-points={ fmt.Sprintf("%d", vm.TotalAll) } data-flight-paths={ fmt.Sprintf("%d", vm.TotalPaths) }>
-				<strong>{ fmt.Sprintf("%d", vm.TotalAll) }</strong> flight points · <strong>{ fmt.Sprintf("%d", vm.TotalPaths) }</strong> flight routes — ticket prices shown in silver and gold.
-			</p>
-			<form
-				class="bfilters flex flex-wrap items-end gap-3 p-4 rounded-box bg-base-200 border border-neutral"
-				method="get"
-				action="/travel"
-			>
-				<label class="flex flex-col gap-1 text-xs text-base-content/80">
-					<span>Node name</span>
-					<input
-						type="text"
-						name="q"
-						placeholder="Search flight point names…"
-						value={ vm.Query }
-						class="input input-xs input-bordered bg-base-100 border-neutral w-52 text-xs text-base-content"
-					/>
-				</label>
-				<label class="flex flex-col gap-1 text-xs text-base-content/80">
-					<span>Continent</span>
-					<select name="continent" class="select select-xs select-bordered bg-base-100 border-neutral text-xs text-base-content">
-						for _, opt := range vm.ContinentOpts {
-							<option value={ opt.Value } selected?={ vm.Continent == opt.Value }>{ opt.Label }</option>
-						}
-					</select>
-				</label>
-				<button type="submit" class="bf-btn btn btn-xs btn-primary text-xs">Filter</button>
-				if vm.HasFilters {
-					<a class="bf-clear link link-hover text-xs text-base-content/80 pb-1" href="/travel">Clear filters</a>
-				}
-			</form>
+			<div class="zhead tv-zhead">
+				<h1 class="tv-h1">Flight points</h1>
+				<p class="travel-summary tv-sub" data-flight-points={ fmt.Sprintf("%d", vm.TotalAll) } data-flight-paths={ fmt.Sprintf("%d", vm.TotalPaths) }>
+					<strong>{ fmt.Sprintf("%d", vm.TotalAll) }</strong> flight points · <strong>{ fmt.Sprintf("%d", vm.TotalPaths) }</strong> flight routes — ticket prices shown in silver and gold.
+				</p>
+			</div>
 			if !vm.HasFilters {
-				@measuredFlightSummarySection(vm.MeasuredSummary, vm.FlightPicker)
+				<div class="map-split-b tv-split">
+					<section class="sec-card tv-card tv-finder" aria-labelledby="find-flight-time-title">
+						<h2 id="find-flight-time-title" class="tv-h2">Find flight time</h2>
+						@flightDurationPicker(vm.FlightPicker)
+						<p class="tv-legend">Direct flights between two flight points. Pick both endpoints to see the community-measured duration.</p>
+					</section>
+					@measuredFlightSummarySection(vm.MeasuredSummary)
+				</div>
 			}
-			<section id="flight-points" aria-labelledby="flight-points-title" class="space-y-2 pt-4 border-t border-neutral">
-				<h2 id="flight-points-title" class="text-lg font-semibold">Flight points &amp; routes</h2>
+			<section id="flight-points" aria-labelledby="flight-points-title" class="sec-card tv-card tv-points">
+				<h2 id="flight-points-title" class="tv-h2">Flight points &amp; routes</h2>
+				<form class="bfilters bfilters-clean" method="get" action="/travel">
+					<label class="fg-col grow">
+						<span>Node name</span>
+						<input type="text" name="q" placeholder="Search flight point names…" value={ vm.Query } />
+					</label>
+					<label class="fg-col">
+						<span>Continent</span>
+						<select name="continent">
+							for _, opt := range vm.ContinentOpts {
+								<option value={ opt.Value } selected?={ vm.Continent == opt.Value }>{ opt.Label }</option>
+							}
+						</select>
+					</label>
+					<button type="submit" class="bf-btn">Filter</button>
+					if vm.HasFilters {
+						<a class="bf-clear" href="/travel">Clear filters</a>
+					}
+				</form>
 				if len(vm.Items) > 0 {
-					<p class="rmeta text-xs text-base-content/80">
+					<p class="rmeta">
 						Showing <strong>{ fmt.Sprintf("%d–%d", vm.Start, vm.End) }</strong> of <strong>{ render.FormatInt(vm.Total) }</strong> results
 					</p>
-					<div class="overflow-x-auto rounded-box bg-base-200 border border-neutral">
-						<table class="travel-table table table-zebra w-full text-sm">
-							<thead>
-								<tr>
-									<th scope="col">Flight point</th>
-									<th scope="col">Continent</th>
-									<th scope="col" class="text-right">Outbound</th>
-									<th scope="col" class="text-right">Inbound</th>
-									<th scope="col" class="text-right">Ticket price</th>
+					<table class="travel-table table table-zebra w-full text-sm">
+						<thead>
+							<tr>
+								<th scope="col">Flight point</th>
+								<th scope="col" class="col-cont">Continent</th>
+								<th scope="col" class="text-right col-out">Outbound</th>
+								<th scope="col" class="text-right">Inbound</th>
+								<th scope="col" class="text-right">Ticket price</th>
+							</tr>
+						</thead>
+						<tbody>
+							for _, item := range vm.Items {
+								<tr class="travel-row" data-node-id={ item.ID } data-continent-id={ fmt.Sprintf("%d", item.ContinentID) } data-outgoing={ fmt.Sprintf("%d", item.Outgoing) } data-incoming={ fmt.Sprintf("%d", item.Incoming) }>
+									<td>
+										<a class="node-link link link-hover font-medium text-base-content" href={ templ.SafeURL(item.Href) }>{ render.BracketName(item.DisplayName) }</a>
+									</td>
+									<td class="col-cont"><span class="continent-cell" data-continent-id={ fmt.Sprintf("%d", item.ContinentID) }>{ item.ContinentText }</span></td>
+									<td class="text-right col-out"><span class="outgoing-count tabular-nums">{ fmt.Sprintf("%d", item.Outgoing) }</span></td>
+									<td class="text-right"><span class="incoming-count tabular-nums">{ fmt.Sprintf("%d", item.Incoming) }</span></td>
+									<td class="text-right"><span class="cost-range tabular-nums">{ item.CostRangeText }</span></td>
 								</tr>
-							</thead>
-							<tbody>
-								for _, item := range vm.Items {
-									<tr class="travel-row" data-node-id={ item.ID } data-continent-id={ fmt.Sprintf("%d", item.ContinentID) } data-outgoing={ fmt.Sprintf("%d", item.Outgoing) } data-incoming={ fmt.Sprintf("%d", item.Incoming) }>
-										<td>
-											<a class="node-link link link-hover font-medium text-base-content" href={ templ.SafeURL(item.Href) }>{ render.BracketName(item.DisplayName) }</a>
-										</td>
-										<td><span class="continent-cell" data-continent-id={ fmt.Sprintf("%d", item.ContinentID) }>{ item.ContinentText }</span></td>
-										<td class="text-right"><span class="outgoing-count tabular-nums">{ fmt.Sprintf("%d", item.Outgoing) }</span></td>
-										<td class="text-right"><span class="incoming-count tabular-nums">{ fmt.Sprintf("%d", item.Incoming) }</span></td>
-										<td class="text-right"><span class="cost-range tabular-nums">{ item.CostRangeText }</span></td>
-									</tr>
-								}
-							</tbody>
-						</table>
-					</div>
+							}
+						</tbody>
+					</table>
 				} else if vm.HasFilters {
-					<p class="rmeta text-xs text-base-content/80"><strong>0</strong> results matching these filters</p>
-					<p class="empty-note text-sm text-base-content/80">
+					<p class="rmeta"><strong>0</strong> results matching these filters</p>
+					<p class="empty-note">
 						No flight points match these filters.
 						<a class="link link-primary" href="/travel">Clear the filters</a>
 						to see every flight point.
 					</p>
 				} else {
-					<p class="rmeta text-xs text-base-content/80"><strong>0</strong> results</p>
-					<p class="empty-note text-sm text-base-content/80">No flight points are recorded for this build.</p>
+					<p class="rmeta"><strong>0</strong> results</p>
+					<p class="empty-note">No flight points are recorded for this build.</p>
 				}
 				if vm.PrevHref != "" || vm.NextHref != "" || len(vm.PageLinks) > 0 {
 					<nav class="pager flex flex-wrap items-center gap-2 text-xs" aria-label="Flight point pages">
@@ -347,8 +428,8 @@ templ OutOfRangePage(meta render.PageMeta, page int, lastPage int, validHref str
 	}
 }
 templ flightDurationPicker(vm FlightPickerVM) {
-	<form class="flight-picker flex flex-wrap items-end gap-3 p-3 rounded-box bg-base-100/60 border border-neutral" method="get" action="/travel" data-flight-picker="1" aria-label="Find a measured flight duration">
-		<label class="flex flex-col gap-1 text-xs text-base-content/80">
+	<form class="flight-picker" method="get" action="/travel" data-flight-picker="1" aria-label="Find a measured flight duration">
+		<label class="rf-col">
 			<span>Origin</span>
 			<select name="from" class="select select-xs select-bordered bg-base-100 border-neutral text-xs text-base-content">
 				<option value="">Choose origin</option>
@@ -360,7 +441,7 @@ templ flightDurationPicker(vm FlightPickerVM) {
 				}
 			</select>
 		</label>
-		<label class="flex flex-col gap-1 text-xs text-base-content/80">
+		<label class="rf-col">
 			<span>Destination</span>
 			<select name="to" class="select select-xs select-bordered bg-base-100 border-neutral text-xs text-base-content">
 				<option value="">Choose destination</option>
@@ -372,7 +453,7 @@ templ flightDurationPicker(vm FlightPickerVM) {
 				}
 			</select>
 		</label>
-		<button type="submit" class="btn btn-xs btn-primary text-xs">Find flight time</button>
+		<button type="submit" class="tv-btn">Find flight time</button>
 	</form>
 	if vm.Status == flightPickerStatusOK {
 		<p class="flight-duration-result text-sm text-base-content/90" role="status" data-from-node={ vm.From } data-to-node={ vm.To } data-seconds={ vm.Seconds }>
@@ -387,37 +468,34 @@ templ flightDurationPicker(vm FlightPickerVM) {
 	}
 }
 
-templ measuredFlightSummarySection(vm IndexFlightSummaryVM, picker FlightPickerVM) {
-	<section id="measured-flight-summary" aria-labelledby="measured-flight-summary-title" class="space-y-3 rounded-box bg-base-200 border border-neutral p-4">
-		<h2 id="measured-flight-summary-title" class="text-lg font-semibold">Measured flight durations</h2>
+templ measuredFlightSummarySection(vm IndexFlightSummaryVM) {
+	<section id="measured-flight-summary" aria-labelledby="measured-flight-summary-title" class="sec-card tv-card tv-durations">
+		<h2 id="measured-flight-summary-title" class="tv-h2">Measured flight durations</h2>
 		if vm.Available {
-			<p class="text-sm text-base-content/90">
+			<p class="tv-count-line">
 				<strong class="measured-route-count" data-route-count={ vm.RouteCountText }>{ vm.RouteCountText }</strong> measured flight routes with community-measured direct durations.
 			</p>
-			@flightDurationPicker(picker)
-			<div class="overflow-x-auto">
-				<table class="measured-summary-table table table-zebra w-full text-sm">
-					<thead>
-						<tr>
-							<th scope="col">Origin</th>
-							<th scope="col">Destination</th>
-							<th scope="col" class="text-right">Duration</th>
+			<table class="measured-summary-table table table-zebra w-full text-sm">
+				<thead>
+					<tr>
+						<th scope="col">Origin</th>
+						<th scope="col">Destination</th>
+						<th scope="col" class="text-right">Duration</th>
+					</tr>
+				</thead>
+				<tbody>
+					for _, leg := range vm.Legs {
+						<tr class="measured-summary-row" data-from-node={ leg.FromID } data-to-node={ leg.ToID } data-seconds={ leg.SecondsText }>
+							<td><a class="measured-summary-from link link-hover font-medium text-base-content" href={ templ.SafeURL(leg.FromHref) }>{ leg.FromLinkText }</a></td>
+							<td><a class="measured-summary-to link link-hover font-medium text-base-content" href={ templ.SafeURL(leg.ToHref) }>{ leg.ToLinkText }</a></td>
+							<td class="measured-summary-duration text-right tabular-nums">{ leg.Duration }</td>
 						</tr>
-					</thead>
-					<tbody>
-						for _, leg := range vm.Legs {
-							<tr class="measured-summary-row" data-from-node={ leg.FromID } data-to-node={ leg.ToID } data-seconds={ leg.SecondsText }>
-								<td><a class="measured-summary-from link link-hover font-medium text-base-content" href={ templ.SafeURL(leg.FromHref) }>{ leg.FromLinkText }</a></td>
-								<td><a class="measured-summary-to link link-hover font-medium text-base-content" href={ templ.SafeURL(leg.ToHref) }>{ leg.ToLinkText }</a></td>
-								<td class="measured-summary-duration text-right tabular-nums">{ leg.Duration }</td>
-							</tr>
-						}
-					</tbody>
-				</table>
-			</div>
-			<details class="text-xs text-base-content/70" style="margin-top:0.25rem">
-				<summary class="cursor-pointer select-none">Travel data sources and provenance</summary>
-				<div class="mt-2 space-y-1.5">
+					}
+				</tbody>
+			</table>
+			<details class="tv-prov-details">
+				<summary>Travel data sources and provenance</summary>
+				<div class="tv-prov-body">
 					<p>
 						Source <span class="font-mono">{ vm.Layer }</span> · Measured by community InFlight users (<code class="font-mono">Defaults.lua</code> pinned commit <span class="font-mono">{ vm.CommitShort }</span>, <a class="link link-primary" href={ templ.SafeURL(vm.SourceURL) } rel="noopener noreferrer">{ vm.License } license</a>, <code class="font-mono">estimated: false</code>). Times are measured flight durations, not client DB2 timers.
 					</p>
@@ -427,9 +505,9 @@ templ measuredFlightSummarySection(vm IndexFlightSummaryVM, picker FlightPickerV
 				</div>
 			</details>
 		} else {
-			<p class="text-xs text-base-content/80">Measured flight duration summary is not available right now.</p>
+			<p class="tv-note">Measured flight duration summary is not available right now.</p>
 		}
-		<div class="flex flex-wrap items-center gap-3 text-xs">
+		<div class="tv-links">
 			<a class="link link-primary" href="/travel/map">View flight network map</a>
 			<a class="link link-primary" href={ templ.SafeURL(indexFlightJSONExample) }>JSON example: measured Stormwind to Sentinel Hill flight</a>
 		</div>
