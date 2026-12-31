@@ -7,6 +7,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"unicode"
 
 	"github.com/ianweedlun/notthott/head/internal/oracle2"
 	"github.com/jackc/pgx/v5"
@@ -140,35 +141,21 @@ type oracleField struct {
 	Source    string
 }
 
-// ------------------------------------------------------------- world export
-
-// pgWorldQuestIDs returns the quest ids present in the pinned Questie world
-// export (the statement-model equivalent of the held world-questie quests
-// table: quests whose winning title statement comes from world:questie).
-func pgWorldQuestIDs(ctx context.Context, pool *pgxpool.Pool) (map[int64]bool, error) {
-	if pool == nil {
-		return nil, nil
-	}
-	rows, err := pool.Query(ctx, `
-SELECT DISTINCT entity_id
-  FROM public.statements
- WHERE kind = 'quest' AND property = 'title' AND layer = 'world:questie'`)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	out := map[int64]bool{}
-	for rows.Next() {
-		var eid string
-		if err := rows.Scan(&eid); err != nil {
-			return nil, err
-		}
-		if id, err := strconv.ParseInt(eid, 10, 64); err == nil {
-			out[id] = true
-		}
-	}
-	return out, rows.Err()
-}
+// ------------------------------------------------------------- name prefilter
+//
+// Phase 1 leanness: name/title lookups no longer bulk-load every row of a
+// kind into Go slices. Instead a narrow SQL prefilter on public.statements
+// (idx_stmt_name_trgm GIN over (value_json #>> '{}') for name/title rows)
+// reduces candidates to a shortlist, the exact v_field_provenance winner
+// per entity_id is recomputed with DISTINCT ON ... ORDER BY entity_id,
+// rank DESC, guid ASC (the winner rule in
+// oracle2/migrations/001_field_provenance_mat.sql), and the callers' original
+// pure-Go areaKey comparison loops run unchanged on the shortlist. The
+// prefilter is a superset of the Go match set: a name whose areaKey contains
+// or equals areaKey(frag) contains frag's longest alphanumeric tokens in its
+// raw value (areaKey only lowercases, trims edge punctuation, strips one
+// leading article and collapses whitespace), so ILIKE '%token%' on the raw
+// value can never drop a Go match.
 
 type questTitleRow struct {
 	ID    int64
@@ -179,38 +166,225 @@ type questTitleRow struct {
 	WorldExport bool
 }
 
-// pgQuestTitles returns every quest's preferred title (used for title lookups
-// and chain node labels) with layer/build and world-export membership.
-func pgQuestTitles(ctx context.Context, pool *pgxpool.Pool) ([]questTitleRow, error) {
+type npcNameRow struct {
+	ID    int64
+	Name  string
+	Layer string
+	Build string
+}
+
+type itemNameRow struct {
+	ID    int64
+	Name  string
+	Layer string
+	Build string
+}
+
+type nameWinnerRow struct {
+	ID          int64
+	Name        string
+	Layer       string
+	Build       string
+	WorldExport bool
+}
+
+// fragLikePatterns returns the ILIKE patterns (bound as SQL parameters,
+// never interpolated) forming a superset prefilter for areaKey(frag)
+// matches: the up-to-two longest alphanumeric tokens of length >= 3 runes,
+// or — when frag has no such token (short fragments such as "Jo") — the
+// longest alphanumeric token, or the whole key when it has no alphanumeric
+// run at all. ok is false when the normalized fragment is empty.
+func fragLikePatterns(frag string) (patterns []string, ok bool) {
+	key := areaKey(frag)
+	if key == "" {
+		return nil, false
+	}
+	var runs []string
+	var cur []rune
+	flush := func() {
+		if len(cur) > 0 {
+			runs = append(runs, string(cur))
+			cur = nil
+		}
+	}
+	for _, r := range key {
+		if unicode.IsLetter(r) || unicode.IsDigit(r) {
+			cur = append(cur, unicode.ToLower(r))
+		} else {
+			flush()
+		}
+	}
+	flush()
+	var long []string
+	for _, run := range runs {
+		if len([]rune(run)) >= 3 {
+			long = append(long, run)
+		}
+	}
+	if len(long) > 0 {
+		sort.SliceStable(long, func(i, j int) bool { return len([]rune(long[i])) > len([]rune(long[j])) })
+		seen := map[string]bool{}
+		for _, tok := range long {
+			if !seen[tok] {
+				seen[tok] = true
+				patterns = append(patterns, tok)
+			}
+			if len(patterns) == 2 {
+				break
+			}
+		}
+		return patterns, true
+	}
+	best := ""
+	for _, run := range runs {
+		if len([]rune(run)) > len([]rune(best)) {
+			best = run
+		}
+	}
+	if best == "" {
+		best = key
+	}
+	return []string{escapeLike(best)}, true
+}
+
+func escapeLike(s string) string {
+	repl := strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
+	return repl.Replace(s)
+}
+
+// queryNameWinnersMatching returns the v_field_provenance winner row per
+// entity for kind/property rows whose raw name/title matches any prefilter
+// pattern for frag, restricted to winner layer == layerFilter when
+// layerFilter != "". Row order matches the legacy bulk queries (numeric
+// entity_id ascending). When wantWorld is set the winner rows also carry
+// WorldExport (a world:questie title statement exists for the entity — the
+// exact definition legacy pgWorldQuestIDs used).
+func queryNameWinnersMatching(ctx context.Context, pool *pgxpool.Pool, kind, property, layerFilter, frag string, wantWorld bool) ([]nameWinnerRow, error) {
 	if pool == nil {
 		return nil, nil
 	}
-	world, err := pgWorldQuestIDs(ctx, pool)
-	if err != nil {
-		return nil, err
+	patterns, ok := fragLikePatterns(frag)
+	if !ok {
+		return nil, nil
 	}
-	rows, err := pool.Query(ctx, `
-SELECT entity_id, value_json #>> '{}', layer, COALESCE(target_build, '')
-  FROM public.v_field_provenance
- WHERE kind = 'quest' AND property = 'title'
- ORDER BY (CASE WHEN entity_id ~ '^[0-9]+$' THEN entity_id::bigint ELSE 0 END) ASC`)
+	preds := make([]string, len(patterns))
+	args := []any{kind, property}
+	for i, p := range patterns {
+		args = append(args, p)
+		preds[i] = fmt.Sprintf("((value_json #>> '{}') ILIKE '%%' || $%d || '%%' ESCAPE '\\')", i+3)
+	}
+	args = append(args, layerFilter)
+	layerArg := len(args)
+	worldExpr := ""
+	if wantWorld {
+		worldExpr = ", EXISTS (SELECT 1 FROM public.statements s2 WHERE s2.kind = $1 AND s2.property = $2 AND s2.entity_id = winner.entity_id AND s2.layer = 'world:questie') AS world_export"
+	}
+	q := `
+WITH cand AS (
+  SELECT DISTINCT entity_id
+    FROM public.statements
+   WHERE kind = $1 AND property = $2 AND (` + strings.Join(preds, " OR ") + `)
+),
+winner AS (
+  SELECT DISTINCT ON (s.entity_id) s.entity_id, s.value_json #>> '{}' AS name, s.layer, COALESCE(s.target_build, '') AS build
+    FROM public.statements s
+    JOIN cand c ON c.entity_id = s.entity_id
+   WHERE s.kind = $1 AND s.property = $2
+   ORDER BY s.entity_id, s.rank DESC, s.guid ASC
+)
+SELECT entity_id, name, layer, build` + worldExpr + `
+  FROM winner
+ WHERE ($` + fmt.Sprint(layerArg) + ` = '' OR layer = $` + fmt.Sprint(layerArg) + `)
+ ORDER BY (CASE WHEN entity_id ~ '^[0-9]+$' THEN entity_id::bigint ELSE 0 END) ASC`
+	return scanNameWinners(ctx, pool, q, args, wantWorld)
+}
+
+// queryNameWinnersByIDs returns winner rows for exactly the given entity
+// ids (kind/property), restricted to winner layer == layerFilter when
+// layerFilter != "", in numeric entity_id order.
+func queryNameWinnersByIDs(ctx context.Context, pool *pgxpool.Pool, kind, property, layerFilter string, ids []int64, wantWorld bool) ([]nameWinnerRow, error) {
+	if pool == nil || len(ids) == 0 {
+		return nil, nil
+	}
+	seen := map[int64]bool{}
+	strIDs := make([]string, 0, len(ids))
+	for _, id := range ids {
+		if !seen[id] {
+			seen[id] = true
+			strIDs = append(strIDs, strconv.FormatInt(id, 10))
+		}
+	}
+	worldExpr := ""
+	if wantWorld {
+		worldExpr = ", EXISTS (SELECT 1 FROM public.statements s2 WHERE s2.kind = $1 AND s2.property = $2 AND s2.entity_id = winner.entity_id AND s2.layer = 'world:questie') AS world_export"
+	}
+	q := `
+WITH winner AS (
+  SELECT DISTINCT ON (s.entity_id) s.entity_id, s.value_json #>> '{}' AS name, s.layer, COALESCE(s.target_build, '') AS build
+    FROM public.statements s
+   WHERE s.kind = $1 AND s.property = $2 AND s.entity_id = ANY($3)
+   ORDER BY s.entity_id, s.rank DESC, s.guid ASC
+)
+SELECT entity_id, name, layer, build` + worldExpr + `
+  FROM winner
+ WHERE ($4 = '' OR layer = $4)
+ ORDER BY (CASE WHEN entity_id ~ '^[0-9]+$' THEN entity_id::bigint ELSE 0 END) ASC`
+	return scanNameWinners(ctx, pool, q, []any{kind, property, strIDs, layerFilter}, wantWorld)
+}
+
+func scanNameWinners(ctx context.Context, pool *pgxpool.Pool, q string, args []any, wantWorld bool) ([]nameWinnerRow, error) {
+	rows, err := pool.Query(ctx, q, args...)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var out []questTitleRow
+	var out []nameWinnerRow
 	for rows.Next() {
-		var eid, title, layer, build string
-		if err := rows.Scan(&eid, &title, &layer, &build); err != nil {
-			return nil, err
+		var eid, name, layer, build string
+		var world bool
+		var scanErr error
+		if wantWorld {
+			scanErr = rows.Scan(&eid, &name, &layer, &build, &world)
+		} else {
+			scanErr = rows.Scan(&eid, &name, &layer, &build)
+		}
+		if scanErr != nil {
+			return nil, scanErr
 		}
 		id, err := strconv.ParseInt(eid, 10, 64)
 		if err != nil {
 			continue
 		}
-		out = append(out, questTitleRow{ID: id, Title: title, Layer: layer, Build: build, WorldExport: world[id]})
+		out = append(out, nameWinnerRow{ID: id, Name: name, Layer: layer, Build: build, WorldExport: world})
 	}
 	return out, rows.Err()
+}
+
+// pgQuestTitlesMatching returns winner quest titles matching frag's
+// prefilter patterns (superset of areaKey matches; callers re-filter).
+func pgQuestTitlesMatching(ctx context.Context, pool *pgxpool.Pool, frag string) ([]questTitleRow, error) {
+	rows, err := queryNameWinnersMatching(ctx, pool, "quest", "title", "", frag, true)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]questTitleRow, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, questTitleRow{ID: r.ID, Title: r.Name, Layer: r.Layer, Build: r.Build, WorldExport: r.WorldExport})
+	}
+	return out, nil
+}
+
+// pgQuestTitlesByIDs returns winner quest titles for exactly the given ids.
+func pgQuestTitlesByIDs(ctx context.Context, pool *pgxpool.Pool, ids []int64) ([]questTitleRow, error) {
+	rows, err := queryNameWinnersByIDs(ctx, pool, "quest", "title", "", ids, true)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]questTitleRow, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, questTitleRow{ID: r.ID, Title: r.Name, Layer: r.Layer, Build: r.Build, WorldExport: r.WorldExport})
+	}
+	return out, nil
 }
 
 // pgQuestTitle returns one quest's preferred title (any layer).
@@ -223,41 +397,37 @@ func pgQuestTitle(ctx context.Context, pool *pgxpool.Pool, id int64) (questTitle
 	return questTitleRow{ID: id, Title: jsonScalarString(r.ValueJSON), Layer: r.Layer, Build: r.Build}, true, nil
 }
 
-type npcNameRow struct {
-	ID    int64
-	Name  string
-	Layer string
-	Build string
-}
-
-// pgWorldNPCNames returns NPC names for the pinned Questie world export
-// (npc.name rows whose layer is world:questie).
-func pgWorldNPCNames(ctx context.Context, pool *pgxpool.Pool) ([]npcNameRow, error) {
-	if pool == nil {
-		return nil, nil
+// pgNPCNamesMatching returns winner NPC names matching frag's prefilter
+// patterns. allLayers=false restricts to winner layer world:questie (the
+// legacy pgWorldNPCNames pool); true spans all layers (pgLocateNPCNames).
+func pgNPCNamesMatching(ctx context.Context, pool *pgxpool.Pool, frag string, allLayers bool) ([]npcNameRow, error) {
+	layerFilter := ""
+	if !allLayers {
+		layerFilter = "world:questie"
 	}
-	rows, err := pool.Query(ctx, `
-SELECT entity_id, value_json #>> '{}', layer, COALESCE(target_build, '')
-  FROM public.v_field_provenance
- WHERE kind = 'npc' AND property = 'name' AND layer = 'world:questie'
- ORDER BY (CASE WHEN entity_id ~ '^[0-9]+$' THEN entity_id::bigint ELSE 0 END) ASC`)
+	rows, err := queryNameWinnersMatching(ctx, pool, "npc", "name", layerFilter, frag, false)
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-	var out []npcNameRow
-	for rows.Next() {
-		var eid, name, layer, build string
-		if err := rows.Scan(&eid, &name, &layer, &build); err != nil {
-			return nil, err
-		}
-		id, err := strconv.ParseInt(eid, 10, 64)
-		if err != nil {
-			continue
-		}
-		out = append(out, npcNameRow{ID: id, Name: name, Layer: layer, Build: build})
+	out := make([]npcNameRow, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, npcNameRow{ID: r.ID, Name: r.Name, Layer: r.Layer, Build: r.Build})
 	}
-	return out, rows.Err()
+	return out, nil
+}
+
+// pgWorldNPCNamesByIDs returns world:questie winner NPC names for exactly
+// the given ids (ID->name map callers with a small known id set).
+func pgWorldNPCNamesByIDs(ctx context.Context, pool *pgxpool.Pool, ids []int64) ([]npcNameRow, error) {
+	rows, err := queryNameWinnersByIDs(ctx, pool, "npc", "name", "world:questie", ids, false)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]npcNameRow, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, npcNameRow{ID: r.ID, Name: r.Name, Layer: r.Layer, Build: r.Build})
+	}
+	return out, nil
 }
 
 // pgWorldNPCName returns one NPC's name if it belongs to the world export.
@@ -271,37 +441,6 @@ func pgWorldNPCName(ctx context.Context, pool *pgxpool.Pool, id int64) (npcNameR
 		return npcNameRow{}, false, nil
 	}
 	return npcNameRow{ID: id, Name: jsonScalarString(r.ValueJSON), Layer: r.Layer, Build: r.Build}, true, nil
-}
-
-// pgLocateNPCNames returns NPC names across ALL provenance layers for map_locate
-// (a Polestar-only NPC such as Groundskeeper Lomar still has a known name and
-// spawn rows and must not fall through to place_not_found).
-func pgLocateNPCNames(ctx context.Context, pool *pgxpool.Pool) ([]npcNameRow, error) {
-	if pool == nil {
-		return nil, nil
-	}
-	rows, err := pool.Query(ctx, `
-SELECT entity_id, value_json #>> '{}', layer, COALESCE(target_build, '')
-  FROM public.v_field_provenance
- WHERE kind = 'npc' AND property = 'name'
- ORDER BY (CASE WHEN entity_id ~ '^[0-9]+$' THEN entity_id::bigint ELSE 0 END) ASC`)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var out []npcNameRow
-	for rows.Next() {
-		var eid, name, layer, build string
-		if err := rows.Scan(&eid, &name, &layer, &build); err != nil {
-			return nil, err
-		}
-		id, err := strconv.ParseInt(eid, 10, 64)
-		if err != nil {
-			continue
-		}
-		out = append(out, npcNameRow{ID: id, Name: name, Layer: layer, Build: build})
-	}
-	return out, rows.Err()
 }
 
 // pgLocateNPCName returns an NPC's name by id across ALL layers (map_locate).
@@ -325,41 +464,18 @@ func pgNPCNameAny(ctx context.Context, pool *pgxpool.Pool, id int64) (string, *l
 	return jsonScalarString(rows[0].ValueJSON), ls, nil
 }
 
-type itemNameRow struct {
-	ID    int64
-	Name  string
-	Layer string
-	Build string
-}
-
-// pgClientItemNames returns item names from the client layer (ItemSparse
-// Display_lang), the candidate pool for chain item collisions.
-func pgClientItemNames(ctx context.Context, pool *pgxpool.Pool) ([]itemNameRow, error) {
-	if pool == nil {
-		return nil, nil
-	}
-	rows, err := pool.Query(ctx, `
-SELECT entity_id, value_json #>> '{}', layer, COALESCE(target_build, '')
-  FROM public.v_field_provenance
- WHERE kind = 'item' AND property = 'name' AND layer = 'client'
- ORDER BY (CASE WHEN entity_id ~ '^[0-9]+$' THEN entity_id::bigint ELSE 0 END) ASC`)
+// pgClientItemNamesMatching returns client-winner item names matching
+// frag's prefilter patterns (candidate pool for chain item collisions).
+func pgClientItemNamesMatching(ctx context.Context, pool *pgxpool.Pool, frag string) ([]itemNameRow, error) {
+	rows, err := queryNameWinnersMatching(ctx, pool, "item", "name", "client", frag, false)
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-	var out []itemNameRow
-	for rows.Next() {
-		var eid, name, layer, build string
-		if err := rows.Scan(&eid, &name, &layer, &build); err != nil {
-			return nil, err
-		}
-		id, err := strconv.ParseInt(eid, 10, 64)
-		if err != nil {
-			continue
-		}
-		out = append(out, itemNameRow{ID: id, Name: name, Layer: layer, Build: build})
+	out := make([]itemNameRow, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, itemNameRow{ID: r.ID, Name: r.Name, Layer: r.Layer, Build: r.Build})
 	}
-	return out, rows.Err()
+	return out, nil
 }
 
 // --------------------------------------------------------------- zone model

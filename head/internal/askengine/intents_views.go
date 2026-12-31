@@ -64,18 +64,28 @@ var (
 type mapLocateDeps struct {
 	worldNPCNames func(ctx context.Context) ([]npcNameRow, error) // world:questie pool (preserves zone/ambiguity rules)
 	anyNPCNames   func(ctx context.Context) ([]npcNameRow, error) // all layers, fallback only
-	npcName       func(ctx context.Context, id int64) (npcNameRow, bool, error)
-	spawnPoints   func(ctx context.Context, kind string, id int64) ([]spawnPoint, *layerSet, bool)
-	zoneGeom      func(ctx context.Context, zoneID int64) *zoneGeom
-	areaPool      func(ctx context.Context) []areaZone
-	taxiNodes     func(ctx context.Context) map[int64]taxiNode
+	// npcRowsForFrag, when non-nil (production PG deps), returns only the
+	// winner NPC rows matching frag's SQL prefilter; the exact areaKey loops
+	// then run on that shortlist. Nil in fixture deps, which fall back to
+	// worldNPCNames/anyNPCNames above (the hermetic test seam).
+	npcRowsForFrag func(ctx context.Context, frag string, allLayers bool) ([]npcNameRow, error)
+	npcName        func(ctx context.Context, id int64) (npcNameRow, bool, error)
+	spawnPoints    func(ctx context.Context, kind string, id int64) ([]spawnPoint, *layerSet, bool)
+	zoneGeom       func(ctx context.Context, zoneID int64) *zoneGeom
+	areaPool       func(ctx context.Context) []areaZone
+	taxiNodes      func(ctx context.Context) map[int64]taxiNode
 }
 
 func pgMapLocateDeps(pool *pgxpool.Pool) mapLocateDeps {
 	return mapLocateDeps{
-		worldNPCNames: func(ctx context.Context) ([]npcNameRow, error) { return pgWorldNPCNames(ctx, pool) },
-		anyNPCNames:   func(ctx context.Context) ([]npcNameRow, error) { return pgLocateNPCNames(ctx, pool) },
-		npcName:       func(ctx context.Context, id int64) (npcNameRow, bool, error) { return pgLocateNPCName(ctx, pool, id) },
+		// worldNPCNames/anyNPCNames stay nil in production deps: every
+		// fragment-matching caller goes through npcNamesForFrag, which uses
+		// the SQL prefilter below. The legacy fields remain the hermetic
+		// fixture seam (locate_consistency_test.go).
+		npcRowsForFrag: func(ctx context.Context, frag string, allLayers bool) ([]npcNameRow, error) {
+			return pgNPCNamesMatching(ctx, pool, frag, allLayers)
+		},
+		npcName: func(ctx context.Context, id int64) (npcNameRow, bool, error) { return pgLocateNPCName(ctx, pool, id) },
 		spawnPoints: func(ctx context.Context, kind string, id int64) ([]spawnPoint, *layerSet, bool) {
 			return pgSpawnPoints(ctx, pool, kind, id)
 		},
@@ -92,6 +102,25 @@ func pgMapLocateDeps(pool *pgxpool.Pool) mapLocateDeps {
 			return nodes
 		},
 	}
+}
+
+// npcNamesForFrag returns the NPC name rows to search for frag: the SQL
+// prefilter shortlist when npcRowsForFrag is set (production), else the
+// legacy full-pool seam (hermetic fixtures).
+func (d mapLocateDeps) npcNamesForFrag(ctx context.Context, frag string, allLayers bool) ([]npcNameRow, error) {
+	if d.npcRowsForFrag != nil {
+		return d.npcRowsForFrag(ctx, frag, allLayers)
+	}
+	if allLayers {
+		if d.anyNPCNames == nil {
+			return nil, nil
+		}
+		return d.anyNPCNames(ctx)
+	}
+	if d.worldNPCNames == nil {
+		return nil, nil
+	}
+	return d.worldNPCNames(ctx)
 }
 
 func queryMapLocate(ctx context.Context, pool *pgxpool.Pool, text string) (*Response, error) {
@@ -230,7 +259,7 @@ func resolveQuestByTitle(ctx context.Context, pool *pgxpool.Pool, frag string) (
 	if want == "" {
 		return 0, false
 	}
-	titles, err := pgQuestTitles(ctx, pool)
+	titles, err := pgQuestTitlesMatching(ctx, pool, frag)
 	if err != nil {
 		return 0, false
 	}
@@ -258,13 +287,7 @@ func exactNPCDeps(ctx context.Context, frag string, deps mapLocateDeps, allLayer
 	if key == "" {
 		return 0, "", false
 	}
-	var names []npcNameRow
-	var err error
-	if allLayers {
-		names, err = deps.anyNPCNames(ctx)
-	} else {
-		names, err = deps.worldNPCNames(ctx)
-	}
+	names, err := deps.npcNamesForFrag(ctx, frag, allLayers)
 	if err != nil {
 		return 0, "", false
 	}
@@ -299,7 +322,7 @@ func locatePoolDeps(ctx context.Context, frag string, deps mapLocateDeps) []mapC
 		out = append(out, mapCandidate{Kind: kind, ID: id, Name: name})
 	}
 
-	if names, err := deps.worldNPCNames(ctx); err == nil {
+	if names, err := deps.npcNamesForFrag(ctx, frag, false); err == nil {
 		for _, n := range names {
 			nl := strings.ToLower(n.Name)
 			if nl == low || strings.HasPrefix(nl, low+" ") {
@@ -938,7 +961,11 @@ func buildLocateQuestView(ctx context.Context, pool *pgxpool.Pool, qid int64, sc
 		geoms[questZone] = questGeom
 	}
 	npcNames := map[int64]string{}
-	if names, err := pgWorldNPCNames(ctx, pool); err == nil {
+	groupIDs := make([]int64, 0, len(groups))
+	for _, g := range groups {
+		groupIDs = append(groupIDs, g.ID)
+	}
+	if names, err := pgWorldNPCNamesByIDs(ctx, pool, groupIDs); err == nil {
 		for _, n := range names {
 			npcNames[n.ID] = n.Name
 		}
@@ -1156,7 +1183,20 @@ func queryQuestChain(ctx context.Context, pool *pgxpool.Pool, text string) (*Res
 		return &Response{Status: "not_found", Intent: "chain", Reason: "quest_not_found"}, nil
 	}
 
-	titles, _ := pgQuestTitles(ctx, pool)
+	// Fetch titles only for quest ids that appear in the relation graph
+	// (plus the focus), instead of bulk-loading every quest title:
+	// buildChainView filters edges by membership in this map.
+	relRows, _, _, _ := pgQuestRelations(ctx, pool)
+	relIDSet := map[int64]bool{focus.id: true}
+	for _, r := range relRows {
+		relIDSet[r.From] = true
+		relIDSet[r.To] = true
+	}
+	relIDs := make([]int64, 0, len(relIDSet))
+	for id := range relIDSet {
+		relIDs = append(relIDs, id)
+	}
+	titles, _ := pgQuestTitlesByIDs(ctx, pool, relIDs)
 	quests := map[int64]questTitleRow{}
 	for _, q := range titles {
 		if q.WorldExport {
@@ -1202,7 +1242,7 @@ func resolveChainFocus(ctx context.Context, pool *pgxpool.Pool, fragment string)
 		title string
 	}
 	var qhits []qhit
-	if titles, err := pgQuestTitles(ctx, pool); err == nil {
+	if titles, err := pgQuestTitlesMatching(ctx, pool, key); err == nil {
 		for _, q := range titles {
 			if q.WorldExport {
 				qhits = append(qhits, qhit{id: q.ID, title: q.Title})
@@ -1222,7 +1262,7 @@ func resolveChainFocus(ctx context.Context, pool *pgxpool.Pool, fragment string)
 	// Item hits from the client layer (ItemSparse.Display_lang).
 	var itemHits []mapCandidate
 	var exactItems []mapCandidate
-	if items, err := pgClientItemNames(ctx, pool); err == nil {
+	if items, err := pgClientItemNamesMatching(ctx, pool, key); err == nil {
 		for _, it := range items {
 			if areaKey(it.Name) == key || strings.Contains(areaKey(it.Name), key) {
 				cand := mapCandidate{Kind: "item", ID: it.ID, Name: it.Name}
@@ -1995,7 +2035,7 @@ func queryRareNPCs(ctx context.Context, pool *pgxpool.Pool, zoneQuery string) (*
 	rareIDs, layers, _ := pgRareNPCsInZone(ctx, pool, zid)
 	// Spawn counts for the listed rares (npc_spawn points keyed to this zone).
 	names := map[int64]string{}
-	if nn, err := pgWorldNPCNames(ctx, pool); err == nil {
+	if nn, err := pgWorldNPCNamesByIDs(ctx, pool, rareIDs); err == nil {
 		for _, n := range nn {
 			names[n.ID] = n.Name
 		}
