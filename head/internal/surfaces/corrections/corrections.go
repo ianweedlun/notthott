@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -34,6 +35,17 @@ var itemFields = map[string]bool{
 var spellFields = map[string]bool{
 	"name": true, "subtext": true, "description": true,
 	"aura_description": true, "power_cost": true,
+}
+
+// sortedAllowedFields formats the accepted field names for the on-page hint so
+// it can never drift from the validation maps above.
+func sortedAllowedFields(fields map[string]bool) string {
+	keys := make([]string, 0, len(fields))
+	for k := range fields {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	return strings.Join(keys, ", ")
 }
 
 // Querier abstracts build meta + current-value lookups for tests.
@@ -353,7 +365,7 @@ func handleCorrectionsPost(w http.ResponseWriter, r *http.Request) {
 		errorPage(w, r, http.StatusBadRequest, "Bad request", "Unknown field for this record kind.")
 		return
 	}
-	proposed := r.FormValue("proposed")
+	proposed := strings.TrimSpace(r.FormValue("proposed"))
 	evidence := strings.TrimSpace(r.FormValue("evidence"))
 	notes := strings.TrimSpace(r.FormValue("notes"))
 	currentRaw := r.FormValue("current")
