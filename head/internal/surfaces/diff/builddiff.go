@@ -794,27 +794,39 @@ func buildDiffSummaryPageHref(page int, showUnchanged bool) string {
 }
 
 func handleBuildDiff(w http.ResponseWriter, r *http.Request) {
+	wantJSON := r.URL.Query().Get("format") == "json"
 	// Reject malformed raw queries (e.g. unescaped ';' that net/url drops silently).
 	if _, err := url.ParseQuery(r.URL.RawQuery); err != nil {
+		if wantJSON {
+			writeBuildDiffJSONError(w, http.StatusBadRequest, "invalid query string")
+			return
+		}
 		http.Error(w, "invalid query string", http.StatusBadRequest)
 		return
 	}
 	q := r.URL.Query()
 	if view := q.Get("view"); view != "" {
 		if view != "directional" {
+			if wantJSON {
+				writeBuildDiffJSONError(w, http.StatusBadRequest, "view must be directional or omitted")
+				return
+			}
 			http.Error(w, "view must be directional or omitted", http.StatusBadRequest)
 			return
 		}
 		handleBuildDirectional(w, r)
 		return
 	}
-	wantJSON := q.Get("format") == "json"
 	tableParam := q.Get("table")
 	showUnchanged := q.Get("unchanged") == "1"
 	page := 1
 	if raw := strings.TrimSpace(q.Get("page")); raw != "" {
 		n, err := strconv.Atoi(raw)
 		if err != nil || n < 1 {
+			if wantJSON {
+				writeBuildDiffJSONError(w, http.StatusBadRequest, "page must be a positive whole number")
+				return
+			}
 			http.Error(w, "page must be a positive whole number", http.StatusBadRequest)
 			return
 		}
@@ -847,6 +859,10 @@ func handleBuildDiff(w http.ResponseWriter, r *http.Request) {
 	if tableParam != "" {
 		d, ok := res.Details[tableParam]
 		if !ok {
+			if wantJSON {
+				writeBuildDiffJSONError(w, http.StatusBadRequest, "table is not one of the compared build-diff tables")
+				return
+			}
 			http.Error(w, "table is not one of the compared build-diff tables", http.StatusBadRequest)
 			return
 		}
@@ -1056,4 +1072,10 @@ func buildDiffRenderBuild(w http.ResponseWriter, r *http.Request, status int, vm
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(status)
 	return BuildDiffPage(vm).Render(ctx, w)
+}
+
+func writeBuildDiffJSONError(w http.ResponseWriter, status int, msg string) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(map[string]any{"error": strings.TrimSpace(msg)})
 }
