@@ -641,6 +641,7 @@ func buildApp() *cli.Command {
 					return dumpJSON(gaps)
 				},
 			},
+			cookbookCommand(),
 		},
 	}
 }
