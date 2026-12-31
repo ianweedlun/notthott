@@ -9,55 +9,65 @@ import (
 templ RareIndexPage(vm RareIndexVM) {
 	@render.Shell(vm.Meta) {
 		@layerIndexStyle()
-		<div class="wrap-detail space-y-6">
-			<div class="breadcrumbs text-xs text-base-content/70">
+		<div class="wrap-detail space-y-4">
+			<nav class="breadcrumbs text-xs text-base-content/70" aria-label="Breadcrumb">
 				<ul>
 					<li><a href="/">Home</a></li>
 					<li>Rares</li>
 				</ul>
-			</div>
-			<h1 class="text-2xl font-semibold tracking-tight">Rares</h1>
+			</nav>
 			if vm.Unavailable {
+				<h1 class="text-2xl font-semibold tracking-tight">Rares</h1>
 				<div class="missing-note">
 					<p>Rare listings are temporarily unavailable. Please try again later.</p>
 				</div>
 			} else {
-				<p class="sources-lead max-w-prose">{ vm.Lead }</p>
-				<form
-					class="bfilters flex flex-wrap items-end gap-3 p-4 rounded-box bg-base-200 border border-neutral"
-					method="get"
-					action="/rares"
-					hx-get="/rares"
-					hx-target="#browse-results"
-					hx-push-url="true"
-				>
-					<label class="flex flex-col gap-1 text-xs text-base-content/70">
-						<span>Name</span>
-						<input
-							type="search"
-							name="q"
-							placeholder="Rare name…"
-							value={ vm.Query }
-							class="input input-sm input-bordered bg-base-100 border-neutral w-48 text-base-content text-xs"
-						/>
-					</label>
-					if vm.HasZoneFacet {
-						<label class="flex flex-col gap-1 text-xs text-base-content/70">
-							<span>Zone</span>
-							<select name="zone" class="select select-sm select-bordered bg-base-100 border-neutral text-base-content text-xs max-w-60">
-								<option value="">All zones</option>
-								for _, opt := range vm.Zones {
-									<option value={ opt.ID } selected?={ vm.Zone == opt.ID }>{ opt.Name }</option>
-								}
-							</select>
+				<div class="idx-wrap">
+					<div class="idx-head">
+						<div>
+							<h1>Rares</h1>
+							<p class="sources-lead idx-sub">{ vm.Lead }</p>
+						</div>
+					</div>
+					<form
+						class="bfilters bfilters-clean"
+						method="get"
+						action="/rares"
+						hx-get="/rares"
+						hx-target="#browse-results"
+						hx-push-url="true"
+					>
+						<label class="fg-col grow">
+							<span>Name</span>
+							<input
+								type="search"
+								name="q"
+								placeholder="Rare name…"
+								value={ vm.Query }
+							/>
 						</label>
-					}
-					<button type="submit" class="bf-btn btn btn-sm btn-primary text-xs">Filter</button>
-					if vm.HasFilters {
-						<a class="bf-clear link link-hover text-xs text-base-content/70 pb-2" href="/rares">Clear filters</a>
-					}
-				</form>
-				@RareBrowseResults(vm)
+						if vm.HasZoneFacet {
+							<label class="fg-col">
+								<span>Zone</span>
+								<select name="zone">
+									<option value="">All zones</option>
+									for _, opt := range vm.Zones {
+										<option value={ opt.ID } selected?={ vm.Zone == opt.ID }>{ opt.Name }</option>
+									}
+								</select>
+							</label>
+						}
+						<button type="submit" class="bf-btn">Filter</button>
+						if vm.HasFilters {
+							<a class="bf-clear" href="/rares">Clear filters</a>
+						}
+					</form>
+					<details class="scope-det">
+						<summary>Counts &amp; scope</summary>
+						<p>Listed rare creatures from held records, with static spawn locations from client data. “Spawn points” counts the recorded coordinates per rare, and live spawn status is not tracked. Level and zone come from held NPC records.</p>
+					</details>
+					@RareBrowseResults(vm)
+				</div>
 			}
 		</div>
 	}
@@ -67,28 +77,28 @@ templ RareBrowseResults(vm RareIndexVM) {
 	<div id="browse-results" class="space-y-4">
 		if len(vm.Rows) > 0 {
 			<div class="sources-tablewrap" style="overflow-x:auto; max-width:100%;">
-				<table class="sources-table rare-index-table li-table" data-rare-index>
+				<table class="sources-table rare-index-table li-table res-t" data-rare-index>
 					<thead>
 						<tr>
 							<th class="li-name">Name</th>
-							<th class="li-num">Level</th>
-							<th class="hidden md:table-cell">Zone</th>
-							<th class="li-num">Spawn points</th>
+							<th class="li-num num-c">Level</th>
+							<th class="col-zone">Zone</th>
+							<th class="li-num num-c col-spawn">Spawn points</th>
 						</tr>
 					</thead>
 					<tbody>
 						for _, row := range vm.Rows {
 							<tr data-rare-row={ fmt.Sprintf("%d", row.ID) }>
-								<td class="li-name">@render.RecordLink(row.Href, row.Name, nil) <span class="muted text-xs">(#{ fmt.Sprintf("%d", row.ID) })</span></td>
-								<td class="li-num">{ row.LevelText }</td>
-								<td class="hidden md:table-cell">{ row.ZoneText }</td>
-								<td class="li-num">{ row.SpawnText }</td>
+								<td class="li-name">@render.RecordLink(row.Href, row.Name, nil)<span class="id-inline">#{ fmt.Sprintf("%d", row.ID) }</span></td>
+								<td class="li-num num-c">{ row.LevelText }</td>
+								<td class="col-zone">{ row.ZoneText }</td>
+								<td class="spawn-c col-spawn">{ row.SpawnText }</td>
 							</tr>
 						}
 					</tbody>
 				</table>
 			</div>
-			<p class="rmeta text-xs text-base-content/70" data-rare-total={ fmt.Sprintf("%d", vm.Total) }>
+			<p class="rmeta rmeta-line" data-rare-total={ fmt.Sprintf("%d", vm.Total) }>
 				Showing <strong>{ render.FormatInt(vm.Start) }</strong>–<strong>{ render.FormatInt(vm.End) }</strong> of <strong>{ render.FormatInt(vm.Total) }</strong> results
 			</p>
 			<nav class="pager flex flex-wrap items-center gap-3 text-xs" aria-label="Rare pages">

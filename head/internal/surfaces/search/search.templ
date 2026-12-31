@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/ianweedlun/notthott/head/internal/oracle2"
 	"github.com/ianweedlun/notthott/head/internal/render"
 )
 
@@ -73,164 +74,395 @@ func searchResultWord(n int) string {
 	return "results"
 }
 
-// searchResultsStyle carries the narrow-screen table rules for /search. Below
-// 640px the standalone ID column is hidden (its th/td stay in the DOM so
-// parsers and desktop still see them), cell padding is tightened and long
-// record names / meta labels wrap at any point so the table fits its wrapper
-// without inner horizontal scrolling. Desktop (>=640px) is unchanged.
+// searchResultsStyle carries the owner-locked S2 Variant C /search CSS
+// (Grouped by kind default + Ranked list toggle). It lives in the page's own
+// <style> block so head/static/app.css stays untouched. Scoped under
+// .search-page so global chrome and other surfaces never collide.
 templ searchResultsStyle() {
 	<style>
-/* Narrow screens: hide the standalone ID column below 640px; the cells stay
-   in the DOM (CSS-only hiding) so counts and desktop rendering are unchanged.
-   Let long names wrap so the Record column never pushes columns off-screen. */
+/* S2 Variant C (owner-locked): kind quick-tabs, grouped-by-kind sections and
+   the ranked list toggle. Scoped under .search-page; app.css untouched. */
+.search-page { color: #e8e9ec; }
+.search-page a { text-decoration: none; text-underline-offset: 2px; }
+.search-page a:hover { text-decoration: underline; }
+.search-page :focus-visible { outline: 2px solid #5eb98a; outline-offset: 2px; border-radius: 6px; }
+
+.search-page .s-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 20px; margin: 6px 0 16px; }
+.search-page .s-head-l { min-width: 0; }
+.search-page .s-crumbs { font-size: 12px; color: #b0b6be; margin-bottom: 8px; }
+.search-page .s-crumbs a { color: #b0b6be; }
+.search-page .s-head h1 { font-size: 24px; line-height: 1.25; font-weight: 600; letter-spacing: -0.02em; margin: 0; color: #e8e9ec; }
+.search-page .s-sub { font-size: 14px; color: #b0b6be; margin: 4px 0 0; }
+.search-page .s-kinds-details { font-size: 12px; color: #b0b6be; margin: 6px 0 0; }
+.search-page .s-kinds-details summary { cursor: pointer; }
+.search-page .s-kinds-details p { margin: 4px 0 0; }
+
+.search-page .sbar { display: flex; align-items: center; gap: 10px; width: min(440px, 100%); flex: none; box-sizing: border-box; background: #14161a; border: 1px solid #2e3239; border-radius: 999px; padding: 5px 6px 5px 16px; }
+.search-page .sbar:focus-within { border-color: #5eb98a; }
+.search-page .sbar-in { flex: 1 1 auto; min-width: 0; height: 32px; padding: 0; background: transparent; border: 0; color: #e8e9ec; font-size: 14px; outline: none; }
+.search-page .sbar-in::placeholder { color: #b0b6be; }
+.search-page .sbar-btn { flex: none; height: auto; min-height: 0; padding: 7px 16px; background: #5eb98a; color: #0d0e11; border: 0; border-radius: 999px; font-size: 13px; font-weight: 600; line-height: 1.3; cursor: pointer; }
+.search-page .sbar-btn:hover { background: #6cc596; text-decoration: none; }
+
+.search-page .kind-tabs { display: flex; flex-wrap: wrap; gap: 2px 20px; border-bottom: 1px solid #23262c; margin: 0 0 14px; }
+.search-page .ktab { display: inline-flex; align-items: baseline; gap: 7px; padding: 9px 1px 10px; margin-bottom: -1px; font-size: 14px; font-weight: 500; line-height: 1.4; color: #b0b6be; border-bottom: 2px solid transparent; }
+.search-page .ktab:hover { color: #e8e9ec; text-decoration: none; }
+.search-page .ktab.on { color: #5eb98a; border-bottom-color: #5eb98a; }
+.search-page .ktab .cnt { font-size: 12px; font-weight: 400; color: #b0b6be; font-variant-numeric: tabular-nums; }
+.search-page .ktab.on .cnt { color: #5eb98a; }
+
+.search-page .s-panel { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; background: #14161a; border: 1px solid #23262c; border-radius: 12px; padding: 12px 14px; margin: 0 0 14px; }
+.search-page .s-flabel { font-size: 12px; color: #b0b6be; }
+.search-page .s-select { height: 34px; max-width: 240px; box-sizing: border-box; background: #0d0e11; border: 1px solid #2e3239; border-radius: 8px; color: #e8e9ec; font-size: 13px; padding: 0 10px; }
+.search-page .s-filter-btn { height: 34px; padding: 0 14px; background: #181a1f; border: 1px solid #2e3239; border-radius: 8px; color: #e8e9ec; font-size: 13px; font-weight: 600; cursor: pointer; }
+.search-page .s-filter-btn:hover { border-color: #5eb98a; }
+
+.search-page .s-alert { background: #14161a; border: 1px solid #23262c; border-radius: 12px; padding: 12px 14px; font-size: 13px; color: #e8e9ec; }
+
+.search-page .s-rhead { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin: 4px 0 12px; }
+.search-page .rmeta { font-size: 13px; color: #b0b6be; margin: 0; }
+.search-page .rmeta strong { color: #e8e9ec; font-weight: 600; }
+.search-page .view-tog { display: inline-flex; border: 1px solid #2e3239; border-radius: 999px; overflow: hidden; }
+.search-page .view-tog .vt-btn { height: auto; min-height: 0; background: #14161a; border: 0; border-radius: 0; color: #b0b6be; font-size: 12px; font-weight: 500; line-height: 1.4; padding: 6px 12px; cursor: pointer; }
+.search-page .view-tog .vt-btn[aria-pressed="true"] { background: #5eb98a; color: #0d0e11; }
+
+/* Progressive enhancement: with JS on, .js-grouped-on hides the ranked list
+   and .js-ranked-on hides the grouped sections. With JS off neither class is
+   present, so BOTH views render and stay visible. */
+.search-page .search-root.js-grouped-on .search-ranked { display: none; }
+.search-page .search-root.js-ranked-on .search-grouped { display: none; }
+
+.search-page .search-grouped { display: block; }
+.search-page .gsec { margin: 0 0 18px; background: #14161a; border: 1px solid #23262c; border-radius: 12px; overflow: hidden; }
+.search-page .gsec-h { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; padding: 10px 16px; background: #181a1f; border-bottom: 1px solid #23262c; }
+.search-page .gsec-h h2 { display: flex; align-items: baseline; gap: 8px; margin: 0; font-size: 15px; font-weight: 600; color: #e8e9ec; }
+.search-page .gsec-h h2 .gcnt { font-size: 12px; font-weight: 400; color: #b0b6be; }
+.search-page .gva { font-size: 12px; color: #b0b6be; white-space: nowrap; }
+.search-page .gva:hover { color: #5eb98a; }
+.search-page table.glist { display: block; width: 100%; border-collapse: collapse; margin: 0; }
+.search-page table.glist tbody { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.search-page table.glist tr { display: block; min-width: 0; border-bottom: 1px solid #23262c; }
+.search-page table.glist tr:last-child { border-bottom: 0; }
+.search-page table.glist tr:nth-child(odd) { border-right: 1px solid #23262c; }
+.search-page table.glist td { display: block; min-width: 0; padding: 9px 16px; border: 0; }
+.search-page .grow { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.search-page .grow-txt { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 6px; min-width: 0; }
+.search-page .grow-txt a.s-name, .search-page .grow-txt .s-name-plain { min-width: 0; overflow-wrap: break-word; word-break: normal; font-size: 14px; font-weight: 500; line-height: 1.45; }
+.search-page .s-sub { font-size: 12px; color: #b0b6be; font-variant-numeric: tabular-nums; }
+.search-page .s-ic { display: inline-flex; align-items: center; justify-content: center; flex: none; border-radius: 4px; overflow: hidden; background: #23262c; }
+.search-page .s-ic-off { border: 1px solid #2e3239; box-sizing: border-box; }
+
+.search-page .search-ranked { display: block; }
+.search-page .tbl-card { background: #14161a; border: 1px solid #23262c; border-radius: 12px; overflow-x: auto; padding: 8px; }
+.search-page table.search-results { width: 100%; table-layout: auto; border-collapse: collapse; font-size: 14px; }
+.search-page table.search-results thead th { text-align: left; font-size: 12px; font-weight: 500; color: #b0b6be; padding: 10px 14px; background: #181a1f; border-bottom: 1px solid #2e3239; }
+.search-page table.search-results thead th:first-child { border-top-left-radius: 8px; border-bottom-left-radius: 0; }
+.search-page table.search-results thead th:last-child { border-top-right-radius: 8px; }
+.search-page table.search-results tbody td { padding: 9px 14px; border-bottom: 1px solid #23262c; color: #e8e9ec; vertical-align: middle; }
+.search-page table.search-results tbody tr:last-child td { border-bottom: 0; }
+.search-page table.search-results .search-record-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; row-gap: 2px; min-width: 0; }
+.search-page table.search-results .search-record-row a.s-name, .search-page table.search-results .search-record-row .s-name-plain { min-width: 0; overflow-wrap: break-word; word-break: normal; font-size: 14px; font-weight: 500; line-height: 1.45; }
+.search-page table.search-results td.col-id { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 12px; color: #b0b6be; text-align: right; white-space: nowrap; }
+.search-page table.search-results .badge { font-size: 12px; color: #e8e9ec; background: #23262c; border-color: #2e3239; }
+
+.search-page .ask-strip { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 14px; background: #14161a; border: 1px solid #23262c; border-radius: 10px; padding: 11px 14px; margin-top: 18px; }
+.search-page .ask-strip-l { display: flex; align-items: center; gap: 10px; min-width: 0; font-size: 13px; color: #b0b6be; }
+.search-page .ask-pill { flex: none; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 12px; font-weight: 600; color: #5eb98a; border: 1px solid rgba(94, 185, 138, 0.4); background: rgba(94, 185, 138, 0.1); border-radius: 999px; padding: 2px 9px; }
+.search-page .ask-link { color: #5eb98a; font-size: 13px; font-weight: 500; overflow-wrap: break-word; word-break: normal; }
+
+@media (max-width: 767px) {
+  .search-page .s-head { flex-direction: column; align-items: stretch; gap: 12px; }
+  .search-page .sbar { width: 100%; max-width: none; }
+  .search-page table.glist tbody { grid-template-columns: minmax(0, 1fr); }
+  .search-page table.glist tr:nth-child(odd) { border-right: 0; }
+  .search-page .kind-tabs { gap: 2px 14px; }
+}
+
 @media (max-width: 639px) {
-  table.search-results .search-id-col { display: none; }
-  table.search-results th, table.search-results td { padding-left: 0.5rem; padding-right: 0.5rem; }
-  table.search-results .search-record-row { flex-wrap: wrap; align-items: flex-start; row-gap: 2px; min-width: 0; }
-  table.search-results .search-record-row a { overflow-wrap: anywhere; word-break: break-word; min-width: 0; }
+  .search-page table.search-results .col-id { display: none; }
+  .search-page table.search-results thead th, .search-page table.search-results tbody td { padding-left: 8px; padding-right: 8px; }
+  .search-page table.search-results .search-record-row { flex-wrap: wrap; align-items: flex-start; row-gap: 2px; min-width: 0; }
+  .search-page table.search-results .search-record-row a.s-name { overflow-wrap: break-word; word-break: normal; min-width: 0; }
 }
 	</style>
 }
 
-templ searchRecordLink(href string, name string, qualityID *int, kind string, rankLabel string) {
-	if spec := tooltipSpecFromHref(href); spec != "" {
-		if style := searchLinkStyle(kind, qualityID); style != "" {
-			<a class="link link-hover font-medium" style={ style } href={ templ.SafeURL(href) } data-notthott={ spec }>{ render.BracketName(searchDisplayRecordName(searchCleanName(name))) }</a>
-		} else {
-			<a class="link link-hover font-medium text-base-content" href={ templ.SafeURL(href) } data-notthott={ spec }>{ render.BracketName(searchDisplayRecordName(searchCleanName(name))) }</a>
-		}
+// searchIconTile renders a square icon tile at the requested size: the real
+// /icons/<icon_id>.png image when iconID > 0, otherwise a neutral #23262c
+// rounded placeholder tile (never "? no icon" text, never an empty src).
+templ searchIconTile(iconID int64, size int) {
+	if iconID > 0 {
+		<span class="s-ic" style={ fmt.Sprintf("width:%dpx;height:%dpx;", size, size) } aria-hidden="true">
+			<img src={ fmt.Sprintf("/icons/%d.png", iconID) } alt="" loading="lazy" style={ fmt.Sprintf("display:block;width:%dpx;height:%dpx;max-width:none;object-fit:cover;border-radius:4px;", size, size) }/>
+		</span>
 	} else {
-		@render.RecordLink(href, searchCleanName(name), qualityID)
-	}
-	if searchIsDeprecatedName(name) {
-		<span class="text-xs text-base-content/60">(deprecated)</span>
-	}
-	if rankLabel != "" {
-		<span class="text-xs font-mono text-base-content/60">{ rankLabel }</span>
+		<span class="s-ic s-ic-off" style={ fmt.Sprintf("width:%dpx;height:%dpx;", size, size) } aria-hidden="true"></span>
 	}
 }
 
-// searchRowIcon renders a 20px icon tile: the 20px icon <img> only when
-// iconID > 0, otherwise a neutral tile fallback (never an empty src or broken
-// image).
-templ searchRowIcon(iconID int64) {
-	if iconID > 0 {
-		<span class="inline-flex items-center justify-center rounded shrink-0" style="width:20px;height:20px;overflow:hidden;background:#23262c;" aria-hidden="true">
-			<img src={ fmt.Sprintf("/icons/%d.png", iconID) } alt="" loading="lazy" style="display:block;width:20px;height:20px;max-width:none;object-fit:cover;border-radius:4px;"/>
-		</span>
+// searchNameLink renders a bracketed record name link. Grouped rows carry a
+// real href; Ranked list rows defer the href into data-href (promoted by the
+// page progressive-enhancement hook) so the page renders each record anchor
+// once in the raw HTML while both views stay fully linked with JS on.
+templ searchNameLink(href string, name string, qualityID *int, kind string, deferHref bool) {
+	{{ spec := tooltipSpecFromHref(href) }}
+	{{ style := searchNameStyle(kind, qualityID) }}
+	{{ label := render.BracketName(searchDisplayRecordName(searchCleanName(name))) }}
+	if deferHref {
+		if spec != "" {
+			<a class="link link-hover font-medium s-name" style={ style } data-href={ href } data-notthott={ spec }>{ label }</a>
+		} else {
+			<a class="link link-hover font-medium s-name" style={ style } data-href={ href }>{ label }</a>
+		}
 	} else {
-		<span class="inline-flex items-center justify-center rounded shrink-0" style="width:20px;height:20px;background:#23262c;border:1px solid #2e3239;border-radius:4px;box-sizing:border-box;" aria-hidden="true"></span>
+		if spec != "" {
+			<a class="link link-hover font-medium s-name" style={ style } href={ templ.SafeURL(href) } data-notthott={ spec }>{ label }</a>
+		} else {
+			<a class="link link-hover font-medium s-name" style={ style } href={ templ.SafeURL(href) }>{ label }</a>
+		}
 	}
+}
+
+// searchRowMeta renders the muted row subtext: the visible rank label for
+// ranked spells and the calm (deprecated) tag for deprecated names.
+templ searchRowMeta(h oracle2.SearchHit, vm SearchViewModel) {
+	{{ rank := vm.spellRankLabel(h.Kind, h.ID) }}
+	if searchIsDeprecatedName(h.Name) {
+		<span class="s-sub">(deprecated)</span>
+	}
+	if rank != "" {
+		<span class="s-sub">{ rank }</span>
+	}
+}
+
+// searchGroupSection renders one Grouped-by-kind section: panel card with a
+// panel2 header (human plural <h2>, exact visible count, "View all <kind>"
+// link) and up to 8 preview rows in a 2-column grid (1-column < 768px).
+templ searchGroupSection(g SearchGroup, vm SearchViewModel) {
+	{{ allHref := vm.SearchURL(g.Kind) }}
+	<section class="gsec" data-kind={ g.Kind }>
+		<div class="gsec-h">
+			<h2>{ g.Label } <span class="gcnt">{ fmt.Sprintf("%d shown", len(g.Rows)) }</span></h2>
+			<a class="gva" href={ templ.SafeURL(allHref) }>{ searchViewAllLabel(g.Kind) }</a>
+		</div>
+		<table class="glist">
+			<tbody>
+				for _, h := range g.Rows {
+					<tr>
+						<td>
+							<div class="grow">
+								@searchIconTile(h.IconID, 22)
+								<div class="grow-txt">
+									if h.Href != "" {
+										@searchNameLink(h.Href, h.Name, h.Quality, h.Kind, false)
+									} else {
+										<span class="s-name-plain">{ searchDisplayRecordName(searchCleanName(h.Name)) }</span>
+									}
+									@searchRowMeta(h, vm)
+								</div>
+							</div>
+						</td>
+					</tr>
+				}
+			</tbody>
+		</table>
+	</section>
+}
+
+// searchRankedTable renders the flat Ranked list view in exact ranked order.
+// ID cells stay in the DOM and hide below 640px via the .col-id CSS rule.
+templ searchRankedTable(vm SearchViewModel) {
+	<div class="tbl-card">
+		<table class="table table-sm w-full search-results">
+			<thead>
+				<tr class="border-b border-neutral text-xs font-mono text-base-content/70">
+					<th scope="col">Result</th>
+					<th scope="col">Kind</th>
+					<th scope="col" class="col-id">ID</th>
+				</tr>
+			</thead>
+			<tbody>
+				for _, h := range vm.Hits {
+					<tr class="border-b border-neutral/50 last:border-0">
+						<td>
+							<div class="search-record-row">
+								@searchIconTile(h.IconID, 22)
+								if h.Href != "" {
+									@searchNameLink(h.Href, h.Name, h.Quality, h.Kind, true)
+								} else {
+									<span class="s-name-plain">{ searchDisplayRecordName(searchCleanName(h.Name)) }</span>
+								}
+								@searchRowMeta(h, vm)
+							</div>
+						</td>
+						<td><span class="badge badge-sm badge-ghost font-mono text-xs">{ searchKindBadgeLabel(h.Kind) }</span></td>
+						<td class="font-mono text-xs tabular-nums text-base-content/70 col-id">#{ h.ID }</td>
+					</tr>
+				}
+			</tbody>
+		</table>
+	</div>
 }
 
 templ SearchPage(meta render.PageMeta, vm SearchViewModel) {
 	@render.Shell(meta) {
 		<script src="/embed/tooltips.js" defer></script>
-		<div class="max-w-4xl mx-auto space-y-6">
-			<header class="space-y-2">
-				<h1 class="text-2xl font-semibold tracking-tight">Search</h1>
-				<p class="text-sm text-base-content/75" style="max-width:62ch;text-wrap:balance;">
-					Search items, spells, quests, NPCs and more by name or ID.
-				</p>
-				if len(vm.LiveKinds) > 0 {
-					<details class="text-xs text-base-content/60">
-						<summary class="cursor-pointer select-none">Searchable kinds</summary>
-						<p class="mt-1">Also covers { searchLiveKindsSummary(vm.LiveKinds) }.</p>
-					</details>
-				}
-			</header>
-			<form
-				class="bfilters flex flex-wrap items-center gap-2 bg-base-200 border border-neutral rounded-box p-3"
-				method="get"
-				action="/search"
-				hx-get="/search"
-				hx-target="#search-results"
-				hx-push-url="true"
-			>
-				<input
-					class="input input-sm input-bordered flex-1 min-w-52 bg-base-100 border-neutral"
-					type="search"
-					name="q"
-					value={ vm.Query }
-					placeholder="Name, prefix, typo, or numeric ID…"
-					autocomplete="off"
-					spellcheck="false"
-					aria-label="Search query"
+		<div class="search-page">
+			<header class="s-head">
+				<div class="s-head-l">
+					<nav class="s-crumbs" aria-label="Breadcrumb"><a href="/">Home</a> <span aria-hidden="true">·</span> Search</nav>
+					<h1>Search</h1>
+					<p class="s-sub">Exact-name matches rank first, then prefixes, then related records.</p>
+					if len(vm.LiveKinds) > 0 {
+						<details class="s-kinds-details">
+							<summary>Searchable kinds</summary>
+							<p>Also covers { searchLiveKindsSummary(vm.LiveKinds) }.</p>
+						</details>
+					}
+				</div>
+				<form
+					class="sbar"
+					method="get"
+					action="/search"
+					role="search"
 					hx-get="/search"
 					hx-target="#search-results"
-					hx-trigger="input changed delay:250ms, search"
-					hx-include="closest form"
 					hx-push-url="true"
-				/>
-				<select class="select select-sm select-bordered bg-base-100 border-neutral" name="kind" aria-label="Filter by kind">
+				>
+					<input
+						class="sbar-in"
+						type="search"
+						name="q"
+						value={ vm.Query }
+						placeholder="Name, prefix, typo, or numeric ID…"
+						autocomplete="off"
+						spellcheck="false"
+						aria-label="Search query"
+						hx-get="/search"
+						hx-target="#search-results"
+						hx-trigger="input changed delay:250ms, search"
+						hx-include="closest form, #search-kind-form"
+						hx-push-url="true"
+					/>
+					<button type="submit" class="sbar-btn">Search</button>
+				</form>
+			</header>
+			if vm.Query != "" {
+				<nav class="kind-tabs" aria-label="Filter by kind">
+					for _, tab := range vm.QuickTabs() {
+						<a class={ searchTabClass(tab) } href={ templ.SafeURL(tab.Href) }>
+							{ tab.Label }
+							if tab.ShowCount {
+								<span class="cnt">{ fmt.Sprintf("%d", tab.Count) }</span>
+							}
+						</a>
+					}
+				</nav>
+			}
+			<form id="search-kind-form" class="bfilters s-panel" method="get" action="/search">
+				if vm.Query != "" {
+					<input type="hidden" name="q" value={ vm.Query }/>
+				}
+				<label class="s-flabel" for="search-kind-select">Kind</label>
+				<select id="search-kind-select" class="select select-sm select-bordered s-select" name="kind" aria-label="Filter by kind">
 					<option value="" selected?={ vm.KindFilter == "" }>All live kinds</option>
 					for _, k := range vm.LiveKinds {
 						<option value={ k } selected?={ vm.KindFilter == k }>{ searchKindLabel(k) }</option>
 					}
 				</select>
-				<button type="submit" class="btn btn-sm btn-primary">Search</button>
+				<button type="submit" class="s-filter-btn">Filter</button>
 			</form>
 			<div id="search-results">
 				@SearchResults(vm)
 			</div>
 		</div>
+		<script>
+		(function () {
+		  function setSearchView(root, mode) {
+		    if (!root) return;
+		    root.classList.toggle('js-grouped-on', mode !== 'ranked');
+		    root.classList.toggle('js-ranked-on', mode === 'ranked');
+		    root.querySelectorAll('.view-tog button[data-view]').forEach(function (b) {
+		      b.setAttribute('aria-pressed', b.getAttribute('data-view') === mode ? 'true' : 'false');
+		    });
+		  }
+		  function promoteDeferredLinks(root) {
+		    if (!root) return;
+		    root.querySelectorAll('a[data-href]').forEach(function (a) {
+		      if (!a.getAttribute('href')) a.setAttribute('href', a.getAttribute('data-href'));
+		    });
+		  }
+		  function wireSearchRoot(root) {
+		    if (!root || root.getAttribute('data-search-wired') === '1') return;
+		    root.setAttribute('data-search-wired', '1');
+		    promoteDeferredLinks(root);
+		    setSearchView(root, 'grouped');
+		  }
+		  function initSearch() {
+		    document.querySelectorAll('.search-root').forEach(wireSearchRoot);
+		  }
+		  window.__notthottSearchInit = initSearch;
+		  document.addEventListener('DOMContentLoaded', initSearch);
+		  if (document.readyState !== 'loading') initSearch();
+		  document.addEventListener('click', function (ev) {
+		    var btn = ev.target && ev.target.closest ? ev.target.closest('.search-root .view-tog button[data-view]') : null;
+		    if (!btn) return;
+		    var root = btn.closest('.search-root');
+		    setSearchView(root, btn.getAttribute('data-view') === 'ranked' ? 'ranked' : 'grouped');
+		  });
+		  document.addEventListener('htmx:afterSwap', function () {
+		    document.querySelectorAll('.search-root:not([data-search-wired])').forEach(wireSearchRoot);
+		  });
+		  document.addEventListener('htmx:afterSettle', function () {
+		    document.querySelectorAll('.search-root:not([data-search-wired])').forEach(wireSearchRoot);
+		  });
+		})();
+		</script>
 	}
 }
 
 templ SearchResults(vm SearchViewModel) {
 	@searchResultsStyle()
 	if vm.Query == "" {
-		<div class="alert bg-base-200 border border-neutral text-sm">
+		<div class="s-alert">
 			<span>Enter a record name, prefix, or numeric ID (e.g. <code>19019</code> or <code>thunder</code>).</span>
 		</div>
 	} else if vm.ShortCircuited && len(vm.Hits) == 0 {
-		<div class="alert bg-base-200 border border-neutral text-sm">
+		<div class="s-alert">
 			<span>Enter at least 3 characters for substring or typo search; numeric IDs work at any length.</span>
 		</div>
 	} else if len(vm.Hits) == 0 {
-		<div class="alert bg-base-200 border border-neutral text-sm">
+		<div class="s-alert">
 			<span>No matching records found for <strong>{ vm.Query }</strong>.</span>
 		</div>
 	} else {
-		<div class="space-y-2">
-			<div class="text-xs font-mono text-base-content/70">
-				{ fmt.Sprintf("Showing %d %s for", len(vm.Hits), searchResultWord(len(vm.Hits))) } <strong>“{ vm.Query }”</strong>
+		<div class="search-root" data-search-root>
+			<div class="s-rhead">
+				<p class="rmeta">
+					{ fmt.Sprintf("Showing %d %s for", len(vm.Hits), searchResultWord(len(vm.Hits))) } <strong>“{ vm.Query }”</strong>
+				</p>
+				<div class="view-tog" role="group" aria-label="View mode">
+					<button type="button" class="vt-btn" data-view="grouped" aria-pressed="true">Grouped by kind</button>
+					<button type="button" class="vt-btn" data-view="ranked" aria-pressed="false">Ranked list</button>
+				</div>
 			</div>
-			<div class="overflow-x-auto rounded-box border border-neutral bg-base-200">
-				<table class="table table-sm w-full search-results">
-					<thead>
-						<tr class="border-b border-neutral text-xs font-mono text-base-content/70">
-							<th>Record</th>
-							<th>Kind</th>
-							<th class="search-id-col">ID</th>
-						</tr>
-					</thead>
-					<tbody>
-						for _, h := range vm.Hits {
-							<tr class="border-b border-neutral/50 last:border-0">
-								<td>
-									<div class="search-record-row flex items-center gap-2">
-										@searchRowIcon(h.IconID)
-										if h.Href != "" {
-											@searchRecordLink(h.Href, h.Name, h.Quality, h.Kind, vm.spellRankLabel(h.Kind, h.ID))
-										} else {
-											<span>{ searchDisplayRecordName(searchCleanName(h.Name)) }</span>
-											if searchIsDeprecatedName(h.Name) {
-												<span class="text-xs text-base-content/60">(deprecated)</span>
-											}
-											if rankLabel := vm.spellRankLabel(h.Kind, h.ID); rankLabel != "" {
-												<span class="text-xs font-mono text-base-content/60">{ rankLabel }</span>
-											}
-										}
-									</div>
-								</td>
-								<td><span class="badge badge-sm badge-ghost font-mono text-xs">{ searchKindBadgeLabel(h.Kind) }</span></td>
-								<td class="font-mono text-xs tabular-nums text-base-content/70 search-id-col">#{ h.ID }</td>
-							</tr>
-						}
-					</tbody>
-				</table>
+			<div class="search-grouped">
+				for _, g := range vm.Groups() {
+					@searchGroupSection(g, vm)
+				}
 			</div>
+			<div class="search-ranked">
+				@searchRankedTable(vm)
+			</div>
+		</div>
+	}
+	if vm.Query != "" {
+		<div class="ask-strip">
+			<div class="ask-strip-l">
+				<span class="ask-pill">ASK</span>
+				<span>Want a direct answer instead of a list?</span>
+			</div>
+			<a class="ask-link" href={ templ.SafeURL(vm.AskHref()) }>Ask “{ vm.Query }”</a>
 		</div>
 	}
 }

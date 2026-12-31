@@ -60,6 +60,10 @@ type IndexVM struct {
 	// CellClasses aligns with Headers: each visible <th>/<td> at index i gets
 	// CellClasses[i] (numeric right alignment, nowrap dates, responsive hide).
 	CellClasses []string
+	// MissingLabels aligns with Headers: an empty cell at index i renders this
+	// plain-English placeholder (muted italic) instead of a bare em dash.
+	// Empty means no placeholder for that column.
+	MissingLabels []string
 	// DetailHeaders heads the per-row secondary table rendered inside the
 	// collapsed counting drawer; empty means no secondary table.
 	DetailHeaders   []string
@@ -244,6 +248,19 @@ func indexCellClass(vm IndexVM, i int) string {
 		return vm.CellClasses[i]
 	}
 	return ""
+}
+
+// indexTableClass returns the table class list for a layer index: the shared
+// house hooks plus the S4 A unframed .res-t rhythm and a per-kind hook.
+func indexTableClass(vm IndexVM) string {
+	base := "sources-table li-table res-t"
+	switch vm.Kind {
+	case "vendors":
+		return base + " vendors-idx-table"
+	case "trainers":
+		return base + " trainers-idx-table"
+	}
+	return base
 }
 
 func newVM(kind, title, nameHeader string, headers []string, notes [][]string, lead, attribution string, total int64, page, pageSize int) IndexVM {

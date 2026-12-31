@@ -301,7 +301,8 @@ func TestTrainersUnionIndexColumnsAndTiers(t *testing.T) {
 		t.Fatalf("tbody rows = %d, want 3", rows.Length())
 	}
 	wantTiers := []string{"cjber", "EG", "EG+cjber"}
-	wantLastSeen := []string{"—", "2026-12-20", "—"}
+	wantLastSeen := []string{"Not observed", "2026-12-20", "Not observed"}
+	wantClass := []string{"Mage", "Not recorded", "Rogue"}
 	wantHrefs := []string{"/trainers/198", "/trainers/223", "/trainers/927"}
 	for i := 0; i < rows.Length(); i++ {
 		r := rows.Eq(i)
@@ -320,6 +321,23 @@ func TestTrainersUnionIndexColumnsAndTiers(t *testing.T) {
 		if strings.TrimSpace(cells.Eq(3).Text()) != wantLastSeen[i] {
 			t.Errorf("row %d Last seen = %q, want %q", i, strings.TrimSpace(cells.Eq(3).Text()), wantLastSeen[i])
 		}
+		if wantLastSeen[i] == "Not observed" {
+			ph := cells.Eq(3).Find("span.miss-txt")
+			if ph.Length() != 1 || strings.TrimSpace(ph.Text()) != "Not observed" {
+				t.Errorf("row %d Last seen missing muted 'Not observed' placeholder span", i)
+			}
+		}
+		// S4 A: held all-caps class strings render Title Case; an empty class
+		// renders the muted "Not recorded" placeholder instead of an em dash.
+		if got := strings.TrimSpace(cells.Eq(1).Text()); got != wantClass[i] {
+			t.Errorf("row %d Class = %q, want %q", i, got, wantClass[i])
+		}
+		if wantClass[i] == "Not recorded" {
+			ph := cells.Eq(1).Find("span.miss-txt")
+			if ph.Length() != 1 || strings.TrimSpace(ph.Text()) != "Not recorded" {
+				t.Errorf("row %d Class missing muted 'Not recorded' placeholder span", i)
+			}
+		}
 		for j := 0; j < cells.Length(); j++ {
 			if strings.Contains(cells.Eq(j).Text(), "world:eglink") {
 				t.Errorf("row %d cell %d renders world:eglink: %q", i, j, cells.Eq(j).Text())
@@ -327,11 +345,17 @@ func TestTrainersUnionIndexColumnsAndTiers(t *testing.T) {
 		}
 	}
 	firstCells := rows.Eq(0).Find("td")
-	if got := strings.TrimSpace(firstCells.Eq(0).Text()); got != "[Khelden Bremen](#198)" {
-		t.Errorf("first row name cell = %q, want [Khelden Bremen](#198)", got)
+	if got := strings.TrimSpace(firstCells.Eq(0).Text()); got != "[Khelden Bremen]#198" {
+		t.Errorf("first row name cell = %q, want [Khelden Bremen]#198", got)
 	}
-	if got := strings.TrimSpace(firstCells.Eq(1).Text()); got != "MAGE" {
-		t.Errorf("first row Class = %q, want MAGE", got)
+	if n := firstCells.Eq(0).Find(`a[href="/trainers/198"]`).Length(); n != 1 {
+		t.Errorf("first row name link count = %d, want 1", n)
+	}
+	if got := strings.TrimSpace(firstCells.Eq(0).Find("span.id-inline").Text()); got != "#198" {
+		t.Errorf("first row id-inline span = %q, want #198", got)
+	}
+	if got := strings.TrimSpace(firstCells.Eq(1).Text()); got != "Mage" {
+		t.Errorf("first row Class = %q, want Mage", got)
 	}
 	if got := strings.TrimSpace(firstCells.Eq(2).Text()); got != "2" {
 		t.Errorf("first row Sets = %q, want 2", got)
@@ -431,7 +455,7 @@ func TestVendorsIndexNonRegression(t *testing.T) {
 	if len(cells) != len(headers) {
 		t.Errorf("/vendors cells = %d, want %d headers", len(cells), len(headers))
 	}
-	if got := strings.Join(cells, "|"); got != "[Susan](#10)|3" {
+	if got := strings.Join(cells, "|"); got != "[Susan]#10|3" {
 		t.Errorf("/vendors cell output changed: %q", got)
 	}
 	// One clean numeric Items count (distinct items, right-aligned) is the only
@@ -439,6 +463,15 @@ func TestVendorsIndexNonRegression(t *testing.T) {
 	rowCells := rows.Eq(0).Find("td")
 	if cls, _ := rowCells.Eq(1).Attr("class"); !strings.Contains(cls, "li-num") {
 		t.Errorf("/vendors Items cell class = %q, want li-num", cls)
+	}
+	if n := rowCells.Eq(0).Find(`a[href="/vendors/10"]`).Length(); n != 1 {
+		t.Errorf("/vendors name cell link count = %d, want 1", n)
+	}
+	if got := strings.TrimSpace(rowCells.Eq(0).Find("span.id-inline").Text()); got != "#10" {
+		t.Errorf("/vendors id-inline span = %q, want #10", got)
+	}
+	if n := rowCells.Eq(0).Find("span.muted").Length(); n != 0 {
+		t.Errorf("/vendors still renders %d old glued (muted) id span(s)", n)
 	}
 	// Shared helper signature/output guard: direct appendVendorRows call.
 	vm := IndexVM{}

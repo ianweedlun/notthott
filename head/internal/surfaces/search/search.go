@@ -90,6 +90,79 @@ SELECT DISTINCT ON (entity_id)
 	return out, nil
 }
 
+// spellIconQuerier is an optional querier capability: it returns the held
+// icon_id statement for each spell entity. The search JSON payload leaves
+// spell icon_id null (API parity), so the /search HTML view enriches its own
+// view model with ONE batched read-only query per page (never N+1).
+type spellIconQuerier interface {
+	SpellIconIDs(ctx context.Context, ids []string) (map[string]int64, error)
+}
+
+func (pgQuerier) SpellIconIDs(ctx context.Context, ids []string) (map[string]int64, error) {
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	pool := platform.PoolFromContext(ctx)
+	if pool == nil {
+		return nil, nil
+	}
+	rows, err := pool.Query(ctx, `
+SELECT DISTINCT ON (entity_id)
+       entity_id, value_json #>> '{}'
+  FROM public.statements
+ WHERE kind = 'spell'
+   AND property = 'icon_id'
+   AND entity_id = ANY($1)
+ ORDER BY entity_id, rank DESC, guid ASC`, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := make(map[string]int64, len(ids))
+	for rows.Next() {
+		var id, raw string
+		if err := rows.Scan(&id, &raw); err != nil {
+			return nil, err
+		}
+		if n, err := strconv.ParseInt(strings.TrimSpace(raw), 10, 64); err == nil && n > 0 {
+			out[id] = n
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// enrichSpellIcons copies hits and fills IconID for spell rows from the held
+// statements (HTML view model only; the JSON API payload is untouched). A
+// failed icon lookup degrades to the neutral placeholder tile.
+func enrichSpellIcons(ctx context.Context, q Querier, hits []oracle2.SearchHit) []oracle2.SearchHit {
+	ids := spellHitIDs(hits)
+	if len(ids) == 0 {
+		return hits
+	}
+	iq, ok := q.(spellIconQuerier)
+	if !ok {
+		return hits
+	}
+	icons, err := iq.SpellIconIDs(ctx, ids)
+	if err != nil || len(icons) == 0 {
+		return hits
+	}
+	out := make([]oracle2.SearchHit, len(hits))
+	copy(out, hits)
+	for i := range out {
+		if out[i].Kind != "spell" || out[i].IconID != 0 {
+			continue
+		}
+		if iconID, ok := icons[out[i].ID]; ok && iconID > 0 {
+			out[i].IconID = iconID
+		}
+	}
+	return out
+}
+
 // searchDeadNameKinds are live entity kinds that hold zero name/title
 // statements in the statement model, so they can never match a name query
 // (dwight F4: /search?q=...&kind=<each> returns 0 for every query). The
@@ -139,6 +212,10 @@ type SearchViewModel struct {
 	// SpellRanks maps spell entity ID -> display rank label ("Rank 1") for
 	// spells whose subtext carries rank data. Unranked spells are absent.
 	SpellRanks map[string]string
+	// KindCounts carries per-kind totals ONLY when the hit set is complete
+	// (fewer ranked rows than the page cap); nil on a capped page so kind
+	// quick-tabs never print a page-cap number as an exact count.
+	KindCounts map[string]int
 }
 
 func handleSearch(w http.ResponseWriter, r *http.Request) {
@@ -188,6 +265,20 @@ func handleSearch(w http.ResponseWriter, r *http.Request) {
 	}
 
 	hits := rankSearchHits(res.Hits, res.Query, rankNums)
+	// HTML-only spell icon enrichment: one batched read-only lookup for the
+	// page's spell rows (the search JSON keeps icon_id null for parity).
+	hits = enrichSpellIcons(ctx, q, hits)
+
+	// Kind tab count badges only carry exact totals: when the hit set is
+	// complete (fewer rows than the page cap), per-kind counts from the ranked
+	// rows are the true totals. A capped page prints no numeric badge.
+	var kindCounts map[string]int
+	if res.Query != "" && len(hits) > 0 && len(hits) < limit {
+		kindCounts = make(map[string]int)
+		for _, h := range hits {
+			kindCounts[h.Kind]++
+		}
+	}
 
 	vm := SearchViewModel{
 		Query:          res.Query,
@@ -197,6 +288,7 @@ func handleSearch(w http.ResponseWriter, r *http.Request) {
 		LiveKinds:      searchPickerKinds(res.LiveKinds),
 		ShortCircuited: res.ShortCircuited,
 		SpellRanks:     rankLabels,
+		KindCounts:     kindCounts,
 	}
 
 	if strings.EqualFold(r.Header.Get("HX-Request"), "true") {
