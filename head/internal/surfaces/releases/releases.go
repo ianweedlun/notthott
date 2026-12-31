@@ -2,6 +2,7 @@ package releases
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"os"
@@ -112,6 +113,18 @@ func loadIndex() ([]oracle2.Release, error) {
 		return nil, nil
 	}
 	return oracle2.LoadReleaseIndex(path)
+}
+
+// releaseNotes extracts the top-level notes string from the verbatim release
+// record kept by oracle2 (the typed Release struct carries no notes field).
+func releaseNotes(rel oracle2.Release) string {
+	var side struct {
+		Notes string `json:"notes"`
+	}
+	if err := json.Unmarshal(rel.Raw(), &side); err != nil {
+		return ""
+	}
+	return side.Notes
 }
 
 // diffArtifact resolves the attached diff artifact's sha256 for pin checks.
@@ -242,6 +255,7 @@ type LayerSection struct {
 type DataReleaseDetailViewModel struct {
 	Meta         render.PageMeta
 	Rel          oracle2.Release
+	Notes        string
 	IsCurrent    bool
 	StatusLine   string
 	StatusBadge  string // "" | "bad" | "muted"
@@ -504,6 +518,7 @@ func handleDataReleaseDetail(w http.ResponseWriter, r *http.Request) {
 	vm := DataReleaseDetailViewModel{
 		Meta:         pageMetaFor(ctx, "Data release "+rel.ID),
 		Rel:          *rel,
+		Notes:        releaseNotes(*rel),
 		IsCurrent:    isCurrent,
 		StatusLine:   statusLine,
 		StatusBadge:  statusBadge,

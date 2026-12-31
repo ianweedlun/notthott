@@ -334,6 +334,9 @@ templ DataReleaseDetailPage(vm DataReleaseDetailViewModel) {
 						disk render not checked, never a fabricated match); the diff pin is compared by sha256 against
 						the attached held diff artifact.
 					</p>
+					if vm.Notes != "" {
+						<p class="text-xs text-base-content/80" style="overflow-wrap:anywhere;word-break:break-word;margin:0;">Notes: { vm.Notes }</p>
+					}
 				</div>
 			</details>
 		</div>
