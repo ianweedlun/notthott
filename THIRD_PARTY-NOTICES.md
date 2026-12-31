@@ -468,3 +468,229 @@ SOFTWARE.
   geometric flight-time estimates are imported. The Lua source file and addon
   code are not committed to git; `head/cmd/inflightload` reads the pinned local
   file, verifies its sha256, and writes only the sidecar tables.
+
+## CMaNGOS classic-db — interior NPC spawn positions
+
+Interior dungeon NPC spawn positions projected from CMaNGOS classic-db
+`creature` spawn positions onto client-extracted floor maps.
+
+- Source repository: <https://github.com/cmangos/classic-db>
+- Commit imported: `c68b2b7a3a97381fc28310549fcd1949fffc32a9`
+- Data read: `creature` spawn positions (`map`, `position_x`, `position_y`,
+  `position_z` — note SQLite columns `x, y, z`) for dungeon maps, projected
+  to map percentages inside our lossless Source Vault (`source_records`) and
+  Wikidata Assertion Ledger (`statement_assertions`) with canonical
+  projection as additive `npc_spawn` `interior_points` statements (never
+  overwriting `world:questie` or `world:polestar` rows).
+- License: GNU General Public License v3.0 (`GPL-3.0`, repository `LICENSE`
+  at that commit — compatible with AGPL-3.0 distribution with attribution).
+- Attribution: Map NPC spawn positions: data from CMaNGOS classic-db (https://github.com/cmangos/classic-db, GPL-3.0), commit c68b2b7a3a97381fc28310549fcd1949fffc32a9.
+
+## pfQuest — classic interior map coordinate bounds
+
+- Source repository: <https://github.com/shagu/pfQuest>
+- Commit imported: `104f35678ca39ab1fb78b655f815cc7016f5e0c8`
+- Data read: `toolbox/client-data.sql` `WorldMapArea_vanilla` /
+  `WorldMapArea_turtle` rows (`x_min`, `y_min`, `x_max`, `y_max` world
+  bounds per `mapID`) used only to project CMaNGOS world spawn coordinates
+  onto map-percentage coordinates for client-extracted floor maps. No map
+  images, textures, or prose copied from `pfQuest`.
+- License: **MIT**. Full verbatim license text from the pinned `LICENSE`:
+
+```text
+MIT License
+
+Copyright (c) 2017-2021 Eric Mauser (Shagu)
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+## WhatItDrops — WoW: Forever NPC loot tables
+
+- Source repository: <https://github.com/SokratisV/WhatItDrops>
+- Commit imported: `c57f44bf9a47983972a80bf13f4d543580f7940d`
+- Data read: the `_Forever.toc`-loaded Vanilla loot partitions
+  (`WhatItDrops_*_Vanilla.lua`) and `WhatItDrops/Data/Forever/` data tables —
+  NPC-specific drop entries only (generic world-drop tail excluded from
+  canonical NPC loot projection, retained only in lossless raw vault
+  archive), layered alongside and never overwriting client DB2 or existing
+  `annot:foreverfraddons` statements.
+- License: GNU General Public License v3.0 (`GPL-3.0`), incorporating
+  upstream CC BY-SA 4.0 and MIT notices preserved verbatim below.
+- Upstream `LICENSE-DATA.txt` notice, reproduced verbatim in full:
+
+```text
+WoW: Forever data in WhatItDrops: credits and licences
+========================================================
+
+The WoW: Forever loot data (WhatItDrops_*/WhatItDrops_*_Vanilla.lua and WhatItDrops/Data/Forever/)
+is the CMaNGOS classic-db (https://github.com/cmangos/classic-db, GNU GPL v3) resolved into drop
+chances, with the following laid over it. WhatItDrops as a whole is distributed under the GNU GPL v3.
+
+1. Drop Tables (https://github.com/valcheffnet/DropTables): kill, loot and skinning counts recorded
+   by players on WoW: Forever. Data under CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/).
+   Credit: "Forever Drop Tables contributors, https://github.com/valcheffnet/DropTables".
+   Changed by WhatItDrops: the counts were turned into drop chances per kill (lootable/kills x
+   drops/opened) for creatures with at least 20 opened corpses (skinning: 10 skinned corpses), and
+   merged with the CMaNGOS chances as described in tools/forever_overlay.py.
+   CC BY-SA 4.0 material may be adapted under the GNU GPL v3 (Creative Commons' compatible-licence
+   list); the Drop Tables data itself stays under CC BY-SA 4.0.
+
+   The Drop Tables data includes counts imported from these sources, whose notices follow:
+
+   - Blackthornes Farmer, harvested on the WoW Forever beta (https://github.com/Blackthornes/Blackthornes_Farmer/blob/43bc5ee7dada13896b358b33e6533182c36dbff0/Data/Data_Harvested.lua), MIT
+     Copyright (c) 2026 Blackthornes
+     MIT License
+
+     Copyright (c) 2026 Blackthornes
+
+     Permission is hereby granted, free of charge, to any person obtaining a copy
+     of this software and associated documentation files (the "Software"), to deal
+     in the Software without restriction, including without limitation the rights
+     to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+     copies of the Software, and to permit persons to whom the Software is
+     furnished to do so, subject to the following conditions:
+
+     The above copyright notice and this permission notice shall be included in all
+     copies or substantial portions of the Software.
+
+     THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+     IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+     FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+     AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+     LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+     OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+     SOFTWARE.
+
+   - EG Link output, recorded by players on WoW Forever (https://github.com/JIVESCORP/eg-link-output-wowf/tree/ced12408f51b219f3a26536b97b88e49bf97fe59/data/wowf), CC BY 4.0
+     Efficient Games, https://efficient.games
+     Data from Efficient Games (https://efficient.games), licensed under CC BY 4.0
+     (https://creativecommons.org/licenses/by/4.0/). Drop Tables changed it: only corpses looted solo and
+     corpses skinned without the Bountiful Harvest perk on the live servers, without quest items and items
+     the server doesn't show, summed over the builds and turned into Drop Tables counts.
+
+   - Everloot's public corpus, recorded by players on WoW Forever (https://everloot.app/database), CC BY-SA 4.0
+     Everloot contributors, https://everloot.app
+     Data from Everloot (https://everloot.app), CC BY-SA 4.0. Drop Tables changed it: only the loot and
+     skinning windows of creatures, without quest items, counted per install and turned into Drop Tables
+     counts, with names, levels and places from the NPC sightings.
+
+2. ForeverDB (https://github.com/foreverfraddons/forever-db), GNU GPL v3: the names of items and
+   creatures only WoW: Forever has, the item objectives of Forever's quests and which faction
+   each quest is for, the names of objects in each client language, and the list of items and
+   quests Forever never implemented (build 2026-12-26).
+
+3. LibForeverLoot (https://github.com/Danpiel/LibForeverLoot, build 1.60.1.71619), MIT licence, copyright (c) 2026
+   Danpiel: the bosses of WoW: Forever's dungeons and raids and what players saw them drop.
+   Its counts come from these sources:
+   - Data from Efficient Games (https://efficient.games), licensed under CC BY 4.0
+     (https://creativecommons.org/licenses/by/4.0/): EG Link output for WoW Forever
+     (https://github.com/JIVESCORP/eg-link-output-wowf).
+   - The players of the guild Chain Reaction (https://cr.danpiel.net), MIT licence.
+   Changed by WhatItDrops: used only for drops the sources above give no chance for, and merged with
+   the Drop Tables counts as described in tools/forever_bosses.py. Drops LibForeverLoot lists without
+   a chance are used only where ForeverDB or Drop Tables lists them too.
+
+   MIT License (LibForeverLoot, Copyright (c) 2026 Danpiel; and AllTheThings, Copyright (c) 2026
+   AllTheThings WoW Addon, https://github.com/ATTWoWAddon/AllTheThings, whose boss loot lists reach
+   this data through ForeverDB and LibForeverLoot)
+
+   Permission is hereby granted, free of charge, to any person obtaining a copy of this software and
+   associated documentation files (the "Software"), to deal in the Software without restriction,
+   including without limitation the rights to use, copy, modify, merge, publish, distribute,
+   sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is
+   furnished to do so, subject to the following conditions:
+
+   The above copyright notice and this permission notice shall be included in all copies or
+   substantial portions of the Software.
+
+   THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT
+   NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+   NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM,
+   DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT
+   OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+World of Warcraft and related names are trademarks of Blizzard Entertainment. WhatItDrops is not
+affiliated with Blizzard Entertainment or with any of the projects above.
+```
+
+## ForeverDB.net quest item drop rates via dondata
+
+Quest-item drop rates measured on WoW Forever by ForeverDB players
+(minimum 20 corpses per reported NPC, up to 3 NPCs per item — chances
+stored per 10,000 and sample counts kept as qualifiers). Origin family is
+grouped under `foreverdb` in our provenance ledger so repackaged copies
+are never double-counted as independent corroboration.
+
+- Wrapper source repository: <https://github.com/WoW-Forever-Addons/dondata>
+  at commit `a80770af74df65d792ba428e3476adfd2f9839db` (MIT code; data
+  GPL-3.0).
+- Upstream origin repository: <https://github.com/foreverfraddons/forever-db> /
+  `https://foreverdb.net` (`Data/QuestRates.lua` — GPL v3 with ForeverDB
+  GPL-3.0 §7(b) additional attribution term).
+- License: GPL-3.0 with the ForeverDB GPL-3.0 §7(b) additional attribution
+  term. Required verbatim attribution: "Data from ForeverDB.net (https://foreverdb.net)".
+- Verbatim dondata header credit lines:
+
+```text
+(No NOTICE file found in dondata tree; verbatim required credit string from Quest_Rates.lua lines 1-3 is retained: `"Data from ForeverDB.net (https://foreverdb.net)"` and `"Data: ForeverDB.net (https://foreverdb.net), build 1.60.1.71619. Reuse requires this credit: see NOTICE.txt (GPL-3.0 section 7(b))."`)
+```
+
+## OneForAll - Forever — Camping object and crafting-station data (limited scope)
+
+- Source repository: <https://github.com/smoergi/OneForAll_Forever>
+- Commit imported: `6d12ea17559a5cc282dda002a30846e5e505c62a`
+- Data read: **ONLY** `OneForAll/ExtraData.lua` (`CAMPING_PROFESSIONS` 38
+  camp object records across 12 professions) and
+  `OneForAll/Data/ProfessionTools.lua` (`RECIPE_STATION` recipe-to-station
+  mapping). Explicit scope note: OneForAll's loot chance tables, quest
+  chain tables, maps/art, and other datasets are **not** imported; only
+  these narrow Camping/station tables are ingested. Font and other
+  OneForAll assets are not redistributed in this repository.
+- License: `GPL-3.0-or-later` (`Copyright (C) 2026 Smoergi` — see
+  `OneForAll/README.txt` License section: "either version 3 of the License,
+  or (at your option) any later version").
+- Upstream ProfessionDB / LibProfessionDB notice covering the
+  recipe-station derivation, reproduced verbatim in full:
+
+```text
+OneForAll includes a reduced data extract derived from ProfessionDB / LibProfessionDB for WoW Forever.
+Only the Merchant's Favor recipes used by OneForAll are included.
+
+MIT License
+
+Copyright (c) 2026 Pimptasty
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
