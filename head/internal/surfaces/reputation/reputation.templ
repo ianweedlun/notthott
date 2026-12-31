@@ -82,6 +82,9 @@ templ OverviewResults(vm OverviewViewModel) {
 				<p class="rmeta text-xs text-base-content/75" style="text-wrap: pretty;" data-rep-view-note="curated">
 					Playable factions by default (system/internal groups hidden) · <a class="link link-hover" href={ templ.SafeURL(vm.ShowAllHref) }>Show all { render.FormatInt(vm.Total) } factions</a>
 				</p>
+				if vm.ViewTotal > 0 && vm.ViewTotal != vm.Total {
+					<p class="text-xs text-base-content/70">Default view lists { render.FormatInt(vm.ViewTotal) } playable factions (all factions in build: { render.FormatInt(vm.Total) }).</p>
+				}
 			}
 			<div class="overflow-x-auto rounded-box bg-base-200 border border-neutral p-4">
 				<table class="table table-sm">
