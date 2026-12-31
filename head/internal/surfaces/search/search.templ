@@ -191,7 +191,7 @@ templ searchResultsStyle() {
 // /icons/<icon_id>.png image when iconID > 0, otherwise a neutral #23262c
 // rounded placeholder tile (never "? no icon" text, never an empty src).
 templ searchIconTile(iconID int64, size int) {
-	if iconID > 0 {
+	if iconID > 0 && searchIconAvailable(iconID) {
 		<span class="s-ic" style={ fmt.Sprintf("width:%dpx;height:%dpx;", size, size) } aria-hidden="true">
 			<img src={ fmt.Sprintf("/icons/%d.png", iconID) } alt="" loading="lazy" style={ fmt.Sprintf("display:block;width:%dpx;height:%dpx;max-width:none;object-fit:cover;border-radius:4px;", size, size) }/>
 		</span>
