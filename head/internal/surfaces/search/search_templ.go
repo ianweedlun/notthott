@@ -132,7 +132,7 @@ func searchIconTile(iconID int64, size int) templ.Component {
 		}
 		ctx = templ.InitializeContext(ctx)
 		ctx = templ.ClearChildren(ctx)
-		if iconID > 0 {
+		if iconID > 0 && searchIconAvailable(iconID) {
 			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 2, "<span class=\"s-ic\" style=\"")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
