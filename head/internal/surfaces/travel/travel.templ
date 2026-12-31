@@ -203,7 +203,22 @@ form.bfilters-clean .bf-clear { display: inline-flex; align-items: center; heigh
 
 templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 	@render.Shell(meta) {
-		<div class="wrap-wide space-y-5">
+		<style>
+/* Mobile fit for the /travel/nodes/<id> tables. Scoped to .tv-node so shared
+   app.css and other surfaces stay untouched; the Layer column stays in the
+   server HTML and is hidden in CSS only below 768px. */
+@media (max-width: 767px) {
+  .tv-node table.measured-flights-table .mft-layer { display: none; }
+  .tv-node table.measured-flights-table th,
+  .tv-node table.measured-flights-table td,
+  .tv-node table.fields-table th,
+  .tv-node table.fields-table td { padding-inline: 12px; }
+  .tv-node table.measured-flights-table th,
+  .tv-node table.fields-table th { white-space: normal; }
+  .tv-node table.fields-table td { overflow-wrap: break-word; word-break: normal; }
+}
+		</style>
+		<div class="wrap-wide tv-node space-y-5">
 			<div class="breadcrumbs text-xs text-base-content/80">
 				<ul>
 					<li><a href="/">Home</a></li>
@@ -294,7 +309,7 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 									<th scope="col">Destination</th>
 									<th scope="col" class="text-right">Duration</th>
 									<th scope="col" class="text-right">Seconds</th>
-									<th scope="col">Layer</th>
+									<th scope="col" class="mft-layer">Layer</th>
 								</tr>
 							</thead>
 							<tbody>
@@ -305,7 +320,7 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 										</td>
 										<td class="measured-duration text-right tabular-nums">{ f.Duration }</td>
 										<td class="text-right tabular-nums">{ f.Seconds }</td>
-										<td class="text-xs font-mono">{ f.Layer }</td>
+										<td class="mft-layer text-xs font-mono">{ f.Layer }</td>
 									</tr>
 								}
 							</tbody>
