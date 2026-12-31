@@ -18,16 +18,18 @@ const tooltipsJS = `
   var style = document.createElement('style');
   style.textContent =
     '.notthott-tip{position:fixed;z-index:9999;max-width:min(320px,calc(100vw - 16px));' +
-    'background:linear-gradient(180deg,#131519,#0e0f13);border:1px solid #6b5f4a;border-radius:4px;' +
-    'box-shadow:0 12px 32px rgba(0,0,0,.45);color:#e8e9ec;padding:10px 12px;' +
+    'background:#14161a;border:1px solid #2a2e37;border-radius:6px;' +
+    'box-shadow:0 12px 32px rgba(0,0,0,.45);color:#e6e9ef;padding:10px 12px;' +
     'font:13px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Inter,sans-serif;text-align:left}' +
     '.notthott-tip .nt-kind{font:700 12px ui-monospace,Menlo,monospace;letter-spacing:.08em;' +
-    'text-transform:uppercase;color:#9aa0a8}' +
-    '.notthott-tip .nt-name{font-size:15px;font-weight:650;margin-top:2px;overflow-wrap:anywhere}' +
+    'text-transform:uppercase;color:#9aa3b2}' +
+    '.notthott-tip .nt-head{display:flex;gap:8px;align-items:flex-start;margin-top:2px}' +
+    '.notthott-tip .nt-icon{width:24px;height:24px;flex:0 0 24px;border-radius:4px;margin-top:1px}' +
+    '.notthott-tip .nt-name{font-size:15px;font-weight:650;overflow-wrap:anywhere;flex:1 1 auto;min-width:0}' +
     '.notthott-tip .nt-fact{color:#d6d9de;margin-top:4px;overflow-wrap:anywhere;white-space:pre-line}' +
     '.notthott-tip .nt-missing{color:#c9a86a;font-size:12px;font-style:italic;margin-top:4px}' +
     '.notthott-tip .nt-prov{border-top:1px solid #23262c;font-size: 12px;margin-top:8px;padding-top:6px}' +
-    '.notthott-tip .nt-prov a{color:#5eb98a;text-decoration:none}' +
+    '.notthott-tip .nt-prov a{color:#8fb3e8;text-decoration:none}' +
     '.notthott-tip .nt-prov a:hover{text-decoration:underline}' +
     // Invisible hover bridges across the 8px position() gap above/below the box so
     // moving the pointer from the anchor to the tooltip link never crosses bare body.
@@ -64,7 +66,7 @@ const tooltipsJS = `
     return { kind: kind, id: id };
   }
 
-  var spellFormula = /\$[0-9]*[A-Za-z]+[0-9A-Za-z]*|\$[?{<>\[\]]|%\$|\\\$[0-9]/;
+  var spellFormula = /\$[0-9]*[A-Za-z]+[0-9A-Za-z]*|\$[?{<>\[\]]|%\$|\\\$[0-9]|\[[^\]]*\]/;
 
   function cleanSpellText(value) {
     var text = value == null ? '' : String(value);
@@ -76,6 +78,36 @@ const tooltipsJS = `
       .join(' '), hasFormula: true };
   }
 
+  function fmtMoney(copper) {
+    var n = Math.round(Number(copper));
+    if (!isFinite(n) || n <= 0) return '';
+    var g = Math.floor(n / 10000);
+    var s = Math.floor((n % 10000) / 100);
+    var c = n % 100;
+    var parts = [];
+    if (g) parts.push(g + 'g');
+    if (s) parts.push(s + 's');
+    if (c) parts.push(c + 'c');
+    return parts.join(' ');
+  }
+
+  function fmtSecs(ms) {
+    var n = Number(ms);
+    if (!isFinite(n) || n <= 0) return '';
+    return String(Math.round(n) / 1000) + 's';
+  }
+
+  var SLOTS = { 1: 'Head', 2: 'Neck', 3: 'Shoulder', 5: 'Chest', 6: 'Waist', 7: 'Legs',
+    8: 'Feet', 9: 'Wrist', 10: 'Hands', 11: 'Ring', 12: 'Trinket', 13: 'Main Hand',
+    14: 'Off Hand', 15: 'Ranged', 16: 'Back', 17: 'Two-Hand', 20: 'Robe', 21: 'Weapon',
+    22: 'Shield', 23: 'Held in Off Hand', 26: 'Ranged', 28: 'Relic' };
+
+  function cleanPlain(value) {
+    if (value == null) return '';
+    return String(value).replace(/<br\s*\/?>/gi, ' ').replace(/<[^>]*>/g, ' ')
+      .replace(/\$[bB]/g, ' ').replace(/\s+/g, ' ').trim();
+  }
+
   function factsFor(rec, kind) {
     var f = rec.fields || {};
     var out = [];
@@ -84,9 +116,32 @@ const tooltipsJS = `
     if (kind === 'item') {
       if (f.item_level != null) line('Item Level ' + f.item_level);
       if (f.required_level != null) line(f.required_level === 0 ? 'No minimum level' : 'Requires Level ' + f.required_level);
-      line(f.description);
+      var slot = SLOTS[f.inventory_type];
+      if (slot) line(slot);
+      if (Array.isArray(rec.item_stats)) {
+        rec.item_stats.forEach(function (s) {
+          if (s && s.label && s.value != null && Number(s.value) !== 0) {
+            line((Number(s.value) > 0 ? '+' : '') + s.value + ' ' + s.label);
+          }
+        });
+      }
+      var buy = fmtMoney(f.buy_price);
+      if (buy) line('Buy: ' + buy);
+      var sell = fmtMoney(f.sell_price);
+      if (sell) line('Sell: ' + sell);
+      var idesc = cleanPlain(f.description);
+      if (idesc) line(idesc);
     } else if (kind === 'spell') {
-      [f.subtext, f.description, f.aura_description].forEach(function (value) {
+      var ssub = cleanSpellText(f.subtext);
+      line(ssub.text);
+      hasFormula = hasFormula || ssub.hasFormula;
+      if (f.power_cost != null && String(f.power_cost).trim() !== '') line(String(f.power_cost).trim());
+      var cast = fmtSecs(f.cast_time_ms);
+      if (cast) line(cast + ' cast');
+      var cd = fmtSecs(f.cooldown_ms);
+      if (cd) line(cd + ' cooldown');
+      if (Number(f.range_max_yards) > 0) line(f.range_max_yards + ' yd range');
+      [f.description, f.aura_description].forEach(function (value) {
         var clean = cleanSpellText(value);
         line(clean.text);
         hasFormula = hasFormula || clean.hasFormula;
@@ -118,11 +173,11 @@ const tooltipsJS = `
       }
       if (f.uimap_name && f.uimap_name !== f.name) line('Map: ' + f.uimap_name);
     } else if (kind === 'faction') {
-      line(f.description);
+      line(cleanPlain(f.description));
       if (f.internal_template === true) line('Internal faction template');
       if (f.rep_quest_count > 0) line('Reputation quests: ' + f.rep_quest_count);
     }
-    if (kind !== 'spell' && !out.length && typeof f.description === 'string') line(f.description.trim());
+    if (kind !== 'spell' && !out.length && typeof f.description === 'string') line(cleanPlain(f.description));
     // The title already displays the name; do not repeat it as a fact.
     return { facts: out, hasFormula: hasFormula };
   }
@@ -145,7 +200,22 @@ const tooltipsJS = `
     var nameEl = el('div', 'nt-name', String(name));
     if (kind === 'item' && QUALITY[f.quality_id]) nameEl.style.color = QUALITY[f.quality_id];
     if (kind === 'spell') nameEl.style.color = '#8fb3e8';
-    tip.appendChild(nameEl);
+    var head = el('div', 'nt-head');
+    var iconId = Number(f.icon_id);
+    if (rec.availability !== 'not_available' && f.icon_id != null && isFinite(iconId) && iconId > 0 && Math.floor(iconId) === iconId) {
+      var img = document.createElement('img');
+      img.className = 'nt-icon';
+      img.src = base + '/icons/' + encodeURIComponent(String(iconId)) + '.png';
+      img.width = 24;
+      img.height = 24;
+      img.alt = '';
+      img.loading = 'lazy';
+      img.setAttribute('onerror', 'this.remove()');
+      img.addEventListener('error', function () { img.remove(); });
+      head.appendChild(img);
+    }
+    head.appendChild(nameEl);
+    tip.appendChild(head);
     if (rec.availability === 'not_available') {
       tip.appendChild(el('div', 'nt-fact', 'No ' + kind + ' record with ID ' + spec.id + ' in this build.'));
     } else {
@@ -176,6 +246,7 @@ const tooltipsJS = `
     var top = rect.bottom + 8;
     if (top + h > window.innerHeight - 8) top = rect.top - h - 8;
     if (top < 8) top = 8;
+    if (top + h > window.innerHeight - 8) top = Math.max(8, window.innerHeight - h - 8);
     tip.style.left = left + 'px';
     tip.style.top = top + 'px';
   }
@@ -194,6 +265,17 @@ const tooltipsJS = `
         .then(function (r) {
           if (!r.ok) return { availability: 'not_available' };
           return r.json();
+        })
+        .then(function (rec) {
+          if (spec.kind !== 'item' || !rec || rec.availability === 'not_available') return rec;
+          var statsUrl = base + '/embed/tooltip/item-stats/' + encodeURIComponent(spec.id);
+          return fetch(statsUrl, { credentials: 'omit' })
+            .then(function (r) { return r.ok ? r.json() : null; })
+            .catch(function () { return null; })
+            .then(function (stats) {
+              if (stats && Array.isArray(stats.stats)) rec.item_stats = stats.stats;
+              return rec;
+            });
         })
         .catch(function () {
           return { availability: 'not_available' };
