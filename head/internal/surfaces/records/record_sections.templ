@@ -351,7 +351,11 @@ templ VendorExtrasSections(v VendorExtrasVM) {
 										<td>
 											<div class="ic-cell">
 												if row.IconID > 0 {
-													<img class="rec-row-ic" src={ fmt.Sprintf("/icons/%d.png", row.IconID) } alt="" width="22" height="22" loading="lazy"/>
+													if browseIconAvailable(row.IconID) {
+														<img class="rec-row-ic" src={ fmt.Sprintf("/icons/%d.png", row.IconID) } alt="" width="22" height="22" loading="lazy"/>
+													} else {
+														<span class="rec-row-ic" aria-hidden="true" style="display:inline-block;width:22px;height:22px;border-radius:4px;background:#1c2026;border:1px solid #23262c;box-sizing:border-box;"></span>
+													}
 												}
 												<span>@detailRecordLink(row.ItemLink.Href, row.ItemLink.Name, row.ItemLink.Quality)</span>
 											</div>
@@ -834,7 +838,11 @@ templ spellLearnedFromBlock(t SpellTrainersVM) {
 				for _, li := range t.LearnedFrom {
 					<li class="flex flex-wrap items-center gap-2 text-sm">
 						if li.IconID > 0 {
+							if browseIconAvailable(li.IconID) {
 							@render.IconTile(li.IconID, li.ItemLink.Name)
+							} else {
+								<span class="tt-icon inline-flex items-center justify-center w-6 h-6 rounded border border-neutral bg-base-300 shrink-0" aria-hidden="true"></span>
+							}
 						}
 						@detailRecordLink(li.ItemLink.Href, li.ItemLink.Name, li.ItemLink.Quality)
 						if li.LevelText != "" {
@@ -1259,7 +1267,11 @@ templ NPCSellsTable(s NPCVendorStockVM, rows []NPCVendorStockRowVM) {
 					<td>
 						<div class="ic-cell">
 							if r.IconID > 0 {
-								<img class="rec-row-ic" src={ fmt.Sprintf("/icons/%d.png", r.IconID) } alt="" width="22" height="22" loading="lazy"/>
+								if browseIconAvailable(r.IconID) {
+									<img class="rec-row-ic" src={ fmt.Sprintf("/icons/%d.png", r.IconID) } alt="" width="22" height="22" loading="lazy"/>
+								} else {
+									<span class="rec-row-ic" aria-hidden="true" style="display:inline-block;width:22px;height:22px;border-radius:4px;background:#1c2026;border:1px solid #23262c;box-sizing:border-box;"></span>
+								}
 							}
 							<div class="min-w-0">
 								@detailRecordLink(r.ItemLink.Href, r.ItemLink.Name, r.ItemLink.Quality)
@@ -1357,7 +1369,11 @@ templ NPCLootTable(s NPCLootVM, rows []NPCLootRowVM, showSource bool) {
 					<td>
 						<div class="ic-cell">
 							if r.IconID > 0 {
-								<img class="rec-row-ic" src={ fmt.Sprintf("/icons/%d.png", r.IconID) } alt="" width="22" height="22" loading="lazy"/>
+								if browseIconAvailable(r.IconID) {
+									<img class="rec-row-ic" src={ fmt.Sprintf("/icons/%d.png", r.IconID) } alt="" width="22" height="22" loading="lazy"/>
+								} else {
+									<span class="rec-row-ic" aria-hidden="true" style="display:inline-block;width:22px;height:22px;border-radius:4px;background:#1c2026;border:1px solid #23262c;box-sizing:border-box;"></span>
+								}
 							}
 							<span class="min-w-0">@detailRecordLink(r.ItemLink.Href, r.ItemLink.Name, r.ItemLink.Quality)</span>
 						</div>
