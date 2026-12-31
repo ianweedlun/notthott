@@ -14,6 +14,8 @@ templ surfaceStyle() {
 		.pf-tile-lg { width: 48px; height: 48px; }
 		.pf-measure { max-width: 65ch; text-wrap: pretty; }
 		.pf-val { display: inline-block; max-width: 56ch; }
+		.pf-dietline { font-size: 14px; color: #b0b6be; margin: 0; overflow-wrap: break-word; word-break: normal; }
+		.pf-dietline .pf-dietlbl { color: #e8e9ec; font-weight: 600; }
 	</style>
 }
 
@@ -69,6 +71,7 @@ templ p5BrowseStyle() {
 		.p5-name { display: inline-block; color: #e8e9ec; font-weight: 600; font-size: 14px; text-decoration: none; overflow-wrap: break-word; word-break: normal; line-height: 1.35; }
 		.p5-name:hover { color: #fff; text-decoration: underline; }
 		.p5-meta { font-size: 12px; color: #9aa0a8; margin-top: 2px; font-variant-numeric: tabular-nums; }
+		.p5-foodpill { display: inline-block; margin-top: 4px; font-size: 12px; line-height: 1.4; color: #9fd3b4; border: 1px solid #2e3239; border-radius: 999px; padding: 2px 8px; overflow-wrap: break-word; word-break: normal; }
 		.p5-notes { font-size: 12px; color: #b0b6be; border-top: 1px solid #23262c; padding-top: 8px; margin-top: 2px; }
 		.p5-notes > summary { cursor: pointer; font-size: 12px; color: #b0b6be; }
 		.p5-notesbody { margin-top: 6px; font-size: 12px; line-height: 1.55; overflow-wrap: anywhere; word-break: normal; }
@@ -124,7 +127,7 @@ templ BrowsePage(meta render.PageMeta, vm BrowseViewModel) {
 						<strong>{ fmt.Sprintf("%d", vm.FoodZeroAll) }</strong> with food mask 0.
 					</p>
 					<p class="pf-measure">
-						Diet is the raw client food bitmask: the client export holds the numeric mask but no table naming its food bits, so food categories (such as meat or fish) are never guessed here. Zero means no diet bits are set — a distinct state from a missing value.
+						Diet labels are the client's pet-food categories for this family's diet setting; the numeric diet setting and its source stay in each card's data notes. A family with no diet setting recorded shows no diet line.
 					</p>
 					<p class="pf-measure" data-npc-family-note="omitted-no-join">
 						Creatures by family are not linked: NPC records in the served database hold only name, level, zone and subname (no family field). All 27 client families are shown unfiltered, including warlock minion families and Remote Control.
@@ -177,6 +180,9 @@ templ BrowsePage(meta render.PageMeta, vm BrowseViewModel) {
 								<div class="p5-cinfo">
 									<a class="p5-name" href={ templ.SafeURL(card.Href) }>{ render.BracketName(card.Name) }</a>
 									<div class="p5-meta">Family #{ card.ID }</div>
+									if card.DietText != "" {
+										<span class="p5-foodpill" data-pet-diet>{ card.DietText }</span>
+									}
 								</div>
 							</div>
 							<details class="p5-notes">
@@ -229,6 +235,9 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 					<div class="space-y-1 min-w-0">
 						<h1 class="text-2xl font-semibold tracking-tight">{ vm.Name }</h1>
 						<p class="text-sm text-base-content/80">Hunter pet family #{ vm.ID }</p>
+						if vm.DietText != "" {
+							<p class="pf-dietline" data-pet-diet><span class="pf-dietlbl">Diet:</span> { vm.DietText }</p>
+						}
 						if !vm.IconOK {
 							if vm.HasIconStmt {
 								<p class="text-xs text-base-content/70">This family's icon image ({ fmt.Sprintf("%d", vm.IconID) }) isn't available yet.</p>
@@ -244,12 +253,16 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 				</div>
 			</div>
 			<div class="rp-note-grid space-y-2 rounded border border-neutral bg-base-200 p-4 text-sm text-base-content/85">
-				<p class="pf-measure">Diet and creature membership details aren't available for this pet family yet.</p>
+				if vm.DietText != "" {
+					<p class="pf-measure">Creature membership details aren't available for this pet family yet.</p>
+				} else {
+					<p class="pf-measure">Diet and creature membership details aren't available for this pet family yet.</p>
+				}
 			</div>
 			<details class="rounded border border-neutral bg-base-200 px-4 py-2" data-data-details="true">
 				<summary class="cursor-pointer text-sm font-semibold">Data details &amp; provenance</summary>
 				<div class="space-y-2 mt-3 text-sm text-base-content/85">
-					<p class="pf-measure"><strong>Diet:</strong> { vm.FoodLabel }. The numeric diet bitmask is held, but the client export has no table of food-bit labels, so specific food types are never invented.</p>
+					<p class="pf-measure"><strong>Diet:</strong> { vm.FoodLabel }. Diet labels come from the client's pet-food table; the numeric pet-food mask and its provenance stay in this drawer.</p>
 					<p class="pf-measure" data-creatures-by-family="omitted"><strong>Creatures in this family:</strong> not linked — the served NPC records carry name, level, zone and subname only, with no family membership field to join on.</p>
 				</div>
 			</details>

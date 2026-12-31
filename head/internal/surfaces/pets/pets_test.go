@@ -92,8 +92,8 @@ func TestPetsBrowseCardsDietIconsAndJoinOmission(t *testing.T) {
 	if wolf.Find("img").Length() != 0 || wolf.Find(`[data-icon-state="placeholder"]`).Length() == 0 {
 		t.Fatalf("expected placeholder icon without sidecar PNG")
 	}
-	if !strings.Contains(wolf.Text(), "Food mask 1") || strings.Contains(wolf.Text(), "Meat") {
-		t.Fatalf("food mask label must be raw numeric without invented food names: %q", wolf.Text())
+	if !strings.Contains(wolf.Text(), "Food mask 1") || !strings.Contains(wolf.Text(), "Meat") {
+		t.Fatalf("food mask label must keep the raw numeric mask in its drawer and now show the held pet-food label: %q", wolf.Text())
 	}
 	// P0-5 fresh-eyes: hunter pet framing, zero bitmask/held/sidecar jargon
 	// outside drawers, and the diet filter in a closed <details>.
@@ -206,7 +206,7 @@ func TestPetsDetailJSONLabelsAnd404(t *testing.T) {
 		t.Error("data details drawer must be closed by default")
 	}
 	for _, verbatim := range []string{
-		"The numeric diet bitmask is held, but the client export has no table of food-bit labels, so specific food types are never invented.",
+		"Diet labels come from the client's pet-food table; the numeric pet-food mask and its provenance stay in this drawer.",
 		"not linked — the served NPC records carry name, level, zone and subname only, with no family membership field to join on.",
 	} {
 		if !strings.Contains(dbody, verbatim) {

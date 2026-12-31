@@ -133,6 +133,90 @@ templ DevelopersPage(meta render.PageMeta) {
 					</div>
 				</details>
 			</section>
+
+			<section aria-label="Additional data sources and licenses" class="space-y-3 min-w-0">
+				<h2 class="text-xs font-mono uppercase tracking-wider text-base-content/70">Additional data sources &amp; licenses</h2>
+				<p class="text-sm text-base-content/80 max-w-prose">
+					Beyond the layers above, the lifted multi-source milestone ingests the sources below. Each keeps its own license and pinned version; full attribution texts sit in the closed details under each entry.
+				</p>
+
+				<div class="space-y-2 rounded-box bg-base-200 border border-neutral px-4 py-3">
+					<h3 class="text-sm font-semibold text-base-content">Client database (DB2)</h3>
+					<p class="text-sm text-base-content/80" style="max-width:68ch">
+						In-house extracted DB2 rows, pinned to client build { buildVersion } and imported by a reproducible pipeline — used here for item effect spell links and pet food labels. Game names and text remain Blizzard Entertainment's and are not covered by upstream data licenses.
+					</p>
+				</div>
+
+				<div class="space-y-2 rounded-box bg-base-200 border border-neutral px-4 py-3">
+					<h3 class="text-sm font-semibold text-base-content">
+						CMaNGOS classic-db · GPL-3.0 ·
+						<a class="link link-primary" href="https://github.com/cmangos/classic-db" rel="noopener noreferrer">github.com/cmangos/classic-db</a>
+					</h3>
+					<p class="text-sm text-base-content/80" style="max-width:68ch">
+						Interior NPC spawn positions for dungeon floors, from CMaNGOS classic-db under GPL-3.0.
+					</p>
+					<details class="text-sm text-base-content/80 rounded-box bg-base-200 border border-neutral px-4 py-2">
+						<summary class="cursor-pointer">Pinned commit and attribution</summary>
+						<p class="mt-2" style="max-width:68ch; overflow-wrap:anywhere">{ cmangosAttributionLine }</p>
+						<p class="mt-2 text-xs font-mono" style="overflow-wrap:anywhere">commit { cmangosPinnedCommit }</p>
+					</details>
+				</div>
+
+				<div class="space-y-2 rounded-box bg-base-200 border border-neutral px-4 py-3">
+					<h3 class="text-sm font-semibold text-base-content">
+						pfQuest · MIT ·
+						<a class="link link-primary" href="https://github.com/shagu/pfQuest" rel="noopener noreferrer">github.com/shagu/pfQuest</a>
+					</h3>
+					<p class="text-sm text-base-content/80" style="max-width:68ch">
+						Classic interior map bounds used to calibrate dungeon floor maps (bounds only, not map art), under the MIT license.
+					</p>
+					<details class="text-sm text-base-content/80 rounded-box bg-base-200 border border-neutral px-4 py-2">
+						<summary class="cursor-pointer">MIT license text</summary>
+						<pre class="mt-2" style="white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px">{ pfQuestMITLicense }</pre>
+						<p class="mt-2 text-xs font-mono" style="overflow-wrap:anywhere">commit { pfQuestPinnedCommit }</p>
+					</details>
+				</div>
+
+				<div class="space-y-2 rounded-box bg-base-200 border border-neutral px-4 py-3">
+					<h3 class="text-sm font-semibold text-base-content">
+						WhatItDrops · GPL-3.0 ·
+						<a class="link link-primary" href="https://github.com/SokratisV/WhatItDrops" rel="noopener noreferrer">github.com/SokratisV/WhatItDrops</a>
+					</h3>
+					<p class="text-sm text-base-content/80" style="max-width:68ch">
+						Forever NPC loot compilation: resolved drop chances for the Forever server, distributed under GPL-3.0 with the upstream data credits below.
+					</p>
+					<details class="text-sm text-base-content/80 rounded-box bg-base-200 border border-neutral px-4 py-2">
+						<summary class="cursor-pointer">Upstream data credits and licenses</summary>
+						<pre class="mt-2" style="white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px">{ whatItDropsLicenseData }</pre>
+						<p class="mt-2 text-xs font-mono" style="overflow-wrap:anywhere">commit { whatItDropsPinnedCommit }</p>
+					</details>
+				</div>
+
+				<div class="space-y-2 rounded-box bg-base-200 border border-neutral px-4 py-3">
+					<h3 class="text-sm font-semibold text-base-content">ForeverDB.net quest rates · GPL-3.0</h3>
+					<p class="text-sm text-base-content/80" style="max-width:68ch">
+						Quest item drop rates collected via dondata. Data from ForeverDB.net (https://foreverdb.net)
+					</p>
+					<details class="text-sm text-base-content/80 rounded-box bg-base-200 border border-neutral px-4 py-2">
+						<summary class="cursor-pointer">Credit details</summary>
+						<pre class="mt-2" style="white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px">{ foreverDBCreditBlock }</pre>
+					</details>
+				</div>
+
+				<div class="space-y-2 rounded-box bg-base-200 border border-neutral px-4 py-3">
+					<h3 class="text-sm font-semibold text-base-content">
+						OneForAll - Forever · GPL-3.0-or-later · Copyright (C) 2026 Smoergi ·
+						<a class="link link-primary" href="https://github.com/smoergi/OneForAll_Forever" rel="noopener noreferrer">github.com/smoergi/OneForAll_Forever</a>
+					</h3>
+					<p class="text-sm text-base-content/80" style="max-width:68ch">
+						Used for Camping object and crafting station data only.
+					</p>
+					<details class="text-sm text-base-content/80 rounded-box bg-base-200 border border-neutral px-4 py-2">
+						<summary class="cursor-pointer">ProfessionDB MIT notice</summary>
+						<pre class="mt-2" style="white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px">{ professionDBMIT }</pre>
+					</details>
+				</div>
+			</section>
 		</div>
 	}
 }

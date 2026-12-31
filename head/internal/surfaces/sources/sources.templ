@@ -1,0 +1,208 @@
+package sources
+
+import (
+	"fmt"
+
+	"github.com/ianweedlun/notthott/head/internal/render"
+)
+
+templ sourcesStyle() {
+	<style type="text/css">
+		.src-wrap { color: #e8e9ec; min-width: 0; }
+		.src-head h1 { font-size: 24px; font-weight: 600; letter-spacing: -0.02em; margin: 0 0 6px; color: #e8e9ec; overflow-wrap: break-word; word-break: normal; }
+		.src-sub { font-size: 14px; color: #b0b6be; margin: 0; overflow-wrap: break-word; word-break: normal; }
+		.src-empty { background: #14161a; border: 1px solid #23262c; border-radius: 12px; padding: 16px; font-size: 14px; color: #e8e9ec; overflow-wrap: break-word; word-break: normal; }
+		.src-empty p { margin: 0 0 8px; }
+		.src-empty p:last-child { margin-bottom: 0; color: #b0b6be; }
+		.src-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+		@media (min-width: 800px) { .src-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+		.src-card { background: #14161a; border: 1px solid #23262c; border-radius: 10px; padding: 12px; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+		.src-name { font-size: 15px; font-weight: 600; color: #e8e9ec; margin: 0; overflow-wrap: break-word; word-break: normal; }
+		.src-pillrow { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; min-width: 0; }
+		.src-pill { display: inline-block; font-size: 12px; line-height: 1.4; color: #5eb98a; border: 1px solid #2e3239; border-radius: 999px; padding: 2px 8px; overflow-wrap: break-word; word-break: normal; }
+		.src-stat-pill { color: #b0b6be; }
+		.src-credit { font-size: 13px; color: #b0b6be; margin: 0; overflow-wrap: break-word; word-break: normal; }
+		.src-repo { font-size: 12px; color: #8fb3e8; overflow-wrap: anywhere; word-break: break-word; }
+		.src-repo:hover { color: #fff; text-decoration: underline; }
+		.src-details { border-top: 1px solid #23262c; padding-top: 8px; min-width: 0; }
+		.src-details > summary { cursor: pointer; font-size: 12px; color: #b0b6be; }
+		.src-detailsbody { margin-top: 6px; font-size: 12px; line-height: 1.55; min-width: 0; }
+		.src-detailsbody pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; margin: 0 0 8px; }
+		.src-detailsbody p { margin: 0 0 8px; overflow-wrap: anywhere; word-break: normal; }
+		.src-detailsbody p:last-child { margin-bottom: 0; }
+		.src-section h2 { font-size: 16px; font-weight: 600; color: #e8e9ec; margin: 0 0 8px; overflow-wrap: break-word; word-break: normal; }
+		.src-statgrid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+		@media (min-width: 700px) { .src-statgrid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+		.src-stat { background: #14161a; border: 1px solid #23262c; border-radius: 10px; padding: 12px; min-width: 0; }
+		.src-statval { font-size: 20px; font-weight: 700; color: #5eb98a; font-variant-numeric: tabular-nums; margin: 0 0 2px; overflow-wrap: break-word; }
+		.src-statlbl { font-size: 13px; color: #b0b6be; margin: 0; overflow-wrap: break-word; word-break: normal; }
+		.src-tablewrap { overflow-x: auto; max-width: 100%; min-width: 0; background: #14161a; border: 1px solid #23262c; border-radius: 10px; }
+		.src-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+		.src-table th { text-align: left; font-size: 12px; color: #9aa0a8; padding: 8px 10px; border-bottom: 1px solid #23262c; }
+		.src-table td { padding: 8px 10px; border-bottom: 1px solid #23262c; color: #e8e9ec; vertical-align: top; overflow-wrap: break-word; word-break: normal; }
+		.src-table tr:last-child td { border-bottom: 0; }
+		.src-table a { color: #8fb3e8; }
+		.src-confline { font-size: 14px; color: #b0b6be; margin: 0 0 10px; overflow-wrap: break-word; word-break: normal; }
+		.src-confline strong { color: #e8e9ec; }
+		.src-rowdetails > summary { cursor: pointer; font-size: 12px; color: #b0b6be; }
+		.src-rowdetails pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; margin: 6px 0 0; }
+		.src-raw { margin-top: 10px; }
+		.src-raw > summary { cursor: pointer; font-size: 12px; color: #b0b6be; }
+		.src-rawbody { margin-top: 6px; font-size: 12px; color: #b0b6be; }
+		.src-rawbody pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; margin: 0; }
+	</style>
+}
+
+templ SourcesPage(meta render.PageMeta, vm PageVM) {
+	@render.Shell(meta) {
+		@sourcesStyle()
+		<div class="space-y-5 src-wrap" data-surface="sources">
+			<div class="breadcrumbs text-xs text-base-content/70">
+				<ul>
+					<li><a href="/">Home</a></li>
+					<li>Sources &amp; provenance</li>
+				</ul>
+			</div>
+			<header class="src-head">
+				<h1>Sources &amp; provenance</h1>
+				<p class="src-sub">Every upstream source behind Notthott's facts, with its license, pinned version, and coverage.</p>
+			</header>
+			if !vm.Populated {
+				<div class="src-empty" data-empty-ledger="true">
+					<p>The source ledger has not been populated yet.</p>
+					<p>Notthott is provenance-first: every fact keeps the upstream source, license, and pinned version it came from, so disagreements between sources stay visible instead of being silently averaged away. Once the vault tables are loaded, this page lists each source with its coverage.</p>
+				</div>
+			} else {
+				<section aria-label="Sources" class="min-w-0">
+					<div class="src-grid">
+						for _, src := range vm.Sources {
+							<article class="src-card">
+								<h3 class="src-name">{ src.Name }</h3>
+								<div class="src-pillrow">
+									<span class="src-pill">{ src.License }</span>
+									<span class="src-pill src-stat-pill">{ pluralCount(src.FileCount, "pinned file", "pinned files") }</span>
+									<span class="src-pill src-stat-pill">{ pluralCount(int(src.RecordCount), "record archived", "records archived") }</span>
+								</div>
+								<p class="src-credit">{ src.CreditSummary }</p>
+								if src.RepoURL != "" {
+									<a class="src-repo" href={ templ.SafeURL(src.RepoURL) } rel="noopener noreferrer">{ src.RepoURL }</a>
+								}
+								<details class="src-details">
+									<summary>Source details</summary>
+									<div class="src-detailsbody">
+										<p><strong>Source key:</strong> { src.OriginKey }<br/><strong>Source family:</strong> { src.OriginFamily }</p>
+										if src.TrustTier != "" {
+											<p><strong>Trust tier:</strong> { src.TrustTier }</p>
+										}
+										if src.AttributionText != "" {
+											<pre>{ src.AttributionText }</pre>
+										}
+										if src.Notes != "" {
+											<p>{ src.Notes }</p>
+										}
+										if len(src.Snapshots) == 0 {
+											<p>No pinned files recorded for this source yet.</p>
+										} else {
+											for _, snap := range src.Snapshots {
+												<p>
+													{ snap.FilePath }<br/>
+													if snap.SourceCommit != "" {
+														<span>commit { snap.SourceCommit }</span><br/>
+													}
+													if snap.ClientBuild != "" {
+														<span>client build { snap.ClientBuild }</span><br/>
+													}
+													<span>sha256 { snap.FileSHA256 }</span><br/>
+													<span>{ fmt.Sprintf("%d records", snap.RowCount) }</span>
+												</p>
+											}
+										}
+									</div>
+								</details>
+							</article>
+						}
+					</div>
+				</section>
+				if len(vm.Stats) > 0 {
+					<section aria-label="Coverage and source summary" class="src-section min-w-0">
+						<h2>Coverage and source summary</h2>
+						<div class="src-statgrid">
+							for _, st := range vm.Stats {
+								<div class="src-stat">
+									<p class="src-statval">{ fmt.Sprintf("%d", st.Value) }</p>
+									<p class="src-statlbl">{ st.Label }</p>
+								</div>
+							}
+						</div>
+						if len(vm.RawStats) > 0 {
+							<details class="src-raw">
+								<summary>All raw metrics</summary>
+								<div class="src-rawbody">
+									<pre>
+									for _, raw := range vm.RawStats {
+										{ fmt.Sprintf("%s: %d\n", raw.Metric, raw.Value) }
+									}
+								</pre>
+								</div>
+							</details>
+						}
+					</section>
+				} else if len(vm.RawStats) > 0 {
+					<section aria-label="Coverage and source summary" class="src-section min-w-0">
+						<details class="src-raw">
+							<summary>All raw metrics</summary>
+							<div class="src-rawbody">
+								<pre>
+									for _, raw := range vm.RawStats {
+										{ fmt.Sprintf("%s: %d\n", raw.Metric, raw.Value) }
+									}
+								</pre>
+							</div>
+						</details>
+					</section>
+				}
+				<section aria-label="Cross-source differences" class="src-section min-w-0">
+					<h2>Cross-source agreement</h2>
+					if vm.ConflictUnknown {
+						<p class="src-confline">Checking source agreement…</p>
+					} else {
+						<p class="src-confline">Cross-source differences currently tracked: <strong>{ fmt.Sprintf("%d", vm.ConflictCount) }</strong></p>
+						if len(vm.Conflicts) > 0 {
+							<div class="src-tablewrap">
+								<table class="src-table">
+									<thead>
+										<tr>
+											<th scope="col">Record</th>
+											<th scope="col">Field</th>
+											<th scope="col">Details</th>
+										</tr>
+									</thead>
+									<tbody>
+										for _, c := range vm.Conflicts {
+											<tr>
+												<td>
+													if c.RecordHref != "" {
+														<a href={ templ.SafeURL(c.RecordHref) }>#{ c.RecordText }</a>
+													} else {
+														<code>{ c.RecordText }</code>
+													}
+												</td>
+												<td>{ c.Field }</td>
+												<td>
+													<details class="src-rowdetails">
+														<summary>Values &amp; origins</summary>
+														<pre>{ c.DetailText }</pre>
+													</details>
+												</td>
+											</tr>
+										}
+									</tbody>
+								</table>
+							</div>
+						}
+					}
+				</section>
+			}
+		</div>
+	}
+}
