@@ -1455,7 +1455,43 @@ var (
 	reSpellVarPct    = regexp.MustCompile(`\$[A-Za-z]+\d*%`)
 	reSpellVar       = regexp.MustCompile(`\$[A-Za-z]+\d*`)
 	reSpellAngleRef  = regexp.MustCompile(`\$<[^>]*>`)
+	// WoW client text color escape tags rendered as the client renders them:
+	// |cAARRGGBB / |C……, |cnNAME_COLOR: / |Cn…, and the |r / |R reset.
+	reClientHexColorTag   = regexp.MustCompile(`\|[cC][0-9a-fA-F]{8}`)
+	reClientNamedColorTag = regexp.MustCompile(`\|[cC][nN][A-Za-z0-9_]+:`)
+	reClientColorResetTag = regexp.MustCompile(`\|[rR]`)
 )
+
+// stripClientColorEscapes removes WoW client color escape tags from visible
+// display text. Strings without a pipe (or with a pipe that is not a color or
+// reset tag) are returned byte-identically so plain client text is never
+// re-formatted. Raw client strings stay verbatim in provenance drawers because
+// they render ValueJSON, not this display text.
+func stripClientColorEscapes(s string) string {
+	if !strings.Contains(s, "|") {
+		return s
+	}
+	if !strings.Contains(s, "|c") && !strings.Contains(s, "|C") && !strings.Contains(s, "|r") && !strings.Contains(s, "|R") {
+		return s
+	}
+	out := reClientNamedColorTag.ReplaceAllString(s, "")
+	out = reClientHexColorTag.ReplaceAllString(out, "")
+	out = reClientColorResetTag.ReplaceAllString(out, "")
+	return strings.TrimSpace(out)
+}
+
+// stripSpellDisplayColorEscapes cleans the visible spell description, subtext,
+// and aura text after applySpellBaseDescriptionToView re-renders it from the
+// raw template (the hero lines and Fields table read vm.Fields Text, while the
+// provenance drawer keeps the untouched raw ValueJSON).
+func stripSpellDisplayColorEscapes(vm *DetailViewModel) {
+	for i := range vm.Fields {
+		switch vm.Fields[i].Property {
+		case "description", "subtext", "aura_description":
+			vm.Fields[i].Text = stripClientColorEscapes(vm.Fields[i].Text)
+		}
+	}
+}
 
 func formatAuraDisplay(s string) string {
 	clean := strings.Join(render.DecodeClientText(s), " ")
@@ -1465,11 +1501,11 @@ func formatAuraDisplay(s string) string {
 	}
 	out := reAuraVarToken.ReplaceAllString(clean, "[value]")
 	out = strings.TrimSpace(strings.ReplaceAll(out, "[value] .", "[value]."))
-	return strings.Join(strings.Fields(out), " ")
+	return stripClientColorEscapes(strings.Join(strings.Fields(out), " "))
 }
 
 func formatSpellDescriptionDisplay(s string) string {
-	return ComputeSpellBaseTokens(s, nil).Text
+	return stripClientColorEscapes(ComputeSpellBaseTokens(s, nil).Text)
 }
 
 func labelForProperty(kind, prop string) string {
@@ -2162,6 +2198,7 @@ func handleDetail(kind string) http.HandlerFunc {
 		vm.SiteBuild = meta.TargetBuild
 		if kind == "spell" {
 			applySpellBaseDescriptionToView(r.Context(), &vm, rawID)
+			stripSpellDisplayColorEscapes(&vm)
 			vm.RankFamily = LookupSpellRankFamilyForDetail(r.Context(), rawID)
 			spEx := LookupSpellClientExtra(r.Context(), rawID)
 			if spEx.Available {
