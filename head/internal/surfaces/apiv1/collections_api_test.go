@@ -39,6 +39,9 @@ func (s stubMountQuerier) SpellIcons(ctx context.Context, spellIDs []string) (ma
 func (s stubMountQuerier) Statements(ctx context.Context, id string) ([]oracle2.StatementRow, error) {
 	return nil, nil
 }
+func (s stubMountQuerier) MountSpeeds(ctx context.Context) (map[string]mounts.MountSpeed, error) {
+	return map[string]mounts.MountSpeed{"468": {Primary: 100}, "453": {Primary: 60}}, nil
+}
 
 type stubTitleQuerier struct {
 	rows []titles.TitleRecord

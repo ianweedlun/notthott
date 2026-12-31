@@ -61,14 +61,16 @@ func iconSidecarPresent(id int64) bool {
 	return err == nil && !info.IsDir()
 }
 
-// mountSpeed is the flat mounted-speed percentage for one MountTypeID,
+// MountSpeed is the flat mounted-speed percentage for one MountTypeID,
 // stored in the PG Assertion Ledger as {"primary":…,"alt":…}.
 // Primary is the mount type's aura percentage; Alt is a second percentage
 // where the Ledger lists one (mount type 485 only).
-type mountSpeed struct {
+type MountSpeed struct {
 	Primary int `json:"primary"`
 	Alt     int `json:"alt"`
 }
+
+type mountSpeed = MountSpeed
 
 func speedTextFrom(speeds map[string]mountSpeed, typeID string) string {
 	sp, ok := speeds[typeID]
@@ -120,7 +122,7 @@ type spellPresenceQuerier interface {
 // from PostgreSQL (Ledger mount_type.speed assertions). Production poolQuerier
 // implements it via indexed SQL; test stubs that do not implement it yield no speed text.
 type mountSpeedQuerier interface {
-	MountSpeeds(ctx context.Context) (map[string]mountSpeed, error)
+	MountSpeeds(ctx context.Context) (map[string]MountSpeed, error)
 }
 
 // resolveMountSpeeds loads MountType speeds once per request from the
