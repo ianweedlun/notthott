@@ -84,6 +84,24 @@ templ BrowsePage(meta render.PageMeta, vm BrowseViewModel) {
 			</form>
 			@BrowseResults(vm)
 			<script src="/embed/tooltips.js" defer></script>
+			<script>
+				/* filter-history-sync */
+				(function () {
+				  function sync() {
+				    var p = new URLSearchParams(window.location.search);
+				    document.querySelectorAll('form.bfilters').forEach(function (f) {
+				      f.querySelectorAll('input[name], select[name]').forEach(function (el) {
+				        var t = (el.type || '').toLowerCase();
+				        if (t === 'submit' || t === 'button' || t === 'hidden') return;
+				        if (t === 'checkbox' || t === 'radio') { el.checked = p.getAll(el.name).indexOf(el.value) !== -1; return; }
+				        el.value = p.has(el.name) ? p.get(el.name) : '';
+				      });
+				    });
+				  }
+				  document.body.addEventListener('htmx:restored', sync);
+				  window.addEventListener('popstate', function () { setTimeout(sync, 0); });
+				})();
+			</script>
 		</div>
 	}
 }
