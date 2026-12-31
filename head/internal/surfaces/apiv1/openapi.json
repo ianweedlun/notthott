@@ -1532,7 +1532,7 @@
       "get": {
         "operationId": "getFactionQuests",
         "summary": "List a faction's reputation-reward quests (projected)",
-        "description": "Paginated list (50/page by default, `page_size` 1-100) of the\nquests whose chosen Oracle reputation-reward list contains this\nfaction. Each row is a projection of that quest's chosen list\nfiltered to this faction — never a second source — so `amount` is\nalways present, with its sign preserved. Rows carry the in-client\nQuestV2 flag and a boolean `conflict` marker only; the losing\nlayer's values are never exposed. A faction with no reputation\nquests is a real zero: HTTP 200 with `total: 0`. A page beyond the\nlast is likewise HTTP 200 with empty `rows` and the true total.\nUnknown faction IDs return HTTP 404 with an explicit\n`not_available` faction record. Invalid `page`/`page_size` are a\n400 with `invalid_page`/`invalid_page_size`. Without a readable\n`--oracle` layer the route returns 503.\n",
+        "description": "Paginated list (50/page by default, `page_size` 1-100) of the\nquests whose chosen Oracle reputation-reward list contains this\nfaction. Each row is a projection of that quest's chosen list\nfiltered to this faction — never a second source — so `amount` is\nalways present, with its sign preserved. Rows carry the in-client\nQuestV2 flag and a boolean `conflict` marker only; the losing\nlayer's values are never exposed. A faction with no reputation\nquests is a real zero: HTTP 200 with `total: 0`. A page beyond the\nlast is likewise HTTP 200 with empty `rows` and the true total.\nUnknown faction IDs return HTTP 404 with a JSON error body\n(`faction_not_found`). Invalid `page`/`page_size` are a\n400 with `invalid_page`/`invalid_page_size`. Without a readable\n`--oracle` layer the route returns 503.\n",
         "parameters": [
           {
             "name": "factionId",
@@ -1587,11 +1587,11 @@
             }
           },
           "404": {
-            "description": "Unknown faction ID; body is an explicit `not_available` faction record",
+            "description": "Unknown faction ID (returns error `faction_not_found`)",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/FactionRecord"
+                  "$ref": "#/components/schemas/Error"
                 }
               }
             }
