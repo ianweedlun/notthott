@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"image"
 	_ "image/png"
+	"log"
 	"math"
 	"net/http"
 	"net/url"
@@ -19,6 +20,7 @@ import (
 	"github.com/ianweedlun/notthott/head/internal/oracle2"
 	"github.com/ianweedlun/notthott/head/internal/platform"
 	"github.com/ianweedlun/notthott/head/internal/render"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 // Querier abstracts zone statement-model lookups for unit tests.
@@ -378,7 +380,6 @@ type DetailViewModel struct {
 	ContentEmpty bool
 }
 
-
 // zoneFilterGrowClass widens the text filter control in the /zones filter card.
 func zoneFilterGrowClass(c FilterControl) string {
 	if c.Type != "select" {
@@ -509,7 +510,36 @@ func validateBrowseFilterOptions(f oracle2.ZoneBrowseFilter, opts oracle2.ZoneBr
 	return nil
 }
 
-func buildControls(opts oracle2.ZoneBrowseOptions, f oracle2.ZoneBrowseFilter) ([]FilterControl, bool) {
+// loadZoneMapNames reads client Map names from the PostgreSQL Assertion
+// Ledger (public.statement_assertions, kind='map', property='name',
+// origin_key='client...map', rank='preferred', layer='client'), keyed by
+// Map ID. This replaces the former compile-time DB2 copy.
+func loadZoneMapNames(ctx context.Context, pool *pgxpool.Pool) (map[int64]string, error) {
+	if pool == nil {
+		return nil, nil
+	}
+	rows, err := pool.Query(ctx, `SELECT entity_id, value_json #>> '{}' FROM public.statement_assertions WHERE kind = 'map' AND property = 'name' AND origin_key = 'client...map' AND rank = 'preferred' AND layer = 'client'`)
+	if err != nil {
+		return nil, fmt.Errorf("load zone map names: %w", err)
+	}
+	defer rows.Close()
+	names := map[int64]string{}
+	for rows.Next() {
+		var entityID, name string
+		if err := rows.Scan(&entityID, &name); err != nil {
+			return nil, fmt.Errorf("scan zone map names: %w", err)
+		}
+		if id, perr := strconv.ParseInt(strings.TrimSpace(entityID), 10, 64); perr == nil {
+			names[id] = name
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("zone map name rows: %w", err)
+	}
+	return names, nil
+}
+
+func buildControls(opts oracle2.ZoneBrowseOptions, f oracle2.ZoneBrowseFilter, mapNames ...map[int64]string) ([]FilterControl, bool) {
 	controls := []FilterControl{{Param: "q", Label: "Name", Type: "text", Value: f.Query}}
 	if len(opts.States) > 0 {
 		var sel []oracle2.SelectOption
@@ -521,7 +551,7 @@ func buildControls(opts oracle2.ZoneBrowseOptions, f oracle2.ZoneBrowseFilter) (
 	if len(opts.Continents) > 0 {
 		var sel []oracle2.SelectOption
 		for _, c := range opts.Continents {
-			sel = append(sel, oracle2.SelectOption{Value: strconv.FormatInt(c, 10), Label: zoneContinentOptionLabel(c)})
+			sel = append(sel, oracle2.SelectOption{Value: strconv.FormatInt(c, 10), Label: zoneContinentOptionLabel(c, mapNames...)})
 		}
 		controls = append(controls, FilterControl{Param: "continent", Label: "Continent", Type: "select", Value: f.Continent, Options: sel})
 	}
@@ -669,7 +699,17 @@ func handleBrowse(w http.ResponseWriter, r *http.Request) {
 		_ = OutOfRangePage(pageMeta, requestedPage, lastPage, validHref, res.Total > 0, hasFilters).Render(r.Context(), w)
 		return
 	}
-	controls, hasFilters := buildControls(opts, filter)
+	var mapNames map[int64]string
+	if !hasStub && pool != nil {
+		var loadErr error
+		mapNames, loadErr = loadZoneMapNames(r.Context(), pool)
+		if loadErr != nil {
+			// Labels degrade to "Map <id>"; the page still renders.
+			log.Printf("zones: load map names: %v", loadErr)
+			mapNames = nil
+		}
+	}
+	controls, hasFilters := buildControls(opts, filter, mapNames)
 	items := make([]BrowseItem, 0, len(res.Rows))
 	for _, row := range res.Rows {
 		detailBits := []string{}

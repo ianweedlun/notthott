@@ -13,6 +13,8 @@ import (
 	"github.com/ianweedlun/notthott/head/internal/semtest"
 )
 
+var testSkillNames = map[int64]string{171: "Alchemy", 164: "Blacksmithing", 129: "First Aid", 165: "Leatherworking"}
+
 func TestTrainerSkillLineLabelNeverBareDigits(t *testing.T) {
 	cases := []struct {
 		in   any
@@ -33,7 +35,7 @@ func TestTrainerSkillLineLabelNeverBareDigits(t *testing.T) {
 		{"", "—"},
 	}
 	for _, tc := range cases {
-		got := trainerSkillLineLabel(tc.in)
+		got := trainerSkillLineLabelWithNames(tc.in, testSkillNames)
 		if got != tc.want {
 			t.Errorf("trainerSkillLineLabel(%v) = %q, want %q", tc.in, got, tc.want)
 		}
@@ -42,7 +44,7 @@ func TestTrainerSkillLineLabelNeverBareDigits(t *testing.T) {
 		}
 	}
 	for _, id := range []int64{6, 8, 237, 171, 9999} {
-		if got := trainerSkillLineLabelForID(id); isAllDigits(got) {
+		if got := trainerSkillLineLabelForIDWithNames(id, testSkillNames); isAllDigits(got) {
 			t.Errorf("trainerSkillLineLabelForID(%d) = %q is bare digit-only", id, got)
 		}
 	}

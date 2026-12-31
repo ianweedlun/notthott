@@ -7,6 +7,18 @@ import (
 	"github.com/ianweedlun/notthott/head/internal/oracle2"
 )
 
+var testMapNames = map[int64]string{
+	30: "Alterac Valley",
+	33: "Shadowfang Keep",
+	34: "Stormwind Stockade",
+	13: "Test Dungeon",
+	25: "Scott Test",
+	29: "CashTest",
+	35: "<unused>StormwindPrison",
+	42: "Collin's Test",
+	44: "<unused> Monastery",
+}
+
 func TestZoneStateOptionLabel(t *testing.T) {
 	cases := map[string]string{
 		"ok":         "Area with a map",
@@ -47,7 +59,7 @@ func TestZoneContinentOptionLabel(t *testing.T) {
 		99999: "Map 99999",
 	}
 	for id, want := range cases {
-		got := zoneContinentOptionLabel(id)
+		got := zoneContinentOptionLabel(id, testMapNames)
 		if got != want {
 			t.Errorf("zoneContinentOptionLabel(%d) = %q, want %q", id, got, want)
 		}
@@ -55,7 +67,7 @@ func TestZoneContinentOptionLabel(t *testing.T) {
 			t.Errorf("zoneContinentOptionLabel(%d) leaked raw/internal label: %q", id, got)
 		}
 	}
-	if got := zoneContinentOptionLabel(0); strings.Contains(strings.ToLower(got), "none") {
+	if got := zoneContinentOptionLabel(0, testMapNames); strings.Contains(strings.ToLower(got), "none") {
 		t.Errorf("continent 0 label must not say none: %q", got)
 	}
 }
@@ -66,7 +78,7 @@ func TestBuildControlsFilterLabels(t *testing.T) {
 		Continents: []int64{0, 1, 33},
 	}
 	f := oracle2.ZoneBrowseFilter{State: "no_uimap", Continent: "1"}
-	controls, hasFilters := buildControls(opts, f)
+	controls, hasFilters := buildControls(opts, f, testMapNames)
 	if !hasFilters {
 		t.Fatal("hasFilters = false, want true when State and Continent are set")
 	}
