@@ -6,22 +6,79 @@ import (
 	"github.com/ianweedlun/notthott/head/internal/render"
 )
 
+templ m5BrowseStyle() {
+	<style type="text/css">
+		.m5-browse { color: #e8e9ec; }
+		.m5-head h1 { font-size: 24px; font-weight: 600; letter-spacing: -0.02em; margin: 0 0 6px; color: #e8e9ec; overflow-wrap: break-word; word-break: normal; }
+		.m5-sub { font-size: 14px; color: #b0b6be; margin: 0; }
+		.m5-filters { background: #14161a; border: 1px solid #23262c; border-radius: 12px; padding: 12px 14px; display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; min-width: 0; margin: 0; }
+		.m5-fg { display: flex; flex-direction: column; gap: 4px; min-width: 0; flex: 1 1 200px; }
+		.m5-fg.m5-fg-narrow { flex: 0 1 210px; }
+		.m5-fg > span { font-size: 12px; color: #b0b6be; line-height: 1.4; }
+		.m5-filters input,
+		.m5-filters select { height: 34px; box-sizing: border-box; background: #0d0e11; border: 1px solid #2e3239; border-radius: 8px; padding: 0 10px; color: #e8e9ec; font-size: 13px; width: 100%; min-width: 0; }
+		.m5-filters input:focus-visible,
+		.m5-filters select:focus-visible,
+		.m5-btn:focus-visible,
+		.m5-clear:focus-visible,
+		.m5-scope > summary:focus-visible { outline: 2px solid #5eb98a; outline-offset: 2px; }
+		.m5-btn { background: #5eb98a; color: #0d0e11; border: 0; font-weight: 600; font-size: 13px; height: 34px; padding: 0 18px; border-radius: 8px; cursor: pointer; }
+		.m5-clear { font-size: 12px; color: #b0b6be; display: inline-flex; align-items: center; height: 34px; text-decoration: none; }
+		.m5-clear:hover { color: #fff; text-decoration: underline; }
+		.m5-scope { background: #14161a; border: 1px solid #23262c; border-radius: 10px; padding: 10px 14px; font-size: 12px; color: #b0b6be; }
+		.m5-scope > summary { cursor: pointer; font-size: 12px; color: #b0b6be; }
+		.m5-scope p { font-size: 12px; color: #b0b6be; margin: 6px 0 0; line-height: 1.55; overflow-wrap: anywhere; word-break: normal; }
+		.m5-browse .rmeta { font-size: 13px; color: #b0b6be; margin: 0; }
+		.m5-table { width: 100%; border-collapse: collapse; table-layout: auto; font-size: 14px; }
+		.m5-table th { text-align: left; font-size: 12px; font-weight: 500; color: #b0b6be; padding: 9px 10px 9px 0; border-bottom: 1px solid #2e3239; white-space: nowrap; }
+		.m5-table td { padding: 9px 10px 9px 0; border-bottom: 1px solid #23262c; vertical-align: middle; font-size: 14px; }
+		.m5-table tbody tr:last-child td { border-bottom: 0; }
+		.m5-table th:last-child,
+		.m5-table td:last-child { padding-right: 0; }
+		.m5-table tbody tr:hover td { background: rgba(24, 26, 31, 0.6); }
+		.m5-right { text-align: right; }
+		.m5-icell { display: flex; align-items: center; gap: 10px; min-width: 0; }
+		.m5-icwrap { width: 24px; height: 24px; box-sizing: border-box; border-radius: 4px; overflow: hidden; flex: none; display: inline-flex; background: #181a1f; }
+		.m5-icimg { width: 24px; height: 24px; object-fit: cover; display: block; border-radius: 4px; }
+		.m5-icph { width: 24px; height: 24px; box-sizing: border-box; border-radius: 4px; flex: none; display: inline-flex; align-items: center; justify-content: center; background: #181a1f; border: 1px solid #2e3239; color: #b0b6be; font-size: 12px; line-height: 1; }
+		.m5-nameline { min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; }
+		.m5-name { color: #e8e9ec; font-weight: 500; font-size: 14px; text-decoration: none; overflow-wrap: break-word; word-break: normal; }
+		.m5-name:hover { color: #fff; text-decoration: underline; }
+		.m5-src { font-size: 12px; color: #b0b6be; overflow-wrap: break-word; word-break: normal; }
+		.m5-num { font-variant-numeric: tabular-nums; white-space: nowrap; font-size: 13px; color: #d6d9de; text-align: right; }
+		.m5-idcol { font-family: ui-monospace, Menlo, monospace; font-size: 12px; color: #9aa0a8; font-variant-numeric: tabular-nums; text-align: right; }
+		.m5-noderived { color: #b0b6be; }
+		.m5-empty { background: #14161a; border: 1px solid #23262c; border-radius: 12px; padding: 14px; font-size: 14px; color: #e8e9ec; }
+		.m5-empty p { margin: 0 0 6px; font-size: 14px; color: #e8e9ec; }
+		.m5-empty p:last-child { margin-bottom: 0; }
+		.m5-empty a { color: #5eb98a; text-decoration: underline; }
+		.m5-empty a:hover { color: #fff; }
+		.m5-pager-btn { font-size: 12px; }
+		@media (max-width: 767px) {
+			.m5-fg, .m5-fg.m5-fg-narrow { flex: 1 1 100%; }
+			.m5-col-id { display: none; }
+			.m5-table th, .m5-table td { font-size: 13px; padding-right: 8px; }
+		}
+	</style>
+}
+
 templ BrowsePage(meta render.PageMeta, vm BrowseViewModel) {
 	@render.Shell(meta) {
-		<div class="wrap-wide space-y-5">
+		@m5BrowseStyle()
+		<div class="wrap-wide space-y-5 m5-browse" data-surface="mounts">
 			<div class="breadcrumbs text-xs text-base-content/70">
 				<ul>
 					<li><a href="/">Home</a></li>
 					<li>Mounts</li>
 				</ul>
 			</div>
-			<h1 class="text-2xl font-semibold tracking-tight">Mounts</h1>
-			<p class="text-sm text-base-content/80">
-				{ fmt.Sprintf("%d mounts", vm.TotalAll) }
-			</p>
-			<details class="rounded-box bg-base-200 border border-neutral px-4 py-2 text-xs text-base-content/70">
-				<summary class="cursor-pointer">About speed and source data</summary>
-				<div class="space-y-2 mt-2">
+			<div class="m5-head">
+				<h1>Mounts</h1>
+				<p class="m5-sub">{ fmt.Sprintf("%d mounts", vm.TotalAll) }</p>
+			</div>
+			<details class="m5-scope">
+				<summary>About speed and source data</summary>
+				<div>
 					<p>
 						Speed is derived from the mount type through the client capability chain (build 1.60.1.71619) and is not a stored statement; expand a mount for its statement rows and provenance drawers.
 						{ fmt.Sprintf("%d", vm.SpeedCount) } of { fmt.Sprintf("%d", vm.TotalAll) } mounts resolve a derived speed; { fmt.Sprintf("%d", vm.NameEmptyCount) } hold no client name.
@@ -34,110 +91,99 @@ templ BrowsePage(meta render.PageMeta, vm BrowseViewModel) {
 					</p>
 				</div>
 			</details>
-			<details class="rounded-box bg-base-200 border border-neutral px-4 py-2 text-xs text-base-content/70">
-				<summary class="cursor-pointer">Filter mounts</summary>
-				<form
-					class="bfilters flex flex-wrap items-end gap-3 mt-3"
-					method="get"
-					action="/mounts"
-				>
-					<label class="flex flex-col gap-1 text-xs text-base-content/70">
-						<span>Name</span>
-						<input
-							type="text"
-							name="q"
-							placeholder="Name…"
-							value={ vm.Query }
-							class="input input-xs input-bordered bg-base-100 border-neutral w-44 text-base-content text-xs"
-						/>
-					</label>
-					<label class="flex flex-col gap-1 text-xs text-base-content/70">
-						<span>Speed</span>
-						<select name="speed" class="select select-xs select-bordered bg-base-100 border-neutral text-base-content text-xs">
-							for _, opt := range vm.SpeedOptions {
-								<option value={ opt.Value } selected?={ vm.Speed == opt.Value }>{ opt.Label }</option>
-							}
-						</select>
-					</label>
-					<button type="submit" class="bf-btn btn btn-xs btn-primary text-xs">Filter</button>
-					if vm.HasFilters {
-						<a class="bf-clear link link-hover text-xs text-base-content/70 pb-1" href="/mounts">Clear filters</a>
-					}
-				</form>
-			</details>
+			<form class="bfilters m5-filters" method="get" action="/mounts">
+				<label class="m5-fg">
+					<span>Name</span>
+					<input type="text" name="q" placeholder="Name…" value={ vm.Query }/>
+				</label>
+				<label class="m5-fg m5-fg-narrow">
+					<span>Speed</span>
+					<select name="speed">
+						for _, opt := range vm.SpeedOptions {
+							<option value={ opt.Value } selected?={ vm.Speed == opt.Value }>{ opt.Label }</option>
+						}
+					</select>
+				</label>
+				<button type="submit" class="m5-btn">Filter</button>
+				if vm.HasFilters {
+					<a class="m5-clear" href="/mounts">Clear filters</a>
+				}
+			</form>
 			if len(vm.Items) > 0 {
-				<p class="rmeta text-xs text-base-content/75">
+				<p class="rmeta">
 					Showing <strong>{ fmt.Sprintf("%d–%d", vm.Start, vm.End) }</strong>
 					if vm.HasFilters {
 						<span> of <strong>{ render.FormatInt(vm.Total) }</strong></span>
 					}
 				</p>
-				<div class="overflow-x-auto rounded-box bg-base-200 border border-neutral p-2">
-					<table class="table table-sm results w-full">
-						<thead>
-							<tr class="text-xs text-base-content/70 border-neutral">
-								<th scope="col">Mount</th>
-								<th scope="col" style="text-align: right;">Speed</th>
-								<th scope="col" style="text-align: right;">ID</th>
+				<table class="m5-table results">
+					<thead>
+						<tr>
+							<th scope="col">Mount</th>
+							<th scope="col" class="m5-right">Speed</th>
+							<th scope="col" class="m5-right m5-col-id">ID</th>
+						</tr>
+					</thead>
+					<tbody>
+						for _, item := range vm.Items {
+							<tr
+								class="mount-row"
+								data-mount-id={ item.ID }
+								data-speed={ item.SpeedText }
+								data-source-text={ item.SourceText }
+								data-icon-fdid={ fmt.Sprintf("%d", item.IconID) }
+							>
+								<td>
+									<div class="m5-icell">
+										@mountIcon(item)
+										<span class="m5-nameline">
+											<a
+												class="m5-name"
+												href={ templ.SafeURL(item.Href) }
+												data-notthott={ "mount:" + item.ID }
+											>{ render.BracketName(item.DisplayName) }</a>
+											if !item.SourceEmpty {
+												<span class="m5-src mount-source">{ item.SourceText }</span>
+											}
+										</span>
+									</div>
+								</td>
+								<td class="m5-num">
+									if item.SpeedText != "" {
+										<span class="mount-speed">{ item.SpeedText }</span>
+									} else {
+										<span class="mount-speed m5-noderived">not derived</span>
+									}
+								</td>
+								<td class="m5-idcol m5-col-id">
+									<span class="id">#{ item.ID }</span>
+								</td>
 							</tr>
-						</thead>
-						<tbody class="divide-y divide-neutral">
-							for _, item := range vm.Items {
-								<tr
-									class="mount-row hover:bg-base-300/40 transition-colors"
-									data-mount-id={ item.ID }
-									data-speed={ item.SpeedText }
-									data-source-text={ item.SourceText }
-									data-icon-fdid={ fmt.Sprintf("%d", item.IconID) }
-								>
-									<td class="py-2">
-										<div class="flex items-center gap-3 min-w-0">
-											@mountIcon(item)
-											<span class="min-w-0 flex flex-wrap items-baseline gap-x-2">
-												<a
-													class="link link-hover font-medium text-base-content"
-													href={ templ.SafeURL(item.Href) }
-													data-notthott={ "mount:" + item.ID }
-												>{ render.BracketName(item.DisplayName) }</a>
-												if !item.SourceEmpty {
-													<span class="mount-source text-xs text-base-content/70">{ item.SourceText }</span>
-												}
-											</span>
-										</div>
-									</td>
-									<td class="text-xs text-base-content/80 tabular-nums" style="text-align: right;">
-										if item.SpeedText != "" {
-											<span class="mount-speed">{ item.SpeedText }</span>
-										} else {
-											<span class="mount-speed text-base-content/60">not derived</span>
-										}
-									</td>
-									<td class="font-mono text-xs text-base-content/60 tabular-nums" style="text-align: right;">
-										<span class="id" aria-hidden="true">#{ item.ID }</span>
-									</td>
-								</tr>
-							}
-						</tbody>
-					</table>
-				</div>
+						}
+					</tbody>
+				</table>
 			} else if vm.HasFilters {
-				<p class="rmeta text-xs text-base-content/75"><strong>0</strong> results matching these filters</p>
-				<p class="empty-note text-sm text-base-content/70">
-					No mounts match these filters.
-					<a class="link link-primary" href="/mounts">Clear the filters</a>
-					to see every mount.
-				</p>
+				<div class="m5-empty">
+					<p class="rmeta"><strong>0</strong> results matching these filters</p>
+					<p class="empty-note">
+						No mounts match these filters.
+						<a href="/mounts">Clear the filters</a>
+						to see every mount.
+					</p>
+				</div>
 			} else {
-				<p class="rmeta text-xs text-base-content/75"><strong>0</strong> results</p>
-				<p class="empty-note text-sm text-base-content/70">No mounts are recorded for this build.</p>
+				<div class="m5-empty">
+					<p class="rmeta"><strong>0</strong> results</p>
+					<p class="empty-note">No mounts are recorded for this build.</p>
+				</div>
 			}
 			if vm.PrevHref != "" || vm.NextHref != "" {
 				<nav class="pager flex items-center gap-3 text-xs" style="margin-top: 0.75rem; margin-left: 0.5rem; gap: 0.5rem;" aria-label="Index pages">
 					if vm.PrevHref != "" {
-						<a class="btn btn-xs btn-outline border-neutral text-xs" rel="prev" href={ templ.SafeURL(vm.PrevHref) }>‹ Previous</a>
+						<a class="btn btn-xs btn-outline border-neutral text-xs m5-pager-btn" rel="prev" href={ templ.SafeURL(vm.PrevHref) }>‹ Previous</a>
 					}
 					if vm.NextHref != "" {
-						<a class="btn btn-xs btn-outline border-neutral text-xs" rel="next" href={ templ.SafeURL(vm.NextHref) }>Next ›</a>
+						<a class="btn btn-xs btn-outline border-neutral text-xs m5-pager-btn" rel="next" href={ templ.SafeURL(vm.NextHref) }>Next ›</a>
 					}
 				</nav>
 			}
@@ -148,11 +194,11 @@ templ BrowsePage(meta render.PageMeta, vm BrowseViewModel) {
 
 templ mountIcon(item MountVM) {
 	if item.IconAvailable {
-		<span class="tt-icon inline-flex items-center justify-center w-6 h-6 rounded border border-neutral bg-base-300 shrink-0" data-icon-state="image">
-			<img src={ fmt.Sprintf("/icons/%d.png", item.IconID) } alt={ item.DisplayName } loading="lazy" class="w-full h-full object-cover rounded"/>
+		<span class="m5-icwrap" data-icon-state="image">
+			<img src={ fmt.Sprintf("/icons/%d.png", item.IconID) } alt={ item.DisplayName } loading="lazy" class="m5-icimg"/>
 		</span>
 	} else {
-		<span class="tt-icon inline-flex items-center justify-center w-6 h-6 rounded border border-neutral bg-base-300 shrink-0 text-xs text-base-content/60" data-icon-state="placeholder" aria-hidden="true">?</span>
+		<span class="m5-icph" data-icon-state="placeholder" aria-hidden="true">?</span>
 	}
 }
 
