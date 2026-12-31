@@ -528,38 +528,31 @@
             "name": "level_min",
             "in": "query",
             "required": false,
-            "description": "Quest level at least (stored levels above 60 count as 60).",
+            "description": "Quest level at least (inputs above 60 are clamped to 60; stored levels above 60 count as 60).",
             "schema": {
               "type": "integer",
-              "minimum": 0,
-              "maximum": 60
+              "minimum": 0
             }
           },
           {
             "name": "level_max",
             "in": "query",
             "required": false,
-            "description": "Quest level at most (stored levels above 60 count as 60).",
+            "description": "Quest level at most (inputs above 60 are clamped to 60; stored levels above 60 count as 60).",
             "schema": {
               "type": "integer",
-              "minimum": 0,
-              "maximum": 60
+              "minimum": 0
             }
           },
           {
             "name": "side",
             "in": "query",
             "required": false,
-            "description": "0 = both factions, 1 = Alliance, 2 = Horde, or `unknown` for quests with no side recorded. Offered only when the wired layer carries a side column (Oracle).",
+            "description": "0 = both factions, 1 = Alliance, 2 = Horde, or `unknown` for quests with no side recorded; any integer is accepted and integers outside 0-2 match no quests. Offered only when the wired layer carries a side column (Oracle).",
             "schema": {
               "oneOf": [
                 {
-                  "type": "integer",
-                  "enum": [
-                    0,
-                    1,
-                    2
-                  ]
+                  "type": "integer"
                 },
                 {
                   "type": "string",
