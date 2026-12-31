@@ -7,7 +7,7 @@ on:
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 permissions:
   contents: read
@@ -110,14 +110,14 @@ jobs:
           go vet ./...
           go tool templ generate
           git diff --exit-code
-          go test ./cmd/dbverify/...
+          env -u NOTTHOTT_DSN -u DATABASE_URL -u DSN go test -count=1 ./cmd/dbverify/...
 
       - name: Apply schema, synthetic provenance fixture, and mat migration
         run: |
           set -euo pipefail
           psql "$NOTTHOTT_DSN" -v ON_ERROR_STOP=1 -q -f head/internal/oracle2/schema.sql
           psql "$NOTTHOTT_DSN" -v ON_ERROR_STOP=1 -q -f head/cmd/dbverify/testdata/ci_provenance_fixture.sql
-          psql "$NOTTHOTT_DSN" -v ON_ERROR_STOP=1 -q -f head/internal/oracle2/migrations/001_field_provenance_mat.sql
+          for f in head/internal/oracle2/migrations/*.sql; do psql "$NOTTHOTT_DSN" -v ON_ERROR_STOP=1 -q -f "$f"; done
 
       - name: Verify provenance SQL invariants and fixture reprohash
         working-directory: head
@@ -149,9 +149,15 @@ jobs:
           fi
           go run ./cmd/dbverify -dsn "$NOTTHOTT_DSN" -fixture -base-url "http://127.0.0.1:${PORT}"
 
-  # Legacy Python toolkit checks. Non-required in ruleset `main-gate` (which
-  # requires only `test`, owner-managed), but NOT continue-on-error so a failing
-  # check marks the workflow run failed instead of hiding red inside green.
+      - name: Run synthetic PostgreSQL integration tests
+        working-directory: head
+        timeout-minutes: 5
+        env:
+          NOTTHOTT_CI_PG: "1"
+        run: |
+          go test -count=1 -timeout=180s ./internal/askengine -run '^TestPGIntegration' -v
+
+  # Hermetic Go unit-test gate. Required status check context head in ruleset main-gate (alongside test); runs without PostgreSQL DSNs so host-only live gates skip.
   head:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -190,10 +196,14 @@ jobs:
       - name: Build, vet, and test head
         if: steps.head_code.outputs.changed == 'true'
         working-directory: head
+        env:
+          NOTTHOTT_DSN: ""
+          DATABASE_URL: ""
+          DSN: ""
         run: |
           go mod verify
           go build ./...
           go vet ./...
           go tool templ generate
           git diff --exit-code
-          go test -v ./...
+          go test -count=1 ./...
