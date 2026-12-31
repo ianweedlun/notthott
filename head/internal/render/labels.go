@@ -90,7 +90,8 @@ func FormatRaceMaskDisplay(raw string) (text string, show bool) {
 }
 
 // FormatNPCLevelDisplay formats an NPC level ValueJSON scalar or [min, max]
-// pair as a bare integer or ASCII "a-b" range. ok=false signals fallback.
+// pair as a bare integer or ASCII "a-b" range. Inverted positive pairs
+// normalize to ascending min-max. ok=false signals fallback.
 func FormatNPCLevelDisplay(rawJSON string) (text string, ok bool) {
 	trimmed := strings.TrimSpace(rawJSON)
 	if trimmed == "" || trimmed == "null" {
@@ -103,11 +104,15 @@ func FormatNPCLevelDisplay(rawJSON string) (text string, ok bool) {
 	var pair []int64
 	if err := json.Unmarshal([]byte(trimmed), &pair); err == nil && len(pair) == 2 {
 		a, b := pair[0], pair[1]
-		if a > 0 && b >= a {
-			if a == b {
-				return strconv.FormatInt(a, 10), true
+		if a > 0 && b > 0 {
+			lo, hi := a, b
+			if lo > hi {
+				lo, hi = hi, lo
 			}
-			return fmt.Sprintf("%d-%d", a, b), true
+			if lo == hi {
+				return strconv.FormatInt(lo, 10), true
+			}
+			return fmt.Sprintf("%d-%d", lo, hi), true
 		}
 	}
 	return "", false
