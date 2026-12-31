@@ -65,6 +65,7 @@ type OverviewViewModel struct {
 	HasFilters     bool
 	Items          []FactionItemVM
 	Total          int64
+	ViewTotal      int64
 	TotalRepQuests int64
 	Page           int
 	PageSize       int
@@ -337,7 +338,7 @@ func handleOverview(w http.ResponseWriter, r *http.Request) {
 	}
 	vm := OverviewViewModel{
 		Controls: controls, HasFilters: hasFilters, Items: items,
-		Total: res.TotalFactions, TotalRepQuests: res.TotalRepQuests,
+		Total: res.TotalFactions, ViewTotal: viewTotal, TotalRepQuests: res.TotalRepQuests,
 		Page: res.Page, PageSize: res.PageSize, Start: start, End: end,
 		PrevHref: prevHref, NextHref: nextHref,
 		ShowAll:      showAll,
