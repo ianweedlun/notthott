@@ -138,6 +138,18 @@ SELECT DISTINCT v::int
 	return opts, nil
 }
 
+// escapeLikeQuery escapes ILIKE wildcard metacharacters so a literal % or _
+// in the search box matches that character instead of every row.
+func escapeLikeQuery(s string) string {
+	return strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(s)
+}
+
+// likeNameSQL builds the escaped, anchored parameterized name predicate used
+// by Browse so the SQL escape character matches escapeLikeQuery's backslashes.
+func likeNameSQL(placeholder string) string {
+	return fmt.Sprintf("name ILIKE %s ESCAPE '\\'", placeholder)
+}
+
 // Browse returns one page of class-0 items ordered like /items (empty names
 // first, then case-insensitive name, then numeric id). It does not copy record
 // fields: rows carry only the index columns needed for the list and link into
@@ -178,7 +190,7 @@ rows AS (
 	where := []string{"TRUE"}
 
 	if f.Query != "" {
-		where = append(where, fmt.Sprintf("name ILIKE %s", addArg("%"+f.Query+"%")))
+		where = append(where, likeNameSQL(addArg("%"+escapeLikeQuery(f.Query)+"%")))
 	}
 	if f.Quality == "unknown" {
 		where = append(where, "quality IS NULL")
@@ -608,7 +620,7 @@ func handleBrowse(w http.ResponseWriter, r *http.Request) {
 	pageMeta := render.PageMeta{Title: "Consumables", Build: meta.TargetBuild, StatementCount: meta.StatementCount}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	if r.Header.Get("HX-Request") == "true" {
-		if err := BrowseResults(vm).Render(r.Context(), w); err != nil {
+		if err := BrowseResultsFragment(vm).Render(r.Context(), w); err != nil {
 			http.Error(w, "render error: "+err.Error(), http.StatusInternalServerError)
 		}
 		return

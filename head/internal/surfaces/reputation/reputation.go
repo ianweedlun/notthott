@@ -346,7 +346,7 @@ func handleOverview(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	if r.Header.Get("HX-Request") == "true" {
-		if err := OverviewResults(vm).Render(r.Context(), w); err != nil {
+		if err := OverviewResultsFragment(vm).Render(r.Context(), w); err != nil {
 			http.Error(w, "render error: "+err.Error(), http.StatusInternalServerError)
 		}
 		return
