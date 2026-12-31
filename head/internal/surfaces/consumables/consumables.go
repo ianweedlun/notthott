@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/ianweedlun/notthott/head/internal/oracle2"
 	"github.com/ianweedlun/notthott/head/internal/platform"
@@ -365,6 +366,9 @@ type BrowseViewModel struct {
 func parseBrowseFilter(r *http.Request) (BrowseFilter, error) {
 	q := r.URL.Query()
 	var f BrowseFilter
+	if rawQ := q.Get("q"); strings.ContainsRune(rawQ, 0) || !utf8.ValidString(rawQ) {
+		return f, fmt.Errorf("invalid search query text")
+	}
 	f.Query = strings.TrimSpace(q.Get("q"))
 	f.Page = 1
 	f.PageSize = 50
