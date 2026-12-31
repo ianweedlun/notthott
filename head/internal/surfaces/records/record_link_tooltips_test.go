@@ -142,15 +142,18 @@ func TestRecordDetailLinkTooltipsScriptAndAttributes(t *testing.T) {
 		}
 	})
 
-	// BrowsePage must NOT load /embed/tooltips.js.
+	// BrowsePage loads /embed/tooltips.js once on the shell (outside #browse-results).
 	bRec := httptest.NewRecorder()
 	router.ServeHTTP(bRec, httptest.NewRequest(http.MethodGet, "/quests", nil))
 	if bRec.Code != http.StatusOK {
 		t.Fatalf("GET /quests status = %d, want 200", bRec.Code)
 	}
 	bDoc := semtest.ParseHTML(t, bRec.Body.String())
-	if got := bDoc.Find(`script[src="/embed/tooltips.js"]`).Length(); got != 0 {
-		t.Errorf("BrowsePage script[src=/embed/tooltips.js] count = %d, want 0", got)
+	if got := bDoc.Find(`script[src="/embed/tooltips.js"]`).Length(); got != 1 {
+		t.Errorf("BrowsePage script[src=/embed/tooltips.js] count = %d, want 1", got)
+	}
+	if _, hasDefer := bDoc.Find(`script[src="/embed/tooltips.js"]`).First().Attr("defer"); !hasDefer {
+		t.Errorf("BrowsePage /embed/tooltips.js script missing defer attribute")
 	}
 }
 
