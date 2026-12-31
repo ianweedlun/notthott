@@ -433,7 +433,11 @@ func handleDataReleases(w http.ResponseWriter, r *http.Request) {
 	if raw := strings.TrimSpace(firstQuery(q, "page")); raw != "" {
 		v, err := strconv.Atoi(raw)
 		if err != nil || v < 1 {
-			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid_page", "page": raw})
+			m := map[string]any{"error": "invalid_page"}
+			if err == nil {
+				m["page"] = v
+			}
+			writeJSON(w, http.StatusBadRequest, m)
 			return
 		}
 		page = v
