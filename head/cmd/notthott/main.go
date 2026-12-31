@@ -28,6 +28,7 @@ import (
 	"github.com/ianweedlun/notthott/head/internal/platform"
 	"github.com/ianweedlun/notthott/head/internal/surfaces/apiv1"
 	"github.com/ianweedlun/notthott/head/internal/surfaces/ask"
+	"github.com/ianweedlun/notthott/head/internal/surfaces/camping"
 	"github.com/ianweedlun/notthott/head/internal/surfaces/consumables"
 	"github.com/ianweedlun/notthott/head/internal/surfaces/corrections"
 	"github.com/ianweedlun/notthott/head/internal/surfaces/coverage"
@@ -48,6 +49,7 @@ import (
 	"github.com/ianweedlun/notthott/head/internal/surfaces/releases"
 	"github.com/ianweedlun/notthott/head/internal/surfaces/reputation"
 	"github.com/ianweedlun/notthott/head/internal/surfaces/search"
+	"github.com/ianweedlun/notthott/head/internal/surfaces/sources"
 	"github.com/ianweedlun/notthott/head/internal/surfaces/talents"
 	"github.com/ianweedlun/notthott/head/internal/surfaces/titles"
 	"github.com/ianweedlun/notthott/head/internal/surfaces/travel"
@@ -116,6 +118,7 @@ func buildApp() *cli.Command {
 					pets.SetIconDir(cmd.String("icons-dir"))
 					records.SetIconDir(cmd.String("icons-dir"))
 					consumables.SetIconDir(cmd.String("icons-dir"))
+					camping.SetIconDir(cmd.String("icons-dir"))
 					itemsets.SetIconDir(cmd.String("icons-dir"))
 					search.SetIconDir(cmd.String("icons-dir"))
 					if err := models.SetDir(cmd.String("models-dir")); err != nil {
@@ -141,6 +144,8 @@ func buildApp() *cli.Command {
 						zones.Routes(),
 						coverage.Routes(),
 						developers.Routes(),
+						camping.Routes(),
+						sources.Routes(),
 						reputation.Routes(),
 						itemsets.Routes(),
 						dungeons.Routes(),
