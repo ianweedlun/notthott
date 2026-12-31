@@ -1258,7 +1258,7 @@ templ NPCSellsTable(s NPCVendorStockVM, rows []NPCVendorStockRowVM) {
 		<thead>
 			<tr class="text-xs text-base-content/70 border-neutral">
 				<th>Item</th>
-				<th class="col-source">Source</th>
+				<th class="col-source loot-source-cell">Source</th>
 				<th>Stack</th>
 				<th>Price</th>
 			</tr>
@@ -1283,7 +1283,7 @@ templ NPCSellsTable(s NPCVendorStockVM, rows []NPCVendorStockRowVM) {
 							</div>
 						</div>
 					</td>
-					<td class="font-mono text-xs col-source" data-source-flag={ r.SourceKey }>{ r.SourceKey }</td>
+					<td class="text-xs col-source loot-source-cell" data-source-flag={ r.SourceKey }>{ npcLootSourceLabel(r.SourceKey) }</td>
 					<td class="num-c tabular-nums">{ r.StackText }</td>
 					<td class="num-c price-c tabular-nums">{ r.CostText }</td>
 				</tr>
@@ -1355,12 +1355,21 @@ templ npcLootProvenance(s NPCLootVM) {
 }
 
 templ NPCLootTable(s NPCLootVM, rows []NPCLootRowVM, showSource bool) {
+	<style>
+.loot-table { width: 100%; max-width: 100%; }
+.loot-table .rate-c, .loot-table .rec-rate { white-space: nowrap; text-align: right; }
+.loot-table .ic-cell { min-width: 0; }
+.loot-table .ic-cell a { overflow-wrap: break-word; word-break: normal; }
+@media (max-width: 640px) {
+.loot-table .loot-source-cell { display: none; }
+}
+	</style>
 	<table class="vendors-stock-table loot-table table table-sm">
 		<thead>
 			<tr class="text-xs text-base-content/70 border-neutral">
 				<th>Item</th>
 				if showSource {
-					<th>Source</th>
+					<th class="loot-source-cell">Source</th>
 				}
 				<th>Rate</th>
 			</tr>
@@ -1381,7 +1390,7 @@ templ NPCLootTable(s NPCLootVM, rows []NPCLootRowVM, showSource bool) {
 						</div>
 					</td>
 					if showSource {
-						<td class="font-mono text-xs" data-source-flag={ r.SourceKey }>{ r.SourceKey }</td>
+						<td class="loot-source-cell text-xs" data-source-flag={ r.SourceKey }>{ npcLootSourceLabel(r.SourceKey) }</td>
 					}
 					<td class="rate-c rec-rate tabular-nums" data-loot-rate={ npcLootRateLabel(r.RateText) }>{ npcLootRateLabel(r.RateText) }</td>
 				</tr>

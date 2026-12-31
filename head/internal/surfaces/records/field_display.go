@@ -242,6 +242,34 @@ func itemSourceChanceLabel(raw string) string {
 	return raw
 }
 
+// npcLootSourceLabel maps raw internal source keys to the plain label shown
+// in the visible Source column outside the provenance drawer. Raw keys stay
+// in data-source/data-source-flag attributes and inside <details> drawers.
+// Unknown non-empty keys fall back to a clean generic label so raw snake_case
+// keys never render as visible player-facing text. Vendor stock keys
+// (vend/eg) share this map because the sells table uses the same column.
+func npcLootSourceLabel(raw string) string {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case "":
+		return ""
+	case "dropped_by":
+		return "Drop table"
+	case "dropped_by+designed":
+		return "Drop table and game data"
+	case "designed":
+		return "Game data"
+	case "recorded":
+		return "Recorded loot"
+	case "vend":
+		return "Vendor stock"
+	case "vend+eg":
+		return "Vendor stock and observed stock"
+	case "eg":
+		return "Observed stock"
+	}
+	return "Game data"
+}
+
 // npcLootRateLabel rewrites the internal "held" rate wording (and the
 // dropped_by-only placeholder) to one plain label so no "no held drop rate"
 // string leaks outside the provenance drawer on NPC pages.
