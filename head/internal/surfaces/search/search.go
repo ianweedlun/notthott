@@ -194,6 +194,23 @@ func searchPickerKinds(live []string) []string {
 	return out
 }
 
+// filterInternalKindHits drops internal statement-only kinds (item_detail,
+// object_spawn, npc_spawn, item_source, quest_relation, trainer_service and
+// the other dead-name kinds) from the hits the HTML handler renders, so real
+// /search pages never show internal groups such as "Item detail rows" or
+// "Object spawn rows" (they surface mainly on exact-ID queries). The
+// SearchPage template itself is untouched: it still renders whatever
+// LiveKinds/Hits a caller hands it.
+func filterInternalKindHits(hits []oracle2.SearchHit) []oracle2.SearchHit {
+	out := make([]oracle2.SearchHit, 0, len(hits))
+	for _, h := range hits {
+		if !searchDeadNameKinds[h.Kind] {
+			out = append(out, h)
+		}
+	}
+	return out
+}
+
 // Routes exports the search surface's HTTP routes.
 func Routes() []platform.Route {
 	return []platform.Route{
@@ -238,17 +255,39 @@ func handleSearch(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	res, err := q.SearchEntities(ctx, rawQuery, kindFilter, limit)
+	// Multi-token queries are post-filtered for relevance below, so fetch a
+	// deeper candidate pool (oracle2 caps at 100) to keep the filter from
+	// starving the page; the response is truncated back to `limit` after
+	// filtering and ranking.
+	fetchLimit := limit
+	if isMultiTokenQuery(rawQuery) {
+		fetchLimit = limit * 2
+		if fetchLimit < 100 {
+			fetchLimit = 100
+		}
+		if fetchLimit > 100 {
+			fetchLimit = 100
+		}
+	}
+
+	res, err := q.SearchEntities(ctx, rawQuery, kindFilter, fetchLimit)
 	if err != nil {
 		http.Error(w, "search query failed", http.StatusInternalServerError)
 		return
 	}
+	fetchedRaw := len(res.Hits)
+
+	// HTML presentation filtering (Wave A): internal statement-only kinds
+	// never render as groups on real pages, and multi-token queries keep
+	// only genuine token-boundary / concatenated matches. The JSON API
+	// surface is untouched (it has its own kind allowlist in apiv1).
+	candidates := filterMultiTokenHits(filterInternalKindHits(res.Hits), res.Query)
 
 	// Spell rank data (statements property "subtext"): drives exact-name spell
 	// tie ordering (lowest rank first) and the visible rank label.
 	rankNums := map[string]int{}
 	rankLabels := map[string]string{}
-	if ids := spellHitIDs(res.Hits); len(ids) > 0 {
+	if ids := spellHitIDs(candidates); len(ids) > 0 {
 		if rq, ok := q.(spellRankQuerier); ok {
 			subtexts, err := rq.SpellRankSubtexts(ctx, ids)
 			if err != nil {
@@ -264,7 +303,10 @@ func handleSearch(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	hits := rankSearchHits(res.Hits, res.Query, rankNums)
+	hits := rankSearchHits(candidates, res.Query, rankNums)
+	if len(hits) > limit {
+		hits = hits[:limit]
+	}
 	// HTML-only spell icon enrichment: one batched read-only lookup for the
 	// page's spell rows (the search JSON keeps icon_id null for parity).
 	hits = enrichSpellIcons(ctx, q, hits)
@@ -273,7 +315,7 @@ func handleSearch(w http.ResponseWriter, r *http.Request) {
 	// complete (fewer rows than the page cap), per-kind counts from the ranked
 	// rows are the true totals. A capped page prints no numeric badge.
 	var kindCounts map[string]int
-	if res.Query != "" && len(hits) > 0 && len(hits) < limit {
+	if res.Query != "" && len(hits) > 0 && len(hits) < limit && fetchedRaw < fetchLimit {
 		kindCounts = make(map[string]int)
 		for _, h := range hits {
 			kindCounts[h.Kind]++

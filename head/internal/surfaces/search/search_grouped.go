@@ -54,7 +54,8 @@ type SearchGroup struct {
 
 // groupSearchHits buckets already-ranked hits by kind in first-appearance
 // order, keeping each group's internal ranked order. preview caps the rendered
-// rows per group (<= 0 keeps every row).
+// rows per group (<= 0 keeps every row). Internal statement-only kinds
+// (searchDeadNameKinds) never form a group on real pages.
 func groupSearchHits(hits []oracle2.SearchHit, preview int) []SearchGroup {
 	if len(hits) == 0 {
 		return nil
@@ -62,6 +63,9 @@ func groupSearchHits(hits []oracle2.SearchHit, preview int) []SearchGroup {
 	seen := make(map[string]int, len(hits))
 	groups := make([]SearchGroup, 0, 8)
 	for _, h := range hits {
+		if searchDeadNameKinds[h.Kind] {
+			continue
+		}
 		idx, ok := seen[h.Kind]
 		if !ok {
 			idx = len(groups)
