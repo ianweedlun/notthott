@@ -7,6 +7,18 @@ import (
 
 func TestRegisteredScopesExact(t *testing.T) {
 	want := []string{
+		"client:item:allowable_class",
+		"client:item:buy_price",
+		"client:item:icon_id",
+		"client:item:inventory_type",
+		"client:item:item_level",
+		"client:item:name",
+		"client:item:quality",
+		"client:item:required_level",
+		"client:item:sell_price",
+		"client:item_detail:class_id",
+		"client:item_detail:description",
+		"client:item_detail:subclass_id",
 		"client:spell:aura_description",
 		"client:spell:cast_time_ms",
 		"client:spell:cooldown_ms",
@@ -48,8 +60,8 @@ func TestRegisteredScopesExact(t *testing.T) {
 			t.Errorf("%s select missing source/assertions", id)
 		}
 	}
-	if len(scopedRecipesByID) != 11 {
-		t.Errorf("recipe count=%d want 11", len(scopedRecipesByID))
+	if len(scopedRecipesByID) != 23 {
+		t.Errorf("recipe count=%d want 23", len(scopedRecipesByID))
 	}
 	// C1 layers unchanged.
 	if len(RegisteredLayers()) != 4 {
