@@ -242,7 +242,7 @@ func ScopedDryRun(ctx context.Context, q Querier, scopes []string) (ScopedDryRun
 	compareSQL := `WITH projected AS (
 ` + unionSQL + `
 ), current_rows AS (
-  SELECT guid, kind, entity_id, property, value_json, rank, layer, source, source_commit, target_build, retrieved_at
+  SELECT s.guid, s.kind, s.entity_id, s.property, s.value_json, s.rank, s.layer, s.source, s.source_commit, s.target_build, s.retrieved_at
   FROM public.statements s
   JOIN (SELECT * FROM unnest($1::text[], $2::text[], $3::text[]) AS u(layer, kind, property)) sc
     ON s.layer = sc.layer AND s.kind = sc.kind AND s.property = sc.property
