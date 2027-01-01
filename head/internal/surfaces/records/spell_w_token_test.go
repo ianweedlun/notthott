@@ -5,10 +5,12 @@ import (
 	"encoding/json"
 	"os"
 	"strings"
-	"sync"
 	"testing"
 
+	"github.com/jackc/pgx/v5/pgxpool"
+
 	"github.com/ianweedlun/notthott/head/internal/oracle2"
+	"github.com/ianweedlun/notthott/head/internal/platform"
 )
 
 // TestComputeSpellTokensWTokenAura locks the $wN aura/periodic token rule:
@@ -62,20 +64,21 @@ func TestComputeSpellTokensWTokenAura(t *testing.T) {
 }
 
 // TestComputeSpellTokensWTokenPinnedEffects cross-checks the resolved $wN
-// values against the pinned client SpellEffect rows on this host (skipped on
-// hermetic CI runners without the pinned export).
+// values against the PG spell-token sidecars when SPELL_BASE_TEST_PG_DSN is
+// set (skipped otherwise).
 func TestComputeSpellTokensWTokenPinnedEffects(t *testing.T) {
-	path := "/home/ian/notthott-data/wowf-1.60.1.71619.sqlite"
-	if _, err := os.Stat(path); err != nil {
-		t.Skip("pinned client export not present")
+	dsn := os.Getenv("SPELL_BASE_TEST_PG_DSN")
+	if dsn == "" {
+		t.Skip("SPELL_BASE_TEST_PG_DSN not set")
 	}
-	t.Setenv("NOTTHOTT_SPELL_BASE_SQLITE", path)
-	spellBaseCacheOnce = sync.Once{}
-	spellBaseCache = nil
-	defer func() {
-		spellBaseCacheOnce = sync.Once{}
-		spellBaseCache = nil
-	}()
+	ctx := context.Background()
+	pool, err := pgxpool.New(ctx, dsn)
+	if err != nil {
+		t.Fatalf("pgxpool.New: %v", err)
+	}
+	prev := platform.DefaultPool()
+	platform.SetDefaultPool(pool)
+	t.Cleanup(func() { platform.SetDefaultPool(prev); pool.Close() })
 
 	cases := []struct {
 		id   string
