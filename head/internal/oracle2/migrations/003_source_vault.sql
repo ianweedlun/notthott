@@ -144,8 +144,10 @@ SELECT a.kind, a.entity_id, a.property,
   FROM public.statement_assertions a
   JOIN public.source_registry r ON r.origin_key = a.origin_key
  WHERE a.rank <> 'deprecated'
+   AND a.property NOT IN ('drop_rate', 'chance')
  GROUP BY a.kind, a.entity_id, a.property
-HAVING count(DISTINCT a.value_hash) > 1;
+HAVING count(DISTINCT a.value_hash) > 1
+   AND count(DISTINCT r.origin_family) > 1;
 
 CREATE OR REPLACE VIEW public.v_fact_conflict_details AS
 SELECT a.kind, a.entity_id, a.property, a.value_hash, a.value_json,
@@ -159,6 +161,22 @@ SELECT a.kind, a.entity_id, a.property, a.value_hash, a.value_json,
           WHERE c.kind = a.kind AND c.entity_id = a.entity_id AND c.property = a.property
        )
  GROUP BY a.kind, a.entity_id, a.property, a.value_hash, a.value_json, a.rank, a.origin_key, r.origin_family, a.source_commit, a.target_build;
+
+CREATE OR REPLACE VIEW public.v_rate_conflicts AS
+SELECT a.entity_id::text AS item_id,
+       (a.value_json->>'npc_id')::int AS npc_id,
+       count(DISTINCT a.value_hash) AS distinct_rates,
+       count(DISTINCT r.origin_family) AS independent_families
+  FROM public.statement_assertions a
+  JOIN public.source_registry r ON r.origin_key = a.origin_key
+ WHERE a.kind = 'item_source'
+   AND a.property = 'drop_rate'
+   AND a.rank <> 'deprecated'
+   AND a.value_json ? 'npc_id'
+   AND a.value_json->>'npc_id' ~ '^[0-9]+$'
+ GROUP BY a.entity_id, (a.value_json->>'npc_id')::int
+HAVING count(DISTINCT a.value_hash) > 1
+   AND count(DISTINCT r.origin_family) > 1;
 
 CREATE OR REPLACE VIEW public.v_domain_coverage AS
 WITH cs AS (

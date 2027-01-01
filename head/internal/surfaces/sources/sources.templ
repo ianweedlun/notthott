@@ -192,6 +192,7 @@ templ SourcesPage(meta render.PageMeta, vm PageVM) {
 												</td>
 												<td>{ c.Field }</td>
 												<td>
+													<p class="src-confline">{ c.SummaryText }</p>
 													<details class="src-rowdetails">
 														<summary>Values &amp; origins</summary>
 														<pre>{ c.DetailText }</pre>
@@ -202,6 +203,9 @@ templ SourcesPage(meta render.PageMeta, vm PageVM) {
 									</tbody>
 								</table>
 							</div>
+						}
+						if vm.RateConflictKnown {
+							<p class="src-confline">Measured drop-rate disagreements (same item from the same NPC, different sources): <strong>{ formatCount(int64(vm.RateConflictCount)) }</strong></p>
 						}
 					}
 				</section>

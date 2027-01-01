@@ -4,10 +4,12 @@
 package sources
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -59,14 +61,17 @@ type StatRow struct {
 	Details  string
 }
 
-// ConflictRow is one row of public.v_fact_conflict_details.
+// ConflictRow is one competing non-deprecated assertion on a conflicted
+// (kind, entity_id, property) triple (from statement_assertions joined to
+// source_registry).
 type ConflictRow struct {
-	Kind      string
-	EntityID  string
-	Property  string
-	ValueJSON string
-	OriginKey string
-	Rank      string
+	Kind         string
+	EntityID     string
+	Property     string
+	ValueJSON    string
+	OriginKey    string
+	OriginFamily string
+	Rank         string
 }
 
 // Querier is the read seam for the ledger tables (stubbed in tests).
@@ -106,10 +111,11 @@ const conflictCacheTTL = 15 * time.Second
 // concurrent callers on a miss coalesce into exactly one load. Errors are
 // never cached: a failed load clears ok so the next caller retries.
 type ttlCache[T any] struct {
-	mu  sync.Mutex
-	at  time.Time
-	val T
-	ok  bool
+	mu         sync.Mutex
+	at         time.Time
+	val        T
+	ok         bool
+	refreshing bool
 }
 
 func (c *ttlCache[T]) get(ttl time.Duration, load func() (T, error)) (T, error) {
@@ -131,6 +137,55 @@ func (c *ttlCache[T]) get(ttl time.Duration, load func() (T, error)) (T, error) 
 	return val, nil
 }
 
+// getSWR serves stale-while-revalidate: the first-ever load runs synchronously
+// (errors are never cached), fresh hits return immediately, and expired hits
+// return the last good value immediately while triggering at most one detached
+// background refresh. Background refreshes run with context.Background() and a
+// 30s timeout — never a caller's request context, which cancels once the HTTP
+// response finishes. Failed background refreshes keep the last good value.
+func (c *ttlCache[T]) getSWR(ttl time.Duration, load func(ctx context.Context) (T, error)) (T, error) {
+	c.mu.Lock()
+	if !c.ok {
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		val, err := load(ctx)
+		if err != nil {
+			c.mu.Unlock()
+			var zero T
+			return zero, err
+		}
+		c.val = val
+		c.at = time.Now()
+		c.ok = true
+		c.mu.Unlock()
+		return val, nil
+	}
+	if time.Since(c.at) < ttl {
+		val := c.val
+		c.mu.Unlock()
+		return val, nil
+	}
+	val := c.val
+	if !c.refreshing {
+		c.refreshing = true
+		go func() {
+			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+			defer cancel()
+			fresh, err := load(ctx)
+			c.mu.Lock()
+			c.refreshing = false
+			if err == nil {
+				c.val = fresh
+				c.at = time.Now()
+				c.ok = true
+			}
+			c.mu.Unlock()
+		}()
+	}
+	c.mu.Unlock()
+	return val, nil
+}
+
 type conflictCountVal struct {
 	count   int64
 	present bool
@@ -139,6 +194,7 @@ type conflictCountVal struct {
 type poolConflictCaches struct {
 	count   ttlCache[conflictCountVal]
 	details ttlCache[[]ConflictRow]
+	rate    ttlCache[conflictCountVal]
 }
 
 // poolConflictCachesByPool keys caches by *pgxpool.Pool pointer so distinct
@@ -237,15 +293,59 @@ func (q poolQuerier) Stats(ctx context.Context) ([]StatRow, error) {
 	return out, rows.Err()
 }
 
+// conflictQueryTimeout bounds one conflict count / preview / rate-count SQL
+// run (cold v_fact_conflicts scans measured ~1.6s on prod, so 10s gives ample
+// headroom while still failing cleanly rather than hanging).
+const conflictQueryTimeout = 10 * time.Second
+
 func (q poolQuerier) ConflictCount(ctx context.Context) (int64, bool, error) {
-	v, err := cachesForPool(q.pool).count.get(conflictCacheTTL, func() (conflictCountVal, error) {
-		n, present, err := q.conflictCountUncached(ctx)
+	v, err := cachesForPool(q.pool).count.getSWR(conflictCacheTTL, func(lctx context.Context) (conflictCountVal, error) {
+		qctx, cancel := context.WithTimeout(lctx, conflictQueryTimeout)
+		defer cancel()
+		n, present, err := q.conflictCountUncached(qctx)
 		return conflictCountVal{count: n, present: present}, err
 	})
 	if err != nil {
 		return 0, false, err
 	}
 	return v.count, v.present, nil
+}
+
+// rateConflictQuerier is an optional Querier capability for the separate
+// drop-rate disagreement metric (implemented by poolQuerier; test stubs that
+// do not implement it simply omit the extra line).
+type rateConflictQuerier interface {
+	RateConflictCount(ctx context.Context) (int, bool, error)
+}
+
+// RateConflictCount counts (item_id, npc_id) drop-rate disagreements between
+// at least two independent origin families from public.v_rate_conflicts.
+func (q poolQuerier) RateConflictCount(ctx context.Context) (int, bool, error) {
+	v, err := cachesForPool(q.pool).rate.getSWR(conflictCacheTTL, func(lctx context.Context) (conflictCountVal, error) {
+		qctx, cancel := context.WithTimeout(lctx, conflictQueryTimeout)
+		defer cancel()
+		n, present, err := q.rateConflictCountUncached(qctx)
+		return conflictCountVal{count: n, present: present}, err
+	})
+	if err != nil {
+		return 0, false, err
+	}
+	return int(v.count), v.present, nil
+}
+
+func (q poolQuerier) rateConflictCountUncached(ctx context.Context) (int64, bool, error) {
+	var present bool
+	if err := q.pool.QueryRow(ctx, `SELECT to_regclass('public.v_rate_conflicts') IS NOT NULL`).Scan(&present); err != nil {
+		return 0, false, err
+	}
+	if !present {
+		return 0, false, nil
+	}
+	var n int64
+	if err := q.pool.QueryRow(ctx, `SELECT count(*) FROM public.v_rate_conflicts`).Scan(&n); err != nil {
+		return 0, false, err
+	}
+	return n, true, nil
 }
 
 func (q poolQuerier) conflictCountUncached(ctx context.Context) (int64, bool, error) {
@@ -263,34 +363,26 @@ func (q poolQuerier) conflictCountUncached(ctx context.Context) (int64, bool, er
 	return n, true, nil
 }
 
-// conflictCandidateSQL picks the first 15 distinct conflicts with real
-// cross-source item_source.drop_rate differences leading, over same-layer
-// duplicate spell-trigger rows. It groups statement_assertions directly
-// (the same grouping v_fact_conflicts exposes; every assertion origin_key
-// is present in source_registry) so the (kind, entity_id, property,
-// value_hash) index serves the grouping in ~200ms instead of scanning the
-// full v_fact_conflict_details view (~800ms).
+// conflictCandidateSQL picks the first 15 cross-source conflicts directly
+// from public.v_fact_conflicts — the exact same fixed view ConflictCount
+// counts — in deterministic (kind, entity_id, property) order so the count
+// and the preview candidates cannot disagree.
 const conflictCandidateSQL = `SELECT kind, entity_id, property
-	FROM public.statement_assertions
-	WHERE rank <> 'deprecated'
-	GROUP BY kind, entity_id, property
-	HAVING count(DISTINCT value_hash) > 1
-	ORDER BY (property = 'drop_rate') DESC, kind, length(entity_id), entity_id, property
+	FROM public.v_fact_conflicts
+	ORDER BY kind, entity_id, property
 	LIMIT 15`
 
-// conflictDetailSQL returns one representative assertion row per candidate
-// conflict (kind/entity/property passed as parallel arrays), reordered so
-// drop_rate conflicts lead in the preview.
-const conflictDetailSQL = `SELECT kind, entity_id, property, value_json::text, origin_key, rank FROM (
-		SELECT DISTINCT ON (d.kind, d.entity_id, d.property)
-			d.kind, d.entity_id, d.property, d.value_json, d.origin_key, d.rank
-		FROM unnest($1::text[], $2::text[], $3::text[]) AS c(kind, entity_id, property)
-		JOIN public.statement_assertions d
-			ON d.kind = c.kind AND d.entity_id = c.entity_id AND d.property = c.property
-		WHERE d.rank <> 'deprecated'
-		ORDER BY d.kind, d.entity_id, d.property, d.origin_key, d.rank, d.value_json::text
-	) picked
-	ORDER BY (property = 'drop_rate') DESC, kind, length(entity_id), entity_id, property`
+// conflictDetailSQL batch-fetches ALL competing non-deprecated assertions
+// for the <=15 candidate (kind, entity_id, property) triples via indexed
+// point lookups on idx_assertions_ent_prop, joined to source_registry for
+// origin_family, ordered by candidate order then origin_key/value_json.
+const conflictDetailSQL = `SELECT a.kind, a.entity_id, a.property, a.value_json::text, a.origin_key, r.origin_family, a.rank
+	FROM unnest($1::text[], $2::text[], $3::text[]) WITH ORDINALITY AS c(kind, entity_id, property, ord)
+	JOIN public.statement_assertions a
+		ON a.kind = c.kind AND a.entity_id = c.entity_id AND a.property = c.property
+	JOIN public.source_registry r ON r.origin_key = a.origin_key
+	WHERE a.rank <> 'deprecated'
+	ORDER BY c.ord, a.origin_key, a.value_json::text`
 
 // itemNamer is an optional Querier capability: batched canonical item
 // names for conflict rows. poolQuerier implements it; test stubs that do
@@ -361,8 +453,10 @@ func conflictCaption(shown int, total int64) string {
 }
 
 func (q poolQuerier) ConflictDetails(ctx context.Context) ([]ConflictRow, error) {
-	rows, err := cachesForPool(q.pool).details.get(conflictCacheTTL, func() ([]ConflictRow, error) {
-		return q.conflictDetailsUncached(ctx)
+	rows, err := cachesForPool(q.pool).details.getSWR(conflictCacheTTL, func(lctx context.Context) ([]ConflictRow, error) {
+		qctx, cancel := context.WithTimeout(lctx, conflictQueryTimeout)
+		defer cancel()
+		return q.conflictDetailsUncached(qctx)
 	})
 	if err != nil {
 		return nil, err
@@ -372,7 +466,7 @@ func (q poolQuerier) ConflictDetails(ctx context.Context) ([]ConflictRow, error)
 
 func (q poolQuerier) conflictDetailsUncached(ctx context.Context) ([]ConflictRow, error) {
 	var present bool
-	if err := q.pool.QueryRow(ctx, `SELECT to_regclass('public.statement_assertions') IS NOT NULL`).Scan(&present); err != nil {
+	if err := q.pool.QueryRow(ctx, `SELECT to_regclass('public.statement_assertions') IS NOT NULL AND to_regclass('public.v_fact_conflicts') IS NOT NULL`).Scan(&present); err != nil {
 		return nil, err
 	}
 	if !present {
@@ -409,7 +503,7 @@ func (q poolQuerier) conflictDetailsUncached(ctx context.Context) ([]ConflictRow
 	var out []ConflictRow
 	for drows.Next() {
 		var r ConflictRow
-		if err := drows.Scan(&r.Kind, &r.EntityID, &r.Property, &r.ValueJSON, &r.OriginKey, &r.Rank); err != nil {
+		if err := drows.Scan(&r.Kind, &r.EntityID, &r.Property, &r.ValueJSON, &r.OriginKey, &r.OriginFamily, &r.Rank); err != nil {
 			return nil, err
 		}
 		out = append(out, r)
@@ -453,7 +547,10 @@ type ConflictVM struct {
 	// when resolved in one batched lookup; empty falls back to #id.
 	RecordName string
 	Field      string
-	DetailText string
+	// SummaryText is the human-readable comparison shown above <details>
+	// (never contains raw origin_key strings).
+	SummaryText string
+	DetailText  string
 }
 
 // PageVM carries everything /sources renders.
@@ -466,6 +563,9 @@ type PageVM struct {
 	ConflictUnknown bool
 	ConflictCount   int64
 	Conflicts       []ConflictVM
+
+	RateConflictCount int
+	RateConflictKnown bool
 }
 
 var statLabels = map[string]string{
@@ -558,6 +658,123 @@ func humanizeField(prop string) string {
 	return strings.ToUpper(s[:1]) + s[1:]
 }
 
+// formatValueSummary renders one competing value_json in compact, human-readable
+// form: JSON strings unquoted, scalars compact, and complex JSON compacted and
+// capped at 100 characters (ellipsis-terminated when truncated).
+func formatValueSummary(rawJSON string) string {
+	raw := strings.TrimSpace(rawJSON)
+	if raw == "" {
+		return raw
+	}
+	var v any
+	if err := json.Unmarshal([]byte(raw), &v); err == nil {
+		if s, ok := v.(string); ok {
+			return s
+		}
+	}
+	var buf bytes.Buffer
+	if err := json.Compact(&buf, []byte(raw)); err == nil {
+		raw = buf.String()
+	}
+	runes := []rune(raw)
+	if len(runes) > 100 {
+		return string(runes[:99]) + "…"
+	}
+	return raw
+}
+
+func formatSummaryText(rows []ConflictRow) string {
+	valSet := map[string]bool{}
+	famSet := map[string]bool{}
+	for _, r := range rows {
+		valSet[formatValueSummary(r.ValueJSON)] = true
+		fam := r.OriginFamily
+		if fam == "" {
+			fam = r.OriginKey
+		}
+		if fam != "" {
+			famSet[fam] = true
+		}
+	}
+	vals := make([]string, 0, len(valSet))
+	for v := range valSet {
+		vals = append(vals, v)
+	}
+	sort.Strings(vals)
+	shown := vals
+	suffix := ""
+	if len(vals) > 3 {
+		shown = vals[:3]
+		suffix = ", …"
+	}
+	return fmt.Sprintf("%s (%s%s) from %s",
+		pluralCount(len(vals), "value", "values"),
+		strings.Join(shown, ", "), suffix,
+		pluralCount(len(famSet), "source family", "source families"))
+}
+
+type conflictGroupKey struct {
+	kind, entity, prop string
+}
+
+func buildConflictDetailText(rows []ConflictRow) string {
+	lines := make([]string, 0, len(rows))
+	for _, r := range rows {
+		if r.OriginFamily != "" {
+			lines = append(lines, fmt.Sprintf("origin: %s (family: %s, rank: %s) value: %s", r.OriginKey, r.OriginFamily, r.Rank, r.ValueJSON))
+		} else {
+			lines = append(lines, fmt.Sprintf("origin: %s (rank: %s) value: %s", r.OriginKey, r.Rank, r.ValueJSON))
+		}
+	}
+	return strings.Join(lines, "\n")
+}
+
+// recordRef identifies one non-item record for optional batched name lookup.
+type recordRef struct{ kind, id string }
+
+// recordNamer is an optional Querier capability (separate from itemNamer so
+// existing stubs implementing only ItemNames are unaffected).
+type recordNamer interface {
+	RecordNames(ctx context.Context, refs []recordRef) (map[string]string, error)
+}
+
+func (q poolQuerier) RecordNames(ctx context.Context, refs []recordRef) (map[string]string, error) {
+	out := map[string]string{}
+	if len(refs) == 0 {
+		return out, nil
+	}
+	kinds := make([]string, 0, len(refs))
+	ids := make([]string, 0, len(refs))
+	seen := map[string]bool{}
+	for _, rf := range refs {
+		key := rf.kind + ":" + rf.id
+		if !seen[key] {
+			seen[key] = true
+			kinds = append(kinds, rf.kind)
+			ids = append(ids, rf.id)
+		}
+	}
+	rows, err := q.pool.Query(ctx, `SELECT f.kind, f.entity_id, f.property, f.value_json::text
+		FROM public.v_field_provenance f
+		JOIN unnest($1::text[], $2::text[]) AS r(kind, entity_id) ON r.kind = f.kind AND r.entity_id = f.entity_id
+		WHERE f.property IN ('name', 'title')`, kinds, ids)
+	if err != nil {
+		return out, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var kind, id, prop, val string
+		if err := rows.Scan(&kind, &id, &prop, &val); err != nil {
+			return out, err
+		}
+		key := kind + ":" + id
+		if _, exists := out[key]; !exists || prop == "name" {
+			out[key] = parseItemName(val)
+		}
+	}
+	return out, rows.Err()
+}
+
 func recordHref(kind, entityID string) string {
 	var base string
 	switch kind {
@@ -626,6 +843,12 @@ func buildPageVM(q Querier, ctx context.Context) PageVM {
 			}
 		}
 	}
+	if rq, ok := q.(rateConflictQuerier); ok {
+		if rn, rknown, rerr := rq.RateConflictCount(ctx); rerr == nil && rknown {
+			vm.RateConflictCount = rn
+			vm.RateConflictKnown = true
+		}
+	}
 	count, known, err := q.ConflictCount(ctx)
 	if err != nil || !known {
 		vm.ConflictUnknown = true
@@ -633,17 +856,33 @@ func buildPageVM(q Querier, ctx context.Context) PageVM {
 		vm.ConflictKnown = true
 		vm.ConflictCount = count
 		if rows, err := q.ConflictDetails(ctx); err == nil {
+			// Group all competing claims per (kind, entity_id, property) so
+			// each candidate renders ONE preview row showing every competing
+			// value, preserving the deterministic candidate order.
+			groupIdx := map[conflictGroupKey]int{}
+			var groups [][]ConflictRow
+			for _, r := range rows {
+				gk := conflictGroupKey{r.Kind, r.EntityID, r.Property}
+				idx, ok := groupIdx[gk]
+				if !ok {
+					idx = len(groups)
+					groupIdx[gk] = idx
+					groups = append(groups, nil)
+				}
+				groups[idx] = append(groups[idx], r)
+			}
 			// One batched item-name lookup (no N+1) for the preview rows
 			// that address an item (kind item or item_source).
 			names := map[string]string{}
 			if namer, ok := q.(itemNamer); ok {
 				seen := map[string]bool{}
 				var ids []string
-				for _, r := range rows {
-					if (r.Kind == "item" || r.Kind == "item_source") && !seen[r.EntityID] {
-						if _, perr := strconv.ParseInt(strings.TrimSpace(r.EntityID), 10, 64); perr == nil {
-							seen[r.EntityID] = true
-							ids = append(ids, r.EntityID)
+				for _, g := range groups {
+					kind, eid := g[0].Kind, g[0].EntityID
+					if (kind == "item" || kind == "item_source") && !seen[eid] {
+						if _, perr := strconv.ParseInt(strings.TrimSpace(eid), 10, 64); perr == nil {
+							seen[eid] = true
+							ids = append(ids, eid)
 						}
 					}
 				}
@@ -653,18 +892,34 @@ func buildPageVM(q Querier, ctx context.Context) PageVM {
 					}
 				}
 			}
-			for _, r := range rows {
-				recName := ""
-				if r.Kind == "item" || r.Kind == "item_source" {
-					recName = names[r.EntityID]
+			recNames := map[string]string{}
+			if rnamer, ok := q.(recordNamer); ok {
+				var refs []recordRef
+				for _, g := range groups {
+					kind, eid := g[0].Kind, g[0].EntityID
+					if kind != "item" && kind != "item_source" && recordHref(kind, eid) != "" {
+						refs = append(refs, recordRef{kind: kind, id: eid})
+					}
+				}
+				if len(refs) > 0 {
+					if m, nerr := rnamer.RecordNames(ctx, refs); nerr == nil && m != nil {
+						recNames = m
+					}
+				}
+			}
+			for _, g := range groups {
+				kind, eid, prop := g[0].Kind, g[0].EntityID, g[0].Property
+				recName := recNames[kind+":"+eid]
+				if kind == "item" || kind == "item_source" {
+					recName = names[eid]
 				}
 				vm.Conflicts = append(vm.Conflicts, ConflictVM{
-					RecordHref: recordHref(r.Kind, r.EntityID),
-					RecordText: r.EntityID,
-					RecordName: recName,
-					Field:      humanizeField(r.Property),
-					DetailText: fmt.Sprintf("kind: %s\nentity: %s\nproperty: %s\nvalue: %s\norigin: %s\nrank: %s",
-						r.Kind, r.EntityID, r.Property, r.ValueJSON, r.OriginKey, r.Rank),
+					RecordHref:  recordHref(kind, eid),
+					RecordText:  eid,
+					RecordName:  recName,
+					Field:       humanizeField(prop),
+					SummaryText: formatSummaryText(g),
+					DetailText:  buildConflictDetailText(g),
 				})
 			}
 		}

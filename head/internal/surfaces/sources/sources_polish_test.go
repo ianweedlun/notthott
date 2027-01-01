@@ -48,14 +48,14 @@ func TestConflictCaptionAndCountFormatPolish(t *testing.T) {
 }
 
 func TestConflictSQLOrderingPolish(t *testing.T) {
-	for _, want := range []string{"(property = 'drop_rate') DESC", "LIMIT 15", "count(DISTINCT value_hash) > 1", "statement_assertions"} {
-		if !strings.Contains(conflictCandidateSQL, want) {
-			t.Errorf("conflictCandidateSQL missing %q:\n%s", want, conflictCandidateSQL)
+	for _, want := range []string{"v_fact_conflicts", "ORDER BY kind, entity_id, property", "LIMIT 15"} {
+		if !strings.Contains(conflictCandidateSQL, want) || strings.Contains(conflictCandidateSQL, "drop_rate') DESC") {
+			t.Errorf("conflictCandidateSQL missing %q or still biased:\n%s", want, conflictCandidateSQL)
 		}
 	}
-	for _, want := range []string{"DISTINCT ON", "(property = 'drop_rate') DESC"} {
-		if !strings.Contains(conflictDetailSQL, want) {
-			t.Errorf("conflictDetailSQL missing %q", want)
+	for _, want := range []string{"unnest($1::text[], $2::text[], $3::text[])", "statement_assertions", "source_registry", "origin_family", "rank <> 'deprecated'"} {
+		if !strings.Contains(conflictDetailSQL, want) || strings.Contains(conflictDetailSQL, "DISTINCT ON") {
+			t.Errorf("conflictDetailSQL missing %q or still DISTINCT ON", want)
 		}
 	}
 	if got := recordHref("item_source", "117"); got != "/items/117" {
