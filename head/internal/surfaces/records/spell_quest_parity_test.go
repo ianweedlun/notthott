@@ -391,7 +391,7 @@ func TestSpellQuestSliceKindDiffBadgesAndDetailHermetic(t *testing.T) {
 
 func TestSpellQuestSliceClassMapLiveClientExamples(t *testing.T) {
 	_ = gatekit.ReadOnlyPool(t) // live gate: runs with NOTTHOTT_DSN, skips hermetic
-	path := oracle2.ClientSpellDBPath()
+	path := "/home/ian/notthott-data/wowf-1.60.1.71619.sqlite"
 	db, err := sql.Open("sqlite", "file:"+path+"?mode=ro")
 	if err != nil {
 		t.Fatalf("open client sqlite: %v", err)
@@ -461,7 +461,7 @@ func TestSpellQuestSliceDetailAndFilterLiveRecordsGate(t *testing.T) {
 	}
 
 	// Spell with no SpellLevels row (verified dynamically against sqlite).
-	cdb, err := sql.Open("sqlite", "file:"+oracle2.ClientSpellDBPath()+"?mode=ro")
+	cdb, err := sql.Open("sqlite", "file:"+"/home/ian/notthott-data/wowf-1.60.1.71619.sqlite"+"?mode=ro")
 	if err != nil {
 		t.Fatalf("open client sqlite: %v", err)
 	}
