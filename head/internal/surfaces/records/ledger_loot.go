@@ -97,14 +97,15 @@ type itemSourceLedgerEntry struct {
 
 // mergeItemSourceLedgerEntries merges Ledger NPC drop rates into canonical NPC
 // item_source entries, deduped per npc_id. Canonical non-nil rates win; unknown
-// canonical rates are filled from Ledger. Output NPC rows are sorted by known
-// chance desc (nil last), then npc_id asc, followed by non-NPC canonical rows.
-// Never mutates its inputs.
+// canonical rates are filled only from positive Ledger rates; unknown (NULL)
+// Ledger rates create real rows with nil chance (rendered "unknown", never "0%").
+// Output NPC rows are sorted by known chance desc (nil last), then npc_id asc,
+// followed by non-NPC canonical rows. Never mutates its inputs.
 func mergeItemSourceLedgerEntries(canonical []itemSourceLedgerEntry, drops []oracle2.LedgerDropRate) ([]itemSourceLedgerEntry, []string) {
 	extraLayerSet := map[string]bool{}
 	dedupDrops := make([]oracle2.LedgerDropRate, 0, len(drops))
 	for _, d := range drops {
-		if d.NPCID > 0 && d.ItemID > 0 && d.ChancePer10000 > 0 {
+		if oracle2.LedgerDropRateHasEntry(d) {
 			dedupDrops = append(dedupDrops, d)
 		}
 	}
@@ -112,8 +113,11 @@ func mergeItemSourceLedgerEntries(canonical []itemSourceLedgerEntry, drops []ora
 		if dedupDrops[i].NPCID != dedupDrops[j].NPCID {
 			return dedupDrops[i].NPCID < dedupDrops[j].NPCID
 		}
-		// Deterministic Ledger origin precedence per NPC: prefer ForeverDB layer
-		// only after higher-precedence measured layers via chance desc tiebreak.
+		// Known positive rates beat unknown rates for the same NPC, then chance desc.
+		pi, pj := dedupDrops[i].ChancePer10000 > 0, dedupDrops[j].ChancePer10000 > 0
+		if pi != pj {
+			return pi
+		}
 		if dedupDrops[i].ChancePer10000 != dedupDrops[j].ChancePer10000 {
 			return dedupDrops[i].ChancePer10000 > dedupDrops[j].ChancePer10000
 		}
@@ -141,7 +145,7 @@ func mergeItemSourceLedgerEntries(canonical []itemSourceLedgerEntry, drops []ora
 			seenNPC[e.raw.SourceID] = true
 			if d, ok := dropByNPC[e.raw.SourceID]; ok {
 				extraLayerSet[d.Layer] = true
-				if e.raw.Chance == nil || *e.raw.Chance <= 0 {
+				if (e.raw.Chance == nil || *e.raw.Chance <= 0) && d.ChancePer10000 > 0 {
 					pct := float64(d.ChancePer10000) / 100.0
 					e.raw.Chance = &pct
 				}
@@ -156,9 +160,13 @@ func mergeItemSourceLedgerEntries(canonical []itemSourceLedgerEntry, drops []ora
 			continue
 		}
 		extraLayerSet[d.Layer] = true
-		pct := float64(d.ChancePer10000) / 100.0
+		raw := itemSourceRaw{SourceID: npcID, SourceKind: "npc"}
+		if d.ChancePer10000 > 0 {
+			pct := float64(d.ChancePer10000) / 100.0
+			raw.Chance = &pct
+		}
 		npcEntries = append(npcEntries, itemSourceLedgerEntry{
-			raw:   itemSourceRaw{SourceID: npcID, SourceKind: "npc", Chance: &pct},
+			raw:   raw,
 			basis: "drop_rate",
 			layer: d.Layer,
 		})
