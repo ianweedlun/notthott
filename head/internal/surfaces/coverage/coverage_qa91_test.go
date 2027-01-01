@@ -1,13 +1,16 @@
 package coverage_test
 
 import (
+	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/ianweedlun/notthott/head/internal/platform"
 	"github.com/ianweedlun/notthott/head/internal/surfaces/coverage"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 func writeReleaseIndexFixture(t *testing.T) string {
@@ -39,6 +42,19 @@ func writeReleaseIndexFixture(t *testing.T) string {
 }
 
 func TestNPCMediaIconRowReflectsShippedSliceA(t *testing.T) {
+	dsn := os.Getenv("NPC_ICONS_TEST_PG_DSN")
+	if strings.TrimSpace(dsn) == "" {
+		t.Skip("NPC_ICONS_TEST_PG_DSN unset; skipping PG npc-icons coverage subtest")
+	}
+	pool, err := pgxpool.New(context.Background(), dsn)
+	if err != nil {
+		t.Fatalf("open NPC_ICONS_TEST_PG_DSN pool: %v", err)
+	}
+	defer pool.Close()
+	ctx := platform.WithPool(context.Background(), pool)
+	build := func() coverage.Report {
+		return coverage.BuildReportWithPool(ctx, mapTruthFacts(), pool)
+	}
 	isolateMapTestIcons(t)
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, "133016.png"), []byte("png"), 0o644); err != nil {
@@ -46,7 +62,7 @@ func TestNPCMediaIconRowReflectsShippedSliceA(t *testing.T) {
 	}
 	coverage.SetIconsDir(dir)
 
-	rep := coverage.BuildReport(mapTruthFacts())
+	rep := build()
 	c := rep.Matrix["npc"]["media_icon"]
 	if c.Status != "ok" || c.Disposition != "" {
 		t.Fatalf("npc.media_icon = status=%q disposition=%q, want ok with empty disposition; cell=%+v", c.Status, c.Disposition, c)
@@ -83,7 +99,7 @@ func TestNPCMediaIconRowReflectsShippedSliceA(t *testing.T) {
 	// fake ok or a stale "planned slice D1-4" held label.
 	empty := t.TempDir()
 	coverage.SetIconsDir(empty)
-	repMissing := coverage.BuildReport(mapTruthFacts())
+	repMissing := build()
 	cm := repMissing.Matrix["npc"]["media_icon"]
 	if cm.Status != "missing" || cm.Disposition != "data_absent" {
 		t.Errorf("npc.media_icon without sidecar = status=%q disposition=%q, want missing/data_absent", cm.Status, cm.Disposition)

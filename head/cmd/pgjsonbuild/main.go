@@ -17,9 +17,9 @@ import (
 )
 
 const (
-	defaultGapsJSON        = "/home/ian/projects/notthott/head/internal/surfaces/coverage/gaps.json"
-	defaultNPCIconsJSON    = "/home/ian/projects/notthott/head/internal/surfaces/records/npc_icons.json"
-	defaultClassicDiffJSON = "/home/ian/projects/notthott/head/internal/surfaces/itemsets/classic_diff.json"
+	defaultGapsJSON        = "/home/ian/notthott-data/source-artifacts-gaps.json"
+	defaultNPCIconsJSON    = "/home/ian/notthott-data/source-artifacts-npc_icons.json"
+	defaultClassicDiffJSON = "/home/ian/notthott-data/source-artifacts-classic_diff.json"
 )
 
 func main() {

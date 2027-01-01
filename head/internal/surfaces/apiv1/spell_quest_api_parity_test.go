@@ -196,7 +196,7 @@ func TestSpellQuestSliceParityLiveAPIGate(t *testing.T) {
 		t.Fatalf("open diff sqlite: %v", err)
 	}
 	defer ddb.Close()
-	cdb, err := sql.Open("sqlite", "file:"+oracle2.ClientSpellDBPath()+"?mode=ro")
+	cdb, err := sql.Open("sqlite", "file:"+"/home/ian/notthott-data/wowf-1.60.1.71619.sqlite"+"?mode=ro")
 	if err != nil {
 		t.Fatalf("open client sqlite: %v", err)
 	}

@@ -22,13 +22,10 @@ import (
 // perturb the ratchet.
 
 var knownLegacySQLiteFiles = []string{
-	"internal/oracle2/queries.go",
 	"internal/surfaces/diff/builddiff.go",
-	"internal/surfaces/records/records_templ.go",
 }
 
 var knownLegacyJSONEmbeds = []string{
-	"internal/surfaces/records/npc_icons.go -> npc_icons.json",
 }
 
 var scanRoots = []string{

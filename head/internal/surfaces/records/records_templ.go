@@ -3929,7 +3929,7 @@ func spellClientProvText(text string) templ.Component {
 }
 
 func collectSpellClientProv(ctx context.Context, ex *SpellClientExtra) {
-	suffix := fmt.Sprintf(" · layer client · build %s · source wowf-%s.sqlite", SpellExtraClientBuild, SpellExtraClientBuild)
+	suffix := fmt.Sprintf(" · layer client · build %s · source Vault client-db2", SpellExtraClientBuild)
 	if lv := ex.Levels; lv != nil {
 		diffNote := fmt.Sprintf(" · DifficultyID=%d", lv.DifficultyID)
 		render.CollectPageProvLabel(ctx, "client:SpellLevels.SpellLevel", "client:SpellLevels.SpellLevel", spellClientProvText(fmt.Sprintf("SpellLevel=%d%s%s", lv.SpellLevel, diffNote, suffix)))

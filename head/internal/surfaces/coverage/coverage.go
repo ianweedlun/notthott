@@ -260,7 +260,7 @@ var definitions = map[string]string{
 	"media_icon": "Record-page icon from a client icon FileDataID + the " +
 		"icon sidecar. Live for item, spell, and item_set (derived " +
 		"from member item); live for npc via Slice A (540 of 15,817 " +
-		"NPCs: 34 portrait, 506 family from committed npc_icons.json; " +
+		"NPCs: 34 portrait, 506 family from PG npc_icons sidecar (origin derived-npc-icons-eglink); " +
 		"/npcs list tiles + additive /api/v1/npcs/{id} media; the " +
 		"rest hold no icon and render no tile). By " +
 		"design for quest/object/zone/faction/reputation (no " +
@@ -735,12 +735,12 @@ func buildReport(ctx context.Context, facts oracle2.CoverageFacts, sqlQ mapSQLQu
 		// media_icon
 		if mediaScope["media_icon"][kind] {
 			if kind == "npc" {
-				portrait, family, union, artifactOK := records.NPCIconArtifactCounts()
+				portrait, family, union, artifactOK := records.NPCIconArtifactCountsWithPool(ctx, platform.PoolFromContext(ctx))
 				switch {
 				case positive && iconsEnabled && artifactOK && union > 0:
 					cells["media_icon"] = Cell{
 						Status: "ok",
-						Evidence: fmt.Sprintf("NPC icon Slice A shipped: %s NPCs carry an icon (%s portrait, %s family) from committed npc_icons.json; /npcs list tiles + additive /api/v1/npcs/{id} media; %s hold no icon (API icon_tier: none, no placeholder tile rendered); icons sidecar serving configured",
+						Evidence: fmt.Sprintf("NPC icon Slice A shipped: %s NPCs carry an icon (%s portrait, %s family) from PG npc_icons sidecar (origin derived-npc-icons-eglink); /npcs list tiles + additive /api/v1/npcs/{id} media; %s hold no icon (API icon_tier: none, no placeholder tile rendered); icons sidecar serving configured",
 							render.FormatInt(int64(union)), render.FormatInt(int64(portrait)), render.FormatInt(int64(family)), render.FormatInt(count-int64(union))),
 					}
 				case positive && artifactOK && union > 0:
@@ -752,7 +752,7 @@ func buildReport(ctx context.Context, facts oracle2.CoverageFacts, sqlQ mapSQLQu
 				case positive:
 					cells["media_icon"] = Cell{
 						Status:   "missing",
-						Reason:   "NPC icon artifact npc_icons.json missing or failed validation",
+						Reason:   "NPC icon PG sidecar rows unavailable or invalid in PostgreSQL",
 						Evidence: "qualifying NPC icons: 0",
 					}
 				default:
