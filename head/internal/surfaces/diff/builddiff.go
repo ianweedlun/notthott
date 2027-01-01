@@ -10,7 +10,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/ianweedlun/notthott/head/internal/pgsidecarbuilddiff"
+	"github.com/ianweedlun/notthott/head/internal/pgkeys"
 	"github.com/ianweedlun/notthott/head/internal/platform"
 	"github.com/ianweedlun/notthott/head/internal/render"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -24,7 +24,7 @@ const (
 )
 
 // buildDiffOriginKey is the fixed PG sidecar origin for the compared build pair.
-const buildDiffOriginKey = pgsidecarbuilddiff.OriginKey
+const buildDiffOriginKey = pgkeys.BuildDiffOriginKey
 
 type buildDiffTableSummary struct {
 	Name     string `json:"name"`
