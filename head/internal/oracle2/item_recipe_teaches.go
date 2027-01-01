@@ -6,8 +6,6 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-	"sync"
-	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -103,67 +101,6 @@ func ParseRecipeTeachesValue(raw string) (*HeldRecipeTeach, bool) {
 		SliceBuild:          v.SliceBuild,
 		ClientCorroboration: v.ClientCorroboration,
 	}, true
-}
-
-type recipeTeachByItemCacheEntry struct {
-	once   sync.Once
-	byItem map[int64]HeldRecipeTeach
-}
-
-// recipeTeachByItemCache memoizes the item.recipe_teaches index once per pool
-// (the server pool is fixed for the process lifetime; a deploy restarts the
-// process).
-var recipeTeachByItemCache sync.Map // *pgxpool.Pool -> *recipeTeachByItemCacheEntry
-
-// RecipeTeachesByItem returns the item_id -> recipe_teaches index loaded once
-// per pool from public.statements. Any read error yields an empty index so
-// optional Teaches rows are omitted, never fabricated.
-func RecipeTeachesByItem(ctx context.Context, pool *pgxpool.Pool) map[int64]HeldRecipeTeach {
-	if pool == nil {
-		return nil
-	}
-	v, _ := recipeTeachByItemCache.LoadOrStore(pool, &recipeTeachByItemCacheEntry{})
-	entry := v.(*recipeTeachByItemCacheEntry)
-	entry.once.Do(func() {
-		loadCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
-		defer cancel()
-		entry.byItem = loadRecipeTeachesByItem(loadCtx, pool)
-	})
-	return entry.byItem
-}
-
-func loadRecipeTeachesByItem(ctx context.Context, pool *pgxpool.Pool) map[int64]HeldRecipeTeach {
-	out := map[int64]HeldRecipeTeach{}
-	rows, err := pool.Query(ctx, `
-SELECT entity_id, value_json::text, COALESCE(layer, '')
-  FROM public.statements
- WHERE kind = 'item' AND property = 'recipe_teaches'
- ORDER BY entity_id, guid`)
-	if err != nil {
-		return out
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var entityID, valueJSON, layer string
-		if err := rows.Scan(&entityID, &valueJSON, &layer); err != nil {
-			return map[int64]HeldRecipeTeach{}
-		}
-		itemID, err := strconv.ParseInt(strings.TrimSpace(entityID), 10, 64)
-		if err != nil || itemID <= 0 {
-			continue
-		}
-		parsed, ok := ParseRecipeTeachesValue(valueJSON)
-		if !ok {
-			continue
-		}
-		parsed.ItemID = itemID
-		parsed.Layer = layer
-		out[itemID] = *parsed
-	}
-	if rows.Err() != nil {
-		return map[int64]HeldRecipeTeach{}
-	}
-	return out
 }
 
 // RecipeTeachItemIDsForSpell returns the sorted recipe-book item ids whose
@@ -282,32 +219,32 @@ SELECT entity_id, value_json::text
 	return out, rows.Err()
 }
 
-// RecipeBooksBySpell batch-resolves the reverse recipe_teaches map for the
-// given spell ids: each spell maps to its sorted unique book links with item
-// names resolved from PG (never trusted text from an unrelated payload).
+// RecipeBooksBySpell batch-resolves the reverse recipe_teaches links for the
+// given spell ids from the pg_item_recipe_teach_link sidecar: each spell maps
+// to its sorted unique book links with item names resolved from PG (never
+// trusted text from an unrelated payload).
 func RecipeBooksBySpell(ctx context.Context, pool *pgxpool.Pool, spellIDs []int64) (map[int64][]RecipeBookLink, error) {
 	out := map[int64][]RecipeBookLink{}
 	if pool == nil || len(spellIDs) == 0 {
 		return out, nil
 	}
-	byItem := RecipeTeachesByItem(ctx, pool)
-	idsBySpell := map[int64][]int64{}
+	matches, err := RecipeBookMatchesForSpellsPG(ctx, pool, spellIDs)
+	if err != nil {
+		return nil, err
+	}
 	itemSet := map[int64]bool{}
-	for _, sid := range spellIDs {
+	for sid, ms := range matches {
 		if sid <= 0 {
 			continue
 		}
-		ids := RecipeTeachItemIDsForSpell(byItem, sid)
-		if len(ids) == 0 {
-			out[sid] = []RecipeBookLink{}
-			continue
-		}
-		idsBySpell[sid] = ids
-		for _, id := range ids {
-			itemSet[id] = true
+		out[sid] = []RecipeBookLink{}
+		for _, m := range ms {
+			if m.ItemID > 0 {
+				itemSet[m.ItemID] = true
+			}
 		}
 	}
-	if len(idsBySpell) == 0 {
+	if len(itemSet) == 0 {
 		return out, nil
 	}
 	itemIDs := make([]string, 0, len(itemSet))
@@ -319,8 +256,26 @@ func RecipeBooksBySpell(ctx context.Context, pool *pgxpool.Pool, spellIDs []int6
 	if err != nil {
 		return nil, err
 	}
-	for sid := range idsBySpell {
-		out[sid] = RecipeBookLinksForSpell(sid, byItem, names)
+	for sid, ms := range matches {
+		if sid <= 0 {
+			continue
+		}
+		links := make([]RecipeBookLink, 0, len(ms))
+		for _, m := range ms {
+			if m.ItemID <= 0 {
+				continue
+			}
+			name := strings.TrimSpace(names[m.ItemID])
+			if name == "" {
+				name = fmt.Sprintf("Item %d", m.ItemID)
+			}
+			links = append(links, RecipeBookLink{
+				ItemID: m.ItemID,
+				Name:   name,
+				Href:   "/items/" + strconv.FormatInt(m.ItemID, 10),
+			})
+		}
+		out[sid] = links
 	}
 	return out, nil
 }

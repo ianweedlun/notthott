@@ -73,16 +73,27 @@ func (p pgStatementQuerier) VendorStockStatementsForItem(ctx context.Context, it
 	return oracle2.VendorStockStatementsForItem(ctx, p.pool, itemID)
 }
 
-// ItemLearnEdges implements the optional ItemLearnEdgeQuerier: the kept
-// learned_from_items reverse index (already gated at oracle build time).
-func (p pgStatementQuerier) ItemLearnEdges(ctx context.Context) (map[int64][]oracle2.SpellLearnEdge, error) {
-	return oracle2.SpellLearnByItem(ctx, p.pool), nil
+// ItemLearnEdgesForItem implements ItemLearnEdgeForItemQuerier via the
+// pg_spell_learn_edge sidecar (one indexed query).
+func (p pgStatementQuerier) ItemLearnEdgesForItem(ctx context.Context, itemID int64) ([]oracle2.SpellLearnEdge, error) {
+	return oracle2.ItemLearnEdgesForItemPG(ctx, p.pool, itemID)
 }
 
-// ItemRecipeTeachMap implements the optional ItemRecipeTeachesQuerier: the
-// additive annot:foreverfraddons item.recipe_teaches index.
-func (p pgStatementQuerier) ItemRecipeTeachMap(ctx context.Context) (map[int64]oracle2.HeldRecipeTeach, error) {
-	return oracle2.RecipeTeachesByItem(ctx, p.pool), nil
+// ItemRecipeTeachForItem implements ItemRecipeTeachForItemQuerier via the
+// pg_item_recipe_teach_item sidecar (one indexed query).
+func (p pgStatementQuerier) ItemRecipeTeachForItem(ctx context.Context, itemID int64) (*oracle2.HeldRecipeTeach, error) {
+	return oracle2.ItemRecipeTeachForItemPG(ctx, p.pool, itemID)
+}
+
+// ItemRecipeTeachBooksForSpellQuerier is the targeted spell-page extension
+// checked first; live PG queriers implement it via the recipe-link sidecar.
+type ItemRecipeTeachBooksForSpellQuerier interface {
+	ItemRecipeBookMatchesForSpell(ctx context.Context, spellID int64) ([]oracle2.RecipeBookMatch, error)
+}
+
+// ItemRecipeBookMatchesForSpell implements ItemRecipeTeachBooksForSpellQuerier.
+func (p pgStatementQuerier) ItemRecipeBookMatchesForSpell(ctx context.Context, spellID int64) ([]oracle2.RecipeBookMatch, error) {
+	return oracle2.RecipeBookMatchesForSpellPG(ctx, p.pool, spellID)
 }
 
 // MapPinVM is one plotted marker at 0-100 zone-percent coordinates. Pins never
@@ -1157,44 +1168,65 @@ func buildSpellTrainers(
 	// Held recipe-book item sources (reverse item.recipe_teaches index): the
 	// same books the spell API reports in fields.recipe_book_items and Ask
 	// answers with for learn-source queries. Omitted when none exist.
-	if rq, ok := stmtSrc.(ItemRecipeTeachesQuerier); ok {
-		if byItem, rerr := rq.ItemRecipeTeachMap(ctx); rerr == nil && len(byItem) > 0 {
-			if sid, serr := strconv.ParseInt(strings.TrimSpace(id), 10, 64); serr == nil && sid > 0 {
-				ids := oracle2.RecipeTeachItemIDsForSpell(byItem, sid)
-				if len(ids) > 0 {
-					if ensureNames != nil {
-						refs := make([]oracle2.EntityRef, 0, len(ids))
-						for _, iid := range ids {
-							refs = append(refs, oracle2.EntityRef{Kind: "item", ID: strconv.FormatInt(iid, 10)})
-						}
-						_ = ensureNames(ctx, refs)
+	if sid, serr := strconv.ParseInt(strings.TrimSpace(id), 10, 64); serr == nil && sid > 0 {
+		var ids []int64
+		buildByItem := map[int64]string{}
+		handled := false
+		if bq, ok := stmtSrc.(ItemRecipeTeachBooksForSpellQuerier); ok {
+			if ms, merr := bq.ItemRecipeBookMatchesForSpell(ctx, sid); merr == nil {
+				handled = true
+				for _, m := range ms {
+					if m.ItemID > 0 {
+						ids = append(ids, m.ItemID)
+						buildByItem[m.ItemID] = m.TargetBuild
 					}
-					raw := make([]SpellRecipeBookVM, 0, len(ids))
-					buildSet := map[string]bool{}
-					for _, iid := range ids {
-						idStr := strconv.FormatInt(iid, 10)
-						raw = append(raw, SpellRecipeBookVM{ItemLink: LinkedEntity{
-							Href: "/items/" + idStr,
-							Name: lookupEntityName(allNames, "item", idStr, "Item"),
-						}})
-						if rt, ok := byItem[iid]; ok && strings.TrimSpace(rt.TargetBuild) != "" {
-							buildSet[strings.TrimSpace(rt.TargetBuild)] = true
-						}
-					}
-					vm.RecipeBooks = raw
-					vm.RecipeBooksTotal = len(raw)
-					layerParts := []string{oracle2.RecipeBookLayer}
-					if len(buildSet) > 0 {
-						bs := make([]string, 0, len(buildSet))
-						for b := range buildSet {
-							bs = append(bs, b)
-						}
-						sort.Strings(bs)
-						layerParts = append(layerParts, "build "+strings.Join(bs, ", "))
-					}
-					vm.RecipeBooksLayerText = strings.Join(layerParts, " · ")
 				}
 			}
+		}
+		if !handled {
+			if rq, ok := stmtSrc.(ItemRecipeTeachesQuerier); ok {
+				if byItem, rerr := rq.ItemRecipeTeachMap(ctx); rerr == nil && len(byItem) > 0 {
+					ids = oracle2.RecipeTeachItemIDsForSpell(byItem, sid)
+					for _, iid := range ids {
+						if rt, ok2 := byItem[iid]; ok2 {
+							buildByItem[iid] = rt.TargetBuild
+						}
+					}
+				}
+			}
+		}
+		if len(ids) > 0 {
+			if ensureNames != nil {
+				refs := make([]oracle2.EntityRef, 0, len(ids))
+				for _, iid := range ids {
+					refs = append(refs, oracle2.EntityRef{Kind: "item", ID: strconv.FormatInt(iid, 10)})
+				}
+				_ = ensureNames(ctx, refs)
+			}
+			raw := make([]SpellRecipeBookVM, 0, len(ids))
+			buildSet := map[string]bool{}
+			for _, iid := range ids {
+				idStr := strconv.FormatInt(iid, 10)
+				raw = append(raw, SpellRecipeBookVM{ItemLink: LinkedEntity{
+					Href: "/items/" + idStr,
+					Name: lookupEntityName(allNames, "item", idStr, "Item"),
+				}})
+				if tb := strings.TrimSpace(buildByItem[iid]); tb != "" {
+					buildSet[tb] = true
+				}
+			}
+			vm.RecipeBooks = raw
+			vm.RecipeBooksTotal = len(raw)
+			layerParts := []string{oracle2.RecipeBookLayer}
+			if len(buildSet) > 0 {
+				bs := make([]string, 0, len(buildSet))
+				for b := range buildSet {
+					bs = append(bs, b)
+				}
+				sort.Strings(bs)
+				layerParts = append(layerParts, "build "+strings.Join(bs, ", "))
+			}
+			vm.RecipeBooksLayerText = strings.Join(layerParts, " · ")
 		}
 	}
 	type parsedRow struct {
