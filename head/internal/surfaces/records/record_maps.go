@@ -288,6 +288,7 @@ type ItemSourceRowVM struct {
 
 type ItemSourcesVM struct {
 	Rows            []ItemSourceRowVM
+	QuestRewards    []LinkedEntity
 	Total           int
 	LayersText      string
 	LayerBuildsText string
@@ -1419,19 +1420,14 @@ func buildItemSources(
 			}
 		}
 	}
-	type rawEntry struct {
-		r     itemSourceRaw
-		basis string
-		layer string
-	}
-	var entries []rawEntry
+	var canonEntries []itemSourceLedgerEntry
 	refs := make([]oracle2.EntityRef, 0)
 	seenRef := map[oracle2.EntityRef]bool{}
 	addEntry := func(r itemSourceRaw, basis, layer string) {
 		if r.SourceID <= 0 {
 			return
 		}
-		entries = append(entries, rawEntry{r: r, basis: basis, layer: layer})
+		canonEntries = append(canonEntries, itemSourceLedgerEntry{raw: r, basis: basis, layer: layer})
 		kind := r.SourceKind
 		if kind != "npc" && kind != "object" {
 			return
@@ -1462,9 +1458,40 @@ func buildItemSources(
 			}
 		}
 	}
+
+	// Read-side Ledger merges (fail-open): NPC drop_rate rows and quest item_reward
+	// sources. Canonical dropped_by stays in its dedicated ItemDroppedBy section.
+	ledgerDrops := fetchLedgerDropsForItem(ctx, stmtSrc, id)
+	entries, extraLayers := mergeItemSourceLedgerEntries(canonEntries, ledgerDrops)
+	ledgerStmts := make([]oracle2.StatementRow, 0, len(extraLayers))
+	for _, l := range extraLayers {
+		for _, d := range ledgerDrops {
+			if d.Layer == l && d.TargetBuild != "" {
+				ledgerStmts = append(ledgerStmts, oracle2.StatementRow{Layer: d.Layer, TargetBuild: d.TargetBuild})
+				break
+			}
+		}
+	}
+
+	ledgerQuestRewards := fetchLedgerItemRewardsForItem(ctx, stmtSrc, id)
+	for _, qr := range ledgerQuestRewards {
+		qid, qerr := strconv.ParseInt(qr.QuestID, 10, 64)
+		if qerr != nil || qid <= 0 {
+			continue
+		}
+		qidStr := strconv.FormatInt(qid, 10)
+		ref := oracle2.EntityRef{Kind: "quest", ID: qidStr}
+		if !seenRef[ref] {
+			seenRef[ref] = true
+			refs = append(refs, ref)
+		}
+	}
 	if ensureNames != nil && len(refs) > 0 {
 		_ = ensureNames(ctx, refs)
 	}
+	questLinks, questLayers := itemSourceQuestRewardLinks(ledgerQuestRewards, allNames)
+	vm.QuestRewards = questLinks
+
 	vm.Total = len(entries)
 	limit := len(entries)
 	if limit > itemSourceRowCap {
@@ -1472,23 +1499,29 @@ func buildItemSources(
 	}
 	layerSeen := map[string]bool{}
 	for _, e := range entries {
-		if e.r.SourceKind == "npc" || e.r.SourceKind == "object" {
+		if e.raw.SourceKind == "npc" || e.raw.SourceKind == "object" {
 			layerSeen[e.layer] = true
 		}
+	}
+	for _, l := range extraLayers {
+		layerSeen[l] = true
+	}
+	for _, l := range questLayers {
+		layerSeen[l] = true
 	}
 	for i := 0; i < limit; i++ {
 		e := entries[i]
 		chanceTxt := "not recorded"
-		if e.r.Chance != nil {
-			chanceTxt = strconv.FormatFloat(*e.r.Chance, 'f', -1, 64) + "%"
+		if e.raw.Chance != nil && *e.raw.Chance > 0 {
+			chanceTxt = strconv.FormatFloat(*e.raw.Chance, 'f', -1, 64) + "%"
 		}
-		sid := strconv.FormatInt(e.r.SourceID, 10)
+		sid := strconv.FormatInt(e.raw.SourceID, 10)
 		row := ItemSourceRowVM{
 			Basis:      e.basis,
 			ChanceText: chanceTxt,
 			Layer:      e.layer,
 		}
-		switch e.r.SourceKind {
+		switch e.raw.SourceKind {
 		case "npc":
 			row.SourceHref = "/npcs/" + sid
 			row.SourceName = lookupEntityName(allNames, "npc", sid, "NPC")
@@ -1496,7 +1529,7 @@ func buildItemSources(
 			row.SourceHref = "/objects/" + sid
 			row.SourceName = lookupEntityName(allNames, "object", sid, "Object")
 		default:
-			row.SourceText = fmt.Sprintf("%s %s", e.r.SourceKind, sid)
+			row.SourceText = fmt.Sprintf("%s %s", e.raw.SourceKind, sid)
 		}
 		vm.Rows = append(vm.Rows, row)
 	}
@@ -1508,7 +1541,8 @@ func buildItemSources(
 	vm.LayersText = strings.Join(layers, ", ")
 	// Each item_source layer pins its own target build (world:eglink 71542,
 	// world:polestar 71346); never stamp the section with the site build.
-	vm.LayerBuildsText = layerBuildsText(stmts, layers, build)
+	allLayerStmts := append(append([]oracle2.StatementRow(nil), stmts...), ledgerStmts...)
+	vm.LayerBuildsText = layerBuildsText(allLayerStmts, layers, build)
 	return vm, nil
 }
 

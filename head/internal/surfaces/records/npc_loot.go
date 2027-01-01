@@ -55,7 +55,7 @@ func NPCLootForResult(res *oracle2.NPCLootForNPC) *NPCLootVM {
 		LayerText:      strings.Join(res.LayerNames(), " + "),
 		Build:          res.TargetBuild(),
 		Attribution:    res.AttributionText(),
-		Note:           oracle2.NPCLootNote,
+		Note:           res.NoteText(),
 	}
 	for _, r := range res.Rows {
 		vm.Rows = append(vm.Rows, NPCLootRowVM{
@@ -79,7 +79,7 @@ type npcLootQuerier interface {
 }
 
 func (p pgStatementQuerier) LootDropsForNPC(ctx context.Context, npcID int64) (*oracle2.NPCLootForNPC, error) {
-	return oracle2.QueryNPCLootForNPC(ctx, p.pool, npcID)
+	return oracle2.QueryNPCLootForNPCMerged(ctx, p.pool, npcID)
 }
 
 // attachNPCLootDisplay sets vm.NPCLoot when the NPC holds union loot rows;

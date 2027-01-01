@@ -228,6 +228,8 @@ func itemSourceBasisLabel(raw string) string {
 	switch strings.ToLower(strings.TrimSpace(raw)) {
 	case "designed":
 		return "Recorded drop table"
+	case "drop_rate":
+		return "Drop table"
 	}
 	return raw
 }

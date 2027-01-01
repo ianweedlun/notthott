@@ -2312,7 +2312,9 @@ func handleDetail(kind string) http.HandlerFunc {
 				for _, fr := range fieldRows {
 					byPropW7[fr.Property] = fr
 				}
-				vm.QuestRewards = w7BuildQuestRewardsVM(r.Context(), byPropW7, pool)
+				lr, lm := fetchLedgerQuestRewards(r.Context(), stmtSrc, rawID)
+				byPropMerged := oracle2.MergeLedgerQuestRewardsByProp(byPropW7, lr, lm)
+				vm.QuestRewards = w7BuildQuestRewardsVM(r.Context(), byPropMerged, pool)
 			case "npc":
 				if npcVM, err := w7FetchNPCQuestVM(r.Context(), pool, rawID); err == nil {
 					vm.NPCQuests = npcVM

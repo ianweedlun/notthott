@@ -54,7 +54,7 @@ func detailSectionAnchors(vm DetailViewModel) []DetailAnchor {
 		if vm.ItemDroppedBy != nil && len(vm.ItemDroppedBy.Rows) > 0 {
 			add("#item-dropped-by", "Dropped by")
 		}
-		if vm.ItemSources != nil && len(vm.ItemSources.Rows) > 0 {
+		if vm.ItemSources != nil && (len(vm.ItemSources.Rows) > 0 || len(vm.ItemSources.QuestRewards) > 0) {
 			add("#item-sources", "Source rows")
 		}
 		if vm.ItemSourceMap != nil && len(vm.ItemSourceMap.Maps) > 0 {

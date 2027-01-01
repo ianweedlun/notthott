@@ -141,6 +141,11 @@ type NPCLootForNPC struct {
 	DesignedTotal     int
 	DesignedOnlyTotal int
 	BothTotal         int
+
+	// ExtraLayers holds read-side Ledger layers merged into Rows on top of the
+	// canonical layers (empty for the canonical-only union).
+	ExtraLayers  []string
+	LedgerMerged bool
 }
 
 // DroppedByLayerName is the dropped_by layer name (honest default when
@@ -162,22 +167,33 @@ func (l NPCLootForNPC) DesignedLayerName() string {
 
 // LayerNames returns the contributing layers in deterministic order.
 func (l NPCLootForNPC) LayerNames() []string {
-	out := make([]string, 0, 2)
-	if l.DroppedByTotal > 0 {
-		out = append(out, l.DroppedByLayerName())
+	out := make([]string, 0, 2+len(l.ExtraLayers))
+	add := func(name string) {
+		if strings.TrimSpace(name) == "" {
+			return
+		}
+		for _, prev := range out {
+			if prev == name {
+				return
+			}
+		}
+		out = append(out, name)
+	}
+	if l.DroppedByTotal > 0 && (l.DroppedByLayer != "" || !l.LedgerMerged) {
+		add(l.DroppedByLayerName())
 	}
 	if l.DesignedTotal > 0 {
-		name := l.DesignedLayerName()
-		if len(out) == 0 || out[0] != name {
-			out = append(out, name)
-		}
+		add(l.DesignedLayerName())
+	}
+	for _, name := range l.ExtraLayers {
+		add(name)
 	}
 	return out
 }
 
 // AttributionText returns the attribution strings for the contributing layers.
 func (l NPCLootForNPC) AttributionText() string {
-	parts := make([]string, 0, 1)
+	parts := make([]string, 0, 1+len(l.ExtraLayers))
 	if l.DroppedByTotal > 0 {
 		a := strings.TrimSpace(l.DroppedByAttribution)
 		if a == "" {
@@ -185,7 +201,32 @@ func (l NPCLootForNPC) AttributionText() string {
 		}
 		parts = append(parts, a)
 	}
+	for _, layer := range l.ExtraLayers {
+		a := strings.TrimSpace(LedgerLayerAttribution(layer))
+		if a == "" {
+			continue
+		}
+		dup := false
+		for _, prev := range parts {
+			if prev == a {
+				dup = true
+				break
+			}
+		}
+		if !dup {
+			parts = append(parts, a)
+		}
+	}
 	return strings.Join(parts, " ")
+}
+
+// NoteText returns the honest provenance note for the union, noting read-side
+// Ledger drop_rate merges when present.
+func (l NPCLootForNPC) NoteText() string {
+	if l.LedgerMerged {
+		return NPCLootNote + " Also merged at read time: Ledger statement_assertions drop_rate measured rates from community:foreverdb (ForeverDB) and annot:whatitdrops (WhatItDrops); canonical rates win when present and rates are never rendered as 0%."
+	}
+	return NPCLootNote
 }
 
 // TargetBuild returns the lead contributing build.
