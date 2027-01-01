@@ -1,20 +1,14 @@
 package oracle2_test
 
 import (
-	"database/sql"
 	"encoding/json"
 	"fmt"
-	"os"
 	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/ianweedlun/notthott/head/internal/gatekit"
 )
-
-// heldOracleDefaultPath mirrors layers_held.go's defaultHeldOraclePath: the
-// pinned held export the preview reads when NOTTHOTT_HELD_SQLITE is unset.
-const heldOracleDefaultPath = "/home/ian/notthott-data/oracle-v1.4-2026-12-23.sqlite"
 
 // zoneGateTrainer is one held trainer row with a non-empty positions array.
 type zoneGateTrainer struct {
@@ -58,18 +52,8 @@ func TestTrainerPositionsZoneGate(t *testing.T) {
 	pool := gatekit.ReadOnlyPool(t) // skips when no live DSN is configured
 	base := gatekit.StartServer(t)  // skips when no live DSN is configured
 
-	heldPath := os.Getenv("NOTTHOTT_HELD_SQLITE")
-	if heldPath == "" {
-		heldPath = heldOracleDefaultPath
-	}
-	held, err := sql.Open("sqlite", "file:"+heldPath+"?mode=ro")
-	if err != nil {
-		t.Fatalf("open held oracle read-only: %v", err)
-	}
-	defer held.Close()
-	if err := held.Ping(); err != nil {
-		t.Fatalf("ping held oracle: %v", err)
-	}
+	// Held layer now lives in the PG sidecars on the same live pool the
+	// preview server reads (gatekit already gated on a live DSN above).
 
 	// Independent mapping source 1: vendor positions in Postgres carry
 	// zone_id per position (built at load time from the client
@@ -105,8 +89,8 @@ WHERE f.kind = 'vendor' AND f.property = 'positions'
 	// Independent mapping source 2: a direct read of the held oracle's
 	// oracle_zone_levels, not the production helper under test.
 	heldZones := map[int64]int64{}
-	heldRows, err := held.Query(`SELECT ui_map_id, area_id FROM oracle_zone_levels
-WHERE ui_map_id IS NOT NULL AND area_id > 0`)
+	heldRows, err := pool.Query(t.Context(), `SELECT ui_map_id, area_id FROM public.pg_held_oracle_zone_levels
+WHERE origin_key = 'held-oracle-v14-20261223' AND ui_map_id IS NOT NULL AND area_id > 0`)
 	if err != nil {
 		t.Fatalf("query held oracle_zone_levels: %v", err)
 	}
@@ -130,9 +114,9 @@ WHERE ui_map_id IS NOT NULL AND area_id > 0`)
 	// One parameterized read-only query samples up to 10 trainers with
 	// non-empty positions.
 	sample := make([]zoneGateTrainer, 0, 10)
-	rows, err := held.Query(`SELECT npc_id, positions_json FROM oracle_trainers
-WHERE positions_json IS NOT NULL AND trim(positions_json) NOT IN ('', 'null', '[]')
-ORDER BY npc_id LIMIT ?`, 10)
+	rows, err := pool.Query(t.Context(), `SELECT npc_id, positions_json FROM public.pg_held_oracle_trainers
+WHERE origin_key = 'held-oracle-v14-20261223' AND positions_json IS NOT NULL AND trim(positions_json) NOT IN ('', 'null', '[]')
+ORDER BY npc_id LIMIT 10`)
 	if err != nil {
 		t.Fatalf("query sampled trainers: %v", err)
 	}
@@ -150,7 +134,7 @@ ORDER BY npc_id LIMIT ?`, 10)
 	if len(sample) < 8 {
 		t.Fatalf("sampled %d trainers with positions, want >= 8", len(sample))
 	}
-	t.Logf("sampled %d trainers with positions from %s", len(sample), heldPath)
+	t.Logf("sampled %d trainers with positions from %s", len(sample), "public.pg_held_oracle_trainers")
 
 	expectedZone := func(uiMap int64) (int64, bool) {
 		if zoneID, ok := vendorZones[uiMap]; ok {

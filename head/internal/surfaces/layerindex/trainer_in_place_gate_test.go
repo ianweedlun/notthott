@@ -2,19 +2,20 @@ package layerindex
 
 import (
 	"context"
-	"database/sql"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"path/filepath"
+	"os"
 	"regexp"
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/ianweedlun/notthott/head/internal/oracle2"
 	"github.com/ianweedlun/notthott/head/internal/platform"
 	"github.com/ianweedlun/notthott/head/internal/surfaces/apiv1"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 // inPlaceHTMLStub is a hermetic layerindex store: fixture export + stub PG
@@ -62,17 +63,14 @@ type inPlaceHTMLRow struct {
 	id    int64
 	name  string
 	label string
-	zone  sql.NullInt64
+	zone  *int64
 }
 
-func loadInPlaceHTMLRows(t *testing.T, path string) []inPlaceHTMLRow {
+func loadInPlaceHTMLRows(t *testing.T, pool *pgxpool.Pool) []inPlaceHTMLRow {
 	t.Helper()
-	db, err := sql.Open("sqlite", "file:"+path+"?mode=ro")
-	if err != nil {
-		t.Fatalf("open fixture: %v", err)
-	}
-	defer db.Close()
-	rows, err := db.Query(`SELECT id, COALESCE(name,''), COALESCE(subname,''), zone FROM npcs WHERE subname LIKE '%Trainer%'`)
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	rows, err := pool.Query(ctx, `SELECT id, COALESCE(name,''), COALESCE(subname,''), zone FROM public.pg_held_oracle_npcs WHERE origin_key = 'held-oracle-v14-20261223' AND snapshot_id = (SELECT max(snapshot_id) FROM public.pg_held_oracle_npcs WHERE origin_key = 'held-oracle-v14-20261223') AND subname ILIKE '%Trainer%' ORDER BY id`)
 	if err != nil {
 		t.Fatalf("query fixture: %v", err)
 	}
@@ -93,12 +91,21 @@ func loadInPlaceHTMLRows(t *testing.T, path string) []inPlaceHTMLRow {
 
 func buildInPlaceHTMLStub(t *testing.T) *inPlaceHTMLStub {
 	t.Helper()
-	path := filepath.Join(t.TempDir(), "oracle-in-place-html-fixture.sqlite")
-	if err := oracle2.WriteTrainerInPlaceFixture(path); err != nil {
+	pool := openHeldTrainersTestPool(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	_, cleanup, err := oracle2.WriteTrainerInPlaceFixturePG(ctx, pool)
+	if err != nil {
 		t.Fatalf("write fixture: %v", err)
 	}
-	t.Setenv("NOTTHOTT_HELD_SQLITE", path)
-	rows := loadInPlaceHTMLRows(t, path)
+	t.Cleanup(func() {
+		cctx, ccancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer ccancel()
+		if err := cleanup(cctx); err != nil {
+			t.Errorf("cleanup in-place fixture: %v", err)
+		}
+	})
+	rows := loadInPlaceHTMLRows(t, pool)
 	exportOnly := map[int64]bool{
 		251366: true, 251902: true, 254360: true, 255002: true, 256518: true, 258934: true, 263645: true,
 	}
@@ -113,8 +120,8 @@ func buildInPlaceHTMLStub(t *testing.T) *inPlaceHTMLStub {
 		}
 		pg.Labels[r.id] = r.label
 		pg.Layers[r.id] = "world:polestar"
-		if r.zone.Valid {
-			z := r.zone.Int64
+		if r.zone != nil {
+			z := *r.zone
 			pg.Zones[r.id] = &z
 			if z == 0 {
 				pg.ZoneZero++
@@ -125,11 +132,11 @@ func buildInPlaceHTMLStub(t *testing.T) *inPlaceHTMLStub {
 			pg.NoZoneRow++
 		}
 	}
-	add := func(id int64, label string, zone sql.NullInt64) {
+	add := func(id int64, label string, zone *int64) {
 		pg.Labels[id] = label
 		pg.Layers[id] = "world:eglink"
-		if zone.Valid {
-			z := zone.Int64
+		if zone != nil {
+			z := *zone
 			pg.Zones[id] = &z
 			if z == 0 {
 				pg.ZoneZero++
@@ -140,11 +147,12 @@ func buildInPlaceHTMLStub(t *testing.T) *inPlaceHTMLStub {
 			pg.NoZoneRow++
 		}
 	}
-	add(246152, "Paladin Trainer", sql.NullInt64{})
+	add(246152, "Paladin Trainer", nil)
 	for _, id := range []int64{251374, 251376, 254082, 254087, 258930} {
-		add(id, "Shaman Trainer", sql.NullInt64{})
+		add(id, "Shaman Trainer", nil)
 	}
-	add(3702, "Pet Trainer", sql.NullInt64{Int64: 148, Valid: true})
+	zone148 := int64(148)
+	add(3702, "Pet Trainer", &zone148)
 	pg.Total = int64(len(pg.Labels))
 	pg.DistinctNZ = int64(len(pg.Zones))
 	return &inPlaceHTMLStub{
@@ -460,4 +468,25 @@ func TestTrainersInPlaceHTMLAPIRowParity(t *testing.T) {
 			}
 		}
 	}
+}
+
+// openHeldTrainersTestPool opens the isolated PG sidecar test pool from
+// ORACLE2_TRAINERS_TEST_PG_DSN (skipping cleanly when unset) and registers it
+// as the process-default pool the ctx-less held readers use.
+func openHeldTrainersTestPool(t *testing.T) *pgxpool.Pool {
+	t.Helper()
+	dsn := strings.TrimSpace(os.Getenv("ORACLE2_TRAINERS_TEST_PG_DSN"))
+	if dsn == "" {
+		t.Skip("ORACLE2_TRAINERS_TEST_PG_DSN not set")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	pool, err := pgxpool.New(ctx, dsn)
+	if err != nil {
+		t.Fatalf("open ORACLE2_TRAINERS_TEST_PG_DSN pool: %v", err)
+	}
+	prev := platform.DefaultPool()
+	platform.SetDefaultPool(pool)
+	t.Cleanup(func() { platform.SetDefaultPool(prev); pool.Close() })
+	return pool
 }

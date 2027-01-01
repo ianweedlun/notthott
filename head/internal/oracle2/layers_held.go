@@ -1,43 +1,54 @@
 package oracle2
 
 import (
-	"database/sql"
+	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
-	"os"
 	"strconv"
 	"strings"
+	"time"
 
-	_ "modernc.org/sqlite"
+	"github.com/ianweedlun/notthott/head/internal/platform"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-const defaultHeldOraclePath = "/home/ian/notthott-data/oracle-v1.4-2026-12-23.sqlite"
+// heldOracleOriginKey is the exact producer origin for the held trainer
+// sidecars (public.pg_held_oracle_*). Every held query filters on it plus the
+// latest snapshot for that origin so a re-ingest never double-counts and a
+// newer snapshot never cross-joins with an older one.
+const heldOracleOriginKey = "held-oracle-v14-20261223"
 
-// OpenHeldOracle opens the pinned held oracle export read-only. The path follows
-// NOTTHOTT_HELD_SQLITE when set, else the pinned default. A missing or
-// unreadable file is returned as an error so callers can render an honest
-// unavailable note rather than an empty page.
-func OpenHeldOracle() (*sql.DB, error) {
-	path := strings.TrimSpace(os.Getenv("NOTTHOTT_HELD_SQLITE"))
-	if path == "" {
-		path = defaultHeldOraclePath
+// heldPGPool returns the process-default pool for legacy ctx-less callers.
+func heldPGPool() *pgxpool.Pool { return platform.DefaultPool() }
+
+func heldPGContext() (context.Context, context.CancelFunc) {
+	return context.WithTimeout(context.Background(), 10*time.Second)
+}
+
+func heldPoolOrErr() (*pgxpool.Pool, context.Context, context.CancelFunc, error) {
+	pool := heldPGPool()
+	if pool == nil {
+		ctx, cancel := context.WithCancel(context.Background())
+		cancel()
+		return nil, ctx, func() {}, errors.New("held trainer layer unavailable: no PostgreSQL pool")
 	}
-	db, err := sql.Open("sqlite", "file:"+path+"?mode=ro")
-	if err != nil {
-		return nil, err
-	}
-	db.SetMaxOpenConns(1)
-	if err := db.Ping(); err != nil {
-		db.Close()
-		return nil, err
-	}
-	return db, nil
+	ctx, cancel := heldPGContext()
+	return pool, ctx, cancel, nil
+}
+
+// heldSnapshotFilter is the correlated latest-snapshot predicate for a
+// sidecar table aliased or not; table is a Go constant identifier only.
+func heldSnapshotFilter(table string) string {
+	return "snapshot_id = (SELECT max(snapshot_id) FROM public." + table + " WHERE origin_key = $1)"
 }
 
 // TrainerIndexRow is one EG Link trainer row for the /trainers index. The
-// trainer layer lives in the held oracle export (oracle_trainers /
-// oracle_trainer_services), not in the statement model, so the index reads the
-// held file directly and reports trainer_layer_unavailable when it is absent.
+// trainer layer lives in the held oracle sidecars (pg_held_oracle_trainers /
+// pg_held_oracle_trainer_services), not in the statement model, so the index
+// reads the sidecar directly and reports trainer_layer_unavailable when the
+// pool or sidecar is absent.
 type TrainerIndexRow struct {
 	NPCID         int64  `json:"npc_id"`
 	Name          string `json:"name"`
@@ -60,14 +71,14 @@ func QueryTrainersIndex(page, pageSize int) ([]TrainerIndexRow, int64, error) {
 	if pageSize < 1 || pageSize > 200 {
 		pageSize = 50
 	}
-	db, err := OpenHeldOracle()
+	pool, ctx, cancel, err := heldPoolOrErr()
 	if err != nil {
 		return nil, 0, err
 	}
-	defer db.Close()
+	defer cancel()
 
 	var total int64
-	if err := db.QueryRow(`SELECT count(*) FROM oracle_trainers`).Scan(&total); err != nil {
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM public.pg_held_oracle_trainers WHERE origin_key = $1 AND `+heldSnapshotFilter("pg_held_oracle_trainers"), heldOracleOriginKey).Scan(&total); err != nil {
 		return nil, 0, err
 	}
 	if total == 0 {
@@ -77,12 +88,12 @@ func QueryTrainersIndex(page, pageSize int) ([]TrainerIndexRow, int64, error) {
 	// positions per npc from the held JSON column; the layer is small, so one
 	// extra pass keeps the page query simple and the count honest.
 	posCounts := map[int64]int64{}
-	if prows, err := db.Query(`SELECT npc_id, positions_json FROM oracle_trainers`); err == nil {
+	if prows, err := pool.Query(ctx, `SELECT npc_id, positions_json FROM public.pg_held_oracle_trainers WHERE origin_key = $1 AND `+heldSnapshotFilter("pg_held_oracle_trainers"), heldOracleOriginKey); err == nil {
 		for prows.Next() {
 			var id int64
-			var raw sql.NullString
+			var raw *string
 			if err := prows.Scan(&id, &raw); err == nil {
-				if n := countJSONArray(raw.String); n > 0 {
+				if n := countJSONArray(stringOrEmpty(raw)); n > 0 {
 					posCounts[id] = n
 				}
 			}
@@ -90,7 +101,7 @@ func QueryTrainersIndex(page, pageSize int) ([]TrainerIndexRow, int64, error) {
 		prows.Close()
 	}
 
-	rows, err := db.Query(`
+	rows, err := pool.Query(ctx, `
 SELECT npc_id,
        COALESCE(name_oracle, ''),
        COALESCE(trainer_type, -1),
@@ -98,9 +109,10 @@ SELECT npc_id,
        COALESCE(services_count, 0),
        COALESCE(sources_players, -1),
        COALESCE(last_seen, '')
-FROM oracle_trainers
+FROM public.pg_held_oracle_trainers
+WHERE origin_key = $1 AND `+heldSnapshotFilter("pg_held_oracle_trainers")+`
 ORDER BY npc_id
-LIMIT ? OFFSET ?`, pageSize, (page-1)*pageSize)
+LIMIT $2 OFFSET $3`, heldOracleOriginKey, pageSize, (page-1)*pageSize)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -139,6 +151,20 @@ LIMIT ? OFFSET ?`, pageSize, (page-1)*pageSize)
 		out = append(out, row)
 	}
 	return out, total, rows.Err()
+}
+
+func stringOrEmpty(p *string) string {
+	if p == nil {
+		return ""
+	}
+	return *p
+}
+
+func int64OrZero(p *int64) int64 {
+	if p == nil {
+		return 0
+	}
+	return *p
 }
 
 // countJSONArray returns len(arr) for a JSON array text, else 0. It never
@@ -232,15 +258,15 @@ func TrainerInZone(npcID int64, zone TrainerZone, membership map[int64]map[int64
 // never reported as unmapped. The map covers every oracle_trainers row so the
 // "unknown" sentinel is computable without a second scan.
 func QueryTrainerZoneMembership() (map[int64]map[int64]struct{}, error) {
-	db, err := OpenHeldOracle()
+	pool, ctx, cancel, err := heldPoolOrErr()
 	if err != nil {
 		return nil, err
 	}
-	defer db.Close()
+	defer cancel()
 
 	uiMapAreas := map[int64][]int64{}
-	rows, err := db.Query(`SELECT ui_map_id, area_id FROM oracle_zone_levels
-WHERE ui_map_id > 0 AND area_id > 0`)
+	rows, err := pool.Query(ctx, `SELECT ui_map_id, area_id FROM public.pg_held_oracle_zone_levels
+WHERE origin_key = $1 AND `+heldSnapshotFilter("pg_held_oracle_zone_levels")+` AND ui_map_id > 0 AND area_id > 0`, heldOracleOriginKey)
 	if err != nil {
 		return nil, fmt.Errorf("query trainer zone ui_map mapping: %w", err)
 	}
@@ -257,14 +283,14 @@ WHERE ui_map_id > 0 AND area_id > 0`)
 	}
 
 	membership := map[int64]map[int64]struct{}{}
-	posRows, err := db.Query(`SELECT npc_id, positions_json FROM oracle_trainers`)
+	posRows, err := pool.Query(ctx, `SELECT npc_id, positions_json FROM public.pg_held_oracle_trainers WHERE origin_key = $1 AND `+heldSnapshotFilter("pg_held_oracle_trainers"), heldOracleOriginKey)
 	if err != nil {
 		return nil, fmt.Errorf("query trainer positions: %w", err)
 	}
 	defer posRows.Close()
 	for posRows.Next() {
 		var npcID int64
-		var raw sql.NullString
+		var raw *string
 		if err := posRows.Scan(&npcID, &raw); err != nil {
 			return nil, fmt.Errorf("scan trainer position: %w", err)
 		}
@@ -273,7 +299,7 @@ WHERE ui_map_id > 0 AND area_id > 0`)
 			areas = map[int64]struct{}{}
 			membership[npcID] = areas
 		}
-		for _, pos := range formatPositions(raw.String) {
+		for _, pos := range formatPositions(stringOrEmpty(raw)) {
 			uiMap, ok := positionUIMap(pos)
 			if !ok || uiMap <= 0 {
 				continue
@@ -293,19 +319,19 @@ WHERE ui_map_id > 0 AND area_id > 0`)
 // when the npc is not in the layer). It mirrors QueryTrainersIndex's projection
 // so the API detail route and the index agree.
 func QueryTrainerRecord(npcID int64) (*TrainerIndexRow, error) {
-	db, err := OpenHeldOracle()
+	pool, ctx, cancel, err := heldPoolOrErr()
 	if err != nil {
 		return nil, err
 	}
-	defer db.Close()
+	defer cancel()
 
 	posCounts := map[int64]int64{}
-	if prows, err := db.Query(`SELECT npc_id, positions_json FROM oracle_trainers`); err == nil {
+	if prows, err := pool.Query(ctx, `SELECT npc_id, positions_json FROM public.pg_held_oracle_trainers WHERE origin_key = $1 AND `+heldSnapshotFilter("pg_held_oracle_trainers"), heldOracleOriginKey); err == nil {
 		for prows.Next() {
 			var id int64
-			var raw sql.NullString
+			var raw *string
 			if err := prows.Scan(&id, &raw); err == nil {
-				if n := countJSONArray(raw.String); n > 0 {
+				if n := countJSONArray(stringOrEmpty(raw)); n > 0 {
 					posCounts[id] = n
 				}
 			}
@@ -320,19 +346,19 @@ func QueryTrainerRecord(npcID int64) (*TrainerIndexRow, error) {
 		tradeskill  int64
 		services    int64
 		players     int64
-		lastSeen    sql.NullString
+		lastSeen    string
 	)
-	err = db.QueryRow(`SELECT npc_id,
+	err = pool.QueryRow(ctx, `SELECT npc_id,
        COALESCE(name_oracle, ''),
        COALESCE(trainer_type, -1),
        COALESCE(tradeskill, 0),
        COALESCE(services_count, 0),
        COALESCE(sources_players, -1),
        COALESCE(last_seen, '')
-	FROM oracle_trainers WHERE npc_id = ?`, npcID).
+	FROM public.pg_held_oracle_trainers WHERE origin_key = $1 AND `+heldSnapshotFilter("pg_held_oracle_trainers")+` AND npc_id = $2`, heldOracleOriginKey, npcID).
 		Scan(&id, &name, &trainerType, &tradeskill, &services, &players, &lastSeen)
 	if err != nil {
-		if err == sql.ErrNoRows {
+		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, nil
 		}
 		return nil, err
@@ -352,8 +378,6 @@ func QueryTrainerRecord(npcID int64) (*TrainerIndexRow, error) {
 		v := players
 		row.Players = &v
 	}
-	if lastSeen.Valid {
-		row.LastSeen = lastSeen.String
-	}
+	row.LastSeen = lastSeen
 	return &row, nil
 }

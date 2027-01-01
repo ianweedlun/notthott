@@ -42,6 +42,9 @@ func TestTrainersInPlaceAskOpenAPIEnvelopeLive(t *testing.T) {
 		t.Fatalf("open pool: %v", err)
 	}
 	defer pool.Close()
+	prevPool := platform.DefaultPool()
+	platform.SetDefaultPool(pool)
+	t.Cleanup(func() { platform.SetDefaultPool(prevPool) })
 	store := livePGStore{pool: pool}
 	cfg := Config{Limiter: NewRateLimiter(), AskRateLimit: 1000}
 
