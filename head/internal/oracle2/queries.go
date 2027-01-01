@@ -3,21 +3,17 @@ package oracle2
 import (
 	"context"
 	"crypto/sha256"
-	"database/sql"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"log"
-	"net/url"
 	"os"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
-	_ "modernc.org/sqlite"
 )
 
 // FieldRow represents one row from public.v_field_provenance.
@@ -860,7 +856,7 @@ func QueryBrowseRecords(ctx context.Context, pool *pgxpool.Pool, kind string, f 
 			// Localized client SpellClassOptions semi-join: resolve only the
 			// distinct SpellIDs for this player class_set (a few hundred IDs),
 			// then match held spell winners via PK ANY($ids::text[]).
-			csIDs, csErr := querySpellIDsForClassSet(ctx, f.ClassSet)
+			csIDs, csErr := querySpellIDsForClassSet(ctx, pool, f.ClassSet)
 			if csErr != nil {
 				return BrowseResult{}, csErr
 			}
@@ -1201,43 +1197,34 @@ func ClientSpellDBPath() string {
 	return DefaultSpellClientDB
 }
 
-// querySpellIDsForClassSet reads distinct SpellIDs for one SpellClassSet from the
-// client export read-only. No cross-request cache; bounded 1.4ms table scan of
-// 6,132 rows on SpellClassOptions. Returns an empty non-nil slice when none match.
-func querySpellIDsForClassSet(ctx context.Context, classSetStr string) ([]string, error) {
+// querySpellIDsForClassSet reads distinct SpellIDs for one SpellClassSet from
+// the PG sidecar pg_spell_class_options projected by cookbook from DB2.
+// Returns an empty non-nil slice when none match.
+func querySpellIDsForClassSet(ctx context.Context, pool *pgxpool.Pool, classSetStr string) ([]string, error) {
 	cs, err := strconv.Atoi(classSetStr)
 	if err != nil || cs <= 0 {
 		return nil, fmt.Errorf("invalid spell class_set %q", classSetStr)
 	}
-	abs, err := filepath.Abs(ClientSpellDBPath())
-	if err != nil {
-		return nil, fmt.Errorf("resolve client sqlite path: %w", err)
+	if pool == nil {
+		return nil, fmt.Errorf("pg pool unavailable for spell class_set filter")
 	}
-	u := url.URL{Scheme: "file", Path: abs}
-	db, err := sql.Open("sqlite", u.String()+"?mode=ro")
-	if err != nil {
-		return nil, fmt.Errorf("open client sqlite: %w", err)
-	}
-	defer db.Close()
-	db.SetMaxOpenConns(1)
-
 	qctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
-	rows, err := db.QueryContext(qctx, `SELECT DISTINCT SpellID FROM SpellClassOptions WHERE SpellClassSet = ? ORDER BY SpellID`, cs)
+	rows, err := pool.Query(qctx, `SELECT DISTINCT spell_id FROM public.pg_spell_class_options WHERE origin_key='client-db2-spell-class-options' AND spell_class_set = $1 ORDER BY spell_id`, int64(cs))
 	if err != nil {
-		return nil, fmt.Errorf("query SpellClassOptions class_set: %w", err)
+		return nil, fmt.Errorf("query pg SpellClassOptions class_set: %w", err)
 	}
 	defer rows.Close()
 	out := []string{}
 	for rows.Next() {
 		var id int64
 		if err := rows.Scan(&id); err != nil {
-			return nil, fmt.Errorf("scan SpellClassOptions SpellID: %w", err)
+			return nil, fmt.Errorf("scan pg SpellClassOptions spell_id: %w", err)
 		}
 		out = append(out, strconv.FormatInt(id, 10))
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("iterate SpellClassOptions SpellIDs: %w", err)
+		return nil, fmt.Errorf("query pg SpellClassOptions class_set: %w", err)
 	}
 	return out, nil
 }
