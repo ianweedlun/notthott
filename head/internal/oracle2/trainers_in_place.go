@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"os"
 	"sort"
@@ -123,6 +124,22 @@ type trainerInPlaceExportRow struct {
 	zone  *int64
 }
 
+// heldPoolOrErrFor returns pool when non-nil, otherwise falls back to the
+// process-default pool (heldPGPool). It returns the same error tuple as
+// heldPoolOrErr when no pool is available.
+func heldPoolOrErrFor(pool *pgxpool.Pool) (*pgxpool.Pool, context.Context, context.CancelFunc, error) {
+	if pool == nil {
+		pool = heldPGPool()
+	}
+	if pool == nil {
+		ctx, cancel := context.WithCancel(context.Background())
+		cancel()
+		return nil, ctx, func() {}, errors.New("held trainer layer unavailable: no PostgreSQL pool")
+	}
+	ctx, cancel := heldPGContext()
+	return pool, ctx, cancel, nil
+}
+
 // QueryTrainersInPlaceExport reads the pinned held export (read-only, no
 // writes) and returns one filtered/paginated page plus the unfiltered export
 // counts. The full 502-row set is scanned once (~2 ms); filtering and paging
@@ -130,19 +147,26 @@ type trainerInPlaceExportRow struct {
 // clamped into range; a page past the end returns an empty Rows slice with the
 // filtered Total intact.
 func QueryTrainersInPlaceExport(page, pageSize int, f TrainerInPlaceFilters) (TrainerInPlaceIndex, error) {
+	return QueryTrainersInPlaceExportWithPool(nil, page, pageSize, f)
+}
+
+// QueryTrainersInPlaceExportWithPool is QueryTrainersInPlaceExport with an
+// explicit pool; a nil pool falls back to the process-default pool so HTTP
+// callers keep working while non-HTTP callers (ask CLI/eval) pass their pool.
+func QueryTrainersInPlaceExportWithPool(pool *pgxpool.Pool, page, pageSize int, f TrainerInPlaceFilters) (TrainerInPlaceIndex, error) {
 	if page < 1 {
 		page = 1
 	}
 	if pageSize < 1 || pageSize > 200 {
 		pageSize = 50
 	}
-	pool, ctx, cancel, err := heldPoolOrErr()
+	pool, ctx, cancel, err := heldPoolOrErrFor(pool)
 	if err != nil {
 		return TrainerInPlaceIndex{}, err
 	}
 	defer cancel()
 
-	rows, err := pool.Query(ctx, `SELECT id, COALESCE(name,''), COALESCE(subname,''), zone FROM public.pg_held_oracle_npcs WHERE origin_key = $1 AND `+heldSnapshotFilter("pg_held_oracle_npcs")+` AND subname ILIKE '%Trainer%' ORDER BY id`, heldOracleOriginKey)
+	rows, err := pool.Query(ctx, `SELECT id, COALESCE(name,''), COALESCE(subname,''), zone FROM public.pg_held_oracle_npcs WHERE origin_key = $1 AND `+heldSnapshotFilter("pg_held_oracle_npcs")+` AND subname LIKE '%Trainer%' ORDER BY id`, heldOracleOriginKey)
 	if err != nil {
 		return TrainerInPlaceIndex{}, fmt.Errorf("query trainers.in_place export: %w", err)
 	}
@@ -760,7 +784,7 @@ func QueryTrainersInPlaceFacets() (map[string]int64, map[int64]int64, error) {
 		return nil, nil, err
 	}
 	defer cancel()
-	rows, err := pool.Query(ctx, `SELECT COALESCE(subname,''), zone FROM public.pg_held_oracle_npcs WHERE origin_key = $1 AND `+heldSnapshotFilter("pg_held_oracle_npcs")+` AND subname ILIKE '%Trainer%'`, heldOracleOriginKey)
+	rows, err := pool.Query(ctx, `SELECT COALESCE(subname,''), zone FROM public.pg_held_oracle_npcs WHERE origin_key = $1 AND `+heldSnapshotFilter("pg_held_oracle_npcs")+` AND subname LIKE '%Trainer%'`, heldOracleOriginKey)
 	if err != nil {
 		return nil, nil, fmt.Errorf("query trainers.in_place facets: %w", err)
 	}
