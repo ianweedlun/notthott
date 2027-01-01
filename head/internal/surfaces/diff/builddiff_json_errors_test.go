@@ -3,29 +3,39 @@ package diff
 import (
 	"encoding/json"
 	"net/http"
-	"net/http/httptest"
 	"strings"
 	"testing"
 )
 
 func TestBuildDiffJSONValidationErrors400(t *testing.T) {
-	pa, pb := buildDiffBaseFixture(t)
-	buildDiffSetEnv(t, pa, pb)
+	// Hermetic validation cases (rejected before any sidecar load). The
+	// table-whitelist case additionally runs against the seeded sidecars
+	// when BUILDDIFF_TEST_PG_DSN is set.
+	pool := buildDiffTestPoolMaybe(t)
 
-	jsonCases := []struct {
+	type errCase struct {
 		target string
 		want   string
-	}{
+	}
+	jsonCases := []errCase{
 		{"/diff?mode=build&format=json&view=bogus", "view must be directional or omitted"},
 		{"/diff?mode=build&format=json&page=abc", "page must be a positive whole number"},
 		{"/diff?mode=build&format=json&page=0", "page must be a positive whole number"},
-		{"/diff?mode=build&format=json&table=NotATable", "table is not one of the compared build-diff tables"},
 		{"/diff?mode=build&format=json&table=Spell;DROP", "invalid query string"},
 	}
+	plainCases := []errCase{
+		{"/diff?mode=build&view=bogus", "view must be directional or omitted\n"},
+		{"/diff?mode=build&page=abc", "page must be a positive whole number\n"},
+		{"/diff?mode=build&page=0", "page must be a positive whole number\n"},
+		{"/diff?mode=build&table=Spell;DROP", "invalid query string\n"},
+	}
+	if pool != nil {
+		jsonCases = append(jsonCases, errCase{"/diff?mode=build&format=json&table=NotATable", "table is not one of the compared build-diff tables"})
+		plainCases = append(plainCases, errCase{"/diff?mode=build&table=NotATable", "table is not one of the compared build-diff tables\n"})
+	}
+
 	for _, tc := range jsonCases {
-		req := httptest.NewRequest(http.MethodGet, tc.target, nil)
-		w := httptest.NewRecorder()
-		handleDiff(w, req)
+		w, _ := buildDiffGetPool(t, tc.target, pool)
 		if w.Code != http.StatusBadRequest {
 			t.Errorf("%s: status = %d, want 400", tc.target, w.Code)
 		}
@@ -42,20 +52,8 @@ func TestBuildDiffJSONValidationErrors400(t *testing.T) {
 		}
 	}
 
-	plainCases := []struct {
-		target string
-		want   string
-	}{
-		{"/diff?mode=build&view=bogus", "view must be directional or omitted\n"},
-		{"/diff?mode=build&page=abc", "page must be a positive whole number\n"},
-		{"/diff?mode=build&page=0", "page must be a positive whole number\n"},
-		{"/diff?mode=build&table=NotATable", "table is not one of the compared build-diff tables\n"},
-		{"/diff?mode=build&table=Spell;DROP", "invalid query string\n"},
-	}
 	for _, tc := range plainCases {
-		req := httptest.NewRequest(http.MethodGet, tc.target, nil)
-		w := httptest.NewRecorder()
-		handleDiff(w, req)
+		w, _ := buildDiffGetPool(t, tc.target, pool)
 		if w.Code != http.StatusBadRequest {
 			t.Errorf("%s: status = %d, want 400", tc.target, w.Code)
 		}

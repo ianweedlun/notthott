@@ -2,44 +2,29 @@ package diff
 
 import (
 	"context"
-	"crypto/sha256"
-	"database/sql"
-	"encoding/hex"
 	"encoding/json"
 	"fmt"
-	"io"
-	"math"
 	"net/http"
 	"net/url"
-	"os"
-	"path/filepath"
-	"sort"
 	"strconv"
 	"strings"
-	"sync"
-	"time"
 	"unicode/utf8"
 
+	"github.com/ianweedlun/notthott/head/internal/pgsidecarbuilddiff"
+	"github.com/ianweedlun/notthott/head/internal/platform"
 	"github.com/ianweedlun/notthott/head/internal/render"
-	_ "modernc.org/sqlite"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 const (
-	buildDiffDefaultA  = "/home/ian/notthott-data/wowf-1.60.1.71542.sqlite"
-	buildDiffDefaultB  = "/home/ian/notthott-data/wowf-1.60.1.71619.sqlite"
 	buildDiffPageSize  = 50
 	buildDiffModCap    = 25
 	buildDiffJSONIDCap = 1000
 	buildDiffTruncLen  = 60
 )
 
-var buildDiffCuratedTables = []string{
-	"Spell", "SpellEffect", "Item", "ItemSparse", "ItemSet", "Map", "AreaTable", "ChrRaces", "Mount",
-}
-
-var buildDiffLabelCols = []string{
-	"Name_lang", "Display_lang", "MapName_lang", "AreaName_lang", "NameSubtext_lang",
-}
+// buildDiffOriginKey is the fixed PG sidecar origin for the compared build pair.
+const buildDiffOriginKey = pgsidecarbuilddiff.OriginKey
 
 type buildDiffTableSummary struct {
 	Name     string `json:"name"`
@@ -76,20 +61,6 @@ type buildDiffTableDetail struct {
 	RemovedLabels map[int64]string
 	ModifiedRows  []buildDiffModifiedRow
 	LabelCol      string
-	// AllModifiedRows holds every modified row with ALL changed fields (uncapped),
-	// for the opt-in directional rule view. Existing HTML/JSON projections read
-	// ModifiedRows (capped at buildDiffModCap rows and 4 changes per row).
-	AllModifiedRows []buildDiffModifiedRow
-	rowDiscs        map[int64]buildRowDisc
-}
-
-// buildRowDisc carries row discriminator columns for SpellEffect / SpellMisc
-// rows, captured during the one cold comparison so opt-in directional requests
-// need no per-request SQLite open or SQL queries.
-type buildRowDisc struct {
-	SpellID    int64
-	Effect     int64
-	EffectAura int64
 }
 
 type buildDiffSideMeta struct {
@@ -115,106 +86,6 @@ type buildDiffResult struct {
 	Details           map[string]*buildDiffTableDetail
 	SkippedNotes      []string
 	SkippedTables     []buildDiffSkippedTable
-	spellNames        map[int64]string
-}
-
-type buildDiffCacheEntry struct {
-	mu  sync.Mutex
-	key string
-	res *buildDiffResult
-}
-
-var buildDiffCache buildDiffCacheEntry
-
-func buildDiffResetCache() {
-	buildDiffCache.mu.Lock()
-	defer buildDiffCache.mu.Unlock()
-	buildDiffCache.key = ""
-	buildDiffCache.res = nil
-}
-
-func buildDiffResolvePaths() (string, string) {
-	a := strings.TrimSpace(os.Getenv("NOTTHOTT_BUILD_DIFF_A"))
-	if a == "" {
-		a = buildDiffDefaultA
-	}
-	b := strings.TrimSpace(os.Getenv("NOTTHOTT_BUILD_DIFF_B"))
-	if b == "" {
-		b = buildDiffDefaultB
-	}
-	return a, b
-}
-
-// normalizeDBValue returns a canonical comparison string so numerically equal
-// SQLite integer/float values and []byte/string text compare equal.
-func normalizeDBValue(v any) string {
-	switch x := v.(type) {
-	case nil:
-		return "\x00NULL"
-	case int64:
-		return strconv.FormatInt(x, 10)
-	case int:
-		return strconv.Itoa(x)
-	case float64:
-		return buildDiffFormatFloat(x, false)
-	case float32:
-		return buildDiffFormatFloat(float64(x), false)
-	case bool:
-		if x {
-			return "1"
-		}
-		return "0"
-	case []byte:
-		return string(x)
-	case string:
-		return x
-	case time.Time:
-		return x.UTC().Format(time.RFC3339Nano)
-	default:
-		return fmt.Sprintf("%v", x)
-	}
-}
-
-func buildDiffFormatFloat(f float64, keepDotZero bool) string {
-	if math.IsNaN(f) {
-		return "NaN"
-	}
-	if math.IsInf(f, 0) {
-		if f > 0 {
-			return "+Inf"
-		}
-		return "-Inf"
-	}
-	if f == 0 {
-		if keepDotZero {
-			return "0.0"
-		}
-		return "0"
-	}
-	s := strconv.FormatFloat(f, 'g', -1, 64)
-	if keepDotZero && !strings.ContainsAny(s, ".eE") {
-		s += ".0"
-	}
-	return s
-}
-
-// buildDiffDisplayVal formats a raw SQLite value for human/JSON display.
-func buildDiffDisplayVal(v any) string {
-	switch x := v.(type) {
-	case nil:
-		return "NULL"
-	case []byte:
-		if utf8.Valid(x) {
-			return string(x)
-		}
-		return "\x00BLOB"
-	case float64:
-		return buildDiffFormatFloat(x, true)
-	case string:
-		return x
-	default:
-		return normalizeDBValue(v)
-	}
 }
 
 func buildDiffTrunc(s string, maxRunes int) string {
@@ -231,35 +102,9 @@ func buildDiffTrunc(s string, maxRunes int) string {
 	return string(r[:maxRunes]) + "…"
 }
 
-func buildDiffID(v any) (int64, bool) {
-	switch x := v.(type) {
-	case int64:
-		return x, true
-	case int:
-		return int64(x), true
-	case float64:
-		if x == math.Trunc(x) {
-			return int64(x), true
-		}
-	case string:
-		n, err := strconv.ParseInt(x, 10, 64)
-		return n, err == nil
-	}
-	return 0, false
-}
-
-func buildDiffBuildLabel(path string, meta map[string]string) string {
-	if v := strings.TrimSpace(meta["build_version"]); v != "" {
-		return v
-	}
-	base := strings.TrimSuffix(filepath.Base(path), ".sqlite")
-	base = strings.TrimPrefix(base, "wowf-")
-	return base
-}
-
-// buildDiffBuildNum parses the numeric segment of a dotted build version (the
+// buildPairNum parses the numeric segment of a dotted build version (the
 // last dot-separated integer, e.g. 71619 from 1.60.1.71619) for from/to order.
-func buildDiffBuildNum(label string) int64 {
+func buildPairNum(label string) int64 {
 	parts := strings.Split(label, ".")
 	for i := len(parts) - 1; i >= 0; i-- {
 		if n, err := strconv.ParseInt(parts[i], 10, 64); err == nil {
@@ -269,421 +114,219 @@ func buildDiffBuildNum(label string) int64 {
 	return 0
 }
 
-func buildDiffFileSHA(path string) (string, int64, int64, error) {
-	st, err := os.Stat(path)
-	if err != nil {
-		return "", 0, 0, err
-	}
-	if st.IsDir() {
-		return "", 0, 0, fmt.Errorf("not a file")
-	}
-	f, err := os.Open(path)
-	if err != nil {
-		return "", 0, 0, err
-	}
-	defer f.Close()
-	h := sha256.New()
-	if _, err := io.Copy(h, f); err != nil {
-		return "", 0, 0, err
-	}
-	return hex.EncodeToString(h.Sum(nil)), st.Size(), st.ModTime().UnixNano(), nil
+func buildDiffUnavailable() *buildDiffResult {
+	return &buildDiffResult{Available: false, Reason: "build snapshot file(s) not present on server"}
 }
 
-func buildDiffOpenRO(path string) (*sql.DB, error) {
-	db, err := sql.Open("sqlite", "file:"+path+"?mode=ro")
+// loadBuildDiffSummaryFromPG loads the build-pair summary from the preloaded
+// PG pg_build_diff_* sidecars (one meta row, all table summaries, skipped
+// tables). It fails closed to the legacy honest-unavailable result on a nil
+// pool, a missing meta row, or any database error.
+func loadBuildDiffSummaryFromPG(ctx context.Context, pool *pgxpool.Pool) *buildDiffResult {
+	if pool == nil {
+		return buildDiffUnavailable()
+	}
+	var buildA, buildB, fileA, fileB, shaA, shaB, keyA, keyB string
+	var total, changed, unchanged int
+	var computeMS int64
+	err := pool.QueryRow(ctx, `SELECT build_a, build_b, file_name_a, file_name_b, sha256_a, sha256_b, build_key_a, build_key_b, total_client_tables, tables_changed, tables_unchanged, compute_ms FROM public.pg_build_diff_meta WHERE origin_key = $1 LIMIT 1`, buildDiffOriginKey).Scan(
+		&buildA, &buildB, &fileA, &fileB, &shaA, &shaB, &keyA, &keyB, &total, &changed, &unchanged, &computeMS)
 	if err != nil {
-		return nil, err
+		return buildDiffUnavailable()
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	if err := db.PingContext(ctx); err != nil {
-		db.Close()
-		return nil, err
+	from := buildDiffSideMeta{Build: buildA, Path: fileA, SHA256: shaA, BuildKey: keyA}
+	to := buildDiffSideMeta{Build: buildB, Path: fileB, SHA256: shaB, BuildKey: keyB}
+	snapA, snapB := shaA, shaB
+	if buildPairNum(buildA) > buildPairNum(buildB) {
+		from, to = to, from
+		snapA, snapB = snapB, snapA
 	}
-	return db, nil
-}
-
-func buildDiffMetaMap(db *sql.DB) map[string]string {
-	out := map[string]string{}
-	rows, err := db.Query(`SELECT key, value FROM _meta`)
+	res := &buildDiffResult{
+		Available: true, From: from, To: to,
+		SnapshotASHA256: snapA, SnapshotBSHA256: snapB,
+		BuildKeys:         map[string]string{},
+		TotalClientTables: total, TablesChanged: changed, TablesUnchanged: unchanged,
+		ComputeMS: computeMS,
+		Tables:    []buildDiffTableSummary{}, Details: map[string]*buildDiffTableDetail{},
+		SkippedTables: []buildDiffSkippedTable{},
+	}
+	if from.BuildKey != "" {
+		res.BuildKeys["from"] = from.BuildKey
+	}
+	if to.BuildKey != "" {
+		res.BuildKeys["to"] = to.BuildKey
+	}
+	rows, err := pool.Query(ctx, `SELECT name, rows_a, rows_b, net_delta, added, removed, modified FROM public.pg_build_diff_tables WHERE origin_key = $1 ORDER BY name COLLATE "C" ASC`, buildDiffOriginKey)
 	if err != nil {
-		return out
+		return buildDiffUnavailable()
 	}
-	defer rows.Close()
 	for rows.Next() {
-		var k, v string
-		if rows.Scan(&k, &v) == nil {
-			out[k] = v
+		var s buildDiffTableSummary
+		if err := rows.Scan(&s.Name, &s.RowsA, &s.RowsB, &s.NetDelta, &s.Added, &s.Removed, &s.Modified); err != nil {
+			rows.Close()
+			return buildDiffUnavailable()
 		}
+		res.Tables = append(res.Tables, s)
 	}
-	return out
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return buildDiffUnavailable()
+	}
+	rows.Close()
+	skippedRows, err := pool.Query(ctx, `SELECT name, reason FROM public.pg_build_diff_skipped WHERE origin_key = $1 ORDER BY name COLLATE "C" ASC`, buildDiffOriginKey)
+	if err != nil {
+		return buildDiffUnavailable()
+	}
+	for skippedRows.Next() {
+		var s buildDiffSkippedTable
+		if err := skippedRows.Scan(&s.Name, &s.Reason); err != nil {
+			skippedRows.Close()
+			return buildDiffUnavailable()
+		}
+		res.SkippedTables = append(res.SkippedTables, s)
+		res.SkippedNotes = append(res.SkippedNotes, s.Name+" ("+s.Reason+")")
+	}
+	if err := skippedRows.Err(); err != nil {
+		skippedRows.Close()
+		return buildDiffUnavailable()
+	}
+	skippedRows.Close()
+	return res
 }
 
-func buildDiffQuoteIdent(table string) string {
-	return `"` + strings.ReplaceAll(table, `"`, `""`) + `"`
-}
-
-func buildDiffColumns(db *sql.DB, table string) ([]string, bool) {
-	rows, err := db.Query(`PRAGMA table_info(` + buildDiffQuoteIdent(table) + `)`)
+// loadBuildDiffTableSummaryRow loads one table's summary row by primary key.
+// The detail's LabelCol comes from the sidecar label_col column; the
+// summary struct itself carries exactly the seven legacy JSON fields.
+func loadBuildDiffTableSummaryRow(ctx context.Context, pool *pgxpool.Pool, table string) (*buildDiffTableDetail, bool) {
+	if pool == nil {
+		return nil, false
+	}
+	d := &buildDiffTableDetail{
+		AddedIDs: []int64{}, RemovedIDs: []int64{},
+		AddedLabels: map[int64]string{}, RemovedLabels: map[int64]string{},
+		ModifiedRows: []buildDiffModifiedRow{},
+	}
+	var labelCol string
+	err := pool.QueryRow(ctx, `SELECT name, rows_a, rows_b, net_delta, added, removed, modified, label_col FROM public.pg_build_diff_tables WHERE origin_key = $1 AND name = $2`, buildDiffOriginKey, table).Scan(
+		&d.Summary.Name, &d.Summary.RowsA, &d.Summary.RowsB, &d.Summary.NetDelta, &d.Summary.Added, &d.Summary.Removed, &d.Summary.Modified, &labelCol)
 	if err != nil {
 		return nil, false
 	}
-	defer rows.Close()
-	var cols []string
-	hasID := false
-	for rows.Next() {
-		var cid int
-		var name, ctype string
-		var notnull, pk int
-		var dflt any
-		if err := rows.Scan(&cid, &name, &ctype, &notnull, &dflt, &pk); err != nil {
-			return nil, false
-		}
-		cols = append(cols, name)
-		if name == "ID" && strings.Contains(strings.ToUpper(ctype), "INT") && pk >= 1 {
-			hasID = true
-		}
-	}
-	return cols, hasID && len(cols) > 0
+	d.LabelCol = labelCol
+	return d, true
 }
 
-func buildDiffTableNames(db *sql.DB) ([]string, error) {
-	rows, err := db.Query(`SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name`)
+func loadBuildDiffIDList(ctx context.Context, pool *pgxpool.Pool, sidecarTable, table string, limit int) ([]int64, error) {
+	ids := make([]int64, 0)
+	rows, err := pool.Query(ctx, `SELECT id FROM `+sidecarTable+` WHERE origin_key = $1 AND table_name = $2 ORDER BY id LIMIT $3`, buildDiffOriginKey, table, limit)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	out := []string{}
 	for rows.Next() {
-		var name string
-		if err := rows.Scan(&name); err != nil {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
 			return nil, err
 		}
-		out = append(out, name)
+		ids = append(ids, id)
+	}
+	return ids, rows.Err()
+}
+
+// loadBuildDiffJSONDetail loads the capped JSON detail projections: added
+// and removed IDs capped at buildDiffJSONIDCap and the display modified
+// sample (first buildDiffModCap rows, first 4 changes per row).
+func loadBuildDiffJSONDetail(ctx context.Context, pool *pgxpool.Pool, table string) ([]int64, []int64, []buildDiffModifiedRow, error) {
+	aid, err := loadBuildDiffIDList(ctx, pool, "public.pg_build_diff_added", table, buildDiffJSONIDCap)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	rid, err := loadBuildDiffIDList(ctx, pool, "public.pg_build_diff_removed", table, buildDiffJSONIDCap)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	mods, err := loadBuildDiffModifiedDisplay(ctx, pool, table)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	return aid, rid, mods, nil
+}
+
+// loadBuildDiffModifiedDisplay loads the display modified sample for one
+// table: first buildDiffModCap rows by row_id, changes capped to the first
+// four per row (the legacy ModifiedRows cap rules).
+func loadBuildDiffModifiedDisplay(ctx context.Context, pool *pgxpool.Pool, table string) ([]buildDiffModifiedRow, error) {
+	mods := []buildDiffModifiedRow{}
+	rows, err := pool.Query(ctx, `SELECT row_id, label, changes_json FROM public.pg_build_diff_modified WHERE origin_key = $1 AND table_name = $2 ORDER BY row_id LIMIT $3`, buildDiffOriginKey, table, buildDiffModCap)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var m buildDiffModifiedRow
+		var changesJSON []byte
+		if err := rows.Scan(&m.ID, &m.Label, &changesJSON); err != nil {
+			return nil, err
+		}
+		if len(changesJSON) > 0 {
+			if err := json.Unmarshal(changesJSON, &m.Changes); err != nil {
+				return nil, err
+			}
+		}
+		if len(m.Changes) > 4 {
+			m.Changes = m.Changes[:4]
+		}
+		mods = append(mods, m)
+	}
+	return mods, rows.Err()
+}
+
+// loadBuildDiffPageRows loads one SQL-paged page of added/removed rows.
+// sidecar is an internal constant ("added" or "removed"), never user input.
+func loadBuildDiffPageRows(ctx context.Context, pool *pgxpool.Pool, sidecar, table string, limit, offset int) ([]buildDiffPageRow, error) {
+	if limit <= 0 {
+		return nil, nil
+	}
+	sidecarTable := "public.pg_build_diff_added"
+	if sidecar == "removed" {
+		sidecarTable = "public.pg_build_diff_removed"
+	}
+	out := []buildDiffPageRow{}
+	rows, err := pool.Query(ctx, `SELECT id, label FROM `+sidecarTable+` WHERE origin_key = $1 AND table_name = $2 ORDER BY id LIMIT $3 OFFSET $4`, buildDiffOriginKey, table, limit, offset)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id int64
+		var lbl string
+		if err := rows.Scan(&id, &lbl); err != nil {
+			return nil, err
+		}
+		text := fmt.Sprintf("%s ID %d", table, id)
+		if lbl != "" {
+			text += " — " + lbl
+		}
+		out = append(out, buildDiffPageRow{ID: id, Label: lbl, Text: text})
 	}
 	return out, rows.Err()
 }
 
-func buildDiffSameStrings(a, b []string) bool {
-	if len(a) != len(b) {
-		return false
+// buildDiffPageBounds returns (startIdx, endIdx, start, end) for one page of
+// a counted list, using the exact legacy buildDiffPageSlice arithmetic.
+func buildDiffPageBounds(total, page, size int) (int, int, int, int) {
+	if page < 1 {
+		page = 1
 	}
-	for i := range a {
-		if a[i] != b[i] {
-			return false
-		}
+	startIdx := (page - 1) * size
+	if startIdx > total {
+		startIdx = total
 	}
-	return true
-}
-
-func buildDiffPickLabelCol(cols []string) string {
-	for _, want := range buildDiffLabelCols {
-		for _, c := range cols {
-			if c == want {
-				return c
-			}
-		}
+	endIdx := startIdx + size
+	if endIdx > total {
+		endIdx = total
 	}
-	return ""
-}
-
-func buildDiffCellLabel(row []any, idx int) string {
-	if idx < 0 || idx >= len(row) {
-		return ""
-	}
-	s := buildDiffDisplayVal(row[idx])
-	if s == "\x00BLOB" || s == "NULL" {
-		return ""
-	}
-	return buildDiffTrunc(strings.TrimSpace(s), 80)
-}
-
-func buildDiffCompareTable(dbA, dbB *sql.DB, table string, cols []string) (*buildDiffTableDetail, error) {
-	colIdx := make(map[string]int, len(cols))
-	idIdx := -1
-	for i, c := range cols {
-		colIdx[c] = i
-		if c == "ID" {
-			idIdx = i
-		}
-	}
-	labelIdx := -1
-	if lc := buildDiffPickLabelCol(cols); lc != "" {
-		labelIdx = colIdx[lc]
-	}
-	lcName := ""
-	if labelIdx >= 0 {
-		lcName = cols[labelIdx]
-	}
-
-	// Curated constant identifier only (never user input).
-	query := `SELECT * FROM ` + buildDiffQuoteIdent(table)
-	rowsB, err := dbB.Query(query)
-	if err != nil {
-		return nil, err
-	}
-	bMap := make(map[int64][]any)
-	bCols, _ := rowsB.Columns()
-	for rowsB.Next() {
-		vals := make([]any, len(bCols))
-		ptrs := make([]any, len(bCols))
-		for i := range vals {
-			ptrs[i] = &vals[i]
-		}
-		if err := rowsB.Scan(ptrs...); err != nil {
-			rowsB.Close()
-			return nil, err
-		}
-		id, ok := buildDiffID(vals[idIdx])
-		if ok {
-			bMap[id] = vals
-		}
-	}
-	if err := rowsB.Err(); err != nil {
-		rowsB.Close()
-		return nil, err
-	}
-	rowsB.Close()
-
-	d := &buildDiffTableDetail{
-		AddedIDs:      []int64{},
-		RemovedIDs:    []int64{},
-		ModifiedRows:  []buildDiffModifiedRow{},
-		AddedLabels:   map[int64]string{},
-		RemovedLabels: map[int64]string{},
-		LabelCol:      lcName,
-	}
-	var countB int64
-	if err := dbB.QueryRow(`SELECT count(*) FROM ` + buildDiffQuoteIdent(table)).Scan(&countB); err != nil {
-		return nil, err
-	}
-	d.Summary.RowsB = countB
-
-	rowsA, err := dbA.Query(query)
-	if err != nil {
-		return nil, err
-	}
-	defer rowsA.Close()
-	aIDs := make(map[int64]struct{})
-	for rowsA.Next() {
-		vals := make([]any, len(bCols))
-		ptrs := make([]any, len(bCols))
-		for i := range vals {
-			ptrs[i] = &vals[i]
-		}
-		if err := rowsA.Scan(ptrs...); err != nil {
-			return nil, err
-		}
-		id, ok := buildDiffID(vals[idIdx])
-		if !ok {
-			continue
-		}
-		bRow, inB := bMap[id]
-		if !inB {
-			d.RemovedIDs = append(d.RemovedIDs, id)
-			d.RemovedLabels[id] = buildDiffCellLabel(vals, labelIdx)
-			continue
-		}
-		aIDs[id] = struct{}{}
-		var changes []buildDiffFieldChange
-		for c := 0; c < len(cols); c++ {
-			if c == idIdx {
-				continue
-			}
-			if normalizeDBValue(vals[c]) != normalizeDBValue(bRow[c]) {
-				changes = append(changes, buildDiffFieldChange{
-					Field: cols[c],
-					From:  buildDiffDisplayVal(vals[c]),
-					To:    buildDiffDisplayVal(bRow[c]),
-				})
-			}
-		}
-		if len(changes) > 0 {
-			d.AllModifiedRows = append(d.AllModifiedRows, buildDiffModifiedRow{
-				ID:      id,
-				Label:   buildDiffCellLabel(vals, labelIdx),
-				Changes: append([]buildDiffFieldChange(nil), changes...),
-			})
-			if d.rowDiscs == nil {
-				d.rowDiscs = map[int64]buildRowDisc{}
-			}
-			var rd buildRowDisc
-			if ix, ok := colIdx["SpellID"]; ok && ix < len(vals) {
-				rd.SpellID, _ = buildDiffID(vals[ix])
-			}
-			if ix, ok := colIdx["Effect"]; ok && ix < len(vals) {
-				rd.Effect, _ = buildDiffID(vals[ix])
-			}
-			if ix, ok := colIdx["EffectAura"]; ok && ix < len(vals) {
-				rd.EffectAura, _ = buildDiffID(vals[ix])
-			}
-			d.rowDiscs[id] = rd
-			if len(changes) > 4 {
-				changes = changes[:4]
-			}
-			d.ModifiedRows = append(d.ModifiedRows, buildDiffModifiedRow{
-				ID:      id,
-				Label:   buildDiffCellLabel(vals, labelIdx),
-				Changes: changes,
-			})
-		}
-	}
-	if err := rowsA.Err(); err != nil {
-		return nil, err
-	}
-	if err := dbA.QueryRow(`SELECT count(*) FROM ` + buildDiffQuoteIdent(table)).Scan(&d.Summary.RowsA); err != nil {
-		return nil, err
-	}
-
-	for id, bRow := range bMap {
-		if _, ok := aIDs[id]; !ok {
-			d.AddedIDs = append(d.AddedIDs, id)
-			d.AddedLabels[id] = buildDiffCellLabel(bRow, labelIdx)
-		}
-	}
-
-	sort.Slice(d.AddedIDs, func(i, j int) bool { return d.AddedIDs[i] < d.AddedIDs[j] })
-	sort.Slice(d.RemovedIDs, func(i, j int) bool { return d.RemovedIDs[i] < d.RemovedIDs[j] })
-	sort.Slice(d.ModifiedRows, func(i, j int) bool { return d.ModifiedRows[i].ID < d.ModifiedRows[j].ID })
-
-	d.Summary.Added = len(d.AddedIDs)
-	d.Summary.Removed = len(d.RemovedIDs)
-	d.Summary.Modified = len(d.ModifiedRows)
-	if len(d.ModifiedRows) > buildDiffModCap {
-		d.ModifiedRows = d.ModifiedRows[:buildDiffModCap]
-	}
-	d.Summary.NetDelta = d.Summary.RowsB - d.Summary.RowsA
-	return d, nil
-}
-
-func buildDiffCompute(pathA, pathB string) *buildDiffResult {
-	start := time.Now()
-	absA, errA := filepath.Abs(pathA)
-	absB, errB := filepath.Abs(pathB)
-	stA, errSA := os.Stat(pathA)
-	stB, errSB := os.Stat(pathB)
-	if errA != nil || errB != nil || errSA != nil || errSB != nil || stA.IsDir() || stB.IsDir() {
-		return &buildDiffResult{Available: false, Reason: "build snapshot file(s) not present on server"}
-	}
-	cacheKey := fmt.Sprintf("%s|%d|%d|%s|%d|%d", absA, stA.Size(), stA.ModTime().UnixNano(), absB, stB.Size(), stB.ModTime().UnixNano())
-
-	// Hold the cache mutex across cold compute so concurrent cold requests single-flight
-	// (only one goroutine scans the 1,156 tables; waiters reuse the cached result).
-	buildDiffCache.mu.Lock()
-	defer buildDiffCache.mu.Unlock()
-	if buildDiffCache.res != nil && buildDiffCache.key == cacheKey {
-		return buildDiffCache.res
-	}
-
-	// Cache miss: hash both snapshot files ONCE per cached computation and diff.
-	shaA, _, _, errA := buildDiffFileSHA(absA)
-	shaB, _, _, errB := buildDiffFileSHA(absB)
-	if errA != nil || errB != nil {
-		return &buildDiffResult{Available: false, Reason: "build snapshot file(s) could not be read"}
-	}
-	res := buildDiffComputeFresh(absA, absB, shaA, shaB, start)
-	if res.Available {
-		buildDiffCache.key = cacheKey
-		buildDiffCache.res = res
-	}
-	return res
-}
-
-func buildDiffComputeFresh(absA, absB, shaA, shaB string, start time.Time) *buildDiffResult {
-	res := &buildDiffResult{Details: map[string]*buildDiffTableDetail{}, BuildKeys: map[string]string{}, Tables: []buildDiffTableSummary{}, SkippedTables: []buildDiffSkippedTable{}, SnapshotASHA256: shaA, SnapshotBSHA256: shaB}
-	dbA, err := buildDiffOpenRO(absA)
-	if err != nil {
-		res.Reason = "build snapshot file(s) not present on server"
-		return res
-	}
-	defer dbA.Close()
-	dbB, err := buildDiffOpenRO(absB)
-	if err != nil {
-		res.Reason = "build snapshot file(s) not present on server"
-		return res
-	}
-	defer dbB.Close()
-
-	metaA := buildDiffMetaMap(dbA)
-	metaB := buildDiffMetaMap(dbB)
-	sideA := buildDiffSideMeta{Build: buildDiffBuildLabel(absA, metaA), Path: filepath.Base(absA), SHA256: shaA, BuildKey: metaA["build_key"]}
-	sideB := buildDiffSideMeta{Build: buildDiffBuildLabel(absB, metaB), Path: filepath.Base(absB), SHA256: shaB, BuildKey: metaB["build_key"]}
-	// Ensure from -> to runs older build to newer build by numeric build number.
-	if buildDiffBuildNum(sideA.Build) > buildDiffBuildNum(sideB.Build) {
-		sideA, sideB = sideB, sideA
-	}
-	res.From, res.To = sideA, sideB
-	if sideA.BuildKey != "" {
-		res.BuildKeys["from"] = sideA.BuildKey
-	}
-	if sideB.BuildKey != "" {
-		res.BuildKeys["to"] = sideB.BuildKey
-	}
-	namesA, errA := buildDiffTableNames(dbA)
-	namesB, errB := buildDiffTableNames(dbB)
-	if errA != nil || errB != nil {
-		res.Reason = "build snapshot metadata could not be read"
-		return res
-	}
-	res.TotalClientTables = len(namesA)
-	inB := make(map[string]bool, len(namesB))
-	for _, n := range namesB {
-		inB[n] = true
-	}
-	// namesA is already sorted ascending from SQL ORDER BY name; intersect preserves order.
-	common := make([]string, 0, len(namesA))
-	for _, t := range namesA {
-		if inB[t] {
-			common = append(common, t)
-		}
-	}
-
-	for _, t := range common {
-		colsA, okA := buildDiffColumns(dbA, t)
-		colsB, okB := buildDiffColumns(dbB, t)
-		var skipReason string
-		switch {
-		case !okA || !okB:
-			skipReason = "no integer ID primary key"
-		case !buildDiffSameStrings(colsA, colsB):
-			skipReason = "column list differs between builds"
-		default:
-			det, err := buildDiffCompareTable(dbA, dbB, t, colsA)
-			if err != nil {
-				skipReason = "read error during comparison"
-			} else {
-				det.Summary.Name = t
-				res.Details[t] = det
-				res.Tables = append(res.Tables, det.Summary)
-				if det.Summary.Added+det.Summary.Removed+det.Summary.Modified > 0 {
-					res.TablesChanged++
-				} else {
-					res.TablesUnchanged++
-				}
-			}
-		}
-		if skipReason != "" {
-			res.SkippedTables = append(res.SkippedTables, buildDiffSkippedTable{Name: t, Reason: skipReason})
-			res.SkippedNotes = append(res.SkippedNotes, t+" ("+skipReason+")")
-		}
-	}
-	sort.Slice(res.Tables, func(i, j int) bool { return res.Tables[i].Name < res.Tables[j].Name })
-	// SpellName labels for the opt-in directional rule view, loaded once per cold
-	// compute and stored on the existing loader result (no separate cache).
-	res.spellNames = map[int64]string{}
-	if nameRows, err := dbB.Query(`SELECT ID, Name_lang FROM SpellName`); err == nil {
-		for nameRows.Next() {
-			var id int64
-			var name string
-			if nameRows.Scan(&id, &name) == nil {
-				res.spellNames[id] = name
-			}
-		}
-		nameRows.Close()
-	}
-	res.ComputeMS = time.Since(start).Milliseconds()
-	res.Available = true
-	return res
+	return startIdx, endIdx, startIdx + 1, endIdx
 }
 
 type buildDiffOption struct {
@@ -833,8 +476,8 @@ func handleBuildDiff(w http.ResponseWriter, r *http.Request) {
 		page = n
 	}
 
-	pathA, pathB := buildDiffResolvePaths()
-	res := buildDiffCompute(pathA, pathB)
+	pool := platform.PoolFromContext(r.Context())
+	res := loadBuildDiffSummaryFromPG(r.Context(), pool)
 
 	if !res.Available {
 		if wantJSON {
@@ -857,7 +500,7 @@ func handleBuildDiff(w http.ResponseWriter, r *http.Request) {
 	// Strict whitelist validation: table must match a compared table name.
 	var detail *buildDiffTableDetail
 	if tableParam != "" {
-		d, ok := res.Details[tableParam]
+		d, ok := loadBuildDiffTableSummaryRow(r.Context(), pool, tableParam)
 		if !ok {
 			if wantJSON {
 				writeBuildDiffJSONError(w, http.StatusBadRequest, "table is not one of the compared build-diff tables")
@@ -870,7 +513,7 @@ func handleBuildDiff(w http.ResponseWriter, r *http.Request) {
 	}
 
 	provLine := fmt.Sprintf("Snapshot files %s (sha256:%s…) → %s (sha256:%s…); build_key %s → %s.",
-		res.From.Path, res.From.SHA256[:12], res.To.Path, res.To.SHA256[:12],
+		res.From.Path, shortSHA12(res.From.SHA256), res.To.Path, shortSHA12(res.To.SHA256),
 		dashIfEmpty(res.From.BuildKey), dashIfEmpty(res.To.BuildKey))
 
 	meta := render.PageMeta{Title: "Build changelog", Build: res.To.Build}
@@ -899,17 +542,10 @@ func handleBuildDiff(w http.ResponseWriter, r *http.Request) {
 			base["tables"] = res.Tables
 		} else {
 			const idCap = buildDiffJSONIDCap
-			aid := detail.AddedIDs
-			if len(aid) > idCap {
-				aid = aid[:idCap]
-			}
-			rid := detail.RemovedIDs
-			if len(rid) > idCap {
-				rid = rid[:idCap]
-			}
-			mods := detail.ModifiedRows
-			if len(mods) > buildDiffModCap {
-				mods = mods[:buildDiffModCap]
+			aid, rid, mods, err := loadBuildDiffJSONDetail(r.Context(), pool, detail.Summary.Name)
+			if err != nil {
+				writeBuildDiffJSONError(w, http.StatusInternalServerError, "build diff detail could not be read")
+				return
 			}
 			jmods := make([]map[string]any, 0, len(mods))
 			for _, m := range mods {
@@ -1016,29 +652,28 @@ func handleBuildDiff(w http.ResponseWriter, r *http.Request) {
 	}
 	if detail != nil {
 		vm.JSONHref = "/diff?mode=build&table=" + url.QueryEscape(detail.Summary.Name) + "&format=json"
-		ids, start, end := buildDiffPageSlice(detail.AddedIDs, page, buildDiffPageSize)
-		vm.AddedCaption = buildDiffRangeCaption(start, end, len(detail.AddedIDs), "added")
-		for _, id := range ids {
-			lbl := detail.AddedLabels[id]
-			text := fmt.Sprintf("%s ID %d", detail.Summary.Name, id)
-			if lbl != "" {
-				text += " — " + lbl
-			}
-			vm.AddedRows = append(vm.AddedRows, buildDiffPageRow{ID: id, Label: lbl, Text: text})
+		totalAdded := detail.Summary.Added
+		totalRemoved := detail.Summary.Removed
+		aStartIdx, aEndIdx, aStart, aEnd := buildDiffPageBounds(totalAdded, page, buildDiffPageSize)
+		vm.AddedCaption = buildDiffRangeCaption(aStart, aEnd, totalAdded, "added")
+		addedRows, err := loadBuildDiffPageRows(r.Context(), pool, "added", detail.Summary.Name, aEndIdx-aStartIdx, aStartIdx)
+		if err != nil {
+			http.Error(w, "build diff detail could not be read", http.StatusInternalServerError)
+			return
 		}
-		rids, rstart, rend := buildDiffPageSlice(detail.RemovedIDs, page, buildDiffPageSize)
-		vm.RemovedCaption = buildDiffRangeCaption(rstart, rend, len(detail.RemovedIDs), "removed")
-		for _, id := range rids {
-			lbl := detail.RemovedLabels[id]
-			text := fmt.Sprintf("%s ID %d", detail.Summary.Name, id)
-			if lbl != "" {
-				text += " — " + lbl
-			}
-			vm.RemovedRows = append(vm.RemovedRows, buildDiffPageRow{ID: id, Label: lbl, Text: text})
+		vm.AddedRows = addedRows
+		rStartIdx, rEndIdx, rStart, rEnd := buildDiffPageBounds(totalRemoved, page, buildDiffPageSize)
+		vm.RemovedCaption = buildDiffRangeCaption(rStart, rEnd, totalRemoved, "removed")
+		removedRows, err := loadBuildDiffPageRows(r.Context(), pool, "removed", detail.Summary.Name, rEndIdx-rStartIdx, rStartIdx)
+		if err != nil {
+			http.Error(w, "build diff detail could not be read", http.StatusInternalServerError)
+			return
 		}
-		mods := detail.ModifiedRows
-		if len(mods) > buildDiffModCap {
-			mods = mods[:buildDiffModCap]
+		vm.RemovedRows = removedRows
+		mods, err := loadBuildDiffModifiedDisplay(r.Context(), pool, detail.Summary.Name)
+		if err != nil {
+			http.Error(w, "build diff detail could not be read", http.StatusInternalServerError)
+			return
 		}
 		for _, m := range mods {
 			chs := make([]buildDiffFieldChange, 0, len(m.Changes))
@@ -1049,16 +684,16 @@ func handleBuildDiff(w http.ResponseWriter, r *http.Request) {
 		}
 		vm.ModifiedCaption = fmt.Sprintf("Showing %d of %d modified rows (first %d shown)", len(mods), detail.Summary.Modified, buildDiffModCap)
 		// Pagination for added/removed lists (shared page param, capped cleanly).
-		lastAddedPage := (len(detail.AddedIDs) + buildDiffPageSize - 1) / buildDiffPageSize
+		lastAddedPage := (totalAdded + buildDiffPageSize - 1) / buildDiffPageSize
 		if page < lastAddedPage {
 			vm.AddedNextHref = buildDiffPageHref(detail.Summary.Name, page+1)
 		}
 		if page > 1 && page <= lastAddedPage {
 			vm.AddedPrevHref = buildDiffPageHref(detail.Summary.Name, page-1)
 		}
-		lastRemovedPage := (len(detail.RemovedIDs) + buildDiffPageSize - 1) / buildDiffPageSize
-		addedOutOfRange := len(detail.AddedIDs) > 0 && page > lastAddedPage
-		removedOutOfRange := len(detail.RemovedIDs) > 0 && page > lastRemovedPage
+		lastRemovedPage := (totalRemoved + buildDiffPageSize - 1) / buildDiffPageSize
+		addedOutOfRange := totalAdded > 0 && page > lastAddedPage
+		removedOutOfRange := totalRemoved > 0 && page > lastRemovedPage
 		if addedOutOfRange || removedOutOfRange {
 			vm.OutOfRangePage = true
 			vm.Page1Href = buildDiffPageHref(detail.Summary.Name, 1)

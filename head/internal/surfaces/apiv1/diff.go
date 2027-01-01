@@ -157,7 +157,7 @@ func handleDiff(w http.ResponseWriter, r *http.Request) {
 				"view=directional is only supported with mode=build (or omitted mode); got mode="+strconv.Quote(mode)+".", nil)
 			return
 		}
-		payload, ok, reason := diff.LoadBuildDirectionalView()
+		payload, ok, reason := diff.LoadBuildDirectionalViewWithPool(r.Context(), platform.PoolFromContext(r.Context()))
 		if !ok {
 			if reason == "" {
 				reason = "build snapshot files are unavailable on this server"
@@ -262,7 +262,7 @@ type diffBuildSummaryResponse struct {
 // snapshot loader (no live_vs_era artifact or DiffPath required). Unavailable
 // snapshots return 503 diff_unavailable with the loader's reason as detail.
 func handleDiffBuild(w http.ResponseWriter, r *http.Request) {
-	res := diff.LoadBuildDiffSummary()
+	res := diff.LoadBuildDiffSummaryWithPool(r.Context(), platform.PoolFromContext(r.Context()))
 	if !res.Available {
 		detail := res.Reason
 		if detail == "" {

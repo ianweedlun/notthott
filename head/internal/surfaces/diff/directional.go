@@ -1,17 +1,21 @@
 package diff
 
 import (
+	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"sort"
 
 	"github.com/ianweedlun/notthott/head/internal/oracle2"
+	"github.com/ianweedlun/notthott/head/internal/platform"
 	"github.com/ianweedlun/notthott/head/internal/render"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// Opt-in Directional change (rule) view (owner ruling 2B). Derives rows from the
-// exact same cached build-pair loader as /diff?mode=build (via AllModifiedRows,
-// which avoids the default view's 25-row / 4-change display caps) and applies
+// Opt-in Directional change (rule) view (owner ruling 2B). Derives rows from
+// the preloaded PG pg_build_diff_modified sidecar rows for SpellEffect and
+// SpellMisc (all modified rows with full uncapped changes) and applies
 // pure oracle2 numeric direction rules per request — no memo caches (D1 rule).
 
 type buildDirectionalGroup struct {
@@ -62,13 +66,12 @@ type DirectionalBuildResponse struct {
 	Rows                        []oracle2.BuildDirectionalRow `json:"rows"`
 }
 
-// computeBuildDirectional runs the shared cached build-pair loader and extracts
-// all modified SpellEffect and SpellMisc rows (uncapped changes) plus their row
-// discriminators and SpellName labels from the same snapshot SQLite files.
-func computeBuildDirectional() (DirectionalBuildResponse, *buildDiffResult, error) {
+// computeBuildDirectionalFromPG loads the summary pair metadata and every
+// modified SpellEffect/SpellMisc sidecar row (uncapped changes plus their
+// row discriminators and SpellName labels) from PG.
+func computeBuildDirectionalFromPG(ctx context.Context, pool *pgxpool.Pool) (DirectionalBuildResponse, *buildDiffResult, error) {
 	var out DirectionalBuildResponse
-	pathA, pathB := buildDiffResolvePaths()
-	res := buildDiffCompute(pathA, pathB)
+	res := loadBuildDiffSummaryFromPG(ctx, pool)
 	out.Policy = "build"
 	out.Mode = "build"
 	out.RuleVersion = oracle2.DirectionalRuleVersion
@@ -85,32 +88,72 @@ func computeBuildDirectional() (DirectionalBuildResponse, *buildDiffResult, erro
 
 	var inputs []oracle2.BuildDirectionalInput
 	tableOrder := map[string]int{"SpellEffect": 0, "SpellMisc": 1}
+	rows, err := pool.Query(ctx, `SELECT table_name, row_id, spell_id, effect, effect_aura, spell_name, changes_json FROM public.pg_build_diff_modified WHERE origin_key = $1 AND table_name IN ('SpellEffect', 'SpellMisc') ORDER BY table_name, row_id`, buildDiffOriginKey)
+	if err != nil {
+		return out, res, err
+	}
+	counts := map[string]int{}
+	for rows.Next() {
+		var tableName, spellName string
+		var rowID, spellID, effectVal, effectAura int64
+		var changesJSON []byte
+		if err := rows.Scan(&tableName, &rowID, &spellID, &effectVal, &effectAura, &spellName, &changesJSON); err != nil {
+			rows.Close()
+			return out, res, err
+		}
+		var chs []buildDiffFieldChange
+		if len(changesJSON) > 0 {
+			if err := json.Unmarshal(changesJSON, &chs); err != nil {
+				rows.Close()
+				return out, res, err
+			}
+		}
+		dchs := make([]oracle2.BuildDirectionalChange, 0, len(chs))
+		for _, c := range chs {
+			dchs = append(dchs, oracle2.BuildDirectionalChange{Field: c.Field, Before: c.From, After: c.To})
+		}
+		inputs = append(inputs, oracle2.BuildDirectionalInput{
+			Table:      tableName,
+			RowID:      rowID,
+			SpellID:    spellID,
+			SpellName:  spellName,
+			Effect:     effectVal,
+			EffectAura: effectAura,
+			Changes:    dchs,
+		})
+		counts[tableName]++
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return out, res, err
+	}
+	rows.Close()
+
+	// Integrity: per-table input counts must equal the sidecar summary
+	// modified counts, so truncated/missing rows fail closed.
+	summaryCounts := map[string]int{}
+	srows, err := pool.Query(ctx, `SELECT name, modified FROM public.pg_build_diff_tables WHERE origin_key = $1 AND name IN ('SpellEffect', 'SpellMisc')`, buildDiffOriginKey)
+	if err != nil {
+		return out, res, err
+	}
+	for srows.Next() {
+		var name string
+		var modified int
+		if err := srows.Scan(&name, &modified); err != nil {
+			srows.Close()
+			return out, res, err
+		}
+		summaryCounts[name] = modified
+	}
+	if err := srows.Err(); err != nil {
+		srows.Close()
+		return out, res, err
+	}
+	srows.Close()
 	for _, table := range []string{"SpellEffect", "SpellMisc"} {
-		det, ok := res.Details[table]
-		if !ok || det.Summary.Modified == 0 {
-			continue
-		}
-		if len(det.AllModifiedRows) != det.Summary.Modified {
-			return out, res, fmt.Errorf("%s uncapped modified rows %d != summary modified %d", table, len(det.AllModifiedRows), det.Summary.Modified)
-		}
-		for _, m := range det.AllModifiedRows {
-			d, ok := det.rowDiscs[m.ID]
-			if !ok {
-				return out, res, fmt.Errorf("%s modified row %d missing captured discriminators", table, m.ID)
-			}
-			chs := make([]oracle2.BuildDirectionalChange, 0, len(m.Changes))
-			for _, c := range m.Changes {
-				chs = append(chs, oracle2.BuildDirectionalChange{Field: c.Field, Before: c.From, After: c.To})
-			}
-			inputs = append(inputs, oracle2.BuildDirectionalInput{
-				Table:      table,
-				RowID:      m.ID,
-				SpellID:    d.SpellID,
-				SpellName:  res.spellNames[d.SpellID],
-				Effect:     d.Effect,
-				EffectAura: d.EffectAura,
-				Changes:    chs,
-			})
+		want := summaryCounts[table]
+		if counts[table] != want {
+			return out, res, fmt.Errorf("%s uncapped modified rows %d != summary modified %d", table, counts[table], want)
 		}
 	}
 
@@ -134,10 +177,11 @@ func computeBuildDirectional() (DirectionalBuildResponse, *buildDiffResult, erro
 	return out, res, nil
 }
 
-// LoadBuildDirectionalView is the shared entry point for /api/v1/diff JSON. The
-// boolean return reports snapshot availability; reason explains unavailability.
-func LoadBuildDirectionalView() (DirectionalBuildResponse, bool, string) {
-	payload, res, err := computeBuildDirectional()
+// LoadBuildDirectionalViewWithPool is the shared entry point for
+// /api/v1/diff JSON. The boolean return reports snapshot availability;
+// reason explains unavailability.
+func LoadBuildDirectionalViewWithPool(ctx context.Context, pool *pgxpool.Pool) (DirectionalBuildResponse, bool, string) {
+	payload, res, err := computeBuildDirectionalFromPG(ctx, pool)
 	if err != nil {
 		reason := err.Error()
 		if res != nil && res.Reason != "" {
@@ -148,8 +192,13 @@ func LoadBuildDirectionalView() (DirectionalBuildResponse, bool, string) {
 	return payload, true, ""
 }
 
+// LoadBuildDirectionalView is the legacy wrapper using the process-default pool.
+func LoadBuildDirectionalView() (DirectionalBuildResponse, bool, string) {
+	return LoadBuildDirectionalViewWithPool(context.Background(), platform.DefaultPool())
+}
+
 func handleBuildDirectional(w http.ResponseWriter, r *http.Request) {
-	payload, res, err := computeBuildDirectional()
+	payload, res, err := computeBuildDirectionalFromPG(r.Context(), platform.PoolFromContext(r.Context()))
 	if err != nil {
 		reason := err.Error()
 		if res != nil && res.Reason != "" {

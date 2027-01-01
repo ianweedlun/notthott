@@ -22,7 +22,6 @@ import (
 // perturb the ratchet.
 
 var knownLegacySQLiteFiles = []string{
-	"internal/surfaces/diff/builddiff.go",
 }
 
 var knownLegacyJSONEmbeds = []string{
