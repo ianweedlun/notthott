@@ -512,13 +512,13 @@ func validateBrowseFilterOptions(f oracle2.ZoneBrowseFilter, opts oracle2.ZoneBr
 
 // loadZoneMapNames reads client Map names from the PostgreSQL Assertion
 // Ledger (public.statement_assertions, kind='map', property='name',
-// origin_key='client...map', rank='preferred', layer='client'), keyed by
+// origin_key='client-db2-map', rank='preferred', layer='client'), keyed by
 // Map ID. This replaces the former compile-time DB2 copy.
 func loadZoneMapNames(ctx context.Context, pool *pgxpool.Pool) (map[int64]string, error) {
 	if pool == nil {
 		return nil, nil
 	}
-	rows, err := pool.Query(ctx, `SELECT entity_id, value_json #>> '{}' FROM public.statement_assertions WHERE kind = 'map' AND property = 'name' AND origin_key = 'client...map' AND rank = 'preferred' AND layer = 'client'`)
+	rows, err := pool.Query(ctx, `SELECT entity_id, value_json #>> '{}' FROM public.statement_assertions WHERE kind = 'map' AND property = 'name' AND origin_key = 'client-db2-map' AND rank = 'preferred' AND layer = 'client'`)
 	if err != nil {
 		return nil, fmt.Errorf("load zone map names: %w", err)
 	}

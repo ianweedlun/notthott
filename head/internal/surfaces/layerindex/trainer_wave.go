@@ -49,7 +49,7 @@ func trainerSkillLineLabelWithNames(v any, names map[int64]string) string {
 
 // querySkillLineNames reads client SkillLine names from the PostgreSQL
 // Assertion Ledger (kind='skill_line', property='name',
-// origin_key='client...line', rank='preferred', layer='client'), keyed by
+// origin_key='client-db2-skill-line', rank='preferred', layer='client'), keyed by
 // SkillLine ID. When ids is non-empty the lookup is an indexed
 // entity_id = ANY(...) point lookup; empty ids loads the full (small)
 // label dictionary.
@@ -57,7 +57,7 @@ func querySkillLineNames(ctx context.Context, pool *pgxpool.Pool, ids []int64) (
 	if pool == nil {
 		return nil, nil
 	}
-	const baseSQL = `SELECT entity_id, value_json #>> '{}' FROM public.statement_assertions WHERE kind = 'skill_line' AND property = 'name' AND origin_key = 'client...line' AND rank = 'preferred' AND layer = 'client'`
+	const baseSQL = `SELECT entity_id, value_json #>> '{}' FROM public.statement_assertions WHERE kind = 'skill_line' AND property = 'name' AND origin_key = 'client-db2-skill-line' AND rank = 'preferred' AND layer = 'client'`
 	var (
 		rows pgx.Rows
 		qerr error
