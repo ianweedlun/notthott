@@ -2219,7 +2219,25 @@ func handleDetail(kind string) http.HandlerFunc {
 			return
 		}
 
-		vm := buildDetailViewModel(kind, rawID, fieldRows, stmts, names)
+		// Merge non-canonical Ledger assertions only into drawer statements;
+		// fieldRows and canonical stmts (hero values, non-drawer sections) stay intact.
+		drawerStmts := stmts
+		if exists {
+			var ledgerRows []oracle2.StatementRow
+			var ledgerErr error
+			if q, ok := getQuerier(r.Context()); ok {
+				if lq, ok := q.(LedgerStatementQuerier); ok {
+					ledgerRows, ledgerErr = lq.QueryLedgerStatements(r.Context(), kind, rawID)
+				}
+			} else if pool := platform.PoolFromContext(r.Context()); pool != nil {
+				ledgerRows, ledgerErr = oracle2.QueryLedgerStatements(r.Context(), pool, kind, rawID)
+			}
+			if ledgerErr == nil && len(ledgerRows) > 0 {
+				drawerStmts = mergeLedgerStatements(stmts, ledgerRows)
+			}
+		}
+
+		vm := buildDetailViewModel(kind, rawID, fieldRows, drawerStmts, names)
 		vm.SiteBuild = meta.TargetBuild
 		if kind == "spell" {
 			applySpellBaseDescriptionToView(r.Context(), &vm, rawID)
