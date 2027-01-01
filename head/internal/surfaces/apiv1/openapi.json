@@ -2674,6 +2674,66 @@
         }
       }
     },
+    "/api/v1/mounts/{mountId}": {
+      "get": {
+        "operationId": "getMount",
+        "summary": "Read one client mount by ID",
+        "description": "Returns the canonical mount record (`RecordBase` envelope) for tooltip and API consumers using the same data path as `/api/v1/mounts`. `fields.name` is the verbatim client name (`''` with `name_recorded: false` when unrecorded, never fabricated); `fields.icon_id` is the source spell icon ID when held (`has_icon` reports self-hosted icon sidecar PNG presence). `fields.speed`/`speed_percent`/`speed_alt_percent` are derived from Ledger mount_type speed rows (`speed_derived: true`, disclosed in `speed_note` as NOT a stored statement). `source_text` is verbatim client `Mount.SourceText_lang` (empty in this build). Unknown IDs return HTTP 404 with an explicit `not_available` record (`mount_not_found`).",
+        "parameters": [
+          {
+            "name": "mountId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Mount record",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MountRecord"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid mount ID (non-integer or less than 1)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown mount ID; body is an explicit `not_available` record",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MountRecord"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Database or statement layer unavailable (`unavailable`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/titles": {
       "get": {
         "operationId": "listTitles",
@@ -2735,6 +2795,66 @@
           },
           "503": {
             "description": "Database or statement layer unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/titles/{titleId}": {
+      "get": {
+        "operationId": "getTitle",
+        "summary": "Read one client CharTitles title by ID",
+        "description": "Returns the canonical title record (`RecordBase` envelope) for tooltip and API consumers using the same data path as `/api/v1/titles`. `fields.name` is verbatim `CharTitles.Name_lang` including the literal `%s` character-name placeholder (never substituted). How to earn is disclosed as not recorded (`how_to_earn_recorded: false`); no unlock source is fabricated. Unknown IDs return HTTP 404 with an explicit `not_available` record (`title_not_found`).",
+        "parameters": [
+          {
+            "name": "titleId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Title record",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TitleRecord"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid title ID (non-integer or less than 1)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown title ID; body is an explicit `not_available` record",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TitleRecord"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Database or statement layer unavailable (`unavailable`)",
             "content": {
               "application/json": {
                 "schema": {
@@ -7819,7 +7939,9 @@
               "item_set",
               "faction",
               "zone",
-              "vendor"
+              "vendor",
+              "mount",
+              "title"
             ]
           },
           "id": {
@@ -13540,6 +13662,83 @@
           "provenance"
         ]
       },
+      "MountRecord": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/RecordBase"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "const": "mount"
+              },
+              "fields": {
+                "type": "object",
+                "additionalProperties": true,
+                "description": "Client mount identity and provenance: `name` (verbatim, empty string when unrecorded), `name_recorded`, `icon_id` (source spell icon ID or null), `has_icon` (icon sidecar PNG present), `mount_type_id`, `source_text` (verbatim, empty in build 1.60.1.71619), derived speed fields (`speed`, `speed_percent`, `speed_alt_percent`) always accompanied by `speed_derived: true` and a `speed_note` stating speed is derived and not a stored statement, plus `layer`/`source`/`build`.",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "name_recorded": {
+                    "type": "boolean"
+                  },
+                  "icon_id": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
+                  "has_icon": {
+                    "type": "boolean"
+                  },
+                  "mount_type_id": {
+                    "type": "string"
+                  },
+                  "source_text": {
+                    "type": "string"
+                  },
+                  "speed": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "speed_percent": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
+                  "speed_alt_percent": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
+                  "speed_derived": {
+                    "type": "boolean",
+                    "const": true
+                  },
+                  "speed_note": {
+                    "type": "string"
+                  },
+                  "layer": {
+                    "type": "string"
+                  },
+                  "source": {
+                    "type": "string"
+                  },
+                  "build": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
       "TitleListResponse": {
         "type": "object",
         "additionalProperties": false,
@@ -13689,6 +13888,50 @@
           "results",
           "titles",
           "provenance"
+        ]
+      },
+      "TitleRecord": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/RecordBase"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "const": "title"
+              },
+              "fields": {
+                "type": "object",
+                "additionalProperties": true,
+                "description": "Client CharTitles fields: `name` verbatim including `%s` placeholder, `name_template_note`, `how_to_earn_recorded` (always false in this build), `how_to_earn_note`, and `layer`/`source`/`build` provenance.",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "name_template_note": {
+                    "type": "string"
+                  },
+                  "how_to_earn_recorded": {
+                    "type": "boolean",
+                    "const": false
+                  },
+                  "how_to_earn_note": {
+                    "type": "string"
+                  },
+                  "layer": {
+                    "type": "string"
+                  },
+                  "source": {
+                    "type": "string"
+                  },
+                  "build": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
         ]
       },
       "PetFamilyListResponse": {
