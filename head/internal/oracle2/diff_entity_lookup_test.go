@@ -1,34 +1,18 @@
 package oracle2
 
 import (
-	"database/sql"
-	"path/filepath"
+	"context"
+	"fmt"
 	"reflect"
 	"testing"
+	"time"
 )
 
 func writeEntityLookupTestDB(t *testing.T) string {
 	t.Helper()
-	path := filepath.Join(t.TempDir(), "diff-entity-lookup.sqlite")
-	db, err := sql.Open("sqlite", path)
-	if err != nil {
-		t.Fatalf("open sqlite: %v", err)
-	}
-	defer db.Close()
-
-	stmts := []string{
-		`PRAGMA user_version = 1`,
-		`CREATE TABLE diff_meta(key TEXT, value TEXT)`,
-		`CREATE TABLE diff_table(table_name TEXT, status TEXT, both INTEGER, only_live INTEGER, only_era INTEGER, changed INTEGER, id_column_live TEXT, id_column_era TEXT, live_rows INTEGER, era_rows INTEGER, live_column_names_json TEXT, era_column_names_json TEXT, only_live_columns INTEGER, only_era_columns INTEGER)`,
-		`CREATE TABLE diff_entity(kind TEXT, entity_id TEXT, verdict TEXT, changed_fields_json TEXT, live_hash TEXT, era_hash TEXT)`,
-		`CREATE TABLE diff_kind_summary(kind TEXT, verdict TEXT, count INTEGER)`,
-		`CREATE TABLE diff_field_status(kind TEXT, field TEXT, status TEXT, count INTEGER)`,
-	}
-	for _, s := range stmts {
-		if _, err := db.Exec(s); err != nil {
-			t.Fatalf("exec %q: %v", s, err)
-		}
-	}
+	pool := testDiffPool(t)
+	ctx := context.Background()
+	origin := fmt.Sprintf("test-diff-lookup-%d", time.Now().UnixNano())
 	meta := map[string]string{
 		"diff.kinds":               `["item","spell"]`,
 		"diff.schema_version":      "1",
@@ -38,30 +22,26 @@ func writeEntityLookupTestDB(t *testing.T) string {
 		"era._meta.product":        "wow_classic_era",
 		"era._meta.build_version":  "1.15.9.71313",
 	}
-	for k, v := range meta {
-		if _, err := db.Exec(`INSERT INTO diff_meta(key, value) VALUES (?, ?)`, k, v); err != nil {
-			t.Fatalf("insert meta %s: %v", k, err)
-		}
-	}
+	snapshotID := insertTestDiffSnapshot(t, pool, origin, "/tmp/"+origin+".sqlite", "testsha-"+origin, meta)
 	rows := [][4]string{
 		{"item", "40", "changed", `{"subclass":"changed","item_level":"changed"}`},
 		{"item", "30", "only_live", `{}`},
 		{"spell", "40", "only_era", `{}`},
 	}
 	for _, r := range rows {
-		if _, err := db.Exec(
-			`INSERT INTO diff_entity(kind, entity_id, verdict, changed_fields_json) VALUES (?, ?, ?, ?)`,
-			r[0], r[1], r[2], r[3],
+		if _, err := pool.Exec(ctx,
+			`INSERT INTO public.pg_diff_entity(origin_key, snapshot_id, kind, entity_id, verdict, changed_fields_json) VALUES ($1, $2, $3, $4, $5, $6)`,
+			origin, snapshotID, r[0], r[1], r[2], r[3],
 		); err != nil {
 			t.Fatalf("insert diff_entity %v: %v", r, err)
 		}
 	}
-	return path
+	return origin
 }
 
 func TestDiffStoreEntityByID(t *testing.T) {
 	path := writeEntityLookupTestDB(t)
-	store, err := OpenDiffStore(path)
+	store, err := OpenDiffStorePG(context.Background(), testDiffPool(t), path)
 	if err != nil {
 		t.Fatalf("OpenDiffStore: %v", err)
 	}

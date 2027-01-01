@@ -319,7 +319,7 @@ func handleDiffWithKind(w http.ResponseWriter, r *http.Request, kindFromPath boo
 		return
 	}
 	policy, _ := effectivePolicy()
-	store, data, err := LoadDiffData(path, policy, servedBuild)
+	store, data, err := LoadDiffDataWithPool(ctx, platform.PoolFromContext(ctx), path, policy, servedBuild)
 	if err != nil {
 		var pe *DiffPolicyError
 		if errors.As(err, &pe) {
@@ -447,7 +447,7 @@ func handleDiffWithKind(w http.ResponseWriter, r *http.Request, kindFromPath boo
 		SummaryLine: summaryLine(summary, cross),
 		Policy:      policy,
 		ServedBuild: servedBuild,
-		DiffID:      strings.TrimSuffix(fileBaseName(path), fileExt(path)),
+		DiffID:      data.DiffID,
 		Summary:     summary,
 		Census:      census,
 		Caveats:     store.Caveats(),

@@ -3,18 +3,21 @@ package diff
 import (
 	"context"
 	"database/sql"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/PuerkitoBio/goquery"
 	"github.com/ianweedlun/notthott/head/internal/gatekit"
 	"github.com/ianweedlun/notthott/head/internal/oracle2"
 	"github.com/ianweedlun/notthott/head/internal/platform"
 	"github.com/ianweedlun/notthott/head/internal/semtest"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 type metaQuerier struct {
@@ -28,27 +31,32 @@ func (m metaQuerier) QueryBuildMeta(context.Context) (oracle2.BuildMeta, error) 
 // writeDiffArtifact builds a synthetic diff artifact (schema v1) mirroring the
 // Python test fixture: every verdict class, one-side fields, a skipped table,
 // and five kinds. Values are hashes only, never client values.
+const testDiffArtifactSQLitePath = "/home/ian/notthott-data/diff-forever-1601-71619-vs-era-1159.sqlite"
+
+func testDiffPool(t *testing.T) *pgxpool.Pool {
+	t.Helper()
+	dsn := os.Getenv("DIFF_STORE_TEST_PG_DSN")
+	if dsn == "" {
+		t.Skip("DIFF_STORE_TEST_PG_DSN not set")
+	}
+	pool, err := pgxpool.New(context.Background(), dsn)
+	if err != nil {
+		t.Fatalf("open DIFF_STORE_TEST_PG_DSN pool: %v", err)
+	}
+	t.Cleanup(pool.Close)
+	return pool
+}
+
+// writeDiffArtifact builds a synthetic diff fixture (schema v1) in the
+// isolated test PG (DIFF_STORE_TEST_PG_DSN) mirroring the Python test
+// fixture: every verdict class, one-side fields, a skipped table, and five
+// kinds. Values are hashes only, never client values. It returns the unique
+// test origin_key to place in NOTTHOTT_DIFF_DB.
 func writeDiffArtifact(t *testing.T, liveVersion string) string {
 	t.Helper()
-	path := filepath.Join(t.TempDir(), "diff-forever-1601-vs-era-1159.sqlite")
-	db, err := sql.Open("sqlite", path)
-	if err != nil {
-		t.Fatalf("open sqlite: %v", err)
-	}
-	defer db.Close()
-	stmts := []string{
-		`PRAGMA user_version = 1`,
-		`CREATE TABLE diff_meta(key TEXT, value TEXT)`,
-		`CREATE TABLE diff_table(table_name TEXT, status TEXT, both INTEGER, only_live INTEGER, only_era INTEGER, changed INTEGER, id_column_live TEXT, id_column_era TEXT, live_rows INTEGER, era_rows INTEGER, live_column_names_json TEXT, era_column_names_json TEXT, only_live_columns INTEGER, only_era_columns INTEGER)`,
-		`CREATE TABLE diff_entity(kind TEXT, entity_id TEXT, verdict TEXT, changed_fields_json TEXT, live_hash TEXT, era_hash TEXT)`,
-		`CREATE TABLE diff_kind_summary(kind TEXT, verdict TEXT, count INTEGER)`,
-		`CREATE TABLE diff_field_status(kind TEXT, field TEXT, status TEXT, count INTEGER)`,
-	}
-	for _, s := range stmts {
-		if _, err := db.Exec(s); err != nil {
-			t.Fatalf("exec %q: %v", s, err)
-		}
-	}
+	pool := testDiffPool(t)
+	ctx := context.Background()
+	origin := fmt.Sprintf("test-diff-%d", time.Now().UnixNano())
 	meta := map[string]string{
 		"diff.kinds":                       `["item","npc","object","quest","spell"]`,
 		"diff.schema_version":              "1",
@@ -70,16 +78,38 @@ func writeDiffArtifact(t *testing.T, liveVersion string) string {
 		"era.file_name":                    "classicera-1.15.9.71313.sqlite",
 		"era._meta.defs_wowdbdefs_commit":  "8121761b42268d411e6bc2a3c9294e0c93c609e3",
 	}
+	var snapshotID int64
+	if _, err := pool.Exec(ctx, `INSERT INTO public.source_registry(origin_key, origin_family, name, license_spdx, attribution_text, repo_url, trust_tier, notes) VALUES ($1, 'test', 'test diff fixture', 'test', 'test', '', 'community_designed', '') ON CONFLICT (origin_key) DO NOTHING`, origin); err != nil {
+		t.Fatalf("insert test source_registry: %v", err)
+	}
+	if err := pool.QueryRow(ctx, `INSERT INTO public.source_snapshots (origin_key, source_commit, client_build, file_path, file_sha256, parser_version, row_count) VALUES ($1, '', '', $2, $3, 'test', 0) RETURNING snapshot_id`, origin, "/tmp/diff-forever-1601-vs-era-1159.sqlite", "testsha-"+origin).Scan(&snapshotID); err != nil {
+		t.Fatalf("insert test source_snapshots: %v", err)
+	}
+	dsn := os.Getenv("DIFF_STORE_TEST_PG_DSN")
+	t.Cleanup(func() {
+		cp, err := pgxpool.New(context.Background(), dsn)
+		if err != nil {
+			return
+		}
+		defer cp.Close()
+		_, _ = cp.Exec(context.Background(), `DELETE FROM public.entities WHERE (kind = 'item' AND id = '40') OR (kind = 'object' AND id = '557')`)
+		_, _ = cp.Exec(context.Background(), `DELETE FROM public.source_snapshots WHERE snapshot_id = $1`, snapshotID)
+		_, _ = cp.Exec(context.Background(), `DELETE FROM public.source_registry WHERE origin_key = $1`, origin)
+	})
 	for k, v := range meta {
-		if _, err := db.Exec(`INSERT INTO diff_meta(key, value) VALUES (?, ?)`, k, v); err != nil {
+		if _, err := pool.Exec(ctx, `INSERT INTO public.pg_diff_meta(origin_key, snapshot_id, meta_key, meta_value) VALUES ($1, $2, $3, $4)`, origin, snapshotID, k, v); err != nil {
 			t.Fatalf("insert meta %s: %v", k, err)
 		}
 	}
 	exec := func(q string, args ...any) {
-		if _, err := db.Exec(q, args...); err != nil {
+		if _, err := pool.Exec(ctx, q, args...); err != nil {
 			t.Fatalf("exec %q: %v", q, err)
 		}
 	}
+	// Seed the two era-only item/object records the fixture expects to link
+	// (best-effort: if the canonical entities table is absent the handler's
+	// no-store fallback applies instead).
+	_, _ = pool.Exec(ctx, `INSERT INTO public.entities(kind, id) VALUES ('item', '40'), ('object', '557') ON CONFLICT DO NOTHING`)
 	summary := [][3]any{
 		{"item", "changed", 1}, {"item", "only_era", 1}, {"item", "only_live", 1}, {"item", "unchanged", 1},
 		{"npc", "only_live", 1}, {"npc", "unchanged", 1},
@@ -88,7 +118,7 @@ func writeDiffArtifact(t *testing.T, liveVersion string) string {
 		{"spell", "changed", 1}, {"spell", "only_era", 1}, {"spell", "only_live", 1},
 	}
 	for _, r := range summary {
-		exec(`INSERT INTO diff_kind_summary(kind, verdict, count) VALUES (?, ?, ?)`, r[0], r[1], r[2])
+		exec(`INSERT INTO public.pg_diff_kind_summary(origin_key, snapshot_id, kind, verdict, "count") VALUES ($1, $2, $3, $4, $5)`, origin, snapshotID, r[0], r[1], r[2])
 	}
 	entities := [][4]string{
 		{"item", "18", "changed", `{"name":true}`},
@@ -108,7 +138,7 @@ func writeDiffArtifact(t *testing.T, liveVersion string) string {
 		{"spell", "3", "only_era", `{}`},
 	}
 	for _, e := range entities {
-		exec(`INSERT INTO diff_entity(kind, entity_id, verdict, changed_fields_json) VALUES (?, ?, ?, ?)`, e[0], e[1], e[2], e[3])
+		exec(`INSERT INTO public.pg_diff_entity(origin_key, snapshot_id, kind, entity_id, verdict, changed_fields_json) VALUES ($1, $2, $3, $4, $5, $6)`, origin, snapshotID, e[0], e[1], e[2], e[3])
 	}
 	type trow struct {
 		name, status      string
@@ -132,17 +162,17 @@ func writeDiffArtifact(t *testing.T, liveVersion string) string {
 		{"EraOnlyTable", "era_only", 0, 0, 2, 0, nil, nil, nil, "ID", `[]`, `["ID"]`, 0, 0},
 	}
 	for _, r := range trows {
-		exec(`INSERT INTO diff_table(table_name,status,both,only_live,only_era,changed,id_column_live,id_column_era,live_rows,era_rows,live_column_names_json,era_column_names_json,only_live_columns,only_era_columns) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-			r.name, r.status, r.both, r.ol, r.oe, r.changed, r.idLive, r.idEra, r.live, r.era, r.liveCols, r.eraCols, r.olCols, r.oeCols)
+		exec(`INSERT INTO public.pg_diff_table(origin_key,snapshot_id,table_name,status,both_rows,only_live,only_era,changed,id_column_live,id_column_era,live_rows,era_rows,live_column_names_json,era_column_names_json,only_live_columns,only_era_columns,duplicate_ids_live,duplicate_ids_era) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,0,0)`,
+			origin, snapshotID, r.name, r.status, r.both, r.ol, r.oe, r.changed, r.idLive, r.idEra, r.live, r.era, r.liveCols, r.eraCols, r.olCols, r.oeCols)
 	}
 	fields := [][4]any{
 		{"item", "name", "changed", 1}, {"item", "name", "only-live", 1}, {"item", "name", "only-era", 1},
 		{"npc", "level_min", "only-live", 1}, {"npc", "level_max", "changed", 0},
 	}
 	for _, f := range fields {
-		exec(`INSERT INTO diff_field_status(kind, field, status, count) VALUES (?, ?, ?, ?)`, f[0], f[1], f[2], f[3])
+		exec(`INSERT INTO public.pg_diff_field_status(origin_key,snapshot_id,kind,field,status,"count") VALUES ($1,$2,$3,$4,$5,$6)`, origin, snapshotID, f[0], f[1], f[2], f[3])
 	}
-	return path
+	return origin
 }
 
 func newDiffRouter(t *testing.T, servedBuild string) http.Handler {
@@ -153,9 +183,22 @@ func newDiffRouter(t *testing.T, servedBuild string) http.Handler {
 
 func newDiffRouterWithQuerier(t *testing.T, q Querier) http.Handler {
 	t.Helper()
+	var pool *pgxpool.Pool
+	if dsn := os.Getenv("DIFF_STORE_TEST_PG_DSN"); dsn != "" {
+		p, err := pgxpool.New(context.Background(), dsn)
+		if err != nil {
+			t.Fatalf("open DIFF_STORE_TEST_PG_DSN pool: %v", err)
+		}
+		pool = p
+		t.Cleanup(pool.Close)
+	}
 	mw := func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			next.ServeHTTP(w, r.WithContext(WithQuerier(r.Context(), q)))
+			ctx := WithQuerier(r.Context(), q)
+			if pool != nil {
+				ctx = platform.WithPool(ctx, pool)
+			}
+			next.ServeHTTP(w, r.WithContext(ctx))
 		})
 	}
 	return platform.NewRouterWithPinger(nil, mw, Routes())
@@ -233,11 +276,8 @@ func TestDiffPageSemanticAndDensity(t *testing.T) {
 	}
 
 	// Summary counts equal the artifact SQL exactly.
-	db, err := sql.Open("sqlite", "file:"+path+"?mode=ro")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
+	pgpool := testDiffPool(t)
+	db := pgpool
 	gotSummary := map[string][]string{}
 	doc.Find("table").First().Find("tbody tr").Each(func(_ int, row *goquery.Selection) {
 		// The summary renders the plural house label ("Items"); the artifact
@@ -254,13 +294,13 @@ func TestDiffPageSemanticAndDensity(t *testing.T) {
 		want := []int64{}
 		for _, verdict := range []string{"only_live", "only_era", "changed", "unchanged"} {
 			var n int64
-			if err := db.QueryRow(`SELECT COALESCE((SELECT count FROM diff_kind_summary WHERE kind=? AND verdict=?),0)`, kind, verdict).Scan(&n); err != nil {
+			if err := db.QueryRow(context.Background(), `SELECT COALESCE((SELECT "count" FROM public.pg_diff_kind_summary WHERE origin_key=$1 AND kind=$2 AND verdict=$3),0)`, path, kind, verdict).Scan(&n); err != nil {
 				t.Fatal(err)
 			}
 			want = append(want, n)
 		}
 		var total int64
-		if err := db.QueryRow(`SELECT count(*) FROM diff_entity WHERE kind = ?`, kind).Scan(&total); err != nil {
+		if err := db.QueryRow(context.Background(), `SELECT count(*) FROM public.pg_diff_entity WHERE origin_key = $1 AND kind = $2`, path, kind).Scan(&total); err != nil {
 			t.Fatal(err)
 		}
 		want = append(want, total)
@@ -545,7 +585,8 @@ func TestDiffPolicyAndAttachmentGates(t *testing.T) {
 }
 
 func TestDiffHeldArtifactSemanticParity(t *testing.T) {
-	if _, err := os.Stat(oracle2.DefaultDiffDBPath); err != nil {
+	_ = testDiffPool(t)
+	if _, err := os.Stat(testDiffArtifactSQLitePath); err != nil {
 		t.Skip("held diff artifact not present; skipping live artifact test")
 	}
 	if _, err := os.Stat(oracle2.DefaultReleaseIndexPath); err != nil {
@@ -558,7 +599,7 @@ func TestDiffHeldArtifactSemanticParity(t *testing.T) {
 	// ResolveDiffDBPath treats an explicitly empty env as "unattached", so
 	// reattach the held artifact explicitly and use the held release index
 	// (policy comes from its current release).
-	t.Setenv("NOTTHOTT_DIFF_DB", oracle2.DefaultDiffDBPath)
+	t.Setenv("NOTTHOTT_DIFF_DB", testDiffArtifactSQLitePath)
 	t.Setenv("NOTTHOTT_RELEASE_INDEX", oracle2.DefaultReleaseIndexPath)
 
 	h := newDiffRouter(t, "1.60.1.71619")
@@ -575,7 +616,7 @@ func TestDiffHeldArtifactSemanticParity(t *testing.T) {
 		"Where this came from",
 	)
 	// Artifact-kind summary parity against direct SQL on the held artifact.
-	db, err := sql.Open("sqlite", "file:"+oracle2.DefaultDiffDBPath+"?mode=ro")
+	db, err := sql.Open("sqlite", "file:"+testDiffArtifactSQLitePath+"?mode=ro")
 	if err != nil {
 		t.Fatal(err)
 	}
