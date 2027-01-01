@@ -153,14 +153,37 @@ type trackedConn struct {
 	once   sync.Once
 }
 
+// closeLinger bounds how long Close() keeps the read side open after
+// half-closing writes so a peer finishing trailing/zero-byte record writes
+// never observes EPIPE from an abrupt full-duplex close.
+const closeLinger = 50 * time.Millisecond
+
 func (c *trackedConn) Close() error {
 	var err error
 	c.once.Do(func() {
-		err = c.Conn.Close()
+		// Mark closed for shutdown-drain accounting immediately: the response
+		// records have already been written to the socket at this point.
 		c.parent.mu.Lock()
 		delete(c.parent.conns, c)
 		c.parent.mu.Unlock()
 		c.parent.signal()
+
+		cw, canHalfClose := c.Conn.(interface{ CloseWrite() error })
+		if canHalfClose {
+			if cwErr := cw.CloseWrite(); cwErr == nil {
+				// Keep the read side open briefly (bounded) so trailing client
+				// writes land on a live socket instead of a closed one. Drain
+				// stops early as soon as the peer closes its side (EOF).
+				_ = c.Conn.SetReadDeadline(time.Now().Add(closeLinger))
+				var buf [512]byte
+				for {
+					if _, rErr := c.Conn.Read(buf[:]); rErr != nil {
+						break
+					}
+				}
+			}
+		}
+		err = c.Conn.Close()
 	})
 	return err
 }
