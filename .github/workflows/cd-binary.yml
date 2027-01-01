@@ -54,7 +54,6 @@ jobs:
         with:
           # Always run trusted workflow code from github.sha (main on push/dispatch);
           # cd_binary.py checks out and builds the validated target SHA separately.
-          ref: ${{ github.sha }}
           fetch-depth: 0
 
       - name: Deploy target commit
