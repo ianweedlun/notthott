@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"log"
-	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -1182,19 +1181,6 @@ LEFT JOIN public.field_provenance_mat ic ON ic.kind = 'item' AND ic.entity_id = 
 		Page:     f.Page,
 		PageSize: f.PageSize,
 	}, nil
-}
-
-// DefaultSpellClientDB mirrors the pipeline/reputation pinned client export
-// default; NOTTHOTT_CLIENT_DB overrides it (same convention as StandingItemDBPath).
-const DefaultSpellClientDB = "/home/ian/notthott-data/wowf-1.60.1.71619.sqlite"
-
-// ClientSpellDBPath resolves the read-only client SQLite export path using the
-// NOTTHOTT_CLIENT_DB override convention from standing_items.go.
-func ClientSpellDBPath() string {
-	if p := strings.TrimSpace(os.Getenv("NOTTHOTT_CLIENT_DB")); p != "" {
-		return p
-	}
-	return DefaultSpellClientDB
 }
 
 // querySpellIDsForClassSet reads distinct SpellIDs for one SpellClassSet from
