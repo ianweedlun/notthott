@@ -1,0 +1,81 @@
+# Manual PG provenance apply workflow on the PUBLIC ianweedlun/notthott repo.
+# Public-repo security rationale:
+# - `workflow_dispatch` ONLY: PG writes NEVER run automatically on merge (`push`) and
+#   never on untrusted PR code (no pull_request / pull_request_target / workflow_run).
+# - Job `if` hard-guards repository == ianweedlun/notthott and event == workflow_dispatch.
+# - `environment: prod` enables GitHub Environment protection rules / required reviewers.
+# - GITHUB_TOKEN is read-only (`contents: read`); no write scopes or secret env dumps.
+# - Runner labels [self-hosted, notthott-prod] run as user `ian` via a user systemd service;
+#   shares `notthott-cd-prod` concurrency group so PG apply never overlaps a binary restart.
+# - Inputs are mapped into env vars and passed quoted; pg_apply.py re-validates tool name,
+#   64-hex SHA on origin/main, and refuses to run during active Dwight QA. All subprocess
+#   output and DSNs are captured and redacted before reaching public job logs or summaries.
+name: pg-apply
+
+on:
+  workflow_dispatch:
+    inputs:
+      tool:
+        description: 'PG provenance tool to apply'
+        type: choice
+        required: true
+        options:
+          - pgforeverdbloot
+          - pgforeverdbcore
+      sha:
+        description: 'Full 64-hex commit SHA on origin/main containing the tool'
+        type: string
+        required: true
+      kanban_card:
+        description: 'Optional Kanban task id for the redacted apply receipt comment'
+        type: string
+        required: false
+        default: ''
+      next_wave:
+        description: 'Optional wave key in .github/waves/<wave_key>.json to release after apply'
+        type: string
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+env:
+  GH_CONFIG_DIR: /home/ian/.config/gh
+  GIT_TERMINAL_PROMPT: '0'
+  TMPDIR: /home/ian/notthott-backups/go-tmp
+  GOTMPDIR: /home/ian/notthott-backups/go-tmp
+
+concurrency:
+  group: notthott-cd-prod
+  cancel-in-progress: false
+
+jobs:
+  apply:
+    runs-on: [self-hosted, notthott-prod]
+    environment: prod
+    permissions:
+      contents: read
+    if: ${{ github.repository == 'ianweedlun/notthott' && github.event_name == 'workflow_dispatch' }}
+    steps:
+      - name: Checkout workflow commit
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+
+      - name: Apply PG provenance
+        env:
+          TOOL_INPUT: ${{ inputs.tool }}
+          SHA_INPUT: ${{ inputs.sha }}
+          NEXT_WAVE: ${{ inputs.next_wave }}
+          CARD: ${{ inputs.kanban_card }}
+        run: |
+          set -euo pipefail
+          args=(--tool "$TOOL_INPUT" --sha "$SHA_INPUT")
+          if [ -n "$NEXT_WAVE" ]; then
+            args+=(--next_wave "$NEXT_WAVE")
+          fi
+          if [ -n "$CARD" ]; then
+            args+=(--kanban_card "$CARD")
+          fi
+          python3 scripts/cd/pg_apply.py "${args[@]}"
