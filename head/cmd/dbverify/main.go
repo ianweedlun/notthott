@@ -104,6 +104,7 @@ func run(ctx context.Context, args []string, out, errOut io.Writer) error {
 	expectedHash := fs.String("expected-reprohash", "", "expected deterministic reprohash hex (optional)")
 	baseURL := fs.String("base-url", "", "base URL of running notthott server for DB<->HTTP checks (optional)")
 	canonSample := fs.Int("canon-sample", 40, "number of real winners to check in non-fixture HTTP mode")
+	wave2Sidecars := fs.Bool("wave2-sidecars", false, "verify Wave 2 sidecar tables against Vault provenance and print a JSON report")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -128,6 +129,10 @@ func run(ctx context.Context, args []string, out, errOut io.Writer) error {
 		return fmt.Errorf("connect db: %w", err)
 	}
 	defer pool.Close()
+
+	if *wave2Sidecars {
+		return runWave2Sidecars(ctx, pool, out)
+	}
 
 	stats := &checkStats{}
 
