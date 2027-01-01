@@ -9,7 +9,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
@@ -20,6 +19,7 @@ import (
 	"github.com/ianweedlun/notthott/head/internal/platform"
 	"github.com/ianweedlun/notthott/head/internal/surfaces/apiv1"
 	"github.com/ianweedlun/notthott/head/internal/surfaces/reputation"
+	"github.com/jackc/pgx/v5/pgxpool"
 	_ "modernc.org/sqlite"
 )
 
@@ -69,60 +69,110 @@ func TestStandingTierLabelsAndGroupingHermetic(t *testing.T) {
 	}
 }
 
-func TestLoadStandingItemsTempSQLiteHermetic(t *testing.T) {
-	dir := t.TempDir()
-	dbFile := filepath.Join(dir, "client.sqlite")
-	db, err := sql.Open("sqlite", dbFile)
-	if err != nil {
-		t.Fatal(err)
-	}
-	_, err = db.Exec(`
-		CREATE TABLE ItemSparse (ID INTEGER PRIMARY KEY, MinFactionID INTEGER, MinReputation INTEGER, Display_lang TEXT);
-		INSERT INTO ItemSparse (ID, MinFactionID, MinReputation) VALUES
-			(101, 509, 5), (102, 509, 7), (103, 509, 4), (104, 509, 5), (201, 510, 6), (999, 0, 7);
-	`)
-	if err != nil {
-		t.Fatal(err)
-	}
-	db.Close()
-
+func TestLoadStandingItemsNilPoolAndPGSidecar(t *testing.T) {
 	ctx := context.Background()
-	items, err := reputation.LoadStandingRequirementItems(ctx, nil, 509, dbFile)
-	if err != nil {
-		t.Fatalf("LoadStandingRequirementItems: %v", err)
+	// Nil pool must return a clean error (no panic) so callers fall back.
+	items, err := reputation.LoadStandingRequirementItems(ctx, nil, 509, "")
+	if err == nil {
+		t.Fatalf("LoadStandingRequirementItems(nil pool) err = nil, items = %v, want clean error fallback", items)
 	}
-	var ids []int64
-	var reps []int
-	for _, it := range items {
-		ids = append(ids, it.ItemID)
-		reps = append(reps, it.MinReputation)
-		if it.MinFactionID != 509 {
-			t.Fatalf("item %d min_faction_id = %d, want 509", it.ItemID, it.MinFactionID)
-		}
-		if it.Name != nil {
-			t.Fatalf("item %d name = %v, want nil without PG names (never invented)", it.ItemID, *it.Name)
-		}
-	}
-	if fmt.Sprint(ids) != "[102 101 104 103]" || fmt.Sprint(reps) != "[7 5 5 4]" {
-		t.Fatalf("ids=%v reps=%v, want tier-desc order", ids, reps)
+	if items != nil {
+		t.Fatalf("LoadStandingRequirementItems(nil pool) items = %v, want nil", items)
 	}
 
-	zero, err := reputation.LoadStandingRequirementItems(ctx, nil, 72, dbFile)
-	if err != nil {
-		t.Fatalf("zero-item faction load: %v", err)
-	}
-	if zero == nil || len(zero) != 0 {
-		t.Fatalf("zero-item faction result = %#v, want non-nil empty slice", zero)
-	}
-	b, _ := json.Marshal(zero)
-	if string(b) != "[]" {
-		t.Fatalf("zero-item JSON = %s, want []", b)
-	}
-
-	t.Setenv("NOTTHOTT_CLIENT_DB", dbFile)
-	if got := reputation.StandingItemDBPath(""); got != dbFile {
-		t.Fatalf("StandingItemDBPath env override = %q, want %q", got, dbFile)
-	}
+	t.Run("pg_sidecar", func(t *testing.T) {
+		dsn := os.Getenv("REPUTATION_TEST_PG_DSN")
+		if dsn == "" {
+			t.Skip("REPUTATION_TEST_PG_DSN not set; skipping PG sidecar standing-items gate")
+		}
+		pctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+		defer cancel()
+		pool, err := pgxpool.New(pctx, dsn)
+		if err != nil {
+			t.Fatalf("open REPUTATION_TEST_PG_DSN pool: %v", err)
+		}
+		defer pool.Close()
+		for _, stmt := range []string{
+			`CREATE TABLE IF NOT EXISTS public.pg_item_sparse_faction (origin_key text NOT NULL, snapshot_id bigint NOT NULL, item_id bigint NOT NULL, min_faction_id bigint NOT NULL, min_reputation bigint NOT NULL, PRIMARY KEY (snapshot_id, item_id))`,
+			`CREATE TABLE IF NOT EXISTS public.field_provenance_mat (kind text NOT NULL, entity_id text NOT NULL, property text NOT NULL, value_json jsonb NOT NULL, rank text NOT NULL, layer text NOT NULL, source text, target_build text, statement_count bigint NOT NULL, all_statements text)`,
+		} {
+			if _, err := pool.Exec(pctx, stmt); err != nil {
+				t.Fatalf("create test table: %v", err)
+			}
+		}
+		clean := func(c context.Context) {
+			_, _ = pool.Exec(c, `DELETE FROM public.pg_item_sparse_faction WHERE min_faction_id = 999901 OR snapshot_id = -999001`)
+			_, _ = pool.Exec(c, `DELETE FROM public.field_provenance_mat WHERE kind = 'item' AND property = 'name' AND entity_id IN ('101','102','103','104')`)
+		}
+		clean(pctx)
+		t.Cleanup(func() {
+			cctx, ccancel := context.WithTimeout(context.Background(), 10*time.Second)
+			defer ccancel()
+			clean(cctx)
+		})
+		seed := []struct {
+			origin string
+			item   int64
+			faith  int64
+			rep    int64
+		}{
+			{"client-db2-item-sparse-faction", 101, 999901, 5},
+			{"client-db2-item-sparse-faction", 102, 999901, 7},
+			{"client-db2-item-sparse-faction", 103, 999901, 4},
+			{"client-db2-item-sparse-faction", 104, 999901, 5},
+			{"client-db2-item-sparse-faction", 201, 999902, 6},
+			{"other-origin", 105, 999901, 7},
+		}
+		for _, s := range seed {
+			if _, err := pool.Exec(pctx, `INSERT INTO public.pg_item_sparse_faction (origin_key, snapshot_id, item_id, min_faction_id, min_reputation) VALUES ($1, -999001, $2, $3, $4)`, s.origin, s.item, s.faith, s.rep); err != nil {
+				t.Fatalf("seed sidecar row %v: %v", s, err)
+			}
+		}
+		for _, n := range []struct {
+			id   string
+			name string
+		}{{"101", "Alpha Item"}, {"102", "Top Item"}, {"103", "Low Item"}} {
+			if _, err := pool.Exec(pctx, `INSERT INTO public.field_provenance_mat (kind, entity_id, property, value_json, rank, layer, source, target_build, statement_count, all_statements) VALUES ('item', $1, 'name', to_jsonb($2::text), 'test', 'test', 'test', 'test', 1, '') ON CONFLICT DO NOTHING`, n.id, n.name); err != nil {
+				t.Fatalf("seed item name %s: %v", n.id, err)
+			}
+		}
+		got, err := reputation.LoadStandingRequirementItems(pctx, pool, 999901, "")
+		if err != nil {
+			t.Fatalf("LoadStandingRequirementItems(PG sidecar): %v", err)
+		}
+		var ids []int64
+		var reps []int
+		for _, it := range got {
+			ids = append(ids, it.ItemID)
+			reps = append(reps, it.MinReputation)
+			if it.MinFactionID != 999901 {
+				t.Fatalf("item %d min_faction_id = %d, want 999901", it.ItemID, it.MinFactionID)
+			}
+			if it.MinReputationLabel != reputation.StandingMinReputationLabel(it.MinReputation) {
+				t.Fatalf("item %d label = %q, want %q", it.ItemID, it.MinReputationLabel, reputation.StandingMinReputationLabel(it.MinReputation))
+			}
+		}
+		if fmt.Sprint(ids) != "[102 101 104 103]" || fmt.Sprint(reps) != "[7 5 5 4]" {
+			t.Fatalf("ids=%v reps=%v, want [102 101 104 103] [7 5 5 4]", ids, reps)
+		}
+		if got[0].Name == nil || *got[0].Name != "Top Item" {
+			t.Fatalf("item 102 name = %v, want Top Item", got[0].Name)
+		}
+		if got[2].Name != nil {
+			t.Fatalf("item 104 name = %v, want nil (no seeded name)", *got[2].Name)
+		}
+		zero, err := reputation.LoadStandingRequirementItems(pctx, pool, 999999, "")
+		if err != nil {
+			t.Fatalf("zero-item faction load: %v", err)
+		}
+		if zero == nil || len(zero) != 0 {
+			t.Fatalf("zero-item faction result = %#v, want non-nil empty slice", zero)
+		}
+		b, _ := json.Marshal(zero)
+		if string(b) != "[]" {
+			t.Fatalf("zero-item JSON = %s, want []", b)
+		}
+	})
 }
 
 func TestFactionStandingItemsLiveParity(t *testing.T) {
@@ -143,7 +193,10 @@ func TestFactionStandingItemsLiveParity(t *testing.T) {
 	defer pool.Close()
 
 	// Independent read-only client SQLite ground truth.
-	clientPath := reputation.StandingItemDBPath("")
+	clientPath := os.Getenv("NOTTHOTT_CLIENT_DB")
+	if clientPath == "" {
+		clientPath = "/home/ian/notthott-data/wowf-1.60.1.71619.sqlite"
+	}
 	cdb, err := sql.Open("sqlite", "file:"+clientPath+"?mode=ro")
 	if err != nil {
 		t.Fatalf("open client sqlite: %v", err)
