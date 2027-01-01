@@ -2,7 +2,6 @@ package records_test
 
 import (
 	"context"
-	"database/sql"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -19,7 +18,6 @@ import (
 	"github.com/ianweedlun/notthott/head/internal/semtest"
 	"github.com/ianweedlun/notthott/head/internal/surfaces/apiv1"
 	"github.com/ianweedlun/notthott/head/internal/surfaces/records"
-	_ "modernc.org/sqlite"
 )
 
 const (
@@ -29,27 +27,18 @@ const (
 
 type diffFixture struct {
 	diffPath string
-	db       *sql.DB
+	meta     map[string]string
+	rows     []records.ItemDiffTestRow
+}
+
+func (f *diffFixture) context(ctx context.Context) context.Context {
+	return records.WithItemDiffRowsForTest(ctx, f.meta, f.rows)
 }
 
 func newItemDiffFixture(t *testing.T, liveVersion, liveKey, liveFileName string) *diffFixture {
 	t.Helper()
 	dir := t.TempDir()
 	path := filepath.Join(dir, "diff-fixture-71619.sqlite")
-	db, err := sql.Open("sqlite", path)
-	if err != nil {
-		t.Fatalf("open fixture sqlite: %v", err)
-	}
-	stmts := []string{
-		`CREATE TABLE diff_meta(key TEXT PRIMARY KEY, value TEXT)`,
-		`CREATE TABLE diff_entity(kind TEXT, entity_id TEXT, verdict TEXT, changed_fields_json TEXT, live_hash TEXT, era_hash TEXT)`,
-		`CREATE TABLE diff_table(table_name TEXT, category TEXT, only_live INT)`,
-	}
-	for _, s := range stmts {
-		if _, err := db.Exec(s); err != nil {
-			t.Fatalf("schema fixture: %v", err)
-		}
-	}
 	meta := map[string]string{
 		"diff.tool_version":        "diff-v0-1",
 		"diff.schema_version":      "1",
@@ -62,37 +51,21 @@ func newItemDiffFixture(t *testing.T, liveVersion, liveKey, liveFileName string)
 		"era._meta.build_version":  testEraPin,
 		"era._meta.build_key":      "era-key-1159",
 	}
-	for k, v := range meta {
-		if _, err := db.Exec(`INSERT INTO diff_meta(key,value) VALUES (?,?)`, k, v); err != nil {
-			t.Fatalf("insert meta: %v", err)
-		}
+	rows := []records.ItemDiffTestRow{
+		{Kind: "item", EntityID: "101", Verdict: "only_live", ChangedFieldsJSON: `{}`},
+		{Kind: "item", EntityID: "102", Verdict: "changed", ChangedFieldsJSON: `{"subclass":"changed","quality":"changed"}`},
+		{Kind: "item", EntityID: "103", Verdict: "changed", ChangedFieldsJSON: `{"name":"changed","class":"changed","item_level":"changed","quality":"changed","subclass":"changed"}`},
+		{Kind: "item", EntityID: "104", Verdict: "unchanged", ChangedFieldsJSON: `{}`},
+		{Kind: "item", EntityID: "105", Verdict: "only_era", ChangedFieldsJSON: `{}`},
+		{Kind: "spell", EntityID: "101", Verdict: "only_live", ChangedFieldsJSON: `{}`},
 	}
-	rows := [][4]string{
-		{"item", "101", "only_live", `{}`},
-		{"item", "102", "changed", `{"subclass":"changed","quality":"changed"}`},
-		{"item", "103", "changed", `{"name":"changed","class":"changed","item_level":"changed","quality":"changed","subclass":"changed"}`},
-		{"item", "104", "unchanged", `{}`},
-		{"item", "105", "only_era", `{}`},
-		{"spell", "101", "only_live", `{}`},
-	}
-	for _, r := range rows {
-		if _, err := db.Exec(`INSERT INTO diff_entity(kind,entity_id,verdict,changed_fields_json) VALUES (?,?,?,?)`, r[0], r[1], r[2], r[3]); err != nil {
-			t.Fatalf("insert entity: %v", err)
-		}
-	}
-	// Deliberate decoy in diff_table: badge code must never read it.
-	if _, err := db.Exec(`INSERT INTO diff_table(table_name,category,only_live) VALUES ('Item','shared',99999)`); err != nil {
-		t.Fatalf("insert decoy diff_table: %v", err)
-	}
-	t.Cleanup(func() { db.Close() })
-
 	t.Setenv("NOTTHOTT_DIFF_PATH", path)
 	t.Setenv("NOTTHOTT_DIFF_DB", path)
 	t.Setenv("NOTTHOTT_DIFF_POLICY", "live_vs_era")
 	// Point release index at a nonexistent file so ambient operator release
 	// index never leaks into fixture expectations; override policy is explicit.
 	t.Setenv("NOTTHOTT_RELEASE_INDEX", filepath.Join(dir, "no-release-index.json"))
-	return &diffFixture{diffPath: path, db: db}
+	return &diffFixture{diffPath: path, meta: meta, rows: rows}
 }
 
 type itemDiffQuerier struct {
@@ -205,11 +178,15 @@ func (s itemDiffAPIStore) AskSuggestions(context.Context, string) ([]askengine.C
 	return nil, nil
 }
 
-func itemDiffHTMLGet(t *testing.T, target, servedBuild string) (int, string, *goquery.Document) {
+func itemDiffHTMLGet(t *testing.T, f *diffFixture, target, servedBuild string) (int, string, *goquery.Document) {
 	t.Helper()
 	base := platform.NewRouter(nil, records.Routes())
 	h := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		base.ServeHTTP(w, r.WithContext(records.WithQuerier(r.Context(), itemDiffQuerier{servedBuild: servedBuild})))
+		ctx := records.WithQuerier(r.Context(), itemDiffQuerier{servedBuild: servedBuild})
+		if f != nil {
+			ctx = f.context(ctx)
+		}
+		base.ServeHTTP(w, r.WithContext(ctx))
 	})
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, target, nil))
@@ -220,11 +197,14 @@ func itemDiffHTMLGet(t *testing.T, target, servedBuild string) (int, string, *go
 	return rec.Code, rec.Body.String(), doc
 }
 
-func itemDiffAPIGet(t *testing.T, target string, build apiv1.BuildInfo) (int, map[string]any) {
+func itemDiffAPIGet(t *testing.T, f *diffFixture, target string, build apiv1.BuildInfo) (int, map[string]any) {
 	t.Helper()
 	base := platform.NewRouter(nil, apiv1.Routes())
 	h := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		ctx := apiv1.WithStore(r.Context(), itemDiffAPIStore{build: build})
+		if f != nil {
+			ctx = f.context(ctx)
+		}
 		base.ServeHTTP(w, r.WithContext(ctx))
 	})
 	rec := httptest.NewRecorder()
@@ -237,8 +217,8 @@ func itemDiffAPIGet(t *testing.T, target string, build apiv1.BuildInfo) (int, ma
 }
 
 func TestItemDiffHTMLBrowseBadgesAndNoVerdict(t *testing.T) {
-	newItemDiffFixture(t, testLivePin, "2544a6cbf19971cf97258bcc87b3285c", "wowf-"+testLivePin+".sqlite")
-	code, raw, doc := itemDiffHTMLGet(t, "/items", testLivePin)
+	f := newItemDiffFixture(t, testLivePin, "2544a6cbf19971cf97258bcc87b3285c", "wowf-"+testLivePin+".sqlite")
+	code, raw, doc := itemDiffHTMLGet(t, f, "/items", testLivePin)
 	if code != http.StatusOK {
 		t.Fatalf("GET /items status = %d, want 200", code)
 	}
@@ -302,10 +282,10 @@ func TestItemDiffHTMLBrowseBadgesAndNoVerdict(t *testing.T) {
 }
 
 func TestItemDiffHTMLDetailBadges(t *testing.T) {
-	newItemDiffFixture(t, testLivePin, "k", "wowf-"+testLivePin+".sqlite")
+	f := newItemDiffFixture(t, testLivePin, "k", "wowf-"+testLivePin+".sqlite")
 	// changed detail 102: human "Differs from Classic" badge + field labels visible,
 	// raw field list preserved inside a closed <details>.
-	code, raw, doc := itemDiffHTMLGet(t, "/items/102", testLivePin)
+	code, raw, doc := itemDiffHTMLGet(t, f, "/items/102", testLivePin)
 	if code != http.StatusOK {
 		t.Fatalf("/items/102 status = %d", code)
 	}
@@ -326,17 +306,17 @@ func TestItemDiffHTMLDetailBadges(t *testing.T) {
 		t.Errorf("detail 102 provenance drawer missing Diff status row")
 	}
 	// unchanged detail 104: no badge, no no-verdict note.
-	_, raw104, doc104 := itemDiffHTMLGet(t, "/items/104", testLivePin)
+	_, raw104, doc104 := itemDiffHTMLGet(t, f, "/items/104", testLivePin)
 	if doc104.Find(".diff-verdict-badge, .diff-no-verdict").Length() != 0 || strings.Contains(raw104, "New in Forever") {
 		t.Errorf("unchanged detail 104 rendered badge: %v", doc104.Find(".diff-verdict-badge").Length())
 	}
 	// absent detail 106: explicit no-verdict state, no badge.
-	_, _, doc106 := itemDiffHTMLGet(t, "/items/106", testLivePin)
+	_, _, doc106 := itemDiffHTMLGet(t, f, "/items/106", testLivePin)
 	if doc106.Find(".diff-verdict-badge").Length() != 0 || strings.TrimSpace(doc106.Find(".diff-no-verdict").Text()) != "no verdict in pinned diff" {
 		t.Errorf("detail 106 expected no badge + explicit no-verdict note")
 	}
 	// only_era detail 105: no badge, never labelled Only in Era on live page.
-	_, raw105, doc105 := itemDiffHTMLGet(t, "/items/105", testLivePin)
+	_, raw105, doc105 := itemDiffHTMLGet(t, f, "/items/105", testLivePin)
 	if doc105.Find(".diff-verdict-badge").Length() != 0 || strings.Contains(raw105, "Only in Era") {
 		t.Errorf("only_era detail 105 must not render an Era-only badge on live page")
 	}
@@ -344,10 +324,10 @@ func TestItemDiffHTMLDetailBadges(t *testing.T) {
 
 func TestItemDiffPinGateMismatchHTMLAndAPI(t *testing.T) {
 	// Diff pinned to 71542 while served build is 71619.
-	newItemDiffFixture(t, "1.60.1.71542", "old-key-71542", "wowf-1.60.1.71542.sqlite")
+	f := newItemDiffFixture(t, "1.60.1.71542", "old-key-71542", "wowf-1.60.1.71542.sqlite")
 	wantNote := "diff pinned to 1.60.1.71542; served build " + testLivePin
 
-	code, raw, doc := itemDiffHTMLGet(t, "/items", testLivePin)
+	code, raw, doc := itemDiffHTMLGet(t, f, "/items", testLivePin)
 	if code != http.StatusOK {
 		t.Fatalf("GET /items status = %d", code)
 	}
@@ -361,7 +341,7 @@ func TestItemDiffPinGateMismatchHTMLAndAPI(t *testing.T) {
 		t.Errorf("pin mismatch note must render inside footer provenance drawer")
 	}
 
-	_, _, docDetail := itemDiffHTMLGet(t, "/items/102", testLivePin)
+	_, _, docDetail := itemDiffHTMLGet(t, f, "/items/102", testLivePin)
 	if docDetail.Find(".diff-verdict-badge, .diff-no-verdict").Length() != 0 {
 		t.Errorf("pin mismatch: detail page rendered badges")
 	}
@@ -371,7 +351,7 @@ func TestItemDiffPinGateMismatchHTMLAndAPI(t *testing.T) {
 
 	// API on pin mismatch: diff_status = unavailable_pin_mismatch, rows omit diff_verdict.
 	bInfo := apiv1.BuildInfo{Version: testLivePin, BuildKey: "served-key"}
-	code, body := itemDiffAPIGet(t, "/api/v1/items", bInfo)
+	code, body := itemDiffAPIGet(t, f, "/api/v1/items", bInfo)
 	if code != http.StatusOK {
 		t.Fatalf("API /api/v1/items status = %d", code)
 	}
@@ -390,24 +370,24 @@ func TestItemDiffPinGateMismatchHTMLAndAPI(t *testing.T) {
 	}
 
 	// Build-key mismatch alone (version equal) also closes the gate for API.
-	newItemDiffFixture(t, testLivePin, "diff-key", "wowf-"+testLivePin+".sqlite")
-	_, bodyKeyMis := itemDiffAPIGet(t, "/api/v1/items", apiv1.BuildInfo{Version: testLivePin, BuildKey: "different-served-key"})
+	f = newItemDiffFixture(t, testLivePin, "diff-key", "wowf-"+testLivePin+".sqlite")
+	_, bodyKeyMis := itemDiffAPIGet(t, f, "/api/v1/items", apiv1.BuildInfo{Version: testLivePin, BuildKey: "different-served-key"})
 	if bodyKeyMis["diff_status"] != records.ItemDiffStatusPinMismatch {
 		t.Errorf("build-key mismatch diff_status = %v, want unavailable_pin_mismatch", bodyKeyMis["diff_status"])
 	}
 }
 
 func TestItemDiffAPIFieldsAndSequenceParity(t *testing.T) {
-	newItemDiffFixture(t, testLivePin, "live-key", "wowf-"+testLivePin+".sqlite")
+	f := newItemDiffFixture(t, testLivePin, "live-key", "wowf-"+testLivePin+".sqlite")
 	build := apiv1.BuildInfo{Version: testLivePin, BuildKey: "live-key"}
-	code, body := itemDiffAPIGet(t, "/api/v1/items", build)
+	code, body := itemDiffAPIGet(t, f, "/api/v1/items", build)
 	if code != http.StatusOK {
 		t.Fatalf("API /api/v1/items status = %d", code)
 	}
 	if body["diff_status"] != records.ItemDiffStatusOK {
 		t.Fatalf("API diff_status = %v, want ok", body["diff_status"])
 	}
-	_, _, doc := itemDiffHTMLGet(t, "/items", testLivePin)
+	_, _, doc := itemDiffHTMLGet(t, f, "/items", testLivePin)
 	var htmlVerdicts []string
 	doc.Find(browseRowSelector).Each(func(_ int, s *goquery.Selection) {
 		v, _ := s.Attr("data-diff-verdict")
@@ -441,12 +421,12 @@ func TestItemDiffAPIFieldsAndSequenceParity(t *testing.T) {
 	}
 	// Strictly item-only: non-item HTML and API carry zero badge/verdict artifacts.
 	for _, p := range []string{"/spells", "/quests", "/npcs", "/objects"} {
-		_, nraw, ndoc := itemDiffHTMLGet(t, p, testLivePin)
+		_, nraw, ndoc := itemDiffHTMLGet(t, f, p, testLivePin)
 		if strings.Contains(nraw, "New in Forever") || strings.Contains(nraw, "no verdict in pinned diff") || ndoc.Find(".diff-verdict-badge").Length() > 0 {
 			t.Errorf("non-item %s leaked item badges", p)
 		}
 	}
-	_, qbody := itemDiffAPIGet(t, "/api/v1/quests", build)
+	_, qbody := itemDiffAPIGet(t, f, "/api/v1/quests", build)
 	if _, ok := qbody["diff_status"]; ok {
 		t.Errorf("/api/v1/quests must not carry diff_status")
 	}
@@ -459,7 +439,7 @@ func TestItemDiffAPIFieldsAndSequenceParity(t *testing.T) {
 
 func TestItemDiffUnavailableAndPolicyGates(t *testing.T) {
 	f := newItemDiffFixture(t, testLivePin, "k", "wowf-"+testLivePin+".sqlite")
-	// Missing SQLite file (mode=ro must not create it): unavailable, zero badges.
+	// No PG pool and no injected fixture: unavailable, zero badges.
 	missing := filepath.Join(t.TempDir(), "does-not-exist.sqlite")
 	t.Setenv("NOTTHOTT_DIFF_PATH", missing)
 	dr := records.LookupItemDiffs(context.Background(), testLivePin, "", []string{"101"})
@@ -469,29 +449,23 @@ func TestItemDiffUnavailableAndPolicyGates(t *testing.T) {
 	if _, err := os.Stat(missing); !os.IsNotExist(err) {
 		t.Errorf("mode=ro must never create missing SQLite file (err=%v)", err)
 	}
-	_, raw, doc := itemDiffHTMLGet(t, "/items", testLivePin)
+	_, raw, doc := itemDiffHTMLGet(t, nil, "/items", testLivePin)
 	if doc.Find(".diff-verdict-badge, .diff-no-verdict").Length() != 0 || strings.Contains(raw, "New in Forever") {
 		t.Errorf("unavailable diff DB rendered badges")
 	}
 
 	// live_only publication policy rejects cross-product diff (like /diff 503).
-	_ = f
 	t.Setenv("NOTTHOTT_DIFF_PATH", f.diffPath)
 	t.Setenv("NOTTHOTT_DIFF_POLICY", "live_only")
-	drPol := records.LookupItemDiffs(context.Background(), testLivePin, "", []string{"101"})
+	drPol := records.LookupItemDiffs(f.context(context.Background()), testLivePin, "", []string{"101"})
 	if drPol.Status != records.ItemDiffStatusUnavailable {
 		t.Errorf("live_only cross-product status = %s, want diff_unavailable", drPol.Status)
 	}
 	// PTR namespace pin rejected under every policy.
-	fdb := f.db
-	if _, err := fdb.Exec(`UPDATE diff_meta SET value = '1.60.2.71567' WHERE key = 'live._meta.build_version'`); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := fdb.Exec(`UPDATE diff_meta SET value = 'wowf-1.60.2.71567.sqlite' WHERE key = 'live.file_name'`); err != nil {
-		t.Fatal(err)
-	}
+	f.meta["live._meta.build_version"] = "1.60.2.71567"
+	f.meta["live.file_name"] = "wowf-1.60.2.71567.sqlite"
 	t.Setenv("NOTTHOTT_DIFF_POLICY", "live_vs_era")
-	if drPTR := records.LookupItemDiffs(context.Background(), "1.60.2.71567", "", []string{"101"}); drPTR.Status == records.ItemDiffStatusOK {
+	if drPTR := records.LookupItemDiffs(f.context(context.Background()), "1.60.2.71567", "", []string{"101"}); drPTR.Status == records.ItemDiffStatusOK {
 		t.Errorf("PTR diff pin must never publish badges")
 	}
 }

@@ -2,7 +2,6 @@ package records
 
 import (
 	"context"
-	"database/sql"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -14,20 +13,18 @@ import (
 
 	"github.com/a-h/templ"
 	"github.com/ianweedlun/notthott/head/internal/oracle2"
-	_ "modernc.org/sqlite"
+	"github.com/ianweedlun/notthott/head/internal/platform"
 )
 
 // Shared item diff badge / verdict mapping used by BOTH the HTML /items browse
 // and detail pages and the JSON /api/v1/items list so page and API verdict
 // sequences agree by construction.
 //
-// Source of truth: ONLY diff_entity (never diff_table) in the exact pinned
-// diff SQLite file /diff serves. Path resolution mirrors /diff's
-// resolveDiffDBPath: NOTTHOTT_DIFF_PATH first, then
-// oracle2.ResolveDiffDBPath() (NOTTHOTT_DIFF_DB, then the held default).
-// Every lookup opens that file read-only (?mode=ro) once per request, runs one
-// batched WHERE kind='item' AND entity_id IN (...) query for the page's IDs
-// (plus one small diff_meta read), and keeps NO package-level memo caches (D1).
+// Source of truth: ONLY the PG pg_diff_entity sidecar (never pg_diff_table)
+// at origin_key 'artifact-diff-forever-vs-era'. Every lookup runs one batched
+// pgx query for the page's IDs (plus one small pg_diff_meta read) and keeps
+// NO package-level memo caches (D1). ItemDiffDBPath is retained only for the
+// DiffID stem and artifact-path callers.
 
 const (
 	ItemVerdictNew       = "new_in_forever"
@@ -97,7 +94,7 @@ type ItemDiffBadgeVM struct {
 	ProvText      string
 }
 
-// ItemDiffDBPath resolves the exact diff SQLite path the HTML /diff page reads.
+// ItemDiffDBPath resolves the configured diff artifact path.
 func ItemDiffDBPath() string {
 	if v := strings.TrimSpace(os.Getenv("NOTTHOTT_DIFF_PATH")); v != "" {
 		return v
@@ -302,7 +299,7 @@ func ItemDiffRowAttrs(kind, verdict string) templ.Attributes {
 	return templ.Attributes{"data-diff-verdict": verdict}
 }
 
-// LookupItemDiffs opens the /diff SQLite artifact read-only once for item rows.
+// LookupItemDiffs reads the PG diff sidecar once for item rows.
 func LookupItemDiffs(ctx context.Context, servedBuild, servedBuildKey string, ids []string) *ItemDiffResult {
 	return LookupKindDiffs(ctx, "item", servedBuild, servedBuildKey, ids)
 }
@@ -337,53 +334,45 @@ func LookupKindDiffsForDetail(ctx context.Context, kind, servedBuild, servedBuil
 	return res
 }
 
-// LookupKindDiffs opens the /diff SQLite artifact read-only once, checks the
-// publication policy and live build pin gate, and batch-reads diff_entity for
-// the given kind ('item', 'spell' or 'quest') in ids in a single query. Never
-// reads diff_table and never caches across calls.
-func LookupKindDiffs(ctx context.Context, kind, servedBuild, servedBuildKey string, ids []string) *ItemDiffResult {
+// ItemDiffTestRow is one diff-entity row supplied to hermetic tests through
+// WithItemDiffRowsForTest (the PG columns kind/entity_id/verdict/
+// changed_fields_json).
+type ItemDiffTestRow struct {
+	Kind              string
+	EntityID          string
+	Verdict           string
+	ChangedFieldsJSON string
+}
+
+type itemDiffFixture struct {
+	meta map[string]string
+	rows []ItemDiffTestRow
+}
+
+type itemDiffFixtureContextKey struct{}
+
+// WithItemDiffRowsForTest injects diff meta/entity fixture rows for hermetic
+// tests. Production requests never carry this hook and always hit PG.
+func WithItemDiffRowsForTest(ctx context.Context, meta map[string]string, rows []ItemDiffTestRow) context.Context {
+	return context.WithValue(ctx, itemDiffFixtureContextKey{}, itemDiffFixture{meta: meta, rows: rows})
+}
+
+func itemDiffIDStem() string {
+	stem := filepath.Base(ItemDiffDBPath())
+	if i := strings.LastIndex(stem, "."); i > 0 {
+		stem = stem[:i]
+	}
+	if stem == "." || stem == "/" {
+		return ""
+	}
+	return stem
+}
+
+// buildItemDiffResultFromRows applies the pin gate / policy checks and builds
+// the result over meta and rows filtered to kind. Both the PG path and the
+// test-injection path call it so assembly logic is shared exactly.
+func buildItemDiffResultFromRows(ctx context.Context, meta map[string]string, rows []ItemDiffTestRow, kind, servedBuild, servedBuildKey string, ids []string) *ItemDiffResult {
 	res := &ItemDiffResult{Status: ItemDiffStatusUnavailable}
-	if kind != "item" && kind != "spell" && kind != "quest" {
-		return res
-	}
-	path := ItemDiffDBPath()
-	if strings.TrimSpace(path) == "" {
-		return res
-	}
-	abs, err := filepath.Abs(path)
-	if err != nil {
-		return res
-	}
-	db, err := sql.Open("sqlite", "file:"+abs+"?mode=ro")
-	if err != nil {
-		return res
-	}
-	defer db.Close()
-	db.SetMaxOpenConns(1)
-
-	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
-	defer cancel()
-
-	meta := map[string]string{}
-	mrows, err := db.QueryContext(ctx, `SELECT key, value FROM diff_meta`)
-	if err != nil {
-		return res
-	}
-	for mrows.Next() {
-		var k string
-		var v sql.NullString
-		if err := mrows.Scan(&k, &v); err != nil {
-			mrows.Close()
-			return res
-		}
-		meta[k] = v.String
-	}
-	if err := mrows.Err(); err != nil {
-		mrows.Close()
-		return res
-	}
-	mrows.Close()
-
 	liveVer := meta["live._meta.build_version"]
 	eraVer := meta["era._meta.build_version"]
 	if liveVer == "" || eraVer == "" {
@@ -395,16 +384,12 @@ func LookupKindDiffs(ctx context.Context, kind, servedBuild, servedBuildKey stri
 	eraProd := meta["era._meta.product"]
 	liveFile := meta["live.file_name"]
 
-	stem := filepath.Base(abs)
-	if i := strings.LastIndex(stem, "."); i > 0 {
-		stem = stem[:i]
-	}
 	res.Pair = &ItemDiffBuildPair{
 		LiveVersion:  liveVer,
 		EraVersion:   eraVer,
 		LiveBuildKey: liveKey,
 		EraBuildKey:  eraKey,
-		DiffID:       stem,
+		DiffID:       itemDiffIDStem(),
 	}
 	cross := liveProd != eraProd && liveProd != "" && eraProd != ""
 	res.Cross = cross
@@ -455,41 +440,106 @@ func LookupKindDiffs(ctx context.Context, kind, servedBuild, servedBuildKey stri
 		seen[id] = true
 		uniq = append(uniq, id)
 	}
-	// SQLite variable limit is far above page sizes (50/100); chunk defensively.
-	const chunk = 500
-	for start := 0; start < len(uniq); start += chunk {
-		end := start + chunk
-		if end > len(uniq) {
-			end = len(uniq)
+	want := make(map[string]bool, len(uniq))
+	for _, id := range uniq {
+		want[id] = true
+	}
+	for _, row := range rows {
+		if row.Kind != kind || !want[row.EntityID] {
+			continue
 		}
-		part := uniq[start:end]
-		ph := make([]string, len(part))
-		args := make([]any, 0, len(part)+1)
-		args = append(args, kind)
-		for i, id := range part {
-			ph[i] = "?"
-			args = append(args, id)
-		}
-		q := `SELECT entity_id, verdict, changed_fields_json FROM diff_entity WHERE kind = ? AND entity_id IN (` + strings.Join(ph, ",") + `)`
-		rows, err := db.QueryContext(ctx, q, args...)
-		if err != nil {
-			return res
-		}
-		for rows.Next() {
-			var eid, verdict sql.NullString
-			var fieldsJSON sql.NullString
-			if err := rows.Scan(&eid, &verdict, &fieldsJSON); err != nil {
-				rows.Close()
-				return res
-			}
-			res.byID[eid.String] = mapDiffEntityRow(verdict.String, fieldsJSON.String)
-		}
-		if err := rows.Err(); err != nil {
-			rows.Close()
-			return res
-		}
-		rows.Close()
+		res.byID[row.EntityID] = mapDiffEntityRow(row.Verdict, row.ChangedFieldsJSON)
 	}
 	res.Status = ItemDiffStatusOK
 	return res
+}
+
+// LookupKindDiffs reads the PG pg_diff_* sidecars once, checks the
+// publication policy and live build pin gate, and batch-reads pg_diff_entity
+// for the given kind ('item', 'spell' or 'quest') in ids in a single query.
+// Never reads pg_diff_table and never caches across calls.
+func LookupKindDiffs(ctx context.Context, kind, servedBuild, servedBuildKey string, ids []string) *ItemDiffResult {
+	res := &ItemDiffResult{Status: ItemDiffStatusUnavailable}
+	if kind != "item" && kind != "spell" && kind != "quest" {
+		return res
+	}
+	if fixture, ok := ctx.Value(itemDiffFixtureContextKey{}).(itemDiffFixture); ok {
+		return buildItemDiffResultFromRows(ctx, fixture.meta, fixture.rows, kind, servedBuild, servedBuildKey, ids)
+	}
+	pool := platform.PoolFromContext(ctx)
+	if pool == nil {
+		pool = platform.DefaultPool()
+	}
+	if pool == nil {
+		return res
+	}
+
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+
+	meta := map[string]string{}
+	mrows, err := pool.Query(ctx, `SELECT meta_key, meta_value FROM public.pg_diff_meta WHERE origin_key='artifact-diff-forever-vs-era'`)
+	if err != nil {
+		return res
+	}
+	for mrows.Next() {
+		var k string
+		var v *string
+		if err := mrows.Scan(&k, &v); err != nil {
+			mrows.Close()
+			return res
+		}
+		if v == nil {
+			meta[k] = ""
+		} else {
+			meta[k] = *v
+		}
+	}
+	if err := mrows.Err(); err != nil {
+		mrows.Close()
+		return res
+	}
+	mrows.Close()
+
+	uniq := make([]string, 0, len(ids))
+	seen := make(map[string]bool, len(ids))
+	for _, id := range ids {
+		id = strings.TrimSpace(id)
+		if id == "" || seen[id] {
+			continue
+		}
+		seen[id] = true
+		uniq = append(uniq, id)
+	}
+
+	testRows := []ItemDiffTestRow{}
+	erows, err := pool.Query(ctx, `SELECT entity_id, verdict, changed_fields_json FROM public.pg_diff_entity WHERE origin_key='artifact-diff-forever-vs-era' AND kind=$1 AND entity_id = ANY($2::text[])`, kind, uniq)
+	if err != nil {
+		return res
+	}
+	for erows.Next() {
+		var eid, verdict, fieldsJSON *string
+		if err := erows.Scan(&eid, &verdict, &fieldsJSON); err != nil {
+			erows.Close()
+			return res
+		}
+		row := ItemDiffTestRow{Kind: kind}
+		if eid != nil {
+			row.EntityID = *eid
+		}
+		if verdict != nil {
+			row.Verdict = *verdict
+		}
+		if fieldsJSON != nil {
+			row.ChangedFieldsJSON = *fieldsJSON
+		}
+		testRows = append(testRows, row)
+	}
+	if err := erows.Err(); err != nil {
+		erows.Close()
+		return res
+	}
+	erows.Close()
+
+	return buildItemDiffResultFromRows(ctx, meta, testRows, kind, servedBuild, servedBuildKey, ids)
 }
