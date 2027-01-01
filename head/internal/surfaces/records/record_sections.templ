@@ -422,7 +422,7 @@ templ itemSourcesEmptyNote() {
 }
 
 templ ItemSourcesSection(s ItemSourcesVM) {
-	if len(s.Rows) == 0 {
+	if len(s.Rows) == 0 && len(s.QuestRewards) == 0 {
 		if sectionProvenanceInline(ctx) {
 			@itemSourcesEmptyNote()
 		} else {
@@ -434,36 +434,54 @@ templ ItemSourcesSection(s ItemSourcesVM) {
 				<h2 class="rec-h2">Sources</h2>
 				if s.Total > len(s.Rows) {
 					<span class="text-xs text-base-content/70">{ fmt.Sprintf("Showing %d of %d sources", len(s.Rows), s.Total) }</span>
-				} else {
+				} else if s.Total > 0 {
 					<span class="text-xs text-base-content/70">{ pluralCount(s.Total, "source", "sources") }</span>
 				}
 			</div>
-			<div class="rec-tbl-wrap">
-				<table class="sources-table table table-sm">
-					<thead>
-						<tr class="text-xs text-base-content/70 border-neutral">
-							<th>Source</th>
-							<th>Basis</th>
-							<th>Chance</th>
-						</tr>
-					</thead>
-					<tbody>
-						for _, r := range s.Rows {
-							<tr class="border-neutral align-top">
-								<td>
-									if r.SourceHref != "" {
-										@detailRecordLink(r.SourceHref, r.SourceName, nil)
-									} else {
-										{ r.SourceText }
-									}
-								</td>
-								<td class="text-xs">{ itemSourceBasisLabel(r.Basis) }</td>
-								<td class="chance tabular-nums text-xs">{ itemSourceChanceLabel(r.ChanceText) }</td>
+			if len(s.Rows) > 0 {
+				<div class="rec-tbl-wrap">
+					<table class="sources-table table table-sm">
+						<thead>
+							<tr class="text-xs text-base-content/70 border-neutral">
+								<th>Source</th>
+								<th>Basis</th>
+								<th>Chance</th>
 							</tr>
+						</thead>
+						<tbody>
+							for _, r := range s.Rows {
+								<tr class="border-neutral align-top">
+									<td>
+										if r.SourceHref != "" {
+											@detailRecordLink(r.SourceHref, r.SourceName, nil)
+										} else {
+											{ r.SourceText }
+										}
+									</td>
+									<td class="text-xs">{ itemSourceBasisLabel(r.Basis) }</td>
+									<td class="chance tabular-nums text-xs">{ itemSourceChanceLabel(r.ChanceText) }</td>
+								</tr>
+							}
+						</tbody>
+					</table>
+				</div>
+			}
+			if len(s.QuestRewards) > 0 {
+				<div class="text-sm space-y-1" data-item-quest-rewards="1">
+					<span class="text-xs text-base-content/70">Reward from quests:</span>
+					<ul class="flex flex-wrap gap-x-3 gap-y-1">
+						for _, q := range s.QuestRewards {
+							<li>
+								if q.Href != "" {
+									@detailRecordLink(q.Href, q.Name, nil)
+								} else {
+									{ q.Name }
+								}
+							</li>
 						}
-					</tbody>
-				</table>
-			</div>
+					</ul>
+				</div>
+			}
 			if sectionProvenanceInline(ctx) {
 				<details class="record-section-prov text-xs">
 					<summary>Sources &amp; provenance</summary>

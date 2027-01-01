@@ -17,7 +17,7 @@ type npcLootQuerier interface {
 }
 
 func (l livePGStore) LootDropsForNPC(ctx context.Context, npcID int64) (*oracle2.NPCLootForNPC, error) {
-	return oracle2.QueryNPCLootForNPC(ctx, l.pool, npcID)
+	return oracle2.QueryNPCLootForNPCMerged(ctx, l.pool, npcID)
 }
 
 // attachSectionNpcLoot adds the additive NPC Loot fields from the shared
@@ -51,6 +51,6 @@ func attachSectionNpcLoot(ctx context.Context, store Store, id string, fields ma
 		"attribution":  res.AttributionText(),
 		"source":       res.SourceText(),
 		"target_build": res.TargetBuild(),
-		"note":         oracle2.NPCLootNote,
+		"note":         res.NoteText(),
 	}
 }

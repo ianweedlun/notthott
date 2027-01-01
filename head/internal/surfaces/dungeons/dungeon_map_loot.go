@@ -15,6 +15,7 @@ import (
 	"strings"
 
 	"github.com/ianweedlun/notthott/head/internal/oracle2"
+	"github.com/ianweedlun/notthott/head/internal/platform"
 )
 
 const lootRowCap = 30
@@ -417,6 +418,19 @@ func lootCandidatePriority(c collectedLoot) int {
 		if hasChance {
 			return 12
 		}
+	case "drop_rate":
+		if hasChance {
+			switch c.layer {
+			case "annot:dondata-quest-rates":
+				return 0
+			case "annot:whatitdrops":
+				return 1
+			case "community:foreverdb":
+				return 2
+			default:
+				return 3
+			}
+		}
 	}
 	if hasChance {
 		return 13
@@ -601,7 +615,7 @@ func lootBasisLabel(basis string) string {
 	switch strings.ToLower(lootBasisShort(basis)) {
 	case "designed":
 		return "Game data drop table"
-	case "dropped_by":
+	case "dropped_by", "drop_rate":
 		return "Drop table"
 	case "recorded", "chance":
 		return "Recorded drop table"
@@ -633,6 +647,41 @@ func lootBasisCounts(rows []LootRowVM) []string {
 	return out
 }
 
+type ledgerLootQuerier interface {
+	LedgerDropRatesForNPCs(ctx context.Context, npcIDs []int64) ([]oracle2.LedgerDropRate, error)
+}
+
+func (q poolQuerier) LedgerDropRatesForNPCs(ctx context.Context, npcIDs []int64) ([]oracle2.LedgerDropRate, error) {
+	return oracle2.QueryLedgerDropRatesForNPCs(ctx, q.pool, npcIDs)
+}
+
+// ledgerDropRateStatements converts positive Ledger drop_rate edges for matched
+// bosses into item_source StatementRows (property "drop_rate") so they flow
+// through the same collectMatchedLoot / dedupe / buildLootRows path.
+func ledgerDropRateStatements(drops []oracle2.LedgerDropRate, bossNames map[int64]string) []oracle2.StatementRow {
+	dedup := oracle2.DedupeLedgerDropRates(drops)
+	out := make([]oracle2.StatementRow, 0, len(dedup))
+	for _, d := range dedup {
+		if d.ChancePer10000 <= 0 {
+			continue
+		}
+		if _, ok := bossNames[d.NPCID]; !ok {
+			continue
+		}
+		pct := float64(d.ChancePer10000) / 100.0
+		payload := fmt.Sprintf(`[{"chance":%s,"source_id":%d,"source_kind":"npc"}]`, strconv.FormatFloat(pct, 'f', -1, 64), d.NPCID)
+		out = append(out, oracle2.StatementRow{
+			Kind:        "item_source",
+			EntityID:    strconv.FormatInt(d.ItemID, 10),
+			Property:    "drop_rate",
+			Layer:       d.Layer,
+			TargetBuild: d.TargetBuild,
+			ValueJSON:   payload,
+		})
+	}
+	return out
+}
+
 func loadDungeonLoot(ctx context.Context, q Querier, rec *oracle2.DungeonRecord) ([]LootRowVM, int, error) {
 	sq, ok := q.(SourceQuerier)
 	if !ok {
@@ -645,6 +694,20 @@ func loadDungeonLoot(ctx context.Context, q Querier, rec *oracle2.DungeonRecord)
 	stmts, err := sq.ItemSourceRows(ctx, npcIDs)
 	if err != nil {
 		return nil, 0, err
+	}
+	// Read-side Ledger drop_rate merge in one batched query (fail-open on error).
+	var drops []oracle2.LedgerDropRate
+	if lq, ok := q.(ledgerLootQuerier); ok {
+		if d, lerr := lq.LedgerDropRatesForNPCs(ctx, npcIDs); lerr == nil {
+			drops = d
+		}
+	} else if pool := platform.PoolFromContext(ctx); pool != nil {
+		if d, lerr := oracle2.QueryLedgerDropRatesForNPCs(ctx, pool, npcIDs); lerr == nil {
+			drops = d
+		}
+	}
+	if len(drops) > 0 {
+		stmts = append(stmts, ledgerDropRateStatements(drops, bossNames)...)
 	}
 	collected, total := collectMatchedLoot(stmts, bossNames)
 	if len(collected) == 0 {

@@ -581,6 +581,11 @@ func w7APIAttachQuestOrNPCFields(ctx context.Context, store Store, kind, id stri
 		for _, r := range rows {
 			byProp[r.Property] = r
 		}
+		if pool != nil {
+			if lr, lm, lerr := oracle2.QueryLedgerQuestRewards(ctx, pool, id); lerr == nil && (len(lr) > 0 || lm != nil) {
+				byProp = oracle2.MergeLedgerQuestRewardsByProp(byProp, lr, lm)
+			}
+		}
 		qr, err := w7APIBuildQuestRewards(ctx, pool, byProp)
 		if err != nil {
 			return

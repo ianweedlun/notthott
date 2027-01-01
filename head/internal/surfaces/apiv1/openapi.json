@@ -8319,7 +8319,7 @@
               },
               "quest_rewards": {
                 "type": "object",
-                "description": "Additive structured Quest rewards mirroring the HTML Rewards section on quest records only: received (kind='item'/non-choice) and choices (kind='choice') preserve winning item_rewards input order, money_copper is the signed copper integer (null when money absent, 0 when literal 0), money_text matches the HTML [data-reward-money] text verbatim ('' when money absent or 0), and layers is sorted unique winning statement layers.",
+                "description": "Additive structured Quest rewards mirroring the HTML Rewards section on quest records only: received (kind='item'/non-choice) and choices (kind='choice') preserve winning item_rewards input order, money_copper is the signed copper integer (null when money absent, 0 when literal 0), money_text matches the HTML [data-reward-money] text verbatim ('' when money absent or 0), and layers is sorted unique winning statement layers (item_rewards/money gains layer community:foreverdb when Ledger item_reward/money rows are merged at read time; missing Ledger item_reward items are appended after canonical items deduped by item id and Ledger positive money fills absent money).",
                 "properties": {
                   "received": {
                     "type": "array",
@@ -10497,7 +10497,7 @@
                   },
                   "quest_rewards": {
                     "type": "object",
-                    "description": "Additive structured Quest rewards mirroring the HTML Rewards section on quest records only: received (kind='item'/non-choice) and choices (kind='choice') preserve winning item_rewards input order, money_copper is the signed copper integer (null when money absent, 0 when literal 0), money_text matches the HTML [data-reward-money] text verbatim ('' when money absent or 0), and layers is sorted unique winning statement layers.",
+                    "description": "Additive structured Quest rewards mirroring the HTML Rewards section on quest records only: received (kind='item'/non-choice) and choices (kind='choice') preserve winning item_rewards input order, money_copper is the signed copper integer (null when money absent, 0 when literal 0), money_text matches the HTML [data-reward-money] text verbatim ('' when money absent or 0), and layers is sorted unique winning statement layers (item_rewards/money gains layer community:foreverdb when Ledger item_reward/money rows are merged at read time; missing Ledger item_reward items are appended after canonical items deduped by item id and Ledger positive money fills absent money).",
                     "properties": {
                       "received": {
                         "type": "array",
@@ -11099,7 +11099,7 @@
                   },
                   "loot": {
                     "type": "array",
-                    "description": "Additive NPC Loot list: union of the held loot-drop layers (annot:foreverfraddons item_source.dropped_by recorded loot-drop table + held designed/recorded item_source rows naming the NPC), one row per item sorted by item_id ascending with in_dropped_by/loot_recorded and designed source flags. chance_per_10000 is the raw per-10,000 rate and appears only on dropped_by rows (0 = rate unknown, never \"0%\"); designed-only rows omit it and carry rate \"no held drop rate\" (designed acquisition, not mob drop rolls). Omitted when the NPC holds no union rows.",
+                    "description": "Additive NPC Loot list: union of the held loot-drop layers (annot:foreverfraddons item_source.dropped_by recorded loot-drop table + held designed/recorded item_source rows naming the NPC) merged at read time with positive-rate Ledger statement_assertions drop_rate rows (community:foreverdb, annot:whatitdrops), one row per item sorted by item_id ascending with in_dropped_by/loot_recorded and designed source flags. chance_per_10000 is the raw per-10,000 rate and appears only on dropped_by rows (0 = rate unknown, never \"0%\"); designed-only rows omit it and carry rate \"no held drop rate\" (designed acquisition, not mob drop rolls). Omitted when the NPC holds no union rows.",
                     "items": {
                       "type": "object",
                       "required": [
