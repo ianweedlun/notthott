@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"sort"
 	"strings"
@@ -57,7 +58,8 @@ func Run(ctx context.Context, pool *pgxpool.Pool, opts Options) Report {
 	if opts.Strict {
 		report.Mode = "strict"
 	}
-	_ = pool.QueryRow(ctx, `SELECT current_database()`).Scan(&report.Database) // best-effort label
+	// Read the database label from pool config — no query outside a read-only tx.
+	report.Database = pool.Config().ConnConfig.Database
 
 	add := func(c CheckResult, err error, elapsed time.Duration) {
 		c.QueryTimeMS = float64(elapsed.Microseconds()) / 1000.0
@@ -593,143 +595,9 @@ ORDER BY r.origin_key`
 
 	// 8. Materialized winner table physical-ness, count parity, and bounded winner parity.
 	{
-		c := newCheck("mat_table_and_winner_sample_parity", SeverityError, predMatParity)
 		t0 := time.Now()
-		err := withReadOnlyTx(ctx, pool, opts.StatementTimeout, func(tx pgx.Tx) error {
-			var relkind *string
-			err := tx.QueryRow(ctx, `SELECT c.relkind::text FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'public' AND c.relname = 'field_provenance_mat'`).Scan(&relkind)
-			if err != nil {
-				// Missing table (no rows) or other query failure -> defect for missing physical table.
-				c.OffendingCount++
-				c.Metrics["relkind"] = "MISSING"
-				c.Metrics["part_a_note"] = fmt.Sprintf("relkind lookup error: %v", err)
-				return nil
-			}
-			rk := ""
-			if relkind != nil {
-				rk = *relkind
-			}
-			c.Metrics["relkind"] = rk
-			if rk != "r" {
-				c.OffendingCount++
-				c.addSample(map[string]any{"part": "A", "reason": "field_provenance_mat relkind != 'r'", "relkind": rk})
-			}
-			var matN, viewN int64
-			if err := tx.QueryRow(ctx, `SELECT (SELECT count(*) FROM public.field_provenance_mat), (SELECT count(*) FROM public.v_field_provenance)`).Scan(&matN, &viewN); err != nil {
-				return err
-			}
-			c.Metrics["mat_row_count"] = matN
-			c.Metrics["view_row_count"] = viewN
-			if matN != viewN {
-				c.OffendingCount++
-				c.addSample(map[string]any{"part": "A", "reason": "mat count != view count", "mat_count": matN, "view_count": viewN})
-			}
-
-			sampleN := opts.Sample
-			if sampleN <= 0 {
-				sampleN = 1000
-			}
-			type matRow struct {
-				Kind, EntityID, Property, ValueText, Layer, Rank string
-			}
-			sampleQ := `SELECT kind, entity_id, property, value_json::text, layer, rank FROM public.field_provenance_mat TABLESAMPLE SYSTEM (0.2) LIMIT $1`
-			sampleMethod := "TABLESAMPLE SYSTEM (0.2)"
-			fetchSample := func(sql string) ([]matRow, error) {
-				r, err := tx.Query(ctx, sql, sampleN)
-				if err != nil {
-					return nil, err
-				}
-				defer r.Close()
-				var out []matRow
-				for r.Next() {
-					var m matRow
-					if err := r.Scan(&m.Kind, &m.EntityID, &m.Property, &m.ValueText, &m.Layer, &m.Rank); err != nil {
-						return nil, err
-					}
-					out = append(out, m)
-				}
-				return out, r.Err()
-			}
-			sampled, err := fetchSample(sampleQ)
-			if err != nil {
-				return err
-			}
-			if len(sampled) == 0 && matN > 0 {
-				sampled, err = fetchSample(`SELECT kind, entity_id, property, value_json::text, layer, rank FROM public.field_provenance_mat ORDER BY kind, entity_id, property LIMIT $1`)
-				if err != nil {
-					return err
-				}
-				sampleMethod = "ORDER BY kind, entity_id, property fallback (TABLESAMPLE returned 0 rows on small table)"
-			}
-			c.Metrics["sampled_count"] = len(sampled)
-			c.Metrics["sample_method"] = sampleMethod
-			c.TotalChecked = int64(len(sampled))
-			if len(sampled) == 0 {
-				return nil
-			}
-
-			ks := make([]string, len(sampled))
-			ids := make([]string, len(sampled))
-			ps := make([]string, len(sampled))
-			for i, m := range sampled {
-				ks[i], ids[i], ps[i] = m.Kind, m.EntityID, m.Property
-			}
-			type cand struct{ guid, rank, valText, layer string }
-			const candSQL = `
-SELECT s.kind, s.entity_id, s.property, s.guid, s.rank, s.value_json::text, s.layer
-FROM unnest($1::text[], $2::text[], $3::text[]) AS u(kind, entity_id, property)
-JOIN public.statements s ON s.kind = u.kind AND s.entity_id = u.entity_id AND s.property = u.property
-ORDER BY s.rank DESC, s.guid ASC`
-			crows, err := tx.Query(ctx, candSQL, ks, ids, ps)
-			if err != nil {
-				return err
-			}
-			byKey := map[string][]cand{}
-			for crows.Next() {
-				var k, eid, p string
-				var cd cand
-				if err := crows.Scan(&k, &eid, &p, &cd.guid, &cd.rank, &cd.valText, &cd.layer); err != nil {
-					crows.Close()
-					return err
-				}
-				key := k + "\x00" + eid + "\x00" + p
-				byKey[key] = append(byKey[key], cd)
-			}
-			if err := crows.Err(); err != nil {
-				crows.Close()
-				return err
-			}
-			crows.Close()
-
-			var mismatches int64
-			for _, m := range sampled {
-				key := m.Kind + "\x00" + m.EntityID + "\x00" + m.Property
-				cands := byKey[key]
-				// Exact migration 001 rule: ORDER BY rank DESC, guid ASC (rank TEXT desc, guid ASC).
-				sort.Slice(cands, func(i, j int) bool {
-					if cands[i].rank != cands[j].rank {
-						return cands[i].rank > cands[j].rank
-					}
-					return strings.Compare(cands[i].guid, cands[j].guid) < 0
-				})
-				if len(cands) == 0 {
-					mismatches++
-					c.addSample(map[string]any{"kind": m.Kind, "entity_id": m.EntityID, "property": m.Property, "reason": "no candidate statements"})
-					continue
-				}
-				w := cands[0]
-				if w.valText != m.ValueText || w.layer != m.Layer {
-					mismatches++
-					c.addSample(map[string]any{
-						"kind": m.Kind, "entity_id": m.EntityID, "property": m.Property,
-						"mat_value": m.ValueText, "winner_value": w.valText,
-						"mat_layer": m.Layer, "winner_layer": w.layer, "winner_guid": w.guid,
-					})
-				}
-			}
-			c.OffendingCount += mismatches
-			c.Metrics["mismatches"] = mismatches
-			return nil
+		c, err := runMatParityCheck(ctx, opts, func(fn func(pgx.Tx) error) error {
+			return withReadOnlyTx(ctx, pool, opts.StatementTimeout, fn)
 		})
 		add(c, err, time.Since(t0))
 	}
@@ -919,6 +787,162 @@ ORDER BY s.rank DESC, s.guid ASC`
 	}
 	report.Summary.ExitCode = ExitCode(report.Checks, opts.Strict)
 	return report
+}
+
+// lookupMatRelkind is a seam overridable by hermetic unit tests to inject
+// relkind lookup failures without a live PostgreSQL server.
+var lookupMatRelkind = func(ctx context.Context, tx pgx.Tx) (*string, error) {
+	var relkind *string
+	err := tx.QueryRow(ctx, `SELECT c.relkind::text FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'public' AND c.relname = 'field_provenance_mat'`).Scan(&relkind)
+	if err != nil {
+		return nil, err
+	}
+	return relkind, nil
+}
+
+// runMatParityCheck runs check 8's queries through runTx (a READ ONLY tx with
+// SET LOCAL statement_timeout). Only pgx.ErrNoRows on the relkind lookup maps
+// to a missing-table DEFECT; any other query error propagates for status=ERROR.
+func runMatParityCheck(ctx context.Context, opts Options, runTx func(func(pgx.Tx) error) error) (CheckResult, error) {
+	c := newCheck("mat_table_and_winner_sample_parity", SeverityError, predMatParity)
+	err := runTx(func(tx pgx.Tx) error {
+		relkind, err := lookupMatRelkind(ctx, tx)
+		if errors.Is(err, pgx.ErrNoRows) {
+			c.OffendingCount++
+			c.Metrics["relkind"] = "MISSING"
+			c.addSample(map[string]any{"part": "A", "reason": "field_provenance_mat relation missing"})
+			return nil
+		}
+		if err != nil {
+			return fmt.Errorf("relkind lookup: %w", err)
+		}
+		rk := ""
+		if relkind != nil {
+			rk = *relkind
+		}
+		c.Metrics["relkind"] = rk
+		if rk != "r" {
+			c.OffendingCount++
+			c.addSample(map[string]any{"part": "A", "reason": "field_provenance_mat relkind != 'r'", "relkind": rk})
+		}
+		var matN, viewN int64
+		if err := tx.QueryRow(ctx, `SELECT (SELECT count(*) FROM public.field_provenance_mat), (SELECT count(*) FROM public.v_field_provenance)`).Scan(&matN, &viewN); err != nil {
+			return err
+		}
+		c.Metrics["mat_row_count"] = matN
+		c.Metrics["view_row_count"] = viewN
+		if matN != viewN {
+			c.OffendingCount++
+			c.addSample(map[string]any{"part": "A", "reason": "mat count != view count", "mat_count": matN, "view_count": viewN})
+		}
+
+		sampleN := opts.Sample
+		if sampleN <= 0 {
+			sampleN = 1000
+		}
+		type matRow struct {
+			Kind, EntityID, Property, ValueText, Layer, Rank string
+		}
+		sampleQ := `SELECT kind, entity_id, property, value_json::text, layer, rank FROM public.field_provenance_mat TABLESAMPLE SYSTEM (0.2) LIMIT $1`
+		sampleMethod := "TABLESAMPLE SYSTEM (0.2)"
+		fetchSample := func(sql string) ([]matRow, error) {
+			r, err := tx.Query(ctx, sql, sampleN)
+			if err != nil {
+				return nil, err
+			}
+			defer r.Close()
+			var out []matRow
+			for r.Next() {
+				var m matRow
+				if err := r.Scan(&m.Kind, &m.EntityID, &m.Property, &m.ValueText, &m.Layer, &m.Rank); err != nil {
+					return nil, err
+				}
+				out = append(out, m)
+			}
+			return out, r.Err()
+		}
+		sampled, err := fetchSample(sampleQ)
+		if err != nil {
+			return err
+		}
+		if len(sampled) == 0 && matN > 0 {
+			sampled, err = fetchSample(`SELECT kind, entity_id, property, value_json::text, layer, rank FROM public.field_provenance_mat ORDER BY kind, entity_id, property LIMIT $1`)
+			if err != nil {
+				return err
+			}
+			sampleMethod = "ORDER BY kind, entity_id, property fallback (TABLESAMPLE returned 0 rows on small table)"
+		}
+		c.Metrics["sampled_count"] = len(sampled)
+		c.Metrics["sample_method"] = sampleMethod
+		c.TotalChecked = int64(len(sampled))
+		if len(sampled) == 0 {
+			return nil
+		}
+
+		ks := make([]string, len(sampled))
+		ids := make([]string, len(sampled))
+		ps := make([]string, len(sampled))
+		for i, m := range sampled {
+			ks[i], ids[i], ps[i] = m.Kind, m.EntityID, m.Property
+		}
+		type cand struct{ guid, rank, valText, layer string }
+		const candSQL = `
+SELECT s.kind, s.entity_id, s.property, s.guid, s.rank, s.value_json::text, s.layer
+FROM unnest($1::text[], $2::text[], $3::text[]) AS u(kind, entity_id, property)
+JOIN public.statements s ON s.kind = u.kind AND s.entity_id = u.entity_id AND s.property = u.property
+ORDER BY s.rank DESC, s.guid ASC`
+		crows, err := tx.Query(ctx, candSQL, ks, ids, ps)
+		if err != nil {
+			return err
+		}
+		byKey := map[string][]cand{}
+		for crows.Next() {
+			var k, eid, p string
+			var cd cand
+			if err := crows.Scan(&k, &eid, &p, &cd.guid, &cd.rank, &cd.valText, &cd.layer); err != nil {
+				crows.Close()
+				return err
+			}
+			key := k + "\x00" + eid + "\x00" + p
+			byKey[key] = append(byKey[key], cd)
+		}
+		if err := crows.Err(); err != nil {
+			crows.Close()
+			return err
+		}
+		crows.Close()
+
+		var mismatches int64
+		for _, m := range sampled {
+			key := m.Kind + "\x00" + m.EntityID + "\x00" + m.Property
+			cands := byKey[key]
+			// Exact migration 001 rule: ORDER BY rank DESC, guid ASC (rank TEXT desc, guid ASC).
+			sort.Slice(cands, func(i, j int) bool {
+				if cands[i].rank != cands[j].rank {
+					return cands[i].rank > cands[j].rank
+				}
+				return strings.Compare(cands[i].guid, cands[j].guid) < 0
+			})
+			if len(cands) == 0 {
+				mismatches++
+				c.addSample(map[string]any{"kind": m.Kind, "entity_id": m.EntityID, "property": m.Property, "reason": "no candidate statements"})
+				continue
+			}
+			w := cands[0]
+			if w.valText != m.ValueText || w.layer != m.Layer {
+				mismatches++
+				c.addSample(map[string]any{
+					"kind": m.Kind, "entity_id": m.EntityID, "property": m.Property,
+					"mat_value": m.ValueText, "winner_value": w.valText,
+					"mat_layer": m.Layer, "winner_layer": w.layer, "winner_guid": w.guid,
+				})
+			}
+		}
+		c.OffendingCount += mismatches
+		c.Metrics["mismatches"] = mismatches
+		return nil
+	})
+	return c, err
 }
 
 const preSQLSubquery = `
