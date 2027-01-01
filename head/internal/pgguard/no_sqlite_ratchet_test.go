@@ -27,7 +27,6 @@ var knownLegacySQLiteFiles = []string{
 }
 
 var knownLegacyJSONEmbeds = []string{
-	"internal/surfaces/records/npc_icons.go -> npc_icons.json",
 }
 
 var scanRoots = []string{
