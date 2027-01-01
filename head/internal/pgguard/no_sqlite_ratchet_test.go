@@ -37,7 +37,6 @@ var knownLegacySQLiteFiles = []string{
 	"internal/surfaces/records/spell_extra_fields.go",
 	"internal/surfaces/records/spell_rank_classic.go",
 	"internal/surfaces/releases/releases.go",
-	"internal/surfaces/reputation/standing_items.go",
 }
 
 var knownLegacyJSONEmbeds = []string{
