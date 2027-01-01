@@ -80,13 +80,8 @@ func sqpClientExtraByID() map[string]records.SpellClientExtra {
 	}
 }
 
-func sqpDiffDB(t *testing.T) string {
+func sqpDiffDB(t *testing.T) context.Context {
 	t.Helper()
-	p, db := sqpCreateSQLite(t, "diff-spell-quest-fixture.sqlite", []string{
-		`CREATE TABLE diff_meta(key TEXT PRIMARY KEY, value TEXT)`,
-		`CREATE TABLE diff_entity(kind TEXT, entity_id TEXT, verdict TEXT, changed_fields_json TEXT)`,
-		`CREATE TABLE diff_table(table_name TEXT, category TEXT, only_live INT)`,
-	})
 	meta := map[string]string{
 		"live._meta.product":       "wowf",
 		"live._meta.build_version": "1.60.1.71619",
@@ -96,34 +91,21 @@ func sqpDiffDB(t *testing.T) string {
 		"era._meta.build_version":  "1.15.9.71313",
 		"era._meta.build_key":      "era-key",
 	}
-	for k, v := range meta {
-		if _, err := db.Exec(`INSERT INTO diff_meta(key,value) VALUES (?,?)`, k, v); err != nil {
-			t.Fatal(err)
-		}
+	rows := []records.ItemDiffTestRow{
+		{Kind: "spell", EntityID: "101", Verdict: "only_live", ChangedFieldsJSON: `{}`},
+		{Kind: "spell", EntityID: "102", Verdict: "changed", ChangedFieldsJSON: `{"base_level":"changed","cast_time_ms":"changed"}`},
+		{Kind: "spell", EntityID: "103", Verdict: "unchanged", ChangedFieldsJSON: `{}`},
+		{Kind: "spell", EntityID: "105", Verdict: "only_era", ChangedFieldsJSON: `{}`},
+		{Kind: "quest", EntityID: "201", Verdict: "only_live", ChangedFieldsJSON: `{}`},
+		{Kind: "quest", EntityID: "202", Verdict: "changed", ChangedFieldsJSON: `{"title":"changed"}`},
+		{Kind: "quest", EntityID: "203", Verdict: "unchanged", ChangedFieldsJSON: `{}`},
 	}
-	rows := [][4]string{
-		{"spell", "101", "only_live", `{}`},
-		{"spell", "102", "changed", `{"base_level":"changed","cast_time_ms":"changed"}`},
-		{"spell", "103", "unchanged", `{}`},
-		{"spell", "105", "only_era", `{}`},
-		{"quest", "201", "only_live", `{}`},
-		{"quest", "202", "changed", `{"title":"changed"}`},
-		{"quest", "203", "unchanged", `{}`},
-	}
-	for _, r := range rows {
-		if _, err := db.Exec(`INSERT INTO diff_entity(kind,entity_id,verdict,changed_fields_json) VALUES (?,?,?,?)`, r[0], r[1], r[2], r[3]); err != nil {
-			t.Fatal(err)
-		}
-	}
-	// Decoy diff_table: code must never read diff_table.
-	if _, err := db.Exec(`INSERT INTO diff_table VALUES ('Quest','shared',99999)`); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("NOTTHOTT_DIFF_PATH", p)
-	t.Setenv("NOTTHOTT_DIFF_DB", p)
+	path := filepath.Join(t.TempDir(), "diff-spell-quest-fixture.sqlite")
+	t.Setenv("NOTTHOTT_DIFF_PATH", path)
+	t.Setenv("NOTTHOTT_DIFF_DB", path)
 	t.Setenv("NOTTHOTT_DIFF_POLICY", "live_vs_era")
 	t.Setenv("NOTTHOTT_RELEASE_INDEX", filepath.Join(t.TempDir(), "no-release.json"))
-	return p
+	return records.WithItemDiffRowsForTest(context.Background(), meta, rows)
 }
 
 type sqpQuerier struct {
@@ -168,11 +150,11 @@ func (q sqpQuerier) ResolveEntityNames(context.Context, []oracle2.EntityRef) (ma
 	return map[oracle2.EntityRef]string{}, nil
 }
 
-func sqpGetHTML(t *testing.T, target, build string) (int, string, *goquery.Document) {
+func sqpGetHTML(t *testing.T, diffCtx context.Context, target, build string) (int, string, *goquery.Document) {
 	t.Helper()
 	base := platform.NewRouter(nil, records.Routes())
 	h := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		ctx := records.WithSpellClientExtraForTest(r.Context(), sqpClientExtraByID())
+		ctx := records.WithSpellClientExtraForTest(diffCtx, sqpClientExtraByID())
 		base.ServeHTTP(w, r.WithContext(records.WithQuerier(ctx, sqpQuerier{build: build})))
 	})
 	rec := httptest.NewRecorder()
@@ -308,7 +290,7 @@ func TestSpellQuestSliceClientExtraLookupHermetic(t *testing.T) {
 
 func TestSpellQuestSliceKindDiffBadgesAndDetailHermetic(t *testing.T) {
 	sqpClientDB(t)
-	sqpDiffDB(t)
+	diffCtx := sqpDiffDB(t)
 	const build = "1.60.1.71619"
 
 	for _, tc := range []struct {
@@ -321,7 +303,7 @@ func TestSpellQuestSliceKindDiffBadgesAndDetailHermetic(t *testing.T) {
 		{"/spells", "spell", "new_in_forever,changed,unchanged,no_verdict,unchanged", 1, 1},
 		{"/quests", "quest", "new_in_forever,changed,unchanged,no_verdict", 1, 1},
 	} {
-		code, raw, doc := sqpGetHTML(t, tc.path, build)
+		code, raw, doc := sqpGetHTML(t, diffCtx, tc.path, build)
 		if code != http.StatusOK {
 			t.Fatalf("GET %s status %d", tc.path, code)
 		}
@@ -348,13 +330,13 @@ func TestSpellQuestSliceKindDiffBadgesAndDetailHermetic(t *testing.T) {
 	}
 
 	// Pin mismatch suppresses all badges.
-	_, _, mismatchDoc := sqpGetHTML(t, "/spells", "1.60.1.71542")
+	_, _, mismatchDoc := sqpGetHTML(t, diffCtx, "/spells", "1.60.1.71542")
 	if mismatchDoc.Find(".diff-verdict-badge").Length() != 0 {
 		t.Errorf("pin mismatch must render zero badges")
 	}
 
 	// LookupKindDiffs batched O(1) query & exact string mapping.
-	dr := records.LookupKindDiffs(context.Background(), "quest", build, "", []string{"201", "202", "203", "204", "999"})
+	dr := records.LookupKindDiffs(diffCtx, "quest", build, "", []string{"201", "202", "203", "204", "999"})
 	if dr.Status != records.ItemDiffStatusOK {
 		t.Fatalf("LookupKindDiffs status = %s", dr.Status)
 	}
@@ -374,7 +356,7 @@ func TestSpellQuestSliceKindDiffBadgesAndDetailHermetic(t *testing.T) {
 
 	// Detail HTML: Learn level + Class rows and provenance drawer labels.
 	// 101 has no SpellLevels row in synthetic DB -> no Learn level row (honest omission).
-	code, _, doc101 := sqpGetHTML(t, "/spells/101", build)
+	code, _, doc101 := sqpGetHTML(t, diffCtx, "/spells/101", build)
 	if code != http.StatusOK {
 		t.Fatalf("GET /spells/101 status = %d", code)
 	}
@@ -386,7 +368,7 @@ func TestSpellQuestSliceKindDiffBadgesAndDetailHermetic(t *testing.T) {
 	if clp.Levels == nil {
 		t.Fatal("200 missing levels")
 	}
-	code, raw116, doc116 := sqpGetHTML(t, "/spells/200", build)
+	code, raw116, doc116 := sqpGetHTML(t, diffCtx, "/spells/200", build)
 	if code != http.StatusOK {
 		t.Fatalf("GET /spells/200 status = %d", code)
 	}

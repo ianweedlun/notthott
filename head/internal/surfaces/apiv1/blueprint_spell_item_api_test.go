@@ -2,14 +2,12 @@ package apiv1
 
 import (
 	"context"
-	"database/sql"
 	"encoding/json"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/ianweedlun/notthott/head/internal/surfaces/records"
-	_ "modernc.org/sqlite"
 )
 
 func apiTestRankFamily() *records.SpellRankFamily {
@@ -30,15 +28,15 @@ func apiTestRankFamily() *records.SpellRankFamily {
 		Rows: []records.SpellRankRow{
 			{
 				Rank: 1, RankText: "Rank 1", SpellID: 116, Href: "/spells/116", Level: 4, LevelText: "4",
-				Forever: &records.SpellRankValue{Min: 17, Max: 20, Text: "17 to 20"},
-				Classic: &records.SpellRankValue{Min: 18, Max: 20, Text: "18 to 20"},
+				Forever:        &records.SpellRankValue{Min: 17, Max: 20, Text: "17 to 20"},
+				Classic:        &records.SpellRankValue{Min: 18, Max: 20, Text: "18 to 20"},
 				ClassicSpellID: 116, CoefficientText: "0.407", ClassicCoefficientText: "0.163",
 				Verdict: "changed", Direction: "less", ChangedFields: []string{"damage_range", "spell_power_coefficient"},
 			},
 			{
 				Rank: 2, RankText: "Rank 2", SpellID: 205, Href: "/spells/205", Level: 8, LevelText: "8",
-				Forever: &records.SpellRankValue{Min: 27, Max: 30, Text: "27 to 30"},
-				Classic: &records.SpellRankValue{Min: 31, Max: 35, Text: "31 to 35"},
+				Forever:        &records.SpellRankValue{Min: 27, Max: 30, Text: "27 to 30"},
+				Classic:        &records.SpellRankValue{Min: 31, Max: 35, Text: "31 to 35"},
 				ClassicSpellID: 205, CoefficientText: "0.489", ClassicCoefficientText: "0.269",
 				Verdict: "changed", Direction: "less", ChangedFields: []string{"damage_range", "spell_power_coefficient"},
 			},
@@ -98,22 +96,7 @@ func TestAPISpellClassicComparisonInjected(t *testing.T) {
 // stays "unchanged" (the root cause: diff_entity spell rows do not compare
 // SpellEffect damage/coefficient).
 func TestAPISpellDetailDiffEnrichesFromRankFamily(t *testing.T) {
-	dir := t.TempDir()
-	path := filepath.Join(dir, "diff-fixture-71619.sqlite")
-	db, err := sql.Open("sqlite", path)
-	if err != nil {
-		t.Fatalf("open fixture: %v", err)
-	}
-	defer db.Close()
-	for _, s := range []string{
-		`CREATE TABLE diff_meta(key TEXT PRIMARY KEY, value TEXT)`,
-		`CREATE TABLE diff_entity(kind TEXT, entity_id TEXT, verdict TEXT, changed_fields_json TEXT)`,
-	} {
-		if _, err := db.Exec(s); err != nil {
-			t.Fatalf("schema: %v", err)
-		}
-	}
-	for k, v := range map[string]string{
+	meta := map[string]string{
 		"live._meta.product":       "wowf",
 		"live._meta.build_version": "1.60.1.71619",
 		"live._meta.build_key":     "live-key",
@@ -121,14 +104,12 @@ func TestAPISpellDetailDiffEnrichesFromRankFamily(t *testing.T) {
 		"era._meta.product":        "wow_classic_era",
 		"era._meta.build_version":  "1.15.9.71313",
 		"era._meta.build_key":      "era-key",
-	} {
-		if _, err := db.Exec(`INSERT INTO diff_meta(key,value) VALUES (?,?)`, k, v); err != nil {
-			t.Fatalf("meta: %v", err)
-		}
 	}
-	if _, err := db.Exec(`INSERT INTO diff_entity(kind,entity_id,verdict,changed_fields_json) VALUES ('spell','116','unchanged','{}')`); err != nil {
-		t.Fatalf("entity: %v", err)
+	rows := []records.ItemDiffTestRow{
+		{Kind: "spell", EntityID: "116", Verdict: "unchanged", ChangedFieldsJSON: `{}`},
 	}
+	dir := t.TempDir()
+	path := filepath.Join(dir, "diff-fixture-71619.sqlite")
 	t.Setenv("NOTTHOTT_DIFF_PATH", path)
 	t.Setenv("NOTTHOTT_DIFF_DB", path)
 	t.Setenv("NOTTHOTT_DIFF_POLICY", "live_vs_era")
@@ -138,14 +119,14 @@ func TestAPISpellDetailDiffEnrichesFromRankFamily(t *testing.T) {
 	// Without a rank family the detail verdict stays the raw diff_entity one.
 	// (Inject an empty fixture map so this stays hermetic even on hosts that
 	// hold the pinned client exports.)
-	emptyCtx := records.WithSpellRankFamilyForTest(context.Background(), map[string]*records.SpellRankFamily{})
+	emptyCtx := records.WithSpellRankFamilyForTest(records.WithItemDiffRowsForTest(context.Background(), meta, rows), map[string]*records.SpellRankFamily{})
 	raw := map[string]any{}
 	attachKindDiffDetailExtra(emptyCtx, "spell", 116, info, raw)
 	if raw["diff_verdict"] != records.ItemVerdictUnchanged {
 		t.Fatalf("baseline diff_verdict = %v, want unchanged from diff_entity", raw["diff_verdict"])
 	}
 	// With the pinned rank family the detail verdict becomes changed.
-	ctx := records.WithSpellRankFamilyForTest(context.Background(), map[string]*records.SpellRankFamily{
+	ctx := records.WithSpellRankFamilyForTest(records.WithItemDiffRowsForTest(context.Background(), meta, rows), map[string]*records.SpellRankFamily{
 		"116": apiTestRankFamily(),
 	})
 	rec := map[string]any{}
@@ -161,12 +142,12 @@ func TestAPISpellDetailDiffEnrichesFromRankFamily(t *testing.T) {
 
 func TestAPIAttachSectionItemTeachesInjected(t *testing.T) {
 	res := &records.ItemTeachesResult{
-		Total: 1,
-		Rule:  records.ItemLearnedFromGateRule,
-		Layer: "client",
-		Build: "1.60.1.71619",
+		Total:  1,
+		Rule:   records.ItemLearnedFromGateRule,
+		Layer:  "client",
+		Build:  "1.60.1.71619",
 		Source: "client:ItemXItemEffect+ItemEffect.TriggerType=6",
-		Note:  "source-backed only",
+		Note:   "source-backed only",
 		Spells: []records.ItemTeachesSpell{{
 			SpellID: 116, Name: "Frostbolt", RankText: "Rank 1", Href: "/spells/116",
 			RequiredLevel: 4, Description: "Launches a bolt of frost at the enemy, causing 17 to 20 Frost damage and slowing movement speed by 40% for 5 sec.",

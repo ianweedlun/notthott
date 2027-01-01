@@ -3,7 +3,6 @@ package records
 import (
 	"bytes"
 	"context"
-	"database/sql"
 	"encoding/json"
 	"fmt"
 	"math/rand"
@@ -17,7 +16,6 @@ import (
 
 	"github.com/ianweedlun/notthott/head/internal/platform"
 	"github.com/jackc/pgx/v5/pgxpool"
-	_ "modernc.org/sqlite"
 )
 
 // rankTestPGPool returns a pool from RECORDS_TEST_PG_DSN (skipping when unset
@@ -221,19 +219,6 @@ func TestSpellRankClassicSectionRendersTable(t *testing.T) {
 func TestLookupKindDiffsForDetailEnrichesSpellVerdict(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "diff-fixture-71619.sqlite")
-	db, err := sql.Open("sqlite", path)
-	if err != nil {
-		t.Fatalf("open fixture: %v", err)
-	}
-	defer db.Close()
-	for _, s := range []string{
-		`CREATE TABLE diff_meta(key TEXT PRIMARY KEY, value TEXT)`,
-		`CREATE TABLE diff_entity(kind TEXT, entity_id TEXT, verdict TEXT, changed_fields_json TEXT)`,
-	} {
-		if _, err := db.Exec(s); err != nil {
-			t.Fatalf("schema: %v", err)
-		}
-	}
 	meta := map[string]string{
 		"live._meta.product":       "wowf",
 		"live._meta.build_version": "1.60.1.71619",
@@ -243,25 +228,18 @@ func TestLookupKindDiffsForDetailEnrichesSpellVerdict(t *testing.T) {
 		"era._meta.build_version":  "1.15.9.71313",
 		"era._meta.build_key":      "era-key",
 	}
-	for k, v := range meta {
-		if _, err := db.Exec(`INSERT INTO diff_meta(key,value) VALUES (?,?)`, k, v); err != nil {
-			t.Fatalf("meta: %v", err)
-		}
+	rows := []ItemDiffTestRow{
+		{Kind: "spell", EntityID: "116", Verdict: "unchanged", ChangedFieldsJSON: `{}`},
+		{Kind: "spell", EntityID: "205", Verdict: "unchanged", ChangedFieldsJSON: `{}`},
 	}
-	if _, err := db.Exec(`INSERT INTO diff_entity(kind,entity_id,verdict,changed_fields_json) VALUES ('spell','116','unchanged','{}')`); err != nil {
-		t.Fatalf("entity: %v", err)
-	}
-	if _, err := db.Exec(`INSERT INTO diff_entity(kind,entity_id,verdict,changed_fields_json) VALUES ('spell','205','unchanged','{}')`); err != nil {
-		t.Fatalf("entity: %v", err)
-	}
-
 	t.Setenv("NOTTHOTT_DIFF_PATH", path)
 	t.Setenv("NOTTHOTT_DIFF_DB", path)
 	t.Setenv("NOTTHOTT_DIFF_POLICY", "live_vs_era")
 	t.Setenv("NOTTHOTT_RELEASE_INDEX", filepath.Join(dir, "no-release-index.json"))
+	diffCtx := WithItemDiffRowsForTest(context.Background(), meta, rows)
 
 	// Browse path keeps reading diff_entity raw (unchanged).
-	browse := LookupKindDiffs(context.Background(), "spell", "1.60.1.71619", "live-key", []string{"116"})
+	browse := LookupKindDiffs(diffCtx, "spell", "1.60.1.71619", "live-key", []string{"116"})
 	if browse.Status != ItemDiffStatusOK {
 		t.Fatalf("browse status = %q", browse.Status)
 	}
@@ -270,7 +248,7 @@ func TestLookupKindDiffsForDetailEnrichesSpellVerdict(t *testing.T) {
 	}
 
 	fam := buildSpellRankFamily(116, "Frostbolt", rankTestForever(), rankTestClassic())
-	ctx := WithSpellRankFamilyForTest(context.Background(), map[string]*SpellRankFamily{"116": fam})
+	ctx := WithSpellRankFamilyForTest(diffCtx, map[string]*SpellRankFamily{"116": fam})
 	detail := LookupKindDiffsForDetail(ctx, "spell", "1.60.1.71619", "live-key", []string{"116", "205"})
 	if detail.Status != ItemDiffStatusOK {
 		t.Fatalf("detail status = %q", detail.Status)
@@ -287,7 +265,7 @@ func TestLookupKindDiffsForDetailEnrichesSpellVerdict(t *testing.T) {
 		t.Errorf("detail 205 verdict = %q, want unchanged", v205.Verdict)
 	}
 	// Non-spell kinds pass through untouched.
-	qdef := LookupKindDiffsForDetail(context.Background(), "quest", "1.60.1.71619", "live-key", []string{"116"})
+	qdef := LookupKindDiffsForDetail(diffCtx, "quest", "1.60.1.71619", "live-key", []string{"116"})
 	if qdef.Status != ItemDiffStatusOK {
 		t.Errorf("quest passthrough status = %q", qdef.Status)
 	}
