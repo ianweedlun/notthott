@@ -188,6 +188,7 @@ func IngestBoth(ctx context.Context, pool *pgxpool.Pool, origins []OriginIngest,
 				return 0, 0, false, false, err
 			}
 			rrows.Close()
+			sortRecords(existing)
 			expected := append([]EncodedRecord(nil), o.Records...)
 			sortRecords(expected)
 			match := rowCount == int64(len(o.Records)) && len(existing) == len(o.Records)
