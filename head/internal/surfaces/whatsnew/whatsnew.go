@@ -430,7 +430,7 @@ func handleWhatsNew(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	policy, _ := effectivePolicy()
-	store, data, err := diff.LoadDiffData(path, policy, servedBuild)
+	store, data, err := diff.LoadDiffDataWithPool(ctx, platform.PoolFromContext(ctx), path, policy, servedBuild)
 	if err != nil {
 		var pe *diff.DiffPolicyError
 		if errors.As(err, &pe) {
