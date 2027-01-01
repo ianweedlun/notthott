@@ -40,6 +40,8 @@ func cookbookCommand() *cli.Command {
 				},
 			},
 			cookbookIngestCommand(),
+			wave2IngestCommand(),
+			wave2RunCommand(),
 		},
 	}
 }
