@@ -2,14 +2,15 @@ package reputation_test
 
 import (
 	"context"
+	"crypto/sha256"
 	"database/sql"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
@@ -20,6 +21,7 @@ import (
 	"github.com/ianweedlun/notthott/head/internal/platform"
 	"github.com/ianweedlun/notthott/head/internal/surfaces/apiv1"
 	"github.com/ianweedlun/notthott/head/internal/surfaces/reputation"
+	"github.com/jackc/pgx/v5/pgxpool"
 	_ "modernc.org/sqlite"
 )
 
@@ -69,45 +71,186 @@ func TestStandingTierLabelsAndGroupingHermetic(t *testing.T) {
 	}
 }
 
-func TestLoadStandingItemsTempSQLiteHermetic(t *testing.T) {
-	dir := t.TempDir()
-	dbFile := filepath.Join(dir, "client.sqlite")
-	db, err := sql.Open("sqlite", dbFile)
-	if err != nil {
-		t.Fatal(err)
-	}
-	_, err = db.Exec(`
-		CREATE TABLE ItemSparse (ID INTEGER PRIMARY KEY, MinFactionID INTEGER, MinReputation INTEGER, Display_lang TEXT);
-		INSERT INTO ItemSparse (ID, MinFactionID, MinReputation) VALUES
-			(101, 509, 5), (102, 509, 7), (103, 509, 4), (104, 509, 5), (201, 510, 6), (999, 0, 7);
-	`)
-	if err != nil {
-		t.Fatal(err)
-	}
-	db.Close()
-
+func TestLoadStandingItemsNilPoolAndPGSidecar(t *testing.T) {
 	ctx := context.Background()
-	items, err := reputation.LoadStandingRequirementItems(ctx, nil, 509, dbFile)
+	// Nil pool must return a clean error (no panic) so callers fall back.
+	items, err := reputation.LoadStandingRequirementItems(ctx, nil, 509, "")
+	if err == nil {
+		t.Fatalf("LoadStandingRequirementItems(nil pool) err = nil, items = %v, want clean error fallback", items)
+	}
+	if items != nil {
+		t.Fatalf("LoadStandingRequirementItems(nil pool) items = %v, want nil", items)
+	}
+
+	t.Run("pg_sidecar", func(t *testing.T) {
+		runPGSidecarSubtest(t)
+	})
+}
+
+// runPGSidecarSubtest opens its own pool so cleanup defers run in
+// deterministic LIFO order: defer pool.Close() is registered FIRST (runs
+// LAST) and the data-cleanup defer is registered SECOND (runs FIRST, while
+// the pool is still open). A fresh source_snapshots fixture row (with a
+// unique file_path/file_sha256 per run) satisfies the
+// pg_item_sparse_faction snapshot_id FK on a real producer-loaded DB, and
+// cleanup deletes that snapshot's sidecar rows, the snapshot row itself,
+// the seeded item-name rows, and the registry row only if this test
+// created it — asserting RowsAffected at every step so leaks fail loudly
+// instead of silently.
+func runPGSidecarSubtest(t *testing.T) {
+	t.Helper()
+	dsn := os.Getenv("REPUTATION_TEST_PG_DSN")
+	if dsn == "" {
+		t.Skip("REPUTATION_TEST_PG_DSN not set; skipping PG sidecar standing-items gate")
+	}
+	ctx := context.Background()
+	pctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	pool, err := pgxpool.New(pctx, dsn)
 	if err != nil {
-		t.Fatalf("LoadStandingRequirementItems: %v", err)
+		t.Fatalf("open REPUTATION_TEST_PG_DSN pool: %v", err)
+	}
+	defer pool.Close() // registered FIRST -> runs LAST (after data cleanup)
+
+	var snapshotID int64
+	var sidecarInserted int64
+	var namesInserted []string
+	var registryCreated bool
+	defer func() {
+		cctx, ccancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer ccancel()
+		if snapshotID != 0 {
+			ct, err := pool.Exec(cctx, `DELETE FROM public.pg_item_sparse_faction WHERE snapshot_id = $1`, snapshotID)
+			if err != nil {
+				t.Errorf("cleanup pg_item_sparse_faction snapshot %d: %v", snapshotID, err)
+			} else if ct.RowsAffected() != sidecarInserted {
+				t.Errorf("cleanup pg_item_sparse_faction snapshot %d deleted %d rows, want %d seeded", snapshotID, ct.RowsAffected(), sidecarInserted)
+			}
+			ct, err = pool.Exec(cctx, `DELETE FROM public.source_snapshots WHERE snapshot_id = $1`, snapshotID)
+			if err != nil {
+				t.Errorf("cleanup source_snapshots snapshot %d: %v", snapshotID, err)
+			} else if ct.RowsAffected() != 1 {
+				t.Errorf("cleanup source_snapshots snapshot %d deleted %d rows, want 1", snapshotID, ct.RowsAffected())
+			}
+		}
+		if len(namesInserted) > 0 {
+			ct, err := pool.Exec(cctx, `DELETE FROM public.field_provenance_mat WHERE kind = 'item' AND property = 'name' AND entity_id = ANY($1)`, namesInserted)
+			if err != nil {
+				t.Errorf("cleanup field_provenance_mat names %v: %v", namesInserted, err)
+			} else if ct.RowsAffected() != int64(len(namesInserted)) {
+				t.Errorf("cleanup field_provenance_mat names deleted %d rows, want %d seeded", ct.RowsAffected(), len(namesInserted))
+			}
+		}
+		if registryCreated {
+			ct, err := pool.Exec(cctx, `DELETE FROM public.source_registry WHERE origin_key = 'client-db2-item-sparse-faction'`)
+			if err != nil {
+				t.Errorf("cleanup source_registry test row: %v", err)
+			} else if ct.RowsAffected() != 1 {
+				t.Errorf("cleanup source_registry test row deleted %d rows, want 1", ct.RowsAffected())
+			}
+		}
+	}() // registered SECOND -> runs FIRST, while pool is still open
+
+	for _, stmt := range []string{
+		`CREATE TABLE IF NOT EXISTS public.source_registry (origin_key text PRIMARY KEY, origin_family text NOT NULL, name text NOT NULL, license_spdx text NOT NULL, attribution_text text NOT NULL, repo_url text NOT NULL, trust_tier text NOT NULL CHECK (trust_tier IN ('client_verified','community_measured','community_designed','third_party')), notes text NOT NULL DEFAULT '')`,
+		`CREATE TABLE IF NOT EXISTS public.source_snapshots (snapshot_id bigserial PRIMARY KEY, origin_key text NOT NULL REFERENCES public.source_registry(origin_key), source_commit text NOT NULL DEFAULT '', client_build text NOT NULL DEFAULT '1.60.1.71619', file_path text NOT NULL, file_sha256 text NOT NULL, parser_version text NOT NULL DEFAULT 'v1', row_count bigint NOT NULL DEFAULT 0, loaded_at timestamptz NOT NULL DEFAULT now(), CONSTRAINT source_snapshots_uniq UNIQUE (origin_key, file_path, file_sha256))`,
+		`CREATE TABLE IF NOT EXISTS public.pg_item_sparse_faction (origin_key text NOT NULL, snapshot_id bigint NOT NULL, item_id bigint NOT NULL, min_faction_id bigint NOT NULL, min_reputation bigint NOT NULL, PRIMARY KEY (snapshot_id, item_id))`,
+		`CREATE TABLE IF NOT EXISTS public.field_provenance_mat (kind text NOT NULL, entity_id text NOT NULL, property text NOT NULL, value_json jsonb NOT NULL, rank text NOT NULL, layer text NOT NULL, source text, target_build text, statement_count bigint NOT NULL, all_statements text)`,
+	} {
+		if _, err := pool.Exec(pctx, stmt); err != nil {
+			t.Fatalf("create test table: %v", err)
+		}
+	}
+	// Test-only item IDs (never real ItemSparse item ids) used for name seeding.
+	testNameIDs := []string{"9999101", "9999102", "9999103"}
+	// Pre-clean leftovers from any crashed earlier run of this test so the
+	// test is repeatable: test-only faction range and test-only name ids,
+	// then this test's orphan fixture snapshots (sidecar rows cascade).
+	if ct, err := pool.Exec(pctx, `DELETE FROM public.pg_item_sparse_faction WHERE min_faction_id >= 999900 AND min_faction_id < 1000000`); err != nil {
+		t.Fatalf("pre-clean leaked sidecar rows: %v", err)
+	} else if ct.RowsAffected() > 0 {
+		t.Logf("pre-cleaned %d leaked sidecar fixture rows from a previous crashed run", ct.RowsAffected())
+	}
+	if _, err := pool.Exec(pctx, `DELETE FROM public.field_provenance_mat WHERE kind = 'item' AND property = 'name' AND entity_id = ANY($1)`, testNameIDs); err != nil {
+		t.Fatalf("pre-clean leaked item-name rows: %v", err)
+	}
+	if _, err := pool.Exec(pctx, `DELETE FROM public.source_snapshots WHERE origin_key = 'client-db2-item-sparse-faction' AND parser_version = 'test' AND file_path LIKE '/tmp/rep-test-%'`); err != nil {
+		t.Fatalf("pre-clean leaked snapshot rows: %v", err)
+	}
+	// Ensure the origin registry row exists (it always does on a producer
+	// DB); remember whether we created it so cleanup removes only our row.
+	tag, err := pool.Exec(pctx, `INSERT INTO public.source_registry (origin_key, origin_family, name, license_spdx, attribution_text, repo_url, trust_tier, notes) VALUES ('client-db2-item-sparse-faction', 'client-db2', 'Client DB2 ItemSparse faction sidecar', 'LicenseRef-ClientDB2', 'Blizzard client data (extracted DB2 rows; game names and text remain Blizzard Entertainment''s and are not covered by upstream data licenses)', '', 'client_verified', '') ON CONFLICT (origin_key) DO NOTHING`)
+	if err != nil {
+		t.Fatalf("ensure origin registry row: %v", err)
+	}
+	registryCreated = tag.RowsAffected() == 1
+	// Fresh FK-safe fixture snapshot with a per-run unique
+	// (file_path, file_sha256) so UNIQUE never collides on re-run.
+	token := fmt.Sprintf("%d-%d", os.Getpid(), time.Now().UnixNano())
+	sum := sha256.Sum256([]byte(token))
+	filePath := "/tmp/rep-test-" + token
+	fileSHA := hex.EncodeToString(sum[:])
+	seed := []struct {
+		origin string
+		item   int64
+		faith  int64
+		rep    int64
+	}{
+		{"client-db2-item-sparse-faction", 9999101, 999901, 5},
+		{"client-db2-item-sparse-faction", 9999102, 999901, 7},
+		{"client-db2-item-sparse-faction", 9999103, 999901, 4},
+		{"client-db2-item-sparse-faction", 9999104, 999901, 5},
+		{"client-db2-item-sparse-faction", 9999201, 999902, 6},
+		{"other-origin", 9999105, 999901, 7},
+	}
+	if err := pool.QueryRow(pctx, `INSERT INTO public.source_snapshots (origin_key, source_commit, client_build, file_path, file_sha256, parser_version, row_count) VALUES ('client-db2-item-sparse-faction', '', '1.60.1.71619', $1, $2, 'test', $3) RETURNING snapshot_id`, filePath, fileSHA, int64(len(seed))).Scan(&snapshotID); err != nil {
+		t.Fatalf("create fixture source_snapshots row: %v", err)
+	}
+	for _, s := range seed {
+		if _, err := pool.Exec(pctx, `INSERT INTO public.pg_item_sparse_faction (origin_key, snapshot_id, item_id, min_faction_id, min_reputation) VALUES ($1, $2, $3, $4, $5)`, s.origin, snapshotID, s.item, s.faith, s.rep); err != nil {
+			t.Fatalf("seed sidecar row %v: %v", s, err)
+		}
+		sidecarInserted++
+	}
+	for _, n := range []struct {
+		id   string
+		name string
+	}{{"9999101", "Alpha Item"}, {"9999102", "Top Item"}, {"9999103", "Low Item"}} {
+		ctag, err := pool.Exec(pctx, `INSERT INTO public.field_provenance_mat (kind, entity_id, property, value_json, rank, layer, source, target_build, statement_count, all_statements) VALUES ('item', $1, 'name', to_jsonb($2::text), 'test', 'test', 'test', 'test', 1, '') ON CONFLICT DO NOTHING`, n.id, n.name)
+		if err != nil {
+			t.Fatalf("seed item name %s: %v", n.id, err)
+		}
+		if ctag.RowsAffected() != 1 {
+			t.Fatalf("seed item name %s inserted %d rows, want 1 (test-only id must not pre-exist)", n.id, ctag.RowsAffected())
+		}
+		namesInserted = append(namesInserted, n.id)
+	}
+	got, err := reputation.LoadStandingRequirementItems(pctx, pool, 999901, "")
+	if err != nil {
+		t.Fatalf("LoadStandingRequirementItems(PG sidecar): %v", err)
 	}
 	var ids []int64
 	var reps []int
-	for _, it := range items {
+	for _, it := range got {
 		ids = append(ids, it.ItemID)
 		reps = append(reps, it.MinReputation)
-		if it.MinFactionID != 509 {
-			t.Fatalf("item %d min_faction_id = %d, want 509", it.ItemID, it.MinFactionID)
+		if it.MinFactionID != 999901 {
+			t.Fatalf("item %d min_faction_id = %d, want 999901", it.ItemID, it.MinFactionID)
 		}
-		if it.Name != nil {
-			t.Fatalf("item %d name = %v, want nil without PG names (never invented)", it.ItemID, *it.Name)
+		if it.MinReputationLabel != reputation.StandingMinReputationLabel(it.MinReputation) {
+			t.Fatalf("item %d label = %q, want %q", it.ItemID, it.MinReputationLabel, reputation.StandingMinReputationLabel(it.MinReputation))
 		}
 	}
-	if fmt.Sprint(ids) != "[102 101 104 103]" || fmt.Sprint(reps) != "[7 5 5 4]" {
-		t.Fatalf("ids=%v reps=%v, want tier-desc order", ids, reps)
+	if fmt.Sprint(ids) != "[9999102 9999101 9999104 9999103]" || fmt.Sprint(reps) != "[7 5 5 4]" {
+		t.Fatalf("ids=%v reps=%v, want [9999102 9999101 9999104 9999103] [7 5 5 4]", ids, reps)
 	}
-
-	zero, err := reputation.LoadStandingRequirementItems(ctx, nil, 72, dbFile)
+	if got[0].Name == nil || *got[0].Name != "Top Item" {
+		t.Fatalf("item 9999102 name = %v, want Top Item", got[0].Name)
+	}
+	if got[2].Name != nil {
+		t.Fatalf("item 9999104 name = %v, want nil (no seeded name)", *got[2].Name)
+	}
+	zero, err := reputation.LoadStandingRequirementItems(pctx, pool, 999999, "")
 	if err != nil {
 		t.Fatalf("zero-item faction load: %v", err)
 	}
@@ -117,11 +260,6 @@ func TestLoadStandingItemsTempSQLiteHermetic(t *testing.T) {
 	b, _ := json.Marshal(zero)
 	if string(b) != "[]" {
 		t.Fatalf("zero-item JSON = %s, want []", b)
-	}
-
-	t.Setenv("NOTTHOTT_CLIENT_DB", dbFile)
-	if got := reputation.StandingItemDBPath(""); got != dbFile {
-		t.Fatalf("StandingItemDBPath env override = %q, want %q", got, dbFile)
 	}
 }
 
@@ -143,7 +281,10 @@ func TestFactionStandingItemsLiveParity(t *testing.T) {
 	defer pool.Close()
 
 	// Independent read-only client SQLite ground truth.
-	clientPath := reputation.StandingItemDBPath("")
+	clientPath := os.Getenv("NOTTHOTT_CLIENT_DB")
+	if clientPath == "" {
+		clientPath = "/home/ian/notthott-data/wowf-1.60.1.71619.sqlite"
+	}
 	cdb, err := sql.Open("sqlite", "file:"+clientPath+"?mode=ro")
 	if err != nil {
 		t.Fatalf("open client sqlite: %v", err)

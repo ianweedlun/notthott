@@ -2,17 +2,13 @@ package reputation
 
 import (
 	"context"
-	"database/sql"
 	"fmt"
-	"net/url"
-	"os"
-	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
-	_ "modernc.org/sqlite"
 )
 
 const (
@@ -21,10 +17,6 @@ const (
 	StandingItemsClientBuild = "1.60.1.71619"
 	// StandingItemsLayer is the provenance layer for client ItemSparse rules.
 	StandingItemsLayer = "client"
-
-	// DefaultClientItemDB matches the pinned client export used by the pipeline
-	// itemset/spell/faction loaders; NOTTHOTT_CLIENT_DB overrides it.
-	defaultClientItemDB = "/home/ian/notthott-data/wowf-1.60.1.71619.sqlite"
 )
 
 // StandingRequirementItem is one client ItemSparse row carrying a minimum
@@ -94,23 +86,8 @@ func standingGroupHeading(minRep int) string {
 	return fmt.Sprintf("Minimum reputation tier %d", minRep)
 }
 
-// StandingItemDBPath resolves the client export SQLite path using the same
-// NOTTHOTT_CLIENT_DB override convention as the pipeline client loaders.
-func StandingItemDBPath(override string) string {
-	if p := strings.TrimSpace(override); p != "" {
-		return p
-	}
-	if p := strings.TrimSpace(os.Getenv("NOTTHOTT_CLIENT_DB")); p != "" {
-		return p
-	}
-	return defaultClientItemDB
-}
-
-func queryStandingItemRows(ctx context.Context, db *sql.DB, factionID int64) ([]standingItemRow, error) {
-	rows, err := db.QueryContext(ctx, `
-		SELECT ID, MinFactionID, MinReputation
-		FROM ItemSparse
-		WHERE MinFactionID = ? AND MinFactionID > 0`, factionID)
+func queryStandingItemRows(ctx context.Context, pool *pgxpool.Pool, factionID int64) ([]standingItemRow, error) {
+	rows, err := pool.Query(ctx, "SELECT item_id, min_faction_id, min_reputation FROM public.pg_item_sparse_faction WHERE origin_key='client-db2-item-sparse-faction' AND min_faction_id = $1 AND min_faction_id > 0 ORDER BY item_id", factionID)
 	if err != nil {
 		return nil, fmt.Errorf("query ItemSparse standing requirements: %w", err)
 	}
@@ -119,9 +96,11 @@ func queryStandingItemRows(ctx context.Context, db *sql.DB, factionID int64) ([]
 	out := make([]standingItemRow, 0)
 	for rows.Next() {
 		var r standingItemRow
-		if err := rows.Scan(&r.itemID, &r.minFactionID, &r.minReputation); err != nil {
+		var minReputation int64
+		if err := rows.Scan(&r.itemID, &r.minFactionID, &minReputation); err != nil {
 			return nil, fmt.Errorf("scan ItemSparse standing requirement: %w", err)
 		}
+		r.minReputation = int(minReputation)
 		out = append(out, r)
 	}
 	if err := rows.Err(); err != nil {
@@ -218,31 +197,25 @@ func standingItemsSummary(items []StandingRequirementItem) string {
 }
 
 // LoadStandingRequirementItems reads one faction's ItemSparse MinFactionID /
-// MinReputation rows read-only from client SQLite and batch-resolves item names
-// from PostgreSQL in one indexed query. No cross-request cache is used.
-// Returns a non-nil (possibly empty) slice on success.
+// MinReputation rows from the PG sidecar pg_item_sparse_faction projected from
+// DB2 ItemSparse by cookbook and batch-resolves item names from PostgreSQL in
+// one indexed query. No cross-request cache is used. dbPathOverride is ignored
+// (kept for signature compatibility with existing callers).
+// Returns a non-nil (possibly empty) slice on success. A nil pool returns an
+// error so callers fall back cleanly (StandingUnavail / omitted API field).
 func LoadStandingRequirementItems(ctx context.Context, pool *pgxpool.Pool, factionID int64, dbPathOverride string) ([]StandingRequirementItem, error) {
-	abs, err := filepath.Abs(StandingItemDBPath(dbPathOverride))
-	if err != nil {
-		return nil, fmt.Errorf("resolve client sqlite path: %w", err)
+	_ = dbPathOverride
+	if pool == nil {
+		return nil, fmt.Errorf("standing requirement items: database pool is nil")
 	}
-	u := url.URL{Scheme: "file", Path: abs}
-	db, err := sql.Open("sqlite", u.String()+"?mode=ro")
-	if err != nil {
-		return nil, fmt.Errorf("open client sqlite: %w", err)
-	}
-	defer db.Close()
-	db.SetMaxOpenConns(1)
-	if err := db.PingContext(ctx); err != nil {
-		return nil, fmt.Errorf("ping client sqlite: %w", err)
-	}
-
-	raw, err := queryStandingItemRows(ctx, db, factionID)
+	qctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	raw, err := queryStandingItemRows(qctx, pool, factionID)
 	if err != nil {
 		return nil, err
 	}
 	items := buildStandingRequirementItems(raw, nil)
-	if len(raw) == 0 || pool == nil {
+	if len(raw) == 0 {
 		// items is non-nil so JSON marshals [] for zero-requirement factions.
 		return items, nil
 	}
