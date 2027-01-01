@@ -60,7 +60,7 @@ func handleRecord(kind, paramName string, minID int) http.HandlerFunc {
 		if kind == "npc" {
 			// Slice A: additive media object (held portrait/family icon).
 			// No existing key is removed or renamed.
-			rec["media"] = records.NPCMedia(id)
+			rec["media"] = records.NPCMediaWithPool(ctx, platform.PoolFromContext(ctx), id)
 		}
 		if kind == "quest" {
 			records.AttachQuestClassRestriction(rec, rows)

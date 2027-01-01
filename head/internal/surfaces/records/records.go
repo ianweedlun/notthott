@@ -955,7 +955,7 @@ func handleBrowse(kind string) http.HandlerFunc {
 			if kind == "npc" {
 				// Slice A: the generated artifact holds the NPC's held portrait/family
 				// FDID; rows without one keep IconID 0 and render no tile (OD-3).
-				if ic, ok := lookupNPCIconID(row.ID); ok {
+				if ic, ok := lookupNPCIconIDWithPool(r.Context(), pool, row.ID); ok {
 					item.IconID = ic.FDID
 					item.IconTier = ic.Tier
 				}
