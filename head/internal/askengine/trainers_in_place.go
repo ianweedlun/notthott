@@ -52,7 +52,7 @@ func handleExpandTrainersInPlace(ctx context.Context, store Store, placeRaw stri
 		zoneFilter = strconv.FormatInt(zv.ID, 10)
 	}
 
-	idx, err := oracle2.QueryTrainersInPlaceExport(1, expandRowCap, oracle2.TrainerInPlaceFilters{Zone: zoneFilter})
+	idx, err := oracle2.QueryTrainersInPlaceExportWithPool(pool, 1, expandRowCap, oracle2.TrainerInPlaceFilters{Zone: zoneFilter})
 	if err != nil {
 		return Response{Status: "error", Intent: intent, Reason: "label_query_failed", Provenance: zls.provenance(), Layers: zls.refs()}
 	}
