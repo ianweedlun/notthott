@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://notthott.bot/schemas/cd-wave.schema.json",
+  "title": "CD next-wave Kanban release spec",
+  "description": "Files at .github/waves/<wave_key>.json consumed by scripts/cd/release_wave.py. Only assignee 'bender' is permitted.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["marker", "title", "body", "assignee"],
+  "properties": {
+    "marker": {
+      "type": "string",
+      "minLength": 3,
+      "description": "Unique idempotency marker, e.g. [cd-wave:1B]. Ensured present in the created card body."
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1
+    },
+    "body": {
+      "type": "string",
+      "minLength": 1
+    },
+    "assignee": {
+      "type": "string",
+      "const": "bender"
+    },
+    "skills": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 },
+      "default": ["notthott"]
+    },
+    "parents": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 },
+      "default": []
+    }
+  }
+}

@@ -1,0 +1,70 @@
+# Self-hosted binary cutover workflow on the PUBLIC ianweedlun/notthott repo.
+# Public-repo security rationale:
+# - NEVER trigger on pull_request, pull_request_target, or workflow_run: untrusted fork/PR
+#   code must never execute on the self-hosted runner.
+# - Only push to refs/heads/main (post-merge gated by main-gate ruleset CI) and manual
+#   workflow_dispatch are allowed, and the job-level `if` re-asserts repo, ref, and event.
+# - GITHUB_TOKEN is read-only (`contents: read`); no write scopes or secret env dumps.
+# - Runner labels [self-hosted, notthott-prod] run as user `ian` via a user systemd service;
+#   `concurrency` serializes CD so binary cutover never overlaps PG applies.
+# - Inputs are mapped into env vars and passed as quoted arguments; Python re-validates
+#   the 64-hex commit SHA and its ancestry to origin/main before touching prod.
+# - Subprocess stdout/stderr is captured and redacted in Python before reaching logs.
+name: cd-binary
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: 'Full 64-hex commit SHA on origin/main (default: triggering commit)'
+        type: string
+        required: false
+        default: ''
+      force:
+        description: 'Deploy even when the diff is offline-only relative to notthott-serve'
+        type: boolean
+        required: false
+        default: false
+
+permissions:
+  contents: read
+
+env:
+  GH_CONFIG_DIR: /home/ian/.config/gh
+  GIT_TERMINAL_PROMPT: '0'
+  TMPDIR: /home/ian/notthott-backups/go-tmp
+  GOTMPDIR: /home/ian/notthott-backups/go-tmp
+
+concurrency:
+  group: notthott-cd-prod
+  cancel-in-progress: false
+
+jobs:
+  cutover:
+    runs-on: [self-hosted, notthott-prod]
+    permissions:
+      contents: read
+    if: ${{ github.repository == 'ianweedlun/notthott' && ((github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'workflow_dispatch') }}
+    steps:
+      - name: Checkout workflow commit
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          # Always run trusted workflow code from github.sha (main on push/dispatch);
+          # cd_binary.py checks out and builds the validated target SHA separately.
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+
+      - name: Deploy target commit
+        env:
+          SHA_INPUT: ${{ inputs.sha || github.sha }}
+          FORCE_INPUT: ${{ inputs.force }}
+        run: |
+          set -euo pipefail
+          args=(--sha "$SHA_INPUT")
+          if [ "$FORCE_INPUT" = "true" ]; then
+            args+=(--force)
+          fi
+          python3 scripts/cd/cd_binary.py "${args[@]}"
