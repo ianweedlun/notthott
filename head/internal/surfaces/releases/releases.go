@@ -9,6 +9,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/ianweedlun/notthott/head/internal/oracle2"
 	"github.com/ianweedlun/notthott/head/internal/platform"
@@ -766,6 +767,20 @@ func handleCookbook(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
+	cookbookCommand := `cd head && go run ./cmd/notthott oracle build --client <pinned-client-db2> --questie-dir /home/ian/notthott-data/questiedb-clean-5a68449a377a --polestar-dir /home/ian/notthott-external/polestar-2026.12.1/forever-db --eglink-dir /home/ian/notthott-external/eglink --cjber-dir /home/ian/notthott-external/cjber --target-build 1.60.1.71619`
+	pool := platform.PoolFromContext(ctx)
+	if pool == nil {
+		pool = platform.DefaultPool()
+	}
+	if pool != nil {
+		var clientSQLitePath string
+		qctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+		err := pool.QueryRow(qctx, `SELECT COALESCE((SELECT file_path FROM public.source_snapshots WHERE origin_key = $1 ORDER BY snapshot_id LIMIT 1), '')`, "client-db2-map").Scan(&clientSQLitePath)
+		cancel()
+		if err == nil && clientSQLitePath != "" {
+			cookbookCommand = fmt.Sprintf(`cd head && go run ./cmd/notthott oracle build --client %s --questie-dir /home/ian/notthott-data/questiedb-clean-5a68449a377a --polestar-dir /home/ian/notthott-external/polestar-2026.12.1/forever-db --eglink-dir /home/ian/notthott-external/eglink --cjber-dir /home/ian/notthott-external/cjber --target-build 1.60.1.71619 --dsn "dbname=oracle_v2_dev user=notthott host=/var/run/postgresql"`, clientSQLitePath)
+		}
+	}
 	vm.Steps = []RecipeStep{
 		{
 			Title:   "Create a fresh PostgreSQL database",
@@ -775,7 +790,7 @@ func handleCookbook(w http.ResponseWriter, r *http.Request) {
 		{
 			Title:   "Build & load straight to PostgreSQL from pinned sources (Go cookbook)",
 			Detail:  "Pinned client export + QuestieDB/Polestar/EG Link/CJBEr checkouts; every layer emits provenance statements.",
-			Command: `cd head && go run ./cmd/notthott oracle build --client /home/ian/notthott-data/wowf-1.60.1.71619.sqlite --questie-dir /home/ian/notthott-data/questiedb-clean-5a68449a377a --polestar-dir /home/ian/notthott-external/polestar-2026.12.1/forever-db --eglink-dir /home/ian/notthott-external/eglink --cjber-dir /home/ian/notthott-external/cjber --target-build 1.60.1.71619 --dsn "dbname=oracle_v2_dev user=notthott host=/var/run/postgresql"`,
+			Command: cookbookCommand,
 		},
 		{
 			Title:   "Verify reproducibility (content hash)",
