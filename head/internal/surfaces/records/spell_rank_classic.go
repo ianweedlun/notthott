@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"math"
-	"os"
 	"sort"
 	"strconv"
 	"strings"
@@ -70,22 +69,10 @@ const (
 	SpellRankClassicBuild = "1.15.9.71313"
 	SpellRankClassicProd  = "wow_classic_era"
 
-	// DefaultClassicSpellClientDB is the pinned Classic Era client export used
-	// for comparison values; NOTTHOTT_CLASSIC_CLIENT_DB overrides it.
-	DefaultClassicSpellClientDB = "/home/ian/notthott-data/classicera-1.15.9.71313.sqlite"
-
 	SpellRankChangeDamageRange = "damage_range"
 	SpellRankChangeCoefficient = "spell_power_coefficient"
 	SpellRankChangeLevel       = "level"
 )
-
-// ClassicSpellDBPath resolves the pinned Classic Era client SQLite export path.
-func ClassicSpellDBPath() string {
-	if p := strings.TrimSpace(os.Getenv("NOTTHOTT_CLASSIC_CLIENT_DB")); p != "" {
-		return p
-	}
-	return DefaultClassicSpellClientDB
-}
 
 // SpellRankValue is one side's displayed damage/value range.
 type SpellRankValue struct {
