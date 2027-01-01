@@ -2,76 +2,46 @@ package apiv1
 
 import (
 	"bytes"
-	"database/sql"
+	"context"
 	"encoding/json"
-	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"path/filepath"
+	"os"
 	"testing"
 
 	"github.com/ianweedlun/notthott/head/internal/oracle2"
 	"github.com/ianweedlun/notthott/head/internal/platform"
 	"github.com/ianweedlun/notthott/head/internal/surfaces/diff"
-	_ "modernc.org/sqlite"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-func writeDirectionalSnapshot(t *testing.T, dir, name, version, buildKey string, effectPts [][2]any, miscAttr [][2]any) string {
+// directionalTestPool opens the isolated test PG seeded with the real
+// pg_build_diff_* sidecars (origin build-diff-71542-vs-71619).
+func directionalTestPool(t *testing.T) *pgxpool.Pool {
 	t.Helper()
-	p := filepath.Join(dir, name)
-	db, err := sql.Open("sqlite", p)
+	dsn := os.Getenv("BUILDDIFF_TEST_PG_DSN")
+	if dsn == "" {
+		t.Skip("BUILDDIFF_TEST_PG_DSN not set")
+	}
+	pool, err := pgxpool.New(context.Background(), dsn)
 	if err != nil {
-		t.Fatalf("open fixture: %v", err)
+		t.Fatalf("open BUILDDIFF_TEST_PG_DSN pool: %v", err)
 	}
-	defer db.Close()
-	ddl := []string{
-		`CREATE TABLE _meta (key TEXT, value TEXT)`,
-		fmt.Sprintf(`INSERT INTO _meta (key, value) VALUES ('build_version', '%s'), ('build_key', '%s')`, version, buildKey),
-		`CREATE TABLE SpellName (ID INTEGER PRIMARY KEY, Name_lang TEXT)`,
-		`CREATE TABLE SpellEffect (ID INTEGER PRIMARY KEY, SpellID INT, Effect INT, EffectAura INT, EffectBasePointsF REAL, EffectBonusCoefficient REAL)`,
-		`CREATE TABLE SpellMisc (ID INTEGER PRIMARY KEY, SpellID INT, Attributes_4 INT)`,
-		`INSERT INTO SpellName (ID, Name_lang) VALUES (133, 'Frostbolt'), (700, 'TestSpell')`,
-	}
-	for _, s := range ddl {
-		if _, err := db.Exec(s); err != nil {
-			t.Fatalf("exec %q: %v", s, err)
-		}
-	}
-	for i, r := range effectPts {
-		if _, err := db.Exec(`INSERT INTO SpellEffect (ID, SpellID, Effect, EffectAura, EffectBasePointsF, EffectBonusCoefficient) VALUES (?, 133, 2, 0, ?, ?)`, 1000+i, r[0], r[1]); err != nil {
-			t.Fatalf("insert SpellEffect: %v", err)
-		}
-	}
-	for i, r := range miscAttr {
-		if _, err := db.Exec(`INSERT INTO SpellMisc (ID, SpellID, Attributes_4) VALUES (?, 700, ?)`, 2000+i, r[0]); err != nil {
-			t.Fatalf("insert SpellMisc: %v", err)
-		}
-	}
-	if err := db.Close(); err != nil {
-		t.Fatalf("close fixture: %v", err)
-	}
-	return p
+	t.Cleanup(pool.Close)
+	return pool
 }
 
-func setupDirectionalSnapshots(t *testing.T) {
+func rawDirectionalGetPool(t *testing.T, pool *pgxpool.Pool, path string) (int, []byte) {
 	t.Helper()
-	dir := t.TempDir()
-	// 30 modified SpellMisc rows (> default 25-row display cap) + 2 SpellEffect rows.
-	eA := [][2]any{{10.0, 1.0}, {10.0, 1.0}, {10.0, 1.0}}
-	eB := [][2]any{{12.0, 1.0}, {10.0, 0.5}, {12.0, 0.5}}
-	mA := make([][2]any, 30)
-	mB := make([][2]any, 30)
-	for i := 0; i < 30; i++ {
-		mA[i] = [2]any{0, i}
-		mB[i] = [2]any{16, i}
-	}
-	pa := writeDirectionalSnapshot(t, dir, "wowf-1.60.1.71542.sqlite", "1.60.1.71542", "ka", eA, mA)
-	pb := writeDirectionalSnapshot(t, dir, "wowf-1.60.1.71619.sqlite", "1.60.1.71619", "kb", eB, mB)
-	t.Setenv("NOTTHOTT_BUILD_DIFF_A", pa)
-	t.Setenv("NOTTHOTT_BUILD_DIFF_B", pb)
+	h := platform.NewRouter(pool, Routes())
+	req := httptest.NewRequest(http.MethodGet, path, nil)
+	ctx := WithStore(req.Context(), newFixtureStore())
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req.WithContext(ctx))
+	return rec.Code, rec.Body.Bytes()
 }
 
-func rawDirectionalGet(t *testing.T, path string) (int, []byte) {
+func rawDirectionalGetNoPool(t *testing.T, path string) (int, []byte) {
 	t.Helper()
 	h := platform.NewRouter(nil, Routes())
 	req := httptest.NewRequest(http.MethodGet, path, nil)
@@ -82,26 +52,26 @@ func rawDirectionalGet(t *testing.T, path string) (int, []byte) {
 }
 
 func TestDiffDirectionalAPIContractAndDefaultParity(t *testing.T) {
-	setupDirectionalSnapshots(t)
+	pool := directionalTestPool(t)
 
 	for _, p := range []string{"/api/v1/diff?mode=build", "/api/v1/diff", "/api/v1/diff?view="} {
-		c1, b1 := rawDirectionalGet(t, p)
+		c1, b1 := rawDirectionalGetPool(t, pool, p)
 		sep := "?"
 		if bytes.Contains([]byte(p), []byte("?")) {
 			sep = "&"
 		}
-		c2, b2 := rawDirectionalGet(t, p+sep+"view=")
+		c2, b2 := rawDirectionalGetPool(t, pool, p+sep+"view=")
 		if c1 != c2 || !bytes.Equal(b1, b2) {
 			t.Fatalf("empty view changed response for %s: %d vs %d (%d vs %d bytes)", p, c1, c2, len(b1), len(b2))
 		}
 	}
 
 	// Opt-in directional JSON: view=directional without mode implies mode=build.
-	cImplicit, bImplicit := rawDirectionalGet(t, "/api/v1/diff?view=directional")
+	cImplicit, bImplicit := rawDirectionalGetPool(t, pool, "/api/v1/diff?view=directional")
 	if cImplicit != 200 {
 		t.Fatalf("view=directional (no mode) status = %d, body %s", cImplicit, bImplicit)
 	}
-	cBuild, bBuild := rawDirectionalGet(t, "/api/v1/diff?mode=build&view=directional")
+	cBuild, bBuild := rawDirectionalGetPool(t, pool, "/api/v1/diff?mode=build&view=directional")
 	if cBuild != 200 || !bytes.Equal(bBuild, bImplicit) {
 		t.Fatalf("mode=build&view=directional mismatch with implicit build: %d (%d bytes)", cBuild, len(bBuild))
 	}
@@ -120,23 +90,60 @@ func TestDiffDirectionalAPIContractAndDefaultParity(t *testing.T) {
 	if err := schemaVal.validate(body, opSchema); err != nil {
 		t.Fatalf("directional body fails /api/v1/diff 200 oneOf schema: %v", err)
 	}
-	_, defaultBuild := rawDirectionalGet(t, "/api/v1/diff?mode=build")
+	_, defaultBuild := rawDirectionalGetPool(t, pool, "/api/v1/diff?mode=build")
 	var defaultObj map[string]any
 	_ = json.Unmarshal(defaultBuild, &defaultObj)
 	if err := schemaVal.validate(defaultObj, opSchema); err != nil {
 		t.Fatalf("default build body fails oneOf after adding directional branch: %v", err)
 	}
 
+	// Expected counts for the seeded pair, derived independently from the
+	// sidecar summary rows (SpellEffect + SpellMisc modified counts).
+	var wantTotal int
+	if err := pool.QueryRow(context.Background(), `SELECT COALESCE(SUM(modified), 0) FROM public.pg_build_diff_tables WHERE origin_key = 'build-diff-71542-vs-71619' AND name IN ('SpellEffect', 'SpellMisc')`).Scan(&wantTotal); err != nil {
+		t.Fatalf("query directional total: %v", err)
+	}
+	if wantTotal != 104 {
+		t.Fatalf("seeded directional sidecar rows = %d, want 104", wantTotal)
+	}
+	var metaBuildA, metaBuildB string
+	if err := pool.QueryRow(context.Background(), `SELECT build_a, build_b FROM public.pg_build_diff_meta WHERE origin_key = 'build-diff-71542-vs-71619'`).Scan(&metaBuildA, &metaBuildB); err != nil {
+		t.Fatalf("query meta pair: %v", err)
+	}
+
 	if body["policy"] != "build" || body["rule_version"] != oracle2.DirectionalRuleVersion || body["note"] != oracle2.DirectionalNote {
 		t.Fatalf("unexpected envelope fields: %#v", body)
 	}
-	if body["numeric_increase"].(float64) != 31 || body["numeric_decrease"].(float64) != 1 || body["context_dependent"].(float64) != 1 || body["total_modified_rows_considered"].(float64) != 33 {
-		t.Fatalf("counts = %v / %v / %v / %v, want 31/1/1/33",
-			body["numeric_increase"], body["numeric_decrease"], body["context_dependent"], body["total_modified_rows_considered"])
+	// Direction counts on the deterministic seeded pair (verified against
+	// the pre-cutover SQLite-backed production service).
+	if body["numeric_increase"].(float64) != 87 || body["numeric_decrease"].(float64) != 14 || body["context_dependent"].(float64) != 3 || body["total_modified_rows_considered"].(float64) != float64(wantTotal) {
+		t.Fatalf("counts = %v / %v / %v / %v, want 87/14/3/%d",
+			body["numeric_increase"], body["numeric_decrease"], body["context_dependent"], body["total_modified_rows_considered"], wantTotal)
 	}
 	rows := body["rows"].([]any)
-	if len(rows) != 33 {
-		t.Fatalf("rows len = %d, want 33 (proves uncapped modified rows)", len(rows))
+	if len(rows) != wantTotal {
+		t.Fatalf("rows len = %d, want %d (proves uncapped modified rows)", len(rows), wantTotal)
+	}
+	pair, _ := body["pair"].(map[string]any)
+	pairFrom, _ := pair["from"].(map[string]any)
+	pairTo, _ := pair["to"].(map[string]any)
+	if pairFrom["build"] != metaBuildA || pairTo["build"] != metaBuildB {
+		t.Fatalf("pair builds = %v -> %v, want %s -> %s", pairFrom["build"], pairTo["build"], metaBuildA, metaBuildB)
+	}
+	// Rows must be ordered SpellEffect (by row_id) then SpellMisc (by row_id).
+	tableOrder := map[string]int{"SpellEffect": 0, "SpellMisc": 1}
+	prevTable, prevID := -1, int64(-1)
+	for _, r := range rows {
+		rm, _ := r.(map[string]any)
+		ord, ok := tableOrder[rm["table"].(string)]
+		if !ok {
+			t.Fatalf("unexpected directional row table %v", rm["table"])
+		}
+		id := int64(rm["row_id"].(float64))
+		if ord < prevTable || (ord == prevTable && id <= prevID) {
+			t.Fatalf("directional rows out of order at %v/%d after table=%d id=%d", rm["table"], id, prevTable, prevID)
+		}
+		prevTable, prevID = ord, id
 	}
 
 	// Parameter validation branches.
@@ -144,14 +151,14 @@ func TestDiffDirectionalAPIContractAndDefaultParity(t *testing.T) {
 		"/api/v1/diff?mode=live_vs_era&view=directional",
 		"/api/v1/diff?view=bogus",
 	} {
-		code, raw := rawDirectionalGet(t, bad)
+		code, raw := rawDirectionalGetPool(t, pool, bad)
 		if code != http.StatusBadRequest {
 			t.Errorf("%s status = %d, want 400 (body %s)", bad, code, raw)
 		}
 	}
 
 	// HTML default carries link; opt-in HTML renders groups JS-off.
-	dh := platform.NewRouter(nil, diff.Routes())
+	dh := platform.NewRouter(pool, diff.Routes())
 	hr := httptest.NewRecorder()
 	dh.ServeHTTP(hr, httptest.NewRequest(http.MethodGet, "/diff?mode=build", nil))
 	if hr.Code != 200 || !bytes.Contains(hr.Body.Bytes(), []byte(`href="/diff?mode=build&view=directional"`)) {
@@ -163,10 +170,10 @@ func TestDiffDirectionalAPIContractAndDefaultParity(t *testing.T) {
 		t.Fatalf("directional HTML missing group/status: %d", hr2.Code)
 	}
 
-	// Unavailable snapshots -> 503 diff_unavailable (set last so HTML checks use real pair).
-	t.Setenv("NOTTHOTT_BUILD_DIFF_A", filepath.Join(t.TempDir(), "missing-a.sqlite"))
-	code, raw := rawDirectionalGet(t, "/api/v1/diff?mode=build&view=directional")
+	// Unavailable sidecars -> 503 diff_unavailable (no pool in context; set
+	// last so HTML checks use the real pair).
+	code, raw := rawDirectionalGetNoPool(t, "/api/v1/diff?mode=build&view=directional")
 	if code != http.StatusServiceUnavailable {
-		t.Fatalf("missing snapshot directional status = %d, want 503 (%s)", code, raw)
+		t.Fatalf("no-pool directional status = %d, want 503 (%s)", code, raw)
 	}
 }

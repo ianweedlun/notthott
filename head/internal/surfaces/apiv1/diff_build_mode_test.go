@@ -1,103 +1,96 @@
 package apiv1
 
 import (
-	"crypto/sha256"
-	"database/sql"
-	"encoding/hex"
+	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/ianweedlun/notthott/head/internal/platform"
 	"github.com/ianweedlun/notthott/head/internal/surfaces/diff"
-	_ "modernc.org/sqlite"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// writeDiffBuildSnapshot writes a tiny two-build SQLite snapshot fixture with:
-//   - Spell: changed between builds (1 modified, 1 removed, 1 added)
-//   - ItemSparse: identical rows (unchanged)
-//   - _meta: no integer ID primary key (skipped)
-func writeDiffBuildSnapshot(t *testing.T, dir, name, version, buildKey string, spellRows [][3]any) string {
+// buildModePool opens the isolated test PG seeded with the real
+// pg_build_diff_* sidecars (origin build-diff-71542-vs-71619).
+func buildModePool(t *testing.T) *pgxpool.Pool {
 	t.Helper()
-	path := filepath.Join(dir, name)
-	db, err := sql.Open("sqlite", path)
+	dsn := os.Getenv("BUILDDIFF_TEST_PG_DSN")
+	if dsn == "" {
+		t.Skip("BUILDDIFF_TEST_PG_DSN not set")
+	}
+	pool, err := pgxpool.New(context.Background(), dsn)
 	if err != nil {
-		t.Fatalf("open snapshot fixture: %v", err)
+		t.Fatalf("open BUILDDIFF_TEST_PG_DSN pool: %v", err)
 	}
-	defer db.Close()
-	stmts := []string{
-		`CREATE TABLE _meta (key TEXT, value TEXT)`,
-		`INSERT INTO _meta (key, value) VALUES ('build_version', '` + version + `'), ('build_key', '` + buildKey + `')`,
-		`CREATE TABLE Spell (ID INTEGER PRIMARY KEY, Name_lang TEXT, Power INT)`,
-		`CREATE TABLE ItemSparse (ID INTEGER PRIMARY KEY, Display_lang TEXT)`,
-		`INSERT INTO ItemSparse (ID, Display_lang) VALUES (900, 'Same Item')`,
-	}
-	for _, s := range stmts {
-		if _, err := db.Exec(s); err != nil {
-			t.Fatalf("exec fixture stmt: %v", err)
-		}
-	}
-	for _, r := range spellRows {
-		if _, err := db.Exec(`INSERT INTO Spell (ID, Name_lang, Power) VALUES (?, ?, ?)`, r[0], r[1], r[2]); err != nil {
-			t.Fatalf("insert spell fixture: %v", err)
-		}
-	}
-	if err := db.Close(); err != nil {
-		t.Fatalf("close snapshot fixture: %v", err)
-	}
-	return path
+	t.Cleanup(pool.Close)
+	return pool
 }
 
-func setupDiffBuildSnapshots(t *testing.T) (string, string) {
+// buildModeGet performs one request through a router carrying the test pool.
+func buildModeGet(t *testing.T, pool *pgxpool.Pool, path string) (int, map[string]any, http.Header) {
 	t.Helper()
-	dir := t.TempDir()
-	pa := writeDiffBuildSnapshot(t, dir, "wowf-1.0.1.100.sqlite", "1.0.1.100", "key-a-100", [][3]any{
-		{1, "Unchanged", 10},
-		{2, "Mod", 20},
-		{3, "Gone", 30},
-	})
-	pb := writeDiffBuildSnapshot(t, dir, "wowf-1.0.1.200.sqlite", "1.0.1.200", "key-b-200", [][3]any{
-		{1, "Unchanged", 10},
-		{2, "Mod", 25},
-		{4, "New", 40},
-	})
-	t.Setenv("NOTTHOTT_BUILD_DIFF_A", pa)
-	t.Setenv("NOTTHOTT_BUILD_DIFF_B", pb)
-	return pa, pb
+	h := platform.NewRouter(pool, Routes())
+	req := httptest.NewRequest(http.MethodGet, path, nil)
+	ctx := WithStore(req.Context(), newFixtureStore())
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req.WithContext(ctx))
+	body := map[string]any{}
+	if rec.Body.Len() > 0 {
+		if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+			t.Fatalf("decode %s %s: %v (body %q)", http.MethodGet, path, err, rec.Body.String())
+		}
+	}
+	return rec.Code, body, rec.Result().Header
 }
 
-func fileSHA256Hex(t *testing.T, path string) string {
+type buildModeMeta struct {
+	BuildA, BuildB, FileA, FileB, SHAa, SHAb, KeyA, KeyB string
+	Total, Changed, Unchanged                            int
+	Compared, Skipped                                    int
+}
+
+func buildModeQueryMeta(t *testing.T, pool *pgxpool.Pool) buildModeMeta {
 	t.Helper()
-	b, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatalf("read %s: %v", path, err)
+	var m buildModeMeta
+	ctx := context.Background()
+	if err := pool.QueryRow(ctx, `SELECT build_a, build_b, file_name_a, file_name_b, sha256_a, sha256_b, build_key_a, build_key_b, total_client_tables, tables_changed, tables_unchanged FROM public.pg_build_diff_meta WHERE origin_key = 'build-diff-71542-vs-71619'`).Scan(
+		&m.BuildA, &m.BuildB, &m.FileA, &m.FileB, &m.SHAa, &m.SHAb, &m.KeyA, &m.KeyB, &m.Total, &m.Changed, &m.Unchanged); err != nil {
+		t.Fatalf("query sidecar meta: %v", err)
 	}
-	sum := sha256.Sum256(b)
-	return hex.EncodeToString(sum[:])
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM public.pg_build_diff_tables WHERE origin_key = 'build-diff-71542-vs-71619'`).Scan(&m.Compared); err != nil {
+		t.Fatalf("count sidecar tables: %v", err)
+	}
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM public.pg_build_diff_skipped WHERE origin_key = 'build-diff-71542-vs-71619'`).Scan(&m.Skipped); err != nil {
+		t.Fatalf("count sidecar skipped: %v", err)
+	}
+	return m
 }
 
 func TestDiffBuildModeProjectionMatchesHTMLSummary(t *testing.T) {
-	pa, pb := setupDiffBuildSnapshots(t)
+	pool := buildModePool(t)
+	meta := buildModeQueryMeta(t, pool)
 
-	// Render HTML /diff?mode=build on the same fixture env via the real diff routes.
-	htmlRouter := platform.NewRouter(nil, diff.Routes())
+	// Render HTML /diff?mode=build on the same seeded sidecars via the real diff routes.
+	htmlRouter := platform.NewRouter(pool, diff.Routes())
 	hr := httptest.NewRecorder()
 	htmlRouter.ServeHTTP(hr, httptest.NewRequest(http.MethodGet, "/diff?mode=build", nil))
 	if hr.Code != http.StatusOK {
 		t.Fatalf("HTML /diff?mode=build status = %d, want 200", hr.Code)
 	}
 	html := hr.Body.String()
-	wantHTMLSummary := "1 tables have row or value changes, 1 comparable tables have zero changes, 1 tables skipped."
+	wantHTMLSummary := fmt.Sprintf("%d tables have row or value changes, %d comparable tables have zero changes, %d tables skipped.",
+		meta.Changed, meta.Unchanged, meta.Skipped)
 	if !strings.Contains(html, wantHTMLSummary) {
 		t.Fatalf("HTML summary line %q missing from rendered /diff?mode=build", wantHTMLSummary)
 	}
 
 	// Build mode works even when no live_vs_era diff artifact is configured (Config{}).
-	code, body, hdr := doRouter(t, newFixtureStore(), Config{}, "/api/v1/diff?mode=build")
+	code, body, hdr := buildModeGet(t, pool, "/api/v1/diff?mode=build")
 	requireStatus(t, code, 200, "/api/v1/diff?mode=build")
 	if ct := hdr.Get("Content-Type"); !strings.HasPrefix(ct, "application/json") {
 		t.Fatalf("Content-Type = %q, want application/json", ct)
@@ -114,47 +107,80 @@ func TestDiffBuildModeProjectionMatchesHTMLSummary(t *testing.T) {
 		t.Fatalf("available = %#v, want true", got)
 	}
 	wantTotals := map[string]float64{
-		"tables_changed":      1,
-		"tables_unchanged":    1,
-		"tables_skipped":      1,
-		"tables_compared":     2,
-		"total_client_tables": 3,
+		"tables_changed":      float64(meta.Changed),
+		"tables_unchanged":    float64(meta.Unchanged),
+		"tables_skipped":      float64(meta.Skipped),
+		"tables_compared":     float64(meta.Compared),
+		"total_client_tables": float64(meta.Total),
 	}
 	for k, want := range wantTotals {
 		if got, ok := body[k].(float64); !ok || got != want {
 			t.Errorf("%s = %#v, want %v", k, body[k], want)
 		}
 	}
+	if tables, ok := body["tables"].([]any); !ok || len(tables) != meta.Compared {
+		t.Fatalf("tables len = %#v, want %d entries", body["tables"], meta.Compared)
+	}
 
+	// Skipped tables must equal the sidecar rows in name-ascending order.
+	var wantSkipped [][2]string
+	srows, err := pool.Query(context.Background(), `SELECT name, reason FROM public.pg_build_diff_skipped WHERE origin_key = 'build-diff-71542-vs-71619' ORDER BY name COLLATE "C" ASC`)
+	if err != nil {
+		t.Fatalf("query skipped: %v", err)
+	}
+	for srows.Next() {
+		var n, r string
+		if err := srows.Scan(&n, &r); err != nil {
+			t.Fatalf("scan skipped: %v", err)
+		}
+		wantSkipped = append(wantSkipped, [2]string{n, r})
+	}
+	srows.Close()
 	skipped, ok := body["skipped_tables"].([]any)
-	if !ok || len(skipped) != 1 {
-		t.Fatalf("skipped_tables = %#v, want 1 entry", body["skipped_tables"])
+	if !ok || len(skipped) != len(wantSkipped) {
+		t.Fatalf("skipped_tables = %#v, want %d entries", body["skipped_tables"], len(wantSkipped))
 	}
-	sk, ok := skipped[0].(map[string]any)
-	if !ok || sk["name"] != "_meta" || sk["reason"] != "no integer ID primary key" {
-		t.Fatalf("skipped_tables[0] = %#v, want _meta / no integer ID primary key", skipped[0])
+	for i, want := range wantSkipped {
+		sk, ok := skipped[i].(map[string]any)
+		if !ok || sk["name"] != want[0] || sk["reason"] != want[1] {
+			t.Fatalf("skipped_tables[%d] = %#v, want %s / %s", i, skipped[i], want[0], want[1])
+		}
 	}
-	if !strings.Contains(html, "<li>"+sk["name"].(string)+" — "+sk["reason"].(string)+"</li>") {
-		t.Errorf("skipped table/reason %v not rendered on HTML page", sk)
+	if sk0, ok := skipped[0].(map[string]any); ok {
+		if !strings.Contains(html, "<li>"+sk0["name"].(string)+" — "+sk0["reason"].(string)+"</li>") {
+			t.Errorf("skipped table/reason %v not rendered on HTML page", sk0)
+		}
 	}
 
 	from := body["from"].(map[string]any)
 	to := body["to"].(map[string]any)
-	if from["build"] != "1.0.1.100" || to["build"] != "1.0.1.200" {
-		t.Errorf("build pair = %v -> %v, want 1.0.1.100 -> 1.0.1.200", from["build"], to["build"])
+	if from["build"] != meta.BuildA || to["build"] != meta.BuildB {
+		t.Errorf("build pair = %v -> %v, want %s -> %s", from["build"], to["build"], meta.BuildA, meta.BuildB)
 	}
-	if from["build_key"] != "key-a-100" || to["build_key"] != "key-b-200" {
-		t.Errorf("build keys = %v -> %v", from["build_key"], to["build_key"])
+	if from["path"] != meta.FileA || to["path"] != meta.FileB {
+		t.Errorf("file pair = %v -> %v, want %s -> %s", from["path"], to["path"], meta.FileA, meta.FileB)
 	}
-	if from["sha256"] != fileSHA256Hex(t, pa) || body["snapshot_a_sha256"] != fileSHA256Hex(t, pa) {
+	if meta.KeyA != "" && from["build_key"] != meta.KeyA {
+		t.Errorf("from build_key = %v, want %s", from["build_key"], meta.KeyA)
+	}
+	if meta.KeyB != "" && to["build_key"] != meta.KeyB {
+		t.Errorf("to build_key = %v, want %s", to["build_key"], meta.KeyB)
+	}
+	if from["sha256"] != meta.SHAa || body["snapshot_a_sha256"] != meta.SHAa {
 		t.Errorf("from sha256 provenance mismatch: %v vs %v", from["sha256"], body["snapshot_a_sha256"])
 	}
-	if to["sha256"] != fileSHA256Hex(t, pb) || body["snapshot_b_sha256"] != fileSHA256Hex(t, pb) {
+	if to["sha256"] != meta.SHAb || body["snapshot_b_sha256"] != meta.SHAb {
 		t.Errorf("to sha256 provenance mismatch: %v vs %v", to["sha256"], body["snapshot_b_sha256"])
 	}
 	bk, ok := body["build_keys"].(map[string]any)
-	if !ok || bk["from"] != "key-a-100" || bk["to"] != "key-b-200" {
-		t.Errorf("build_keys = %#v", body["build_keys"])
+	if !ok {
+		t.Fatalf("build_keys = %#v", body["build_keys"])
+	}
+	if meta.KeyA != "" && bk["from"] != meta.KeyA {
+		t.Errorf("build_keys[from] = %v, want %s", bk["from"], meta.KeyA)
+	}
+	if meta.KeyB != "" && bk["to"] != meta.KeyB {
+		t.Errorf("build_keys[to] = %v, want %s", bk["to"], meta.KeyB)
 	}
 
 	// Route 200 response schema (oneOf of DiffSummary / DiffBuildSummary) also accepts it.
@@ -165,23 +191,17 @@ func TestDiffBuildModeProjectionMatchesHTMLSummary(t *testing.T) {
 		t.Errorf("?mode=build body fails route 200 OpenAPI schema: %v", err)
 	}
 
-	// Unavailable snapshots are explicit 503 diff_unavailable, never an empty 200.
-	t.Setenv("NOTTHOTT_BUILD_DIFF_A", filepath.Join(t.TempDir(), "missing-a.sqlite"))
-	t.Setenv("NOTTHOTT_BUILD_DIFF_B", filepath.Join(t.TempDir(), "missing-b.sqlite"))
+	// Unavailable sidecars are explicit 503 diff_unavailable, never an empty 200:
+	// a request with no pool in its context fails closed.
 	uc, ubody, _ := doRouter(t, newFixtureStore(), Config{}, "/api/v1/diff?mode=build")
-	requireStatus(t, uc, 503, "/api/v1/diff?mode=build (missing snapshots)")
+	requireStatus(t, uc, 503, "/api/v1/diff?mode=build (no pool)")
 	if ubody["error"] != "diff_unavailable" {
-		t.Errorf("missing snapshots error = %#v, want diff_unavailable", ubody["error"])
+		t.Errorf("no-pool error = %#v, want diff_unavailable", ubody["error"])
 	}
 	validateSchema(t, ubody, "Error")
 }
 
 func TestDiffDefaultLiveVsEraAndUnknownModeBehavior(t *testing.T) {
-	pa, pb := setupDiffBuildSnapshots(t)
-	// Build snapshot env must NOT hijack default /api/v1/diff.
-	_ = pa
-	_ = pb
-
 	rawGet := func(target string) (int, string) {
 		t.Helper()
 		rec := httptest.NewRecorder()

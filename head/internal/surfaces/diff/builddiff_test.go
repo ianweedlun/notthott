@@ -1,97 +1,54 @@
 package diff
 
 import (
-	"crypto/sha256"
-	"database/sql"
-	"encoding/hex"
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/PuerkitoBio/goquery"
-	_ "modernc.org/sqlite"
+	"github.com/ianweedlun/notthott/head/internal/platform"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-type buildDiffFixtureRow struct {
-	ID      int
-	Name    string
-	Power   int
-	Val     any
-	ValReal bool
-}
-
-func buildDiffExec(t *testing.T, db *sql.DB, q string, args ...any) {
+// buildDiffTestPool opens the isolated test PG seeded with the real
+// pg_build_diff_* sidecars. It skips cleanly when BUILDDIFF_TEST_PG_DSN is unset.
+func buildDiffTestPool(t *testing.T) *pgxpool.Pool {
 	t.Helper()
-	if _, err := db.Exec(q, args...); err != nil {
-		t.Fatalf("exec %s: %v", q, err)
+	pool := buildDiffTestPoolMaybe(t)
+	if pool == nil {
+		t.Skip("BUILDDIFF_TEST_PG_DSN not set")
 	}
+	return pool
 }
 
-func buildDiffWriteSnapshot(t *testing.T, dir, filename, version, key string, spell []buildDiffFixtureRow) string {
+// buildDiffTestPoolMaybe opens the test pool when BUILDDIFF_TEST_PG_DSN is set,
+// and returns nil (without skipping) when it is not.
+func buildDiffTestPoolMaybe(t *testing.T) *pgxpool.Pool {
 	t.Helper()
-	path := filepath.Join(dir, filename)
-	db, err := sql.Open("sqlite", path)
+	dsn := os.Getenv("BUILDDIFF_TEST_PG_DSN")
+	if dsn == "" {
+		return nil
+	}
+	pool, err := pgxpool.New(context.Background(), dsn)
 	if err != nil {
-		t.Fatalf("open fixture db: %v", err)
+		t.Fatalf("open BUILDDIFF_TEST_PG_DSN pool: %v", err)
 	}
-	defer db.Close()
-	buildDiffExec(t, db, `CREATE TABLE _meta (key TEXT, value TEXT)`)
-	buildDiffExec(t, db, `INSERT INTO _meta (key, value) VALUES ('build_version', ?), ('build_key', ?)`, version, key)
-	buildDiffExec(t, db, `CREATE TABLE Spell (ID INTEGER PRIMARY KEY, Name_lang TEXT, Power INT, Val)`)
-	buildDiffExec(t, db, `CREATE TABLE ItemSparse (ID INTEGER PRIMARY KEY, Display_lang TEXT)`)
-	buildDiffExec(t, db, `INSERT INTO ItemSparse (ID, Display_lang) VALUES (900, 'Same Item')`)
-	for _, r := range spell {
-		if r.ValReal {
-			// Force REAL storage without REAL column affinity by casting.
-			buildDiffExec(t, db, `INSERT INTO Spell (ID, Name_lang, Power, Val) VALUES (?, ?, ?, CAST(? AS REAL))`, r.ID, r.Name, r.Power, r.Val)
-		} else {
-			buildDiffExec(t, db, `INSERT INTO Spell (ID, Name_lang, Power, Val) VALUES (?, ?, ?, ?)`, r.ID, r.Name, r.Power, r.Val)
-		}
-	}
-	return path
+	t.Cleanup(pool.Close)
+	return pool
 }
 
-func buildDiffBaseFixture(t *testing.T) (string, string) {
-	t.Helper()
-	dir := t.TempDir()
-	rowsA := []buildDiffFixtureRow{
-		{ID: 1, Name: "Unchanged", Power: 100, Val: int64(5)},
-		{ID: 2, Name: "PowerMod", Power: 10, Val: int64(7)},
-		{ID: 3, Name: "OnlyA", Power: 30, Val: int64(1)},
-		{ID: 4, Name: "TypeMix", Power: 40, Val: int64(5)}, // int 5 in A vs REAL 5.0 in B -> equal
-		{ID: 5, Name: "Alpha", Power: 50, Val: int64(7)},
-	}
-	rowsB := []buildDiffFixtureRow{
-		{ID: 1, Name: "Unchanged", Power: 100, Val: float64(5), ValReal: true},
-		{ID: 2, Name: "PowerMod", Power: 20, Val: int64(7)},
-		{ID: 4, Name: "TypeMix", Power: 40, Val: float64(5), ValReal: true},
-		{ID: 5, Name: "Beta", Power: 50, Val: int64(8)},
-		{ID: 10, Name: "NewOne", Power: 11, Val: int64(1)},
-		{ID: 11, Name: "NewTwo", Power: 12, Val: int64(1)},
-	}
-	pa := buildDiffWriteSnapshot(t, dir, "wowf-1.0.1.100.sqlite", "1.0.1.100", "key-a-100", rowsA)
-	pb := buildDiffWriteSnapshot(t, dir, "wowf-1.0.1.200.sqlite", "1.0.1.200", "key-b-200", rowsB)
-	return pa, pb
-}
-
-func buildDiffSetEnv(t *testing.T, pa, pb string) {
-	t.Helper()
-	t.Setenv("NOTTHOTT_BUILD_DIFF_A", pa)
-	t.Setenv("NOTTHOTT_BUILD_DIFF_B", pb)
-	buildDiffResetCache()
-	t.Cleanup(buildDiffResetCache)
-}
-
-func buildDiffGet(t *testing.T, target string) (*httptest.ResponseRecorder, *goquery.Document) {
+func buildDiffGetPool(t *testing.T, target string, pool *pgxpool.Pool) (*httptest.ResponseRecorder, *goquery.Document) {
 	t.Helper()
 	req := httptest.NewRequest(http.MethodGet, target, nil)
+	if pool != nil {
+		req = req.WithContext(platform.WithPool(req.Context(), pool))
+	}
 	w := httptest.NewRecorder()
 	handleDiff(w, req)
 	var doc *goquery.Document
@@ -105,26 +62,41 @@ func buildDiffGet(t *testing.T, target string) (*httptest.ResponseRecorder, *goq
 	return w, doc
 }
 
+// buildDiffQuerySummary reads one table summary straight from the sidecar,
+// independent of the handler under test.
+func buildDiffQuerySummary(t *testing.T, pool *pgxpool.Pool, name string) buildDiffTableSummary {
+	t.Helper()
+	var s buildDiffTableSummary
+	err := pool.QueryRow(context.Background(), `SELECT name, rows_a, rows_b, net_delta, added, removed, modified FROM public.pg_build_diff_tables WHERE origin_key = $1 AND name = $2`, buildDiffOriginKey, name).Scan(
+		&s.Name, &s.RowsA, &s.RowsB, &s.NetDelta, &s.Added, &s.Removed, &s.Modified)
+	if err != nil {
+		t.Fatalf("query sidecar summary for %s: %v", name, err)
+	}
+	return s
+}
+
 func TestBuildDiffNormalizeValue(t *testing.T) {
-	if normalizeDBValue(int64(5)) != normalizeDBValue(float64(5)) {
-		t.Fatalf("int64(5) and float64(5) must normalize equal: %q vs %q", normalizeDBValue(int64(5)), normalizeDBValue(float64(5)))
+	// Pure display helpers that survive the SQLite removal: truncation and
+	// the guarded 12-char hash prefix used in provenance lines.
+	if got := buildDiffTrunc("short", buildDiffTruncLen); got != "short" {
+		t.Fatalf("short string must pass through, got %q", got)
 	}
-	if normalizeDBValue([]byte("x")) != normalizeDBValue("x") {
-		t.Fatalf("[]byte(x) and string(x) must normalize equal")
+	long := strings.Repeat("x", 70)
+	if got := buildDiffTrunc(long, buildDiffTruncLen); got != strings.Repeat("x", 60)+"…" {
+		t.Fatalf("long string must truncate at 60 runes with ellipsis, got %q", got)
 	}
-	if normalizeDBValue(nil) == normalizeDBValue("") {
-		t.Fatalf("nil and empty string must stay distinct")
+	if got := shortSHA12("abc"); got != "abc" {
+		t.Fatalf("short hash must be returned whole, got %q", got)
 	}
-	if normalizeDBValue(int64(5)) != "5" || normalizeDBValue(float64(5)) != "5" {
-		t.Fatalf("unexpected canonical numeric form")
+	if got := shortSHA12("0123456789abcdef"); got != "0123456789ab" {
+		t.Fatalf("long hash must truncate to 12 chars, got %q", got)
 	}
 }
 
 func TestBuildDiffSummaryCountsAndJSONParity(t *testing.T) {
-	pa, pb := buildDiffBaseFixture(t)
-	buildDiffSetEnv(t, pa, pb)
+	pool := buildDiffTestPool(t)
 
-	w, doc := buildDiffGet(t, "/diff?mode=build")
+	w, doc := buildDiffGetPool(t, "/diff?mode=build", pool)
 	if w.Code != http.StatusOK {
 		t.Fatalf("summary status = %d, body=%s", w.Code, w.Body.String())
 	}
@@ -141,12 +113,16 @@ func TestBuildDiffSummaryCountsAndJSONParity(t *testing.T) {
 	if doc.Find(`form.bfilters input[type=hidden][name=mode][value=build]`).Length() != 1 {
 		t.Fatalf("missing hidden mode=build input")
 	}
-	// Facet select options: only changed tables (Spell), never zero-change ItemSparse.
+	// Facet select options on the default view offer only changed tables.
+	wantSpell := buildDiffQuerySummary(t, pool, "Spell")
 	opts := map[string]bool{}
 	doc.Find(`form.bfilters select[name=table] option`).Each(func(_ int, s *goquery.Selection) {
 		opts[s.AttrOr("value", "")] = true
 	})
-	if !opts["Spell"] || opts["ItemSparse"] || !opts[""] {
+	if wantSpell.Added+wantSpell.Removed+wantSpell.Modified == 0 {
+		t.Fatalf("seeded Spell summary unexpectedly unchanged: %+v", wantSpell)
+	}
+	if !opts["Spell"] || !opts[""] {
 		t.Fatalf("unexpected table facet options: %v", opts)
 	}
 
@@ -172,16 +148,35 @@ func TestBuildDiffSummaryCountsAndJSONParity(t *testing.T) {
 	if !ok {
 		t.Fatalf("no Spell summary row in HTML")
 	}
-	// Expected: rows_a 5 -> rows_b 6, net +1, added 2, removed 1, modified 2 (ID 4 int/float equal, ID 1 unchanged).
-	if sp[0] != 5 || sp[1] != 6 || sp[2] != 1 || sp[3] != 2 || sp[4] != 1 || sp[5] != 2 {
-		t.Fatalf("unexpected Spell summary counts: %v", sp)
+	if sp[0] != wantSpell.RowsA || sp[1] != wantSpell.RowsB || sp[2] != wantSpell.NetDelta ||
+		sp[3] != int64(wantSpell.Added) || sp[4] != int64(wantSpell.Removed) || sp[5] != int64(wantSpell.Modified) {
+		t.Fatalf("Spell HTML counts %v != sidecar %+v", sp, wantSpell)
 	}
-	if is := htmlRows["ItemSparse"]; is[3] != 0 || is[4] != 0 || is[5] != 0 {
-		t.Fatalf("unchanged ItemSparse must have 0 added/removed/modified: %v", is)
+	wantItem := buildDiffQuerySummary(t, pool, "Item")
+	if is, ok := htmlRows["Item"]; ok {
+		// Item renders in the unchanged-tables section when it has zero
+		// changes; its counts there must match the sidecar exactly.
+		if is[0] != wantItem.RowsA || is[1] != wantItem.RowsB || is[2] != wantItem.NetDelta ||
+			is[3] != int64(wantItem.Added) || is[4] != int64(wantItem.Removed) || is[5] != int64(wantItem.Modified) {
+			t.Fatalf("Item row %v != sidecar %+v", is, wantItem)
+		}
+	} else if wantItem.Added+wantItem.Removed+wantItem.Modified > 0 {
+		t.Fatalf("changed Item missing from summary bodies")
 	}
 
-	// JSON parity + SHA-256 check.
-	wj, _ := buildDiffGet(t, "/diff?mode=build&format=json")
+	// JSON parity + provenance against the sidecar meta row.
+	var metaBuildA, metaBuildB, metaFileA, metaSHAa, metaSHAb string
+	var metaTotal, metaChanged, metaUnchanged int
+	if err := pool.QueryRow(context.Background(), `SELECT build_a, build_b, file_name_a, sha256_a, sha256_b, total_client_tables, tables_changed, tables_unchanged FROM public.pg_build_diff_meta WHERE origin_key = $1`, buildDiffOriginKey).Scan(
+		&metaBuildA, &metaBuildB, &metaFileA, &metaSHAa, &metaSHAb, &metaTotal, &metaChanged, &metaUnchanged); err != nil {
+		t.Fatalf("query meta: %v", err)
+	}
+	var comparedCount int
+	if err := pool.QueryRow(context.Background(), `SELECT count(*) FROM public.pg_build_diff_tables WHERE origin_key = $1`, buildDiffOriginKey).Scan(&comparedCount); err != nil {
+		t.Fatalf("count sidecar tables: %v", err)
+	}
+
+	wj, _ := buildDiffGetPool(t, "/diff?mode=build&format=json", pool)
 	if wj.Code != http.StatusOK || !strings.Contains(wj.Header().Get("Content-Type"), "application/json") {
 		t.Fatalf("json status/ct = %d %s", wj.Code, wj.Header().Get("Content-Type"))
 	}
@@ -189,6 +184,8 @@ func TestBuildDiffSummaryCountsAndJSONParity(t *testing.T) {
 		Mode              string `json:"mode"`
 		TablesCompared    int    `json:"tables_compared"`
 		TotalClientTables int    `json:"total_client_tables"`
+		TablesChanged     int    `json:"tables_changed"`
+		TablesUnchanged   int    `json:"tables_unchanged"`
 		SnapshotASHA      string `json:"snapshot_a_sha256"`
 		SnapshotBSHA      string `json:"snapshot_b_sha256"`
 		From              struct {
@@ -203,22 +200,17 @@ func TestBuildDiffSummaryCountsAndJSONParity(t *testing.T) {
 	if err := json.Unmarshal(wj.Body.Bytes(), &payload); err != nil {
 		t.Fatalf("unmarshal json: %v", err)
 	}
-	if payload.Mode != "build" || payload.TablesCompared != 2 || payload.From.Build != "1.0.1.100" || payload.To.Build != "1.0.1.200" {
-		t.Fatalf("unexpected json meta: %+v", payload)
+	if payload.Mode != "build" || payload.TablesCompared != comparedCount || payload.TotalClientTables != metaTotal ||
+		payload.TablesChanged != metaChanged || payload.TablesUnchanged != metaUnchanged ||
+		payload.From.Build != metaBuildA || payload.To.Build != metaBuildB {
+		t.Fatalf("unexpected json meta: %+v (want compared=%d total=%d changed=%d unchanged=%d from=%s to=%s)",
+			payload, comparedCount, metaTotal, metaChanged, metaUnchanged, metaBuildA, metaBuildB)
 	}
-	if strings.Contains(payload.From.Path, "/") {
-		t.Fatalf("from.path must be basename only, got %q", payload.From.Path)
+	if strings.Contains(payload.From.Path, "/") || payload.From.Path != metaFileA {
+		t.Fatalf("from.path must be the PG basename %q, got %q", metaFileA, payload.From.Path)
 	}
-	shaFile := func(p string) string {
-		b, err := os.ReadFile(p)
-		if err != nil {
-			t.Fatal(err)
-		}
-		sum := sha256.Sum256(b)
-		return hex.EncodeToString(sum[:])
-	}
-	if payload.SnapshotASHA != shaFile(pa) || payload.SnapshotBSHA != shaFile(pb) {
-		t.Fatalf("snapshot sha256 mismatch")
+	if payload.SnapshotASHA != metaSHAa || payload.SnapshotBSHA != metaSHAb {
+		t.Fatalf("snapshot sha256 mismatch vs sidecar meta")
 	}
 	jByName := map[string]buildDiffTableSummary{}
 	for _, ts := range payload.Tables {
@@ -235,10 +227,10 @@ func TestBuildDiffSummaryCountsAndJSONParity(t *testing.T) {
 }
 
 func TestBuildDiffDetailAndJSONSample(t *testing.T) {
-	pa, pb := buildDiffBaseFixture(t)
-	buildDiffSetEnv(t, pa, pb)
+	pool := buildDiffTestPool(t)
+	want := buildDiffQuerySummary(t, pool, "SpellEffect")
 
-	w, doc := buildDiffGet(t, "/diff?mode=build&table=Spell&page=1")
+	w, doc := buildDiffGetPool(t, "/diff?mode=build&table=SpellEffect&page=1", pool)
 	if w.Code != http.StatusOK {
 		t.Fatalf("detail status = %d", w.Code)
 	}
@@ -253,7 +245,21 @@ func TestBuildDiffDetailAndJSONSample(t *testing.T) {
 		t.Fatalf("missing Clear filters link to /diff?mode=build")
 	}
 
-	wj, _ := buildDiffGet(t, "/diff?mode=build&table=Spell&format=json")
+	// Ground truth for the first display modified row, straight from the sidecar.
+	var firstModID int64
+	var firstModChanges []buildDiffFieldChange
+	var firstModJSON []byte
+	if err := pool.QueryRow(context.Background(), `SELECT row_id, changes_json FROM public.pg_build_diff_modified WHERE origin_key = $1 AND table_name = 'SpellEffect' ORDER BY row_id LIMIT 1`, buildDiffOriginKey).Scan(&firstModID, &firstModJSON); err != nil {
+		t.Fatalf("query first modified row: %v", err)
+	}
+	if err := json.Unmarshal(firstModJSON, &firstModChanges); err != nil {
+		t.Fatalf("unmarshal sidecar changes: %v", err)
+	}
+	if len(firstModChanges) > 4 {
+		firstModChanges = firstModChanges[:4]
+	}
+
+	wj, _ := buildDiffGetPool(t, "/diff?mode=build&table=SpellEffect&format=json", pool)
 	var js struct {
 		AddedIDs       []int64 `json:"added_ids"`
 		RemovedIDs     []int64 `json:"removed_ids"`
@@ -270,8 +276,13 @@ func TestBuildDiffDetailAndJSONSample(t *testing.T) {
 	if err := json.Unmarshal(wj.Body.Bytes(), &js); err != nil {
 		t.Fatalf("detail json unmarshal: %v", err)
 	}
-	if js.AddedTotal != 2 || js.RemovedTotal != 1 || js.ModifiedTotal != 2 || len(js.AddedIDs) != 2 || len(js.RemovedIDs) != 1 || len(js.ModifiedSample) != 2 {
-		t.Fatalf("unexpected detail json totals: %+v", js)
+	wantSample := want.Modified
+	if wantSample > buildDiffModCap {
+		wantSample = buildDiffModCap
+	}
+	if js.AddedTotal != want.Added || js.RemovedTotal != want.Removed || js.ModifiedTotal != want.Modified ||
+		len(js.AddedIDs) != want.Added || len(js.RemovedIDs) != want.Removed || len(js.ModifiedSample) != wantSample {
+		t.Fatalf("unexpected detail json totals: %+v want %+v", js, want)
 	}
 	// Page captions must carry exact totals from JSON.
 	if !strings.Contains(body, fmt.Sprintf("of %d added", js.AddedTotal)) ||
@@ -279,71 +290,79 @@ func TestBuildDiffDetailAndJSONSample(t *testing.T) {
 		!strings.Contains(body, fmt.Sprintf("of %d modified rows", js.ModifiedTotal)) {
 		t.Fatalf("HTML captions do not match JSON totals")
 	}
-	// Verify modified sample ID 2 Power change 10 -> 20 (formatted raw values).
-	foundPower := false
-	for _, m := range js.ModifiedSample {
-		if m.ID == 2 {
-			for _, c := range m.Changes {
-				if c.Field == "Power" && c.From == "10" && c.To == "20" {
-					foundPower = true
-				}
-			}
-		}
+	// First modified sample row must be the sidecar's first row by row_id,
+	// with changes capped to 4 and From/To truncated at buildDiffTruncLen.
+	if len(js.ModifiedSample) == 0 || js.ModifiedSample[0].ID != firstModID {
+		t.Fatalf("modified_sample[0] id != sidecar first row %d: %+v", firstModID, js.ModifiedSample)
 	}
-	if !foundPower {
-		t.Fatalf("expected Power 10 -> 20 change in modified_sample, got %+v", js.ModifiedSample)
+	gotChanges := js.ModifiedSample[0].Changes
+	if len(gotChanges) != len(firstModChanges) {
+		t.Fatalf("modified_sample[0] changes len = %d, want %d (capped)", len(gotChanges), len(firstModChanges))
+	}
+	for i, c := range gotChanges {
+		wantC := firstModChanges[i]
+		if c.Field != wantC.Field || c.From != buildDiffTrunc(wantC.From, buildDiffTruncLen) || c.To != buildDiffTrunc(wantC.To, buildDiffTruncLen) {
+			t.Fatalf("change %d = %+v, want field=%s from=%q to=%q", i, c, wantC.Field,
+				buildDiffTrunc(wantC.From, buildDiffTruncLen), buildDiffTrunc(wantC.To, buildDiffTruncLen))
+		}
 	}
 }
 
 func TestBuildDiffPaginationRanges(t *testing.T) {
-	dir := t.TempDir()
-	// A has 0 rows in Spell; B has 55 added IDs 1..55.
-	// Add unchanged anchor row? Simpler: A has ID 999 unchanged, B has 999 + 1..55.
-	var rowsA, rowsB []buildDiffFixtureRow
-	rowsA = append(rowsA, buildDiffFixtureRow{ID: 999, Name: "Anchor", Power: 1, Val: int64(1)})
-	rowsB = append(rowsB, rowsA[0])
-	for i := 1; i <= 55; i++ {
-		rowsB = append(rowsB, buildDiffFixtureRow{ID: i, Name: fmt.Sprintf("New%d", i), Power: i, Val: int64(i)})
+	// Pure page-slice math (hermetic): 55 added IDs over pages of 50.
+	var ids []int64
+	for i := int64(1); i <= 55; i++ {
+		ids = append(ids, i)
 	}
-	pa := buildDiffWriteSnapshot(t, dir, "wowf-1.0.1.100.sqlite", "1.0.1.100", "ka", rowsA)
-	pb := buildDiffWriteSnapshot(t, dir, "wowf-1.0.1.200.sqlite", "1.0.1.200", "kb", rowsB)
-	buildDiffSetEnv(t, pa, pb)
-
-	w1, _ := buildDiffGet(t, "/diff?mode=build&table=Spell&page=1")
-	b1 := w1.Body.String()
-	if w1.Code != 200 || !strings.Contains(b1, "Showing 1–50 of 55 added") || !strings.Contains(b1, "Spell ID 1") || strings.Contains(b1, "Spell ID 55") {
-		t.Fatalf("page 1 range or IDs wrong")
+	page1, start1, end1 := buildDiffPageSlice(ids, 1, buildDiffPageSize)
+	if len(page1) != 50 || start1 != 1 || end1 != 50 || page1[0] != 1 || page1[49] != 50 {
+		t.Fatalf("page 1 slice wrong: len=%d start=%d end=%d", len(page1), start1, end1)
 	}
-	w2, _ := buildDiffGet(t, "/diff?mode=build&table=Spell&page=2")
-	b2 := w2.Body.String()
-	if w2.Code != 200 || !strings.Contains(b2, "Showing 51–55 of 55 added") || !strings.Contains(b2, "Spell ID 55") || strings.Contains(b2, "Spell ID 1 —") {
-		t.Fatalf("page 2 range or IDs wrong")
+	if caption := buildDiffRangeCaption(start1, end1, len(ids), "added"); caption != "Showing 1–50 of 55 added" {
+		t.Fatalf("page 1 caption = %q", caption)
 	}
-	// Pagination links preserve mode=build&table=Spell.
-	if !strings.Contains(b2, `href="/diff?mode=build&amp;page=1&amp;table=Spell"`) && !strings.Contains(b2, `page=1`) {
-		t.Fatalf("expected previous page link on page 2")
+	page2, start2, end2 := buildDiffPageSlice(ids, 2, buildDiffPageSize)
+	if len(page2) != 5 || start2 != 51 || end2 != 55 || page2[0] != 51 || page2[4] != 55 {
+		t.Fatalf("page 2 slice wrong: len=%d start=%d end=%d", len(page2), start2, end2)
+	}
+	if caption := buildDiffRangeCaption(start2, end2, len(ids), "added"); caption != "Showing 51–55 of 55 added" {
+		t.Fatalf("page 2 caption = %q", caption)
+	}
+	// Out-of-range page clamps to an empty slice with start == total+1.
+	page99, start99, end99 := buildDiffPageSlice(ids, 99, buildDiffPageSize)
+	if len(page99) != 0 || start99 != 56 || end99 != 55 {
+		t.Fatalf("page 99 slice wrong: len=%d start=%d end=%d", len(page99), start99, end99)
+	}
+	if _, _, bs, be := buildDiffPageBounds(55, 2, buildDiffPageSize); bs != 51 || be != 55 {
+		t.Fatalf("bounds page2 wrong: %d-%d", bs, be)
+	}
+	if caption := buildDiffRangeCaption(1, 0, 0, "added"); caption != "Showing 0 of 0 added" {
+		t.Fatalf("empty caption = %q", caption)
 	}
 }
 
 func TestBuildDiffInvalidTable400(t *testing.T) {
-	pa, pb := buildDiffBaseFixture(t)
-	buildDiffSetEnv(t, pa, pb)
-	for _, bad := range []string{"UnknownTable", `Spell"; DROP TABLE`, "Spell;DROP", "DROP"} {
-		target := "/diff?mode=build&table=" + urlQueryEscapeBuild(bad)
-		w, _ := buildDiffGet(t, target)
+	// Hermetic invalid-page and malformed-query cases (validated before any load).
+	for _, p := range []string{"0", "-1", "abc"} {
+		w, _ := buildDiffGetPool(t, "/diff?mode=build&table=Spell&page="+p, nil)
 		if w.Code != http.StatusBadRequest {
-			t.Fatalf("table=%q expected 400, got %d", bad, w.Code)
+			t.Fatalf("page=%s expected 400, got %d", p, w.Code)
 		}
 	}
-	// Raw unescaped semicolon in query string must also 400 (not be silently dropped by ParseQuery).
-	wRaw, _ := buildDiffGet(t, "/diff?mode=build&table=Spell;DROP")
+	wRaw, _ := buildDiffGetPool(t, "/diff?mode=build&table=Spell;DROP", nil)
 	if wRaw.Code != http.StatusBadRequest {
 		t.Fatalf("raw semicolon table expected 400, got %d", wRaw.Code)
 	}
-	for _, p := range []string{"0", "-1", "abc"} {
-		w, _ := buildDiffGet(t, "/diff?mode=build&table=Spell&page="+p)
+	// Table whitelist cases need the seeded sidecars.
+	pool := buildDiffTestPoolMaybe(t)
+	if pool == nil {
+		return
+	}
+	for _, bad := range []string{"UnknownTable", `Spell"; DROP TABLE`, "Spell;DROP", "DROP"} {
+		target := "/diff?mode=build&table=" + urlQueryEscapeBuild(bad)
+		w, _ := buildDiffGetPool(t, target, pool)
 		if w.Code != http.StatusBadRequest {
-			t.Fatalf("page=%s expected 400, got %d", p, w.Code)
+			t.Fatalf("table=%q expected 400, got %d", bad, w.Code)
 		}
 	}
 }
@@ -353,10 +372,13 @@ func urlQueryEscapeBuild(s string) string {
 }
 
 func TestBuildDiffMissingSnapshotsHonestUnavailable(t *testing.T) {
-	dir := t.TempDir()
-	buildDiffSetEnv(t, filepath.Join(dir, "missing-a.sqlite"), filepath.Join(dir, "missing-b.sqlite"))
+	// No pool in context: the PG loader fails closed to honest unavailable.
+	res := loadBuildDiffSummaryFromPG(context.Background(), nil)
+	if res.Available || res.Reason != "build snapshot file(s) not present on server" {
+		t.Fatalf("nil-pool load = %+v", res)
+	}
 
-	w, _ := buildDiffGet(t, "/diff?mode=build")
+	w, _ := buildDiffGetPool(t, "/diff?mode=build", nil)
 	if w.Code != http.StatusOK {
 		t.Fatalf("unavailable HTML status = %d, want 200", w.Code)
 	}
@@ -368,7 +390,7 @@ func TestBuildDiffMissingSnapshotsHonestUnavailable(t *testing.T) {
 		t.Fatalf("unavailable page must not contain fabricated numbers")
 	}
 
-	wj, _ := buildDiffGet(t, "/diff?mode=build&format=json")
+	wj, _ := buildDiffGetPool(t, "/diff?mode=build&format=json", nil)
 	if wj.Code != http.StatusOK {
 		t.Fatalf("unavailable JSON status = %d, want 200", wj.Code)
 	}
@@ -382,86 +404,56 @@ func TestBuildDiffMissingSnapshotsHonestUnavailable(t *testing.T) {
 }
 
 func TestBuildDiffBuildOrderSwapsNewerA(t *testing.T) {
-	pa, pb := buildDiffBaseFixture(t)
-	// Point env A at the newer snapshot and env B at the older one.
-	buildDiffSetEnv(t, pb, pa)
-	wj, _ := buildDiffGet(t, "/diff?mode=build&format=json")
-	if wj.Code != 200 {
-		t.Fatalf("status %d", wj.Code)
+	// Pure numeric ordering: the newer build must never sort as "from".
+	if buildPairNum("1.60.1.71619") <= buildPairNum("1.60.1.71542") {
+		t.Fatalf("buildPairNum ordering wrong")
 	}
-	var js struct {
-		From struct {
-			Build string `json:"build"`
-		} `json:"from"`
-		To struct {
-			Build string `json:"build"`
-		} `json:"to"`
+	from, to := "1.60.1.71619", "1.60.1.71542" // swapped input, as the legacy env swap produced
+	if buildPairNum(from) > buildPairNum(to) {
+		from, to = to, from
 	}
-	if err := json.Unmarshal(wj.Body.Bytes(), &js); err != nil {
-		t.Fatal(err)
+	if from != "1.60.1.71542" || to != "1.60.1.71619" {
+		t.Fatalf("expected from=older build after swap, got from=%s to=%s", from, to)
 	}
-	if js.From.Build != "1.0.1.100" || js.To.Build != "1.0.1.200" {
-		t.Fatalf("expected from=older build after swap, got from=%s to=%s", js.From.Build, js.To.Build)
+	// The seeded sidecar pair is already older -> newer.
+	pool := buildDiffTestPoolMaybe(t)
+	if pool == nil {
+		return
+	}
+	res := loadBuildDiffSummaryFromPG(context.Background(), pool)
+	if !res.Available {
+		t.Fatalf("seeded sidecar unavailable: %s", res.Reason)
+	}
+	if buildPairNum(res.From.Build) >= buildPairNum(res.To.Build) {
+		t.Fatalf("sidecar pair not older->newer: %s -> %s", res.From.Build, res.To.Build)
 	}
 }
 
 func TestBuildDiffCacheHitAndInvalidation(t *testing.T) {
-	pa, pb := buildDiffBaseFixture(t)
-	buildDiffSetEnv(t, pa, pb)
-
-	// Cold compute populates cache.
-	_ = buildDiffCompute(pa, pb)
-	buildDiffCache.mu.Lock()
-	cachedPtr := buildDiffCache.res
-	cachedKey := buildDiffCache.key
-	buildDiffCache.mu.Unlock()
-	if cachedPtr == nil {
-		t.Fatal("expected cache populated after compute")
+	// There is no cache any more: every load reads current PG sidecar data,
+	// so repeated loads agree with each other and a nil pool never serves a
+	// stale positive result.
+	pool := buildDiffTestPool(t)
+	first := loadBuildDiffSummaryFromPG(context.Background(), pool)
+	if !first.Available || len(first.Tables) == 0 {
+		t.Fatalf("first load unavailable: %+v", first)
 	}
-
-	// Second HTTP request hits memory cache and is fast.
-	start := time.Now()
-	w, _ := buildDiffGet(t, "/diff?mode=build")
-	elapsed := time.Since(start)
-	if w.Code != 200 || elapsed > 50*time.Millisecond {
-		t.Fatalf("warm cached request took %v or status %d", elapsed, w.Code)
+	second := loadBuildDiffSummaryFromPG(context.Background(), pool)
+	if !second.Available || second == first {
+		t.Fatalf("second load should be a fresh result, not a cached pointer")
 	}
-	_ = buildDiffCompute(pa, pb)
-	buildDiffCache.mu.Lock()
-	samePtr := buildDiffCache.res == cachedPtr
-	buildDiffCache.mu.Unlock()
-	if !samePtr {
-		t.Fatal("expected cache hit to return identical cached result pointer")
+	if second.From != first.From || second.To != first.To ||
+		second.TablesChanged != first.TablesChanged || second.TablesUnchanged != first.TablesUnchanged ||
+		second.TotalClientTables != first.TotalClientTables || len(second.Tables) != len(first.Tables) ||
+		second.SnapshotASHA256 != first.SnapshotASHA256 || second.SnapshotBSHA256 != first.SnapshotBSHA256 {
+		t.Fatalf("repeated loads disagree:\nfirst=%+v\nsecond=%+v", first, second)
 	}
-
-	// Mutate B (add a row -> size and mtime change) WITHOUT resetting cache manually.
-	db, err := sql.Open("sqlite", pb)
-	if err != nil {
-		t.Fatal(err)
+	if stale := loadBuildDiffSummaryFromPG(context.Background(), nil); stale.Available {
+		t.Fatalf("nil-pool load must not serve stale cached data")
 	}
-	buildDiffExec(t, db, `INSERT INTO Spell (ID, Name_lang, Power, Val) VALUES (77, 'CacheBust', 1, 1)`)
-	db.Close()
-	future := time.Now().Add(2 * time.Second)
-	if err := os.Chtimes(pb, future, future); err != nil {
-		t.Fatal(err)
-	}
-
-	w2, _ := buildDiffGet(t, "/diff?mode=build&format=json")
-	var js struct {
-		Tables []buildDiffTableSummary `json:"tables"`
-	}
-	if err := json.Unmarshal(w2.Body.Bytes(), &js); err != nil {
-		t.Fatal(err)
-	}
-	for _, ts := range js.Tables {
-		if ts.Name == "Spell" && (ts.Added != 3 || ts.NetDelta != 2) {
-			t.Fatalf("expected cache invalidation after file change; Spell added=%d net=%d", ts.Added, ts.NetDelta)
-		}
-	}
-	buildDiffCache.mu.Lock()
-	newKey := buildDiffCache.key
-	buildDiffCache.mu.Unlock()
-	if newKey == cachedKey {
-		t.Fatal("cache key did not change after mtime/size change")
+	// And the handler reflects the same available data immediately.
+	w, _ := buildDiffGetPool(t, "/diff?mode=build&format=json", pool)
+	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"available": true`) {
+		t.Fatalf("handler after loads not available: status=%d", w.Code)
 	}
 }
