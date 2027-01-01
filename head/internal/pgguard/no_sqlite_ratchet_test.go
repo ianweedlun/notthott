@@ -23,7 +23,6 @@ import (
 
 var knownLegacySQLiteFiles = []string{
 	"internal/oracle2/queries.go",
-	"internal/oracle2/surfaces_c.go",
 	"internal/surfaces/diff/builddiff.go",
 	"internal/surfaces/records/records_templ.go",
 }
