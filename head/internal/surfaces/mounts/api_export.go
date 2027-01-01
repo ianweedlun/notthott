@@ -50,11 +50,12 @@ func LoadForAPI(ctx context.Context) ([]APIMountRow, string, error) {
 		// placeholder (has_icon=false) rather than failing the list.
 		icons = nil
 	}
+	speeds := resolveMountSpeeds(ctx, q)
 	rows := make([]APIMountRow, 0, len(recs))
 	build := ""
 	for _, rec := range recs {
 		iconID := icons[rec.SourceSpellID]
-		sp, hasSpeed := mountSpeeds[rec.MountTypeID]
+		sp, hasSpeed := speeds[rec.MountTypeID]
 		row := APIMountRow{
 			ID:            rec.ID,
 			Name:          rec.Name,
@@ -65,7 +66,7 @@ func LoadForAPI(ctx context.Context) ([]APIMountRow, string, error) {
 			IconID:        iconID,
 			HasIcon:       iconSidecarPresent(iconID),
 			HasSpeed:      hasSpeed,
-			SpeedText:     speedText(rec.MountTypeID),
+			SpeedText:     speedTextFrom(speeds, rec.MountTypeID),
 		}
 		if hasSpeed {
 			row.SpeedPrimary = sp.Primary
