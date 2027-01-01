@@ -1,7 +1,9 @@
 package pgsidecarbuilddiff
 
+import "github.com/ianweedlun/notthott/head/internal/pgkeys"
+
 // OriginKey is the fixed sidecar origin for the 71542 vs 71619 build pair.
-const OriginKey = "build-diff-71542-vs-71619"
+const OriginKey = pgkeys.BuildDiffOriginKey
 
 // ParserVersion is stored on source_snapshots rows written by this producer.
 const ParserVersion = "pgbuilddiff-v1"
