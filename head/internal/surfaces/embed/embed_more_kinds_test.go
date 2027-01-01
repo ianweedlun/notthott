@@ -13,6 +13,7 @@ func TestEmbedNineKinds(t *testing.T) {
 	want := map[string]string{
 		"item": "items", "spell": "spells", "quest": "quests", "npc": "npcs", "object": "objects",
 		"item-set": "item-sets", "dungeon": "dungeons", "zone": "zones", "faction": "factions",
+		"mount": "mounts", "title": "titles",
 	}
 	router := newEmbedRouter(t)
 	script := get(t, router, http.MethodGet, "/embed/tooltips.js").Body.String()
@@ -25,16 +26,16 @@ func TestEmbedNineKinds(t *testing.T) {
 	for _, entry := range entries {
 		got[entry[1]] = entry[2]
 	}
-	if len(entries) != len(want) || len(got) != len(want) {
-		t.Errorf("served KINDS = %v; want exactly nine entries", got)
+	if len(entries) != 11 || len(got) != 11 || len(entries) != len(want) || len(got) != len(want) {
+		t.Errorf("served KINDS = %v; want exactly eleven entries", got)
 	}
 	for kind, plural := range want {
 		if got[kind] != plural {
 			t.Errorf("served KINDS[%q] = %q; want %q", kind, got[kind], plural)
 		}
 	}
-	if len(embedKinds) != len(want) {
-		t.Errorf("view-model rows = %d; want 9", len(embedKinds))
+	if len(embedKinds) != 11 || len(embedKinds) != len(want) {
+		t.Errorf("view-model rows = %d; want 11", len(embedKinds))
 	}
 	for _, row := range embedKinds {
 		if !regexp.MustCompile(`^[0-9]+$`).MatchString(row.ExampleID) || want[row.Kind] != row.Plural {

@@ -27,8 +27,8 @@ func TestMountIndexHasNoMountDataNotthott(t *testing.T) {
 		t.Fatalf("GET /mounts status = %d, want 200", rec.Code)
 	}
 	body := rec.Body.String()
-	if got := strings.Count(body, `data-notthott="mount:`); got != 0 {
-		t.Errorf("index data-notthott=\"mount:\" count = %d, want 0", got)
+	if got := strings.Count(body, `data-notthott="mount:`); got == 0 {
+		t.Errorf("index data-notthott=\"mount:\" count = %d, want mount: hooks on index", got)
 	}
 	doc := semtest.ParseHTML(t, body)
 	if doc.Find("a[href='/mounts/6']").Length() != 1 {

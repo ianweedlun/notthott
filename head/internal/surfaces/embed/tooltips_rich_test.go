@@ -18,14 +18,14 @@ func TestTooltipsRichScript(t *testing.T) {
 	router := newEmbedRouter(t)
 	script := get(t, router, http.MethodGet, "/embed/tooltips.js").Body.String()
 
-	// Nine kinds intact (also pinned by TestEmbedNineKinds).
+	// Eleven kinds intact (also pinned by TestEmbedNineKinds).
 	kinds := regexp.MustCompile(`var KINDS = \{([^}]+)\}`).FindStringSubmatch(script)
 	if len(kinds) != 2 {
 		t.Fatal("served script has no KINDS table")
 	}
 	entries := regexp.MustCompile(`'?([a-z-]+)'?: '([a-z-]+)'`).FindAllStringSubmatch(kinds[1], -1)
-	if len(entries) != 9 {
-		t.Errorf("served KINDS entries = %d; want 9", len(entries))
+	if len(entries) != 11 {
+		t.Errorf("served KINDS entries = %d; want 11", len(entries))
 	}
 
 	// Icon emission: only for positive icon_id, /icons/ prefix, lazy, and a

@@ -163,6 +163,8 @@ var embedKinds = []KindRow{
 	{Kind: "dungeon", Plural: "dungeons", ExampleID: "36", Name: "Deadmines"},
 	{Kind: "zone", Plural: "zones", ExampleID: "145", Name: "Algaz Gate"},
 	{Kind: "faction", Plural: "factions", ExampleID: "1", Name: "PLAYER, Human"},
+	{Kind: "mount", Plural: "mounts", ExampleID: "45", Name: "Nightsaber"},
+	{Kind: "title", Plural: "titles", ExampleID: "144", Name: "Bloodsail Admiral %s"},
 }
 
 func exampleSnippet(kinds []KindRow) string {
