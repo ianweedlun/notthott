@@ -1421,22 +1421,11 @@ func buildItemSources(
 		}
 	}
 	var canonEntries []itemSourceLedgerEntry
-	refs := make([]oracle2.EntityRef, 0)
-	seenRef := map[oracle2.EntityRef]bool{}
 	addEntry := func(r itemSourceRaw, basis, layer string) {
 		if r.SourceID <= 0 {
 			return
 		}
 		canonEntries = append(canonEntries, itemSourceLedgerEntry{raw: r, basis: basis, layer: layer})
-		kind := r.SourceKind
-		if kind != "npc" && kind != "object" {
-			return
-		}
-		ref := oracle2.EntityRef{Kind: kind, ID: strconv.FormatInt(r.SourceID, 10)}
-		if !seenRef[ref] {
-			seenRef[ref] = true
-			refs = append(refs, ref)
-		}
 	}
 	for _, prop := range []string{"designed", "recorded", "chance"} {
 		for _, st := range byProp[prop] {
@@ -1474,29 +1463,41 @@ func buildItemSources(
 	}
 
 	ledgerQuestRewards := fetchLedgerItemRewardsForItem(ctx, stmtSrc, id)
-	for _, qr := range ledgerQuestRewards {
-		qid, qerr := strconv.ParseInt(qr.QuestID, 10, 64)
-		if qerr != nil || qid <= 0 {
-			continue
-		}
-		qidStr := strconv.FormatInt(qid, 10)
-		ref := oracle2.EntityRef{Kind: "quest", ID: qidStr}
-		if !seenRef[ref] {
-			seenRef[ref] = true
-			refs = append(refs, ref)
+	// Compute row cap first, then ensureNames on displayed NPC/object refs + quest
+	// reward refs (never all 326+ Ledger NPCs and never N+1).
+	displayRefs := make([]oracle2.EntityRef, 0, itemSourceRowCap+len(ledgerQuestRewards))
+	seenDisplayRef := map[oracle2.EntityRef]bool{}
+	addDisplayRef := func(kind, idStr string) {
+		ref := oracle2.EntityRef{Kind: kind, ID: idStr}
+		if !seenDisplayRef[ref] {
+			seenDisplayRef[ref] = true
+			displayRefs = append(displayRefs, ref)
 		}
 	}
-	if ensureNames != nil && len(refs) > 0 {
-		_ = ensureNames(ctx, refs)
-	}
-	questLinks, questLayers := itemSourceQuestRewardLinks(ledgerQuestRewards, allNames)
-	vm.QuestRewards = questLinks
 
 	vm.Total = len(entries)
 	limit := len(entries)
 	if limit > itemSourceRowCap {
 		limit = itemSourceRowCap
 	}
+	for i := 0; i < limit; i++ {
+		r := entries[i].raw
+		if r.SourceKind == "npc" || r.SourceKind == "object" {
+			addDisplayRef(r.SourceKind, strconv.FormatInt(r.SourceID, 10))
+		}
+	}
+	for _, qr := range ledgerQuestRewards {
+		qid, qerr := strconv.ParseInt(qr.QuestID, 10, 64)
+		if qerr == nil && qid > 0 {
+			addDisplayRef("quest", strconv.FormatInt(qid, 10))
+		}
+	}
+	if ensureNames != nil && len(displayRefs) > 0 {
+		_ = ensureNames(ctx, displayRefs)
+	}
+	// Recompute quest links now that quest names have been ensured in allNames.
+	questLinks, questLayers := itemSourceQuestRewardLinks(ledgerQuestRewards, allNames)
+	vm.QuestRewards = questLinks
 	layerSeen := map[string]bool{}
 	for _, e := range entries {
 		if e.raw.SourceKind == "npc" || e.raw.SourceKind == "object" {

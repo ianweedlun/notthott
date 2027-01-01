@@ -8029,7 +8029,7 @@
           "fields": {
             "type": "object",
             "additionalProperties": true,
-            "description": "Statement-derived record fields plus additive HTML-parity section fields when available: locations (NPC/object: HTML Locations rows followed by deterministic verified world:questie zone-% points up to 50 entries, with locations_total equal to the full qualifying point count), sources (item: first 30 item_source entries with sources_total equal to all matching rows before the page cap), taught_by (spell: first 25 trainer_service entries with taught_by_total), loot_sources (dungeon: first 30 matched-boss item_source rows with loot_sources_total), map_pins (quest: world:questie giver/finisher map pins), sold_by (item: held vendor union of annot:foreverfraddons item_source.sold_by + world:eglink vendor stock [{npc_id, name, in_sold_by, eg_observed, ...}] with sold_by_total, additive alongside sources), dropped_by (item: annot:foreverfraddons loot-drop NPC list [{npc_id, name, chance_per_10000}] with dropped_by_total, chance_per_10000 in per-10000 units where 0 = rate unknown, additive alongside sources and sold_by), starter_items (quest: annot:foreverfraddons starter items [{item_id, name}] with starter_items_total, rendered separately from NPC givers), and teaches_spells (item: kept `learned_from_items` teach edges with teaches_spells_total and teaches_spells_meta). recipe_book_items (spell: held recipe-book item learn sources from the reverse client-corroborated annot:foreverfraddons item.recipe_teaches index, with recipe_book_items_total; []/0 when none).",
+            "description": "Statement-derived record fields plus additive HTML-parity section fields when available: locations (NPC/object: HTML Locations rows followed by deterministic verified world:questie zone-% points up to 50 entries, with locations_total equal to the full qualifying point count), sources (item: first 30 item_source entries with sources_total equal to all matching rows before the page cap), taught_by (spell: first 25 trainer_service entries with taught_by_total), loot_sources (dungeon: first 30 merged matched-boss loot rows from canonical item_source plus Ledger drop_rate sorted by quality/chance/item_id with loot_sources_total equal to the uncapped merged HTML count), map_pins (quest: world:questie giver/finisher map pins), sold_by (item: held vendor union of annot:foreverfraddons item_source.sold_by + world:eglink vendor stock [{npc_id, name, in_sold_by, eg_observed, ...}] with sold_by_total, additive alongside sources), dropped_by (item: annot:foreverfraddons loot-drop NPC list [{npc_id, name, chance_per_10000}] with dropped_by_total, chance_per_10000 in per-10000 units where 0 = rate unknown, additive alongside sources and sold_by), starter_items (quest: annot:foreverfraddons starter items [{item_id, name}] with starter_items_total, rendered separately from NPC givers), and teaches_spells (item: kept `learned_from_items` teach edges with teaches_spells_total and teaches_spells_meta). recipe_book_items (spell: held recipe-book item learn sources from the reverse client-corroborated annot:foreverfraddons item.recipe_teaches index, with recipe_book_items_total; []/0 when none).",
             "properties": {
               "locations": {
                 "type": "array",
@@ -8228,7 +8228,7 @@
               },
               "loot_sources": {
                 "type": "array",
-                "description": "First 30 matched-boss item_source rows matching the dungeon HTML loot table. Chance is null when chance_text is \"not recorded\".",
+                "description": "First 30 merged matched-boss loot rows (canonical item_source merged at read time with Ledger drop_rate, including unknown/null-rate rows rendered with chance_text \"not recorded\") sorted by item quality descending (nil last), chance descending (nil last), item_id ascending, matching the dungeon HTML loot table row for row. Chance is null when chance_text is \"not recorded\".",
                 "items": {
                   "type": "object",
                   "properties": {
@@ -8241,7 +8241,7 @@
                     },
                     "basis": {
                       "type": "string",
-                      "description": "Source basis (designed, recorded, chance)"
+                      "description": "Source basis (designed, recorded, chance, dropped_by, or Ledger drop_rate)"
                     },
                     "chance": {
                       "type": [
@@ -8270,7 +8270,7 @@
               "loot_sources_total": {
                 "type": "integer",
                 "minimum": 0,
-                "description": "Total matched-boss loot rows before the 30-row HTML cap."
+                "description": "Total merged matched-boss loot rows (canonical item_source merged with Ledger drop_rate) before the 30-row HTML cap; equals the HTML dungeon loot table \"of N\" total."
               },
               "map_pins": {
                 "type": "array",
@@ -11099,7 +11099,7 @@
                   },
                   "loot": {
                     "type": "array",
-                    "description": "Additive NPC Loot list: union of the held loot-drop layers (annot:foreverfraddons item_source.dropped_by recorded loot-drop table + held designed/recorded item_source rows naming the NPC) merged at read time with positive-rate Ledger statement_assertions drop_rate rows (community:foreverdb, annot:whatitdrops), one row per item sorted by item_id ascending with in_dropped_by/loot_recorded and designed source flags. chance_per_10000 is the raw per-10,000 rate and appears only on dropped_by rows (0 = rate unknown, never \"0%\"); designed-only rows omit it and carry rate \"no held drop rate\" (designed acquisition, not mob drop rolls). Omitted when the NPC holds no union rows.",
+                    "description": "Additive NPC Loot list: union of the held loot-drop layers (annot:foreverfraddons item_source.dropped_by recorded loot-drop table + held designed/recorded item_source rows naming the NPC) merged at read time with Ledger statement_assertions drop_rate rows (community:foreverdb, annot:whatitdrops, including NULL/unknown-rate rows), one row per item sorted by item_id ascending with in_dropped_by/loot_recorded and designed source flags. chance_per_10000 is the raw per-10,000 rate on canonical dropped_by rows (0 = rate unknown) and omitted on Ledger unknown-rate rows (rate \"rate unknown\"); Ledger unknown rates never render \"0%\"; designed-only rows omit it and carry rate \"no held drop rate\" (designed acquisition, not mob drop rolls). Omitted when the NPC holds no union rows.",
                     "items": {
                       "type": "object",
                       "required": [

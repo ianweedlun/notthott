@@ -81,43 +81,23 @@ SELECT guid, kind, entity_id, property, value_json::text, rank, layer,
 }
 
 func (l livePGStore) SectionItemSourceRows(ctx context.Context, npcIDs []int64) ([]oracle2.StatementRow, error) {
-	if len(npcIDs) == 0 || l.pool == nil {
-		return nil, nil
-	}
-	idStrs := make([]string, 0, len(npcIDs))
-	for _, id := range npcIDs {
-		idStrs = append(idStrs, strconv.FormatInt(id, 10))
-	}
-	const sqlText = `
-SELECT s.entity_id, s.property, s.value_json::text, s.layer, COALESCE(s.target_build, '')
-  FROM public.statements s
- WHERE s.kind = 'item_source'
-   AND s.property IN ('designed', 'recorded', 'chance')
-   AND (
-        (jsonb_typeof(s.value_json) = 'array' AND EXISTS (
-            SELECT 1 FROM jsonb_array_elements(s.value_json) e
-            WHERE e->>'source_kind' = 'npc' AND e->>'source_id' = ANY($1::text[])
-        ))
-        OR
-        (jsonb_typeof(s.value_json) = 'object' AND s.value_json->>'source_kind' = 'npc'
-         AND s.value_json->>'source_id' = ANY($1::text[]))
-   )
- ORDER BY s.property, s.entity_id, s.guid`
-	rows, err := l.pool.Query(ctx, sqlText, idStrs)
-	if err != nil {
-		return nil, fmt.Errorf("query item_source statements: %w", err)
-	}
-	defer rows.Close()
-	var out []oracle2.StatementRow
-	for rows.Next() {
-		var r oracle2.StatementRow
-		if err := rows.Scan(&r.EntityID, &r.Property, &r.ValueJSON, &r.Layer, &r.TargetBuild); err != nil {
-			return nil, fmt.Errorf("scan item_source statement: %w", err)
-		}
-		r.Kind = "item_source"
-		out = append(out, r)
-	}
-	return out, rows.Err()
+	return oracle2.QueryDungeonItemSourceRows(ctx, l.pool, npcIDs)
+}
+
+// sectionDungeonLootMergedQuerier is the optional extension on Store for the
+// shared Ledger-merged dungeon loot read path (also used by HTML dungeons via
+// oracle2.CollectMergedDungeonLootCandidates / BuildSortedDungeonLootItems).
+type sectionDungeonLootMergedQuerier interface {
+	SectionLedgerDropRatesForNPCs(ctx context.Context, npcIDs []int64) ([]oracle2.LedgerDropRate, error)
+	SectionDungeonItemMetaRows(ctx context.Context, itemIDs []string) ([]oracle2.StatementRow, error)
+}
+
+func (l livePGStore) SectionLedgerDropRatesForNPCs(ctx context.Context, npcIDs []int64) ([]oracle2.LedgerDropRate, error) {
+	return oracle2.QueryLedgerDropRatesForNPCs(ctx, l.pool, npcIDs)
+}
+
+func (l livePGStore) SectionDungeonItemMetaRows(ctx context.Context, itemIDs []string) ([]oracle2.StatementRow, error) {
+	return oracle2.QueryDungeonItemMetaRows(ctx, l.pool, itemIDs)
 }
 
 // attachSectionFields adds only new keys to fields; it never mutates or removes
@@ -1819,6 +1799,41 @@ func attachSectionLootSources(ctx context.Context, store Store, id string, rows 
 	stmts, err := lq.SectionItemSourceRows(ctx, bossIDsList)
 	if err != nil {
 		return // omit loot_sources on optional query error
+	}
+	if mq, ok := store.(sectionDungeonLootMergedQuerier); ok {
+		// Same shared oracle2 merged builder, quality/chance/item_id sort, and
+		// 30-row cap as dungeons.loadDungeonLoot so loot_sources matches the HTML
+		// rows and loot_sources_total equals the HTML "of N" uncapped total.
+		drops, lerr := mq.SectionLedgerDropRatesForNPCs(ctx, bossIDsList)
+		if lerr != nil {
+			drops = nil // fail-open to canonical rows via the shared builder
+		}
+		cands := oracle2.CollectMergedDungeonLootCandidates(stmts, drops, bossIDsList)
+		var meta []oracle2.StatementRow
+		if len(cands) > 0 {
+			if m, merr := mq.SectionDungeonItemMetaRows(ctx, oracle2.DungeonLootCandidateItemIDs(cands)); merr == nil {
+				meta = m
+			}
+		}
+		items, total := oracle2.BuildSortedDungeonLootItems(cands, meta, sectionLootRowCap)
+		loot := make([]map[string]any, 0, len(items))
+		for _, it := range items {
+			var chance any
+			if it.Chance != nil {
+				chance = *it.Chance
+			}
+			loot = append(loot, map[string]any{
+				"item_id":       it.ItemInt,
+				"source_npc_id": it.BossNPCID,
+				"basis":         it.Property,
+				"chance":        chance,
+				"layer":         it.Layer,
+				"chance_text":   it.ChanceText,
+			})
+		}
+		fields["loot_sources"] = loot
+		fields["loot_sources_total"] = total
+		return
 	}
 	loot, total := sectionLootFromStatements(stmts, seenBoss)
 	fields["loot_sources"] = loot

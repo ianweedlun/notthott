@@ -29,77 +29,11 @@ type SourceQuerier interface {
 }
 
 func (q poolQuerier) ItemSourceRows(ctx context.Context, npcIDs []int64) ([]oracle2.StatementRow, error) {
-	if len(npcIDs) == 0 {
-		return nil, nil
-	}
-	idStrs := make([]string, 0, len(npcIDs))
-	for _, id := range npcIDs {
-		idStrs = append(idStrs, strconv.FormatInt(id, 10))
-	}
-	const sqlText = `
-SELECT s.entity_id, s.property, s.value_json::text, s.layer, COALESCE(s.target_build, '')
-  FROM public.statements s
- WHERE s.kind = 'item_source'
-   AND s.property IN ('designed', 'recorded', 'chance', 'dropped_by')
-   AND (
-        (jsonb_typeof(s.value_json) = 'array' AND EXISTS (
-            SELECT 1 FROM jsonb_array_elements(s.value_json) e
-            WHERE e->>'source_kind' = 'npc' AND e->>'source_id' = ANY($1::text[])
-        ))
-        OR
-        (jsonb_typeof(s.value_json) = 'object' AND s.value_json->>'source_kind' = 'npc'
-         AND s.value_json->>'source_id' = ANY($1::text[]))
-        OR
-        (s.property = 'dropped_by'
-         AND s.layer IN ('annot:dondata-quest-rates', 'annot:whatitdrops')
-         AND jsonb_typeof(s.value_json->'npcs') = 'array'
-         AND EXISTS (
-            SELECT 1 FROM jsonb_array_elements(s.value_json->'npcs') e
-            WHERE e->>'npc_id' = ANY($1::text[])
-        ))
-   )
- ORDER BY s.property, s.entity_id, s.guid`
-	rows, err := q.pool.Query(ctx, sqlText, idStrs)
-	if err != nil {
-		return nil, fmt.Errorf("query item_source statements: %w", err)
-	}
-	defer rows.Close()
-	var out []oracle2.StatementRow
-	for rows.Next() {
-		var r oracle2.StatementRow
-		if err := rows.Scan(&r.EntityID, &r.Property, &r.ValueJSON, &r.Layer, &r.TargetBuild); err != nil {
-			return nil, fmt.Errorf("scan item_source statement: %w", err)
-		}
-		r.Kind = "item_source"
-		out = append(out, r)
-	}
-	return out, rows.Err()
+	return oracle2.QueryDungeonItemSourceRows(ctx, q.pool, npcIDs)
 }
 
 func (q poolQuerier) ItemMetaRows(ctx context.Context, itemIDs []string) ([]oracle2.StatementRow, error) {
-	if len(itemIDs) == 0 {
-		return nil, nil
-	}
-	const sqlText = `
-SELECT s.entity_id, s.property, s.value_json::text
-  FROM public.statements s
- WHERE s.kind = 'item' AND s.property IN ('name', 'icon_id', 'quality') AND s.entity_id = ANY($1::text[])
- ORDER BY s.property, s.entity_id, s.rank DESC, s.guid`
-	rows, err := q.pool.Query(ctx, sqlText, itemIDs)
-	if err != nil {
-		return nil, fmt.Errorf("query item metadata statements: %w", err)
-	}
-	defer rows.Close()
-	var out []oracle2.StatementRow
-	for rows.Next() {
-		var r oracle2.StatementRow
-		if err := rows.Scan(&r.EntityID, &r.Property, &r.ValueJSON); err != nil {
-			return nil, fmt.Errorf("scan item metadata statement: %w", err)
-		}
-		r.Kind = "item"
-		out = append(out, r)
-	}
-	return out, rows.Err()
+	return oracle2.QueryDungeonItemMetaRows(ctx, q.pool, itemIDs)
 }
 
 // EntranceMapVM models the entrance map block without inventing coordinates.
@@ -655,31 +589,15 @@ func (q poolQuerier) LedgerDropRatesForNPCs(ctx context.Context, npcIDs []int64)
 	return oracle2.QueryLedgerDropRatesForNPCs(ctx, q.pool, npcIDs)
 }
 
-// ledgerDropRateStatements converts positive Ledger drop_rate edges for matched
-// bosses into item_source StatementRows (property "drop_rate") so they flow
-// through the same collectMatchedLoot / dedupe / buildLootRows path.
+// ledgerDropRateStatements converts Ledger drop_rate edges (positive measured
+// and unknown/null rates) for matched bosses into item_source StatementRows
+// (property "drop_rate") via the shared oracle2 builder used by HTML and API.
 func ledgerDropRateStatements(drops []oracle2.LedgerDropRate, bossNames map[int64]string) []oracle2.StatementRow {
-	dedup := oracle2.DedupeLedgerDropRates(drops)
-	out := make([]oracle2.StatementRow, 0, len(dedup))
-	for _, d := range dedup {
-		if d.ChancePer10000 <= 0 {
-			continue
-		}
-		if _, ok := bossNames[d.NPCID]; !ok {
-			continue
-		}
-		pct := float64(d.ChancePer10000) / 100.0
-		payload := fmt.Sprintf(`[{"chance":%s,"source_id":%d,"source_kind":"npc"}]`, strconv.FormatFloat(pct, 'f', -1, 64), d.NPCID)
-		out = append(out, oracle2.StatementRow{
-			Kind:        "item_source",
-			EntityID:    strconv.FormatInt(d.ItemID, 10),
-			Property:    "drop_rate",
-			Layer:       d.Layer,
-			TargetBuild: d.TargetBuild,
-			ValueJSON:   payload,
-		})
+	bossIDs := make(map[int64]bool, len(bossNames))
+	for id := range bossNames {
+		bossIDs[id] = true
 	}
-	return out
+	return oracle2.LedgerDropRateDungeonStatements(drops, bossIDs)
 }
 
 func loadDungeonLoot(ctx context.Context, q Querier, rec *oracle2.DungeonRecord) ([]LootRowVM, int, error) {
@@ -706,24 +624,33 @@ func loadDungeonLoot(ctx context.Context, q Querier, rec *oracle2.DungeonRecord)
 			drops = d
 		}
 	}
-	if len(drops) > 0 {
-		stmts = append(stmts, ledgerDropRateStatements(drops, bossNames)...)
-	}
-	collected, total := collectMatchedLoot(stmts, bossNames)
-	if len(collected) == 0 {
+	// Shared merged candidate builder (also used by apiv1) -> batched metadata
+	// over ALL uncapped candidate item IDs so quality/chance sort precedes the cap.
+	cands := oracle2.CollectMergedDungeonLootCandidates(stmts, drops, npcIDs)
+	if len(cands) == 0 {
 		return nil, 0, nil
 	}
-	itemIDs := make([]string, 0, len(collected))
-	seenItem := map[string]bool{}
-	for _, c := range collected {
-		if !seenItem[c.itemID] {
-			seenItem[c.itemID] = true
-			itemIDs = append(itemIDs, c.itemID)
-		}
-	}
-	meta, err := sq.ItemMetaRows(ctx, itemIDs)
+	meta, err := sq.ItemMetaRows(ctx, oracle2.DungeonLootCandidateItemIDs(cands))
 	if err != nil {
 		return nil, 0, err
 	}
-	return buildLootRows(collected, bossNames, meta), total, nil
+	items, total := oracle2.BuildSortedDungeonLootItems(cands, meta, lootRowCap)
+	rows := make([]LootRowVM, 0, len(items))
+	for _, it := range items {
+		q := int64(0)
+		if it.Quality != nil {
+			q = *it.Quality
+		}
+		rows = append(rows, LootRowVM{
+			ItemID:     it.ItemID,
+			ItemName:   it.ItemName,
+			IconID:     it.IconID,
+			Quality:    q,
+			BossNPCID:  it.BossNPCID,
+			BossName:   bossNames[it.BossNPCID],
+			ChanceText: it.ChanceText,
+			Basis:      it.Basis,
+		})
+	}
+	return rows, total, nil
 }

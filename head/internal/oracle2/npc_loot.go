@@ -224,7 +224,7 @@ func (l NPCLootForNPC) AttributionText() string {
 // Ledger drop_rate merges when present.
 func (l NPCLootForNPC) NoteText() string {
 	if l.LedgerMerged {
-		return NPCLootNote + " Also merged at read time: Ledger statement_assertions drop_rate measured rates from community:foreverdb (ForeverDB) and annot:whatitdrops (WhatItDrops); canonical rates win when present and rates are never rendered as 0%."
+		return NPCLootNote + " Also merged at read time: Ledger statement_assertions drop_rate rows from community:foreverdb (ForeverDB) and annot:whatitdrops (WhatItDrops), including NULL/unknown-rate drops rendered as rate unknown; canonical measured rates win when present and rates are never rendered as 0%."
 	}
 	return NPCLootNote
 }

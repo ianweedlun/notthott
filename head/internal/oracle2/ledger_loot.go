@@ -28,13 +28,27 @@ const (
 const ledgerQueryTimeout = 3 * time.Second
 
 // LedgerDropRate is one item_source.drop_rate assertion from the Ledger.
+// RateUnknown marks an assertion whose chance_per_10000 is NULL (or non-positive)
+// in PG: unknown rates are real drop rows and are rendered as an honest unknown
+// label, never "0%". Callers building LedgerDropRate values directly with
+// ChancePer10000 <= 0 must set RateUnknown to include the row as rate-unknown.
 type LedgerDropRate struct {
 	ItemID         int64
 	NPCID          int64
 	ChancePer10000 int64
+	RateUnknown    bool
 	Layer          string
 	OriginKey      string
 	TargetBuild    string
+}
+
+// LedgerDropRateHasEntry reports whether a Ledger drop_rate edge is a valid
+// non-negative (or unknown-rate) NPC item drop eligible for read-side merging.
+func LedgerDropRateHasEntry(d LedgerDropRate) bool {
+	if d.NPCID <= 0 || d.ItemID <= 0 || d.ChancePer10000 < 0 {
+		return false
+	}
+	return d.ChancePer10000 > 0 || d.RateUnknown
 }
 
 // LedgerItemReward is one quest.item_reward assertion from the Ledger.
@@ -75,8 +89,22 @@ func ledgerLayerRank(layer string) int {
 }
 
 type ledgerDropValue struct {
-	NPCID          int64 `json:"npc_id"`
-	ChancePer10000 int64 `json:"chance_per_10000"`
+	NPCID          int64  `json:"npc_id"`
+	ChancePer10000 *int64 `json:"chance_per_10000"`
+}
+
+// parseLedgerDropValue decodes one drop_rate value_json object. Unknown (JSON
+// null, missing, or non-positive) chance maps to (0, true); positive measured
+// rates map to (chance, false). ok is false for malformed JSON or invalid npc_id.
+func parseLedgerDropValue(raw string) (npcID, chance int64, unknown, ok bool) {
+	var v ledgerDropValue
+	if err := json.Unmarshal([]byte(raw), &v); err != nil || v.NPCID <= 0 {
+		return 0, 0, false, false
+	}
+	if v.ChancePer10000 == nil || *v.ChancePer10000 <= 0 {
+		return v.NPCID, 0, true, true
+	}
+	return v.NPCID, *v.ChancePer10000, false, true
 }
 
 type ledgerRewardValue struct {
@@ -85,8 +113,8 @@ type ledgerRewardValue struct {
 	Count int64  `json:"count"`
 }
 
-// QueryLedgerDropRatesForItem returns positive-rate Ledger drop_rate rows for
-// one item id (indexed by idx_assertions_ent_prop).
+// QueryLedgerDropRatesForItem returns non-negative-rate and unknown-rate (NULL)
+// Ledger drop_rate rows for one item id (indexed by idx_assertions_ent_prop).
 func QueryLedgerDropRatesForItem(ctx context.Context, pool *pgxpool.Pool, itemID string) ([]LedgerDropRate, error) {
 	itemID = strings.TrimSpace(itemID)
 	if pool == nil || itemID == "" {
@@ -98,6 +126,7 @@ func QueryLedgerDropRatesForItem(ctx context.Context, pool *pgxpool.Pool, itemID
 SELECT entity_id, value_json, layer, origin_key, COALESCE(target_build, '')
   FROM public.statement_assertions
  WHERE kind = 'item_source' AND entity_id = $1 AND property = 'drop_rate' AND rank = 'preferred'
+   AND (value_json->>'chance_per_10000' IS NULL OR (value_json->>'chance_per_10000')::int >= 0)
  ORDER BY origin_key, assertion_id
  LIMIT 2000`
 	rows, err := pool.Query(ctx, q, itemID)
@@ -115,18 +144,18 @@ SELECT entity_id, value_json, layer, origin_key, COALESCE(target_build, '')
 		if err != nil || iid <= 0 {
 			continue
 		}
-		var v ledgerDropValue
-		if err := json.Unmarshal([]byte(raw), &v); err != nil || v.NPCID <= 0 || v.ChancePer10000 <= 0 {
+		npcID, chance, unknown, ok := parseLedgerDropValue(raw)
+		if !ok {
 			continue
 		}
-		out = append(out, LedgerDropRate{ItemID: iid, NPCID: v.NPCID, ChancePer10000: v.ChancePer10000, Layer: layer, OriginKey: originKey, TargetBuild: build})
+		out = append(out, LedgerDropRate{ItemID: iid, NPCID: npcID, ChancePer10000: chance, RateUnknown: unknown, Layer: layer, OriginKey: originKey, TargetBuild: build})
 	}
 	return out, rows.Err()
 }
 
-// QueryLedgerDropRatesForNPCs returns positive-rate Ledger drop_rate rows for a
-// batch of NPC ids. The WHERE predicate matches partial index idx_sa_drop_rate_npc
-// (verified via EXPLAIN ANALYZE: ~1ms Bitmap Index Scan).
+// QueryLedgerDropRatesForNPCs returns non-negative-rate and unknown-rate (NULL)
+// Ledger drop_rate rows for a batch of NPC ids. The WHERE predicate matches
+// partial index idx_sa_drop_rate_npc (verified via EXPLAIN ANALYZE).
 func QueryLedgerDropRatesForNPCs(ctx context.Context, pool *pgxpool.Pool, npcIDs []int64) ([]LedgerDropRate, error) {
 	if pool == nil || len(npcIDs) == 0 {
 		return nil, nil
@@ -149,6 +178,7 @@ func QueryLedgerDropRatesForNPCs(ctx context.Context, pool *pgxpool.Pool, npcIDs
 SELECT entity_id, value_json, layer, origin_key, COALESCE(target_build, '')
   FROM public.statement_assertions
  WHERE kind = 'item_source' AND property = 'drop_rate' AND (value_json->>'npc_id')::int = ANY($1::int[]) AND rank = 'preferred'
+   AND (value_json->>'chance_per_10000' IS NULL OR (value_json->>'chance_per_10000')::int >= 0)
  ORDER BY entity_id, origin_key, assertion_id
  LIMIT 20000`
 	rows, err := pool.Query(ctx, q, ids)
@@ -166,11 +196,11 @@ SELECT entity_id, value_json, layer, origin_key, COALESCE(target_build, '')
 		if err != nil || iid <= 0 {
 			continue
 		}
-		var v ledgerDropValue
-		if err := json.Unmarshal([]byte(raw), &v); err != nil || v.NPCID <= 0 || v.ChancePer10000 <= 0 {
+		npcID, chance, unknown, ok := parseLedgerDropValue(raw)
+		if !ok {
 			continue
 		}
-		out = append(out, LedgerDropRate{ItemID: iid, NPCID: v.NPCID, ChancePer10000: v.ChancePer10000, Layer: layer, OriginKey: originKey, TargetBuild: build})
+		out = append(out, LedgerDropRate{ItemID: iid, NPCID: npcID, ChancePer10000: chance, RateUnknown: unknown, Layer: layer, OriginKey: originKey, TargetBuild: build})
 	}
 	return out, rows.Err()
 }
@@ -291,14 +321,15 @@ SELECT entity_id, property, value_json, layer, origin_key
 	return rewards, money, rows.Err()
 }
 
-// DedupeLedgerDropRates collapses Ledger drop_rate rows to one per (NPCID, ItemID)
-// using deterministic layer precedence, then higher chance, then origin_key.
+// DedupeLedgerDropRates collapses Ledger drop_rate rows to one per (NPCID, ItemID).
+// A known positive measured chance never loses to an unknown rate; otherwise
+// deterministic layer precedence wins, then higher chance, then origin_key.
 func DedupeLedgerDropRates(drops []LedgerDropRate) []LedgerDropRate {
 	type key struct{ npcID, itemID int64 }
 	best := map[key]LedgerDropRate{}
 	keys := make([]key, 0, len(drops))
 	for _, d := range drops {
-		if d.NPCID <= 0 || d.ItemID <= 0 || d.ChancePer10000 <= 0 {
+		if !LedgerDropRateHasEntry(d) {
 			continue
 		}
 		k := key{d.NPCID, d.ItemID}
@@ -308,8 +339,19 @@ func DedupeLedgerDropRates(drops []LedgerDropRate) []LedgerDropRate {
 			best[k] = d
 			continue
 		}
-		ra, rb := ledgerLayerRank(d.Layer), ledgerLayerRank(cur.Layer)
-		if ra < rb || (ra == rb && (d.ChancePer10000 > cur.ChancePer10000 || (d.ChancePer10000 == cur.ChancePer10000 && d.OriginKey < cur.OriginKey))) {
+		better := false
+		dPos, cPos := d.ChancePer10000 > 0, cur.ChancePer10000 > 0
+		switch {
+		case dPos != cPos:
+			better = dPos
+		case ledgerLayerRank(d.Layer) != ledgerLayerRank(cur.Layer):
+			better = ledgerLayerRank(d.Layer) < ledgerLayerRank(cur.Layer)
+		case d.ChancePer10000 != cur.ChancePer10000:
+			better = d.ChancePer10000 > cur.ChancePer10000
+		default:
+			better = d.OriginKey < cur.OriginKey
+		}
+		if better {
 			best[k] = d
 		}
 	}
@@ -389,32 +431,54 @@ func MergeNPCLootWithLedgerDrops(base *NPCLootForNPC, drops []LedgerDropRate, it
 		layerSet[l] = true
 	}
 	for _, d := range dedup {
+		hasMeasured := d.ChancePer10000 > 0 && !d.RateUnknown
 		cv := d.ChancePer10000
 		if i, ok := idxByItem[d.ItemID]; ok {
 			r := &out.Rows[i]
-			if r.ChancePer10000 == nil || *r.ChancePer10000 <= 0 || !r.InDroppedBy {
+			if hasMeasured {
+				if r.ChancePer10000 == nil || *r.ChancePer10000 <= 0 || !r.InDroppedBy {
+					r.InDroppedBy = true
+					c := cv
+					r.ChancePer10000 = &c
+					r.RateText = DropChanceText(c)
+					if strings.TrimSpace(d.Layer) != "" {
+						r.Layer = d.Layer
+					}
+					if strings.TrimSpace(d.TargetBuild) != "" {
+						r.Build = d.TargetBuild
+					}
+					r.Source = d.OriginKey
+				}
+			} else if r.ChancePer10000 == nil || *r.ChancePer10000 <= 0 {
+				// Unknown Ledger rate: real drop row, rate unknown, never "0%".
+				// Never displaces an already-known measured canonical rate above.
 				r.InDroppedBy = true
-				r.ChancePer10000 = &cv
-				r.RateText = DropChanceText(cv)
-				if strings.TrimSpace(d.Layer) != "" {
+				r.ChancePer10000 = nil
+				r.RateText = DropChanceText(0)
+				if !r.Designed && strings.TrimSpace(d.Layer) != "" {
 					r.Layer = d.Layer
-				}
-				if strings.TrimSpace(d.TargetBuild) != "" {
 					r.Build = d.TargetBuild
+					r.Source = d.OriginKey
 				}
-				r.Source = d.OriginKey
+			} else {
+				r.InDroppedBy = true
 			}
 		} else {
 			name := strings.TrimSpace(itemNames[d.ItemID])
 			if name == "" {
 				name = "Item " + strconv.FormatInt(d.ItemID, 10)
 			}
+			var cptr *int64
+			if hasMeasured {
+				c := cv
+				cptr = &c
+			}
 			out.Rows = append(out.Rows, NPCLootRow{
 				ItemID:         d.ItemID,
 				Name:           name,
 				InDroppedBy:    true,
-				ChancePer10000: &cv,
-				RateText:       DropChanceText(cv),
+				ChancePer10000: cptr,
+				RateText:       DropChanceText(cv), // cv<=0 -> "rate unknown", never "0%"
 				Layer:          d.Layer,
 				Build:          d.TargetBuild,
 				Source:         d.OriginKey,
