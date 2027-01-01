@@ -184,8 +184,8 @@ func TestWave1BLiveRONPC639LootAndExplain(t *testing.T) {
 	if err != nil {
 		t.Fatalf("QueryNPCLootForNPCMerged(639): %v", err)
 	}
-	// Compute expected union directly from SQL (distinct item_ids with chance>0 plus canonical rows).
-	ledRows, err := pool.Query(ctx, `SELECT DISTINCT entity_id FROM public.statement_assertions WHERE kind='item_source' AND property='drop_rate' AND (value_json->>'npc_id')::int = 639 AND rank='preferred' AND (value_json->>'chance_per_10000')::int > 0`)
+	// Compute expected union directly from SQL (distinct item_ids with chance>=0 or NULL plus canonical rows).
+	ledRows, err := pool.Query(ctx, `SELECT DISTINCT entity_id FROM public.statement_assertions WHERE kind='item_source' AND property='drop_rate' AND (value_json->>'npc_id')::int = 639 AND rank='preferred' AND (value_json->>'chance_per_10000' IS NULL OR (value_json->>'chance_per_10000')::int >= 0)`)
 	if err != nil {
 		t.Fatalf("SQL expected Ledger item ids: %v", err)
 	}
