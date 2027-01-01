@@ -6,12 +6,12 @@ Old root docs (`PLAN.md`, `FEATURES.md`, `ORACLE.md`, `DECISIONS-LOG.md`, `GOAL.
 
 ## Project facts (current)
 
-- Notthott is a WoW Forever (`wowf`) reference site, JSON API (`/api/v1`), and deterministic Ask service backed by a PostgreSQL statement model and a Go HTTP head (`head/`).
+- Notthott is a WoW Forever (`wowf`) reference site, JSON API (`/api/v1`), and deterministic Ask service backed by a PostgreSQL Wikidata/Wikibase statement model (see `CONTRIBUTING.md` `## PostgreSQL statement model (Wikidata and Wikibase)`) and a Go HTTP head (`head/`).
 - Repo: `github.com/ianweedlun/notthott`. **Git object format is SHA-256** — full commit SHAs are **64 hex characters** (never `{40}` regexes on commit SHAs).
 - Stack: Go `1.27.1` module `github.com/ianweedlun/notthott/head`, templ `v0.3.1118`, chi, pgx/v5, PostgreSQL 18. The retired Python `toolkit/` package and its unit tests were removed.
 - Served client build: `1.60.1.71619` (build key `2544a6cbf19971cf97258bcc87b3285c`, enUS).
-- Production PostgreSQL DB: `oracle_v3_gqfill_f882c777` (reprohash pin `f882c77780733423b2ad591a60940740b65cc5ed5a67dee9d771121189b42002`). Production service: systemd unit `notthott-go.service` on `:8123` (the legacy Python `notthott-serve.service` and Python icon server on `:8125` are retired — never restart them).
-- Oracle rules version lives **in code** at `RulesVersion` in `head/internal/pipeline/oracle/oracle.go` (currently `1.6.1`). There is no prose spec file to sync with version bumps.
+- Production PostgreSQL DB: `oracle_v3_gqfill_f882c777` (canonical `reprohash` pin lives in `/home/ian/notthott-serve/canon-reprohash` — read it from there, never hardcode an old hash). Production topology: user units `notthott-nginx.service` (`:8123`, Nginx+zstd+sendfile icons, FastCGI `fastcgi_pass`) → `notthott-go.service` (slim binary on Unix socket `/home/ian/notthott-nginx/run/notthott-go.sock`, `--addr unix:` drop-in, zero TCP listeners; legacy `notthott-serve.service` and icon server `:8125` are retired — never restart them).
+- Oracle rules version lives **in code** at `RulesVersion` in `head/internal/pipeline/oracle/oracle.go` (currently `1.7.0`). There is no prose spec file to sync with version bumps.
 - Repo license is **AGPL-3.0** (`LICENSE`). Third-party data licenses and pins are recorded in `THIRD_PARTY-NOTICES.md` and the `/developers` page — keep them intact.
 
 ## Owner-only decisions (never decide autonomously)
@@ -51,7 +51,7 @@ Old root docs (`PLAN.md`, `FEATURES.md`, `ORACLE.md`, `DECISIONS-LOG.md`, `GOAL.
 
 ## Verification discipline (code gates, not prose)
 
-- Pre-push in `head/`: `go tool templ generate` (commit generated `_templ.go`, never hand-edit) → `go tool templ generate && git diff --exit-code` clean; `go build ./... && go vet ./...`; hermetic `TMPDIR=/home/ian/notthott-backups/go-tmp GOTMPDIR=/home/ian/notthott-backups/go-tmp env -u NOTTHOTT_DSN go test ./... -count=1` → **57 ok packages**.
+- Pre-push in `head/`: `go tool templ generate` (commit generated `_templ.go`, never hand-edit) → `go tool templ generate && git diff --exit-code` clean; `go build ./... && go vet ./...`; hermetic `TMPDIR=/home/ian/notthott-backups/go-tmp GOTMPDIR=/home/ian/notthott-backups/go-tmp env -u NOTTHOTT_DSN go test ./... -count=1` → **all packages `ok`** (package count grows — never hardcode it).
 - Every bug fix ships a **Go regression gate test** failing on pre-fix code (`gatekit` or package harness for live checks). CI rejects new `scripts/verify_*.sh` files — never add shell verify gates or delete/weaken existing tests to pass.
 - Live Ask & truth gates (`NOTTHOTT_DSN` set): `cd head && NOTTHOTT_DSN=<dsn> go test ./internal/askengine -run '^TestAskEvalAll302Live$' -count=1 -v` (**100%** pass — current 442 rows) and `python3 scripts/qa_truth_probe.py --base <base-url>` (**9/9**). Ask is **deterministic** (no LLM in answers; extend eval rows, never loosen). `askengine/` Go logic stays 0-byte on presentation cards.
 - Wave/UI guards unless explicitly authorized: `browse_curation_gate_test.go` **0-byte** (pins `<p class="rmeta">` `of N results` == uncapped count and `?all=1` parity); `head/static/app.css` **0-byte** (prebuilt — use unique prefixed component `<style>` blocks); `apiv1/` and `/api/v1` JSON schemas unchanged (check JSON deep-equality when touching HTML); `<option value>` arrays and input `name`s verbatim.

@@ -183,7 +183,7 @@ go vet ./...
 env -u NOTTHOTT_DSN go test ./... -count=1
 ```
 
-The hermetic suite covers 57 packages and passes without `NOTTHOTT_DSN`. Live-only tests skip when `NOTTHOTT_DSN` is unset.
+The hermetic suite passes without `NOTTHOTT_DSN` (package count grows — never hardcode it). Live-only tests skip when `NOTTHOTT_DSN` is unset.
 
 ### Live gates (with `NOTTHOTT_DSN` pointing at a loaded PostgreSQL DB)
 
@@ -214,29 +214,36 @@ python3 scripts/qa_truth_probe.py --base https://notthott.bot --expect-sha "$(ca
 
 ## Production deployment and verification
 
-In this repository's deployment environment, production runs on `notthott-go.service` (`:8123`) from the deploy worktree `/home/ian/notthott-serve/deploy` (Hermes orchestrators also follow the `notthott-land-deploy` skill cutover runbook, which stages the binary and checks DB `reprohash` before swapping). One cutover per merge batch after merge — never merge or restart while a live QA review is in progress:
+In this repository's deployment environment, production runs on user units `notthott-nginx.service` (Nginx on `:8123` forwarding FastCGI to `/home/ian/notthott-nginx/run/notthott-go.sock`) and `notthott-go.service` (Go binary on that Unix socket via its `--addr unix:` drop-in — never set `--addr` to a TCP port). The deploy worktree is `/home/ian/notthott-serve/deploy` (orchestrators also follow the `notthott-land-deploy` skill cutover runbook, which checks DB `reprohash` before swapping). Build the slim **`./cmd/notthott-serve`** binary — never `./cmd/notthott` (the full CLI links SQLite and is not what prod runs). One cutover per merge batch after merge — never merge or restart while a live QA review is in progress. Offline-only PRs (only `cmd/<offline-tool>` / `internal/<pg...>` packages never imported by `notthott-serve`) do **not** need a binary swap — run `check-sha.sh "$(cat "$SERVE/deploy.commit")"` with the explicit target arg:
 
 ```bash
 SERVE=/home/ian/notthott-serve
-SHA=$(git rev-parse origin/main)
+SHA=$(git -C /home/ian/projects/notthott rev-parse origin/main)
 BK="$SERVE/backups/manual-$(date -u +%Y%m%dT%H%M%SZ)"; mkdir -p "$BK"
 cp -p "$SERVE/go-bin/notthott-go" "$BK/notthott-go.prev"
 cp -p "$SERVE/deploy.commit" "$BK/deploy.commit.prev"
 cp -p "$SERVE/deploy.env" "$BK/deploy.env.prev"
+cp -p "$SERVE/canon-reprohash" "$BK/canon-reprohash.prev"
 git -C "$SERVE/deploy" fetch --quiet origin
 git -C "$SERVE/deploy" checkout --quiet --detach "$SHA"
-(cd "$SERVE/deploy/head" && go mod verify && GOFLAGS=-mod=readonly go build -o "$SERVE/go-bin/notthott-go.next" ./cmd/notthott)
+(cd "$SERVE/deploy/head" && go mod verify && GOFLAGS=-mod=readonly go build -ldflags="-s -w" -o "$SERVE/go-bin/notthott-go.next" ./cmd/notthott-serve)
+! go version -m "$SERVE/go-bin/notthott-go.next" | grep -q 'modernc.org/sqlite'
+# Preflight: live reprohash on prod DSN == canon-reprohash pin BEFORE swapping
+PID=$(systemctl --user show notthott-go.service -p MainPID --value)
+DSN=$(tr '\0' '\n' < /proc/$PID/cmdline | grep -A1 '^--dsn$' | tail -1)
+"$SERVE/go-bin/notthott-go.next" reprohash --dsn "$DSN"
 sed -i "s/^NOTTHOTT_CODE_SHA=.*/NOTTHOTT_CODE_SHA=$SHA/" "$SERVE/deploy.env"
 install -m 0755 "$SERVE/go-bin/notthott-go.next" "$SERVE/go-bin/notthott-go"
 sha256sum "$SERVE/go-bin/notthott-go" | awk '{print $1}' > "$SERVE/go-bin/notthott-go.sha256"
 printf '%s\n' "$SHA" > "$SERVE/deploy.commit"
 systemctl --user restart notthott-go.service
-bash /home/ian/notthott-serve/check-sha.sh        # must print "verdict MATCH"
+curl --retry 40 --retry-connrefused --retry-all-errors --retry-delay 1 -sf -o /dev/null http://127.0.0.1:8123/api/v1/manifest
+bash /home/ian/notthott-serve/check-sha.sh "$SHA"        # must print "verdict MATCH"
 TMPDIR=/home/ian/notthott-backups/go-tmp python3 scripts/qa_truth_probe.py \
   --base https://notthott.bot --expect-sha "$SHA"  # must print passed=9 failed=0
 ```
 
-Update only the `NOTTHOTT_CODE_SHA` line in `deploy.env` — systemd stacks multiple `EnvironmentFile=` drop-ins (later `deploy-gqfill.env` owns `NOTTHOTT_RELEASE_INDEX`). If `check-sha.sh` or truth probe fails, restore `notthott-go.prev`, `deploy.commit.prev`, and `deploy.env.prev` from `$BK`, restart `notthott-go.service`, and investigate. Never push or merge direct to `main`. After merge, run `git fetch origin` and check `git log origin/main..main` before any local `main` sync so commits pushed mid-merge are never discarded.
+Update only the `NOTTHOTT_CODE_SHA` line in `deploy.env` — systemd stacks multiple `EnvironmentFile=` drop-ins (later files own `NOTTHOTT_RELEASE_INDEX` and sidecar settings). If `check-sha.sh` or truth probe fails, restore `notthott-go.prev` (with `install -m 0755`, never overwrite in place), `deploy.commit.prev`, `deploy.env.prev`, `canon-reprohash.prev` from `$BK`, restart `notthott-go.service`, and verify with `check-sha.sh "$OLD_SHA"`. Never push or merge direct to `main`. After merge, run `git fetch origin` and check `git log origin/main..main` before any local `main` sync so commits pushed mid-merge are never discarded.
 
 ## Self-host
 
