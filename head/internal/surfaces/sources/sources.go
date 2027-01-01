@@ -10,6 +10,8 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync"
+	"time"
 
 	"github.com/ianweedlun/notthott/head/internal/platform"
 	"github.com/ianweedlun/notthott/head/internal/render"
@@ -96,6 +98,79 @@ func resolveQuerier(ctx context.Context) Querier {
 
 type poolQuerier struct{ pool *pgxpool.Pool }
 
+// conflictCacheTTL bounds how long poolQuerier serves conflict count/details
+// from memory instead of re-running the expensive conflict queries.
+const conflictCacheTTL = 15 * time.Second
+
+// ttlCache is a single-flight TTL cache: the mutex is held across load, so
+// concurrent callers on a miss coalesce into exactly one load. Errors are
+// never cached: a failed load clears ok so the next caller retries.
+type ttlCache[T any] struct {
+	mu  sync.Mutex
+	at  time.Time
+	val T
+	ok  bool
+}
+
+func (c *ttlCache[T]) get(ttl time.Duration, load func() (T, error)) (T, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.ok && time.Since(c.at) < ttl {
+		return c.val, nil
+	}
+	val, err := load()
+	if err != nil {
+		var zero T
+		c.val = zero
+		c.ok = false
+		return zero, err
+	}
+	c.val = val
+	c.at = time.Now()
+	c.ok = true
+	return val, nil
+}
+
+type conflictCountVal struct {
+	count   int64
+	present bool
+}
+
+type poolConflictCaches struct {
+	count   ttlCache[conflictCountVal]
+	details ttlCache[[]ConflictRow]
+}
+
+// poolConflictCachesByPool keys caches by *pgxpool.Pool pointer so distinct
+// pools never share cached conflict results.
+var poolConflictCachesByPool sync.Map // *pgxpool.Pool -> *poolConflictCaches
+
+func cachesForPool(pool *pgxpool.Pool) *poolConflictCaches {
+	if pool == nil {
+		return &poolConflictCaches{}
+	}
+	if v, ok := poolConflictCachesByPool.Load(pool); ok {
+		return v.(*poolConflictCaches)
+	}
+	fresh := &poolConflictCaches{}
+	actual, _ := poolConflictCachesByPool.LoadOrStore(pool, fresh)
+	return actual.(*poolConflictCaches)
+}
+
+func resetPoolConflictCachesForTest() {
+	poolConflictCachesByPool.Range(func(key, _ any) bool {
+		poolConflictCachesByPool.Delete(key)
+		return true
+	})
+}
+
+func copyConflictRows(rows []ConflictRow) []ConflictRow {
+	if rows == nil {
+		return nil
+	}
+	return append([]ConflictRow(nil), rows...)
+}
+
 func (q poolQuerier) TablesPresent(ctx context.Context) (bool, error) {
 	var present bool
 	err := q.pool.QueryRow(ctx, `SELECT to_regclass('public.source_registry') IS NOT NULL
@@ -163,6 +238,17 @@ func (q poolQuerier) Stats(ctx context.Context) ([]StatRow, error) {
 }
 
 func (q poolQuerier) ConflictCount(ctx context.Context) (int64, bool, error) {
+	v, err := cachesForPool(q.pool).count.get(conflictCacheTTL, func() (conflictCountVal, error) {
+		n, present, err := q.conflictCountUncached(ctx)
+		return conflictCountVal{count: n, present: present}, err
+	})
+	if err != nil {
+		return 0, false, err
+	}
+	return v.count, v.present, nil
+}
+
+func (q poolQuerier) conflictCountUncached(ctx context.Context) (int64, bool, error) {
 	var present bool
 	if err := q.pool.QueryRow(ctx, `SELECT to_regclass('public.v_fact_conflicts') IS NOT NULL`).Scan(&present); err != nil {
 		return 0, false, err
@@ -275,6 +361,16 @@ func conflictCaption(shown int, total int64) string {
 }
 
 func (q poolQuerier) ConflictDetails(ctx context.Context) ([]ConflictRow, error) {
+	rows, err := cachesForPool(q.pool).details.get(conflictCacheTTL, func() ([]ConflictRow, error) {
+		return q.conflictDetailsUncached(ctx)
+	})
+	if err != nil {
+		return nil, err
+	}
+	return copyConflictRows(rows), nil
+}
+
+func (q poolQuerier) conflictDetailsUncached(ctx context.Context) ([]ConflictRow, error) {
 	var present bool
 	if err := q.pool.QueryRow(ctx, `SELECT to_regclass('public.statement_assertions') IS NOT NULL`).Scan(&present); err != nil {
 		return nil, err
