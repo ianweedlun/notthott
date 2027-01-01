@@ -137,6 +137,14 @@ func SpellClientExtraFromRows(levels *SpellLevelInfo, class *SpellClassInfo) Spe
 	return SpellClientExtra{Levels: levels, Class: class, Available: true}
 }
 
+type spellClientExtraCtxKey struct{}
+
+// WithSpellClientExtraForTest injects pre-built client-extra values keyed by
+// spell ID for hermetic tests (mirrors WithSpellRankFamilyForTest).
+func WithSpellClientExtraForTest(ctx context.Context, byID map[string]SpellClientExtra) context.Context {
+	return context.WithValue(ctx, spellClientExtraCtxKey{}, byID)
+}
+
 // LookupSpellClientExtra fetches the SpellLevels (preferring DifficultyID=0
 // deterministically) and SpellClassOptions rows for one spell ID from the PG
 // sidecar tables via the pool carried on ctx (platform middleware). No caches
@@ -144,6 +152,9 @@ func SpellClientExtraFromRows(levels *SpellLevelInfo, class *SpellClassInfo) Spe
 // client DB could not be opened before.
 func LookupSpellClientExtra(ctx context.Context, spellIDStr string) SpellClientExtra {
 	var out SpellClientExtra
+	if byID, ok := ctx.Value(spellClientExtraCtxKey{}).(map[string]SpellClientExtra); ok && byID != nil {
+		return byID[strings.TrimSpace(spellIDStr)]
+	}
 	id, err := strconv.ParseInt(strings.TrimSpace(spellIDStr), 10, 64)
 	if err != nil || id <= 0 {
 		return out

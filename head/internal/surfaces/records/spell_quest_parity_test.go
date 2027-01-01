@@ -68,6 +68,18 @@ INSERT INTO SpellClassOptions (ID, SpellID, ModalNextSpell, SpellClassSet, Spell
 	return p
 }
 
+// sqpClientExtraByID returns the fixture SpellClientExtra values matching the
+// sqpClientDB rows, for context injection into hermetic detail requests.
+func sqpClientExtraByID() map[string]records.SpellClientExtra {
+	return map[string]records.SpellClientExtra{
+		"116": records.SpellClientExtraFromRows(&records.SpellLevelInfo{SpellLevel: 4, BaseLevel: 4, MaxLevel: 8, DifficultyID: 0}, &records.SpellClassInfo{ClassSet: 3, Masks: [4]int64{1075314720}}),
+		"200": records.SpellClientExtraFromRows(&records.SpellLevelInfo{SpellLevel: 10, BaseLevel: 10, MaxLevel: 20, DifficultyID: 0}, &records.SpellClassInfo{ClassSet: 4, Masks: [4]int64{1, 2}}),
+		"500": records.SpellClientExtraFromRows(nil, &records.SpellClassInfo{ClassSet: 11, Masks: [4]int64{8}}),
+		"59":  records.SpellClientExtraFromRows(nil, &records.SpellClassInfo{ClassSet: 13}),
+		"300": records.SpellClientExtraFromRows(&records.SpellLevelInfo{SpellLevel: 0, BaseLevel: 2, MaxLevel: 5, DifficultyID: 0}, nil),
+	}
+}
+
 func sqpDiffDB(t *testing.T) string {
 	t.Helper()
 	p, db := sqpCreateSQLite(t, "diff-spell-quest-fixture.sqlite", []string{
@@ -160,7 +172,8 @@ func sqpGetHTML(t *testing.T, target, build string) (int, string, *goquery.Docum
 	t.Helper()
 	base := platform.NewRouter(nil, records.Routes())
 	h := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		base.ServeHTTP(w, r.WithContext(records.WithQuerier(r.Context(), sqpQuerier{build: build})))
+		ctx := records.WithSpellClientExtraForTest(r.Context(), sqpClientExtraByID())
+		base.ServeHTTP(w, r.WithContext(records.WithQuerier(ctx, sqpQuerier{build: build})))
 	})
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, target, nil))
@@ -369,7 +382,7 @@ func TestSpellQuestSliceKindDiffBadgesAndDetailHermetic(t *testing.T) {
 		t.Errorf("spell 101 has no SpellLevels row; Learn level row must be omitted")
 	}
 	// Add synthetic SpellLevels + class row for 101 and re-request -> both rows present.
-	clp := records.LookupSpellClientExtra(context.Background(), "200")
+	clp := records.LookupSpellClientExtra(records.WithSpellClientExtraForTest(context.Background(), sqpClientExtraByID()), "200")
 	if clp.Levels == nil {
 		t.Fatal("200 missing levels")
 	}
