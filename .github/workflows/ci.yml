@@ -128,12 +128,58 @@ jobs:
         working-directory: head
         run: |
           set -euo pipefail
-          BINDIR="$(mktemp -d "${TMPDIR:-/tmp}/notthott-srv.XXXXXX")"
+          BINDIR="$(mktemp -d /tmp/notthott-fcgi.XXXXXX)"
           PORT="$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1]); s.close()')"
+          if ! command -v nginx >/dev/null 2>&1; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq --no-install-recommends nginx-light
+          fi
+          NGINX_BIN="$(command -v nginx)"
+          mkdir -p "$BINDIR/tmp/client" "$BINDIR/tmp/proxy" "$BINDIR/tmp/fastcgi" "$BINDIR/tmp/uwsgi" "$BINDIR/tmp/scgi"
           go build -o "$BINDIR/notthott" ./cmd/notthott
-          "$BINDIR/notthott" serve --addr "127.0.0.1:${PORT}" --dsn "$NOTTHOTT_DSN" --icons-dir "" > "$BINDIR/server.log" 2>&1 &
+          cat > "$BINDIR/nginx.conf" <<EOF
+          pid $BINDIR/nginx.pid;
+          error_log $BINDIR/nginx-error.log notice;
+          worker_processes 1;
+          events { worker_connections 128; }
+          http {
+            include /etc/nginx/mime.types;
+            default_type application/octet-stream;
+            access_log $BINDIR/nginx-access.log;
+            client_body_temp_path $BINDIR/tmp/client;
+            proxy_temp_path $BINDIR/tmp/proxy;
+            fastcgi_temp_path $BINDIR/tmp/fastcgi;
+            uwsgi_temp_path $BINDIR/tmp/uwsgi;
+            scgi_temp_path $BINDIR/tmp/scgi;
+            upstream notthott_go_backend { server unix:$BINDIR/go.sock; }
+            server {
+              listen 127.0.0.1:$PORT;
+              location / {
+                fastcgi_pass notthott_go_backend;
+                include /etc/nginx/fastcgi_params;
+                fastcgi_param HTTP_HOST \$http_host;
+                fastcgi_param HTTP_X_FORWARDED_PROTO \$scheme;
+                fastcgi_param HTTP_X_FORWARDED_FOR \$proxy_add_x_forwarded_for;
+                fastcgi_read_timeout 60s;
+                fastcgi_send_timeout 60s;
+              }
+            }
+          }
+          EOF
+          "$BINDIR/notthott" serve --addr "unix:$BINDIR/go.sock" --dsn "$NOTTHOTT_DSN" --icons-dir "" > "$BINDIR/server.log" 2>&1 &
           SRV_PID=$!
-          trap 'kill "$SRV_PID" 2>/dev/null || true; wait "$SRV_PID" 2>/dev/null || true; rm -rf "$BINDIR"' EXIT
+          NGX_PID=""
+          cleanup_srv() {
+            [ -n "$NGX_PID" ] && kill "$NGX_PID" 2>/dev/null || true
+            [ -n "$NGX_PID" ] && wait "$NGX_PID" 2>/dev/null || true
+            kill "$SRV_PID" 2>/dev/null || true
+            wait "$SRV_PID" 2>/dev/null || true
+            rm -rf "$BINDIR"
+          }
+          trap cleanup_srv EXIT
+          "$NGINX_BIN" -t -p "$BINDIR" -c "$BINDIR/nginx.conf"
+          "$NGINX_BIN" -g "daemon off;" -p "$BINDIR" -c "$BINDIR/nginx.conf" > "$BINDIR/nginx-stdout.log" 2>&1 &
+          NGX_PID=$!
           ready=false
           for i in $(seq 1 60); do
             if curl -fsS -o /dev/null "http://127.0.0.1:${PORT}/api/v1/items/990001"; then
@@ -143,8 +189,9 @@ jobs:
             sleep 0.5
           done
           if [ "$ready" != "true" ]; then
-            echo "server failed to become ready on 127.0.0.1:${PORT}" >&2
+            echo "server failed to become ready on 127.0.0.1:${PORT} via Nginx FastCGI" >&2
             cat "$BINDIR/server.log" >&2
+            cat "$BINDIR/nginx-error.log" >&2 || true
             exit 1
           fi
           go run ./cmd/dbverify -dsn "$NOTTHOTT_DSN" -fixture -base-url "http://127.0.0.1:${PORT}"
