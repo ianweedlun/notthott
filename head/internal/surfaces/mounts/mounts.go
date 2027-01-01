@@ -11,7 +11,7 @@
 //     self-hosted icon sidecar (a missing sidecar PNG renders an honest
 //     placeholder tile with no <img>, mirroring the browse-icon contract);
 //   - speed = read from the PG Assertion Ledger (public.statement_assertions
-//     kind='mount_type', property='speed', origin_key='client...peed',
+//     kind='mount_type', property='speed', origin_key='client-db2-mount-speed',
 //     rank='preferred', layer='client', keyed by MountTypeID). When the
 //     Ledger holds no row (or the lookup fails) no speed is rendered.
 //     Mount type 485 lists both percentages, rendered as
@@ -328,7 +328,7 @@ func (q poolQuerier) MountSpeeds(ctx context.Context) (map[string]mountSpeed, er
 	rows, err := q.pool.Query(ctx, `
 SELECT entity_id, value_json::text
   FROM public.statement_assertions
- WHERE kind = 'mount_type' AND property = 'speed' AND origin_key = 'client...peed'
+ WHERE kind = 'mount_type' AND property = 'speed' AND origin_key = 'client-db2-mount-speed'
    AND rank = 'preferred' AND layer = 'client'
  ORDER BY entity_id, assertion_id`)
 	if err != nil {
