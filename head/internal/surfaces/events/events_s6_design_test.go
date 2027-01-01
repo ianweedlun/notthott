@@ -1,8 +1,10 @@
 package events
 
 import (
+	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/PuerkitoBio/goquery"
 	"github.com/ianweedlun/notthott/head/internal/semtest"
@@ -16,7 +18,9 @@ import (
 func TestEventsS6ToggleAndUniquenessContract(t *testing.T) {
 	recs := append(sampleEvents(), syntheticEvent("910", "Feast of Winter Veil", 72, packHolidayDate(2026, 12, 29, 0, 0)))
 	q := &stubQuerier{meta: testMeta(), events: recs}
+	beforeNow := time.Now().UTC()
 	rec := doBrowse(t, "/events?year=2026&month=12", q)
+	afterNow := time.Now().UTC()
 	if rec.Code != 200 {
 		t.Fatalf("GET /events?year=2026&month=12 status = %d", rec.Code)
 	}
@@ -93,7 +97,9 @@ func TestEventsS6ToggleAndUniquenessContract(t *testing.T) {
 	if got := doc.Find("#event-calendar nav[aria-label='Calendar month'] a[rel='next']").AttrOr("href", ""); got != "/events?year=2027&month=1" {
 		t.Errorf("next href = %q", got)
 	}
-	if got := doc.Find("#event-calendar nav[aria-label='Calendar month'] a.mn-today").AttrOr("href", ""); got != "/events?year=2026&month=12" {
+	wantTodayA := fmt.Sprintf("/events?year=%d&month=%d", beforeNow.Year(), int(beforeNow.Month()))
+	wantTodayB := fmt.Sprintf("/events?year=%d&month=%d", afterNow.Year(), int(afterNow.Month()))
+	if got := doc.Find("#event-calendar nav[aria-label='Calendar month'] a.mn-today").AttrOr("href", ""); got != wantTodayA && got != wantTodayB {
 		t.Errorf("today href = %q", got)
 	}
 	if got := strings.TrimSpace(doc.Find("#event-calendar h2").First().Text()); got != "December 2026" {
