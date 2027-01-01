@@ -3,15 +3,12 @@ package main
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"log"
-	"net/http"
 	"os"
 	"os/signal"
 	"strconv"
 	"syscall"
-	"time"
 
 	"github.com/ianweedlun/notthott/head/internal/askengine"
 	"github.com/ianweedlun/notthott/head/internal/oracle2"
@@ -158,19 +155,8 @@ func buildApp() *cli.Command {
 						apiv1.Routes(),
 					)
 					addr := cmd.String("addr")
-					srv := &http.Server{
-						Addr:              addr,
-						Handler:           apiv1.WithServerConfig(router),
-						ReadHeaderTimeout: 5 * time.Second,
-					}
-					go func() {
-						<-sigCtx.Done()
-						sCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-						defer cancel()
-						_ = srv.Shutdown(sCtx)
-					}()
 					log.Printf("notthott head listening on %s", addr)
-					if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+					if err := platform.ServeFastCGI(sigCtx, apiv1.WithServerConfig(router), addr); err != nil {
 						return fmt.Errorf("listen: %w", err)
 					}
 					return nil
