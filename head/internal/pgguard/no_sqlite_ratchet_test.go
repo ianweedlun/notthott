@@ -29,12 +29,9 @@ var knownLegacySQLiteFiles = []string{
 	"internal/oracle2/trainer_api.go",
 	"internal/oracle2/trainers_in_place.go",
 	"internal/surfaces/diff/builddiff.go",
-	"internal/surfaces/records/browse_columns.go",
-	"internal/surfaces/records/browse_curation.go",
 	"internal/surfaces/records/item_diff_badges.go",
 	"internal/surfaces/records/records_templ.go",
 	"internal/surfaces/records/spell_base_values.go",
-	"internal/surfaces/records/spell_extra_fields.go",
 	"internal/surfaces/records/spell_rank_classic.go",
 	"internal/surfaces/releases/releases.go",
 }

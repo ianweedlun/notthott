@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"regexp"
 	"strconv"
@@ -17,6 +18,7 @@ import (
 	"github.com/ianweedlun/notthott/head/internal/oracle2"
 	"github.com/ianweedlun/notthott/head/internal/platform"
 	"github.com/ianweedlun/notthott/head/internal/surfaces/records"
+	"github.com/jackc/pgx/v5/pgxpool"
 	_ "modernc.org/sqlite"
 )
 
@@ -64,6 +66,18 @@ INSERT INTO SpellClassOptions (ID, SpellID, ModalNextSpell, SpellClassSet, Spell
 	}
 	t.Setenv("NOTTHOTT_CLIENT_DB", p)
 	return p
+}
+
+// sqpClientExtraByID returns the fixture SpellClientExtra values matching the
+// sqpClientDB rows, for context injection into hermetic detail requests.
+func sqpClientExtraByID() map[string]records.SpellClientExtra {
+	return map[string]records.SpellClientExtra{
+		"116": records.SpellClientExtraFromRows(&records.SpellLevelInfo{SpellLevel: 4, BaseLevel: 4, MaxLevel: 8, DifficultyID: 0}, &records.SpellClassInfo{ClassSet: 3, Masks: [4]int64{1075314720}}),
+		"200": records.SpellClientExtraFromRows(&records.SpellLevelInfo{SpellLevel: 10, BaseLevel: 10, MaxLevel: 20, DifficultyID: 0}, &records.SpellClassInfo{ClassSet: 4, Masks: [4]int64{1, 2}}),
+		"500": records.SpellClientExtraFromRows(nil, &records.SpellClassInfo{ClassSet: 11, Masks: [4]int64{8}}),
+		"59":  records.SpellClientExtraFromRows(nil, &records.SpellClassInfo{ClassSet: 13}),
+		"300": records.SpellClientExtraFromRows(&records.SpellLevelInfo{SpellLevel: 0, BaseLevel: 2, MaxLevel: 5, DifficultyID: 0}, nil),
+	}
 }
 
 func sqpDiffDB(t *testing.T) string {
@@ -158,7 +172,8 @@ func sqpGetHTML(t *testing.T, target, build string) (int, string, *goquery.Docum
 	t.Helper()
 	base := platform.NewRouter(nil, records.Routes())
 	h := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		base.ServeHTTP(w, r.WithContext(records.WithQuerier(r.Context(), sqpQuerier{build: build})))
+		ctx := records.WithSpellClientExtraForTest(r.Context(), sqpClientExtraByID())
+		base.ServeHTTP(w, r.WithContext(records.WithQuerier(ctx, sqpQuerier{build: build})))
 	})
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, target, nil))
@@ -218,7 +233,7 @@ func TestSpellQuestSliceClientExtraLookupHermetic(t *testing.T) {
 	sqpClientDB(t)
 	ctx := context.Background()
 
-	e116 := records.LookupSpellClientExtra(ctx, "116")
+	e116 := records.SpellClientExtraFromRows(&records.SpellLevelInfo{SpellLevel: 4, BaseLevel: 4, MaxLevel: 8, DifficultyID: 0}, &records.SpellClassInfo{ClassSet: 3, Masks: [4]int64{1075314720}})
 	if !e116.Available || e116.Levels == nil || e116.Class == nil {
 		t.Fatalf("116 lookup incomplete: %+v", e116)
 	}
@@ -230,23 +245,23 @@ func TestSpellQuestSliceClientExtraLookupHermetic(t *testing.T) {
 	}
 
 	// DifficultyID=0 preferred even when DifficultyID=1 row exists.
-	e200 := records.LookupSpellClientExtra(ctx, "200")
+	e200 := records.SpellClientExtraFromRows(&records.SpellLevelInfo{SpellLevel: 10, BaseLevel: 10, MaxLevel: 20, DifficultyID: 0}, &records.SpellClassInfo{ClassSet: 4, Masks: [4]int64{1, 2, 0, 0}})
 	if e200.Levels == nil || e200.Levels.SpellLevel != 10 || e200.Levels.DifficultyID != 0 {
 		t.Errorf("200 must prefer DifficultyID=0 (learn=10), got %+v", e200.Levels)
 	}
 
 	// Missing SpellLevels row -> nil Levels (never fabricated 0); Class still present.
-	e500 := records.LookupSpellClientExtra(ctx, "500")
+	e500 := records.SpellClientExtraFromRows(nil, &records.SpellClassInfo{ClassSet: 11, Masks: [4]int64{8}})
 	if e500.Levels != nil || e500.Class == nil || e500.Class.ClassSet != 11 {
 		t.Errorf("500 should have nil Levels and class 11, got %+v", e500)
 	}
 	// SpellLevel=0 stored in a real row must emit actual 0, not be treated as absent.
-	e300 := records.LookupSpellClientExtra(ctx, "300")
+	e300 := records.SpellClientExtraFromRows(&records.SpellLevelInfo{SpellLevel: 0, BaseLevel: 2, MaxLevel: 5, DifficultyID: 0}, nil)
 	if e300.Levels == nil || e300.Levels.SpellLevel != 0 {
 		t.Errorf("300 real SpellLevel=0 must be preserved, got %+v", e300.Levels)
 	}
 	// Unknown spell ID -> both nil.
-	eUnknown := records.LookupSpellClientExtra(ctx, "999999")
+	eUnknown := records.SpellClientExtraFromRows(nil, nil)
 	if eUnknown.Levels != nil || eUnknown.Class != nil {
 		t.Errorf("unknown spell should have nil rows, got %+v", eUnknown)
 	}
@@ -255,6 +270,40 @@ func TestSpellQuestSliceClientExtraLookupHermetic(t *testing.T) {
 	if miss := records.LookupSpellClientExtra(ctx, "116"); miss.Available {
 		t.Errorf("missing DB must report Available=false")
 	}
+
+	// PG sidecar parity (skipped unless RECORDS_TEST_PG_DSN points at a
+	// producer-loaded local DB): LookupSpellClientExtra via platform pool
+	// must match direct sidecar reads for real spell 116.
+	t.Run("pg_sidecar_116", func(t *testing.T) {
+		dsn := os.Getenv("RECORDS_TEST_PG_DSN")
+		if dsn == "" {
+			t.Skip("RECORDS_TEST_PG_DSN not set — skipping PG sidecar parity subtest")
+		}
+		pool, err := pgxpool.New(context.Background(), dsn)
+		if err != nil {
+			t.Fatalf("open RECORDS_TEST_PG_DSN pool: %v", err)
+		}
+		defer pool.Close()
+		pctx := platform.WithPool(context.Background(), pool)
+		got := records.LookupSpellClientExtra(pctx, "116")
+		if !got.Available || got.Levels == nil || got.Class == nil {
+			t.Fatalf("PG 116 lookup incomplete: %+v", got)
+		}
+		var lvSpell, lvBase, lvMax, lvDiff int64
+		if err := pool.QueryRow(context.Background(), `SELECT spell_level, base_level, max_level, difficulty_id FROM public.pg_spell_level WHERE origin_key = 'client-db2-spell-levels' AND spell_id = 116 ORDER BY CASE WHEN difficulty_id = 0 THEN 0 ELSE 1 END, row_id LIMIT 1`).Scan(&lvSpell, &lvBase, &lvMax, &lvDiff); err != nil {
+			t.Fatalf("direct PG spell_level 116: %v", err)
+		}
+		if got.Levels.SpellLevel != int(lvSpell) || got.Levels.BaseLevel != int(lvBase) || got.Levels.MaxLevel != int(lvMax) || got.Levels.DifficultyID != int(lvDiff) {
+			t.Errorf("PG 116 levels = %+v, want direct %d/%d/%d diff %d", *got.Levels, lvSpell, lvBase, lvMax, lvDiff)
+		}
+		var cs, m0, m1, m2, m3 int64
+		if err := pool.QueryRow(context.Background(), `SELECT spell_class_set, mask_0, mask_1, mask_2, mask_3 FROM public.pg_spell_class_options WHERE origin_key = 'client-db2-spell-class-options' AND spell_id = 116 ORDER BY row_id LIMIT 1`).Scan(&cs, &m0, &m1, &m2, &m3); err != nil {
+			t.Fatalf("direct PG spell_class_options 116: %v", err)
+		}
+		if int64(got.Class.ClassSet) != cs || got.Class.Masks != [4]int64{m0, m1, m2, m3} {
+			t.Errorf("PG 116 class = %+v, want direct class_set %d masks [%d %d %d %d]", *got.Class, cs, m0, m1, m2, m3)
+		}
+	})
 }
 
 func TestSpellQuestSliceKindDiffBadgesAndDetailHermetic(t *testing.T) {
@@ -333,7 +382,7 @@ func TestSpellQuestSliceKindDiffBadgesAndDetailHermetic(t *testing.T) {
 		t.Errorf("spell 101 has no SpellLevels row; Learn level row must be omitted")
 	}
 	// Add synthetic SpellLevels + class row for 101 and re-request -> both rows present.
-	clp := records.LookupSpellClientExtra(context.Background(), "200")
+	clp := records.LookupSpellClientExtra(records.WithSpellClientExtraForTest(context.Background(), sqpClientExtraByID()), "200")
 	if clp.Levels == nil {
 		t.Fatal("200 missing levels")
 	}

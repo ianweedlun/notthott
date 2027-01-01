@@ -96,28 +96,13 @@ func TestSpellQuestSliceClassFilterAndExtraHermetic(t *testing.T) {
 	})
 
 	t.Run("attachSpellDetailExtra null vs omitted conventions", func(t *testing.T) {
-		dir := t.TempDir()
-		p := dir + "/client.sqlite"
-		db, err := sql.Open("sqlite", p)
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer db.Close()
-		for _, s := range []string{
-			`CREATE TABLE SpellLevels (ID INTEGER PRIMARY KEY, DifficultyID INTEGER, MaxLevel INTEGER, MaxPassiveAuraLevel INTEGER, BaseLevel INTEGER, SpellLevel INTEGER, SpellID INTEGER)`,
-			`CREATE TABLE SpellClassOptions (ID INTEGER PRIMARY KEY, SpellID INTEGER, ModalNextSpell INTEGER, SpellClassSet INTEGER, SpellClassMask_0 INTEGER, SpellClassMask_1 INTEGER, SpellClassMask_2 INTEGER, SpellClassMask_3 INTEGER)`,
-			`INSERT INTO SpellLevels VALUES (1, 0, 8, 0, 4, 4, 116)`,
-			`INSERT INTO SpellClassOptions VALUES (1, 116, 0, 3, 1075314720, 0, 0, 0)`,
-			`INSERT INTO SpellClassOptions VALUES (2, 59, 0, 13, 0, 0, 0, 0)`,
-		} {
-			if _, err := db.Exec(s); err != nil {
-				t.Fatal(err)
-			}
-		}
-		t.Setenv("NOTTHOTT_CLIENT_DB", p)
+		ctx := records.WithSpellClientExtraForTest(context.Background(), map[string]records.SpellClientExtra{
+			"116": records.SpellClientExtraFromRows(&records.SpellLevelInfo{SpellLevel: 4, BaseLevel: 4, MaxLevel: 8, DifficultyID: 0}, &records.SpellClassInfo{ClassSet: 3, Masks: [4]int64{1075314720}}),
+			"59":  records.SpellClientExtraFromRows(nil, &records.SpellClassInfo{ClassSet: 13}),
+		})
 
 		rec116 := map[string]any{"fields": map[string]any{"name": "Frostbolt"}}
-		attachSpellDetailExtra(context.Background(), 116, rec116)
+		attachSpellDetailExtra(ctx, 116, rec116)
 		b, _ := json.Marshal(rec116)
 		var m map[string]any
 		_ = json.Unmarshal(b, &m)
@@ -130,7 +115,7 @@ func TestSpellQuestSliceClassFilterAndExtraHermetic(t *testing.T) {
 
 		// Spell 59 has class_set 13 (non-class): class_name must be JSON null, levels omitted.
 		rec59 := map[string]any{}
-		attachSpellDetailExtra(context.Background(), 59, rec59)
+		attachSpellDetailExtra(ctx, 59, rec59)
 		b59, _ := json.Marshal(rec59)
 		var m59 map[string]any
 		_ = json.Unmarshal(b59, &m59)
@@ -144,7 +129,7 @@ func TestSpellQuestSliceClassFilterAndExtraHermetic(t *testing.T) {
 
 		// Unknown spell: nothing added.
 		recEmpty := map[string]any{}
-		attachSpellDetailExtra(context.Background(), 999999, recEmpty)
+		attachSpellDetailExtra(ctx, 999999, recEmpty)
 		if len(recEmpty) != 0 {
 			t.Errorf("unknown spell should add zero keys, got %v", recEmpty)
 		}
