@@ -2,26 +2,25 @@ package records
 
 import (
 	"context"
-	"database/sql"
 	"fmt"
 	"math"
-	"os"
 	"regexp"
 	"sort"
 	"strconv"
 	"strings"
-	"sync"
+	"time"
 
-	_ "modernc.org/sqlite"
+	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/ianweedlun/notthott/head/internal/platform"
 	"github.com/ianweedlun/notthott/head/internal/render"
 )
 
 // Pinned client build for SpellEffect base values (owner ruling 1A, 2026-12-28).
 const (
-	SpellBaseEffectLabel   = "Base effect value (unscaled) (build 1.60.1.71619)"
-	spellBaseOwnerLabel    = "Base effect value (build 1.60.1.71619, unscaled by gear)"
-	defaultSpellBaseDBPath = "/home/ian/notthott-data/wowf-1.60.1.71619.sqlite"
+	SpellBaseEffectLabel = "Base effect value (unscaled) (build 1.60.1.71619)"
+	spellBaseOwnerLabel  = "Base effect value (build 1.60.1.71619, unscaled by gear)"
+	spellTokenOriginKey  = "client-db2-spell-tokens"
 )
 
 // EffectBaseValue is one SpellEffect row's unscaled base input for pure token
@@ -44,8 +43,8 @@ type SpellTokenContext struct {
 	VariablesRaw string // raw SpellDescriptionVariables.Variables text
 }
 
-// SpellTokenInput bundles a spell's effect rows with its token context; the
-// once-per-process SQLite cache returns one of these per spell ID.
+// SpellTokenInput bundles a spell's effect rows with its token context; it is
+// queried per spell ID from PG sidecars.
 type SpellTokenInput struct {
 	Effects      []EffectBaseValue
 	DurationMS   *int64
@@ -1121,12 +1120,7 @@ func (p *spellExprParser) evalGroup(g string) (float64, bool) {
 	return v, true
 }
 
-// --- One-time in-memory spell token cache (no per-render SQL) ---
-
-var (
-	spellBaseCacheOnce sync.Once
-	spellBaseCache     map[string]SpellTokenInput
-)
+// --- Per-spell PG sidecar query (no bulk in-memory dataset) ---
 
 type spellBaseEffectsCtxKey struct{}
 type spellTokenInputCtxKey struct{}
@@ -1144,139 +1138,101 @@ func WithSpellTokenInputForTest(ctx context.Context, byID map[string]SpellTokenI
 	return context.WithValue(ctx, spellTokenInputCtxKey{}, byID)
 }
 
-// SpellBaseEffectsForID returns preloaded difficulty-0 EffectBaseValue rows for
-// a spell ID (keyed by decimal entity id). Rows are loaded once per process from
-// the pinned client export read-only and cached in memory; the sqlite handle is
-// closed immediately after the single bulk read. Missing/unreadable DB returns nil
-// so the formatter degrades to honest house placeholders.
+// SpellBaseEffectsForID returns difficulty-0 EffectBaseValue rows for a spell
+// ID queried from PG sidecars. Missing pool/table returns nil so the formatter
+// degrades to honest house placeholders.
 func SpellBaseEffectsForID(id string) []EffectBaseValue {
 	return SpellTokenInputForID(id).Effects
 }
 
-// SpellTokenInputForID returns the cached pinned client token inputs for a
-// spell ID (SpellEffect rows with Variance, SpellDuration via SpellMisc, and the
-// SpellDescriptionVariables text).
+// SpellTokenInputForID returns the pinned client token inputs for a spell ID
+// (SpellEffect rows with Variance, SpellDuration via SpellMisc, and the
+// SpellDescriptionVariables text) from the process-default PG pool.
 func SpellTokenInputForID(id string) SpellTokenInput {
-	spellBaseCacheOnce.Do(func() {
-		path := strings.TrimSpace(os.Getenv("NOTTHOTT_SPELL_BASE_SQLITE"))
-		if path == "" {
-			path = defaultSpellBaseDBPath
-		}
-		spellBaseCache = loadSpellTokenInputsFromSQLite(path)
-	})
-	if in, ok := spellBaseCache[id]; ok {
-		return in
-	}
-	return SpellTokenInput{}
+	return SpellTokenInputForPool(context.Background(), platform.DefaultPool(), id)
 }
 
-// ComputeSpellDescriptionForID formats one spell description using the cached
-// pinned client inputs for that spell ID (used by the API record/compare/ask
-// paths so page and API text match).
+// SpellTokenInputForPool queries the spell-token sidecars for one spell ID.
+// A nil pool, an unparsable ID, or an effects-query failure returns an empty
+// SpellTokenInput; duration/variables failures leave only that field zero.
+func SpellTokenInputForPool(ctx context.Context, pool *pgxpool.Pool, id string) SpellTokenInput {
+	if pool == nil {
+		return SpellTokenInput{}
+	}
+	sid, err := strconv.ParseInt(id, 10, 64)
+	if err != nil {
+		return SpellTokenInput{}
+	}
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	var in SpellTokenInput
+	rows, err := pool.Query(ctx, `SELECT effect_index, base_points, variance, scaling_class
+		FROM public.pg_spell_effect_base
+		WHERE origin_key = $1 AND spell_id = $2
+		ORDER BY id`, spellTokenOriginKey, sid)
+	if err != nil {
+		return SpellTokenInput{}
+	}
+	for rows.Next() {
+		var idx, scaling int64
+		var base, variance *float64
+		if err := rows.Scan(&idx, &base, &variance, &scaling); err != nil {
+			rows.Close()
+			return SpellTokenInput{}
+		}
+		ev := EffectBaseValue{
+			EffectIndex:  int(idx),
+			ScalingClass: int(scaling),
+			HasValue:     base != nil,
+			HasVariance:  variance != nil,
+		}
+		if base != nil {
+			ev.BasePoints = *base
+		}
+		if variance != nil {
+			ev.Variance = *variance
+		}
+		in.Effects = append(in.Effects, ev)
+	}
+	rows.Close()
+	if rows.Err() != nil {
+		return SpellTokenInput{}
+	}
+	// First duration row per spell (ORDER BY row_id LIMIT 1); a non-positive
+	// first duration stays nil and does not fall through to later rows.
+	var dur int64
+	if err := pool.QueryRow(ctx, `SELECT duration
+		FROM public.pg_spell_duration_by_spell
+		WHERE origin_key = $1 AND spell_id = $2
+		ORDER BY row_id LIMIT 1`, spellTokenOriginKey, sid).Scan(&dur); err == nil {
+		if dur > 0 {
+			v := dur
+			in.DurationMS = &v
+		}
+	}
+	// First description-variables row per spell; empty first value stays empty.
+	var vars string
+	if err := pool.QueryRow(ctx, `SELECT variables
+		FROM public.pg_spell_desc_vars_by_spell
+		WHERE origin_key = $1 AND spell_id = $2
+		ORDER BY row_id LIMIT 1`, spellTokenOriginKey, sid).Scan(&vars); err == nil {
+		if vars != "" {
+			in.VariablesRaw = vars
+		}
+	}
+	return in
+}
+
+// ComputeSpellDescriptionForID formats one spell description using the pinned
+// client inputs for that spell ID (used by the API record/compare/ask paths so
+// page and API text match).
 func ComputeSpellDescriptionForID(id string, raw string) SpellBaseResult {
 	in := SpellTokenInputForID(id)
 	return ComputeSpellTokens(raw, in.Effects, in.tokenContext())
 }
 
-func loadSpellTokenInputsFromSQLite(path string) map[string]SpellTokenInput {
-	db, err := sql.Open("sqlite", "file:"+path+"?mode=ro")
-	if err != nil {
-		return nil
-	}
-	defer db.Close()
-	db.SetMaxOpenConns(1)
-	rows, err := db.Query(`SELECT SpellID, EffectIndex, EffectBasePointsF, Variance, COALESCE(ScalingClass, 0)
-		FROM SpellEffect WHERE DifficultyID = 0`)
-	if err != nil {
-		return nil
-	}
-	out := make(map[string]SpellTokenInput)
-	for rows.Next() {
-		var sid, idx, scaling int64
-		var base, variance sql.NullFloat64
-		if err := rows.Scan(&sid, &idx, &base, &variance, &scaling); err != nil {
-			rows.Close()
-			return nil
-		}
-		key := strconv.FormatInt(sid, 10)
-		in := out[key]
-		in.Effects = append(in.Effects, EffectBaseValue{
-			EffectIndex:  int(idx),
-			BasePoints:   base.Float64,
-			Variance:     variance.Float64,
-			HasVariance:  variance.Valid,
-			ScalingClass: int(scaling),
-			HasValue:     base.Valid,
-		})
-		out[key] = in
-	}
-	rows.Close()
-	if rows.Err() != nil {
-		return nil
-	}
-
-	// SpellDuration via SpellMisc.DurationIndex (DifficultyID=0, first row per
-	// spell deterministically). Duration <= 0 is the no-duration sentinel and
-	// stays unheld (placeholder), never "0 sec".
-	if drows, derr := db.Query(`SELECT sm.SpellID, sd.Duration
-		FROM SpellMisc sm JOIN SpellDuration sd ON sd.ID = sm.DurationIndex
-		WHERE sm.DifficultyID = 0 AND sm.DurationIndex <> 0
-		ORDER BY sm.SpellID, sm.ID`); derr == nil {
-		seen := map[int64]bool{}
-		for drows.Next() {
-			var sid int64
-			var dur sql.NullInt64
-			if err := drows.Scan(&sid, &dur); err != nil {
-				drows.Close()
-				return nil
-			}
-			if seen[sid] {
-				continue
-			}
-			seen[sid] = true
-			if dur.Valid && dur.Int64 > 0 {
-				v := dur.Int64
-				key := strconv.FormatInt(sid, 10)
-				in := out[key]
-				in.DurationMS = &v
-				out[key] = in
-			}
-		}
-		drows.Close()
-	}
-
-	// SpellXDescriptionVariables -> SpellDescriptionVariables.Variables (first
-	// mapping per spell deterministically).
-	if vrows, verr := db.Query(`SELECT x.SpellID, v.Variables
-		FROM SpellXDescriptionVariables x
-		JOIN SpellDescriptionVariables v ON v.ID = x.SpellDescriptionVariablesID
-		ORDER BY x.SpellID, x.ID`); verr == nil {
-		seen := map[int64]bool{}
-		for vrows.Next() {
-			var sid int64
-			var vars sql.NullString
-			if err := vrows.Scan(&sid, &vars); err != nil {
-				vrows.Close()
-				return nil
-			}
-			if seen[sid] {
-				continue
-			}
-			seen[sid] = true
-			if vars.Valid && vars.String != "" {
-				key := strconv.FormatInt(sid, 10)
-				in := out[key]
-				in.VariablesRaw = vars.String
-				out[key] = in
-			}
-		}
-		vrows.Close()
-	}
-	return out
-}
-
-// spellTokenInputForDetail resolves token inputs for handleDetail without letting
-// hermetic WithQuerier unit tests accidentally read host sqlite data.
+// spellTokenInputForDetail resolves token inputs for handleDetail without
+// letting hermetic WithQuerier unit tests accidentally read live PG data.
 func spellTokenInputForDetail(ctx context.Context, rawID string) SpellTokenInput {
 	if byID, ok := ctx.Value(spellBaseEffectsCtxKey{}).(map[string][]EffectBaseValue); ok {
 		return SpellTokenInput{Effects: byID[rawID]}
@@ -1287,7 +1243,11 @@ func spellTokenInputForDetail(ctx context.Context, rawID string) SpellTokenInput
 	if _, custom := getQuerier(ctx); custom {
 		return SpellTokenInput{}
 	}
-	return SpellTokenInputForID(rawID)
+	pool := platform.PoolFromContext(ctx)
+	if pool == nil {
+		pool = platform.DefaultPool()
+	}
+	return SpellTokenInputForPool(ctx, pool, rawID)
 }
 
 // spellBaseEffectsForDetail keeps the legacy helper name used by older tests.
