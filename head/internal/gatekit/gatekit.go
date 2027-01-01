@@ -11,6 +11,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"os"
 	"os/exec"
@@ -224,15 +225,16 @@ func StartServer(t *testing.T) string {
 	if err != nil {
 		t.Fatalf("read deploy policy: %s", Redact(err.Error()))
 	}
-	addr, err := previewAddr()
-	if err != nil {
-		t.Fatal(Redact(err.Error()))
+	sockPath := filepath.Join(scratch, "go.sock")
+	if len(sockPath) >= 100 {
+		t.Fatalf("preview socket path too long: %q", sockPath)
 	}
+	ts := httptest.NewServer(newFastCGIHTTPHandler(sockPath))
 	icons := os.Getenv("ICONS_DIR")
 	if icons == "" {
 		icons = "/home/ian/notthott-icons"
 	}
-	cmd := exec.Command(bin, "serve", "--dsn", dsn, "--addr", addr, "--icons-dir", icons)
+	cmd := exec.Command(bin, "serve", "--dsn", dsn, "--addr", "unix:"+sockPath, "--icons-dir", icons)
 	cmd.Dir = root
 	cmd.Env = previewEnv(policy, sha, filepath.Join(scratch, "audit.jsonl"))
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
@@ -243,12 +245,14 @@ func StartServer(t *testing.T) string {
 	t.Cleanup(func() { logFile.Close() })
 	cmd.Stdout, cmd.Stderr = logFile, logFile
 	if err := cmd.Start(); err != nil {
+		ts.Close()
 		t.Fatalf("start preview: %s", Redact(err.Error()))
 	}
 	done := make(chan struct{})
 	var waitErr error
 	go func() { waitErr = cmd.Wait(); close(done) }()
 	t.Cleanup(func() {
+		ts.Close()
 		group := -cmd.Process.Pid
 		_ = syscall.Kill(group, syscall.SIGTERM)
 		timer := time.NewTimer(3 * time.Second)
@@ -262,7 +266,7 @@ func StartServer(t *testing.T) string {
 		<-done
 	})
 
-	base := "http://" + addr
+	base := ts.URL
 	// Poll the manifest, not just the listening socket or liveness endpoint.
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
