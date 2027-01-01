@@ -27,7 +27,28 @@ func (s *itemSetDiffStubStore) Browse(_ context.Context, kind string, f oracle2.
 	return oracle2.BrowseResult{Rows: s.rows, Total: int64(len(s.rows)), Page: f.Page, PageSize: f.PageSize}, nil
 }
 
+func seedItemSetClassicDiffForTest(t *testing.T) func() {
+	t.Helper()
+	restore := itemsets.SetClassicDiffTestDataForTest(&itemsets.ClassicDiffTestData{
+		Sets: []itemsets.SetDiffInfo{
+			{ID: 1968, Status: "new_in_forever"},
+			{ID: 1, Status: "changed_vs_classic", MembersChanged: true, BonusIDsChanged: true},
+			{ID: 201, Status: "unchanged"},
+		},
+		Counts: map[string]int{"new_in_forever": 64, "changed_vs_classic": 78, "unchanged": 403, "total": 545},
+		Meta: map[string]any{
+			"live_build":         "1.60.1.71619",
+			"era_build":          "1.15.9.71313",
+			"live_sqlite_sha256": "88f9458ad57135b689a16581726707691df3765c88746840cf9923c7ee2314ad",
+			"era_sqlite_sha256":  "5b30a7a688b51c736455f7c8b2cdf99ec10eb20f5330ce0209c0f158ff3fd595",
+		},
+	})
+	t.Cleanup(restore)
+	return restore
+}
+
 func TestItemSetSetDiffObjectShape(t *testing.T) {
+	seedItemSetClassicDiffForTest(t)
 	obj := itemSetSetDiffObject(1968)
 	if obj == nil || obj["status"] != "new_in_forever" || obj["live_build"] != "1.60.1.71619" || obj["era_build"] != "1.15.9.71313" {
 		t.Fatalf("1968 set_diff object = %#v", obj)
@@ -47,6 +68,7 @@ func TestItemSetSetDiffObjectShape(t *testing.T) {
 }
 
 func TestItemSetBrowseListSetDiffHermetic(t *testing.T) {
+	seedItemSetClassicDiffForTest(t)
 	st := &itemSetDiffStubStore{rows: []oracle2.BrowseRow{
 		{ID: "1968", Name: "Synthetic New Set"},
 		{ID: "1", Name: "Synthetic Changed Set"},
@@ -112,6 +134,8 @@ func TestItemSetBrowseListSetDiffHermetic(t *testing.T) {
 }
 
 func TestItemSetDetailAttachClassicDiff(t *testing.T) {
+	restore := seedItemSetClassicDiffForTest(t)
+	defer restore()
 	rec := map[string]any{"kind": "item_set", "id": int64(201)}
 	attachItemSetClassicDiff(rec, 201)
 	sd := rec["set_diff"].(map[string]any)

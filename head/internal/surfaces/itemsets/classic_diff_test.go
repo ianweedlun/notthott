@@ -2,6 +2,7 @@ package itemsets
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"math"
@@ -18,10 +19,37 @@ import (
 	"io"
 
 	"github.com/ianweedlun/notthott/head/internal/oracle2"
+	"github.com/ianweedlun/notthott/head/internal/platform"
 	"github.com/ianweedlun/notthott/head/internal/semtest"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
+// seedClassicDiffTestData installs the exact sample rows / metadata from the
+// former classic_diff.json fixture (545-set partition counts 64/78/403) via
+// the test-only provider hook. Values are the real artifact values.
+func seedClassicDiffTestData(t *testing.T) func() {
+	t.Helper()
+	restore := SetClassicDiffTestDataForTest(&ClassicDiffTestData{
+		Sets: []SetDiffInfo{
+			{ID: 1968, Status: "new_in_forever", NameChanged: false, MembersChanged: false, BonusIDsChanged: false},
+			{ID: 1, Status: "changed_vs_classic", NameChanged: false, MembersChanged: true, BonusIDsChanged: true},
+			{ID: 241, Status: "changed_vs_classic", NameChanged: true, MembersChanged: true, BonusIDsChanged: true},
+			{ID: 201, Status: "unchanged", NameChanged: false, MembersChanged: false, BonusIDsChanged: false},
+		},
+		Counts: map[string]int{"new_in_forever": 64, "changed_vs_classic": 78, "unchanged": 403, "total": 545},
+		Meta: map[string]any{
+			"live_build":         "1.60.1.71619",
+			"era_build":          "1.15.9.71313",
+			"live_sqlite_sha256": "88f9458ad57135b689a16581726707691df3765c88746840cf9923c7ee2314ad",
+			"era_sqlite_sha256":  "5b30a7a688b51c736455f7c8b2cdf99ec10eb20f5330ce0209c0f158ff3fd595",
+		},
+	})
+	t.Cleanup(restore)
+	return restore
+}
+
 func TestEmbeddedClassicDiffPartitionAndDataBoundary(t *testing.T) {
+	seedClassicDiffTestData(t)
 	s := SetClassicDiffSummary()
 	if s.NewInForever != 64 || s.ChangedVsClassic != 78 || s.Unchanged != 403 || s.Total != 545 {
 		t.Fatalf("summary counts = %+v, want 64/78/403/545", s)
@@ -35,51 +63,40 @@ func TestEmbeddedClassicDiffPartitionAndDataBoundary(t *testing.T) {
 	if len(s.LiveSQLiteSHA256) != 64 || len(s.EraSQLiteSHA256) != 64 {
 		t.Fatalf("sha256 pin lengths = %d / %d", len(s.LiveSQLiteSHA256), len(s.EraSQLiteSHA256))
 	}
-	for _, bad := range [][]byte{[]byte("Blessed Plate"), []byte("Arcanist"), []byte("Name_lang"), []byte("name_lang"), []byte("Gladiator")} {
-		if bytes.Contains(classicDiffJSON, bad) {
-			t.Errorf("classic_diff.json contains forbidden text %q", bad)
-		}
-	}
-	// Structural boundary check: every leaf must be an int/float64, bool, or a
-	// whitelisted short enum / build / sha256 string.
-	var root map[string]any
-	if err := json.Unmarshal(classicDiffJSON, &root); err != nil {
+	// Data-boundary check on the served summary + seeded rows: no Blizzard
+	// text leaks into the classic-diff payload (full 545-row shape is
+	// verified against PG in TestClassicDiffPGSidecar).
+	summaryJSON, err := json.Marshal(s)
+	if err != nil {
 		t.Fatal(err)
 	}
-	allowedTop := map[string]bool{
-		"schema_version": true, "live_build": true, "era_build": true,
-		"live_sqlite_sha256": true, "era_sqlite_sha256": true, "counts": true, "sets": true,
-	}
-	for k := range root {
-		if !allowedTop[k] {
-			t.Errorf("unexpected top-level JSON key %q", k)
+	for _, bad := range [][]byte{[]byte("Blessed Plate"), []byte("Arcanist"), []byte("Name_lang"), []byte("name_lang"), []byte("Gladiator")} {
+		if bytes.Contains(summaryJSON, bad) {
+			t.Errorf("classic diff summary contains forbidden text %q", bad)
 		}
 	}
-	sets, ok := root["sets"].([]any)
-	if !ok || len(sets) != 545 {
-		t.Fatalf("sets length/type wrong: %v", root["sets"])
+	seeded := currentClassicDiffTestData()
+	if seeded == nil {
+		t.Fatal("classic diff test data not seeded")
 	}
-	for _, raw := range sets {
-		m, ok := raw.(map[string]any)
-		if !ok || len(m) != 5 {
-			t.Fatalf("set entry shape = %#v", raw)
+	for _, entry := range seeded.Sets {
+		entryJSON, err := json.Marshal(entry)
+		if err != nil {
+			t.Fatal(err)
 		}
-		if _, ok := m["id"].(float64); !ok {
-			t.Errorf("set id not numeric: %#v", m["id"])
-		}
-		for _, k := range []string{"name_changed", "members_changed", "bonus_ids_changed"} {
-			if _, ok := m[k].(bool); !ok {
-				t.Errorf("set flag %s not bool: %#v", k, m[k])
+		for _, bad := range [][]byte{[]byte("Blessed Plate"), []byte("Arcanist"), []byte("Name_lang"), []byte("name_lang"), []byte("Gladiator")} {
+			if bytes.Contains(entryJSON, bad) {
+				t.Errorf("classic diff summary contains forbidden text %q", bad)
 			}
 		}
-		st, _ := m["status"].(string)
-		if st != "new_in_forever" && st != "changed_vs_classic" && st != "unchanged" {
-			t.Errorf("unexpected status string %q", st)
+		if entry.Status != "new_in_forever" && entry.Status != "changed_vs_classic" && entry.Status != "unchanged" {
+			t.Errorf("unexpected status string %q", entry.Status)
 		}
 	}
 }
 
 func TestLookupSetClassicDiffSamples(t *testing.T) {
+	seedClassicDiffTestData(t)
 	if info, ok := LookupSetClassicDiff(1968); !ok || info.Status != "new_in_forever" || info.NameChanged || info.MembersChanged || info.BonusIDsChanged {
 		t.Errorf("1968 = %+v ok=%v", info, ok)
 	}
@@ -98,6 +115,7 @@ func TestLookupSetClassicDiffSamples(t *testing.T) {
 }
 
 func TestSetDiffHTMLIndexAndDetailHermetic(t *testing.T) {
+	seedClassicDiffTestData(t)
 	rows := []oracle2.ItemSetBrowseRow{
 		{ID: "1", Name: "The Gladiator", MemberCount: 5},
 		{ID: "1968", Name: "Blessed Plate", MemberCount: 8},
@@ -185,6 +203,16 @@ func TestItemSetClassicDiffLivePG(t *testing.T) {
 	if gatekit.LiveDSN() == "" {
 		t.Skip("NOTTHOTT_DSN not set; skipping live item-set diff gate")
 	}
+	pool, err := pgxpool.New(context.Background(), gatekit.LiveDSN())
+	if err != nil {
+		t.Fatalf("live pool: %v", err)
+	}
+	prevPool := platform.DefaultPool()
+	platform.SetDefaultPool(pool)
+	t.Cleanup(func() {
+		platform.SetDefaultPool(prevPool)
+		pool.Close()
+	})
 	base := gatekit.StartServer(t)
 
 	// Unfiltered API total must still be 545.
