@@ -2,14 +2,11 @@ package records
 
 import (
 	"context"
-	"database/sql"
-	"net/url"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
 
-	"github.com/ianweedlun/notthott/head/internal/oracle2"
+	"github.com/ianweedlun/notthott/head/internal/platform"
 	"github.com/ianweedlun/notthott/head/internal/render"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -62,10 +59,10 @@ func fillNPCBrowseLevels(ctx context.Context, pool *pgxpool.Pool, items []Browse
 	}
 }
 
-// fillSpellBrowseLevels fills LevelText for spell browse rows from the pinned
-// client SpellLevels table (same read-only source and DifficultyID=0 ordering
-// as the record detail page's Learn level field). Missing rows stay empty and
-// render as an em dash.
+// fillSpellBrowseLevels fills LevelText for spell browse rows from the PG
+// spell-level sidecar (same DifficultyID=0 ordering as the record detail
+// page's Learn level field). Missing rows stay empty and render as an em
+// dash. A nil pool (hermetic custom-querier requests) leaves rows untouched.
 func fillSpellBrowseLevels(ctx context.Context, items []BrowseItem) {
 	if len(items) == 0 {
 		return
@@ -88,31 +85,15 @@ func fillSpellBrowseLevels(ctx context.Context, items []BrowseItem) {
 	if len(ids) == 0 {
 		return
 	}
-	abs, err := filepath.Abs(oracle2.ClientSpellDBPath())
-	if err != nil {
+	pool := platform.PoolFromContext(ctx)
+	if pool == nil {
 		return
 	}
-	u := url.URL{Scheme: "file", Path: abs}
-	db, err := sql.Open("sqlite", u.String()+"?mode=ro")
-	if err != nil {
-		return
-	}
-	defer db.Close()
-	db.SetMaxOpenConns(1)
 	qctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
-	if err := db.PingContext(qctx); err != nil {
-		return
-	}
-	ph := make([]string, len(ids))
-	args := make([]any, len(ids))
-	for i, id := range ids {
-		ph[i] = "?"
-		args[i] = id
-	}
-	rows, err := db.QueryContext(qctx,
-		`SELECT SpellID, SpellLevel FROM SpellLevels WHERE SpellID IN (`+strings.Join(ph, ",")+`) ORDER BY CASE WHEN DifficultyID = 0 THEN 0 ELSE 1 END, ID`,
-		args...)
+	rows, err := pool.Query(qctx,
+		`SELECT spell_id, spell_level FROM public.pg_spell_level WHERE origin_key = 'client-db2-spell-levels' AND spell_id = ANY($1::bigint[]) ORDER BY CASE WHEN difficulty_id = 0 THEN 0 ELSE 1 END, row_id`,
+		ids)
 	if err != nil {
 		return
 	}
@@ -128,5 +109,8 @@ func fillSpellBrowseLevels(ctx context.Context, items []BrowseItem) {
 		}
 		seen[spellID] = true
 		items[rowOf[spellID]].LevelText = strconv.FormatInt(level, 10)
+	}
+	if rows.Err() != nil {
+		return
 	}
 }

@@ -2,7 +2,6 @@ package records
 
 import (
 	"context"
-	"database/sql"
 	"fmt"
 	"math"
 	"os"
@@ -10,10 +9,11 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
-	_ "modernc.org/sqlite"
-
-	"github.com/ianweedlun/notthott/head/internal/oracle2"
+	"github.com/ianweedlun/notthott/head/internal/platform"
+	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 // All-ranks vs Classic Era comparison table (blueprint audit S3 + S11).
@@ -41,8 +41,9 @@ import (
 //   - Spell power coefficient: SpellEffect.EffectBonusCoefficient on the school
 //     damage effect when > 0, else "—" (null in JSON) — never fabricated.
 //
-// Everything here is read-only against the pinned client SQLite exports and is
-// cached once per (path pair) per process.
+// Everything here is read-only against the PG spell-rank sidecar tables and
+// is cached once per origin key per process (failed/empty loads are never
+// cached).
 //
 // Duplicate (name, rank) groups & determinism:
 //
@@ -514,10 +515,12 @@ type spellRankIndex struct {
 
 var spellRankIndexCache sync.Map // cache key -> *spellRankIndex
 
-func loadSpellRankIndex(path string, classic bool) *spellRankIndex {
-	key := "forever\x00" + path
+func loadSpellRankIndexPG(ctx context.Context, pool *pgxpool.Pool, classic bool) *spellRankIndex {
+	originKey := "client-db2-spell-rank-forever"
+	key := "forever-pg\x00" + originKey
 	if classic {
-		key = "classic\x00" + path
+		originKey = "client-db2-spell-rank-classic"
+		key = "classic-pg\x00" + originKey
 	}
 	if v, ok := spellRankIndexCache.Load(key); ok {
 		return v.(*spellRankIndex)
@@ -526,26 +529,13 @@ func loadSpellRankIndex(path string, classic bool) *spellRankIndex {
 		families: map[string]map[int]SpellRankInput{},
 		byID:     map[int64]SpellRankInput{},
 	}
-	spellRankIndexCache.Store(key, idx)
-	if strings.TrimSpace(path) == "" {
+	if pool == nil {
 		return idx
 	}
-	db, err := sql.Open("sqlite", "file:"+path+"?mode=ro")
-	if err != nil {
-		return idx
-	}
-	defer db.Close()
-	db.SetMaxOpenConns(1)
+	qctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
 
-	// Base rows: Spell + SpellName + lowest-ID DifficultyID=0 SpellLevels row.
-	rows, err := db.Query(`SELECT s.ID, COALESCE(n.Name_lang, ''), s.NameSubtext_lang, COALESCE(l.SpellLevel, 0)
-		FROM Spell s
-		JOIN SpellName n ON n.ID = s.ID
-		LEFT JOIN SpellLevels l ON l.ID = (
-			SELECT l2.ID FROM SpellLevels l2 WHERE l2.SpellID = s.ID AND l2.DifficultyID = 0 ORDER BY l2.ID LIMIT 1)
-		WHERE s.NameSubtext_lang LIKE 'Rank %'
-		  AND EXISTS (SELECT 1 FROM SpellLevels sl WHERE sl.SpellID = s.ID)
-		ORDER BY s.ID`)
+	rows, err := pool.Query(qctx, `SELECT spell_id, name, subtext, spell_level FROM public.pg_spell_rank_base WHERE origin_key = $1 ORDER BY spell_id`, originKey)
 	if err != nil {
 		return idx
 	}
@@ -553,7 +543,7 @@ func loadSpellRankIndex(path string, classic bool) *spellRankIndex {
 	for rows.Next() {
 		var id int64
 		var name, subtext string
-		var level int
+		var level int64
 		if err := rows.Scan(&id, &name, &subtext, &level); err != nil {
 			rows.Close()
 			return idx
@@ -562,7 +552,7 @@ func loadSpellRankIndex(path string, classic bool) *spellRankIndex {
 		if rankNum <= 0 || strings.TrimSpace(name) == "" {
 			continue
 		}
-		in := SpellRankInput{SpellID: id, Name: name, RankNum: rankNum, Level: level, HasLevel: true}
+		in := SpellRankInput{SpellID: id, Name: name, RankNum: rankNum, Level: int(level), HasLevel: true}
 		inputByID[id] = in
 	}
 	rows.Close()
@@ -573,63 +563,37 @@ func loadSpellRankIndex(path string, classic bool) *spellRankIndex {
 		return idx
 	}
 
-	var effRows *sql.Rows
-	if classic {
-		effRows, err = db.Query(`SELECT SpellID, Effect, EffectBasePoints, EffectDieSides, EffectBonusCoefficient
-			FROM SpellEffect WHERE DifficultyID = 0 ORDER BY SpellID, EffectIndex, ID`)
-	} else {
-		effRows, err = db.Query(`SELECT SpellID, Effect, EffectBasePointsF, Variance, EffectBonusCoefficient
-			FROM SpellEffect WHERE DifficultyID = 0 ORDER BY SpellID, EffectIndex, ID`)
-	}
+	effRows, err := pool.Query(qctx, `SELECT spell_id, effect, base_val, second_val, die_sides, coef FROM public.pg_spell_rank_effect WHERE origin_key = $1 ORDER BY spell_id, effect_index, source_pk`, originKey)
 	if err != nil {
 		return idx
 	}
 	damageSeen := map[int64]bool{}
 	for effRows.Next() {
-		var sid int64
-		var effect int64
-		var base, second, coef sql.NullFloat64
-		if classic {
-			var dieSides sql.NullInt64
-			if err := effRows.Scan(&sid, &effect, &base, &dieSides, &coef); err != nil {
-				effRows.Close()
-				return idx
-			}
-			in, ok := inputByID[sid]
-			if !ok || damageSeen[sid] || effect != 2 || !base.Valid {
-				continue
-			}
-			damageSeen[sid] = true
-			in.HasDamage = true
-			in.Base = base.Float64
-			in.DieSides = int(dieSides.Int64)
-			if coef.Valid {
-				in.Coefficient = coef.Float64
-				in.HasCoef = true
-			}
-			inputByID[sid] = in
-		} else {
-			if err := effRows.Scan(&sid, &effect, &base, &second, &coef); err != nil {
-				effRows.Close()
-				return idx
-			}
-			in, ok := inputByID[sid]
-			if !ok || damageSeen[sid] || effect != 2 || !base.Valid {
-				continue
-			}
-			damageSeen[sid] = true
-			in.HasDamage = true
-			in.Base = base.Float64
-			if second.Valid {
-				in.Variance = second.Float64
-				in.HasVariance = true
-			}
-			if coef.Valid {
-				in.Coefficient = coef.Float64
-				in.HasCoef = true
-			}
-			inputByID[sid] = in
+		var sid, effect int64
+		var base, second, coef pgtype.Float8
+		var dieSides pgtype.Int8
+		if err := effRows.Scan(&sid, &effect, &base, &second, &dieSides, &coef); err != nil {
+			effRows.Close()
+			return idx
 		}
+		in, ok := inputByID[sid]
+		if !ok || damageSeen[sid] || effect != 2 || !base.Valid {
+			continue
+		}
+		damageSeen[sid] = true
+		in.HasDamage = true
+		in.Base = base.Float64
+		if classic {
+			in.DieSides = int(dieSides.Int64)
+		} else if second.Valid {
+			in.Variance = second.Float64
+			in.HasVariance = true
+		}
+		if coef.Valid {
+			in.Coefficient = coef.Float64
+			in.HasCoef = true
+		}
+		inputByID[sid] = in
 	}
 	effRows.Close()
 	if effRows.Err() != nil {
@@ -647,6 +611,9 @@ func loadSpellRankIndex(path string, classic bool) *spellRankIndex {
 	built := buildSpellRankIndex(inputs)
 	idx.families = built.families
 	idx.byID = built.byID
+	if actual, loaded := spellRankIndexCache.LoadOrStore(key, idx); loaded {
+		return actual.(*spellRankIndex)
+	}
 	return idx
 }
 
@@ -663,22 +630,33 @@ func parseSpellRankNumber(subtext string) int {
 }
 
 // LookupSpellRankFamily builds the All-ranks vs Classic family for one spell ID
-// from the pinned Forever and Classic Era client exports. Returns nil when the
-// spell is not a ranked spell or the family has fewer than 2 ranks.
+// from the PG spell-rank sidecars. It carries no pool, so it returns nil;
+// callers with a request context should use SpellRankFamilyForContext or
+// LookupSpellRankFamilyForDetail. Returns nil when the spell is not a ranked
+// spell or the family has fewer than 2 ranks.
 func LookupSpellRankFamily(id string) *SpellRankFamily {
 	spellID, err := strconv.ParseInt(strings.TrimSpace(id), 10, 64)
 	if err != nil || spellID <= 0 {
 		return nil
 	}
-	return lookupSpellRankFamilyByID(spellID)
+	return lookupSpellRankFamilyByID(context.Background(), spellID)
 }
 
-func lookupSpellRankFamilyByID(spellID int64) *SpellRankFamily {
+func lookupSpellRankFamilyByID(ctx context.Context, spellID int64) *SpellRankFamily {
+	pool := platform.PoolFromContext(ctx)
 	return lookupSpellRankFamilyInIndexes(
-		loadSpellRankIndex(oracle2.ClientSpellDBPath(), false),
-		loadSpellRankIndex(ClassicSpellDBPath(), true),
+		loadSpellRankIndexPG(ctx, pool, false),
+		loadSpellRankIndexPG(ctx, pool, true),
 		spellID,
 	)
+}
+
+func lookupSpellRankFamilyWithCtx(ctx context.Context, id string) *SpellRankFamily {
+	spellID, err := strconv.ParseInt(strings.TrimSpace(id), 10, 64)
+	if err != nil || spellID <= 0 {
+		return nil
+	}
+	return lookupSpellRankFamilyByID(ctx, spellID)
 }
 
 // lookupSpellRankFamilyInIndexes builds the rank family for spellID from two
@@ -779,7 +757,7 @@ func LookupSpellRankFamilyForDetail(ctx context.Context, id string) *SpellRankFa
 	if _, custom := getQuerier(ctx); custom {
 		return nil
 	}
-	return LookupSpellRankFamily(id)
+	return lookupSpellRankFamilyWithCtx(ctx, id)
 }
 
 // HasInjectedSpellRankFamily reports whether the context carries test-injected
@@ -799,5 +777,5 @@ func SpellRankFamilyForContext(ctx context.Context, live bool, id string) *Spell
 	if !live {
 		return nil
 	}
-	return LookupSpellRankFamily(id)
+	return lookupSpellRankFamilyWithCtx(ctx, id)
 }

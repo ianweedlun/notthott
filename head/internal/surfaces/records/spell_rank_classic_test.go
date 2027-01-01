@@ -15,8 +15,27 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/ianweedlun/notthott/head/internal/platform"
+	"github.com/jackc/pgx/v5/pgxpool"
 	_ "modernc.org/sqlite"
 )
+
+// rankTestPGPool returns a pool from RECORDS_TEST_PG_DSN (skipping when unset
+// so hermetic CI stays green) plus a ctx carrying it via platform.WithPool.
+func rankTestPGPool(t *testing.T) (*pgxpool.Pool, context.Context) {
+	t.Helper()
+	dsn := os.Getenv("RECORDS_TEST_PG_DSN")
+	if dsn == "" {
+		t.Skip("RECORDS_TEST_PG_DSN not set — skipping PG rank index parity test")
+	}
+	ctx := context.Background()
+	pool, err := pgxpool.New(ctx, dsn)
+	if err != nil {
+		t.Fatalf("open RECORDS_TEST_PG_DSN pool: %v", err)
+	}
+	t.Cleanup(pool.Close)
+	return pool, platform.WithPool(ctx, pool)
+}
 
 func rankTestForever() []SpellRankInput {
 	// Values transcribed from the pinned 1.60.1.71619 client SpellEffect rows
@@ -105,18 +124,9 @@ func TestBuildSpellRankFamilyHermetic(t *testing.T) {
 }
 
 func TestLookupSpellRankFamilyFrostboltPinned(t *testing.T) {
-	forever := "/home/ian/notthott-data/wowf-1.60.1.71619.sqlite"
-	classic := "/home/ian/notthott-data/classicera-1.15.9.71313.sqlite"
-	if _, err := os.Stat(forever); err != nil {
-		t.Skip("pinned Forever client export not present")
-	}
-	if _, err := os.Stat(classic); err != nil {
-		t.Skip("pinned Classic Era client export not present")
-	}
-	t.Setenv("NOTTHOTT_SPELL_BASE_SQLITE", forever)
-	t.Setenv("NOTTHOTT_CLASSIC_CLIENT_DB", classic)
+	_, ctx := rankTestPGPool(t)
 	spellRankIndexCache = sync.Map{}
-	fam := LookupSpellRankFamily("116")
+	fam := SpellRankFamilyForContext(ctx, true, "116")
 	if fam == nil {
 		t.Fatal("LookupSpellRankFamily(116) = nil, want 11-rank Frostbolt family")
 	}
@@ -512,16 +522,7 @@ func TestSpellRankFamilyDeterministicAcross100Shuffles(t *testing.T) {
 // representatives across both the Forever (1.60.1.71619) and Classic Era
 // (1.15.9.71313) exports.
 func TestLookupSpellRankFamilyAimedShotPinned(t *testing.T) {
-	forever := "/home/ian/notthott-data/wowf-1.60.1.71619.sqlite"
-	classic := "/home/ian/notthott-data/classicera-1.15.9.71313.sqlite"
-	if _, err := os.Stat(forever); err != nil {
-		t.Skip("pinned Forever client export not present")
-	}
-	if _, err := os.Stat(classic); err != nil {
-		t.Skip("pinned Classic Era client export not present")
-	}
-	t.Setenv("NOTTHOTT_CLIENT_DB", forever)
-	t.Setenv("NOTTHOTT_CLASSIC_CLIENT_DB", classic)
+	pool, ctx := rankTestPGPool(t)
 	spellRankIndexCache = sync.Map{}
 
 	rank6 := func(fam *SpellRankFamily) *SpellRankRow {
@@ -533,7 +534,7 @@ func TestLookupSpellRankFamilyAimedShotPinned(t *testing.T) {
 		return nil
 	}
 
-	fam := LookupSpellRankFamily("20904")
+	fam := SpellRankFamilyForContext(ctx, true, "20904")
 	if fam == nil {
 		t.Fatal("LookupSpellRankFamily(20904) = nil")
 	}
@@ -553,7 +554,7 @@ func TestLookupSpellRankFamilyAimedShotPinned(t *testing.T) {
 		}
 	}
 
-	fam27 := LookupSpellRankFamily("27632")
+	fam27 := SpellRankFamilyForContext(ctx, true, "27632")
 	if fam27 == nil {
 		t.Fatal("LookupSpellRankFamily(27632) = nil")
 	}
@@ -561,7 +562,7 @@ func TestLookupSpellRankFamilyAimedShotPinned(t *testing.T) {
 		t.Errorf("27632 rank 6 own row = %+v, want SpellID 27632", r)
 	}
 
-	fam123 := LookupSpellRankFamily("1236188")
+	fam123 := SpellRankFamilyForContext(ctx, true, "1236188")
 	if fam123 == nil {
 		t.Fatal("LookupSpellRankFamily(1236188) = nil")
 	}
@@ -574,7 +575,7 @@ func TestLookupSpellRankFamilyAimedShotPinned(t *testing.T) {
 	}
 
 	// Deterministic duplicate representatives on the pinned indexes.
-	fidx := loadSpellRankIndex(forever, false)
+	fidx := loadSpellRankIndexPG(ctx, pool, false)
 	if got := fidx.families["Aimed Shot"][6].SpellID; got != 20904 {
 		t.Errorf("pinned Forever Aimed Shot rank 6 representative = %d, want 20904", got)
 	}
@@ -584,7 +585,7 @@ func TestLookupSpellRankFamilyAimedShotPinned(t *testing.T) {
 	if got := fidx.families["Shadow Protection"][2].SpellID; got != 10957 {
 		t.Errorf("pinned Forever Shadow Protection rank 2 representative = %d, want 10957 (level 42 beats 7241@0)", got)
 	}
-	cidx := loadSpellRankIndex(classic, true)
+	cidx := loadSpellRankIndexPG(ctx, pool, true)
 	if got := cidx.families["Aimed Shot"][6].SpellID; got != 20904 {
 		t.Errorf("pinned Classic Aimed Shot rank 6 representative = %d, want 20904", got)
 	}

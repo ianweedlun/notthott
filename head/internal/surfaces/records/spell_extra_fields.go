@@ -2,16 +2,16 @@ package records
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"fmt"
 	"net/url"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/ianweedlun/notthott/head/internal/oracle2"
+	"github.com/ianweedlun/notthott/head/internal/platform"
+	"github.com/jackc/pgx/v5"
 )
 
 // SpellExtraClientBuild is the pinned client export build supplying SpellLevels
@@ -129,60 +129,71 @@ type SpellClientExtra struct {
 	Available bool
 }
 
-// LookupSpellClientExtra opens the pinned client SQLite export read-only once
-// and fetches the SpellLevels (preferring DifficultyID=0 deterministically) and
-// SpellClassOptions rows for one spell ID by primary index. No caches (D1).
+// SpellClientExtraFromRows assembles a SpellClientExtra from already-fetched
+// sidecar rows (nil pointers mean that table has no row for the spell). It is
+// the pure mapping LookupSpellClientExtra ends with; exported so the
+// hermetic records_test suite can pin the mapping without a database.
+func SpellClientExtraFromRows(levels *SpellLevelInfo, class *SpellClassInfo) SpellClientExtra {
+	return SpellClientExtra{Levels: levels, Class: class, Available: true}
+}
+
+// LookupSpellClientExtra fetches the SpellLevels (preferring DifficultyID=0
+// deterministically) and SpellClassOptions rows for one spell ID from the PG
+// sidecar tables via the pool carried on ctx (platform middleware). No caches
+// (D1). When ctx carries no pool it returns Available=false, as when the
+// client DB could not be opened before.
 func LookupSpellClientExtra(ctx context.Context, spellIDStr string) SpellClientExtra {
 	var out SpellClientExtra
 	id, err := strconv.ParseInt(strings.TrimSpace(spellIDStr), 10, 64)
 	if err != nil || id <= 0 {
 		return out
 	}
-	abs, err := filepath.Abs(oracle2.ClientSpellDBPath())
-	if err != nil {
+	pool := platform.PoolFromContext(ctx)
+	if pool == nil {
 		return out
 	}
-	u := url.URL{Scheme: "file", Path: abs}
-	db, err := sql.Open("sqlite", u.String()+"?mode=ro")
-	if err != nil {
-		return out
-	}
-	defer db.Close()
-	db.SetMaxOpenConns(1)
 
 	qctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
-	if err := db.PingContext(qctx); err != nil {
+	if err := pool.Ping(qctx); err != nil {
 		return out
 	}
 	out.Available = true
 
-	var lv SpellLevelInfo
-	err = db.QueryRowContext(qctx, `
-SELECT SpellLevel, BaseLevel, MaxLevel, DifficultyID
-  FROM SpellLevels
- WHERE SpellID = ?
- ORDER BY CASE WHEN DifficultyID = 0 THEN 0 ELSE 1 END, ID
- LIMIT 1`, id).Scan(&lv.SpellLevel, &lv.BaseLevel, &lv.MaxLevel, &lv.DifficultyID)
+	var lvSpellLevel, lvBaseLevel, lvMaxLevel, lvDifficultyID int64
+	err = pool.QueryRow(qctx, `
+SELECT spell_level, base_level, max_level, difficulty_id
+  FROM public.pg_spell_level
+ WHERE origin_key = 'client-db2-spell-levels' AND spell_id = $1
+ ORDER BY CASE WHEN difficulty_id = 0 THEN 0 ELSE 1 END, row_id
+ LIMIT 1`, id).Scan(&lvSpellLevel, &lvBaseLevel, &lvMaxLevel, &lvDifficultyID)
 	if err == nil {
+		lv := SpellLevelInfo{
+			SpellLevel:   int(lvSpellLevel),
+			BaseLevel:    int(lvBaseLevel),
+			MaxLevel:     int(lvMaxLevel),
+			DifficultyID: int(lvDifficultyID),
+		}
 		out.Levels = &lv
-	} else if !errors.Is(err, sql.ErrNoRows) {
+	} else if !errors.Is(err, pgx.ErrNoRows) {
 		out.Available = false
 		return out
 	}
 
 	var cl SpellClassInfo
-	err = db.QueryRowContext(qctx, `
-SELECT SpellClassSet, SpellClassMask_0, SpellClassMask_1, SpellClassMask_2, SpellClassMask_3
-  FROM SpellClassOptions
- WHERE SpellID = ?
- ORDER BY ID
- LIMIT 1`, id).Scan(&cl.ClassSet, &cl.Masks[0], &cl.Masks[1], &cl.Masks[2], &cl.Masks[3])
+	var masks [4]int64
+	err = pool.QueryRow(qctx, `
+SELECT spell_class_set, mask_0, mask_1, mask_2, mask_3
+  FROM public.pg_spell_class_options
+ WHERE origin_key = 'client-db2-spell-class-options' AND spell_id = $1
+ ORDER BY row_id
+ LIMIT 1`, id).Scan(&cl.ClassSet, &masks[0], &masks[1], &masks[2], &masks[3])
 	if err == nil {
+		cl.Masks = masks
 		out.Class = &cl
-	} else if !errors.Is(err, sql.ErrNoRows) {
+	} else if !errors.Is(err, pgx.ErrNoRows) {
 		out.Available = false
 		return out
 	}
-	return out
+	return SpellClientExtraFromRows(out.Levels, out.Class)
 }

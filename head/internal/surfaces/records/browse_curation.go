@@ -2,10 +2,8 @@ package records
 
 import (
 	"context"
-	"database/sql"
 	"fmt"
 	"net/url"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -13,7 +11,6 @@ import (
 	"github.com/ianweedlun/notthott/head/internal/oracle2"
 	"github.com/ianweedlun/notthott/head/internal/render"
 	"github.com/jackc/pgx/v5/pgxpool"
-	_ "modernc.org/sqlite"
 )
 
 // Curated default browse for /spells and /objects (owner approval 2026-12-30).
@@ -160,7 +157,7 @@ func queryCuratedBrowseRecords(ctx context.Context, pool *pgxpool.Pool, kind str
 			where = append(where, "EXISTS (SELECT 1 FROM public.field_provenance_mat fpc WHERE fpc.kind = 'spell' AND fpc.entity_id = e.id AND fpc.property = 'subtext' AND (fpc.value_json #>> '{}') = "+addArg("Rank "+f.Rank)+")")
 		}
 		if f.ClassSet != "" {
-			csIDs, err := browseSpellIDsForClassSet(ctx, f.ClassSet)
+			csIDs, err := browseSpellIDsForClassSet(ctx, pool, f.ClassSet)
 			if err != nil {
 				return oracle2.BrowseResult{}, 0, err
 			}
@@ -250,28 +247,20 @@ func queryCuratedBrowseRecords(ctx context.Context, pool *pgxpool.Pool, kind str
 }
 
 // browseSpellIDsForClassSet reads distinct SpellIDs for one SpellClassSet from
-// the pinned client export read-only (same source/ordering as
+// the PG spell-class-options sidecar (same source/ordering as
 // oracle2.QueryBrowseRecords's class_set filter).
-func browseSpellIDsForClassSet(ctx context.Context, classSetStr string) ([]string, error) {
+func browseSpellIDsForClassSet(ctx context.Context, pool *pgxpool.Pool, classSetStr string) ([]string, error) {
 	cs, err := strconv.Atoi(classSetStr)
 	if err != nil || cs <= 0 {
 		return nil, fmt.Errorf("invalid spell class_set %q", classSetStr)
 	}
-	abs, err := filepath.Abs(oracle2.ClientSpellDBPath())
-	if err != nil {
-		return nil, fmt.Errorf("resolve client sqlite path: %w", err)
+	if pool == nil {
+		return nil, fmt.Errorf("query SpellClassOptions class_set: no database pool")
 	}
-	u := url.URL{Scheme: "file", Path: abs}
-	db, err := sql.Open("sqlite", u.String()+"?mode=ro")
-	if err != nil {
-		return nil, fmt.Errorf("open client sqlite: %w", err)
-	}
-	defer db.Close()
-	db.SetMaxOpenConns(1)
 
 	qctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
-	rows, err := db.QueryContext(qctx, `SELECT DISTINCT SpellID FROM SpellClassOptions WHERE SpellClassSet = ? ORDER BY SpellID`, cs)
+	rows, err := pool.Query(qctx, `SELECT DISTINCT spell_id FROM public.pg_spell_class_options WHERE origin_key = 'client-db2-spell-class-options' AND spell_class_set = $1 ORDER BY spell_id`, int64(cs))
 	if err != nil {
 		return nil, fmt.Errorf("query SpellClassOptions class_set: %w", err)
 	}
