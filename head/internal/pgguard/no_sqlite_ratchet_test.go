@@ -35,7 +35,6 @@ var knownLegacySQLiteFiles = []string{
 }
 
 var knownLegacyJSONEmbeds = []string{
-	"internal/surfaces/coverage/coverage.go -> gaps.json",
 	"internal/surfaces/records/npc_icons.go -> npc_icons.json",
 }
 

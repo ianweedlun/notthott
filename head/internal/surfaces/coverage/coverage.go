@@ -2,12 +2,11 @@ package coverage
 
 import (
 	"context"
-	_ "embed"
-	"encoding/json"
 	"fmt"
 	"net/http"
 	"os"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -18,9 +17,6 @@ import (
 	"github.com/ianweedlun/notthott/head/internal/surfaces/models"
 	"github.com/ianweedlun/notthott/head/internal/surfaces/records"
 )
-
-//go:embed gaps.json
-var gapsJSON []byte
 
 // Querier abstracts statement-model coverage facts for unit tests.
 type Querier interface {
@@ -39,6 +35,60 @@ func getQuerier(ctx context.Context) (Querier, bool) {
 		return q, true
 	}
 	return nil, false
+}
+
+type gapEntriesContextKey struct{}
+
+// WithGapEntriesForTest attaches fixture gap entries to ctx (test-only hook).
+func WithGapEntriesForTest(ctx context.Context, entries []GapEntry) context.Context {
+	return context.WithValue(ctx, gapEntriesContextKey{}, entries)
+}
+
+func loadGapEntries(ctx context.Context) []GapEntry {
+	if entries, ok := ctx.Value(gapEntriesContextKey{}).([]GapEntry); ok {
+		return entries
+	}
+	pool := platform.PoolFromContext(ctx)
+	if pool == nil {
+		pool = platform.DefaultPool()
+	}
+	if pool == nil {
+		return nil
+	}
+	qctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	rows, err := pool.Query(qctx, `SELECT gap_id, title, layer, scope, status, evidence, impact FROM public.pg_coverage_gaps WHERE origin_key='config-coverage-gaps' ORDER BY sort_idx`)
+	if err != nil {
+		return nil
+	}
+	defer rows.Close()
+	var entries []GapEntry
+	for rows.Next() {
+		var e GapEntry
+		var title, layer, scope, status, evidence, impact *string
+		if err := rows.Scan(&e.ID, &title, &layer, &scope, &status, &evidence, &impact); err != nil {
+			return nil
+		}
+		_ = evidence
+		_ = impact
+		if title != nil {
+			e.Title = *title
+		}
+		if layer != nil {
+			e.Layer = *layer
+		}
+		if scope != nil {
+			e.Scope = *scope
+		}
+		if status != nil {
+			e.Status = *status
+		}
+		entries = append(entries, e)
+	}
+	if rows.Err() != nil {
+		return nil
+	}
+	return entries
 }
 
 var iconsDir string
@@ -597,6 +647,7 @@ func BuildReportWithPool(ctx context.Context, facts oracle2.CoverageFacts, pool 
 	var sqlQ mapSQLQuerier
 	if pool != nil {
 		sqlQ = pool
+		ctx = platform.WithPool(ctx, pool)
 	}
 	return buildReport(ctx, facts, sqlQ)
 }
@@ -866,13 +917,8 @@ func buildReport(ctx context.Context, facts oracle2.CoverageFacts, sqlQ mapSQLQu
 		{"model_sidecar", layerState(models.Configured())},
 	}, rep.Layers...)
 
-	// Gaps registry (embedded copy of the registry data shipped with the deployment).
-	var parsed struct {
-		Gaps []GapEntry `json:"gaps"`
-	}
-	if err := json.Unmarshal(gapsJSON, &parsed); err == nil {
-		rep.GapEntries = parsed.Gaps
-	}
+	// Gaps registry read from PG sidecar pg_coverage_gaps (Vault provenance).
+	rep.GapEntries = loadGapEntries(ctx)
 	counts := map[string]int64{
 		"total":           int64(len(rep.GapEntries)),
 		"open":            0,
