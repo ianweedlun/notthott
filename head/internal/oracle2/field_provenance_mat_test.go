@@ -103,7 +103,7 @@ func TestLoadersMaterializeBeforeCommit(t *testing.T) {
 	wantFuncs := map[string]bool{
 		"LoadStatements":        false,
 		"UpsertLayerStatements": false,
-		"LoadFromSQLite":        false,
+		"LoadFromSQLiteRows":    false,
 	}
 	for _, decl := range f.Decls {
 		fd, ok := decl.(*ast.FuncDecl)

@@ -22,7 +22,6 @@ import (
 // perturb the ratchet.
 
 var knownLegacySQLiteFiles = []string{
-	"internal/oracle2/loader.go",
 	"internal/oracle2/queries.go",
 	"internal/oracle2/surfaces_c.go",
 	"internal/surfaces/diff/builddiff.go",
