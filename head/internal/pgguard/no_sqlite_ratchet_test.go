@@ -28,7 +28,6 @@ var knownLegacySQLiteFiles = []string{
 	"internal/surfaces/diff/builddiff.go",
 	"internal/surfaces/records/records_templ.go",
 	"internal/surfaces/records/spell_base_values.go",
-	"internal/surfaces/releases/releases.go",
 }
 
 var knownLegacyJSONEmbeds = []string{
