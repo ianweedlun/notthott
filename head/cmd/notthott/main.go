@@ -127,7 +127,6 @@ func buildApp() *cli.Command {
 
 					router := platform.NewRouter(
 						pool,
-						platform.IconsRoutes(cmd.String("icons-dir")),
 						models.Routes(),
 						debug.Routes(),
 						home.Routes(),
