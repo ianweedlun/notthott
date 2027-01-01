@@ -103,6 +103,7 @@ templ BrowsePage(meta render.PageMeta, vm BrowseViewModel) {
 									<a
 										class="ti-name"
 										href={ templ.SafeURL(item.Href) }
+										data-notthott={ "title:" + item.ID }
 									>
 										@TitleBracket(item.DisplayName)
 									</a>

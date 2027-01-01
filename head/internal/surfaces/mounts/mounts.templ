@@ -140,6 +140,7 @@ templ BrowsePage(meta render.PageMeta, vm BrowseViewModel) {
 											<a
 												class="m5-name"
 												href={ templ.SafeURL(item.Href) }
+												data-notthott={ "mount:" + item.ID }
 											>{ render.BracketName(item.DisplayName) }</a>
 											if !item.SourceEmpty {
 												<span class="m5-src mount-source">{ item.SourceText }</span>

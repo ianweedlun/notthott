@@ -189,8 +189,8 @@ func TestBrowseRenders41TitlesWithPercentPlaceholder(t *testing.T) {
 	if link.Length() != 1 {
 		t.Fatal("title 144 link not found")
 	}
-	if v, has := link.Attr("data-notthott"); has {
-		t.Errorf("title 144 data-notthott = %q, want no title: hook on index link", v)
+	if v, _ := link.Attr("data-notthott"); v != "title:144" {
+		t.Errorf("title 144 data-notthott = %q, want title:144 on index link", v)
 	}
 	if text := strings.TrimSpace(link.Text()); text != "[Bloodsail Admiral]" {
 		t.Errorf("title 144 link text = %q, want [Bloodsail Admiral]", text)

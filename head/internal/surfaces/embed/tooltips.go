@@ -6,7 +6,8 @@ const tooltipsJS = `
 (function () {
   'use strict';
   var KINDS = { item: 'items', spell: 'spells', quest: 'quests', npc: 'npcs', object: 'objects',
-    'item-set': 'item-sets', dungeon: 'dungeons', zone: 'zones', faction: 'factions' };
+    'item-set': 'item-sets', dungeon: 'dungeons', zone: 'zones', faction: 'factions',
+    mount: 'mounts', title: 'titles' };
   var QUALITY = { 0: '#9d9d9d', 1: '#ffffff', 2: '#1eff00', 3: '#3d8fe8', 4: '#b06ae8', 5: '#ff8000', 6: '#e6cc80', 7: '#00ccff' };
   var base = '';
   try {
@@ -176,6 +177,13 @@ const tooltipsJS = `
       line(cleanPlain(f.description));
       if (f.internal_template === true) line('Internal faction template');
       if (f.rep_quest_count > 0) line('Reputation quests: ' + f.rep_quest_count);
+    } else if (kind === 'mount') {
+      var msrc = cleanPlain(f.source_text);
+      if (msrc) line('Source: ' + msrc);
+      if (typeof f.speed === 'string' && f.speed.trim() !== '') line('Speed (derived): ' + f.speed.trim());
+      else if (f.speed_percent != null && f.speed_percent !== '' && isFinite(Number(f.speed_percent))) line('Speed (derived): +' + Number(f.speed_percent) + '%');
+    } else if (kind === 'title') {
+      if (f.how_to_earn_recorded === false) line('How to earn: not recorded');
     }
     if (kind !== 'spell' && !out.length && typeof f.description === 'string') line(cleanPlain(f.description));
     // The title already displays the name; do not repeat it as a fact.
@@ -194,6 +202,10 @@ const tooltipsJS = `
     var name;
     if (rec.availability === 'not_available') {
       name = 'Not available in this build';
+    } else if (kind === 'mount' && (!f.name || f.name_recorded === false)) {
+      name = 'Mount #' + (rec.id != null ? rec.id : spec.id) + ' — name not recorded';
+    } else if (kind === 'title') {
+      name = String(f.name || '').replace(/%s/g, '').replace(/\s+/g, ' ').trim() || ('Title ' + spec.id);
     } else {
       name = f.name || f.title || (kind + ' ' + spec.id);
     }

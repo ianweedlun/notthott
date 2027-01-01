@@ -343,8 +343,8 @@ func TestBrowsePageHouseConventions(t *testing.T) {
 	if text := strings.TrimSpace(link.Text()); text != "[Brown Horse]" {
 		t.Errorf("mount 6 link text = %q, want [Brown Horse]", text)
 	}
-	if v, has := link.Attr("data-notthott"); has {
-		t.Errorf("mount 6 data-notthott = %q, want no mount: hook on index link", v)
+	if v, _ := link.Attr("data-notthott"); v != "mount:6" {
+		t.Errorf("mount 6 data-notthott = %q, want mount:6 on index link", v)
 	}
 	if img := row.Find("img[src='/icons/132261.png']"); img.Length() != 1 {
 		t.Errorf("mount 6 icon img count = %d, want 1", img.Length())
