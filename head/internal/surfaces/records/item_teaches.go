@@ -84,6 +84,18 @@ type ItemRecipeTeachesQuerier interface {
 	ItemRecipeTeachMap(ctx context.Context) (map[int64]oracle2.HeldRecipeTeach, error)
 }
 
+// ItemLearnEdgeForItemQuerier is the targeted per-item extension checked
+// first; live PG queriers implement it via the pg_spell_learn_edge sidecar.
+type ItemLearnEdgeForItemQuerier interface {
+	ItemLearnEdgesForItem(ctx context.Context, itemID int64) ([]oracle2.SpellLearnEdge, error)
+}
+
+// ItemRecipeTeachForItemQuerier is the targeted per-item extension checked
+// first; live PG queriers implement it via the pg_item_recipe_teach_item sidecar.
+type ItemRecipeTeachForItemQuerier interface {
+	ItemRecipeTeachForItem(ctx context.Context, itemID int64) (*oracle2.HeldRecipeTeach, error)
+}
+
 // ItemTeachesForDetail resolves the Teaches block for an item detail page.
 // Injected fixture blocks win; otherwise it merges the kept learned_from_items
 // reverse index (optional ItemLearnEdgeQuerier) with the additive
@@ -98,13 +110,21 @@ func ItemTeachesForDetail(ctx context.Context, itemID string, stmtSrc StatementQ
 		return nil
 	}
 	var edges []oracle2.SpellLearnEdge
-	if eq, ok := stmtSrc.(ItemLearnEdgeQuerier); ok {
+	if iq, ok := stmtSrc.(ItemLearnEdgeForItemQuerier); ok {
+		if e, lerr := iq.ItemLearnEdgesForItem(ctx, iid); lerr == nil {
+			edges = e
+		}
+	} else if eq, ok := stmtSrc.(ItemLearnEdgeQuerier); ok {
 		if all, lerr := eq.ItemLearnEdges(ctx); lerr == nil {
 			edges = all[iid]
 		}
 	}
 	var recipe *oracle2.HeldRecipeTeach
-	if rq, ok := stmtSrc.(ItemRecipeTeachesQuerier); ok {
+	if ir, ok := stmtSrc.(ItemRecipeTeachForItemQuerier); ok {
+		if r, rerr := ir.ItemRecipeTeachForItem(ctx, iid); rerr == nil {
+			recipe = r
+		}
+	} else if rq, ok := stmtSrc.(ItemRecipeTeachesQuerier); ok {
 		if all, rerr := rq.ItemRecipeTeachMap(ctx); rerr == nil {
 			if rt, okRT := all[iid]; okRT {
 				rtc := rt

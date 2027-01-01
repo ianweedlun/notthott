@@ -1534,8 +1534,16 @@ type sectionItemLearnQuerier interface {
 	SectionItemLearnEdges(ctx context.Context) map[int64][]oracle2.SpellLearnEdge
 }
 
-func (l livePGStore) SectionItemLearnEdges(ctx context.Context) map[int64][]oracle2.SpellLearnEdge {
-	return oracle2.SpellLearnByItem(ctx, l.pool)
+type sectionItemLearnForItemQuerier interface {
+	SectionItemLearnEdgesForItem(ctx context.Context, itemID int64) ([]oracle2.SpellLearnEdge, error)
+}
+
+func (l livePGStore) SectionItemLearnEdgesForItem(ctx context.Context, itemID int64) ([]oracle2.SpellLearnEdge, error) {
+	edges, err := oracle2.ItemLearnEdgesForItemPG(ctx, l.pool, itemID)
+	if err != nil {
+		return []oracle2.SpellLearnEdge{}, nil
+	}
+	return edges, nil
 }
 
 // sectionItemRecipeTeachQuerier is the optional live-store extension exposing
@@ -1544,8 +1552,16 @@ type sectionItemRecipeTeachQuerier interface {
 	SectionItemRecipeTeaches(ctx context.Context) map[int64]oracle2.HeldRecipeTeach
 }
 
-func (l livePGStore) SectionItemRecipeTeaches(ctx context.Context) map[int64]oracle2.HeldRecipeTeach {
-	return oracle2.RecipeTeachesByItem(ctx, l.pool)
+type sectionItemRecipeTeachForItemQuerier interface {
+	SectionItemRecipeTeachForItem(ctx context.Context, itemID int64) (*oracle2.HeldRecipeTeach, error)
+}
+
+func (l livePGStore) SectionItemRecipeTeachForItem(ctx context.Context, itemID int64) (*oracle2.HeldRecipeTeach, error) {
+	rt, err := oracle2.ItemRecipeTeachForItemPG(ctx, l.pool, itemID)
+	if err != nil {
+		return nil, nil
+	}
+	return rt, nil
 }
 
 // sectionSpellRecipeBooksQuerier is the optional live-store extension exposing
@@ -1588,11 +1604,19 @@ func attachSectionItemTeaches(ctx context.Context, sq sectionStatementQuerier, s
 		return
 	}
 	var edges []oracle2.SpellLearnEdge
-	if eq, ok := store.(sectionItemLearnQuerier); ok {
+	if iq, ok := store.(sectionItemLearnForItemQuerier); ok {
+		if e, err := iq.SectionItemLearnEdgesForItem(ctx, iid); err == nil {
+			edges = e
+		}
+	} else if eq, ok := store.(sectionItemLearnQuerier); ok {
 		edges = eq.SectionItemLearnEdges(ctx)[iid]
 	}
 	var recipe *oracle2.HeldRecipeTeach
-	if rq, ok := store.(sectionItemRecipeTeachQuerier); ok {
+	if ir, ok := store.(sectionItemRecipeTeachForItemQuerier); ok {
+		if r, err := ir.SectionItemRecipeTeachForItem(ctx, iid); err == nil {
+			recipe = r
+		}
+	} else if rq, ok := store.(sectionItemRecipeTeachQuerier); ok {
 		if rt, okRT := rq.SectionItemRecipeTeaches(ctx)[iid]; okRT {
 			r := rt
 			recipe = &r

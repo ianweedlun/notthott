@@ -24,17 +24,43 @@ func NewOracle2Store(pool *pgxpool.Pool) *Oracle2Store {
 	return &Oracle2Store{pool: pool}
 }
 
-// ItemTeachSnapshot exposes the held item-teach index (client-corroborated
-// annot:foreverfraddons item.recipe_teaches + kept spell.learned_from_items)
-// for the deterministic item.teaches Ask intent.
-func (s *Oracle2Store) ItemTeachSnapshot(ctx context.Context) (*itemTeachSnapshot, error) {
+// ItemTeachItemIDsForSpellPG returns the sorted union of recipe-book and
+// kept learned_from_items item ids teaching one spell, from the PG
+// sidecars. avail=false (with nil ids/error) when sidecars are absent.
+func (s *Oracle2Store) ItemTeachItemIDsForSpellPG(ctx context.Context, spellID int64) ([]int64, bool, error) {
 	if s == nil || s.pool == nil {
-		return nil, nil
+		return nil, false, nil
 	}
-	return &itemTeachSnapshot{
-		RecipeByItem: oracle2.RecipeTeachesByItem(ctx, s.pool),
-		LearnByItem:  oracle2.SpellLearnByItem(ctx, s.pool),
-	}, nil
+	if !oracle2.ItemTeachSidecarsAvailable(ctx, s.pool) {
+		return nil, false, nil
+	}
+	ids, err := oracle2.ItemTeachItemIDsForSpellPG(ctx, s.pool, spellID)
+	if err != nil {
+		return nil, false, err
+	}
+	if ids == nil {
+		ids = []int64{}
+	}
+	return ids, true, nil
+}
+
+// ItemTeachSpellIDsForItemPG returns the sorted union of spell ids taught by
+// one item, from the PG sidecars. avail=false when sidecars are absent.
+func (s *Oracle2Store) ItemTeachSpellIDsForItemPG(ctx context.Context, itemID int64) ([]int64, bool, error) {
+	if s == nil || s.pool == nil {
+		return nil, false, nil
+	}
+	if !oracle2.ItemTeachSidecarsAvailable(ctx, s.pool) {
+		return nil, false, nil
+	}
+	ids, err := oracle2.ItemTeachSpellIDsForItemPG(ctx, s.pool, itemID)
+	if err != nil {
+		return nil, false, err
+	}
+	if ids == nil {
+		ids = []int64{}
+	}
+	return ids, true, nil
 }
 
 func (s *Oracle2Store) BuildMeta(ctx context.Context) string {

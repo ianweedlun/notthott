@@ -36,18 +36,13 @@ type itemTeachProvider interface {
 }
 
 // loadItemTeachSnapshot reads the held item-teach index from the store. Returns
-// nil when neither a provider nor a PG pool is available (caller answers with
-// an honest unavailable/empty state, never a fabricated link).
+// nil when no provider is available (caller answers with an honest
+// unavailable state, never a fabricated link). The live Oracle2Store serves
+// targeted PG sidecar lookups instead (see handlers) and is not a provider.
 func loadItemTeachSnapshot(ctx context.Context, store Store) *itemTeachSnapshot {
 	if p, ok := store.(itemTeachProvider); ok {
 		if snap, err := p.ItemTeachSnapshot(ctx); err == nil && snap != nil {
 			return snap
-		}
-	}
-	if pool := expandPGPool(store); pool != nil {
-		return &itemTeachSnapshot{
-			RecipeByItem: oracle2.RecipeTeachesByItem(ctx, pool),
-			LearnByItem:  oracle2.SpellLearnByItem(ctx, pool),
 		}
 	}
 	return nil
@@ -133,16 +128,29 @@ func handleExpandItemTeachesSpell(ctx context.Context, store Store, spellTarget 
 		"build":         itemTeachBuild,
 		"source":        itemTeachSource,
 	}
-	snap := loadItemTeachSnapshot(ctx, store)
-	if snap == nil {
-		fields["item_count"] = 0
-		fields["message"] = "no held item teach link"
-		return Response{
-			Status: "partial", Intent: intent, Reason: "item_teach_layer_unavailable",
-			Entity: &spellEnt, Fields: fields, Missing: []string{"item_teaches"},
+	var itemIDs []int64
+	if tq, ok := store.(interface {
+		ItemTeachItemIDsForSpellPG(context.Context, int64) ([]int64, bool, error)
+	}); ok {
+		if ids, avail, err := tq.ItemTeachItemIDsForSpellPG(ctx, rec.ID); err == nil && avail {
+			itemIDs = ids
+			if itemIDs == nil {
+				itemIDs = []int64{}
+			}
 		}
 	}
-	itemIDs := itemTeachItemIDsForSpell(snap, rec.ID)
+	if itemIDs == nil {
+		snap := loadItemTeachSnapshot(ctx, store)
+		if snap == nil {
+			fields["item_count"] = 0
+			fields["message"] = "no held item teach link"
+			return Response{
+				Status: "partial", Intent: intent, Reason: "item_teach_layer_unavailable",
+				Entity: &spellEnt, Fields: fields, Missing: []string{"item_teaches"},
+			}
+		}
+		itemIDs = itemTeachItemIDsForSpell(snap, rec.ID)
+	}
 	if len(itemIDs) == 0 {
 		fields["item_count"] = 0
 		fields["message"] = "no held item teach link"
@@ -196,16 +204,29 @@ func handleExpandItemWhatTeaches(ctx context.Context, store Store, itemTarget st
 		"build":         itemTeachBuild,
 		"source":        itemTeachSource,
 	}
-	snap := loadItemTeachSnapshot(ctx, store)
-	if snap == nil {
-		fields["spell_count"] = 0
-		fields["message"] = "no held item teach link"
-		return Response{
-			Status: "partial", Intent: intent, Reason: "item_teach_layer_unavailable",
-			Entity: &itemEnt, Fields: fields, Missing: []string{"item_teaches"},
+	var spellIDs []int64
+	if tq, ok := store.(interface {
+		ItemTeachSpellIDsForItemPG(context.Context, int64) ([]int64, bool, error)
+	}); ok {
+		if ids, avail, err := tq.ItemTeachSpellIDsForItemPG(ctx, rec.ID); err == nil && avail {
+			spellIDs = ids
+			if spellIDs == nil {
+				spellIDs = []int64{}
+			}
 		}
 	}
-	spellIDs := itemTeachSpellIDsForItem(snap, rec.ID)
+	if spellIDs == nil {
+		snap := loadItemTeachSnapshot(ctx, store)
+		if snap == nil {
+			fields["spell_count"] = 0
+			fields["message"] = "no held item teach link"
+			return Response{
+				Status: "partial", Intent: intent, Reason: "item_teach_layer_unavailable",
+				Entity: &itemEnt, Fields: fields, Missing: []string{"item_teaches"},
+			}
+		}
+		spellIDs = itemTeachSpellIDsForItem(snap, rec.ID)
+	}
 	if len(spellIDs) == 0 {
 		fields["spell_count"] = 0
 		fields["message"] = "no held item teach link"
