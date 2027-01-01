@@ -40,7 +40,7 @@ type RunResult struct {
 	AssertionCount   int            `json:"assertion_count"`
 	AssertionDigest  string         `json:"assertion_digest"`
 	CountsByProperty map[string]int `json:"counts_by_property"`
-	SkippedIdentical bool           `json:"skipped_identical,omitempty"`
+	SkippedIdentical bool           `json:"skipped_identical"`
 }
 
 type querier interface {
