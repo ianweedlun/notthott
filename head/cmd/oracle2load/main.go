@@ -7,7 +7,7 @@ import (
 	"log"
 	"os"
 
-	"github.com/ianweedlun/notthott/head/internal/oracle2"
+	oracleoffline "github.com/ianweedlun/notthott/head/internal/pipeline/oracle"
 	"github.com/ianweedlun/notthott/head/internal/platform"
 )
 
@@ -27,7 +27,7 @@ func main() {
 	}
 	defer pool.Close()
 
-	stats, err := oracle2.LoadFromSQLite(ctx, pool, *src)
+	stats, err := oracleoffline.LoadFromSQLite(ctx, pool, *src)
 	if err != nil {
 		log.Fatalf("oracle2load: %v", err)
 	}

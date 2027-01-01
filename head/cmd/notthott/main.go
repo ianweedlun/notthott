@@ -442,7 +442,7 @@ func buildApp() *cli.Command {
 						return err
 					}
 					defer pool.Close()
-					stats, err := oracle2.LoadFromSQLite(ctx, pool, cmd.String("from"))
+					stats, err := oracle.LoadFromSQLite(ctx, pool, cmd.String("from"))
 					if err != nil {
 						return err
 					}
