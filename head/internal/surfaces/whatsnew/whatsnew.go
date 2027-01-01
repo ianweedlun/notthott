@@ -39,6 +39,19 @@ const (
 
 var iconDir = DefaultIconDir
 
+// diffStoreAPI is the subset of oracle2.DiffStore the handler uses; it lets
+// hermetic tests substitute an in-memory store when no PG pool is available.
+type diffStoreAPI interface {
+	HasKind(kind string) bool
+	Entities(kind, verdict string, page, pageSize int) ([]oracle2.DiffEntityRow, int, error)
+	Close() error
+}
+
+// loadDiffDataWithPool is the production loader seam (tests may substitute).
+var loadDiffDataWithPool = func(ctx context.Context, pool *pgxpool.Pool, path, policy, servedBuild string) (diffStoreAPI, diff.DiffData, error) {
+	return diff.LoadDiffDataWithPool(ctx, pool, path, policy, servedBuild)
+}
+
 // SetIconDir sets the icon sidecar directory used for sidecar presence checks
 // (wired from the server's --icons-dir flag in main).
 func SetIconDir(dir string) {
@@ -430,7 +443,7 @@ func handleWhatsNew(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	policy, _ := effectivePolicy()
-	store, data, err := diff.LoadDiffData(path, policy, servedBuild)
+	store, data, err := loadDiffDataWithPool(ctx, platform.PoolFromContext(ctx), path, policy, servedBuild)
 	if err != nil {
 		var pe *diff.DiffPolicyError
 		if errors.As(err, &pe) {

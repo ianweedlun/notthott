@@ -1,6 +1,7 @@
 package oracle2
 
 import (
+	"context"
 	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
@@ -15,18 +16,20 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// S4-C data layer: the held diff artifact, the data-release index and the
+// S4-C data layer: the held diff sidecars, the data-release index and the
 // served-pin checks. Decision (documented in head/README.md): the diff pages
 // and data-release pages read the held, pinned artifacts read-only as a
 // pinned display layer (option b). No live-vs-era diff is recomputed from
 // PostgreSQL: the statement store only carries the served build, so the held
-// diff SQLite (hashes + pins, never raw values) is the authoritative source.
+// diff PG sidecars (hashes + pins, never raw values) are the authoritative source.
 
 const (
-	// DefaultDiffDBPath is the held Forever-vs-Classic-Era diff artifact.
-	DefaultDiffDBPath = "/home/ian/notthott-data/diff-forever-1601-71619-vs-era-1159.sqlite"
+	// DefaultDiffOriginKey is the held Forever-vs-Classic-Era diff origin.
+	DefaultDiffOriginKey = "artifact-diff-forever-vs-era"
 	// DefaultReleaseIndexPath is the held data-release metadata index.
 	DefaultReleaseIndexPath = "/home/ian/notthott-data/release-index-2026-12-23.json"
 	// DefaultAuditLogPath is the Python head's default correction audit log.
@@ -59,18 +62,18 @@ const (
 var (
 	releaseIDRe   = regexp.MustCompile(`^v\d{4}\.\d{1,2}\.\d{1,4}$`)
 	ptrBuildRe    = regexp.MustCompile(`^1\.60\.2\.`)
-	diffRequired  = []string{"diff_meta", "diff_table", "diff_entity", "diff_kind_summary", "diff_field_status"}
+	diffRequired  = []string{"pg_diff_meta", "pg_diff_table", "pg_diff_entity", "pg_diff_kind_summary", "pg_diff_field_status"}
 	repinTriggers = []string{"build-pin-change", "layer-reimport", "rules-version-change", "other"}
 )
 
-// ResolveDiffDBPath returns the configured diff artifact path. An explicitly
-// set NOTTHOTT_DIFF_DB wins (empty means "unattached"); otherwise the held
-// default path is used.
+// ResolveDiffDBPath returns the configured diff origin (or source file path
+// accepted by OpenDiffStorePG). An explicitly set NOTTHOTT_DIFF_DB wins
+// (empty means "unattached"); otherwise the held default origin is used.
 func ResolveDiffDBPath() string {
 	if v, ok := os.LookupEnv("NOTTHOTT_DIFF_DB"); ok {
 		return v
 	}
-	return DefaultDiffDBPath
+	return DefaultDiffOriginKey
 }
 
 // ResolveReleaseIndexPath returns the configured release index JSON path. An
@@ -98,7 +101,7 @@ func ResolveAuditLogPath() string {
 }
 
 // ---------------------------------------------------------------------------
-// Diff artifact (read-only SQLite)
+// Diff artifact (preloaded PG sidecars)
 // ---------------------------------------------------------------------------
 
 // DiffSide holds one side's pin metadata from the diff artifact.
@@ -115,12 +118,41 @@ type DiffSide struct {
 	DefsWOWDBDefsCommit string
 }
 
-// DiffStore is a read-only view of one pinned diff artifact (schema v1).
+// DiffStore is a read-only view of one pinned diff artifact (schema v1),
+// served from the preloaded PostgreSQL pg_diff_* sidecars.
 type DiffStore struct {
-	db   *sql.DB
-	meta map[string]string
+	pool       *pgxpool.Pool
+	ctx        context.Context
+	originKey  string
+	snapshotID int64
+	filePath   string
+	fileSHA    string
+	meta       map[string]string
 	// Kinds is the artifact's own recorded kind list (JSON diff.kinds).
 	Kinds []string
+}
+
+func (s *DiffStore) queryCtx() context.Context {
+	if s != nil && s.ctx != nil {
+		return s.ctx
+	}
+	return context.Background()
+}
+
+// ArtifactSHA256 returns the source file SHA-256 recorded in source_snapshots.
+func (s *DiffStore) ArtifactSHA256() string {
+	if s == nil {
+		return ""
+	}
+	return s.fileSHA
+}
+
+// ArtifactFilePath returns the source file path recorded in source_snapshots.
+func (s *DiffStore) ArtifactFilePath() string {
+	if s == nil {
+		return ""
+	}
+	return s.filePath
 }
 
 // DiffStoreError reports a missing, unreadable or unsupported diff artifact.
@@ -128,84 +160,62 @@ type DiffStoreError struct{ msg string }
 
 func (e *DiffStoreError) Error() string { return e.msg }
 
-// OpenDiffStore opens the diff artifact read-only and validates its schema.
-func OpenDiffStore(path string) (*DiffStore, error) {
-	if strings.TrimSpace(path) == "" {
+// OpenDiffStorePG opens the diff sidecars for originOrPath (an origin_key or
+// a recorded source file_path) and validates the pinned metadata.
+func OpenDiffStorePG(ctx context.Context, pool *pgxpool.Pool, originOrPath string) (*DiffStore, error) {
+	if pool == nil {
+		return nil, &DiffStoreError{msg: "diff artifact unavailable in PostgreSQL"}
+	}
+	if strings.TrimSpace(originOrPath) == "" {
 		return nil, &DiffStoreError{msg: "diff artifact path is empty"}
 	}
-	abs, err := filepath.Abs(path)
-	if err != nil {
-		return nil, &DiffStoreError{msg: fmt.Sprintf("diff artifact unreadable: %v", err)}
+	if ctx == nil {
+		ctx = context.Background()
 	}
-	db, err := sql.Open("sqlite", "file:"+abs+"?mode=ro")
+	s := &DiffStore{pool: pool, ctx: ctx}
+	err := pool.QueryRow(ctx, `SELECT origin_key, snapshot_id, COALESCE(file_path, ''), COALESCE(file_sha256, '') FROM public.source_snapshots WHERE file_path = $1 OR origin_key = $2 ORDER BY CASE WHEN origin_key = $2 THEN 0 ELSE 1 END LIMIT 1`, originOrPath, originOrPath).Scan(&s.originKey, &s.snapshotID, &s.filePath, &s.fileSHA)
 	if err != nil {
-		return nil, &DiffStoreError{msg: fmt.Sprintf("diff artifact unreadable: %v", err)}
+		return nil, &DiffStoreError{msg: "diff artifact unavailable in PostgreSQL"}
 	}
-	db.SetMaxOpenConns(1)
-	s := &DiffStore{db: db}
 	if err := s.validate(); err != nil {
-		_ = db.Close()
 		return nil, err
 	}
 	return s, nil
 }
 
-// Close closes the read-only handle.
-func (s *DiffStore) Close() error {
-	if s == nil || s.db == nil {
-		return nil
-	}
-	return s.db.Close()
-}
+// Close is a no-op: the DiffStore borrows the shared server pool and must
+// never close it.
+func (s *DiffStore) Close() error { return nil }
 
 func (s *DiffStore) validate() error {
-	rows, err := s.db.Query(`SELECT name FROM sqlite_master WHERE type = 'table'`)
-	if err != nil {
-		return &DiffStoreError{msg: fmt.Sprintf("diff artifact unreadable: %v", err)}
+	if s.pool == nil {
+		return &DiffStoreError{msg: "diff artifact unavailable in PostgreSQL"}
 	}
-	tables := map[string]bool{}
-	for rows.Next() {
-		var name string
-		if err := rows.Scan(&name); err != nil {
-			rows.Close()
+	var missing []string
+	for _, tbl := range diffRequired {
+		var reg *string
+		if err := s.pool.QueryRow(s.queryCtx(), `SELECT to_regclass($1)::text`, "public."+tbl).Scan(&reg); err != nil {
 			return &DiffStoreError{msg: fmt.Sprintf("diff artifact unreadable: %v", err)}
 		}
-		tables[name] = true
-	}
-	if err := rows.Err(); err != nil {
-		rows.Close()
-		return &DiffStoreError{msg: fmt.Sprintf("diff artifact unreadable: %v", err)}
-	}
-	rows.Close()
-	var missing []string
-	for _, t := range diffRequired {
-		if !tables[t] {
-			missing = append(missing, t)
+		if reg == nil {
+			missing = append(missing, tbl)
 		}
 	}
 	if len(missing) > 0 {
 		return &DiffStoreError{msg: "not a diff artifact: missing tables " + strings.Join(missing, ", ")}
 	}
-	var userVersion int
-	if err := s.db.QueryRow(`PRAGMA user_version`).Scan(&userVersion); err != nil {
-		return &DiffStoreError{msg: fmt.Sprintf("diff artifact unreadable: %v", err)}
-	}
-	if userVersion != 1 {
-		return &DiffStoreError{msg: fmt.Sprintf("unsupported diff schema version %d (expected 1)", userVersion)}
-	}
 	s.meta = map[string]string{}
-	mrows, err := s.db.Query(`SELECT key, value FROM diff_meta`)
+	mrows, err := s.pool.Query(s.queryCtx(), `SELECT meta_key, COALESCE(meta_value, '') FROM public.pg_diff_meta WHERE origin_key = $1`, s.originKey)
 	if err != nil {
 		return &DiffStoreError{msg: fmt.Sprintf("diff artifact unreadable: %v", err)}
 	}
 	for mrows.Next() {
-		var k string
-		var v sql.NullString
+		var k, v string
 		if err := mrows.Scan(&k, &v); err != nil {
 			mrows.Close()
 			return &DiffStoreError{msg: fmt.Sprintf("diff artifact unreadable: %v", err)}
 		}
-		s.meta[k] = v.String
+		s.meta[k] = v
 	}
 	if err := mrows.Err(); err != nil {
 		mrows.Close()
@@ -219,6 +229,9 @@ func (s *DiffStore) validate() error {
 		if _, ok := s.meta[key]; !ok {
 			return &DiffStoreError{msg: "diff artifact lacks " + key}
 		}
+	}
+	if s.meta["diff.schema_version"] != "1" {
+		return &DiffStoreError{msg: fmt.Sprintf("unsupported diff schema version %s (expected 1)", s.meta["diff.schema_version"])}
 	}
 	if err := json.Unmarshal([]byte(s.meta["diff.kinds"]), &s.Kinds); err != nil {
 		return &DiffStoreError{msg: "diff.kinds meta is not valid JSON"}
@@ -308,7 +321,10 @@ type DiffKindCount struct {
 func (s *DiffStore) KindSummary() ([]DiffKindCount, error) {
 	type counts struct{ onlyLive, onlyEra, changed, unchanged int64 }
 	byKind := map[string]*counts{}
-	rows, err := s.db.Query(`SELECT kind, verdict, count FROM diff_kind_summary`)
+	if s.pool == nil {
+		return nil, fmt.Errorf("query diff_kind_summary: diff store pool is nil")
+	}
+	rows, err := s.pool.Query(s.queryCtx(), `SELECT kind, verdict, COALESCE("count", 0) FROM public.pg_diff_kind_summary WHERE origin_key = $1`, s.originKey)
 	if err != nil {
 		return nil, fmt.Errorf("query diff_kind_summary: %w", err)
 	}
@@ -365,7 +381,10 @@ type DiffFieldRow struct {
 
 // FieldRows returns the raw diff_field_status rows ordered deterministically.
 func (s *DiffStore) FieldRows() ([]DiffFieldRow, error) {
-	rows, err := s.db.Query(`SELECT kind, field, status, count FROM diff_field_status ORDER BY kind, field, status`)
+	if s.pool == nil {
+		return nil, fmt.Errorf("query diff_field_status: diff store pool is nil")
+	}
+	rows, err := s.pool.Query(s.queryCtx(), `SELECT kind, field, status, COALESCE("count", 0) FROM public.pg_diff_field_status WHERE origin_key = $1 ORDER BY kind, field, status`, s.originKey)
 	if err != nil {
 		return nil, fmt.Errorf("query diff_field_status: %w", err)
 	}
@@ -469,7 +488,10 @@ func (s *DiffStore) tablesOnSide(side string) (map[string][]string, error) {
 		rowsCol = "era_rows"
 		colsCol = "era_column_names_json"
 	}
-	rows, err := s.db.Query(fmt.Sprintf(`SELECT table_name, %s, %s FROM diff_table`, rowsCol, colsCol))
+	if s.pool == nil {
+		return nil, fmt.Errorf("query diff_table: diff store pool is nil")
+	}
+	rows, err := s.pool.Query(s.queryCtx(), fmt.Sprintf(`SELECT table_name, %s, %s FROM public.pg_diff_table WHERE origin_key = $1`, rowsCol, colsCol), s.originKey)
 	if err != nil {
 		return nil, fmt.Errorf("query diff_table: %w", err)
 	}
@@ -616,7 +638,10 @@ type DiffCensus struct {
 // Census returns the table census (status counts, skipped tables, top deltas).
 func (s *DiffStore) Census() (DiffCensus, error) {
 	var out DiffCensus
-	rows, err := s.db.Query(`SELECT table_name, status, both, only_live, only_era, changed, id_column_live, id_column_era FROM diff_table`)
+	if s.pool == nil {
+		return out, fmt.Errorf("query diff_table census: diff store pool is nil")
+	}
+	rows, err := s.pool.Query(s.queryCtx(), `SELECT table_name, status, both_rows, only_live, only_era, changed, id_column_live, id_column_era FROM public.pg_diff_table WHERE origin_key = $1`, s.originKey)
 	if err != nil {
 		return out, fmt.Errorf("query diff_table census: %w", err)
 	}
@@ -672,7 +697,10 @@ func (s *DiffStore) Census() (DiffCensus, error) {
 // SharedColumnMismatchCount counts shared tables whose column lists differ.
 func (s *DiffStore) SharedColumnMismatchCount() (int, error) {
 	var n int
-	err := s.db.QueryRow(`SELECT count(*) FROM diff_table WHERE status = 'shared' AND (COALESCE(only_live_columns, 0) > 0 OR COALESCE(only_era_columns, 0) > 0)`).Scan(&n)
+	if s.pool == nil {
+		return 0, fmt.Errorf("query shared column mismatch: diff store pool is nil")
+	}
+	err := s.pool.QueryRow(s.queryCtx(), `SELECT count(*) FROM public.pg_diff_table WHERE origin_key = $1 AND status = 'shared' AND (COALESCE(only_live_columns, 0) > 0 OR COALESCE(only_era_columns, 0) > 0)`, s.originKey).Scan(&n)
 	if err != nil {
 		return 0, fmt.Errorf("query shared column mismatch: %w", err)
 	}
@@ -687,26 +715,32 @@ type DiffEntityRow struct {
 	ChangedFields []string `json:"changed_fields"`
 }
 
-// Entities returns one page of per-record verdicts ordered by the artifact's
-// deterministic insert order (rowid), plus the total matching count.
+// Entities returns one page of per-record verdicts ordered by numeric
+// entity_id (matching the artifact's deterministic insert order), plus the
+// total matching count.
 func (s *DiffStore) Entities(kind, verdict string, page, pageSize int) ([]DiffEntityRow, int, error) {
 	if page < 1 {
 		page = 1
 	}
-	where := "WHERE kind = ?"
-	args := []any{kind}
+	if s.pool == nil {
+		return nil, 0, fmt.Errorf("count diff_entity: diff store pool is nil")
+	}
+	args := []any{s.snapshotID, kind}
+	where := "WHERE snapshot_id = $1 AND kind = $2"
 	if verdict != "all" {
-		where += " AND verdict = ?"
 		args = append(args, verdict)
+		where += fmt.Sprintf(" AND verdict = $%d", len(args))
 	}
 	var total int64
-	if err := s.db.QueryRow("SELECT count(*) FROM diff_entity "+where, args...).Scan(&total); err != nil {
+	if err := s.pool.QueryRow(s.queryCtx(), "SELECT count(*) FROM public.pg_diff_entity "+where, args...).Scan(&total); err != nil {
 		return nil, 0, fmt.Errorf("count diff_entity: %w", err)
 	}
 	rows := []DiffEntityRow{}
 	if pageSize > 0 && (page-1)*pageSize < int(total) {
 		qargs := append(append([]any{}, args...), pageSize, (page-1)*pageSize)
-		r, err := s.db.Query(`SELECT entity_id, verdict, changed_fields_json FROM diff_entity `+where+` ORDER BY rowid LIMIT ? OFFSET ?`, qargs...)
+		limitArg := len(args) + 1
+		offsetArg := len(args) + 2
+		r, err := s.pool.Query(s.queryCtx(), fmt.Sprintf(`SELECT entity_id, verdict, changed_fields_json FROM public.pg_diff_entity %s ORDER BY entity_id::bigint LIMIT $%d OFFSET $%d`, where, limitArg, offsetArg), qargs...)
 		if err != nil {
 			return nil, 0, fmt.Errorf("query diff_entity: %w", err)
 		}

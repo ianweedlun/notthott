@@ -184,7 +184,7 @@ func handleDiff(w http.ResponseWriter, r *http.Request) {
 			"No pinned diff artifact is attached to this server.", nil)
 		return
 	}
-	store, data, err := diff.LoadDiffData(cfg.DiffPath, oracle2.ResolveDiffPolicy(), servedBuild(r.Context()))
+	store, data, err := diff.LoadDiffDataWithPool(r.Context(), platform.PoolFromContext(r.Context()), cfg.DiffPath, oracle2.ResolveDiffPolicy(), servedBuild(r.Context()))
 	if err != nil {
 		var pe *diff.DiffPolicyError
 		if errors.As(err, &pe) {
@@ -366,7 +366,7 @@ func handleDiffKind(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	store, data, err := diff.LoadDiffData(cfg.DiffPath, oracle2.ResolveDiffPolicy(), servedBuild(r.Context()))
+	store, data, err := diff.LoadDiffDataWithPool(r.Context(), platform.PoolFromContext(r.Context()), cfg.DiffPath, oracle2.ResolveDiffPolicy(), servedBuild(r.Context()))
 	if err != nil {
 		var pe *diff.DiffPolicyError
 		if errors.As(err, &pe) {

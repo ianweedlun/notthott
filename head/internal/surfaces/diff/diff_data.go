@@ -1,10 +1,13 @@
 package diff
 
 import (
+	"context"
 	"sort"
 	"strings"
 
 	"github.com/ianweedlun/notthott/head/internal/oracle2"
+	"github.com/ianweedlun/notthott/head/internal/platform"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 // DiffPolicyError reports a diff artifact that is attached but not servable:
@@ -40,13 +43,20 @@ type DiffData struct {
 	GeneratedFrom []string
 }
 
-// LoadDiffData opens the artifact at path, applies the publication policy, and
-// reads the summary blocks. It returns the open store for callers that need the
+// LoadDiffDataWithPool opens the PG sidecars for path (an origin_key or a
+// recorded source file_path), applies the publication policy, and reads the
+// summary blocks. It returns the open store for callers that need the
 // artifact (per-record rows) plus the shared summary data. It returns a
 // *DiffPolicyError with a stable code when the artifact is missing/unreadable
 // or the policy gate rejects it; the caller decides the HTTP status.
-func LoadDiffData(path, policy, servedBuild string) (*oracle2.DiffStore, DiffData, error) {
-	store, err := oracle2.OpenDiffStore(path)
+func LoadDiffDataWithPool(ctx context.Context, pool *pgxpool.Pool, path, policy, servedBuild string) (*oracle2.DiffStore, DiffData, error) {
+	if strings.TrimSpace(path) == "" || pool == nil {
+		return nil, DiffData{}, &DiffPolicyError{Code: "diff_unavailable", Msg: "the attached diff artifact could not be read."}
+	}
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	store, err := oracle2.OpenDiffStorePG(ctx, pool, path)
 	if err != nil {
 		return nil, DiffData{}, &DiffPolicyError{Code: "diff_unavailable", Msg: "the attached diff artifact could not be read."}
 	}
@@ -73,10 +83,11 @@ func LoadDiffData(path, policy, servedBuild string) (*oracle2.DiffStore, DiffDat
 		return nil, DiffData{}, &DiffPolicyError{Code: "diff_unavailable", Msg: "the attached diff artifact could not be read."}
 	}
 
-	sha := ""
-	if s, err := oracle2.FileSHA256(path); err == nil {
-		sha = s
+	resolvedFilePath := store.ArtifactFilePath()
+	if resolvedFilePath == "" {
+		resolvedFilePath = path
 	}
+	sha := store.ArtifactSHA256()
 
 	live, era := store.LivePin(), store.EraPin()
 	generatedFrom := make([]string, 0, 2)
@@ -87,8 +98,8 @@ func LoadDiffData(path, policy, servedBuild string) (*oracle2.DiffStore, DiffDat
 	}
 
 	return store, DiffData{
-		Path:          path,
-		DiffID:        strings.TrimSuffix(fileBaseName(path), fileExt(path)),
+		Path:          resolvedFilePath,
+		DiffID:        strings.TrimSuffix(fileBaseName(resolvedFilePath), fileExt(resolvedFilePath)),
 		Policy:        policy,
 		Summary:       summary,
 		Breakdown:     breakdown,
@@ -104,6 +115,11 @@ func LoadDiffData(path, policy, servedBuild string) (*oracle2.DiffStore, DiffDat
 		SchemaVersion: store.SchemaVersion(),
 		GeneratedFrom: generatedFrom,
 	}, nil
+}
+
+// LoadDiffData is the legacy wrapper using the process-default pool.
+func LoadDiffData(path, policy, servedBuild string) (*oracle2.DiffStore, DiffData, error) {
+	return LoadDiffDataWithPool(context.Background(), platform.DefaultPool(), path, policy, servedBuild)
 }
 
 // sortedKinds returns the artifact's kinds in canonical display order.

@@ -6,17 +6,22 @@ import (
 	"errors"
 	"fmt"
 	"sort"
+
+	"github.com/jackc/pgx/v5"
 )
 
 // EntityByID looks up a single per-record diff verdict row by kind and exact
 // entity_id. Returns (nil, nil) when no row matches.
 func (s *DiffStore) EntityByID(kind, entityID string) (*DiffEntityRow, error) {
+	if s.pool == nil {
+		return nil, fmt.Errorf("query diff_entity by id: diff store pool is nil")
+	}
 	var eid, verdictStr, fieldsJSON sql.NullString
-	err := s.db.QueryRow(
-		`SELECT entity_id, verdict, changed_fields_json FROM diff_entity WHERE kind = ? AND entity_id = ? ORDER BY rowid LIMIT 1`,
-		kind, entityID,
+	err := s.pool.QueryRow(s.queryCtx(),
+		`SELECT entity_id, verdict, changed_fields_json FROM public.pg_diff_entity WHERE snapshot_id = $1 AND kind = $2 AND entity_id = $3 LIMIT 1`,
+		s.snapshotID, kind, entityID,
 	).Scan(&eid, &verdictStr, &fieldsJSON)
-	if errors.Is(err, sql.ErrNoRows) {
+	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}
 	if err != nil {
