@@ -1,11 +1,11 @@
 # CONTRIBUTING.md — Notthott contributor guide
 
-Notthott is a self-hostable World of Warcraft Forever (`wowf`) reference site, JSON API (`/api/v1`), and deterministic Ask service built from pinned client and world data in PostgreSQL. Its HTTP head, statement pipeline, and tests are Go/PostgreSQL in `head/` (the retired Python `toolkit/` package and `python-legacy` CI job have been removed). Repo code is licensed under **AGPL-3.0** (`LICENSE`); third-party data licenses and pins are listed in `THIRD_PARTY-NOTICES.md` and served on `/developers`.
+Notthott is a self-hostable World of Warcraft Forever (`wowf`) reference site, JSON API (`/api/v1`), and deterministic Ask service built from pinned client and world data in PostgreSQL. Its HTTP head, statement pipeline, and tests are Go in `head/` against PostgreSQL. Repo code is licensed under **AGPL-3.0** (`LICENSE`); third-party data licenses and pins are listed in `THIRD_PARTY-NOTICES.md` and served on `/developers`.
 
 ## Documentation policy
 
 - Exactly **7 `.md` files** exist in git: `AGENTS.md`, `CONTRIBUTING.md`, three legal/notice files (`THIRD_PARTY-NOTICES.md`, `ART-AND-TAKEDOWN-POLICY.md`, `NAME-CLEARANCE.md`), and the two `.github/ISSUE_TEMPLATE/*.md` templates (`LICENSE` is non-markdown).
-- Do **not** add any other markdown files to the repository — no `docs/` evidence files, package READMEs, validation logs, manifests, or roadmap files. The doc-lint script, test, and manifest were removed; verification evidence belongs in PR descriptions and run metadata.
+- Do **not** add any other markdown files to the repository — no `docs/` evidence files, package READMEs, validation logs, manifests, or roadmap files. Verification evidence belongs in PR descriptions and run metadata.
 
 ## Repository layout
 
@@ -18,7 +18,7 @@ Notthott is a self-hostable World of Warcraft Forever (`wowf`) reference site, J
   - `internal/askengine/` — deterministic Ask parser/evaluator/renderers (no LLM in answer path); `eval_all_test.go` runs the live PostgreSQL eval suite.
   - `internal/render/` — global page shell, navigation/footer (`nav.go`), shared UI components; `internal/surfaces/` — page handlers, templ templates, and `apiv1` JSON API (`apiv1/openapi.json`); `internal/gatekit/` — test harness for live server/browser checks; `static/` — embedded `app.css` and JS assets.
 - `head/internal/askengine/testdata/eval/` and `head/internal/surfaces/apiv1/testdata/` — live eval CSV and comparison fixtures owned by Go tests. `scripts/` holds the live truth probe (`qa_truth_probe.py` + `qa-ground-truth-v1.json`), `browser_probe.py` (invoked by Go `gatekit`), and `watch_build.py` (15-minute build-watch cron).
-- `scripts/` — CI helper scripts (`run_unittest_parallel.py`, `smoke_install.sh`, `ci_change_gate.sh`). Legacy `scripts/verify_*.sh` scripts are historical — CI rejects newly added ones; write Go tests instead.
+- `scripts/` — CI helper scripts (`run_unittest_parallel.py`, `smoke_install.sh`, `ci_change_gate.sh`). Never add `scripts/verify_*.sh` scripts — CI rejects them; write Go tests.
 - `.github/workflows/ci.yml` — CI pipeline (`test` and `head` Go/PostgreSQL jobs).
 
 ## Prerequisites
@@ -71,7 +71,7 @@ Load data through one of the real pipeline entry points:
 
 - Staged oracle SQLite into PostgreSQL: `cd head && go run ./cmd/oracle2load --from <oracle-staging.sqlite> --dsn "$NOTTHOTT_DSN"`.
 - Direct Go importers on `notthott` binary: `./bin/notthott world-import`, `import-polestar`, `import-eglink`, `import-cjber` (run `<subcommand> --help` for source directory, commit pin, and `--dry-run` flags).
-- Pinned client and world exports are loaded into PostgreSQL via the Go `notthott` import and `oracle2load` commands under `head/cmd/notthott`. The legacy SQLite-based Python `toolkit/` package and its unit tests are retired.
+- Pinned client and world exports are loaded into PostgreSQL via the Go `notthott` import and `oracle2load` commands under `head/cmd/notthott`. All importers and loaders are Go.
 - Quick CI fixture smoke without a client install: apply `head/cmd/dbverify/testdata/ci_provenance_fixture.sql` on top of schema + migration `001` in a test database and run `go run ./cmd/dbverify -dsn "$NOTTHOTT_DSN" -fixture` (exact expected reprohash and base-URL check commands are in the `test` job of `.github/workflows/ci.yml`).
 
 ## PostgreSQL statement model (Wikidata and Wikibase)

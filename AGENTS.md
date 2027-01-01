@@ -1,95 +1,43 @@
-# AGENTS.md — Notthott agent rules
+# AGENTS.md
 
-This file and [CONTRIBUTING.md](CONTRIBUTING.md) are the **only** general documentation for Notthott. Read both at the start of a session; they are deliberately short.
-
-Old root docs (`PLAN.md`, `FEATURES.md`, `ORACLE.md`, `DECISIONS-LOG.md`, `GOAL.md`, `PAGES.md`, `DESIGN*.md`, `README.md`, `CLIENT-*.md`, `UX-BEAT-PLAN.md`, `SKILLS-LOOP.md`) and `docs/` were intentionally deleted by owner ruling. **Never recreate them** or add dated prose logs, brief files, roadmap files, or QA evidence markdown to git. Details belong in code, tests, and PR descriptions.
-
-## Project facts (current)
+## Project facts
 
 - Notthott is a WoW Forever (`wowf`) reference site, JSON API (`/api/v1`), and deterministic Ask service backed by a PostgreSQL Wikidata/Wikibase statement model (see `CONTRIBUTING.md` `## PostgreSQL statement model (Wikidata and Wikibase)`) and a Go HTTP head (`head/`).
-- Repo: `github.com/ianweedlun/notthott`. **Git object format is SHA-256** — full commit SHAs are **64 hex characters** (never `{40}` regexes on commit SHAs).
-- Stack: Go `1.27.1` module `github.com/ianweedlun/notthott/head`, templ `v0.3.1118`, chi, pgx/v5, PostgreSQL 18. The retired Python `toolkit/` package and its unit tests were removed.
-- Served client build: `1.60.1.71619` (build key `2544a6cbf19971cf97258bcc87b3285c`, enUS).
-- Production PostgreSQL DB: `oracle_v3_gqfill_f882c777` (canonical `reprohash` pin lives in `/home/ian/notthott-serve/canon-reprohash` — read it from there, never hardcode an old hash). Production topology: user units `notthott-nginx.service` (`:8123`, Nginx+zstd+sendfile icons, FastCGI `fastcgi_pass`) → `notthott-go.service` (slim binary on Unix socket `/home/ian/notthott-nginx/run/notthott-go.sock`, `--addr unix:` drop-in, zero TCP listeners; legacy `notthott-serve.service` and icon server `:8125` are retired — never restart them).
-- Oracle rules version lives **in code** at `RulesVersion` in `head/internal/pipeline/oracle/oracle.go` (currently `1.7.0`). There is no prose spec file to sync with version bumps.
-- Repo license is **AGPL-3.0** (`LICENSE`). Third-party data licenses and pins are recorded in `THIRD_PARTY-NOTICES.md` and the `/developers` page — keep them intact.
+- Repo `github.com/ianweedlun/notthott` (`GH_CONFIG_DIR=/home/ian/.config/gh gh ...`). **Git object format is SHA-256** — full commit SHAs are 64 hex characters.
+- Stack: Go `1.27.1` module `github.com/ianweedlun/notthott/head`, templ `v0.3.1118`, chi, pgx/v5, PostgreSQL 18. License AGPL-3.0 (`LICENSE`). Keep `THIRD_PARTY-NOTICES.md` credits and attributions present on `/developers` and in provenance drawers.
+- Served client build: `1.60.1.71619` (build key `2544a6cbf19971cf97258bcc87b3285c`, enUS). All user-facing text is English.
+- Production DB: `oracle_v3_gqfill_f882c777`. Canonical `reprohash` pin lives in `/home/ian/notthott-serve/canon-reprohash` (hashes only `statements`, `qualifiers`, `entities` — sidecar, Vault, and Ledger writes do not move it). `RulesVersion` is the const in `head/internal/pipeline/oracle/oracle.go` (`1.7.0`); bumping it changes code, never existing PG rows.
+- Production topology: user units `notthott-nginx.service` (`:8123`, Nginx + zstd + sendfile icons, FastCGI `fastcgi_pass`) → `notthott-go.service` (slim `./cmd/notthott-serve` on Unix socket `/home/ian/notthott-nginx/run/notthott-go.sock` via `--addr unix:` drop-in, zero TCP listeners).
 
-## Owner-only decisions (never decide autonomously)
+## Hard rules
 
-- `RulesVersion` bumps, risk acceptances, scope changes beyond an approved spec, legal/ToS decisions, overriding amy's verdict, and second-refusal amy disputes.
-- Recording rulings: add or edit **one concise bullet** under `## Owner rulings` at the bottom of this file (edit or supersede stale lines in place). Never create a separate decisions log file.
+- **Production PostgreSQL is read-only for agents**: `SELECT` only via `NOTTHOTT_DSN="$(cat /home/ian/notthott-serve/agent-ro-dsn)"` (true read-only role). Never use prod writer DSNs or run `INSERT`/`UPDATE`/`DELETE`/`TRUNCATE`/DDL on prod. Scratch DBs: `createdb` + `schema.sql` + `migrations/003`, never `TEMPLATE` prod; drop only DBs you created.
+- DSN env name is `NOTTHOTT_DSN` (never `DATABASE_URL` or `DSN`; `askengine` and others read only `NOTTHOTT_DSN`). Agent shell env has no `NOTTHOTT_DSN` preset — export it inline on the command.
+- **Git tracks exactly 7 `.md` files** (CI `test` enforces the allowlist): `.github/ISSUE_TEMPLATE/bug_report.md`, `.github/ISSUE_TEMPLATE/work_item.md`, `AGENTS.md`, `ART-AND-TAKEDOWN-POLICY.md`, `CONTRIBUTING.md`, `NAME-CLEARANCE.md`, `THIRD_PARTY-NOTICES.md`. Never add or recreate other `.md` files in git — no dated logs, briefs, roadmaps, or QA evidence markdown. Store evidence and briefs outside git (`/home/ian/notthott-artifacts/`). All `cmd/` and `internal/` helper code is Go — never `.py` under `head/cmd` or `head/internal`.
+- Never create `scripts/verify_*.sh` shell verify gates (CI rejects them) and never delete or weaken tests, coverage floors, or guards to pass CI. Every bug fix ships a Go regression test (`gatekit` or package harness).
+- Git hygiene: commit by explicit path in a worktree branch (never `git add -A` on dirty trees; pre-commit hook blocks commits on the shared checkout `/home/ian/projects/notthott`). Never force-push, never push directly to `main` (ruleset `main-gate` requires a PR with `test` and `head` green, squash merge only). Never commit `sketches/` or edit `.git/objects` by hand. Use `git status --short` (plain `git status` hangs at repo root). Scratch for builds/tests: `TMPDIR=/home/ian/notthott-backups/go-tmp GOTMPDIR=/home/ian/notthott-backups/go-tmp`.
+- Never kill all `python3` processes — kill specific PIDs only. Never bulk-export competitor sites or databases; targeted lookups (ForeverDB direct fetch, Wowhead via Firecrawl) are for offline cross-checking and validation only.
+- Never copy competitor descriptions or brand strings into served HTML/API payloads (no `wowhead` string in served output). Never commit Blizzard data files, icon/model art, or asset packs to git — art lives in sidecar directories outside the repo (`/home/ian/notthott-icons`, `/home/ian/notthott-maps`) served by the Go binary.
 
-## Non-negotiable data and safety boundaries
+## Data, provenance, and product rules
 
-- Production PostgreSQL (`oracle_v3_gqfill_f882c777`): agents run **`SELECT` only** — never write prod data. For live-PG tests/queries use read-only DSN `NOTTHOTT_DSN="$(cat /home/ian/notthott-serve/agent-ro-dsn)"` (never prod writer DSN).
-- Never bulk-export competitor sites/databases. Never commit Blizzard data files, icon/model art, or asset packs to git — art lives in sidecar directories outside the repo (`/home/ian/notthott-icons`, `/home/ian/notthott-maps`, model sidecar dirs) served by the Go binary.
-- Never copy competitor descriptions or brand strings into served HTML/API payloads (no `wowhead` string in served output). Competitor references (ForeverDB, Wowhead via permitted tools) are for layout inspiration and offline cross-checking only.
-- Keep AGPL license and third-party attribution (`THIRD_PARTY-NOTICES.md`, ForeverDB/Questie/etc. credits and layer attributions) present on the `/developers` page and in provenance drawers — never strip attribution to clean up UI.
+- **Single PostgreSQL truth**: prod runtime and canonical facts read only prod PG via indexed SQL (`pg_trgm`, partial/expression indexes, `EXPLAIN ANALYZE` on new queries). Prod binary links zero SQLite. Never bulk-load whole tables into Go slices/maps on startup; `field_provenance_mat` is a materialized table; DB2 field labels live in PG. Sidecars answer non-fact niceties only.
+- `UpsertLayerStatements` targets **new `layer` names** only (reusing a layer name replaces its rows; `LoadStatements` truncates). Filter new canonical rows to existing `entities` (including `item_source`).
+- **Retroactive provenance hygiene**: improvements to provenance tables or standards apply across existing origins too (`source_registry` metadata complete, `source_license_evidence` populated, snapshot `row_count` matching actual records), not only new waves. Group corroboration by `origin_family` (`dondata` shares `foreverdb`; mirrors of one upstream are not independent); `v_source_corroboration.independent_sources` counts `DISTINCT origin_family`. Give verbatim component credits from upstream `LICENSE-DATA.txt`.
+- **Derived layers carry Vault-only provenance**: `source_records` + `source_registry` + `source_license_evidence`, **zero `statement_assertions`** — reference-layer provenance, never independent corroboration. Derived origins use `origin_family='derived'`, `trust_tier='community_designed'`, `license_spdx='AGPL-3.0-only'`.
+- Client DB2 producers record real content-addressed extractions as their artifact (the pinned `wowf-*.sqlite` and build key), never a hand-picked blob, and never advance the canonical pin.
+- Product conventions: record links in `[Name]` in-game style; `data-notthott` attribute only on `item`/`spell`/`quest`/`npc` (never `dungeon`/`zone`); icons in lists as well as record pages; client-text escapes rendered as the client renders them. Unknown drop rate is `null` in the ledger, never `0%`.
+- Surface rules: visible cells use human labels; raw tags/SHAs go in `<details>` or `data-*`; `/api/v1` JSON `fields` stay verbatim (filter only in the HTML view model). Hide narrow columns via scoped `@media` `display:none` on a `th`/`td` class (keep `<td>` in the DOM). Keep tables within their parent width (`scrollWidth <= clientWidth + 2`, rightmost cell `right <= innerWidth + 1`).
+- Wave/presentation guards stay 0-byte unless authorized in the task: `head/static/app.css` (use scoped prefixed `<style>` blocks in components), `browse_curation_gate_test.go` (pins `<p class="rmeta">` `of N results` uncapped count and `?all=1` parity). `askengine/` answers are deterministic (no LLM): extend eval rows, never loosen.
 
-## Roles and separation of powers (Kanban board `notthott`)
+## Build, test, and deploy
 
-- **orchestrator**: routes the board, pushes branches, opens/squash-merges PRs, deploys production, verifies deploy SHA. Never implementation assignee; never edits worker branches for them.
-- **bender**: implements code in a dedicated worktree on a local branch, commits explicit paths, runs tests. **Never pushes, merges, deploys, restarts prod, or writes PostgreSQL.**
-- **amy**: independent verifier on the exact candidate `candidate_sha` in a detached worktree. Never edits candidate code; runs gates and reports `BLESS` or `REFUSE` (`verdict` and 64-hex `candidate_sha` in completion metadata). **Amy's verdict is binding.** Never land a refused candidate; after **two amy refusals on the same card**, stop and escalate the exact dispute to the owner — never a third silent loop.
-- **dwight**: read-only live QA and design reviewer on deployed production. Checks `check-sha.sh` `verdict MATCH` at open and close (tolerates newer disjoint deploys by verifying reviewed PR is an ancestor and target files unchanged). Reports `verdict: "PASS"` or `"FIX-REQUIRED"` with narrow `passed_surfaces`, `failed_surfaces`, and `blocking_issues`.
-  - **Owner away rule (verbatim, 2026-12-30):** *"When you'd otherwise be ready to have me review something, have Dwight review it."* Dwight's `FIX-REQUIRED` triggers a narrow bender fix on only the failed surfaces → pre-gated amy BLESS → land/deploy → narrow Dwight re-review.
-- **fry**: briefs/spec shaping only; never touches git history.
-- Worker caps and hygiene: global Kanban cap **8 running tasks**, at most **4 concurrent benders** on strictly disjoint package directories. Fill free slots with `hermes kanban --board notthott dispatch` (**never `--max`** — that is a total active cap, not batch size). Give each worker its own unique server port; workers kill only their own PID (never `pkill`/`killall`).
+In `head/`:
+- `go tool templ generate` → commit generated `_templ.go` (never hand-edit) → `go tool templ generate && git diff --exit-code` must be clean.
+- `go build ./... && go vet ./...`
+- Hermetic tests: `TMPDIR=/home/ian/notthott-backups/go-tmp GOTMPDIR=/home/ian/notthott-backups/go-tmp env -u NOTTHOTT_DSN go test ./... -count=1` → all packages `ok`.
+- Live gates (with `NOTTHOTT_DSN` set): `go test ./internal/askengine -run '^TestAskEvalAll302Live$' -count=1 -v` (100% pass, currently 442 rows) and `python3 scripts/qa_truth_probe.py --base https://notthott.bot --expect-sha <64hex>` (`9/9`). CI runs Ask and `dbverify` against its own `pg18-postgis` service; live tests skip when `NOTTHOTT_DSN` is unset.
 
-## Git, PR, landing, and deployment
+Deploy and cutover runbook: `CONTRIBUTING.md` `## Production deployment and verification`. Build the slim `./cmd/notthott-serve` binary, verify `reprohash` against `canon-reprohash` before swapping, keep the `--addr unix:` drop-in and sidecar environment drop-ins, and finish with `check-sha.sh "<deployed-sha>"` (`verdict MATCH`) and `qa_truth_probe.py` (`9/9`). Never restart services while a live QA review or another cutover is in progress; pass the explicit target SHA to `check-sha.sh` so offline-only `origin/main` advances don't false-fail. Verify commits in a fresh detached worktree and never commit on the shared checkout.
 
-- **`main` is PR-gated** by GitHub ruleset `main-gate` (owner-managed): **pull request + green required status checks `test` and `head` + squash merge ONLY** (both enforced by `main-gate`; never merge with a failing check). Never push directly to `main`, never force-push, never rewrite published history.
-- `gh` CLI works with `GH_CONFIG_DIR=/home/ian/.config/gh` (account `damnithermes`, write — not admin). PR titles use `and` rather than `&`. Verify merges via `gh pr view <n> --json state,mergedAt,statusCheckRollup`.
-- Commit explicit paths in worktrees (`git worktree add --detach /home/ian/notthott-wt/<name> <sha>` or `git worktree add -b <branch> ... origin/main`) — never `git add -A` in the shared checkout (`/home/ian/projects/notthott`, whose local `main` tracks `origin/main`).
-- Never commit `sketches/` or local scratch directories (`.local/`, `qa-logs/`, `qa-tree/`, `repo/`, `wt-sweep/`).
-- Push verified work promptly as a branch (`land/<topic>`) and PR; land in batches rather than letting local `main` diverge for hours. Because squash merges mint new SHAs, verify **package git subtree hashes** on merged `origin/main` equal the blessed candidate's for every touched package (`git rev-parse origin/main:<pkg>` == `<blessed_sha>:<pkg>`).
-- After merge `git fetch origin` and **check `git log origin/main..main` before resetting local `main`** — never `reset --hard` away commits that landed mid-flight.
-- **A merge is not landed until deployed and verified:**
-  1. Cut over per the Production deployment steps in `CONTRIBUTING.md` (build `go-bin/notthott-go.next` from target `origin/main` SHA in deploy worktree, verify DB `reprohash` twice matches pin before swapping, back up then update only `NOTTHOTT_CODE_SHA` in `deploy.env`, install binary and `deploy.commit`, `systemctl --user restart notthott-go.service`; restore backed-up binary/commit/env/pin and restart on failure).
-  2. `bash /home/ian/notthott-serve/check-sha.sh` prints `verdict MATCH` (and `/api/v1/manifest` `code.sha` equals deployed SHA).
-  3. `TMPDIR=/home/ian/notthott-backups/go-tmp python3 scripts/qa_truth_probe.py --base https://notthott.bot --expect-sha <full64_deployed_sha>` prints `passed=9 failed=0`.
-
-## Verification discipline (code gates, not prose)
-
-- Pre-push in `head/`: `go tool templ generate` (commit generated `_templ.go`, never hand-edit) → `go tool templ generate && git diff --exit-code` clean; `go build ./... && go vet ./...`; hermetic `TMPDIR=/home/ian/notthott-backups/go-tmp GOTMPDIR=/home/ian/notthott-backups/go-tmp env -u NOTTHOTT_DSN go test ./... -count=1` → **all packages `ok`** (package count grows — never hardcode it).
-- Every bug fix ships a **Go regression gate test** failing on pre-fix code (`gatekit` or package harness for live checks). CI rejects new `scripts/verify_*.sh` files — never add shell verify gates or delete/weaken existing tests to pass.
-- Live Ask & truth gates (`NOTTHOTT_DSN` set): `cd head && NOTTHOTT_DSN=<dsn> go test ./internal/askengine -run '^TestAskEvalAll302Live$' -count=1 -v` (**100%** pass — current 442 rows) and `python3 scripts/qa_truth_probe.py --base <base-url>` (**9/9**). Ask is **deterministic** (no LLM in answers; extend eval rows, never loosen). `askengine/` Go logic stays 0-byte on presentation cards.
-- Wave/UI guards unless explicitly authorized: `browse_curation_gate_test.go` **0-byte** (pins `<p class="rmeta">` `of N results` == uncapped count and `?all=1` parity); `head/static/app.css` **0-byte** (prebuilt — use unique prefixed component `<style>` blocks); `apiv1/` and `/api/v1` JSON schemas unchanged (check JSON deep-equality when touching HTML); `<option value>` arrays and input `name`s verbatim.
-- Tests: aim for `amended_legacy_tests: []`. If locked spec and pinned legacy assertion truly conflict, surface it; equal-or-stricter amendments touch only the pinned literal (never loosen to set/substring) and are listed for amy audit.
-
-## House UI and presentation rules
-
-- Record links render **`[Name]`** in brackets with real `href`s (numeric `#id` sits outside `<a>`). Test links with HTTP **GET** (`HEAD` returns 405).
-- Provenance, source labels, build pins, SQL, hashes, and raw caveats stay **verbatim inside closed `<details>` drawers** — never deleted from HTML or API/DB payloads, and never shown outside drawers (`annot:`, `world:`, raw SQL, `client mask`, snake_case table headers). Use human labels (`Artifact`/`Heirloom` with values `6`/`7`, `Allowed classes`).
-- Never render page caps (`50`, `40`) as exact totals. On browse pages preserve `<p class="rmeta">` `... of N results` strings and honest states.
-- Tooltip hooks: load `/embed/tooltips.js` where used; `data-notthott` only on supported kinds (`item`, `spell`, `quest`, `npc` — preserve test-pinned hooks unchanged).
-- **Icons:** emit `<img src="/icons/<fdid>.png">` only if that PNG exists in the icon sidecar dir (`IconsHandler` `os.Stat`s per request — no restart needed to add PNGs); render a plain non-`data-icon-state` slot span or nothing otherwise (`records` browse tests forbid `data-icon-state="placeholder"`).
-- **Layout gates (UI changes):** Playwright at **1440, 390, 360px** with `<details>` closed and open: `scrollWidth <= innerWidth`, tables `scrollWidth <= parent.clientWidth+2`, cells `rect.right <= innerWidth+1`, **12px font floor** (also inside open drawers), **0 mid-word splits** via Range first/last char `top` (`break-word` + `word-break:normal` outside `<details>`; `overflow-wrap:anywhere` and `pre{white-space:pre-wrap}` inside `<details>` on `minmax(0,1fr)` tracks), 0 duplicate IDs, 0 `href="#"`, 0 `pageerror`s, Impeccable clean (no `nested-cards`/`cramped-padding`).
-- **htmx:** when partials return the target wrapper `<div id="id">` into `hx-target="#id"`, set `hx-swap="outerHTML"` so targets replace instead of nesting (browse forms use `hx-target="#browse-results" hx-swap="outerHTML"`).
-
-## Host environment gotchas (verified on this machine)
-
-- `/tmp` is a small quota tmpfs — **never use `/tmp`** for Go builds, Playwright user-data dirs, or screenshots. Use ext4 `TMPDIR=/home/ian/notthott-backups/go-tmp` (and `GOTMPDIR` same) and store evidence/screenshots outside repo under `/home/ian/notthott-backups/` or `/home/ian/notthott-design-lock/impl-shots/`.
-- Run Impeccable with a **non-hidden** ext4 temp dir (snap Chromium fails `SingletonLock` on hidden dirs like `.cache/...`): e.g. `TMPDIR=/home/ian/notthott-backups/go-tmp/imp-<name>` (create distinct dirs for parallel runs) and clean temp browser profiles after.
-- Playwright: `PYTHONPATH=/home/ian/.local/lib/python3.14/site-packages`, `/snap/bin/chromium`, `args=['--no-sandbox','--disable-gpu']`. Public `https://notthott.bot` returns 403 to default `urllib` UA — send `User-Agent: Mozilla/5.0`. For local prod review use `http://127.0.0.1:8123` (same deployed binary, no Cloudflare beacon DNS noise).
-- Foreground `terminal` rejects literal `&` in command strings (even inside JS `&&`): write Python script files to execute instead of inline `&&` shell chains.
-
-## Documentation and card token discipline (anti-creep)
-
-- Only `AGENTS.md` and `CONTRIBUTING.md` are general docs (plus legal/license notices and package-local README/pin files). **Never add `.md` docs back under `docs/` or root** (the only allowed root additions would be legal files explicitly requested by the owner).
-- Only **7 `.md` files** exist in git: this file, `CONTRIBUTING.md`, three legal notices (`THIRD_PARTY-NOTICES.md`, `ART-AND-TAKEDOWN-POLICY.md`, `NAME-CLEARANCE.md`), and the two `.github/ISSUE_TEMPLATE/*.md` files (plus `LICENSE`, non-md). Never add any other `.md` files — doc-lint, its manifest/test, package READMEs and validation logs were removed ("Go lower").
-- Put QA evidence, measurements, screenshots, and verification reports in **PR descriptions, Kanban metadata/comments, and ext4 paths outside the repo** — never commit dated report `.md` files. History of a verdict lives in PR/run records (immutable there, never rewritten).
-- **Bug → lesson rule (replaces old prose-appending mandate):** close every bug with fix + Go gate test + class-check grep. Do **not** append prose lessons to `AGENTS.md` or skill files per bug. Edit an existing line in `AGENTS.md` only when a standing rule itself changes; keep `AGENTS.md` and `CONTRIBUTING.md` under ~20 KB each.
-- **Cards stay small:** state goal, exact file allowlist + 0-byte guards, acceptance checks, and assigned port; point to `AGENTS.md`, `CONTRIBUTING.md`, and spec sections on disk by path rather than pasting boilerplate. Aim **<4,000 characters** per card body. Parallel waves stay inside the 8-worker / 4-bender caps.
-
-## Owner rulings (standing — one line each, supersede in place)
-
-- **2026-12-22:** Separation of powers — bender commits never pushes; amy verifies bindingly; orchestrator alone pushes/lands/deploys; amy REFUSE blocks landing (2 refusals escalate to owner).
-- **2026-12-22:** `main` ruleset `main-gate` active — PR + `test` green + squash merge only; never force-push; never push anything other than `ianweedlun/notthott`.
-- **2026-12-22:** Work lands, it doesn't go stale — push/land verified commits promptly rather than stacking local `main` for hours; a merge isn't landed until deployed with `check-sha.sh` `verdict MATCH`.
-- **2026-12-23:** New data sources prefer git-pinnable, actively maintained, license-clean upstreams; each enters as its own labeled layer cross-checking existing layers (never silently replacing one) with license recorded in `THIRD_PARTY-NOTICES.md`.
-- **2026-12-24:** Token-efficiency mandate — smaller cards, fewer sessions, less ceremony; owner ordered cleanups executed directly ("Just perform it now. I don't want the pipeline to have to improve itself."). Issues-to-PR for small independent fixes; thin cards; `amy` binding kept where warranted.
-- **2026-12-30:** Design-lock walk complete — owner locked S1 `C`, S2 `C`, S3 `C`, S4 `A`, S5 `B`, S6 `C`, S7 `B`, S8 `B` (all 4 S8 surfaces); implemented and deployed on `main` through PR #615 (spec reference files preserved outside repo at `/home/ian/notthott-design-lock/LOCKED-DESIGNS.md`; locked designs are settled — do not re-litigate). Search ranking unified tier-first across `/api/v1/search`, `/search`, and omnibar (`oracle2`).
-- **2026-12-30 (verbatim):** *"I'll be away from my desk for awhile. When you'd otherwise be ready to have me review something, have Dwight review it."* Dwight live reviews act in owner's place while owner is AFK; amy verdicts stay binding over Dwight.
-- **2026-12-31 (verbatim):** *"I only want us to only keep what is absolutely necessary. Start by throwing out all the existing documentation. Let's write a fresh AGENTS.md and CONTRIBUTING.md that matches the project state."* — supersedes all prior mandates to read or update `PLAN.md`/`FEATURES.md`/`ORACLE.md`/`DECISIONS-LOG.md`/`GOAL.md`/`docs/evidence` or append prose lessons to skill files per bug. Those files are deleted; rulings live only in this section. Follow-up "Go lower" removed validation markdown, package READMEs and the doc-lint script/test/manifest — only the 7 markdown files above remain.
-- 2026-01-01: Derived-synthesis layers (`oracle:synth-trainer`, `oracle:zone_levels`, `derived`, `derived_npc_levels`, `derived_quest_levels`, `derived_client_exploration`) get **Vault-only provenance** (`source_records` + `source_registry` + `source_license_evidence`, zero `statement_assertions`) — derivations are reference-layer provenance (Wikidata `P887 based on heuristic` analog), never independent corroboration (`v_source_corroboration.independent_sources` counts `DISTINCT origin_family`; our own output must never inflate it).
+Agent role, routing, and coordination rules for this machine live in the shared `notthott` skill (`/home/ian/notthott-shared-skills/notthott/SKILL.md`). Keep these docs present-tense and concise — record provenance history and rulings context in the skill references, not here.
