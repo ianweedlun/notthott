@@ -63,6 +63,7 @@ func main() {
 	dsn := flag.String("dsn", defaultDSN(), "PostgreSQL DSN (default: NOTTHOTT_DSN then DATABASE_URL)")
 	apply := flag.Bool("apply", false, "write to the database (default: dry-run, zero writes)")
 	layersFlag := flag.String("layers", "client:item-spell-trigger,world:cmangos,annot:whatitdrops,annot:dondata-quest-rates", "comma-separated registered layers")
+	scopesFlag := flag.String("scopes", "", "comma-separated registered (layer,kind,property) scope IDs (mutually exclusive with explicit --layers)")
 	expectHash := flag.String("expect-reprohash", "", "expected reprohash after promote (64-hex, --apply only)")
 	expectUnchanged := flag.Bool("expect-reprohash-unchanged", false, "require reprohash unchanged ( --apply only)")
 	allowProd := flag.Bool("allow-prod-canonical-promote", false, "allow --apply writes to the prod database (requires --confirm-db too)")
@@ -70,9 +71,25 @@ func main() {
 	codeSHA := flag.String("code-sha", "", "code SHA recorded in audit run (fallback NOTTHOTT_CODE_SHA)")
 	flag.Parse()
 
-	layers, err := validateFlags(*layersFlag, *apply, *expectHash, *expectUnchanged)
+	visited := map[string]bool{}
+	flag.Visit(func(f *flag.Flag) { visited[f.Name] = true })
+	scopedMode, err := resolveMode(visited["layers"], visited["scopes"])
 	if err != nil {
 		fatal(*dsn, err)
+	}
+
+	var layers []string
+	var scopes []string
+	if scopedMode {
+		scopes, err = validateScopeFlags(*scopesFlag, *apply, *expectHash, *expectUnchanged)
+		if err != nil {
+			fatal(*dsn, err)
+		}
+	} else {
+		layers, err = validateFlags(*layersFlag, *apply, *expectHash, *expectUnchanged)
+		if err != nil {
+			fatal(*dsn, err)
+		}
 	}
 	if *dsn == "" {
 		fatal(*dsn, fmt.Errorf("--dsn or NOTTHOTT_DSN or DATABASE_URL is required"))
@@ -100,7 +117,30 @@ func main() {
 	}
 
 	if !*apply {
+		if scopedMode {
+			res, err := pgcanonpromote.ScopedDryRun(ctx, pool, scopes)
+			if err != nil {
+				fatal(*dsn, err)
+			}
+			b, _ := json.MarshalIndent(res, "", "  ")
+			fmt.Println(string(b))
+			return
+		}
 		res, err := pgcanonpromote.DryRun(ctx, pool, layers)
+		if err != nil {
+			fatal(*dsn, err)
+		}
+		b, _ := json.MarshalIndent(res, "", "  ")
+		fmt.Println(string(b))
+		return
+	}
+	if scopedMode {
+		res, err := pgcanonpromote.ScopedApply(ctx, pool, pgcanonpromote.ScopedApplyOptions{
+			Scopes:                   scopes,
+			CodeSHA:                  *codeSHA,
+			ExpectReprohash:          *expectHash,
+			ExpectReprohashUnchanged: *expectUnchanged,
+		})
 		if err != nil {
 			fatal(*dsn, err)
 		}
