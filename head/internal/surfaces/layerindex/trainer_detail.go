@@ -168,7 +168,7 @@ func handleTrainerDetail(w http.ResponseWriter, r *http.Request) {
 		_ = TrainerNotFoundPage(render.PageMeta{Title: fmt.Sprintf("Trainer #%d not available", id), Build: meta.TargetBuild, StatementCount: meta.StatementCount}, id).Render(ctx, w)
 		return
 	}
-	vm := buildTrainerDetailVM(id, core, meta)
+	vm := buildTrainerDetailVM(id, core, meta, skillNamesForTrainer(ctx, pool, core))
 	enrichTrainerDetailCrafted(ctx, pool, &vm)
 	if vm.Name != "" {
 		pageMeta.Title = vm.Name
@@ -186,7 +186,11 @@ func writeTrainerLayerUnavailable(w http.ResponseWriter, r *http.Request, id int
 		fmt.Sprintf("Trainer #%d is temporarily unavailable — the held trainer layer (oracle:trainers) could not be read.", id))
 }
 
-func buildTrainerDetailVM(id int64, core *oracle2.TrainerRecordCore, meta oracle2.BuildMeta) TrainerDetailVM {
+func buildTrainerDetailVM(id int64, core *oracle2.TrainerRecordCore, meta oracle2.BuildMeta, skillNames ...map[int64]string) TrainerDetailVM {
+	var skillNameMap map[int64]string
+	if len(skillNames) > 0 && skillNames[0] != nil {
+		skillNameMap = skillNames[0]
+	}
 	vm := TrainerDetailVM{
 		ID:              id,
 		Availability:    core.Availability,
@@ -277,7 +281,7 @@ func buildTrainerDetailVM(id int64, core *oracle2.TrainerRecordCore, meta oracle
 				Name:      anyString(s["name"]),
 				Level:     dashIfEmpty(anyStringOr(s["level"], "")),
 				Fee:       formatCopperAny(s["fee_copper"]),
-				SkillLine: trainerSkillLineLabel(s["skill_line"]),
+				SkillLine: trainerSkillLineLabelWithNames(s["skill_line"], skillNameMap),
 			}
 			vm.ClassSpells = append(vm.ClassSpells, sp)
 		}

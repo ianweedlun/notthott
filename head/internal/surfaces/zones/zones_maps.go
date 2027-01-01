@@ -2,6 +2,7 @@ package zones
 
 import (
 	"fmt"
+	"log"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -95,9 +96,10 @@ func handleMapsGallery(w http.ResponseWriter, r *http.Request) {
 		queryFilter.Page = 1
 	}
 	var (
-		meta oracle2.BuildMeta
-		opts oracle2.ZoneBrowseOptions
-		res  oracle2.ZoneBrowseResult
+		meta     oracle2.BuildMeta
+		opts     oracle2.ZoneBrowseOptions
+		res      oracle2.ZoneBrowseResult
+		mapNames map[int64]string
 	)
 	if q, ok := getQuerier(r.Context()); ok {
 		meta, err = q.QueryBuildMeta(r.Context())
@@ -120,13 +122,21 @@ func handleMapsGallery(w http.ResponseWriter, r *http.Request) {
 		if err == nil {
 			res, err = oracle2.QueryZonesBrowse(r.Context(), pool, queryFilter)
 		}
+		if err == nil {
+			var loadErr error
+			mapNames, loadErr = loadZoneMapNames(r.Context(), pool)
+			if loadErr != nil {
+				log.Printf("maps: load map names: %v", loadErr)
+				mapNames = nil
+			}
+		}
 	}
 	if err != nil {
 		http.Error(w, "database error", http.StatusInternalServerError)
 		return
 	}
 
-	controls, hasFilters := buildControls(opts, filter)
+	controls, hasFilters := buildControls(opts, filter, mapNames)
 	lastPage := zoneLastPage(res.Total, res.PageSize)
 	pageMeta := render.PageMeta{
 		Title: "Maps", Build: meta.TargetBuild, StatementCount: meta.StatementCount,

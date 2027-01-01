@@ -9,62 +9,34 @@ import (
 	"strings"
 
 	"github.com/ianweedlun/notthott/head/internal/oracle2"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// trainerSkillLineNames maps held skill_line IDs to their client SkillLine
-// display names. The profession/riding entries are the exact names held in
-// skill_line.rank_trainers statements (kind='skill_line') and in
-// item_source.crafted_by recipes (skill_line_name_source "client SkillLine
-// 1.60.1.71619") — verified against the live statement store, never guessed.
-// Class-school lines (e.g. 6, 8, 237 on a Mage trainer) have no such held
-// name map in this repo/DB, so they fall back to a clean human label rather
-// than a bare engine number outside a provenance drawer.
-var trainerSkillLineNames = map[int64]string{
-	129: "First Aid",
-	148: "Horse Riding",
-	149: "Wolf Riding",
-	150: "Tiger Riding",
-	152: "Ram Riding",
-	164: "Blacksmithing",
-	165: "Leatherworking",
-	171: "Alchemy",
-	182: "Herbalism",
-	185: "Cooking",
-	186: "Mining",
-	197: "Tailoring",
-	202: "Engineering",
-	333: "Enchanting",
-	356: "Fishing",
-	393: "Skinning",
-	533: "Raptor Riding",
-	553: "Mechanostrider Piloting",
-	554: "Undead Horsemanship",
-	762: "Riding",
-}
-
-// trainerSkillLineLabelForID returns a human label for a skill_line ID. It
-// never returns a bare digit-only string: known IDs map to their held
-// SkillLine name, unknown positive IDs fall back to "Class spell", and
-// non-positive IDs fall back to "—".
-func trainerSkillLineLabelForID(id int64) string {
+// trainerSkillLineLabelForIDWithNames returns a human label for a skill_line
+// ID. It never returns a bare digit-only string: known IDs map to their
+// held SkillLine name (read from the PostgreSQL Assertion Ledger), unknown
+// positive IDs fall back to "Class spell", and non-positive IDs fall back
+// to "—".
+func trainerSkillLineLabelForIDWithNames(id int64, names map[int64]string) string {
 	if id <= 0 {
 		return "—"
 	}
-	if name, ok := trainerSkillLineNames[id]; ok {
+	if name, ok := names[id]; ok {
 		return name
 	}
 	return "Class spell"
 }
 
-// trainerSkillLineLabel normalizes a raw skill_line value (int64, float64,
-// numeric string, or a human string such as "Cooking") to a clean label.
+// trainerSkillLineLabelWithNames normalizes a raw skill_line value (int64,
+// float64, numeric string, or a human string such as "Cooking") to a clean
+// label using the supplied Ledger skill-line name dictionary.
 // Digit-only values are never returned outside provenance drawers.
-func trainerSkillLineLabel(v any) string {
+func trainerSkillLineLabelWithNames(v any, names map[int64]string) string {
 	if id, ok := anyInt64OK(v); ok {
 		// A string value that anyInt64OK parsed is digit-only by
 		// construction; treat it exactly like the numeric ID.
-		return trainerSkillLineLabelForID(id)
+		return trainerSkillLineLabelForIDWithNames(id, names)
 	}
 	if s := strings.TrimSpace(anyString(v)); s != "" {
 		if isAllDigits(s) {
@@ -73,6 +45,81 @@ func trainerSkillLineLabel(v any) string {
 		return s
 	}
 	return "—"
+}
+
+// querySkillLineNames reads client SkillLine names from the PostgreSQL
+// Assertion Ledger (kind='skill_line', property='name',
+// origin_key='client-db2-skill-line', rank='preferred', layer='client'), keyed by
+// SkillLine ID. When ids is non-empty the lookup is an indexed
+// entity_id = ANY(...) point lookup; empty ids loads the full (small)
+// label dictionary.
+func querySkillLineNames(ctx context.Context, pool *pgxpool.Pool, ids []int64) (map[int64]string, error) {
+	if pool == nil {
+		return nil, nil
+	}
+	const baseSQL = `SELECT entity_id, value_json #>> '{}' FROM public.statement_assertions WHERE kind = 'skill_line' AND property = 'name' AND origin_key = 'client-db2-skill-line' AND rank = 'preferred' AND layer = 'client'`
+	var (
+		rows pgx.Rows
+		qerr error
+	)
+	if len(ids) == 0 {
+		pgRows, err := pool.Query(ctx, baseSQL)
+		rows, qerr = pgRows, err
+	} else {
+		idStrs := make([]string, 0, len(ids))
+		for _, id := range ids {
+			idStrs = append(idStrs, strconv.FormatInt(id, 10))
+		}
+		pgRows, err := pool.Query(ctx, baseSQL+` AND entity_id = ANY($1::text[])`, idStrs)
+		rows, qerr = pgRows, err
+	}
+	if qerr != nil {
+		return nil, fmt.Errorf("query skill line names: %w", qerr)
+	}
+	defer rows.Close()
+	names := map[int64]string{}
+	for rows.Next() {
+		var entityID, name string
+		if err := rows.Scan(&entityID, &name); err != nil {
+			return nil, fmt.Errorf("scan skill line names: %w", err)
+		}
+		if id, perr := strconv.ParseInt(strings.TrimSpace(entityID), 10, 64); perr == nil {
+			names[id] = name
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("skill line name rows: %w", err)
+	}
+	return names, nil
+}
+
+// skillNamesForTrainer batch-loads Ledger SkillLine names for the distinct
+// skill_line IDs in core's class-trainer spells. On any failure it logs and
+// returns nil so labels fall back to "Class spell" rather than failing the
+// trainer page.
+func skillNamesForTrainer(ctx context.Context, pool *pgxpool.Pool, core *oracle2.TrainerRecordCore) map[int64]string {
+	if pool == nil || core == nil {
+		return nil
+	}
+	seen := map[int64]bool{}
+	var ids []int64
+	if ct := anyMap(core.ClassTrainer); ct != nil {
+		for _, s := range anyMapSlice(ct["spells"]) {
+			if sid, ok := anyInt64OK(s["skill_line"]); ok && sid > 0 && !seen[sid] {
+				seen[sid] = true
+				ids = append(ids, sid)
+			}
+		}
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	names, err := querySkillLineNames(ctx, pool, ids)
+	if err != nil {
+		log.Printf("trainer detail skill line names: %v", err)
+		return nil
+	}
+	return names
 }
 
 func isAllDigits(s string) bool {
@@ -215,11 +262,6 @@ SELECT entity_id, value_json::text
 				continue
 			}
 			skillName := strings.TrimSpace(rec.SkillLineName)
-			if skillName == "" {
-				if known, isKnown := trainerSkillLineNames[rec.SkillLine]; isKnown {
-					skillName = known
-				}
-			}
 			c := TrainerCraftedVM{
 				ItemID:        itemID,
 				SkillLine:     rec.SkillLine,
@@ -240,6 +282,35 @@ SELECT entity_id, value_json::text
 		return nil, nil, fmt.Errorf("trainer crafted_by rows: %w", err)
 	}
 	rows.Close()
+
+	// Fill any missing SkillLine names from the Assertion Ledger in one
+	// indexed batch lookup. A Ledger failure degrades to the held recipe
+	// name (possibly empty) rather than dropping all crafted enrichment.
+	missingSkillIDs := map[int64]bool{}
+	for _, c := range crafted {
+		if c.SkillLineName == "" && c.SkillLine > 0 {
+			missingSkillIDs[c.SkillLine] = true
+		}
+	}
+	if len(missingSkillIDs) > 0 {
+		missingIDs := make([]int64, 0, len(missingSkillIDs))
+		for id := range missingSkillIDs {
+			missingIDs = append(missingIDs, id)
+		}
+		skillNames, skillErr := querySkillLineNames(ctx, pool, missingIDs)
+		if skillErr != nil {
+			log.Printf("trainer crafted skill line names: %v", skillErr)
+		} else {
+			for spellID, c := range crafted {
+				if c.SkillLineName == "" {
+					if name, ok := skillNames[c.SkillLine]; ok {
+						c.SkillLineName = name
+						crafted[spellID] = c
+					}
+				}
+			}
+		}
+	}
 
 	if len(itemIDSet) == 0 {
 		return crafted, names, nil
