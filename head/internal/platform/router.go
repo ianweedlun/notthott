@@ -48,6 +48,9 @@ func URLParam(r *http.Request, key string) string {
 // NewRouter builds the HTTP handler for the server, registering /health, /healthz,
 // /static/*, and every surface route group (icons/compression via fronting Nginx), injecting pool into contexts.
 func NewRouter(pool *pgxpool.Pool, routeGroups ...[]Route) http.Handler {
+	if pool != nil {
+		SetDefaultPool(pool)
+	}
 	var pinger Pinger
 	if pool != nil {
 		pinger = pool
