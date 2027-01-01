@@ -8,8 +8,11 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/ianweedlun/notthott/head/internal/oracle2"
+	"github.com/ianweedlun/notthott/head/internal/platform"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 const trainersInPlaceCSVName = "ask-eval-22-trainers-in-place.csv"
@@ -174,11 +177,20 @@ func TestTrainersInPlaceRoutingHermetic(t *testing.T) {
 
 func inPlaceHermeticFixture(t *testing.T) (oracle2.TrainerInPlaceIndex, oracle2.TrainerInPlacePG, map[int64]string) {
 	t.Helper()
-	path := filepath.Join(t.TempDir(), "in-place-fixture.sqlite")
-	if err := oracle2.WriteTrainerInPlaceFixture(path); err != nil {
+	pool := openHeldTrainersTestPool(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	_, cleanup, err := oracle2.WriteTrainerInPlaceFixturePG(ctx, pool)
+	if err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("NOTTHOTT_HELD_SQLITE", path)
+	t.Cleanup(func() {
+		cctx, ccancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer ccancel()
+		if err := cleanup(cctx); err != nil {
+			t.Errorf("cleanup in-place fixture: %v", err)
+		}
+	})
 
 	// Collect all 502 export rows through the slice-1 reader itself (3 pages of 200).
 	var allRows []oracle2.TrainerInPlaceRow
@@ -335,4 +347,25 @@ func TestTrainersInPlaceProjectionHermetic(t *testing.T) {
 	if idxZero.Total != 118 || idxNull.Total != 86 || full.Counts.ZoneZero != 118 || full.Counts.ZoneNull != 86 {
 		t.Fatalf("NULL vs 0 buckets conflated: zero=%d null=%d counts=%+v", idxZero.Total, idxNull.Total, full.Counts)
 	}
+}
+
+// openHeldTrainersTestPool opens the isolated PG sidecar test pool from
+// ORACLE2_TRAINERS_TEST_PG_DSN (skipping cleanly when unset) and registers it
+// as the process-default pool the ctx-less held readers use.
+func openHeldTrainersTestPool(t *testing.T) *pgxpool.Pool {
+	t.Helper()
+	dsn := strings.TrimSpace(os.Getenv("ORACLE2_TRAINERS_TEST_PG_DSN"))
+	if dsn == "" {
+		t.Skip("ORACLE2_TRAINERS_TEST_PG_DSN not set")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	pool, err := pgxpool.New(ctx, dsn)
+	if err != nil {
+		t.Fatalf("open ORACLE2_TRAINERS_TEST_PG_DSN pool: %v", err)
+	}
+	prev := platform.DefaultPool()
+	platform.SetDefaultPool(pool)
+	t.Cleanup(func() { platform.SetDefaultPool(prev); pool.Close() })
+	return pool
 }

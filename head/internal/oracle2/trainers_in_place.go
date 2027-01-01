@@ -2,13 +2,17 @@ package oracle2
 
 import (
 	"context"
-	"database/sql"
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
+	"os"
 	"sort"
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -116,7 +120,7 @@ type trainerInPlaceExportRow struct {
 	id    int64
 	name  string
 	label string
-	zone  sql.NullInt64
+	zone  *int64
 }
 
 // QueryTrainersInPlaceExport reads the pinned held export (read-only, no
@@ -132,13 +136,13 @@ func QueryTrainersInPlaceExport(page, pageSize int, f TrainerInPlaceFilters) (Tr
 	if pageSize < 1 || pageSize > 200 {
 		pageSize = 50
 	}
-	db, err := OpenHeldOracle()
+	pool, ctx, cancel, err := heldPoolOrErr()
 	if err != nil {
 		return TrainerInPlaceIndex{}, err
 	}
-	defer db.Close()
+	defer cancel()
 
-	rows, err := db.Query(`SELECT id, COALESCE(name,''), COALESCE(subname,''), zone FROM npcs WHERE subname LIKE '%Trainer%'`)
+	rows, err := pool.Query(ctx, `SELECT id, COALESCE(name,''), COALESCE(subname,''), zone FROM public.pg_held_oracle_npcs WHERE origin_key = $1 AND `+heldSnapshotFilter("pg_held_oracle_npcs")+` AND subname ILIKE '%Trainer%' ORDER BY id`, heldOracleOriginKey)
 	if err != nil {
 		return TrainerInPlaceIndex{}, fmt.Errorf("query trainers.in_place export: %w", err)
 	}
@@ -204,8 +208,8 @@ func QueryTrainersInPlaceExport(page, pageSize int, f TrainerInPlaceFilters) (Tr
 			Label:  nilIfEmptyPtr(r.label),
 			Source: trainersInPlaceSource,
 		}
-		if r.zone.Valid {
-			z := r.zone.Int64
+		if r.zone != nil {
+			z := *r.zone
 			row.ZoneID = &z
 			if z == 0 {
 				row.ZoneState = "zero"
@@ -224,17 +228,17 @@ func trainerInPlaceExportCounts(all []trainerInPlaceExportRow) TrainerInPlaceCou
 	c := TrainerInPlaceCounts{Total: int64(len(all))}
 	zones := map[int64]struct{}{}
 	for _, r := range all {
-		if !r.zone.Valid {
+		if r.zone == nil {
 			c.ZoneNull++
 			continue
 		}
-		if r.zone.Int64 == 0 {
+		if *r.zone == 0 {
 			c.ZoneZero++
 			continue
 		}
 		c.ZonedGT0++
-		zones[r.zone.Int64] = struct{}{}
-		if r.zone.Int64 == 40 {
+		zones[*r.zone] = struct{}{}
+		if *r.zone == 40 {
 			c.WestfallZone40++
 		}
 	}
@@ -242,16 +246,16 @@ func trainerInPlaceExportCounts(all []trainerInPlaceExportRow) TrainerInPlaceCou
 	return c
 }
 
-func trainerInPlaceZoneMatches(zone sql.NullInt64, zf trainerInPlaceZoneFilter) bool {
+func trainerInPlaceZoneMatches(zone *int64, zf trainerInPlaceZoneFilter) bool {
 	switch zf.mode {
 	case "all":
 		return true
 	case "unknown":
-		return !zone.Valid
+		return zone == nil
 	case "zero":
-		return zone.Valid && zone.Int64 == 0
+		return zone != nil && *zone == 0
 	default:
-		return zone.Valid && zone.Int64 == zf.id
+		return zone != nil && *zone == zf.id
 	}
 }
 
@@ -370,8 +374,8 @@ func queryTrainersInPlacePG(ctx context.Context, pool *pgxpool.Pool) (TrainerInP
 			id        string
 			subname   string
 			layer     string
-			zoneID    sql.NullString
-			zoneLayer sql.NullString
+			zoneID    *string
+			zoneLayer *string
 		)
 		if err := rows.Scan(&id, &subname, &layer, &zoneID, &zoneLayer); err != nil {
 			return out, fmt.Errorf("scan trainers.in_place pg row: %w", err)
@@ -382,8 +386,8 @@ func queryTrainersInPlacePG(ctx context.Context, pool *pgxpool.Pool) (TrainerInP
 		}
 		out.Labels[eid] = subname
 		out.Layers[eid] = layer
-		if zoneID.Valid {
-			zid, err := parsePGZoneID(zoneID.String)
+		if zoneID != nil {
+			zid, err := parsePGZoneID(*zoneID)
 			if err != nil {
 				return out, err
 			}
@@ -751,25 +755,25 @@ func TrainersInPlaceDivergenceFromIndex(idx TrainerInPlaceIndex, pg TrainerInPla
 func QueryTrainersInPlaceFacets() (map[string]int64, map[int64]int64, error) {
 	labels := map[string]int64{}
 	zones := map[int64]int64{}
-	db, err := OpenHeldOracle()
+	pool, ctx, cancel, err := heldPoolOrErr()
 	if err != nil {
 		return nil, nil, err
 	}
-	defer db.Close()
-	rows, err := db.Query(`SELECT subname, zone FROM npcs WHERE subname LIKE '%Trainer%'`)
+	defer cancel()
+	rows, err := pool.Query(ctx, `SELECT COALESCE(subname,''), zone FROM public.pg_held_oracle_npcs WHERE origin_key = $1 AND `+heldSnapshotFilter("pg_held_oracle_npcs")+` AND subname ILIKE '%Trainer%'`, heldOracleOriginKey)
 	if err != nil {
 		return nil, nil, fmt.Errorf("query trainers.in_place facets: %w", err)
 	}
 	defer rows.Close()
 	for rows.Next() {
 		var sub string
-		var zone sql.NullInt64
+		var zone *int64
 		if err := rows.Scan(&sub, &zone); err != nil {
 			return nil, nil, fmt.Errorf("scan trainers.in_place facet: %w", err)
 		}
 		labels[sub]++
-		if zone.Valid && zone.Int64 > 0 {
-			zones[zone.Int64]++
+		if zone != nil && *zone > 0 {
+			zones[*zone]++
 		}
 	}
 	if err := rows.Err(); err != nil {
@@ -778,47 +782,33 @@ func QueryTrainersInPlaceFacets() (map[string]int64, map[int64]int64, error) {
 	return labels, zones, nil
 }
 
-// inPlaceFixtureSchema creates the npcs table exactly as the pinned export
-// shapes it (zone INTEGER NULLABLE so NULL and 0 stay distinct).
-const inPlaceFixtureSchema = `
-CREATE TABLE npcs (
-    id INTEGER PRIMARY KEY,
-    name TEXT,
-    zone INTEGER,
-    subname TEXT,
-    present_in TEXT NOT NULL
-);`
-
-// WriteTrainerInPlaceFixture writes a deterministic npcs fixture shaped like
-// the pinned export: 502 labels = 298 zoned / 118 zone 0 / 86 NULL, with
+// WriteTrainerInPlaceFixturePG seeds a deterministic pg_held_oracle_npcs
+// fixture shaped like the pinned export under a fresh source_snapshots row
+// for the held origin: 502 labels = 298 zoned / 118 zone 0 / 86 NULL, with
 // 1519=32, 1537=32, 1637=30 and 12=15, zone 40 empty, and the 7 export-only
 // polestar ids present as NULL (251366, 251902, 254360, 255002, 256518,
 // 258934, 263645). 3702 is deliberately NOT in the export: it is PG-only at
-// zone 148. A gate test supplies the PG winning view as
-// (export ids minus the 7 export-only ids) plus those 6 NULL ids and 3702,
-// which yields the contract's 14-id divergence.
-func WriteTrainerInPlaceFixture(path string) error {
-	db, err := sql.Open("sqlite", "file:"+path+"?mode=rwc")
-	if err != nil {
-		return err
+// zone 148. Because production reads the latest snapshot for the origin, the
+// fresh snapshot (higher id) wins while it exists; the returned cleanup
+// deletes exactly this fixture's snapshot (sidecar rows cascade) and asserts
+// the deleted row counts, so no fixture row leaks into the real snapshot.
+func WriteTrainerInPlaceFixturePG(ctx context.Context, pool *pgxpool.Pool) (int64, func(context.Context) error, error) {
+	if pool == nil {
+		return 0, nil, fmt.Errorf("WriteTrainerInPlaceFixturePG: nil pool")
 	}
-	defer db.Close()
-	if _, err := db.Exec(inPlaceFixtureSchema); err != nil {
-		return err
+	// Build the full row set first, then seed snapshot + rows in ONE
+	// transaction via CopyFrom: concurrent test processes sharing the
+	// isolated DB only ever see the fixture fully committed or not at all
+	// (latest-snapshot readers never observe a partial fixture).
+	type fixtureRow struct {
+		id   int64
+		zone *int64
+		sub  string
 	}
-	if _, err := db.Exec(`BEGIN`); err != nil {
-		return err
-	}
-	defer db.Exec(`ROLLBACK`)
+	rows := make([]fixtureRow, 0, 502)
 	nextID := int64(1000)
-	insert := func(zone sql.NullInt64, sub string) (int64, error) {
-		if _, err := db.Exec(`INSERT INTO npcs (id, name, zone, subname, present_in) VALUES (?, ?, ?, ?, 'world:polestar')`,
-			nextID, fmt.Sprintf("Fixture NPC %d", nextID), zone, sub); err != nil {
-			return 0, err
-		}
-		id := nextID
-		nextID++
-		return id, nil
+	add := func(id int64, zone *int64, sub string) {
+		rows = append(rows, fixtureRow{id: id, zone: zone, sub: sub})
 	}
 	zoneCounts := []struct {
 		zone int64
@@ -827,40 +817,80 @@ func WriteTrainerInPlaceFixture(path string) error {
 	// 495 common rows: 298 zoned / 118 zero / 79 NULL.
 	for _, zc := range zoneCounts {
 		for i := 0; i < zc.n; i++ {
-			if _, err := insert(sql.NullInt64{Int64: zc.zone, Valid: true}, "Mining Trainer"); err != nil {
-				return err
-			}
+			z := zc.zone
+			add(nextID, &z, "Mining Trainer")
+			nextID++
 		}
 	}
 	other := []int64{2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 16, 17, 18, 19}
 	for i := 0; i < 40; i++ {
 		z := other[i%len(other)]
-		if _, err := insert(sql.NullInt64{Int64: z, Valid: true}, "Fishing Trainer"); err != nil {
-			return err
-		}
+		add(nextID, &z, "Fishing Trainer")
+		nextID++
 	}
+	zero := int64(0)
 	for i := 0; i < 118; i++ {
-		if _, err := insert(sql.NullInt64{Int64: 0, Valid: true}, "Warrior Trainer"); err != nil {
-			return err
-		}
+		add(nextID, &zero, "Warrior Trainer")
+		nextID++
 	}
 	for i := 0; i < 79; i++ {
-		if _, err := insert(sql.NullInt64{}, "Hunter Trainer"); err != nil {
-			return err
-		}
+		add(nextID, nil, "Hunter Trainer")
+		nextID++
 	}
 	// 7 export-only NULL ids.
 	exportOnly := []int64{251366, 251902, 254360, 255002, 256518, 258934, 263645}
+	labels := []string{"Shaman Trainer", "Warrior Trainer", "Hunter Trainer", "Rogue Trainer", "Pet Trainer", "Warlock Trainer", "Fishing Trainer"}
 	for i, id := range exportOnly {
-		if _, err := db.Exec(`INSERT INTO npcs (id, name, zone, subname, present_in) VALUES (?, ?, NULL, ?, 'world:polestar')`,
-			id, fmt.Sprintf("Fixture NPC %d", id), []string{"Shaman Trainer", "Warrior Trainer", "Hunter Trainer", "Rogue Trainer", "Pet Trainer", "Warlock Trainer", "Fishing Trainer"}[i]); err != nil {
-			return err
+		add(id, nil, labels[i])
+	}
+
+	token := fmt.Sprintf("%d-%d", os.Getpid(), time.Now().UnixNano())
+	sum := sha256.Sum256([]byte(token))
+	filePath := "/tmp/held-trainers-fixture-" + token
+	fileSHA := hex.EncodeToString(sum[:])
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		return 0, nil, fmt.Errorf("begin fixture tx: %w", err)
+	}
+	defer tx.Rollback(ctx)
+	var snapshotID int64
+	if err := tx.QueryRow(ctx, `INSERT INTO public.source_snapshots (origin_key, source_commit, client_build, file_path, file_sha256, parser_version, row_count) VALUES ($1, '', '1.60.1.71619', $2, $3, 'test', 502) RETURNING snapshot_id`, heldOracleOriginKey, filePath, fileSHA).Scan(&snapshotID); err != nil {
+		return 0, nil, fmt.Errorf("create fixture snapshot: %w", err)
+	}
+	inserted := int64(0)
+	cleanup := func(cctx context.Context) error {
+		ct, err := pool.Exec(cctx, `DELETE FROM public.pg_held_oracle_npcs WHERE snapshot_id = $1`, snapshotID)
+		if err != nil {
+			return fmt.Errorf("cleanup fixture npcs: %w", err)
 		}
+		if ct.RowsAffected() != inserted {
+			return fmt.Errorf("cleanup fixture npcs deleted %d rows, want %d seeded", ct.RowsAffected(), inserted)
+		}
+		ct, err = pool.Exec(cctx, `DELETE FROM public.source_snapshots WHERE snapshot_id = $1`, snapshotID)
+		if err != nil {
+			return fmt.Errorf("cleanup fixture snapshot: %w", err)
+		}
+		if ct.RowsAffected() != 1 {
+			return fmt.Errorf("cleanup fixture snapshot deleted %d rows, want 1", ct.RowsAffected())
+		}
+		return nil
 	}
-	if _, err := db.Exec(`COMMIT`); err != nil {
-		return err
+	copyRows := make([][]any, 0, len(rows))
+	for _, r := range rows {
+		copyRows = append(copyRows, []any{heldOracleOriginKey, snapshotID, r.id, fmt.Sprintf("Fixture NPC %d", r.id), r.zone, r.sub, int64(0), "", "", "", "world:polestar"})
 	}
-	return nil
+	n, err := tx.CopyFrom(ctx, pgx.Identifier{"public", "pg_held_oracle_npcs"}, []string{"origin_key", "snapshot_id", "id", "name", "zone", "subname", "spawn_count", "rare_status", "rare_src", "rare_build", "present_in"}, pgx.CopyFromRows(copyRows))
+	if err != nil {
+		return 0, nil, fmt.Errorf("seed fixture npcs: %w", err)
+	}
+	inserted = n
+	if inserted != int64(len(rows)) {
+		return 0, nil, fmt.Errorf("seed fixture npcs inserted %d rows, want %d", inserted, len(rows))
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return 0, nil, fmt.Errorf("commit fixture: %w", err)
+	}
+	return snapshotID, cleanup, nil
 }
 
 // Divergent fixture ids a gate test asserts on.

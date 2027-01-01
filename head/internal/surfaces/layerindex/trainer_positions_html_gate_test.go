@@ -8,7 +8,6 @@ import (
 	"testing"
 
 	"github.com/ianweedlun/notthott/head/internal/gatekit"
-	"github.com/ianweedlun/notthott/head/internal/oracle2"
 )
 
 // TestTrainerPositionRowMapping pins the pure mapping from an API position map
@@ -109,17 +108,11 @@ func TestTrainerPositionsHTMLGate(t *testing.T) {
 	pool := gatekit.ReadOnlyPool(t) // skips cleanly when no live DSN is configured
 	base := gatekit.StartServer(t)  // skips cleanly when no live DSN is configured
 
-	held, err := oracle2.OpenHeldOracle()
-	if err != nil {
-		t.Fatalf("open held trainer layer: %v", err)
-	}
-	defer held.Close()
-
-	// Same source as QueryTrainerRecordCore: the held oracle_trainers
-	// positions_json column, read-only.
-	rows, err := held.Query(`SELECT npc_id, positions_json FROM oracle_trainers
-WHERE positions_json IS NOT NULL AND trim(positions_json) NOT IN ('', 'null', '[]')
-ORDER BY npc_id LIMIT ?`, 10)
+	// Same source as QueryTrainerRecordCore: the held sidecar trainers
+	// positions_json column, read from the live pool gatekit opened.
+	rows, err := pool.Query(t.Context(), `SELECT npc_id, positions_json FROM public.pg_held_oracle_trainers
+WHERE origin_key = 'held-oracle-v14-20261223' AND positions_json IS NOT NULL AND trim(positions_json) NOT IN ('', 'null', '[]')
+ORDER BY npc_id LIMIT 10`)
 	if err != nil {
 		t.Fatalf("query sampled trainers with positions: %v", err)
 	}

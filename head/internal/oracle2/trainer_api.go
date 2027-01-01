@@ -2,14 +2,13 @@ package oracle2
 
 import (
 	"context"
-	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
 
-	_ "modernc.org/sqlite"
-
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -78,20 +77,24 @@ type trainerLayerPins struct {
 	surfaceStates map[string]string
 }
 
-func readTrainerLayerPins(db *sql.DB) trainerLayerPins {
+func readTrainerLayerPins(ctx context.Context, pool *pgxpool.Pool) trainerLayerPins {
 	pins := trainerLayerPins{surfaceStates: map[string]string{}}
-	rows, err := db.Query(`SELECT key, value FROM _meta`)
+	if pool == nil {
+		return pins
+	}
+	rows, err := pool.Query(ctx, `SELECT meta_key, meta_value FROM public.pg_held_oracle_meta WHERE origin_key = $1 AND `+heldSnapshotFilter("pg_held_oracle_meta"), heldOracleOriginKey)
 	if err != nil {
 		return pins
 	}
 	defer rows.Close()
 	meta := map[string]string{}
 	for rows.Next() {
-		var k, v string
+		var k string
+		var v *string
 		if err := rows.Scan(&k, &v); err != nil {
 			continue
 		}
-		meta[k] = v
+		meta[k] = stringOrEmpty(v)
 	}
 	if inputs, ok := parseJSONMap(meta["inputs_json"]); ok {
 		if eg, ok := asJSONMap(inputs["eglink"]); ok {
@@ -177,19 +180,20 @@ func queryTrainersIndexAPI(page, pageSize int, zone TrainerZone) (*TrainerIndexA
 	if pageSize < 1 || pageSize > 200 {
 		pageSize = 50
 	}
-	db, err := OpenHeldOracle()
+	pool, ctx, cancel, err := heldPoolOrErr()
 	if err != nil {
 		return nil, err
 	}
-	defer db.Close()
+	defer cancel()
 
-	pins := readTrainerLayerPins(db)
+	pins := readTrainerLayerPins(ctx, pool)
 
-	rows, err := db.Query(`
+	rows, err := pool.Query(ctx, `
 SELECT npc_id, name_oracle, eg_present, trainer_type, tradeskill, services_count,
        sources_players, last_seen, cjber_class, cjber_trainer_index, cjber_sets_json
-FROM oracle_trainers
-ORDER BY npc_id ASC`)
+FROM public.pg_held_oracle_trainers
+WHERE origin_key = $1 AND `+heldSnapshotFilter("pg_held_oracle_trainers")+`
+ORDER BY npc_id ASC`, heldOracleOriginKey)
 	if err != nil {
 		return nil, err
 	}
@@ -199,16 +203,16 @@ ORDER BY npc_id ASC`)
 	for rows.Next() {
 		var (
 			npcID        int64
-			name         sql.NullString
-			egPresent    int64
-			trainerType  sql.NullInt64
-			tradeskill   sql.NullInt64
-			services     sql.NullInt64
-			players      sql.NullInt64
-			lastSeen     sql.NullString
-			cjberClass   sql.NullString
-			cjberIndex   sql.NullInt64
-			cjberSetsRaw sql.NullString
+			name         *string
+			egPresent    *int64
+			trainerType  *int64
+			tradeskill   *int64
+			services     *int64
+			players      *int64
+			lastSeen     *string
+			cjberClass   *string
+			cjberIndex   *int64
+			cjberSetsRaw *string
 		)
 		if err := rows.Scan(&npcID, &name, &egPresent, &trainerType, &tradeskill,
 			&services, &players, &lastSeen, &cjberClass, &cjberIndex,
@@ -216,42 +220,21 @@ ORDER BY npc_id ASC`)
 			return nil, err
 		}
 		row := TrainerIndexAPIRow{NPCID: npcID, CjberSetIDs: []int64{}}
-		if name.Valid {
-			v := name.String
-			row.Name = &v
-		}
-		row.EGRecorded = egPresent != 0
+		row.Name = name
+		row.EGRecorded = int64OrZero(egPresent) != 0
 		if row.EGRecorded {
-			if services.Valid {
-				v := services.Int64
-				row.ServicesCount = &v
-			}
-			if players.Valid {
-				v := players.Int64
-				row.SourcesPlayers = &v
-			}
-			if lastSeen.Valid {
-				v := lastSeen.String
-				row.LastSeen = &v
-			}
-			if trainerType.Valid {
-				v := trainerType.Int64
-				row.TrainerType = &v
-			}
-			if tradeskill.Valid {
-				v := tradeskill.Int64 != 0
+			row.ServicesCount = services
+			row.SourcesPlayers = players
+			row.LastSeen = lastSeen
+			row.TrainerType = trainerType
+			if tradeskill != nil {
+				v := *tradeskill != 0
 				row.Tradeskill = &v
 			}
 		}
-		if cjberClass.Valid {
-			v := cjberClass.String
-			row.CjberClass = &v
-		}
-		if cjberIndex.Valid {
-			v := cjberIndex.Int64
-			row.CjberTrainerIndex = &v
-		}
-		row.CjberSetIDs = parseIDList(cjberSetsRaw.String)
+		row.CjberClass = cjberClass
+		row.CjberTrainerIndex = cjberIndex
+		row.CjberSetIDs = parseIDList(stringOrEmpty(cjberSetsRaw))
 		hasCJBER := row.CjberClass != nil || len(row.CjberSetIDs) > 0
 		layers := make([]string, 0, 2)
 		if row.EGRecorded {
@@ -273,7 +256,7 @@ ORDER BY npc_id ASC`)
 	}
 
 	var setCount int64
-	if err := db.QueryRow(`SELECT COUNT(*) FROM oracle_trainer_annotations WHERE kind = 'trainer_set'`).Scan(&setCount); err != nil {
+	if err := pool.QueryRow(ctx, `SELECT COUNT(*) FROM public.pg_held_oracle_trainer_annotations WHERE origin_key = $1 AND `+heldSnapshotFilter("pg_held_oracle_trainer_annotations")+` AND kind = 'trainer_set'`, heldOracleOriginKey).Scan(&setCount); err != nil {
 		return nil, err
 	}
 	fullGroups := ComputeTrainerGroups(all, setCount)
@@ -348,51 +331,53 @@ type SpellNameResolver func(ids []int64) (map[int64]string, error)
 // QueryTrainerRecordCore returns the full trainer record for npcID, or nil when
 // the npc is not in the held trainer layer.
 func QueryTrainerRecordCore(npcID int64, resolve SpellNameResolver) (*TrainerRecordCore, error) {
-	db, err := OpenHeldOracle()
+	pool, ctx, cancel, err := heldPoolOrErr()
 	if err != nil {
 		return nil, err
 	}
-	defer db.Close()
+	defer cancel()
 
-	pins := readTrainerLayerPins(db)
+	pins := readTrainerLayerPins(ctx, pool)
 
 	var (
 		rowNPCID     int64
-		name         sql.NullString
-		egPresent    int64
-		trainerType  sql.NullInt64
-		tradeskill   sql.NullInt64
-		services     sql.NullInt64
-		players      sql.NullInt64
-		lastSeen     sql.NullString
-		positionsRaw sql.NullString
-		cjberClass   sql.NullString
-		cjberIndex   sql.NullInt64
-		cjberSetsRaw sql.NullString
+		name         *string
+		egPresent    *int64
+		trainerType  *int64
+		tradeskill   *int64
+		services     *int64
+		players      *int64
+		lastSeen     *string
+		positionsRaw *string
+		cjberClass   *string
+		cjberIndex   *int64
+		cjberSetsRaw *string
 	)
-	err = db.QueryRow(`
+	err = pool.QueryRow(ctx, `
 SELECT npc_id, name_oracle, eg_present, trainer_type, tradeskill, services_count,
        sources_players, last_seen, positions_json, cjber_class, cjber_trainer_index,
        cjber_sets_json
-FROM oracle_trainers WHERE npc_id = ?`, npcID).
+FROM public.pg_held_oracle_trainers WHERE origin_key = $1 AND `+heldSnapshotFilter("pg_held_oracle_trainers")+` AND npc_id = $2`, heldOracleOriginKey, npcID).
 		Scan(&rowNPCID, &name, &egPresent, &trainerType, &tradeskill, &services,
 			&players, &lastSeen, &positionsRaw, &cjberClass, &cjberIndex, &cjberSetsRaw)
 	if err != nil {
-		if err == sql.ErrNoRows {
+		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, nil
 		}
 		return nil, err
 	}
+	_ = rowNPCID
+	_ = services
 
-	egRecorded := egPresent != 0
-	cjSetIDs := parseIDList(cjberSetsRaw.String)
+	egRecorded := int64OrZero(egPresent) != 0
+	cjSetIDs := parseIDList(stringOrEmpty(cjberSetsRaw))
 
 	// Abilities first: the annot layer presence test includes them.
-	abilities, err := queryTrainerAbilities(db, npcID, resolve)
+	abilities, err := queryTrainerAbilities(ctx, pool, npcID, resolve)
 	if err != nil {
 		return nil, err
 	}
-	hasCJBER := cjberClass.Valid || len(cjSetIDs) > 0 || len(abilities) > 0
+	hasCJBER := cjberClass != nil || len(cjSetIDs) > 0 || len(abilities) > 0
 
 	missing := make([]string, 0, 2)
 	gaps := make([]string, 0, 2)
@@ -400,7 +385,7 @@ FROM oracle_trainers WHERE npc_id = ?`, npcID).
 		missing = append(missing, "recorded_services")
 		gaps = append(gaps, "eglink_trainer_not_recorded")
 	}
-	if !cjberClass.Valid && len(cjSetIDs) == 0 && len(abilities) == 0 {
+	if cjberClass == nil && len(cjSetIDs) == 0 && len(abilities) == 0 {
 		missing = append(missing, "cjber_annotation")
 		gaps = append(gaps, "cjber_trainer_not_recorded")
 	}
@@ -431,7 +416,7 @@ FROM oracle_trainers WHERE npc_id = ?`, npcID).
 
 	// 1. EG recorded block.
 	if egRecorded {
-		servicesList, err := queryTrainerServices(db, npcID, resolve)
+		servicesList, err := queryTrainerServices(ctx, pool, npcID, resolve)
 		if err != nil {
 			return nil, err
 		}
@@ -446,7 +431,7 @@ FROM oracle_trainers WHERE npc_id = ?`, npcID).
 			"tradeskill":      nullableBool(tradeskill),
 			"sources_players": nullableInt64(players),
 			"last_seen":       nullableSQLString(lastSeen),
-			"positions":       formatPositionsWithZones(positionsRaw.String, db),
+			"positions":       formatPositionsWithZonesPG(ctx, pool, stringOrEmpty(positionsRaw)),
 			"services":        servicesList,
 			"eg_pin": map[string]any{
 				"build":        pins.egBuild,
@@ -460,8 +445,8 @@ FROM oracle_trainers WHERE npc_id = ?`, npcID).
 	}
 
 	// 2. cjber class trainer block.
-	if cjberClass.Valid {
-		classBlock, err := queryClassTrainer(db, cjberClass.String, cjberIndex, resolve)
+	if cjberClass != nil {
+		classBlock, err := queryClassTrainer(ctx, pool, *cjberClass, cjberIndex, resolve)
 		if err != nil {
 			return nil, err
 		}
@@ -470,7 +455,7 @@ FROM oracle_trainers WHERE npc_id = ?`, npcID).
 
 	// 3. cjber trainer sets.
 	if len(cjSetIDs) > 0 {
-		sets, err := queryTrainerSets(db, cjSetIDs, resolve)
+		sets, err := queryTrainerSets(ctx, pool, cjSetIDs, resolve)
 		if err != nil {
 			return nil, err
 		}
@@ -528,10 +513,10 @@ func trainerProvenance(egRecorded, hasCJBER bool) map[string]any {
 }
 
 // queryTrainerServices reads the EG service rows for one npc.
-func queryTrainerServices(db *sql.DB, npcID int64, resolve SpellNameResolver) ([]map[string]any, error) {
-	rows, err := db.Query(`
+func queryTrainerServices(ctx context.Context, pool *pgxpool.Pool, npcID int64, resolve SpellNameResolver) ([]map[string]any, error) {
+	rows, err := pool.Query(ctx, `
 SELECT spell_id, rank_text, level, skill, skill_rank, costs_json, entry_sources
-FROM oracle_trainer_services WHERE npc_id = ? ORDER BY spell_id ASC`, npcID)
+FROM public.pg_held_oracle_trainer_services WHERE origin_key = $1 AND `+heldSnapshotFilter("pg_held_oracle_trainer_services")+` AND npc_id = $2 ORDER BY spell_id ASC`, heldOracleOriginKey, npcID)
 	if err != nil {
 		return nil, err
 	}
@@ -539,12 +524,12 @@ FROM oracle_trainer_services WHERE npc_id = ? ORDER BY spell_id ASC`, npcID)
 
 	type serviceRow struct {
 		spellID      int64
-		rankText     sql.NullString
-		level        sql.NullInt64
-		skill        sql.NullString
-		skillRank    sql.NullInt64
-		costsRaw     string
-		entrySources sql.NullInt64
+		rankText     *string
+		level        *int64
+		skill        *string
+		skillRank    *int64
+		costsRaw     *string
+		entrySources *int64
 	}
 	raw := make([]serviceRow, 0, 16)
 	ids := make([]int64, 0, 16)
@@ -564,7 +549,7 @@ FROM oracle_trainer_services WHERE npc_id = ? ORDER BY spell_id ASC`, npcID)
 
 	services := make([]map[string]any, 0, len(raw))
 	for _, r := range raw {
-		costsRaw := parseJSONObject(r.costsRaw)
+		costsRaw := parseJSONObject(stringOrEmpty(r.costsRaw))
 		services = append(services, map[string]any{
 			"spell_id":      r.spellID,
 			"name":          resolvedName(names, r.spellID),
@@ -580,14 +565,14 @@ FROM oracle_trainer_services WHERE npc_id = ? ORDER BY spell_id ASC`, npcID)
 	return services, nil
 }
 
-// parseTextOrInt64 parses a text-tolerantly scanned SQLite column into int64
+// parseTextOrInt64 parses a text-tolerantly scanned sidecar column into int64
 // when it represents an integer, preserves non-numeric text as a string
 // (never faking a number), and returns nil when NULL or empty.
-func parseTextOrInt64(ns sql.NullString) any {
-	if !ns.Valid {
+func parseTextOrInt64(ns *string) any {
+	if ns == nil {
 		return nil
 	}
-	s := strings.TrimSpace(ns.String)
+	s := strings.TrimSpace(*ns)
 	if s == "" {
 		return nil
 	}
@@ -598,10 +583,10 @@ func parseTextOrInt64(ns sql.NullString) any {
 }
 
 // queryClassTrainer builds the cjber class-level trainer block for one class.
-func queryClassTrainer(db *sql.DB, class string, index sql.NullInt64, resolve SpellNameResolver) (map[string]any, error) {
-	rows, err := db.Query(`
-SELECT key_b, payload_json FROM oracle_trainer_annotations
-WHERE kind = 'class_spell' AND key_a = ? ORDER BY key_b ASC`, class)
+func queryClassTrainer(ctx context.Context, pool *pgxpool.Pool, class string, index *int64, resolve SpellNameResolver) (map[string]any, error) {
+	rows, err := pool.Query(ctx, `
+SELECT key_b, payload_json FROM public.pg_held_oracle_trainer_annotations
+WHERE origin_key = $1 AND `+heldSnapshotFilter("pg_held_oracle_trainer_annotations")+` AND kind = 'class_spell' AND key_a = $2 ORDER BY key_b ASC`, heldOracleOriginKey, class)
 	if err != nil {
 		return nil, err
 	}
@@ -615,11 +600,11 @@ WHERE kind = 'class_spell' AND key_a = ? ORDER BY key_b ASC`, class)
 	ids := make([]int64, 0, 64)
 	for rows.Next() {
 		var spellID int64
-		var payloadRaw string
+		var payloadRaw *string
 		if err := rows.Scan(&spellID, &payloadRaw); err != nil {
 			return nil, err
 		}
-		payload, _ := parseJSONMap(payloadRaw)
+		payload, _ := parseJSONMap(stringOrEmpty(payloadRaw))
 		raw = append(raw, classSpell{spellID: spellID, payload: payload})
 		ids = append(ids, spellID)
 	}
@@ -650,16 +635,10 @@ WHERE kind = 'class_spell' AND key_a = ? ORDER BY key_b ASC`, class)
 }
 
 // queryTrainerSets builds the cjber trainer-set blocks for the npc's set ids.
-func queryTrainerSets(db *sql.DB, setIDs []int64, resolve SpellNameResolver) ([]map[string]any, error) {
-	placeholders := strings.TrimRight(strings.Repeat("?,", len(setIDs)), ",")
-	args := make([]any, len(setIDs))
-	for i, id := range setIDs {
-		args[i] = id
-	}
-
-	setRows, err := db.Query(`
-SELECT key_b, payload_json FROM oracle_trainer_annotations
-WHERE kind = 'trainer_set' AND key_b IN (`+placeholders+`)`, args...)
+func queryTrainerSets(ctx context.Context, pool *pgxpool.Pool, setIDs []int64, resolve SpellNameResolver) ([]map[string]any, error) {
+	setRows, err := pool.Query(ctx, `
+SELECT key_b, payload_json FROM public.pg_held_oracle_trainer_annotations
+WHERE origin_key = $1 AND `+heldSnapshotFilter("pg_held_oracle_trainer_annotations")+` AND kind = 'trainer_set' AND key_b = ANY($2::bigint[])`, heldOracleOriginKey, setIDs)
 	if err != nil {
 		return nil, err
 	}
@@ -670,12 +649,12 @@ WHERE kind = 'trainer_set' AND key_b IN (`+placeholders+`)`, args...)
 	sets := make([]setRow, 0, len(setIDs))
 	for setRows.Next() {
 		var id int64
-		var raw string
+		var raw *string
 		if err := setRows.Scan(&id, &raw); err != nil {
 			setRows.Close()
 			return nil, err
 		}
-		payload, _ := parseJSONMap(raw)
+		payload, _ := parseJSONMap(stringOrEmpty(raw))
 		sets = append(sets, setRow{id: id, payload: payload})
 	}
 	if err := setRows.Err(); err != nil {
@@ -684,9 +663,9 @@ WHERE kind = 'trainer_set' AND key_b IN (`+placeholders+`)`, args...)
 	}
 	setRows.Close()
 
-	recipeRows, err := db.Query(`
-SELECT key_b, key_c FROM oracle_trainer_annotations
-WHERE kind = 'recipe_trainer_set' AND key_c IN (`+placeholders+`) ORDER BY key_b ASC`, args...)
+	recipeRows, err := pool.Query(ctx, `
+SELECT key_b, key_c FROM public.pg_held_oracle_trainer_annotations
+WHERE origin_key = $1 AND `+heldSnapshotFilter("pg_held_oracle_trainer_annotations")+` AND kind = 'recipe_trainer_set' AND key_c = ANY($2::bigint[]) ORDER BY key_b ASC`, heldOracleOriginKey, setIDs)
 	if err != nil {
 		return nil, err
 	}
@@ -711,8 +690,8 @@ WHERE kind = 'recipe_trainer_set' AND key_c IN (`+placeholders+`) ORDER BY key_b
 	for id := range recipeSpellIDs {
 		feeIDs = append(feeIDs, id)
 	}
-	fees := queryAnnotationPayloads(db, "trainer_fee", feeIDs)
-	levels := queryAnnotationPayloads(db, "trainer_level", feeIDs)
+	fees := queryAnnotationPayloads(ctx, pool, "trainer_fee", feeIDs)
+	levels := queryAnnotationPayloads(ctx, pool, "trainer_level", feeIDs)
 	names := resolveSpellIDs(resolve, feeIDs)
 
 	coIDs := map[int64]bool{}
@@ -721,7 +700,7 @@ WHERE kind = 'recipe_trainer_set' AND key_c IN (`+placeholders+`) ORDER BY key_b
 			coIDs[nid] = true
 		}
 	}
-	coNames := resolveNPCNames(db, coIDs)
+	coNames := resolveNPCNames(ctx, pool, coIDs)
 
 	out := make([]map[string]any, 0, len(sets))
 	for _, s := range sets {
@@ -765,10 +744,10 @@ WHERE kind = 'recipe_trainer_set' AND key_c IN (`+placeholders+`) ORDER BY key_b
 }
 
 // queryTrainerAbilities reads the trainer_ability annotations for one npc.
-func queryTrainerAbilities(db *sql.DB, npcID int64, resolve SpellNameResolver) ([]map[string]any, error) {
-	rows, err := db.Query(`
-SELECT key_c, derivation, confidence, label FROM oracle_trainer_annotations
-WHERE kind = 'trainer_ability' AND key_b = ? ORDER BY key_c ASC`, npcID)
+func queryTrainerAbilities(ctx context.Context, pool *pgxpool.Pool, npcID int64, resolve SpellNameResolver) ([]map[string]any, error) {
+	rows, err := pool.Query(ctx, `
+SELECT key_c, derivation, confidence, label FROM public.pg_held_oracle_trainer_annotations
+WHERE origin_key = $1 AND `+heldSnapshotFilter("pg_held_oracle_trainer_annotations")+` AND kind = 'trainer_ability' AND key_b = $2 ORDER BY key_c ASC`, heldOracleOriginKey, npcID)
 	if err != nil {
 		return nil, err
 	}
@@ -776,9 +755,9 @@ WHERE kind = 'trainer_ability' AND key_b = ? ORDER BY key_c ASC`, npcID)
 
 	type abilityRow struct {
 		spellID    int64
-		derivation string
-		confidence string
-		label      string
+		derivation *string
+		confidence *string
+		label      *string
 	}
 	raw := make([]abilityRow, 0, 8)
 	ids := make([]int64, 0, 8)
@@ -800,41 +779,36 @@ WHERE kind = 'trainer_ability' AND key_b = ? ORDER BY key_c ASC`, npcID)
 		abilities = append(abilities, map[string]any{
 			"required_spell_id": r.spellID,
 			"name":              resolvedName(names, r.spellID),
-			"derivation":        r.derivation,
+			"derivation":        stringOrEmpty(r.derivation),
 			"confidence":        trainerCJBERConfidence,
-			"raw_confidence":    r.confidence,
-			"label":             r.label,
+			"raw_confidence":    stringOrEmpty(r.confidence),
+			"label":             stringOrEmpty(r.label),
 		})
 	}
 	return abilities, nil
 }
 
 // queryAnnotationPayloads fetches trainer_fee/trainer_level payloads by key_b.
-func queryAnnotationPayloads(db *sql.DB, kind string, ids []int64) map[int64]map[string]any {
+func queryAnnotationPayloads(ctx context.Context, pool *pgxpool.Pool, kind string, ids []int64) map[int64]map[string]any {
 	out := map[int64]map[string]any{}
-	if len(ids) == 0 {
+	if len(ids) == 0 || pool == nil {
 		return out
 	}
 	uniq := dedupeIDs(ids)
-	placeholders := strings.TrimRight(strings.Repeat("?,", len(uniq)), ",")
-	args := make([]any, len(uniq))
-	for i, id := range uniq {
-		args[i] = id
-	}
-	rows, err := db.Query(`
-SELECT key_b, payload_json FROM oracle_trainer_annotations
-WHERE kind = ? AND key_b IN (`+placeholders+`)`, append([]any{kind}, args...)...)
+	rows, err := pool.Query(ctx, `
+SELECT key_b, payload_json FROM public.pg_held_oracle_trainer_annotations
+WHERE origin_key = $1 AND `+heldSnapshotFilter("pg_held_oracle_trainer_annotations")+` AND kind = $2 AND key_b = ANY($3::bigint[])`, heldOracleOriginKey, kind, uniq)
 	if err != nil {
 		return out
 	}
 	defer rows.Close()
 	for rows.Next() {
 		var id int64
-		var raw string
+		var raw *string
 		if err := rows.Scan(&id, &raw); err != nil {
 			continue
 		}
-		payload, _ := parseJSONMap(raw)
+		payload, _ := parseJSONMap(stringOrEmpty(raw))
 		out[id] = payload
 	}
 	return out
@@ -862,33 +836,28 @@ func resolvedName(names map[int64]string, id int64) any {
 }
 
 // resolveNPCNames resolves npc ids from the held oracle's trainer table.
-func resolveNPCNames(db *sql.DB, ids map[int64]bool) map[int64]string {
+func resolveNPCNames(ctx context.Context, pool *pgxpool.Pool, ids map[int64]bool) map[int64]string {
 	out := map[int64]string{}
-	if len(ids) == 0 {
+	if len(ids) == 0 || pool == nil {
 		return out
 	}
 	list := make([]int64, 0, len(ids))
 	for id := range ids {
 		list = append(list, id)
 	}
-	placeholders := strings.TrimRight(strings.Repeat("?,", len(list)), ",")
-	args := make([]any, len(list))
-	for i, id := range list {
-		args[i] = id
-	}
-	rows, err := db.Query(`SELECT npc_id, name_oracle FROM oracle_trainers WHERE npc_id IN (`+placeholders+`)`, args...)
+	rows, err := pool.Query(ctx, `SELECT npc_id, name_oracle FROM public.pg_held_oracle_trainers WHERE origin_key = $1 AND `+heldSnapshotFilter("pg_held_oracle_trainers")+` AND npc_id = ANY($2::bigint[])`, heldOracleOriginKey, list)
 	if err != nil {
 		return out
 	}
 	defer rows.Close()
 	for rows.Next() {
 		var id int64
-		var name sql.NullString
+		var name *string
 		if err := rows.Scan(&id, &name); err != nil {
 			continue
 		}
-		if name.Valid {
-			out[id] = name.String
+		if name != nil {
+			out[id] = *name
 		}
 	}
 	return out
@@ -1171,25 +1140,59 @@ func formatPositions(raw string) []map[string]any {
 	return out
 }
 
-func nullableSQLString(v sql.NullString) any {
-	if !v.Valid {
+func nullableSQLString(v *string) any {
+	if v == nil {
 		return nil
 	}
-	return v.String
+	return *v
 }
 
-func nullableInt64(v sql.NullInt64) any {
-	if !v.Valid {
+func nullableInt64(v *int64) any {
+	if v == nil {
 		return nil
 	}
-	return v.Int64
+	return *v
 }
 
-func nullableBool(v sql.NullInt64) any {
-	if !v.Valid {
+func nullableBool(v *int64) any {
+	if v == nil {
 		return nil
 	}
-	return v.Int64 != 0
+	return *v != 0
+}
+
+// formatPositionsWithZonesPG is the PG sidecar form of
+// formatPositionsWithZones: one bounded zone_levels lookup for the record's
+// ui_maps, then the same pure enrichment. Any failure keeps the null zones.
+func formatPositionsWithZonesPG(ctx context.Context, pool *pgxpool.Pool, raw string) []map[string]any {
+	base := formatPositions(raw)
+	if pool == nil {
+		return base
+	}
+	uiMaps := positionUIMaps(base)
+	if len(uiMaps) == 0 {
+		return base
+	}
+	rows, err := pool.Query(ctx, `SELECT ui_map_id, area_id FROM public.pg_held_oracle_zone_levels WHERE origin_key = $1 AND `+heldSnapshotFilter("pg_held_oracle_zone_levels")+` AND ui_map_id = ANY($2::bigint[]) AND area_id > 0`, heldOracleOriginKey, uiMaps)
+	if err != nil {
+		return base
+	}
+	defer rows.Close()
+	zones := map[int64]int64{}
+	for rows.Next() {
+		var uiMap *int64
+		var areaID *int64
+		if err := rows.Scan(&uiMap, &areaID); err != nil {
+			continue
+		}
+		if uiMap != nil && areaID != nil && *uiMap > 0 && *areaID > 0 {
+			zones[*uiMap] = *areaID
+		}
+	}
+	if rows.Err() != nil {
+		return base
+	}
+	return formatPositionsWithZonesMap(base, zones)
 }
 
 func dedupeIDs(ids []int64) []int64 {

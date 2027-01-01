@@ -2,60 +2,39 @@ package layerindex
 
 import (
 	"context"
-	"database/sql"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"path/filepath"
+	"os"
 	"reflect"
 	"sort"
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/PuerkitoBio/goquery"
-	_ "modernc.org/sqlite"
 
 	"github.com/ianweedlun/notthott/head/internal/oracle2"
 	"github.com/ianweedlun/notthott/head/internal/platform"
 	"github.com/ianweedlun/notthott/head/internal/surfaces/apiv1"
 )
 
-// This is the hermetic gate for /trainers?zone= and /api/v1/trainers?zone=.
-// It builds a private held-oracle-shaped SQLite fixture (real trainer/ui_map
-// rows, no network, no Postgres), serves the real HTML and API routers, and
+// This is the gate for /trainers?zone= and /api/v1/trainers?zone=.
+// It builds a private held-sidecar-shaped PG fixture (real trainer/ui_map
+// rows on ORACLE2_TRAINERS_TEST_PG_DSN, skipped when unset), serves the real HTML and API routers, and
 // checks the filter, the unknown sentinel, 400 validation, negative zones, the
 // empty zone, pagination parity, the negative control, and the /vendors
 // non-regression (no filter control, unchanged rows).
 
-const zoneGateFixtureSchema = `
-CREATE TABLE oracle_trainers(
-  npc_id INTEGER PRIMARY KEY,
-  name_oracle TEXT,
-  eg_present INTEGER,
-  trainer_type INTEGER,
-  tradeskill INTEGER,
-  services_count INTEGER,
-  sources_players INTEGER,
-  last_seen TEXT,
-  positions_json TEXT,
-  cjber_class TEXT,
-  cjber_trainer_index INTEGER,
-  cjber_sets_json TEXT
-);
-CREATE TABLE oracle_zone_levels(area_id INTEGER, ui_map_id INTEGER);
-CREATE TABLE oracle_trainer_annotations(
-  kind TEXT, key_a TEXT, key_b TEXT, key_c TEXT, payload_json TEXT,
-  derivation TEXT, confidence TEXT, label TEXT
-);
-CREATE TABLE oracle_trainer_services(
-  npc_id INTEGER, spell_id INTEGER, rank_text TEXT, level INTEGER, skill TEXT,
-  skill_rank INTEGER, costs_json TEXT, entry_sources INTEGER
-);
-`
+// zoneGateOrigin is the exact held producer origin the sidecar fixture
+// seeds under (production readers filter on it plus the latest snapshot).
+const zoneGateOrigin = "held-oracle-v14-20261223"
 
 // zoneGateFixtureRows copies the held export's positional and non-positional
 // trainer rows plus three edge trainers: 997 sits on a ui_map that maps to two
@@ -97,27 +76,70 @@ INSERT INTO oracle_zone_levels (area_id, ui_map_id) VALUES (777, 999998);
 INSERT INTO oracle_zone_levels (area_id, ui_map_id) VALUES (778, 999998);
 `
 
+// buildTrainerZoneFixture seeds zoneGateFixtureRows into the PG sidecars
+// under a fresh snapshot for the held origin (latest-snapshot-wins in the
+// production readers) and registers cleanup asserting exact deleted counts:
+// 23 trainer rows, 10 zone_levels rows, then the snapshot row itself.
 func buildTrainerZoneFixture(t *testing.T) string {
 	t.Helper()
-	path := filepath.Join(t.TempDir(), "oracle-zone-gate.sqlite")
-	db, err := sql.Open("sqlite", "file:"+path)
-	if err != nil {
-		t.Fatalf("open fixture: %v", err)
+	pool := openHeldTrainersTestPool(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+
+	token := fmt.Sprintf("%d-%d", os.Getpid(), time.Now().UnixNano())
+	sum := sha256.Sum256([]byte(token))
+	var snapshotID int64
+	if err := pool.QueryRow(ctx, `INSERT INTO public.source_snapshots (origin_key, source_commit, client_build, file_path, file_sha256, parser_version, row_count) VALUES ($1, '', '1.60.1.71619', $2, $3, 'test', 33) RETURNING snapshot_id`, zoneGateOrigin, "/tmp/held-trainers-zone-"+token, hex.EncodeToString(sum[:])).Scan(&snapshotID); err != nil {
+		t.Fatalf("create fixture snapshot: %v", err)
 	}
-	defer db.Close()
-	if _, err := db.Exec(zoneGateFixtureSchema); err != nil {
-		t.Fatalf("create fixture schema: %v", err)
+	t.Cleanup(func() {
+		cctx, ccancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer ccancel()
+		for _, tc := range []struct {
+			table string
+			want  int64
+		}{
+			{"public.pg_held_oracle_trainers", 23},
+			{"public.pg_held_oracle_zone_levels", 10},
+		} {
+			ct, err := pool.Exec(cctx, `DELETE FROM `+tc.table+` WHERE snapshot_id = $1`, snapshotID)
+			if err != nil {
+				t.Errorf("cleanup %s: %v", tc.table, err)
+			} else if ct.RowsAffected() != tc.want {
+				t.Errorf("cleanup %s deleted %d rows, want %d seeded", tc.table, ct.RowsAffected(), tc.want)
+			}
+		}
+		ct, err := pool.Exec(cctx, `DELETE FROM public.source_snapshots WHERE snapshot_id = $1`, snapshotID)
+		if err != nil {
+			t.Errorf("cleanup snapshot: %v", err)
+		} else if ct.RowsAffected() != 1 {
+			t.Errorf("cleanup snapshot deleted %d rows, want 1", ct.RowsAffected())
+		}
+	})
+
+	for _, line := range strings.Split(strings.TrimSpace(zoneGateFixtureRows), "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" {
+			continue
+		}
+		stmt := line
+		switch {
+		case strings.HasPrefix(stmt, "INSERT INTO oracle_trainers"):
+			stmt = strings.Replace(stmt, "INSERT INTO oracle_trainers (npc_id,", "INSERT INTO public.pg_held_oracle_trainers (origin_key, snapshot_id, npc_id,", 1)
+			stmt = strings.Replace(stmt, "cjber_sets_json) VALUES (", "cjber_sets_json, rules_version) VALUES ('"+zoneGateOrigin+"', $1, ", 1)
+			stmt = strings.TrimSuffix(stmt, ");") + ", 'test');"
+		case strings.HasPrefix(stmt, "INSERT INTO oracle_zone_levels"):
+			stmt = strings.Replace(stmt, "INSERT INTO oracle_zone_levels (area_id, ui_map_id) VALUES (",
+				"INSERT INTO public.pg_held_oracle_zone_levels (origin_key, snapshot_id, area_id, ui_map_id, min_level, max_level, method, derivation, label, attribution, tier, formula, sample_n, inputs_json, source_commit, source_build, retrieved_at, rules_version) VALUES ('"+zoneGateOrigin+"', $1, ", 1)
+			stmt = strings.TrimSuffix(stmt, ");") + ", 0, 0, '', '', '', '', '', '', 0, '{}', '', '', '', 'test');"
+		default:
+			t.Fatalf("unhandled fixture row: %s", stmt)
+		}
+		if _, err := pool.Exec(ctx, stmt, snapshotID); err != nil {
+			t.Fatalf("seed fixture row %q: %v", stmt, err)
+		}
 	}
-	if _, err := db.Exec(zoneGateFixtureRows); err != nil {
-		t.Fatalf("seed fixture rows: %v", err)
-	}
-	if err := db.Ping(); err != nil {
-		t.Fatalf("ping fixture: %v", err)
-	}
-	// oracle2 reads the held export through NOTTHOTT_HELD_SQLITE; point it at
-	// the private fixture so the gate needs no host data path.
-	t.Setenv("NOTTHOTT_HELD_SQLITE", path)
-	return path
+	return fmt.Sprint(snapshotID)
 }
 
 // zoneGateStore satisfies the layerindex IndexStore (with the optional union and
