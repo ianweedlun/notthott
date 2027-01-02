@@ -9,18 +9,18 @@ import (
 )
 
 templ buildDiffSummaryTable(vm buildDiffVM) {
-	<div class="sources-tablewrap rounded-box bg-base-200 border border-neutral" style="overflow-x: auto; max-width:100%;">
-		<table id="builddiff-summary" class="table table-sm">
+	<div class="d-table-wrap">
+		<table id="builddiff-summary" class="table table-sm grid bd-table">
 			<caption class="text-left text-xs text-base-content/70 p-2">{ vm.SummaryCaption }</caption>
 			<thead>
 				<tr>
 					<th>Table</th>
-					<th>Rows { vm.FromBuild }</th>
-					<th>Rows { vm.ToBuild }</th>
-					<th>Net row delta</th>
-					<th>Added IDs</th>
-					<th>Removed IDs</th>
-					<th>Modified rows</th>
+					<th class="num">Rows { vm.FromBuild }</th>
+					<th class="num">Rows { vm.ToBuild }</th>
+					<th class="num">Net row delta</th>
+					<th class="num">Added IDs</th>
+					<th class="num">Removed IDs</th>
+					<th class="num">Modified rows</th>
 				</tr>
 			</thead>
 			<tbody>
@@ -41,17 +41,17 @@ templ buildDiffSummaryTable(vm buildDiffVM) {
 }
 
 templ buildDiffAllTablesTable(vm buildDiffVM, rows []buildDiffTableSummary) {
-	<div class="sources-tablewrap rounded-box bg-base-200 border border-neutral" style="overflow-x: auto; max-width:100%;">
-		<table class="table table-sm">
+	<div class="d-table-wrap">
+		<table class="table table-sm grid bd-table">
 			<thead>
 				<tr>
 					<th>Table</th>
-					<th>Rows { vm.FromBuild }</th>
-					<th>Rows { vm.ToBuild }</th>
-					<th>Net row delta</th>
-					<th>Added IDs</th>
-					<th>Removed IDs</th>
-					<th>Modified rows</th>
+					<th class="num">Rows { vm.FromBuild }</th>
+					<th class="num">Rows { vm.ToBuild }</th>
+					<th class="num">Net row delta</th>
+					<th class="num">Added IDs</th>
+					<th class="num">Removed IDs</th>
+					<th class="num">Modified rows</th>
 				</tr>
 			</thead>
 			<tbody>
@@ -73,28 +73,25 @@ templ buildDiffAllTablesTable(vm buildDiffVM, rows []buildDiffTableSummary) {
 
 templ BuildDiffPage(vm buildDiffVM) {
 	@render.Shell(vm.Meta) {
-		<div class="wrap-wide space-y-5">
-			<div class="breadcrumbs text-xs text-base-content/70">
-				<ul>
-					<li><a href="/">Home</a></li>
-					<li><a href="/diff">Diff</a></li>
-					<li>Build changelog</li>
-				</ul>
-			</div>
-			<h1 class="text-2xl font-semibold tracking-tight">Build changelog</h1>
+		@diffStyle()
+		@buildDiffStyle()
+		<div class="wrap-wide diff-sp bd-sp">
+			<h1>Build changelog</h1>
+			<p class="meta">Data · Build comparison</p>
+			<hr class="rule"/>
 
 			if !vm.Available {
-				<p class="annot-line text-sm text-base-content/85 max-w-prose">Build snapshot comparison is unavailable on this server: { vm.Reason }. No comparison numbers are shown because the client SQLite snapshots were not opened.</p>
-				<p class="text-xs text-base-content/70"><a class="link link-primary" href="/diff">Back to Forever vs Classic Era diff</a></p>
+				<p class="lead bd-note">Build snapshot comparison is unavailable on this server: { vm.Reason }. No comparison numbers are shown because the client snapshots were not opened.</p>
+				<p class="bd-links"><a href="/diff">Back to Forever vs Classic Era diff</a></p>
 			} else {
-				<p class="annot-line text-sm text-base-content/85 max-w-prose">
+				<p class="lead bd-note">
 					Client build-to-build comparison: { vm.FromBuild } → { vm.ToBuild } — client DB2 row changes between two Forever build exports, not Classic Era vs Forever.
 				</p>
-				<p class="text-sm text-base-content/90 max-w-prose">
+				<p class="bd-note">
 					Comparing all { strconv.Itoa(vm.ComparedCount) } comparable client DB2 tables (integer ID primary key, matching columns) of { strconv.Itoa(vm.TotalClientTables) } client tables; { strconv.Itoa(vm.ChangedCount) } tables have row or value changes, { strconv.Itoa(vm.UnchangedCount) } comparable tables have zero changes, { strconv.Itoa(vm.SkippedCount) } tables skipped.
 				</p>
 
-				<form class="bfilters flex flex-wrap items-end gap-3 p-4 rounded-box bg-base-200 border border-neutral" method="get" action="/diff">
+				<form class="bfilters filters bd-form" method="get" action="/diff">
 					<input type="hidden" name="mode" value="build"/>
 					if vm.IsDetail {
 						<input type="hidden" name="page_size" value="50"/>
@@ -102,67 +99,67 @@ templ BuildDiffPage(vm buildDiffVM) {
 					if vm.ShowUnchanged {
 						<input type="hidden" name="unchanged" value="1"/>
 					}
-					<label class="flex flex-col gap-1 text-xs text-base-content/70">
+					<label class="bd-fg">
 						<span>Table</span>
-						<select name="table" class="select select-xs select-bordered bg-base-100 border-neutral text-base-content text-xs">
+						<select name="table" class="d-input">
 							for _, opt := range vm.TableOptions {
 								<option value={ opt.Value } selected?={ opt.Selected }>{ opt.Label }</option>
 							}
 						</select>
 					</label>
-					<button type="submit" class="bf-btn btn btn-xs btn-primary text-xs">Apply</button>
-					<a class="bf-clear link link-hover text-xs text-base-content/70 pb-1" href={ templ.SafeURL(vm.ClearHref) }>Clear filters</a>
-					<a class="link link-hover text-xs text-primary pb-1" href={ templ.SafeURL(vm.JSONHref) }>Download build diff JSON</a>
+					<button type="submit" class="bf-btn btn">Apply</button>
+					<a class="bf-clear btn ghost" href={ templ.SafeURL(vm.ClearHref) }>Clear filters</a>
+					<a class="bd-json-link" href={ templ.SafeURL(vm.JSONHref) }>Download build diff JSON</a>
 				</form>
 
-				<p class="text-xs text-base-content/70">
+				<p class="bd-note">
 					Net row delta = Rows in newer build − Rows in older build (equals Added IDs − Removed IDs); zero net row delta does not mean unchanged (shared rows can still change values).
 					Skipped tables have no integer ID primary key or differ in column list between builds.
 				</p>
 
 				if !vm.IsDetail {
 					if vm.ShowUnchanged {
-						<section class="space-y-2">
-							<div class="flex flex-wrap items-center justify-between gap-2">
-								<p class="rmeta text-xs text-base-content/75"><strong>{ vm.SummaryRangeLine }</strong></p>
-								<a class="link link-primary text-xs" href="/diff?mode=build">Show changed tables only</a>
+						<section class="bd-sec">
+							<div class="bd-rowhead">
+								<p class="rmeta"><strong>{ vm.SummaryRangeLine }</strong></p>
+								<a  href="/diff?mode=build">Show changed tables only</a>
 							</div>
 							@buildDiffSummaryTable(vm)
 							if len(vm.Tables) == 0 {
-								<p class="empty-note text-xs text-base-content/70">No comparable tables on this page.</p>
+								<p class="empty-note bd-note">No comparable tables on this page.</p>
 							}
 							if vm.SummaryOutOfRange && vm.SummaryPage1Href != "" {
-								<p class="text-xs"><a class="link link-primary" href={ templ.SafeURL(vm.SummaryPage1Href) }>Back to page 1</a></p>
+								<p class="bd-note"><a  href={ templ.SafeURL(vm.SummaryPage1Href) }>Back to page 1</a></p>
 							}
 							if vm.SummaryPrevHref != "" || vm.SummaryNextHref != "" {
-								<nav class="pager flex items-center gap-3 text-xs" aria-label="Comparable table pages">
+								<nav class="pager bd-pager" aria-label="Comparable table pages">
 									if vm.SummaryPrevHref != "" {
-										<a class="btn btn-xs btn-outline border-neutral text-xs" rel="prev" href={ templ.SafeURL(vm.SummaryPrevHref) }>‹ Previous</a>
+										<a class="btn ghost bd-pg-btn" rel="prev" href={ templ.SafeURL(vm.SummaryPrevHref) }>‹ Previous</a>
 									}
 									if vm.SummaryNextHref != "" {
-										<a class="btn btn-xs btn-outline border-neutral text-xs" rel="next" href={ templ.SafeURL(vm.SummaryNextHref) }>Next ›</a>
+										<a class="btn ghost bd-pg-btn" rel="next" href={ templ.SafeURL(vm.SummaryNextHref) }>Next ›</a>
 									}
-									<span class="pmeta text-base-content/70 font-mono">Page { fmt.Sprintf("%d", vm.Page) }</span>
+									<span class="pmeta">Page { fmt.Sprintf("%d", vm.Page) }</span>
 								</nav>
 							}
 						</section>
 					} else {
-						<section class="space-y-2">
-							<div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+						<section class="bd-sec">
+							<div class="bd-rowhead">
 								<p class="rmeta text-base-content/75"><strong>{ strconv.Itoa(len(vm.Tables)) } changed tables</strong> of { strconv.Itoa(vm.ComparedCount) } comparable</p>
-								<div class="flex flex-wrap gap-3">
-									<a class="link link-primary" href="/diff?mode=build&unchanged=1">Show all comparable tables (including unchanged)</a>
-									<a class="link link-primary" href="/diff?mode=build&format=json">Download build diff JSON</a>
-									<a class="link link-primary" href="/diff?mode=build&view=directional">Directional change (rule) view</a>
+								<div class="bd-links">
+									<a  href="/diff?mode=build&unchanged=1">Show all comparable tables (including unchanged)</a>
+									<a  href="/diff?mode=build&format=json">Download build diff JSON</a>
+									<a  href="/diff?mode=build&view=directional">Directional change (rule) view</a>
 								</div>
 							</div>
 							@buildDiffSummaryTable(vm)
-							<p class="text-xs text-base-content/70">
+							<p class="bd-note">
 								JSON <code>tables</code> lists all { strconv.Itoa(vm.ComparedCount) } comparable tables (sorted by name); default summary above is the changed-only subset.
 							</p>
 						</section>
 						if len(vm.UnchangedTables) > 0 {
-							<details class="rounded-box bg-base-200 border border-neutral p-3">
+							<details class="bd-pins">
 								<summary class="cursor-pointer text-sm font-medium">Unchanged comparable tables ({ strconv.Itoa(len(vm.UnchangedTables)) } with zero changes)</summary>
 								<p class="text-xs text-base-content/70 py-2">Sorted by table name ascending; every row below has 0 added, 0 removed and 0 modified.</p>
 								@buildDiffAllTablesTable(vm, vm.UnchangedTables)
@@ -170,7 +167,7 @@ templ BuildDiffPage(vm buildDiffVM) {
 						}
 					}
 					if len(vm.SkippedTables) > 0 {
-						<details class="text-xs text-base-content/80">
+						<details class="bd-pins">
 							<summary class="cursor-pointer">{ strconv.Itoa(vm.SkippedCount) } skipped tables (not compared row-by-row)</summary>
 							<ul class="list-disc pl-5 pt-1 space-y-0.5 font-mono">
 								for _, sk := range vm.SkippedTables {
@@ -179,67 +176,67 @@ templ BuildDiffPage(vm buildDiffVM) {
 							</ul>
 						</details>
 					}
-					<p class="text-xs text-base-content/70">Provenance: { vm.ProvLine }</p>
-					<p class="text-xs"><a class="link link-primary" href="/diff">Compare Forever vs Classic Era on the main Diff page</a></p>
+					<details class="bd-pins"><summary>Comparison pins</summary><p class="bd-note">{ vm.ProvLine }</p></details>
+					<p class="bd-note"><a  href="/diff">Compare Forever vs Classic Era on the main Diff page</a></p>
 				} else {
-					<section class="space-y-2">
-						<h2 class="text-lg font-semibold">{ vm.Detail.Summary.Name }: { vm.FromBuild } → { vm.ToBuild }</h2>
-						<p class="text-xs text-base-content/80">
+					<section class="bd-sec">
+						<h2 class="sec bd-h2">{ vm.Detail.Summary.Name }: { vm.FromBuild } → { vm.ToBuild }</h2>
+						<p class="bd-note">
 							Added { strconv.Itoa(vm.Detail.Summary.Added) } · Removed { strconv.Itoa(vm.Detail.Summary.Removed) } · Modified { strconv.Itoa(vm.Detail.Summary.Modified) } shared rows. Raw client DB2 values from build snapshots (IDs keyed by client table ID). Not human-written buff/nerf notes; unchanged values are omitted from modified rows.
 						</p>
 					</section>
 
-					<section class="space-y-2">
-						<h3 class="text-base font-semibold">Added in { vm.ToBuild }</h3>
-						<p class="rmeta text-xs text-base-content/75"><strong>{ vm.AddedCaption }</strong></p>
+					<section class="bd-sec">
+						<h2 class="sec bd-h2">Added in { vm.ToBuild }</h2>
+						<p class="rmeta"><strong>{ vm.AddedCaption }</strong></p>
 						if len(vm.AddedRows) > 0 {
-							<ul class="list-disc pl-5 space-y-0.5 text-xs font-mono">
+							<ul class="bd-mono-list">
 								for _, r := range vm.AddedRows {
 									<li>{ r.Text }</li>
 								}
 							</ul>
 						} else {
-							<p class="empty-note text-xs text-base-content/70">No added IDs on this page.</p>
+							<p class="empty-note bd-note">No added IDs on this page.</p>
 							if vm.OutOfRangePage && vm.Page1Href != "" {
-								<p class="text-xs"><a class="link link-primary" href={ templ.SafeURL(vm.Page1Href) }>Back to page 1</a></p>
+								<p class="bd-note"><a  href={ templ.SafeURL(vm.Page1Href) }>Back to page 1</a></p>
 							}
 						}
 					</section>
 
-					<section class="space-y-2">
-						<h3 class="text-base font-semibold">Removed from { vm.FromBuild }</h3>
-						<p class="rmeta text-xs text-base-content/75"><strong>{ vm.RemovedCaption }</strong></p>
+					<section class="bd-sec">
+						<h2 class="sec bd-h2">Removed from { vm.FromBuild }</h2>
+						<p class="rmeta"><strong>{ vm.RemovedCaption }</strong></p>
 						if len(vm.RemovedRows) > 0 {
-							<ul class="list-disc pl-5 space-y-0.5 text-xs font-mono">
+							<ul class="bd-mono-list">
 								for _, r := range vm.RemovedRows {
 									<li>{ r.Text }</li>
 								}
 							</ul>
 						} else {
-							<p class="empty-note text-xs text-base-content/70">No removed IDs on this page.</p>
+							<p class="empty-note bd-note">No removed IDs on this page.</p>
 							if vm.OutOfRangePage && vm.Page1Href != "" {
-								<p class="text-xs"><a class="link link-primary" href={ templ.SafeURL(vm.Page1Href) }>Back to page 1</a></p>
+								<p class="bd-note"><a  href={ templ.SafeURL(vm.Page1Href) }>Back to page 1</a></p>
 							}
 						}
 						if vm.AddedPrevHref != "" || vm.AddedNextHref != "" {
-							<nav class="pager flex items-center gap-3 text-xs" aria-label="ID pages">
+							<nav class="pager bd-pager" aria-label="ID pages">
 								if vm.AddedPrevHref != "" {
-									<a class="btn btn-xs btn-outline border-neutral text-xs" rel="prev" href={ templ.SafeURL(vm.AddedPrevHref) }>‹ Previous</a>
+									<a class="btn ghost bd-pg-btn" rel="prev" href={ templ.SafeURL(vm.AddedPrevHref) }>‹ Previous</a>
 								}
 								if vm.AddedNextHref != "" {
-									<a class="btn btn-xs btn-outline border-neutral text-xs" rel="next" href={ templ.SafeURL(vm.AddedNextHref) }>Next ›</a>
+									<a class="btn ghost bd-pg-btn" rel="next" href={ templ.SafeURL(vm.AddedNextHref) }>Next ›</a>
 								}
-								<span class="pmeta text-base-content/70 font-mono">Page { fmt.Sprintf("%d", vm.Page) }</span>
+								<span class="pmeta">Page { fmt.Sprintf("%d", vm.Page) }</span>
 							</nav>
 						}
 					</section>
 
-					<section class="space-y-2">
-						<h3 class="text-base font-semibold">Modified rows (shared IDs)</h3>
-						<p class="rmeta text-xs text-base-content/75"><strong>{ vm.ModifiedCaption }</strong></p>
+					<section class="bd-sec">
+						<h2 class="sec bd-h2">Modified rows (shared IDs)</h2>
+						<p class="rmeta"><strong>{ vm.ModifiedCaption }</strong></p>
 						if len(vm.ModViews) > 0 {
-							<div class="sources-tablewrap rounded-box bg-base-200 border border-neutral" style="overflow-x: auto; max-width:100%;">
-								<table class="table table-sm">
+							<div class="d-table-wrap">
+								<table class="table table-sm grid bd-table">
 									<thead>
 										<tr>
 											<th>Row</th>
@@ -263,10 +260,10 @@ templ BuildDiffPage(vm buildDiffVM) {
 								</table>
 							</div>
 						} else {
-							<p class="empty-note text-xs text-base-content/70">No shared rows changed values in this table.</p>
+							<p class="empty-note bd-note">No shared rows changed values in this table.</p>
 						}
 					</section>
-					<p class="text-xs text-base-content/70">Provenance: { vm.ProvLine }</p>
+					<details class="bd-pins"><summary>Comparison pins</summary><p class="bd-note">{ vm.ProvLine }</p></details>
 				}
 			}
 		</div>
@@ -274,8 +271,8 @@ templ BuildDiffPage(vm buildDiffVM) {
 }
 
 templ buildDirectionalRowsTable(rows []oracle2.BuildDirectionalRow) {
-	<div class="sources-tablewrap rounded-box bg-base-200 border border-neutral" style="overflow-x: auto; max-width:100%;">
-		<table class="table table-sm">
+	<div class="d-table-wrap">
+		<table class="table table-sm grid bd-table">
 			<thead>
 				<tr>
 					<th>Spell</th>
@@ -292,11 +289,11 @@ templ buildDirectionalRowsTable(rows []oracle2.BuildDirectionalRow) {
 					<tr>
 						<td class="text-xs whitespace-nowrap">
 							if r.SpellName != "" {
-								<a class="link link-hover" href={ templ.SafeURL(fmt.Sprintf("/spells/%d", r.SpellID)) }>[{ r.SpellName }]</a>
+								<a  href={ templ.SafeURL(fmt.Sprintf("/spells/%d", r.SpellID)) }>[{ r.SpellName }]</a>
 							} else {
-								<a class="link link-hover" href={ templ.SafeURL(fmt.Sprintf("/spells/%d", r.SpellID)) }>[Spell { strconv.FormatInt(r.SpellID, 10) }]</a>
+								<a  href={ templ.SafeURL(fmt.Sprintf("/spells/%d", r.SpellID)) }>[Spell { strconv.FormatInt(r.SpellID, 10) }]</a>
 							}
-							<span class="font-mono text-base-content/70"> ({ strconv.FormatInt(r.SpellID, 10) })</span>
+							<span class="font-mono bd-muted"> ({ strconv.FormatInt(r.SpellID, 10) })</span>
 						</td>
 						<td class="font-mono text-xs whitespace-nowrap">{ r.Table } #{ strconv.FormatInt(r.RowID, 10) }</td>
 						<td class="font-mono text-xs">
@@ -318,7 +315,7 @@ templ buildDirectionalRowsTable(rows []oracle2.BuildDirectionalRow) {
 						<td class="text-xs">
 							<div>{ r.Rule }</div>
 							if r.Reason != "" && r.Direction == oracle2.DirectionalContextDep {
-								<div class="text-base-content/70">{ r.Reason }</div>
+								<div class="bd-muted">{ r.Reason }</div>
 							}
 						</td>
 					</tr>
@@ -330,43 +327,65 @@ templ buildDirectionalRowsTable(rows []oracle2.BuildDirectionalRow) {
 
 templ BuildDiffDirectionalPage(vm buildDirectionalVM) {
 	@render.Shell(vm.Meta) {
-		<div class="wrap-wide space-y-5">
-			<div class="breadcrumbs text-xs text-base-content/70">
-				<ul>
-					<li><a href="/">Home</a></li>
-					<li><a href="/diff">Diff</a></li>
-					<li><a href="/diff?mode=build">Build changelog</a></li>
-					<li>Directional change (rule)</li>
-				</ul>
-			</div>
-			<h1 class="text-2xl font-semibold tracking-tight">Directional change (rule)</h1>
+		@diffStyle()
+		@buildDiffStyle()
+		<div class="wrap-wide diff-sp bd-sp">
+			<h1>Directional change (rule)</h1>
+			<p class="meta"><a href="/diff">Diff</a> · <a href="/diff?mode=build">Build changelog</a> · Directional rule</p>
+			<hr class="rule"/>
 			if !vm.Available {
-				<p class="annot-line text-sm text-base-content/85 max-w-prose">Directional rule view is unavailable on this server: { vm.Reason }. No values are shown because the client SQLite snapshots could not be compared.</p>
-				<p class="text-xs"><a class="link link-primary" href="/diff?mode=build">Back to build changelog</a></p>
+				<p class="lead bd-note">Directional rule view is unavailable on this server: { vm.Reason }. No values are shown because the client SQLite snapshots could not be compared.</p>
+				<p class="bd-note"><a  href="/diff?mode=build">Back to build changelog</a></p>
 			} else {
-				<p class="annot-line text-sm text-base-content/85 max-w-prose">
+				<p class="lead bd-note">
 					Client build pair { vm.FromBuild } → { vm.ToBuild } — { vm.Payload.Scope }
 				</p>
-				<p class="text-sm text-base-content/90 max-w-prose">{ vm.Payload.Note }</p>
-				<p class="text-xs text-base-content/80 max-w-prose">
+				<p class="bd-note">{ vm.Payload.Note }</p>
+				<p class="bd-note">
 					Rule version <code>{ vm.Payload.RuleVersion }</code>: <strong>{ strconv.Itoa(vm.Payload.NumericIncrease) }</strong> numeric increase · <strong>{ strconv.Itoa(vm.Payload.NumericDecrease) }</strong> numeric decrease · <strong>{ strconv.Itoa(vm.Payload.ContextDependent) }</strong> context-dependent (no direction assigned) · <strong>{ strconv.Itoa(vm.Payload.TotalModifiedRowsConsidered) }</strong> modified rows considered. Direction means exact numeric change of rule-selected fields (after vs before), not an editorial judgement of strength.
 				</p>
-				<p class="text-xs flex flex-wrap gap-4">
-					<a class="link link-primary" href={ templ.SafeURL(vm.JSONHref) }>Download directional rule JSON (/api/v1)</a>
-					<a class="link link-primary" href={ templ.SafeURL(vm.BackHref) }>Back to raw build changelog</a>
+				<p class="bd-links">
+					<a  href={ templ.SafeURL(vm.JSONHref) }>Download directional rule JSON (/api/v1)</a>
+					<a  href={ templ.SafeURL(vm.BackHref) }>Back to raw build changelog</a>
 				</p>
 				for _, g := range vm.Groups {
-					<section class="space-y-2">
-						<h2 class="text-lg font-semibold">{ g.Title } ({ strconv.Itoa(len(g.Rows)) })</h2>
+					<section class="bd-sec">
+						<h2 class="sec bd-h2">{ g.Title } ({ strconv.Itoa(len(g.Rows)) })</h2>
 						if len(g.Rows) > 0 {
 							@buildDirectionalRowsTable(g.Rows)
 						} else {
-							<p class="empty-note text-xs text-base-content/70">No modified rows fall in this group on the pinned pair.</p>
+							<p class="empty-note bd-note">No modified rows fall in this group on the pinned pair.</p>
 						}
 					</section>
 				}
-				<p class="text-xs text-base-content/70">Provenance: { vm.ProvLine } Rule version: { vm.Payload.RuleVersion }.</p>
+				<details class="bd-pins"><summary>Rule pins</summary><p class="bd-note">Rule version: { vm.Payload.RuleVersion }. { vm.ProvLine }</p></details>
 			}
 		</div>
 	}
+}
+
+templ buildDiffStyle() {
+	<style type="text/css">
+		.bd-sp .meta a { color: var(--link); }
+		.bd-sp .bd-lead { font-size: 16px; margin: 8px 0; color: var(--ink); }
+		.bd-sp .bd-note { font-family: var(--sans); font-size: 13px; line-height: 1.5; color: var(--ink-2); margin: 8px 0; }
+		.bd-sp p.bd-note a, .bd-sp .bd-links a { color: var(--link); }
+		.bd-sp .bd-links { display: flex; flex-wrap: wrap; gap: 8px 16px; font-family: var(--sans); font-size: 13px; margin: 10px 0; }
+		.bd-sp form.bd-form { margin: 14px 0; }
+		.bd-sp .bd-fg { display: flex; flex-direction: column; gap: 4px; min-width: 180px; }
+		.bd-sp .bd-fg > span { font-family: var(--sans); font-size: 12px; text-transform: uppercase; color: var(--ink-2); }
+		.bd-sp .bd-json-link { font-family: var(--sans); font-size: 12.5px; align-self: center; }
+		.bd-sp .bd-sec { margin: 16px 0; min-width: 0; }
+		.bd-sp .bd-rowhead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin: 10px 0; font-size: 13px; }
+		.bd-sp .bd-h2.sec { margin: 18px 0 8px; }
+		.bd-sp caption { caption-side: top; text-align: left; font-family: var(--sans); font-size: 12px; color: var(--ink-2); padding: 0 0 8px; }
+		.bd-sp .bd-table { min-width: 0; }
+		@media (max-width: 767px) { .bd-sp table.bd-table thead th { white-space: normal; overflow-wrap: break-word; } .bd-sp table.bd-table th, .bd-sp table.bd-table td { padding-right: 6px; font-size: 12px; } }
+		.bd-sp details.bd-pins { border: 1px solid var(--rule); background: #1b1610; border-radius: 3px; padding: 10px 14px; margin: 12px 0; font-family: var(--sans); font-size: 13px; }
+		.bd-sp details.bd-pins > summary { cursor: pointer; color: var(--ink-2); font-weight: 600; font-size: 13px; }
+		.bd-sp .bd-mono-list { font-family: var(--mono); font-size: 12px; color: var(--ink); padding-left: 20px; line-height: 1.5; }
+		.bd-sp .bd-pager { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 12px; }
+		.bd-sp .bd-pg-btn { font-size: 12.5px; min-height: 34px; padding: 5px 12px; }
+		.bd-sp .bd-muted { color: var(--ink-2); }
+	</style>
 }
