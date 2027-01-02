@@ -24,8 +24,26 @@ FROM (
          count(*) OVER (PARTITION BY s.kind, s.entity_id, s.property) AS statement_count,
          string_agg(s.rank || ':' || s.layer || '=' || s.value_json::text, ' | ')
            OVER (PARTITION BY s.kind, s.entity_id, s.property) AS all_statements,
-         row_number() OVER (PARTITION BY s.kind, s.entity_id, s.property ORDER BY s.rank DESC, s.guid ASC) AS rn
+         row_number() OVER (
+           PARTITION BY s.kind, s.entity_id, s.property
+           ORDER BY
+             CASE WHEN jsonb_typeof(s.value_json) = 'string' AND btrim(s.value_json #>> '{}') = '' THEN 1 ELSE 0 END ASC,
+             CASE
+               WHEN s.kind = 'npc' AND s.property = 'level' THEN
+                 CASE
+                   WHEN jsonb_typeof(s.value_json) <> 'array' THEN 1
+                   WHEN jsonb_array_length(s.value_json) <> 2 THEN 1
+                   WHEN jsonb_typeof(s.value_json -> 0) <> 'number' OR jsonb_typeof(s.value_json -> 1) <> 'number' THEN 1
+                   WHEN (s.value_json -> 0)::numeric > (s.value_json -> 1)::numeric THEN 1
+                   ELSE 0
+                 END
+               ELSE 0
+             END ASC,
+             s.rank DESC,
+             s.guid ASC
+         ) AS rn
   FROM public.statements s
+  WHERE NOT (s.kind='quest' AND s.property='money' AND jsonb_typeof(s.value_json)='number' AND s.value_json::numeric < 0)
 ) r
 WHERE rn = 1;
 

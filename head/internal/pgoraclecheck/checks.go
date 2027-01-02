@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"sort"
-	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -16,21 +15,22 @@ import (
 
 // Exact SQL predicates (or grouped filter expressions) executed by each check.
 const (
-	predReproHash = "SHA-256 over public.statements ORDER BY guid, public.qualifiers ORDER BY guid, qualifier, public.entities ORDER BY kind, id (oracle2.ComputeReproHash byte format)"
-	predMinLevel  = "v.kind = 'quest' AND min.property = 'min_level' AND lvl.property = 'level' AND jsonb_typeof(min.value_json) = 'number' AND jsonb_typeof(lvl.value_json) = 'number' AND (min.value_json #>> '{}')::numeric > (lvl.value_json #>> '{}')::numeric"
-	predMoneyNeg  = "kind = 'quest' AND property = 'money' AND jsonb_typeof(value_json) = 'number' AND (value_json #>> '{}')::numeric < 0"
-	predMoneyType = "kind = 'quest' AND property = 'money' AND (value_json IS NULL OR jsonb_typeof(value_json) IS DISTINCT FROM 'number')"
-	predNPCLevel  = "kind = 'npc' AND property = 'level' AND jsonb_typeof(value_json) = 'array' AND jsonb_array_length(value_json) = 2 AND (value_json -> 0)::int > (value_json -> 1)::int"
-	predNames     = "property IN ('name', 'title') AND jsonb_typeof(value_json) = 'string' AND btrim(value_json #>> '{}') = ''"
-	predLinks     = "kind-aware join against public.entities on BOTH e.kind = target_kind AND e.id = ref_id for quest givers/finishers (embedded kind, default 'npc'), item_rewards ('item' and 'choice' -> entities kind 'item'), prereq (COALESCE(elem->>'quest', elem->>'id') -> 'quest'), item_source dropped_by npcs (elem->>'npc_id' -> 'npc') and item_source entity_id -> 'item'"
-	predVaultR2   = "ss.row_count <> (SELECT count(*) FROM public.source_records sr WHERE sr.snapshot_id = ss.snapshot_id)"
-	predVaultSHA  = "file_sha256 IS NULL OR file_sha256 !~ '^[0-9a-f]{64}$'"
-	predVaultR1   = "NOT EXISTS (SELECT 1 FROM public.source_license_evidence sle WHERE sle.origin_key = r.origin_key)"
-	predVaultR3   = "notes IS NULL OR btrim(notes) = ''"
-	predMatParity = "pg_class.relkind = 'r' for public.field_provenance_mat AND count(field_provenance_mat) = count(v_field_provenance) AND sampled winners match statements winner (ORDER BY rank DESC, guid ASC) on value_json::text and layer"
-	predConflict1 = "independent_families < 2"
-	predConflictS = "informational GROUP BY kind, property over public.v_fact_conflicts"
-	predIdleTx    = "datname = current_database() AND state = 'idle in transaction' (on pg_stat_activity)"
+	predReproHash   = "SHA-256 over public.statements ORDER BY guid, public.qualifiers ORDER BY guid, qualifier, public.entities ORDER BY kind, id (oracle2.ComputeReproHash byte format)"
+	predQuestBounds = "kind = 'quest' AND property IN ('level','min_level') AND NOT (JSON number integer 0..255 via short-circuit CASE on jsonb_typeof(value_json) = 'number')"
+	predMoneyNeg    = "kind = 'quest' AND property = 'money' AND jsonb_typeof(value_json) = 'number' AND (value_json #>> '{}')::numeric < 0"
+	predMoneyType   = "kind = 'quest' AND property = 'money' AND (value_json IS NULL OR jsonb_typeof(value_json) IS DISTINCT FROM 'number')"
+	predNPCLevel    = "kind = 'npc' AND property = 'level' AND jsonb_typeof(value_json) = 'array' AND jsonb_array_length(value_json) = 2 AND (value_json -> 0)::int > (value_json -> 1)::int"
+	predBlankPref   = "v.property IN ('name','title') AND jsonb_typeof(v.value_json) = 'string' AND btrim(v.value_json #>> '{}') = '' AND EXISTS (SELECT 1 FROM public.statements s WHERE s.kind = v.kind AND s.entity_id = v.entity_id AND s.property = v.property AND s.rank <> 'deprecated' AND jsonb_typeof(s.value_json) = 'string' AND btrim(s.value_json #>> '{}') <> '')"
+	predUnnamedWarn = "property = 'name' AND jsonb_typeof(value_json) = 'string' AND btrim(value_json #>> '{}') = ''"
+	predLinks       = "kind-aware join against public.entities on BOTH e.kind = target_kind AND e.id = ref_id for quest givers/finishers (embedded kind, default 'npc'), item_rewards ('item' and 'choice' -> entities kind 'item'), prereq (COALESCE(elem->>'quest', elem->>'id') -> 'quest'), item_source dropped_by npcs (elem->>'npc_id' -> 'npc') and item_source entity_id -> 'item'"
+	predVaultR2     = "ss.row_count <> (SELECT count(*) FROM public.source_records sr WHERE sr.snapshot_id = ss.snapshot_id)"
+	predVaultSHA    = "file_sha256 IS NULL OR file_sha256 !~ '^[0-9a-f]{64}$'"
+	predVaultR1     = "NOT EXISTS (SELECT 1 FROM public.source_license_evidence sle WHERE sle.origin_key = r.origin_key)"
+	predVaultR3     = "notes IS NULL OR btrim(notes) = ''"
+	predMatParity   = "pg_class.relkind = 'r' for public.field_provenance_mat AND count(field_provenance_mat) = count(v_field_provenance) AND sampled winners match migration 001 winner rule (non-blank string pref, valid npc.level pref, rank DESC, guid ASC; negative quest.money excluded) on value_json::text and layer"
+	predConflict1   = "independent_families < 2"
+	predConflictS   = "informational GROUP BY kind, property over public.v_fact_conflicts"
+	predIdleTx      = "datname = current_database() AND state = 'idle in transaction' (on pg_stat_activity)"
 )
 
 // Run executes every gate check sequentially, each in its own explicit READ ONLY
@@ -105,39 +105,60 @@ func Run(ctx context.Context, pool *pgxpool.Pool, opts Options) Report {
 		}
 	}
 
-	// 2. quest min_level <= level on served winners.
+	// 2. quest level / min_level bounds and integer type on served winners.
+	// WoW MinLevel (required player level) and QuestLevel (difficulty display)
+	// are independent DB2 fields, so min_level > level is reported as info only.
 	{
-		c := newCheck("domain_min_level_lte_level", SeverityError, predMinLevel)
+		c := newCheck("domain_quest_levels_bounds", SeverityError, predQuestBounds)
 		t0 := time.Now()
 		const q = `
-SELECT a.entity_id, a.value_json::text AS min_level, b.value_json::text AS level, a.layer
+SELECT entity_id, property, value_json::text, layer
+FROM public.v_field_provenance
+WHERE kind = 'quest' AND property IN ('level', 'min_level')
+  AND CASE
+    WHEN jsonb_typeof(value_json) <> 'number' THEN true
+    WHEN (value_json #>> '{}')::numeric <> floor((value_json #>> '{}')::numeric) THEN true
+    WHEN (value_json #>> '{}')::numeric < 0 OR (value_json #>> '{}')::numeric > 255 THEN true
+    ELSE false
+  END
+ORDER BY entity_id, property`
+		const infoQ = `
+SELECT count(*)
 FROM public.v_field_provenance a
 JOIN public.v_field_provenance b ON b.kind = 'quest' AND b.entity_id = a.entity_id AND b.property = 'level'
 WHERE a.kind = 'quest' AND a.property = 'min_level'
-  AND jsonb_typeof(a.value_json) = 'number' AND jsonb_typeof(b.value_json) = 'number'
-  AND (a.value_json #>> '{}')::numeric > (b.value_json #>> '{}')::numeric
-ORDER BY a.entity_id`
+  AND CASE WHEN jsonb_typeof(a.value_json) = 'number' AND jsonb_typeof(b.value_json) = 'number'
+           THEN (a.value_json #>> '{}')::numeric > (b.value_json #>> '{}')::numeric
+           ELSE false END`
 		err := withReadOnlyTx(ctx, pool, opts.StatementTimeout, func(tx pgx.Tx) error {
+			if err := tx.QueryRow(ctx, `SELECT count(*) FROM public.v_field_provenance WHERE kind = 'quest' AND property IN ('level', 'min_level')`).Scan(&c.TotalChecked); err != nil {
+				return err
+			}
 			rows, err := tx.Query(ctx, q)
 			if err != nil {
 				return err
 			}
 			defer rows.Close()
 			for rows.Next() {
-				var eid, minL, lv, layer string
-				if err := rows.Scan(&eid, &minL, &lv, &layer); err != nil {
+				var eid, prop, val, layer string
+				if err := rows.Scan(&eid, &prop, &val, &layer); err != nil {
 					return err
 				}
 				c.OffendingCount++
-				c.addSample(map[string]any{"entity_id": eid, "min_level": minL, "level": lv, "layer": layer})
+				c.addSample(map[string]any{"entity_id": eid, "property": prop, "value": val, "layer": layer})
 			}
 			if err := rows.Err(); err != nil {
 				return err
 			}
-			if err := tx.QueryRow(ctx, `SELECT count(*) FROM public.v_field_provenance WHERE kind = 'quest' AND property = 'min_level'`).Scan(&c.TotalChecked); err != nil {
+			var infoN int64
+			if err := tx.QueryRow(ctx, infoQ).Scan(&infoN); err != nil {
 				return err
 			}
+			c.Metrics["min_level_gt_quest_level_info"] = infoN
+			c.Metrics["min_level_gt_quest_level_note"] = "WoW MinLevel is DB2 required player level and QuestLevel is quest difficulty display; they are independent fields, so min_level > level is informational and never gated or hidden."
 			c.Metrics["predicate"] = q
+			c.Metrics["bounds_rule"] = predQuestBounds
+			c.Metrics["info_sql"] = infoQ
 			return nil
 		})
 		add(c, err, time.Since(t0))
@@ -212,16 +233,23 @@ ORDER BY entity_id`
 		add(c, err, time.Since(t0))
 	}
 
-	// 5. non-blank name/title winners.
+	// 5a. blank/whitespace name or title winners that HAVE a non-blank candidate.
+	// After the 001 non-blank winner preference this is 0 on prod; a non-zero
+	// count means materialization failed to prefer the non-blank candidate.
 	{
-		c := newCheck("domain_nonblank_names", SeverityError, predNames)
+		c := newCheck("domain_blank_name_preference", SeverityError, predBlankPref)
 		c.Metrics["checked_properties"] = []string{"name", "title"}
 		t0 := time.Now()
 		const q = `
-SELECT kind, entity_id, property, value_json #>> '{}' AS value_text
-FROM public.v_field_provenance
-WHERE property IN ('name', 'title') AND jsonb_typeof(value_json) = 'string' AND btrim(value_json #>> '{}') = ''
-ORDER BY kind, entity_id, property`
+SELECT v.kind, v.entity_id, v.property, COALESCE(v.value_json #>> '{}', '') AS value_text
+FROM public.v_field_provenance v
+WHERE v.property IN ('name', 'title') AND jsonb_typeof(v.value_json) = 'string' AND btrim(v.value_json #>> '{}') = ''
+  AND EXISTS (
+    SELECT 1 FROM public.statements s
+    WHERE s.kind = v.kind AND s.entity_id = v.entity_id AND s.property = v.property
+      AND s.rank <> 'deprecated' AND jsonb_typeof(s.value_json) = 'string' AND btrim(s.value_json #>> '{}') <> ''
+  )
+ORDER BY v.kind, v.entity_id, v.property`
 		err := withReadOnlyTx(ctx, pool, opts.StatementTimeout, func(tx pgx.Tx) error {
 			if err := tx.QueryRow(ctx, `SELECT count(*) FROM public.v_field_provenance WHERE property IN ('name', 'title')`).Scan(&c.TotalChecked); err != nil {
 				return err
@@ -230,50 +258,85 @@ ORDER BY kind, entity_id, property`
 			if err != nil {
 				return err
 			}
-			type pair struct{ kind, eid, prop string }
-			var pairs []pair
+			defer rows.Close()
 			byProp := map[string]int64{"name": 0, "title": 0}
 			for rows.Next() {
 				var k, eid, prop, val string
 				if err := rows.Scan(&k, &eid, &prop, &val); err != nil {
-					rows.Close()
 					return err
 				}
 				c.OffendingCount++
 				byProp[prop]++
-				pairs = append(pairs, pair{k, eid, prop})
 				c.addSample(map[string]any{"kind": k, "entity_id": eid, "property": prop})
+			}
+			if err := rows.Err(); err != nil {
+				return err
+			}
+			c.Metrics["by_property"] = byProp
+			c.Metrics["predicate"] = q
+			c.Metrics["rule_predicate"] = predBlankPref
+			return nil
+		})
+		add(c, err, time.Since(t0))
+	}
+
+	// 5b. genuinely source-unnamed blank name winners (informational WARN — never
+	// fails --strict; source_absent names stay transparent and tracked).
+	{
+		c := newCheck("source_unnamed_entities_warn", SeverityWarn, predUnnamedWarn)
+		t0 := time.Now()
+		const q = `
+SELECT kind, layer, count(*) AS n
+FROM public.v_field_provenance
+WHERE property = 'name' AND jsonb_typeof(value_json) = 'string' AND btrim(value_json #>> '{}') = ''
+GROUP BY kind, layer
+ORDER BY n DESC, kind, layer`
+		const sampQ = `
+SELECT kind, layer, entity_id
+FROM public.v_field_provenance
+WHERE property = 'name' AND jsonb_typeof(value_json) = 'string' AND btrim(value_json #>> '{}') = ''
+ORDER BY kind, entity_id LIMIT 10`
+		err := withReadOnlyTx(ctx, pool, opts.StatementTimeout, func(tx pgx.Tx) error {
+			if err := tx.QueryRow(ctx, `SELECT count(*) FROM public.v_field_provenance WHERE property = 'name'`).Scan(&c.TotalChecked); err != nil {
+				return err
+			}
+			byKindLayer := map[string]int64{}
+			rows, err := tx.Query(ctx, q)
+			if err != nil {
+				return err
+			}
+			for rows.Next() {
+				var k, layer string
+				var n int64
+				if err := rows.Scan(&k, &layer, &n); err != nil {
+					rows.Close()
+					return err
+				}
+				byKindLayer[k+"/"+layer] = n
+				c.OffendingCount += n
 			}
 			if err := rows.Err(); err != nil {
 				rows.Close()
 				return err
 			}
 			rows.Close()
-			c.Metrics["by_property"] = byProp
-
-			altCount := int64(0)
-			if len(pairs) > 0 {
-				ks := make([]string, len(pairs))
-				ids := make([]string, len(pairs))
-				ps := make([]string, len(pairs))
-				for i, p := range pairs {
-					ks[i], ids[i], ps[i] = p.kind, p.eid, p.prop
-				}
-				const altSQL = `
-SELECT count(*) FROM (
-  SELECT DISTINCT p.kind, p.entity_id, p.prop
-  FROM unnest($1::text[], $2::text[], $3::text[]) AS p(kind, entity_id, prop)
-  JOIN public.statements s ON s.kind = p.kind AND s.entity_id = p.entity_id AND s.property = p.prop
-  WHERE jsonb_typeof(s.value_json) = 'string' AND btrim(s.value_json #>> '{}') <> ''
-) alt`
-				if err := tx.QueryRow(ctx, altSQL, ks, ids, ps).Scan(&altCount); err != nil {
+			c.Metrics["by_kind_layer"] = byKindLayer
+			c.Metrics["predicate"] = predUnnamedWarn
+			c.Metrics["count_sql"] = q
+			srows, err := tx.Query(ctx, sampQ)
+			if err != nil {
+				return err
+			}
+			defer srows.Close()
+			for srows.Next() {
+				var k, layer, eid string
+				if err := srows.Scan(&k, &layer, &eid); err != nil {
 					return err
 				}
+				c.addSample(map[string]any{"kind": k, "layer": layer, "entity_id": eid})
 			}
-			c.Metrics["blank_with_nonblank_alternative"] = altCount
-			return nil
+			return srows.Err()
 		})
-		c.Metrics["predicate"] = q
 		add(c, err, time.Since(t0))
 	}
 
@@ -885,26 +948,28 @@ func runMatParityCheck(ctx context.Context, opts Options, runTx func(func(pgx.Tx
 		for i, m := range sampled {
 			ks[i], ids[i], ps[i] = m.Kind, m.EntityID, m.Property
 		}
-		type cand struct{ guid, rank, valText, layer string }
 		const candSQL = `
 SELECT s.kind, s.entity_id, s.property, s.guid, s.rank, s.value_json::text, s.layer
 FROM unnest($1::text[], $2::text[], $3::text[]) AS u(kind, entity_id, property)
 JOIN public.statements s ON s.kind = u.kind AND s.entity_id = u.entity_id AND s.property = u.property
-ORDER BY s.rank DESC, s.guid ASC`
+WHERE NOT (s.kind='quest' AND s.property='money' AND jsonb_typeof(s.value_json)='number' AND s.value_json::numeric < 0)`
 		crows, err := tx.Query(ctx, candSQL, ks, ids, ps)
 		if err != nil {
 			return err
 		}
-		byKey := map[string][]cand{}
+		byKey := map[string][]winnerCandidate{}
 		for crows.Next() {
 			var k, eid, p string
-			var cd cand
-			if err := crows.Scan(&k, &eid, &p, &cd.guid, &cd.rank, &cd.valText, &cd.layer); err != nil {
+			var guid, rank, valText, layer string
+			if err := crows.Scan(&k, &eid, &p, &guid, &rank, &valText, &layer); err != nil {
 				crows.Close()
 				return err
 			}
+			if winnerCandidateExcluded(k, p, valText) {
+				continue
+			}
 			key := k + "\x00" + eid + "\x00" + p
-			byKey[key] = append(byKey[key], cd)
+			byKey[key] = append(byKey[key], newWinnerCandidate(k, p, guid, rank, valText, layer))
 		}
 		if err := crows.Err(); err != nil {
 			crows.Close()
@@ -916,12 +981,10 @@ ORDER BY s.rank DESC, s.guid ASC`
 		for _, m := range sampled {
 			key := m.Kind + "\x00" + m.EntityID + "\x00" + m.Property
 			cands := byKey[key]
-			// Exact migration 001 rule: ORDER BY rank DESC, guid ASC (rank TEXT desc, guid ASC).
+			// Exact migration 001 rule: non-blank string pref, valid npc.level pref,
+			// then rank DESC, guid ASC (negative quest.money excluded above).
 			sort.Slice(cands, func(i, j int) bool {
-				if cands[i].rank != cands[j].rank {
-					return cands[i].rank > cands[j].rank
-				}
-				return strings.Compare(cands[i].guid, cands[j].guid) < 0
+				return winnerCandidateLess(cands[i], cands[j])
 			})
 			if len(cands) == 0 {
 				mismatches++
