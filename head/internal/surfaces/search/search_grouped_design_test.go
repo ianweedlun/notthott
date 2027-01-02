@@ -105,7 +105,7 @@ func TestSearchKindQuickTabsLinksOutsideForm(t *testing.T) {
 	}
 	// Active tab style: mint text + 2px mint bottom border in scoped CSS.
 	for _, want := range []string{
-		".search-page .ktab.on { color: #5eb98a; border-bottom-color: #5eb98a; }",
+		".search-page .ktab.on { color: #e3c794; border-bottom-color: #e3c794; }",
 		".search-page .ktab { display: inline-flex;",
 	} {
 		if !strings.Contains(html, want) {

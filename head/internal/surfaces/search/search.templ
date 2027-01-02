@@ -187,6 +187,169 @@ templ searchResultsStyle() {
 	</style>
 }
 
+// searchHouseStyle appends Spellbook Pages (Night) rules scoped under
+// .sp .search-house (with .search-page fallbacks for partial renders) AFTER
+// searchResultsStyle so every pinned legacy rule and hook stays byte-identical
+// while computed table, tab and surface visuals become Night.
+templ searchHouseStyle() {
+	<style type="text/css">
+		.sp .search-house, .search-page { color: var(--ink); min-width: 0; }
+		.sp .search-house code { font-family: var(--mono); font-size: 12px; color: var(--gold-2); background-color: transparent; padding: 0; }
+
+		/* Header and page search form */
+		.sp .search-house .s-head { flex-wrap: wrap; align-items: flex-end; gap: 16px 28px; margin: 4px 0 18px; }
+		.sp .search-house .s-head-l { min-width: 0; flex: 1 1 320px; }
+		.sp .search-house .s-crumbs { font-family: var(--sans); font-size: 12px; color: var(--ink-2); margin-bottom: 8px; }
+		.sp .search-house .s-crumbs a { color: var(--ink-2) !important; font-size: 12px; text-decoration: none !important; }
+		.sp .search-house .s-crumbs a:hover { color: var(--gold-2) !important; text-decoration: underline !important; }
+		.sp .search-house .s-head h1 { font-family: var(--serif) !important; font-size: 38px; line-height: 1.08; font-weight: 700; letter-spacing: -0.01em; margin: 0 0 8px; color: var(--ink) !important; }
+		.sp .search-house .s-head .s-sub { font-family: var(--sans); font-size: 14px; color: var(--ink-2); margin: 4px 0 0; font-variant-numeric: normal; }
+		.sp .search-house .s-kinds-details { font-family: var(--sans); font-size: 12px; color: var(--ink-2); margin: 8px 0 0; }
+		.sp .search-house .s-kinds-details summary { cursor: pointer; color: var(--gold-2); font-size: 12px; }
+		.sp .search-house .s-kinds-details p { color: var(--ink-2); font-size: 13px; margin: 6px 0 0; }
+
+		.sp .search-house form.sbar {
+			display: flex;
+			align-items: center;
+			gap: 10px;
+			width: min(440px, 100%);
+			max-width: 100%;
+			min-width: 0;
+			flex: 0 1 440px;
+			box-sizing: border-box;
+			background-color: #2a1d12 !important;
+			background-image: none !important;
+			border: 1px solid var(--rule-2) !important;
+			border-radius: 999px !important;
+			padding: 5px 6px 5px 16px;
+			box-shadow: none;
+		}
+		.sp .search-house form.sbar:focus-within { border-color: var(--gold) !important; box-shadow: 0 0 0 2px rgba(201,168,106,.28); }
+		.sp .search-house .sbar-in { flex: 1 1 auto; min-width: 0; height: 34px; padding: 0; background-color: transparent !important; background-image: none !important; border: 0 !important; box-shadow: none !important; color: #f2eadc !important; font-family: var(--sans); font-size: 14px; outline: none; }
+		.sp .search-house .sbar-in::placeholder { color: var(--ink-2); opacity: 1; }
+		.sp .search-house .sbar-btn {
+			flex: none;
+			height: auto !important;
+			min-height: 36px !important;
+			width: auto !important;
+			padding: 7px 16px !important;
+			background-color: var(--ox) !important;
+			background-image: none !important;
+			color: #f6e9d4 !important;
+			border: 1px solid #5c1f12 !important;
+			border-radius: 999px !important;
+			font-family: var(--sans);
+			font-size: 13px;
+			font-weight: 700;
+			line-height: 1.3;
+			cursor: pointer;
+			box-shadow: none !important;
+		}
+		.sp .search-house .sbar-btn:hover { background-color: var(--ox) !important; border-color: var(--gold) !important; color: #f6e9d4 !important; text-decoration: none !important; }
+
+		/* Kind quick-tabs (links outside form) */
+		.sp .search-house .kind-tabs { display: flex; flex-wrap: wrap; gap: 2px 22px; border-bottom: 1px solid var(--rule-2); margin: 0 0 16px; }
+		.search-page .ktab.on { color: #e3c794; border-bottom-color: #e3c794; }
+		.sp .search-house .ktab { display: inline-flex; align-items: baseline; gap: 7px; padding: 10px 2px 11px; margin-bottom: -1px; font-family: var(--sans); font-size: 14px; font-weight: 600; line-height: 1.4; color: var(--ink-2) !important; background-color: transparent !important; background-image: none !important; border-bottom: 2px solid transparent !important; text-decoration: none !important; min-height: 40px; box-sizing: border-box; }
+		.sp .search-house .ktab:hover { color: var(--gold-2) !important; border-bottom-color: var(--rule-2) !important; text-decoration: none !important; }
+		.sp .search-house .ktab.on { color: #e3c794 !important; border-bottom-color: #e3c794 !important; }
+		.sp .search-house .ktab .cnt { font-family: var(--mono); font-size: 12px; font-weight: 400; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+		.sp .search-house .ktab.on .cnt { color: #e3c794; }
+
+		/* Kind filter panel */
+		.sp .search-house .s-panel { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; background-color: #1b1610 !important; background-image: none !important; border: 1px solid var(--rule) !important; border-radius: 3px !important; padding: 12px 14px; margin: 0 0 16px; box-shadow: none; min-width: 0; }
+		.sp .search-house .s-flabel { font-family: var(--sans); font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-2); }
+		.sp .search-house .s-select { height: 38px !important; min-height: 0 !important; max-width: 100%; box-sizing: border-box; background-color: #241c14 !important; border: 1px solid var(--rule-2) !important; border-radius: 3px !important; color: var(--ink) !important; font-family: var(--sans); font-size: 13px; padding: 0 28px 0 10px !important; box-shadow: none !important; }
+		.sp .search-house .s-select option { background-color: #201a14; color: var(--ink); }
+		.sp .search-house .s-filter-btn { height: 38px; min-height: 0; width: auto; padding: 0 16px; background-color: #2a2218 !important; background-image: none !important; border: 1px solid var(--rule-2) !important; border-radius: 3px !important; color: var(--ink) !important; font-family: var(--sans); font-size: 13px; font-weight: 600; cursor: pointer; box-shadow: none !important; }
+		.sp .search-house .s-filter-btn:hover { border-color: var(--gold) !important; color: var(--gold-2) !important; }
+
+		/* Alerts and empty-state card */
+		.sp .search-house .s-alert { background-color: #1b1610 !important; background-image: none !important; border: 1px solid var(--rule) !important; border-radius: 3px !important; padding: 14px 16px; font-size: 14px; color: var(--ink); box-shadow: none; }
+		.sp .search-house .s-empty .s-empty-note { display: block; margin: 0 0 14px; font-family: var(--sans); font-size: 13px; color: var(--note); background-color: var(--note-bg); border: 1px solid var(--note-bd); padding: 8px 12px; border-radius: 3px; }
+		.sp .search-house .s-empty .s-empty-chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 14px; }
+		.sp .search-house .s-empty a.chip { display: inline-block; font-family: var(--sans); font-size: 13px; color: var(--ink-2) !important; background-color: #221a12 !important; background-image: none !important; border: 1px solid var(--rule-2) !important; border-radius: 999px !important; padding: 7px 13px; text-decoration: none !important; box-shadow: none; }
+		.sp .search-house .s-empty a.chip:hover { color: var(--ink) !important; border-color: var(--gold) !important; }
+		.sp .search-house .s-empty .s-empty-lead { font-family: var(--serif); font-size: 15px; line-height: 1.5; color: var(--ink-2); margin: 0; max-width: 64ch; }
+
+		/* Results header, count line and view toggle */
+		.sp .search-house .s-rhead { display: flex; align-items: center; justify-content: space-between; gap: 10px 14px; flex-wrap: wrap; margin: 4px 0 14px; }
+		.sp .search-house .rmeta { font-family: var(--sans); font-size: 13px; color: var(--ink-2); margin: 0; }
+		.sp .search-house .rmeta strong { color: var(--ink); font-weight: 600; }
+		.sp .search-house .view-tog { display: inline-flex; border: 1px solid var(--rule-2); border-radius: 3px; overflow: hidden; background: transparent; }
+		.sp .search-house .view-tog .vt-btn { height: auto; min-height: 36px; width: auto; background-color: #1b1610 !important; background-image: none !important; border: 0 !important; border-radius: 0 !important; color: var(--ink-2) !important; font-family: var(--sans); font-size: 12px; font-weight: 600; line-height: 1.4; padding: 7px 13px; cursor: pointer; box-shadow: none !important; }
+		.sp .search-house .view-tog .vt-btn:hover { color: var(--gold-2) !important; }
+		.sp .search-house .view-tog .vt-btn[aria-pressed="true"] { background-color: var(--ox) !important; color: #f6e9d4 !important; }
+		.sp .search-house .view-tog .vt-btn:focus-visible { outline: 2px solid var(--gold); outline-offset: -2px; }
+
+		/* Grouped sections and group preview tables (real table display) */
+		.sp .search-house .gsec { background-color: #1b1610 !important; background-image: none !important; border: 1px solid var(--rule) !important; border-radius: 3px !important; overflow: hidden; margin: 0 0 18px; box-shadow: none; min-width: 0; }
+		.sp .search-house .gsec-h { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 14px; padding: 11px 16px; background-color: #241d15 !important; background-image: none !important; border-bottom: 1px solid var(--rule-2) !important; }
+		.sp .search-house .gsec-h h2 { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; margin: 0; font-family: var(--serif); font-size: 19px; font-weight: 700; line-height: 1.25; color: var(--ink); }
+		.sp .search-house .gsec-h h2 .gcnt { font-family: var(--mono); font-variant-numeric: tabular-nums; font-size: 12px; font-weight: 400; color: var(--ink-2); }
+		.sp .search-house .gva { font-family: var(--sans); font-size: 13px; font-weight: 600; color: var(--link) !important; white-space: nowrap; text-decoration: underline !important; text-decoration-color: rgba(227,199,148,.4) !important; text-underline-offset: 3px; }
+		.sp .search-house .gva:hover { color: var(--gold-2) !important; text-decoration-color: var(--gold) !important; }
+		.sp .search-house table.glist { display: table !important; width: 100% !important; max-width: 100%; border-collapse: collapse !important; border-spacing: 0 !important; margin: 0; background: transparent !important; background-image: none !important; border: 0 !important; font-size: 14.5px; }
+		.sp .search-house table.glist tbody { display: table-row-group !important; grid-template-columns: none !important; width: auto; }
+		.sp .search-house table.glist tr { display: table-row !important; border: 0 !important; background: transparent !important; }
+		.sp .search-house table.glist td { display: table-cell !important; width: 100%; min-width: 0; padding: 8px 16px !important; border: 0 !important; border-bottom: 1px dotted var(--rule) !important; background-color: transparent !important; background-image: none !important; vertical-align: middle; color: var(--ink); }
+		.sp .search-house table.glist tr:last-child td { border-bottom: 0 !important; }
+		.sp .search-house table.glist tr:hover td { background-color: rgba(201,168,106,.045) !important; }
+		.sp .search-house .grow { display: flex; align-items: center; gap: 10px; min-width: 0; }
+		.sp .search-house .grow-txt { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; min-width: 0; }
+		.sp .search-house .grow-txt a.s-name, .sp .search-house .grow-txt .s-name-plain { font-family: var(--serif); font-size: 15px; font-weight: 600; line-height: 1.4; min-width: 0; overflow-wrap: break-word; word-break: normal; }
+		.sp .search-house .grow-txt .s-sub, .sp .search-house .search-record-row .s-sub { font-family: var(--sans); font-size: 12px; color: var(--ink-2); font-variant-numeric: normal; }
+		.sp .search-house .s-ic { background-color: #221b11 !important; border: 1px solid var(--rule-2) !important; border-radius: 3px !important; box-sizing: border-box; }
+		.sp .search-house .s-ic-off { background-color: #221b11 !important; border: 1px solid var(--rule-2) !important; }
+		.sp .search-house .s-name-plain { color: var(--ink); }
+
+		/* Ranked table (real table display, aligned columns) */
+		.sp .search-house .tbl-card { background: transparent !important; background-image: none !important; border: 1px solid var(--rule) !important; border-radius: 3px !important; overflow-x: auto; padding: 4px 14px 8px; box-shadow: none; max-width: 100%; }
+		.sp .search-house table.search-results { display: table; width: 100%; max-width: 100%; table-layout: auto; border-collapse: collapse; border-spacing: 0; background: transparent !important; background-image: none !important; font-size: 14px; margin: 0; }
+		.sp .search-house table.search-results thead th { font-family: var(--sans); font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-2) !important; text-align: left; background-color: transparent !important; background-image: none !important; padding: 10px 12px 10px 0 !important; border: 0 !important; border-bottom: 1px solid var(--rule-2) !important; border-radius: 0 !important; white-space: normal; vertical-align: bottom; }
+		.sp .search-house table.search-results thead th.col-id { text-align: right !important; }
+		.sp .search-house table.search-results tbody td { font-family: var(--serif); font-size: 14px; color: var(--ink); background-color: transparent !important; background-image: none !important; padding: 9px 12px 9px 0 !important; border: 0 !important; border-bottom: 1px dotted var(--rule) !important; vertical-align: middle; }
+		.sp .search-house table.search-results tbody tr:last-child td { border-bottom: 0 !important; }
+		.sp .search-house table.search-results tbody tr:hover td { background-color: rgba(201,168,106,.045) !important; }
+		.sp .search-house table.search-results .search-record-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; row-gap: 3px; min-width: 0; }
+		.sp .search-house table.search-results .search-record-row a.s-name, .sp .search-house table.search-results .search-record-row .s-name-plain { font-family: var(--serif); font-size: 15px; font-weight: 600; line-height: 1.4; min-width: 0; overflow-wrap: break-word; word-break: normal; }
+		.sp .search-house table.search-results td.col-id { font-family: var(--mono) !important; font-variant-numeric: tabular-nums; font-size: 12px !important; color: var(--ink-2) !important; text-align: right !important; white-space: nowrap; }
+		.sp .search-house table.search-results .badge { display: inline-flex; width: fit-content; max-width: 100%; height: auto !important; min-height: 24px; padding: 3px 8px !important; font-family: var(--sans) !important; font-size: 12px !important; font-weight: 600; line-height: 1.3; color: var(--ink-2) !important; background-color: #241c14 !important; background-image: none !important; border: 1px solid var(--rule-2) !important; border-radius: 3px !important; box-shadow: none !important; white-space: normal; text-align: left; vertical-align: middle; }
+
+		.sp .search-house a.s-name { text-decoration: underline !important; text-decoration-color: rgba(227,199,148,.28) !important; text-underline-offset: 3px; }
+		.sp .search-house a.s-name:hover { text-decoration-color: var(--gold) !important; }
+		.sp .search-house a.s-name:focus-visible, .sp .search-house a.ktab:focus-visible, .sp .search-house a.gva:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+
+		/* Ask strip */
+		.sp .search-house .ask-strip { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; background-color: #1b1610 !important; background-image: none !important; border: 1px solid var(--rule) !important; border-left: 3px solid var(--gold) !important; border-radius: 3px !important; padding: 12px 16px; margin-top: 20px; box-shadow: none; }
+		.sp .search-house .ask-strip-l { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; min-width: 0; font-family: var(--sans); font-size: 13px; color: var(--ink-2); }
+		.sp .search-house .ask-pill { flex: none; font-family: var(--sans); font-size: 12px; font-weight: 700; letter-spacing: .08em; color: #f6e9d4 !important; background-color: var(--ox) !important; border: 1px solid #5c1f12 !important; border-radius: 3px !important; padding: 3px 8px; }
+		.sp .search-house .ask-link { font-family: var(--sans); font-size: 14px; font-weight: 600; color: var(--link) !important; text-decoration: underline !important; text-decoration-color: rgba(227,199,148,.4) !important; text-underline-offset: 3px; overflow-wrap: break-word; word-break: normal; }
+		.sp .search-house .ask-link:hover { color: var(--gold-2) !important; text-decoration-color: var(--gold) !important; }
+
+		@media (max-width: 767px) {
+			.sp .search-house .s-head { flex-direction: column; align-items: stretch; gap: 14px; }
+			.sp .search-house form.sbar { flex: 1 1 auto; width: 100%; }
+			.sp .search-house .kind-tabs { gap: 2px 16px; }
+		}
+		@media (max-width: 720px) {
+			.sp .search-house .col-id { display: none !important; }
+		}
+		@media (max-width: 639px) {
+			.sp .search-house .s-head h1 { font-size: 30px; }
+			.sp .search-house table.search-results .col-id { display: none !important; }
+			.sp .search-house .tbl-card { padding: 4px 10px 8px; }
+			.sp .search-house table.search-results thead th, .sp .search-house table.search-results tbody td { padding-left: 6px !important; padding-right: 8px !important; }
+			.sp .search-house table.search-results thead th:first-child, .sp .search-house table.search-results tbody td:first-child { padding-left: 0 !important; }
+			.sp .search-house table.search-results .search-record-row { flex-wrap: wrap; align-items: flex-start; row-gap: 2px; min-width: 0; }
+			.sp .search-house table.search-results .search-record-row a.s-name { overflow-wrap: break-word; word-break: normal; min-width: 0; }
+			.sp .search-house table.glist td { padding: 8px 12px !important; }
+			.sp .search-house .s-panel { padding: 10px 12px; }
+			.sp .search-house .s-select { flex: 1 1 auto; min-width: 0; max-width: 100%; width: auto; }
+		}
+	</style>
+}
+
 // searchIconTile renders a square icon tile at the requested size: the real
 // /icons/<icon_id>.png image when iconID > 0, otherwise a neutral #23262c
 // rounded placeholder tile (never "? no icon" text, never an empty src).
@@ -311,7 +474,13 @@ templ SearchKindTabs(vm SearchViewModel) {
 	if vm.Query != "" {
 		<nav class="kind-tabs" aria-label="Filter by kind">
 			for _, tab := range vm.QuickTabs() {
-				<a class={ searchTabClass(tab) } href={ templ.SafeURL(tab.Href) }>
+				<a
+					class={ searchTabClass(tab) }
+					href={ templ.SafeURL(tab.Href) }
+					if tab.Active {
+						aria-current="page"
+					}
+				>
 					{ tab.Label }
 					if tab.ShowCount {
 						<span class="cnt">{ fmt.Sprintf("%d", tab.Count) }</span>
@@ -349,7 +518,7 @@ templ searchHTMXResponse(vm SearchViewModel) {
 templ SearchPage(meta render.PageMeta, vm SearchViewModel) {
 	@render.Shell(meta) {
 		<script src="/embed/tooltips.js" defer></script>
-		<div class="search-page">
+		<div class="search-page search-house">
 			<header class="s-head">
 				<div class="s-head-l">
 					<nav class="s-crumbs" aria-label="Breadcrumb"><a href="/">Home</a> <span aria-hidden="true">·</span> Search</nav>
@@ -457,6 +626,7 @@ templ SearchPage(meta render.PageMeta, vm SearchViewModel) {
 
 templ SearchResults(vm SearchViewModel) {
 	@searchResultsStyle()
+	@searchHouseStyle()
 	if vm.Query == "" {
 		<div class="s-alert">
 			<span>Enter a record name, prefix, or numeric ID (e.g. <code>19019</code> or <code>thunder</code>).</span>
@@ -466,8 +636,14 @@ templ SearchResults(vm SearchViewModel) {
 			<span>Enter at least 3 characters for substring or typo search; numeric IDs work at any length.</span>
 		</div>
 	} else if len(vm.Hits) == 0 {
-		<div class="s-alert">
-			<span>No matching records found for <strong>{ vm.Query }</strong>.</span>
+		<div class="s-alert s-empty">
+			<p class="note s-empty-note">No record in this build matches “{ vm.Query }”. Check the spelling or search by ID.</p>
+			<div class="chips s-empty-chips">
+				<a class="chip" href="/items">Browse items</a>
+				<a class="chip" href="/spells">Browse spells</a>
+				<a class="chip" href="/quests">Browse quests</a>
+			</div>
+			<p class="s-empty-lead">Searching looks at names, IDs and titles across every kind. Try a shorter term or an item ID.</p>
 		</div>
 	} else {
 		<div class="search-root" data-search-root>

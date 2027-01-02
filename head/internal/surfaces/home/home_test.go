@@ -80,8 +80,8 @@ func TestHomeSemanticAndDensity(t *testing.T) {
 	semtest.AssertNavLinks(t, doc, render.NavLinks())
 
 	// 2. Hero & search form
-	if got := strings.TrimSpace(doc.Find("h1.hero-h").Text()); !strings.Contains(got, "Don’t search.") || !strings.Contains(got, "Ask.") {
-		t.Errorf("hero-h = %q, want Don’t search. Ask.", got)
+	if got := strings.TrimSpace(doc.Find("h1.hero-h").Text()); !strings.Contains(got, "Open the book on any WoW Forever") || !strings.Contains(got, "question.") {
+		t.Errorf("hero-h = %q, want Open the book on any WoW Forever question.", got)
 	}
 	if doc.Find(`form.omni[action="/search"] input[name="q"]`).Length() == 0 {
 		t.Errorf("missing omnibar form[action=/search] input[name=q]")
