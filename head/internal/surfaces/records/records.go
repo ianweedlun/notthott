@@ -1180,6 +1180,9 @@ type DetailViewModel struct {
 	// (annot:foreverfraddons item_source.dropped_by + designed/recorded
 	// item_source rows naming the NPC).
 	NPCLoot *NPCLootVM
+	// NPCTaughtSpells is the additive Spells taught block for NPCs holding
+	// canonical trainer_service.trainers entries in PostgreSQL (nil otherwise).
+	NPCTaughtSpells *NPCTaughtSpellsVM
 
 	DiffVerdict   string
 	ItemDiffBadge *ItemDiffBadgeVM
@@ -2284,6 +2287,7 @@ func handleDetail(kind string) http.HandlerFunc {
 			attachNPCVendorStockDisplay(r.Context(), &vm, rawID, stmtSrc)
 			attachNPCLootDisplay(r.Context(), &vm, rawID, stmtSrc)
 			attachNPCInteriorDisplay(r.Context(), &vm, stmtSrc)
+			attachNPCTaughtSpellsDisplay(r.Context(), &vm, rawID, stmtSrc)
 		}
 		if kind == "quest" {
 			byProp := make(map[string]oracle2.FieldRow, len(fieldRows))
