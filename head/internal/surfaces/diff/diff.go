@@ -134,6 +134,32 @@ func summaryLine(summary []oracle2.DiffKindCount, cross bool) string {
 		render.FormatInt(changed), render.FormatInt(unchanged), render.FormatInt(total))
 }
 
+// diffKPICard is one summary KPI card on the /diff Data page, computed from
+// the same kind summary rows rendered in the Kind summary table.
+type diffKPICard struct {
+	Label string
+	Count string
+	Sub   string
+}
+
+func diffKPICards(summary []oracle2.DiffKindCount, cross bool) []diffKPICard {
+	var onlyLive, onlyEra, changed int64
+	for _, r := range summary {
+		onlyLive += r.OnlyLive
+		onlyEra += r.OnlyEra
+		changed += r.Changed
+	}
+	liveLabel, eraLabelText := "Live only", "Other side only"
+	if cross {
+		liveLabel, eraLabelText = "New in Forever", "Only in Era"
+	}
+	return []diffKPICard{
+		{Label: liveLabel, Count: render.FormatInt(onlyLive), Sub: "across all kinds"},
+		{Label: "Changed", Count: render.FormatInt(changed), Sub: "same ID, values differ"},
+		{Label: eraLabelText, Count: render.FormatInt(onlyEra), Sub: "across all kinds"},
+	}
+}
+
 // KindOption / VerdictOption are filter form options.
 type KindOption struct {
 	Value    string
