@@ -191,7 +191,7 @@ func TestBrowseS2TemplateStructure(t *testing.T) {
 	}
 	raw := buf.String()
 	for _, want := range []string{
-		`<form class="bfilters" method="get" action="/items"`,
+		`<form class="bfilters filters" method="get" action="/items"`,
 		`<div class="browse-filters-primary">`,
 		`<div class="browse-filter-cell b2-wide">`,
 		`<details class="browse-more-filters b2-more">`,
@@ -210,7 +210,7 @@ func TestBrowseS2TemplateStructure(t *testing.T) {
 		}
 	}
 	// The More filters details must sit inside the form element.
-	formStart := strings.Index(raw, `<form class="bfilters"`)
+	formStart := strings.Index(raw, `<form class="bfilters filters"`)
 	moreIdx := strings.Index(raw, `<details class="browse-more-filters b2-more">`)
 	formEnd := strings.Index(raw[formStart:], `</form>`)
 	if formStart < 0 || moreIdx < 0 || formEnd < 0 || moreIdx > formStart+formEnd {
