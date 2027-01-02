@@ -9,40 +9,106 @@ import (
 
 templ profStyle() {
 	<style type="text/css">
-		.prof-wrap h1 { font-size: 24px; font-weight: 600; letter-spacing: -0.02em; margin: 0 0 6px; color: #e8e9ec; }
-		.prof-sub { font-size: 14px; color: #b0b6be; margin: 0; }
-		.prof-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 14px; }
-		.prof-card { background: #14161a; border: 1px solid #23262c; border-radius: 12px; padding: 14px; display: flex; gap: 12px; align-items: center; min-width: 0; }
-		.prof-card-body { min-width: 0; display: flex; flex-direction: column; gap: 4px; }
-		.prof-card-link { color: #e8e9ec; font-weight: 600; font-size: 15px; text-decoration: none; overflow-wrap: break-word; }
-		.prof-card-link:hover { color: #fff; text-decoration: underline; }
-		.prof-card-count { font-size: 13px; color: #b0b6be; margin: 0; }
-		.prof-icon { width: 36px; height: 36px; border-radius: 8px; object-fit: cover; flex-shrink: 0; border: 1px solid #2e3239; }
-		.prof-row-icon { width: 24px; height: 24px; border-radius: 4px; object-fit: cover; vertical-align: middle; margin-right: 6px; }
-		.prof-skill-num { font-variant-numeric: tabular-nums; white-space: nowrap; }
-		.prof-reagent { white-space: nowrap; display: inline-block; margin: 0 8px 2px 0; }
-		.prof-reagent-count { color: #b0b6be; font-size: 12px; margin-left: 2px; }
-		.prof-back { font-size: 13px; color: #b0b6be; text-decoration: none; }
-		.prof-back:hover { color: #fff; text-decoration: underline; }
+		.sp .prof-house { color: var(--ink); font-family: var(--serif); font-size: 15px; line-height: 1.45; min-width: 0; max-width: 100%; }
+		.sp .prof-house h1 { font-family: "Source Serif 4", Georgia, serif; font-weight: 700; font-size: 38px; line-height: 1.08; letter-spacing: -.01em; margin: 0 0 8px; color: var(--ink); }
+		.sp .prof-house .prof-sub { font-family: var(--sans); font-size: 13px; color: var(--ink-2); margin: 0 0 6px; }
+		.sp .prof-house .prof-top { margin-bottom: 4px; }
+		.sp .prof-house .prof-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 14px; margin-top: 14px; min-width: 0; }
+		.sp .prof-house .prof-card { position: relative; background-color: #1b1610; background-image: none; border: 1px solid var(--rule); border-left: 3px solid var(--rule-2); border-radius: 3px; padding: 14px 16px; display: flex; gap: 12px; align-items: center; min-width: 0; box-shadow: none; }
+		.sp .prof-house .prof-card:hover { border-color: var(--gold); border-left-color: var(--ox); background-color: #221a12; }
+		.sp .prof-house .prof-card-body { min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+		.sp .prof-house a.prof-card-link { font-family: "Source Serif 4", Georgia, serif; font-size: 18px; font-weight: 700; line-height: 1.25; color: var(--ink); text-decoration: none; overflow-wrap: anywhere; }
+		.sp .prof-house a.prof-card-link:hover { color: var(--gold-2); text-decoration: underline; text-decoration-color: var(--gold); }
+		.sp .prof-house .prof-card-count { font-family: var(--mono); font-variant-numeric: tabular-nums; font-size: 12.5px; color: var(--ink-2); margin: 0; }
+		.sp .prof-house .prof-icon { width: 40px; height: 40px; border-radius: 3px; object-fit: contain; flex: none; border: 1px solid var(--rule-2); background-color: #221b11; display: block; }
+		.sp .prof-house .prof-empty { background-color: #1b1610; border: 1px solid var(--rule); border-radius: 3px; padding: 14px 16px; font-size: 14.5px; color: var(--ink); margin-top: 14px; }
+		.sp .prof-house .prof-empty a { color: var(--link); }
+
+		.sp .prof-house .prof-subrow { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin: 12px 0 4px; }
+		.sp .prof-house a.prof-back { font-family: var(--sans); font-size: 13px; color: var(--link); text-decoration: none; }
+		.sp .prof-house a.prof-back:hover { color: var(--gold-2); text-decoration: underline; }
+
+		.sp .prof-house form.bfilters.filters { display: flex; flex-wrap: wrap; gap: 10px 12px; align-items: flex-end; border: 1px solid var(--rule); background-color: #1b1610; background-image: none; padding: 12px 14px; border-radius: 3px; margin: 14px 0; min-width: 0; box-shadow: none; }
+		.sp .prof-house form.bfilters label { font-family: var(--sans); font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; color: var(--ink-2); display: flex; flex-direction: column; gap: 4px; flex: 1 1 200px; min-width: 0; max-width: 100%; }
+		.sp .prof-house form.bfilters input[type="text"] { font-family: var(--sans); font-size: 13px; line-height: 1.4; background-color: #241c14; background-image: none; border: 1px solid var(--rule-2); color: var(--ink); padding: 8px 10px; border-radius: 2px; width: 100%; max-width: 100%; min-width: 0; height: auto; box-shadow: none; }
+		.sp .prof-house form.bfilters input[type="text"]:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; border-color: var(--gold); }
+		.sp .prof-house form.bfilters button.btn { display: inline-block; font-family: var(--sans); font-size: 13px; font-weight: 700; line-height: 1.35; background-color: var(--ox); background-image: none; color: #f6e9d4; padding: 8px 16px; min-height: 38px; height: auto; border: 1px solid #5c1f12; border-radius: 3px; text-decoration: none; box-shadow: none; cursor: pointer; }
+		.sp .prof-house form.bfilters button.btn:hover { background-color: var(--ox); color: #f6e9d4; border-color: var(--gold); }
+		.sp .prof-house form.bfilters a.prof-clear { font-family: var(--sans); font-size: 13px; color: var(--link); padding: 8px 4px; text-decoration: underline; text-decoration-color: rgba(227,199,148,.4); text-underline-offset: 3px; }
+		.sp .prof-house form.bfilters a.prof-clear:hover { color: var(--gold-2); }
+
+		.sp .prof-house p.rmeta { font-family: var(--sans); font-size: 13px; color: var(--ink-2); margin: 0; }
+		.sp .prof-house p.rmeta strong { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
+
+		.sp .prof-house .prof-table-wrap { margin-top: 12px; max-width: 100%; background: transparent; border: none; border-radius: 0; }
+		.sp .prof-house table.recipe-table { display: table; width: 100%; max-width: 100%; border-collapse: collapse; table-layout: auto; font-size: 14.5px; color: var(--ink); background-color: transparent; background-image: none; border: none; border-radius: 0; box-shadow: none; }
+		.sp .prof-house table.recipe-table > thead > tr { background-color: transparent; background-image: none; }
+		.sp .prof-house table.recipe-table th { font-family: var(--sans); font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-2); text-align: left; padding: 6px 10px 6px 0; border: none; border-bottom: 1px solid var(--rule-2); background-color: transparent; background-image: none; vertical-align: bottom; }
+		.sp .prof-house table.recipe-table td { padding: 8px 10px 8px 0; border: none; border-bottom: 1px dotted var(--rule); vertical-align: top; background-color: transparent; color: var(--ink); overflow-wrap: break-word; }
+		.sp .prof-house table.recipe-table tbody tr:hover td { background-color: rgba(201,168,106,.045); }
+		.sp .prof-house table.recipe-table th.num,
+		.sp .prof-house table.recipe-table td.num { text-align: right; font-family: var(--mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
+		.sp .prof-house table.recipe-table th.num { font-family: var(--sans); }
+		.sp .prof-house .prof-skill-num { font-family: var(--mono); font-variant-numeric: tabular-nums; white-space: nowrap; text-align: right; }
+		.sp .prof-house table.recipe-table td.col-item,
+		.sp .prof-house table.recipe-table td.col-spell,
+		.sp .prof-house table.recipe-table td.col-reagents { overflow-wrap: break-word; word-break: normal; }
+		.sp .prof-house table.recipe-table td a { color: var(--link); font-family: var(--serif); font-size: 14.5px; font-weight: 500; text-decoration: underline; text-decoration-color: rgba(227,199,148,.4); text-underline-offset: 3px; }
+		.sp .prof-house table.recipe-table td a:hover { color: var(--gold-2); text-decoration-color: var(--gold); }
+		.sp .prof-house .prof-row-icon { width: 22px; height: 22px; border-radius: 3px; object-fit: contain; border: 1px solid var(--rule-2); background-color: #221b11; vertical-align: -5px; margin-right: 7px; display: inline-block; }
+		.sp .prof-house .prof-muted { color: var(--ink-2); }
+		.sp .prof-house .prof-reagent { display: inline-block; max-width: 100%; margin: 0 12px 2px 0; white-space: normal; }
+		.sp .prof-house .prof-reagent a { overflow-wrap: break-word; }
+		.sp .prof-house .prof-reagent-count { font-family: var(--mono); font-variant-numeric: tabular-nums; color: var(--ink-2); font-size: 12.5px; margin-left: 4px; white-space: nowrap; }
+
+		.sp .prof-house nav.pager { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin-top: 20px; padding-top: 12px; border-top: 1px solid var(--rule); font-family: var(--sans); font-size: 13px; color: var(--ink-2); }
+		.sp .prof-house nav.pager a.pager-link { display: inline-block; font-family: var(--sans); font-size: 13px; font-weight: 700; line-height: 1.35; background-color: transparent; background-image: none; border: 1px solid var(--rule-2); color: var(--ink); padding: 8px 14px; min-height: 38px; border-radius: 3px; text-decoration: none; box-shadow: none; box-sizing: border-box; }
+		.sp .prof-house nav.pager a.pager-link:hover { background-color: var(--leather-2); border-color: var(--gold); color: var(--gold-2); }
+		.sp .prof-house nav.pager .pmeta { font-family: var(--mono); font-variant-numeric: tabular-nums; font-size: 12.5px; color: var(--ink-2); }
+
+		.sp .prof-house .prof-404 { background-color: #1b1610; border: 1px solid var(--rule); border-left: 3px solid var(--ox); border-radius: 3px; padding: 18px 20px; margin-top: 14px; }
+		.sp .prof-house .prof-404 p { font-size: 16px; color: var(--ink); margin: 0 0 14px; }
+		.sp .prof-house a.prof-404-link { display: inline-block; font-family: var(--sans); font-size: 13px; font-weight: 700; background-color: transparent; border: 1px solid var(--rule-2); color: var(--link); padding: 8px 14px; border-radius: 3px; text-decoration: none; }
+		.sp .prof-house a.prof-404-link:hover { border-color: var(--gold); color: var(--gold-2); }
+
+		@media (max-width: 767px) {
+			.sp .prof-house h1 { font-size: 30px; }
+			.sp .prof-house .prof-grid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+			.sp .prof-house .prof-card { padding: 12px; gap: 10px; }
+			.sp .prof-house a.prof-card-link { font-size: 16px; }
+			.sp .prof-house table.recipe-table { font-size: 13px; }
+			.sp .prof-house table.recipe-table th { font-size: 12px; letter-spacing: .02em; padding: 6px 8px 6px 0; }
+			.sp .prof-house table.recipe-table td { padding: 8px 8px 8px 0; }
+			.sp .prof-house table.recipe-table td a { font-size: 13.5px; }
+			.sp .prof-house .prof-row-icon { width: 20px; height: 20px; margin-right: 5px; vertical-align: -4px; }
+			.sp .prof-house .prof-reagent { margin: 0 8px 3px 0; }
+			.sp .prof-house .prof-reagent-count { font-size: 12px; margin-left: 3px; }
+		}
+		@media (max-width: 720px) {
+			.sp .prof-house table.recipe-table { table-layout: fixed; }
+			.sp .prof-house table.recipe-table th.col-yellow,
+			.sp .prof-house table.recipe-table td.col-yellow,
+			.sp .prof-house table.recipe-table th.col-grey,
+			.sp .prof-house table.recipe-table td.col-grey { display: none; }
+			.sp .prof-house table.recipe-table th.col-item { width: 27%; }
+			.sp .prof-house table.recipe-table th.col-skill { width: 12%; }
+			.sp .prof-house table.recipe-table th.col-spell { width: 27%; }
+			.sp .prof-house table.recipe-table th.col-reagents { width: 34%; }
+		}
 	</style>
 }
 
 templ BrowsePage(meta render.PageMeta, vm BrowseViewModel) {
 	@render.Shell(meta) {
 		@profStyle()
-		<div class="wrap-wide space-y-5 prof-wrap" data-surface="professions">
-			<div class="breadcrumbs text-xs text-base-content/70">
-				<ul>
-					<li><a href="/">Home</a></li>
-					<li>Professions</li>
-				</ul>
-			</div>
-			<div>
+		<div class="prof-wrap prof-house" data-surface="professions">
+			<div class="prof-top">
 				<h1>Professions</h1>
 				<p class="prof-sub">{ fmt.Sprintf("%d professions", vm.TotalAll) }</p>
 			</div>
+			<hr class="rule"/>
 			if len(vm.Items) == 0 {
-				<div class="rounded-box bg-base-200 border border-neutral p-4 text-sm">No professions are recorded.</div>
+				<div class="prof-empty">No professions are recorded.</div>
 			} else {
 				<div class="prof-grid">
 					for _, card := range vm.Items {
@@ -66,77 +132,67 @@ templ BrowsePage(meta render.PageMeta, vm BrowseViewModel) {
 templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 	@render.Shell(meta) {
 		@profStyle()
-		<div class="wrap-wide space-y-5 prof-wrap" data-surface="profession-detail">
-			<div class="breadcrumbs text-xs text-base-content/70">
-				<ul>
-					<li><a href="/">Home</a></li>
-					<li><a href="/professions">Professions</a></li>
-					<li>{ vm.Name }</li>
-				</ul>
-			</div>
-			<div class="space-y-1">
+		<div class="prof-wrap prof-house" data-surface="profession-detail">
+			<div class="prof-top">
 				<h1>{ vm.Name }</h1>
 				<p class="prof-sub">{ fmt.Sprintf("%d items", vm.Total) }</p>
 			</div>
-			<form class="bfilters rounded-box bg-base-200 border border-neutral p-3 flex flex-wrap gap-3 items-end" method="get" action={ templ.SafeURL(vm.Action) }>
-				<label class="flex flex-col gap-1 flex-1 min-w-[200px]">
-					<span class="text-xs text-base-content/80">Item name</span>
-					<input type="text" name="q" placeholder="Filter items…" value={ vm.Query } class="input input-sm w-full"/>
+			<form class="bfilters filters" method="get" action={ templ.SafeURL(vm.Action) }>
+				<label>
+					<span>Item name</span>
+					<input type="text" name="q" placeholder="Filter items…" value={ vm.Query }/>
 				</label>
-				<button type="submit" class="btn btn-sm btn-primary">Filter</button>
+				<button type="submit" class="btn">Filter</button>
 				if vm.HasFilters {
-					<a class="text-xs underline" href={ templ.SafeURL(vm.Action) }>Clear</a>
+					<a class="prof-clear" href={ templ.SafeURL(vm.Action) }>Clear</a>
 				}
 			</form>
-			<div class="flex items-center justify-between text-xs text-base-content/70">
+			<div class="prof-subrow">
 				<a class="prof-back" href="/professions">← Professions</a>
 				if len(vm.Rows) > 0 {
 					<p class="rmeta">Showing <strong>{ fmt.Sprintf("%d–%d", vm.Start, vm.End) }</strong> of <strong>{ render.FormatInt(vm.Total) }</strong> items</p>
 				}
 			</div>
 			if len(vm.Rows) == 0 {
-				<div class="rounded-box bg-base-200 border border-neutral p-4 text-sm">
-					No items match this filter. <a class="underline" href={ templ.SafeURL(vm.Action) }>Clear the filter</a> to see all items.
+				<div class="prof-empty">
+					No items match this filter. <a href={ templ.SafeURL(vm.Action) }>Clear the filter</a> to see all items.
 				</div>
 			} else {
-				<div class="overflow-x-auto rounded-box bg-base-200 border border-neutral">
-					<table class="table table-zebra w-full text-sm">
+				<div class="prof-table-wrap">
+					<table class="table w-full text-sm grid recipe-table">
 						<thead>
 							<tr>
-								<th scope="col">Item</th>
-								<th scope="col">Skill</th>
-								<th scope="col">Yellow</th>
-								<th scope="col">Grey</th>
-								<th scope="col">Spell</th>
-								<th scope="col">Reagents</th>
+								<th scope="col" class="col-item">Item</th>
+								<th scope="col" class="num col-skill">Skill</th>
+								<th scope="col" class="num col-yellow">Yellow</th>
+								<th scope="col" class="num col-grey">Grey</th>
+								<th scope="col" class="col-spell">Spell</th>
+								<th scope="col" class="col-reagents">Reagents</th>
 							</tr>
 						</thead>
 						<tbody>
 							for _, row := range vm.Rows {
 								<tr class="profession-recipe-row" data-item-id={ strconv.FormatInt(row.ItemID, 10) }>
-									<td>
+									<td class="col-item">
 										if row.IconID > 0 {
 											<img class="prof-row-icon" src={ fmt.Sprintf("/icons/%d.png", row.IconID) } alt="" loading="lazy"/>
 										}
-										<a class="link link-hover font-medium text-base-content" href={ templ.SafeURL(row.ItemHref) } data-notthott={ "item:" + strconv.FormatInt(row.ItemID, 10) }>{ render.BracketName(row.ItemName) }</a>
+										<a href={ templ.SafeURL(row.ItemHref) } data-notthott={ "item:" + strconv.FormatInt(row.ItemID, 10) }>{ render.BracketName(row.ItemName) }</a>
 									</td>
-									<td class="prof-skill-num">{ strconv.Itoa(row.LearnableSkill) }</td>
-									<td class="prof-skill-num">{ strconv.Itoa(row.YellowSkill) }</td>
-									<td class="prof-skill-num">{ strconv.Itoa(row.GreySkill) }</td>
-									<td>
+									<td class="prof-skill-num num col-skill">{ strconv.Itoa(row.LearnableSkill) }</td>
+									<td class="prof-skill-num num col-yellow">{ strconv.Itoa(row.YellowSkill) }</td>
+									<td class="prof-skill-num num col-grey">{ strconv.Itoa(row.GreySkill) }</td>
+									<td class="col-spell">
 										if row.SpellID > 0 {
-											<a class="link link-hover text-base-content" href={ templ.SafeURL(row.SpellHref) } data-notthott={ "spell:" + strconv.FormatInt(row.SpellID, 10) }>{ render.BracketName(row.SpellName) }</a>
+											<a href={ templ.SafeURL(row.SpellHref) } data-notthott={ "spell:" + strconv.FormatInt(row.SpellID, 10) }>{ render.BracketName(row.SpellName) }</a>
 										} else {
-											<span class="text-base-content/60">—</span>
+											<span class="prof-muted">—</span>
 										}
 									</td>
-									<td>
-										for i, rg := range row.Reagents {
-											if i > 0 {
-												<span class="text-base-content/50">, </span>
-											}
+									<td class="col-reagents">
+										for _, rg := range row.Reagents {
 											<span class="prof-reagent">
-												<a class="link link-hover text-base-content" href={ templ.SafeURL(rg.Href) } data-notthott={ "item:" + strconv.FormatInt(rg.ItemID, 10) }>{ render.BracketName(rg.Name) }</a><span class="prof-reagent-count">× { strconv.FormatInt(rg.Count, 10) }</span>
+												<a href={ templ.SafeURL(rg.Href) } data-notthott={ "item:" + strconv.FormatInt(rg.ItemID, 10) }>{ render.BracketName(rg.Name) }</a><span class="prof-reagent-count">× { strconv.FormatInt(rg.Count, 10) }</span>
 											</span>
 										}
 									</td>
@@ -147,14 +203,14 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 				</div>
 			}
 			if vm.PrevHref != "" || vm.NextHref != "" {
-				<nav class="pager flex items-center gap-3 text-xs" aria-label="Recipe pages">
+				<nav class="pager" aria-label="Recipe pages">
 					if vm.PrevHref != "" {
-						<a class="btn btn-xs btn-outline border-neutral text-xs" rel="prev" href={ templ.SafeURL(vm.PrevHref) }>‹ Previous</a>
+						<a class="pager-link" rel="prev" href={ templ.SafeURL(vm.PrevHref) }>‹ Previous</a>
 					}
 					if vm.NextHref != "" {
-						<a class="btn btn-xs btn-outline border-neutral text-xs" rel="next" href={ templ.SafeURL(vm.NextHref) }>Next ›</a>
+						<a class="pager-link" rel="next" href={ templ.SafeURL(vm.NextHref) }>Next ›</a>
 					}
-					<span class="pmeta text-base-content/70">Page { strconv.Itoa(vm.Page) }</span>
+					<span class="pmeta">Page { strconv.Itoa(vm.Page) }</span>
 				</nav>
 			}
 			<script src="/embed/tooltips.js" defer></script>
@@ -164,17 +220,12 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 
 templ NotFoundPage(meta render.PageMeta, title string, message string) {
 	@render.Shell(meta) {
-		<div class="wrap-wide space-y-4 prof-wrap">
-			<div class="breadcrumbs text-xs text-base-content/70">
-				<ul>
-					<li><a href="/">Home</a></li>
-					<li><a href="/professions">Professions</a></li>
-				</ul>
-			</div>
+		@profStyle()
+		<div class="prof-wrap prof-house" data-surface="profession-notfound">
 			<h1>{ title }</h1>
-			<p class="text-sm text-base-content/80">{ message }</p>
-			<div>
-				<a class="btn btn-xs btn-outline border-neutral text-xs" href="/professions">← Professions</a>
+			<div class="prof-404">
+				<p>{ message }</p>
+				<a class="prof-404-link" href="/professions">← Professions</a>
 			</div>
 		</div>
 	}
