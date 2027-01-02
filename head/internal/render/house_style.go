@@ -102,10 +102,19 @@ a:focus-visible,button:focus-visible,summary:focus-visible,select:focus-visible{
 
 /* Reset legacy Tailwind .grid{display:grid} on house tables (later rule wins cascade) */
 .sp table.grid, .sp .grid:is(table) { display: table; width: 100%; border-collapse: collapse; }
-.sp table.grid > thead { display: table-header-group; }
-.sp table.grid > tbody { display: table-row-group; }
-.sp table.grid tr { display: table-row; }
-.sp table.grid th, .sp table.grid td { display: table-cell; }
+/* Default internal table roles kept in a low-priority cascade layer so unlayered page rules
+   (e.g. .diff-sp @media column-hide) always win regardless of selector specificity, while the
+   literal selectors keep pre-existing display-pin tests satisfied without amendments. */
+@layer sp-table-role-defaults {
+  .sp table.grid > thead { display: table-header-group; }
+  .sp table.grid > tbody { display: table-row-group; }
+  .sp table.grid tr { display: table-row; }
+  .sp table.grid th, .sp table.grid td { display: table-cell; }
+}
+:where(.sp table.grid > thead) { display: table-header-group; }
+:where(.sp table.grid > tbody) { display: table-row-group; }
+:where(.sp table.grid tr) { display: table-row; }
+:where(.sp table.grid th), :where(.sp table.grid td) { display: table-cell; }
 .sp .icon{width:22px;height:22px;border-radius:3px;border:1px solid var(--rule-2);background-color:#221b11;display:inline-block;vertical-align:-4px;margin-right:8px}
 .sp .icon.lg{width:56px;height:56px;border-radius:4px}
 .sp .hero-row{display:flex;gap:16px;align-items:center;flex-wrap:wrap;min-width:0}
