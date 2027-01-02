@@ -33,6 +33,7 @@ import (
 	"github.com/ianweedlun/notthott/head/internal/surfaces/models"
 	"github.com/ianweedlun/notthott/head/internal/surfaces/mounts"
 	"github.com/ianweedlun/notthott/head/internal/surfaces/pets"
+	"github.com/ianweedlun/notthott/head/internal/surfaces/professions"
 	"github.com/ianweedlun/notthott/head/internal/surfaces/races"
 	"github.com/ianweedlun/notthott/head/internal/surfaces/records"
 	"github.com/ianweedlun/notthott/head/internal/surfaces/releases"
@@ -122,6 +123,7 @@ func ServeCommand() *cli.Command {
 				events.Routes(),
 				mounts.Routes(),
 				titles.Routes(),
+				professions.Routes(),
 				races.Routes(),
 				pets.Routes(),
 				zones.Routes(),
