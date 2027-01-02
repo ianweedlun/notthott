@@ -294,11 +294,11 @@ func TestSentinelEvent301PlainNoteAndRawInsideDetails(t *testing.T) {
 	if strings.Contains(dvis, "536855424") || strings.Contains(strings.ToLower(dvis), "sentinel") {
 		t.Errorf("detail visible text leaks sentinel detail: %q", dvis)
 	}
-	if ddoc.Find("#client-schedule-dates details.prov-drawer .schedule-date-line").Length() != 1 {
-		t.Error("301 detail raw schedule line should live inside a closed details drawer")
+	if ddoc.Find("details.prov-drawer").Length() != 0 || ddoc.Find("#client-schedule-dates details .schedule-date-line").Length() != 0 {
+		t.Error("301 detail must not render prov-drawer or raw schedule dump lines")
 	}
-	if !strings.Contains(drec.Body.String(), "536855424") {
-		t.Error("301 detail must preserve the raw client value inside details")
+	if strings.Contains(drec.Body.String(), "536855424") {
+		t.Error("301 detail must not dump raw client schedule value")
 	}
 }
 

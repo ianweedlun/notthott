@@ -348,8 +348,8 @@ func TestDetailPageEncountersAnd404(t *testing.T) {
 	if doc.Find(`a[href="/dungeons/728"]`).Length() != 0 {
 		t.Error("detail page must not link its own name twice")
 	}
-	if doc.Find("details.prov-drawer").Length() == 0 {
-		t.Error("dungeon detail page renders no per-field provenance drawer")
+	if doc.Find("details.prov-drawer").Length() != 0 {
+		t.Error("dungeon detail page renders prov-drawer provenance drawers")
 	}
 	if doc.Find(`tr[data-field='max_level_suggestion']`).Length() != 1 {
 		t.Error("dungeon detail rows do not expose the API field key in data-field")

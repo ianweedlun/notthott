@@ -138,13 +138,7 @@ func TestDungeonFloorPanelFloor1AndFloor2(t *testing.T) {
 		`href="/npcs/639"`,
 		`href="/zones/1581"`,
 		`Open zone overview`,
-		`Where this map and these positions came from`,
-		`world:cmangos creature_1_12_1`,
-		`c68b2b7a3a97381fc28310549fcd1949fffc32a9`,
-		`GPL-3.0`,
-		`client:CASC WorldMap BLP`,
 		`1.60.1.71619`,
-		`pfQuest`,
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("floor1 body missing %q", want)
@@ -176,8 +170,8 @@ func TestDungeonFloorPanelFloor1AndFloor2(t *testing.T) {
 	if doc.Find(`a.dg-floor-pin[data-npc-id="639"]`).Length() != 1 {
 		t.Error("VanCleef pin not found")
 	}
-	if doc.Find(`details.dg-drawer`).Length() == 0 {
-		t.Error("floor provenance drawer missing")
+	if doc.Find(`details.prov-drawer`).Length() != 0 {
+		t.Error("floor panel must not render prov-drawer drawers")
 	}
 	_ = httptest.NewRecorder
 

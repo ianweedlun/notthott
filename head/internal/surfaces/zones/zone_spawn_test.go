@@ -96,7 +96,7 @@ func TestZoneSpawnModesAndCaptions(t *testing.T) {
 	if c := zoneSpawnMapCaption(zoneSpawnModeNone, "world:questie", 3, 0, 0, 0, 0, 0, 0); !strings.Contains(c, "spawn layers off") || !strings.Contains(c, "3 dungeon/vendor pins") {
 		t.Errorf("none map caption = %q", c)
 	}
-	if p := zoneSpawnPinNote(zoneSpawnModeNPC, "world:questie", 40, 0, 0); !strings.Contains(p, "0 NPCs with world:questie spawn points in held layers") || strings.Contains(p, "no spawn layer") {
+	if p := zoneSpawnPinNote(zoneSpawnModeNPC, "world:questie", 40, 0, 0); !strings.Contains(p, "0 known NPC spawn records") || strings.Contains(p, "no spawn layer") || strings.Contains(p, "world:") {
 		t.Errorf("empty NPC PinNote = %q", p)
 	}
 	for _, m := range []string{"npc", "object", "both", "none"} {
@@ -228,8 +228,8 @@ func TestZoneSpawnDetailHandlerLayers(t *testing.T) {
 		if noneDoc.Find("a.zone-pin").Length() != 1 {
 			t.Errorf("map_layers=none base a.zone-pin = %d, want 1", noneDoc.Find("a.zone-pin").Length())
 		}
-		if !strings.Contains(noneBody, "spawn layers off") {
-			t.Error("map_layers=none missing spawn layers off caption")
+		if got := mustAttr(noneDoc.Find(`select[name="map_layers"] option[selected]`).First(), "value"); got != "none" {
+			t.Errorf("map_layers=none selected option = %q, want none", got)
 		}
 
 		_, objBody := zoneSpawnRunDetail(t, q, prov, "/zones/40?map_layers=object")

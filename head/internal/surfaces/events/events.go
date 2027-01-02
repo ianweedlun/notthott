@@ -1293,14 +1293,14 @@ func buildDetailVM(rec *EventRecord, meta oracle2.BuildMeta, stmts []oracle2.Sta
 			if v, ok := jsonInt(r.ValueJSON); ok {
 				f.ValueText = decodeHolidayFlags(v)
 			} else {
-				f.ValueText = "Flags — raw value in provenance"
+				f.ValueText = "Unrecognized flags value"
 			}
 			f.Status = "present"
 		case r.Property == "region":
 			if v, ok := jsonInt(r.ValueJSON); ok {
 				f.ValueText = decodeRegion(v)
 			} else {
-				f.ValueText = "Region — raw value in provenance"
+				f.ValueText = "Unrecognized region value"
 			}
 			f.Status = "present"
 		case r.Property == "looping":
@@ -1326,27 +1326,27 @@ func buildDetailVM(rec *EventRecord, meta oracle2.BuildMeta, stmts []oracle2.Sta
 		case r.Property == "dates":
 			if n, ok := jsonIntArrayLen(r.ValueJSON); ok {
 				if n == 1 {
-					f.ValueText = "1 recorded calendar value — raw in provenance"
+					f.ValueText = "1 recorded calendar value"
 				} else {
-					f.ValueText = fmt.Sprintf("%d recorded calendar values — raw in provenance", n)
+					f.ValueText = fmt.Sprintf("%d recorded calendar values", n)
 				}
 			} else {
-				f.ValueText = "Calendar dates — raw value in provenance"
+				f.ValueText = "Calendar dates"
 			}
 			f.Status = "present"
 		case r.Property == "texture_file_data_ids":
 			if n, ok := jsonIntArrayLen(r.ValueJSON); ok {
 				if n == 1 {
-					f.ValueText = "1 texture file ID — raw in provenance"
+					f.ValueText = "1 texture file ID"
 				} else {
-					f.ValueText = fmt.Sprintf("%d texture file IDs — raw in provenance", n)
+					f.ValueText = fmt.Sprintf("%d texture file IDs", n)
 				}
 			} else {
-				f.ValueText = "Texture file IDs — raw value in provenance"
+				f.ValueText = "Texture file IDs"
 			}
 			f.Status = "present"
 		case r.Property == "calendar_filter_type":
-			f.ValueText = "Enum code — raw value in provenance"
+			f.ValueText = "Enum code"
 			f.Status = "present"
 		default:
 			f.ValueText, f.Status = plainFieldValue(r)

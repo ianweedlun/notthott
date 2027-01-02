@@ -97,18 +97,18 @@ func TestZoneDetailFreshEyesDrawerAndCopy(t *testing.T) {
 		t.Error("subtitle still shows level provenance outside details")
 	}
 
-	// One closed details titled Fields & provenance holds every tr[data-field].
+	// One closed details titled Fields (no provenance) holds every tr[data-field].
 	var drawer *goquery.Selection
 	doc.Find("details").Each(func(_ int, s *goquery.Selection) {
-		if strings.TrimSpace(s.Find("summary").First().Text()) == "Fields & provenance" {
+		if strings.TrimSpace(s.Find("summary").First().Text()) == "Fields" {
 			drawer = s
 		}
 	})
 	if drawer == nil {
-		t.Fatal("missing Fields & provenance details drawer")
+		t.Fatal("missing Fields details drawer")
 	}
 	if _, hasOpen := drawer.Attr("open"); hasOpen {
-		t.Error("Fields & provenance drawer must be closed by default")
+		t.Error("Fields drawer must be closed by default")
 	}
 	rows := doc.Find("tr[data-field]")
 	if rows.Length() != 4 {
@@ -128,7 +128,7 @@ func TestZoneDetailFreshEyesDrawerAndCopy(t *testing.T) {
 			t.Errorf("visible /zones/12 text outside <details> still contains %q: %q", bad, vt)
 		}
 	}
-	for _, want := range []string{"-19199.900390625", "Area bit", "warcraft_wiki_curated", "Level 1–10 (anchor · warcraft_wiki_curated)"} {
+	for _, want := range []string{"-19199.900390625", "Area bit"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("raw HTML lost provenance string %q", want)
 		}

@@ -176,7 +176,7 @@ func TestEventsS6ToggleAndUniquenessContract(t *testing.T) {
 		summaries = append(summaries, strings.TrimSpace(d.ChildrenFiltered("summary").Text()))
 	})
 	wantSummaries := []string{
-		"Schedule notes and provenance",
+		"Schedule notes",
 		"Unlisted internal calendar records (5)",
 		"Events with no known dates (17)",
 		"All world events — list (24)",

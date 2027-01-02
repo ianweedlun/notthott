@@ -301,7 +301,7 @@ func attachZoneServiceLayer(ctx context.Context, mode string, det *oracle2.ZoneD
 			}
 		}
 	}
-	vm.PinNote = fmt.Sprintf("Service NPC layer on zone %s — Flight Masters, Innkeepers and Trainers; roles from %s, positions from world:questie.", zoneIDStr, zoneSvcDefaultSubLayer)
+	vm.PinNote = fmt.Sprintf("Service NPCs on zone %s — Flight Masters, Innkeepers and Trainers with map positions.", zoneIDStr)
 	vm.SpawnLayerCaption = fmt.Sprintf("Map layers: service NPCs — %d of %d service NPCs drawn (Innkeepers, Trainers, Flight Masters; 1 point per NPC; cap %d)", len(vm.ServicePins), vm.ServiceTotal, zoneSvcCap)
 	return nil
 }

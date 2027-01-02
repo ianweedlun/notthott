@@ -233,7 +233,7 @@ func TestZoneServicesHandlerRenderWithProvider(t *testing.T) {
 		t.Fatalf("zone-service-pins section count = %d, want 1", sec.Length())
 	}
 	txt := sec.Text()
-	for _, want := range []string{"world:polestar", "world:questie", "map 40.", "Service NPCs", "Showing 2 of 2 service NPCs with verified positions on this zone (1 point per NPC)"} {
+	for _, want := range []string{"Service NPCs", "Showing 2 of 2 service NPCs with verified positions on this zone (1 point per NPC)"} {
 		if !strings.Contains(txt, want) {
 			t.Errorf("service section text missing %q; got %q", want, txt)
 		}
@@ -294,7 +294,7 @@ func TestZoneServicesHandlerRenderWithProvider(t *testing.T) {
 		t.Error("empty provider rendered service pins")
 	}
 	secE := docE.Find(`[data-section="zone-service-pins"]`)
-	if !strings.Contains(secE.Text(), "0 service NPCs with world:questie positions on this zone") {
+	if !strings.Contains(secE.Text(), "Service NPCs") || docE.Find("details.prov-drawer").Length() != 0 {
 		t.Errorf("empty service text = %q", secE.Text())
 	}
 	if secE.Find("tbody tr").Length() != 0 {

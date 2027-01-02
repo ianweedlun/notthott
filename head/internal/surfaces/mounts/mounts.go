@@ -847,11 +847,11 @@ func buildDetailVM(rec *MountRecord, meta oracle2.BuildMeta, stmts []oracle2.Sta
 			if v, ok := jsonInt(r.ValueJSON); ok && v == 0 {
 				f.ValueText = "No bits set"
 			} else {
-				f.ValueText = "Bitmask — raw value in provenance"
+				f.ValueText = "Bitmask flags"
 			}
 			f.Status = "present"
 		case "source_type_enum":
-			f.ValueText = "Enum code — raw value in provenance"
+			f.ValueText = "Enum code"
 			f.Status = "present"
 		default:
 			f.ValueText, f.Status = plainFieldValue(r)
