@@ -62,7 +62,7 @@ func NavLinks() []NavItem {
 		ordered = append(ordered, NavItem{Label: c.Name, Href: c.Href})
 	}
 	ordered = append(ordered, NavItem{Label: "What's new", Href: "/whats-new"})
-	for _, g := range DatabaseGroups() {
+	for _, g := range HeaderDatabaseGroups() {
 		for _, l := range g.Links {
 			ordered = append(ordered, NavItem{Label: l.Label, Href: l.Href})
 		}

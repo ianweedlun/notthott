@@ -1,0 +1,181 @@
+package professions
+
+import (
+	"fmt"
+	"strconv"
+
+	"github.com/ianweedlun/notthott/head/internal/render"
+)
+
+templ profStyle() {
+	<style type="text/css">
+		.prof-wrap h1 { font-size: 24px; font-weight: 600; letter-spacing: -0.02em; margin: 0 0 6px; color: #e8e9ec; }
+		.prof-sub { font-size: 14px; color: #b0b6be; margin: 0; }
+		.prof-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 14px; }
+		.prof-card { background: #14161a; border: 1px solid #23262c; border-radius: 12px; padding: 14px; display: flex; gap: 12px; align-items: center; min-width: 0; }
+		.prof-card-body { min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+		.prof-card-link { color: #e8e9ec; font-weight: 600; font-size: 15px; text-decoration: none; overflow-wrap: break-word; }
+		.prof-card-link:hover { color: #fff; text-decoration: underline; }
+		.prof-card-count { font-size: 13px; color: #b0b6be; margin: 0; }
+		.prof-icon { width: 36px; height: 36px; border-radius: 8px; object-fit: cover; flex-shrink: 0; border: 1px solid #2e3239; }
+		.prof-row-icon { width: 24px; height: 24px; border-radius: 4px; object-fit: cover; vertical-align: middle; margin-right: 6px; }
+		.prof-skill-num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+		.prof-reagent { white-space: nowrap; display: inline-block; margin: 0 8px 2px 0; }
+		.prof-reagent-count { color: #b0b6be; font-size: 12px; margin-left: 2px; }
+		.prof-back { font-size: 13px; color: #b0b6be; text-decoration: none; }
+		.prof-back:hover { color: #fff; text-decoration: underline; }
+	</style>
+}
+
+templ BrowsePage(meta render.PageMeta, vm BrowseViewModel) {
+	@render.Shell(meta) {
+		@profStyle()
+		<div class="wrap-wide space-y-5 prof-wrap" data-surface="professions">
+			<div class="breadcrumbs text-xs text-base-content/70">
+				<ul>
+					<li><a href="/">Home</a></li>
+					<li>Professions</li>
+				</ul>
+			</div>
+			<div>
+				<h1>Professions</h1>
+				<p class="prof-sub">{ fmt.Sprintf("%d professions", vm.TotalAll) }</p>
+			</div>
+			if len(vm.Items) == 0 {
+				<div class="rounded-box bg-base-200 border border-neutral p-4 text-sm">No professions are recorded.</div>
+			} else {
+				<div class="prof-grid">
+					for _, card := range vm.Items {
+						<div class="prof-card" data-profession-id={ strconv.Itoa(card.SkillLine) }>
+							if card.IconID > 0 {
+								<img class="prof-icon" src={ fmt.Sprintf("/icons/%d.png", card.IconID) } alt={ card.Name } loading="lazy"/>
+							}
+							<div class="prof-card-body">
+								<a class="prof-card-link" href={ templ.SafeURL(card.Href) }>{ render.BracketName(card.Name) }</a>
+								<p class="prof-card-count">{ fmt.Sprintf("%d recipes", card.ItemCount) }</p>
+							</div>
+						</div>
+					}
+				</div>
+			}
+			<script src="/embed/tooltips.js" defer></script>
+		</div>
+	}
+}
+
+templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
+	@render.Shell(meta) {
+		@profStyle()
+		<div class="wrap-wide space-y-5 prof-wrap" data-surface="profession-detail">
+			<div class="breadcrumbs text-xs text-base-content/70">
+				<ul>
+					<li><a href="/">Home</a></li>
+					<li><a href="/professions">Professions</a></li>
+					<li>{ vm.Name }</li>
+				</ul>
+			</div>
+			<div class="space-y-1">
+				<h1>{ vm.Name }</h1>
+				<p class="prof-sub">{ fmt.Sprintf("%d items", vm.Total) }</p>
+			</div>
+			<form class="bfilters rounded-box bg-base-200 border border-neutral p-3 flex flex-wrap gap-3 items-end" method="get" action={ templ.SafeURL(vm.Action) }>
+				<label class="flex flex-col gap-1 flex-1 min-w-[200px]">
+					<span class="text-xs text-base-content/80">Item name</span>
+					<input type="text" name="q" placeholder="Filter items…" value={ vm.Query } class="input input-sm w-full"/>
+				</label>
+				<button type="submit" class="btn btn-sm btn-primary">Filter</button>
+				if vm.HasFilters {
+					<a class="text-xs underline" href={ templ.SafeURL(vm.Action) }>Clear</a>
+				}
+			</form>
+			<div class="flex items-center justify-between text-xs text-base-content/70">
+				<a class="prof-back" href="/professions">← Professions</a>
+				if len(vm.Rows) > 0 {
+					<p class="rmeta">Showing <strong>{ fmt.Sprintf("%d–%d", vm.Start, vm.End) }</strong> of <strong>{ render.FormatInt(vm.Total) }</strong> items</p>
+				}
+			</div>
+			if len(vm.Rows) == 0 {
+				<div class="rounded-box bg-base-200 border border-neutral p-4 text-sm">
+					No items match this filter. <a class="underline" href={ templ.SafeURL(vm.Action) }>Clear the filter</a> to see all items.
+				</div>
+			} else {
+				<div class="overflow-x-auto rounded-box bg-base-200 border border-neutral">
+					<table class="table table-zebra w-full text-sm">
+						<thead>
+							<tr>
+								<th scope="col">Item</th>
+								<th scope="col">Skill</th>
+								<th scope="col">Yellow</th>
+								<th scope="col">Grey</th>
+								<th scope="col">Spell</th>
+								<th scope="col">Reagents</th>
+							</tr>
+						</thead>
+						<tbody>
+							for _, row := range vm.Rows {
+								<tr class="profession-recipe-row" data-item-id={ strconv.FormatInt(row.ItemID, 10) }>
+									<td>
+										if row.IconID > 0 {
+											<img class="prof-row-icon" src={ fmt.Sprintf("/icons/%d.png", row.IconID) } alt="" loading="lazy"/>
+										}
+										<a class="link link-hover font-medium text-base-content" href={ templ.SafeURL(row.ItemHref) } data-notthott={ "item:" + strconv.FormatInt(row.ItemID, 10) }>{ render.BracketName(row.ItemName) }</a>
+									</td>
+									<td class="prof-skill-num">{ strconv.Itoa(row.LearnableSkill) }</td>
+									<td class="prof-skill-num">{ strconv.Itoa(row.YellowSkill) }</td>
+									<td class="prof-skill-num">{ strconv.Itoa(row.GreySkill) }</td>
+									<td>
+										if row.SpellID > 0 {
+											<a class="link link-hover text-base-content" href={ templ.SafeURL(row.SpellHref) } data-notthott={ "spell:" + strconv.FormatInt(row.SpellID, 10) }>{ render.BracketName(row.SpellName) }</a>
+										} else {
+											<span class="text-base-content/60">—</span>
+										}
+									</td>
+									<td>
+										for i, rg := range row.Reagents {
+											if i > 0 {
+												<span class="text-base-content/50">, </span>
+											}
+											<span class="prof-reagent">
+												<a class="link link-hover text-base-content" href={ templ.SafeURL(rg.Href) } data-notthott={ "item:" + strconv.FormatInt(rg.ItemID, 10) }>{ render.BracketName(rg.Name) }</a><span class="prof-reagent-count">× { strconv.FormatInt(rg.Count, 10) }</span>
+											</span>
+										}
+									</td>
+								</tr>
+							}
+						</tbody>
+					</table>
+				</div>
+			}
+			if vm.PrevHref != "" || vm.NextHref != "" {
+				<nav class="pager flex items-center gap-3 text-xs" aria-label="Recipe pages">
+					if vm.PrevHref != "" {
+						<a class="btn btn-xs btn-outline border-neutral text-xs" rel="prev" href={ templ.SafeURL(vm.PrevHref) }>‹ Previous</a>
+					}
+					if vm.NextHref != "" {
+						<a class="btn btn-xs btn-outline border-neutral text-xs" rel="next" href={ templ.SafeURL(vm.NextHref) }>Next ›</a>
+					}
+					<span class="pmeta text-base-content/70">Page { strconv.Itoa(vm.Page) }</span>
+				</nav>
+			}
+			<script src="/embed/tooltips.js" defer></script>
+		</div>
+	}
+}
+
+templ NotFoundPage(meta render.PageMeta, title string, message string) {
+	@render.Shell(meta) {
+		<div class="wrap-wide space-y-4 prof-wrap">
+			<div class="breadcrumbs text-xs text-base-content/70">
+				<ul>
+					<li><a href="/">Home</a></li>
+					<li><a href="/professions">Professions</a></li>
+				</ul>
+			</div>
+			<h1>{ title }</h1>
+			<p class="text-sm text-base-content/80">{ message }</p>
+			<div>
+				<a class="btn btn-xs btn-outline border-neutral text-xs" href="/professions">← Professions</a>
+			</div>
+		</div>
+	}
+}
