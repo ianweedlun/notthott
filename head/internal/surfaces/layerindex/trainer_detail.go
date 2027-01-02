@@ -141,43 +141,7 @@ func handleTrainerDetail(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Invalid trainer ID.", http.StatusBadRequest)
 		return
 	}
-	pool := platform.PoolFromContext(r.Context())
-	if pool == nil {
-		http.Error(w, "database pool not configured", http.StatusServiceUnavailable)
-		return
-	}
-	meta, err := oracle2.QueryBuildMeta(r.Context(), pool)
-	if err != nil {
-		log.Printf("trainer detail %d: QueryBuildMeta: %v", id, err)
-		http.Error(w, "database temporarily unavailable", http.StatusInternalServerError)
-		return
-	}
-	pageMeta := render.PageMeta{Title: fmt.Sprintf("Trainer #%d", id), Build: meta.TargetBuild, StatementCount: meta.StatementCount}
-	ctx := r.Context()
-	resolve := func(ids []int64) (map[int64]string, error) {
-		return oracle2.QuerySpellNames(ctx, pool, ids)
-	}
-	core, err := oracle2.QueryTrainerRecordCore(id, resolve)
-	if err != nil {
-		writeTrainerLayerUnavailable(w, r, id, err)
-		return
-	}
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	if core == nil {
-		w.WriteHeader(http.StatusNotFound)
-		_ = TrainerNotFoundPage(render.PageMeta{Title: fmt.Sprintf("Trainer #%d not available", id), Build: meta.TargetBuild, StatementCount: meta.StatementCount}, id).Render(ctx, w)
-		return
-	}
-	vm := buildTrainerDetailVM(id, core, meta, skillNamesForTrainer(ctx, pool, core))
-	enrichTrainerDetailCrafted(ctx, pool, &vm)
-	if vm.Name != "" {
-		pageMeta.Title = vm.Name
-	}
-	vm.Meta = pageMeta
-	if err := TrainerDetailPage(vm).Render(ctx, w); err != nil {
-		log.Printf("trainer detail %d: render: %v", id, err)
-		http.Error(w, "render error", http.StatusInternalServerError)
-	}
+	http.Redirect(w, r, fmt.Sprintf("/npcs/%d", id), http.StatusMovedPermanently)
 }
 
 func writeTrainerLayerUnavailable(w http.ResponseWriter, r *http.Request, id int64, err error) {

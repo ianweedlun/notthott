@@ -156,7 +156,7 @@ func appendTrainerRows(vm *IndexVM, rows []oracle2.TrainerIndexAPIRow) {
 	for _, r := range rows {
 		vm.Rows = append(vm.Rows, IndexRow{
 			ID:   r.NPCID,
-			Href: "/trainers/" + strconv.FormatInt(r.NPCID, 10),
+			Href: "/npcs/" + strconv.FormatInt(r.NPCID, 10),
 			Name: nameOr(derefString(r.Name), r.NPCID),
 			Cells: []string{
 				titleCaseClass(derefString(r.CjberClass)),

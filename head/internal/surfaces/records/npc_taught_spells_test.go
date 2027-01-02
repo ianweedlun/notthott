@@ -232,9 +232,15 @@ func TestNPCTaughtSpellsSectionRenderAndMeta(t *testing.T) {
 		t.Errorf("rendered icon count (sidecar permissive) = %d, want 18", n)
 	}
 
-	// Full trainer page link + quiet attribution inside <details> provenance drawer.
-	if tr := sec.Find(`a[href="/trainers/328"]`); tr.Length() != 1 || !strings.Contains(tr.Text(), "Full trainer page") {
-		t.Errorf("Full trainer page link missing or wrong: %v", tr)
+	// No redundant /trainers/<id> self-link + quiet attribution inside <details> provenance drawer.
+	if tr := sec.Find(`a[href="/trainers/328"]`); tr.Length() != 0 {
+		t.Errorf("taught-spells section /trainers/328 links = %d, want 0", tr.Length())
+	}
+	fullPageAnchors := sec.Find("a").FilterFunction(func(_ int, s *goquery.Selection) bool {
+		return strings.Contains(s.Text(), "Full trainer page")
+	})
+	if fullPageAnchors.Length() != 0 {
+		t.Errorf(`taught-spells section "Full trainer page" anchors = %d, want 0`, fullPageAnchors.Length())
 	}
 	if !strings.Contains(sec.Find("details.record-section-prov").Text(), "Test Source Attribution (GPL-3.0)") {
 		t.Errorf("attribution missing from provenance <details>: %s", sec.Find("details.record-section-prov").Text())

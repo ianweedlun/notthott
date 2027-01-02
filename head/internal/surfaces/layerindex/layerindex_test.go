@@ -303,7 +303,7 @@ func TestTrainersUnionIndexColumnsAndTiers(t *testing.T) {
 	wantTiers := []string{"cjber", "EG", "EG+cjber"}
 	wantLastSeen := []string{"Not observed", "2026-12-20", "Not observed"}
 	wantClass := []string{"Mage", "Not recorded", "Rogue"}
-	wantHrefs := []string{"/trainers/198", "/trainers/223", "/trainers/927"}
+	wantHrefs := []string{"/npcs/198", "/npcs/223", "/npcs/927"}
 	for i := 0; i < rows.Length(); i++ {
 		r := rows.Eq(i)
 		cells := r.Find("td")
@@ -348,7 +348,7 @@ func TestTrainersUnionIndexColumnsAndTiers(t *testing.T) {
 	if got := strings.TrimSpace(firstCells.Eq(0).Text()); got != "[Khelden Bremen]#198" {
 		t.Errorf("first row name cell = %q, want [Khelden Bremen]#198", got)
 	}
-	if n := firstCells.Eq(0).Find(`a[href="/trainers/198"]`).Length(); n != 1 {
+	if n := firstCells.Eq(0).Find(`a[href="/npcs/198"]`).Length(); n != 1 {
 		t.Errorf("first row name link count = %d, want 1", n)
 	}
 	if got := strings.TrimSpace(firstCells.Eq(0).Find("span.id-inline").Text()); got != "#198" {

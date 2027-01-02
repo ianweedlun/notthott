@@ -2,6 +2,7 @@ package layerindex
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/ianweedlun/notthott/head/internal/render"
 )
@@ -442,7 +443,7 @@ templ BrowseResults(vm IndexVM) {
 					<tbody>
 						for _, row := range vm.Rows {
 							<tr data-tier={ row.DataTier }>
-								<td class="li-name">@render.RecordLink(row.Href, row.Name, nil)<span class="id-inline">#{ fmt.Sprintf("%d", row.ID) }</span></td>
+								<td class="li-name">@indexRowNameLink(row)<span class="id-inline">#{ fmt.Sprintf("%d", row.ID) }</span></td>
 								for i, c := range row.Cells {
 									<td class={ indexCellClass(vm, i) }>
 										if c == "" && i < len(vm.MissingLabels) && vm.MissingLabels[i] != "" {
@@ -487,4 +488,21 @@ templ BrowseResults(vm IndexVM) {
 			<p class="empty-note li-empty">No { vm.Kind } in this index.</p>
 		}
 	</div>
+}
+
+func indexRowLinkDisplayName(name string) string {
+	if name == "" {
+		return "(name not available)"
+	}
+	return name
+}
+
+// indexRowNameLink keeps house [Name] links and attaches the npc:<id> tooltip
+// hook when a row links to /npcs/<id> (tooltips.js is already on the page).
+templ indexRowNameLink(row IndexRow) {
+	if strings.HasPrefix(row.Href, "/npcs/") && strings.TrimPrefix(row.Href, "/npcs/") != "" {
+		<a class="link link-hover font-medium text-base-content" href={ templ.SafeURL(row.Href) } data-notthott={ "npc:" + strings.TrimPrefix(row.Href, "/npcs/") }>{ render.BracketName(indexRowLinkDisplayName(row.Name)) }</a>
+	} else {
+		@render.RecordLink(row.Href, row.Name, nil)
+	}
 }
