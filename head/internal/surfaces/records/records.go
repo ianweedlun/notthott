@@ -688,6 +688,21 @@ func formatBrowseDetail(kind string, row oracle2.BrowseRow, zoneNames map[int]st
 	return strings.Join(parts, " · ")
 }
 
+// setBrowseVaryHXRequest marks browse HTML responses as varying on HX-Request
+// (preserving any existing Vary tokens, never duplicating HX-Request) so caches
+// never serve a fragment cached under a URL for a full-document navigation.
+func setBrowseVaryHXRequest(w http.ResponseWriter) {
+	h := w.Header()
+	for _, v := range h.Values("Vary") {
+		for _, token := range strings.Split(v, ",") {
+			if strings.EqualFold(strings.TrimSpace(token), "HX-Request") {
+				return
+			}
+		}
+	}
+	h.Add("Vary", "HX-Request")
+}
+
 func handleBrowse(kind string) http.HandlerFunc {
 	km := kindMetas[kind]
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -878,6 +893,10 @@ func handleBrowse(kind string) http.HandlerFunc {
 				Build:          meta.TargetBuild,
 				StatementCount: meta.StatementCount,
 			}
+			setBrowseVaryHXRequest(w)
+			if r.Header.Get("HX-Request") == "true" {
+				w.Header().Set("Cache-Control", "no-store")
+			}
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
 			w.WriteHeader(http.StatusNotFound)
 			if r.Header.Get("HX-Request") == "true" {
@@ -1046,8 +1065,10 @@ func handleBrowse(kind string) http.HandlerFunc {
 		}
 		vm.PrimaryFields, vm.MoreFields = splitBrowseFilterFields(kind, controls)
 
+		setBrowseVaryHXRequest(w)
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		if r.Header.Get("HX-Request") == "true" {
+			w.Header().Set("Cache-Control", "no-store")
 			if err := BrowseResultsPartial(vm).Render(r.Context(), w); err != nil {
 				http.Error(w, "render error: "+err.Error(), http.StatusInternalServerError)
 			}
