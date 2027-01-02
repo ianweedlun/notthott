@@ -30,6 +30,7 @@ templ itemsetsStyle() {
 		.w4b-itemsets table.grid { display: table; width: 100%; max-width: 100%; border-collapse: collapse; }
 		.w4b-itemsets table.grid th.num { text-align: right; }
 		.w4b-itemsets .w4b-icell { display: flex; align-items: center; gap: 10px; min-width: 0; }
+		.w4b-itemsets .w4b-icon-plain { width:22px; height:22px; border-radius:3px; border:1px dashed var(--rule-2); background:transparent; flex:none; box-sizing:border-box; }
 		.w4b-itemsets .tt-icon { width: 24px; height: 24px; box-sizing: border-box; border-radius: 3px; border: 1px solid var(--rule-2); background-color: #221b11; overflow: hidden; flex: none; }
 		.w4b-itemsets .tt-icon img { width: 24px; height: 24px; object-fit: cover; display: block; border-radius: 3px; }
 		.w4b-itemsets .w4b-nameline { min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; }
@@ -194,7 +195,11 @@ templ BrowseResults(vm BrowseViewModel) {
 							<tr class="w4b-row" data-item-set-id={ item.ID }>
 								<td>
 									<div class="w4b-icell">
-										@render.IconTile(iconIDValue(item.IconID), item.Name)
+										if iconIDValue(item.IconID) > 0 {
+											@render.IconTile(iconIDValue(item.IconID), item.Name)
+										} else {
+											<span class="w4b-icon-plain" aria-hidden="true"></span>
+										}
 										<span class="w4b-nameline">
 											@render.RecordLink(item.Href, item.Name, nil)
 											if item.SetDiffBadge != "" {
@@ -352,7 +357,7 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 											if m.Name != "" {
 												<a class="link link-hover w4b-mlink" href={ templ.SafeURL(m.Href) } data-notthott={ "item:" + m.ID }>{ render.BracketName(m.Name) }</a>
 											} else {
-												<a class="link link-hover w4b-mlink" href={ templ.SafeURL(m.Href) } data-notthott={ "item:" + m.ID }>{ render.BracketName("(name not available)") }</a>
+												<a class="link link-hover w4b-mlink" href={ templ.SafeURL(m.Href) } data-notthott={ "item:" + m.ID }>{ render.BracketName("Item #" + m.ID) }</a>
 											}
 										</span>
 										<span class="id w4b-id" aria-hidden="true">#{ m.ID }</span>
@@ -387,7 +392,7 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 																	if sp.Name != "" {
 																		<a class="link link-hover w4b-slink" href={ templ.SafeURL(sp.Href) } data-notthott={ "spell:" + sp.ID }>{ render.BracketName(sp.Name) }</a>
 																	} else {
-																		<a class="link link-hover w4b-slink" href={ templ.SafeURL(sp.Href) } data-notthott={ "spell:" + sp.ID }>{ render.BracketName("(name not available)") }</a>
+																		<a class="link link-hover w4b-slink" href={ templ.SafeURL(sp.Href) } data-notthott={ "spell:" + sp.ID }>{ render.BracketName("Spell #" + sp.ID) }</a>
 																	}
 																} else {
 																	@render.RecordLink(sp.Href, sp.Name, nil)
