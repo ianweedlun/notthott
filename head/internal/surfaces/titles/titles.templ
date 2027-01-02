@@ -12,46 +12,32 @@ import (
 
 templ tiBrowseStyle() {
 	<style type="text/css">
-		.ti-browse { color: #e8e9ec; }
-		.ti-head h1 { font-size: 24px; font-weight: 600; letter-spacing: -0.02em; margin: 0 0 6px; color: #e8e9ec; overflow-wrap: break-word; word-break: normal; }
-		.ti-sub { font-size: 14px; color: #b0b6be; margin: 0; }
-		.ti-filters { background: #14161a; border: 1px solid #23262c; border-radius: 12px; padding: 12px 14px; display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; min-width: 0; margin: 0; }
-		.ti-fg { display: flex; flex-direction: column; gap: 4px; min-width: 0; flex: 1 1 240px; }
-		.ti-fg > span { font-size: 12px; color: #b0b6be; line-height: 1.4; }
-		.ti-filters input { height: 34px; box-sizing: border-box; background: #0d0e11; border: 1px solid #2e3239; border-radius: 8px; padding: 0 10px; color: #e8e9ec; font-size: 13px; width: 100%; min-width: 0; }
-		.ti-filters input:focus-visible,
-		.ti-btn:focus-visible,
-		.ti-clear:focus-visible,
-		.ti-drawer > summary:focus-visible { outline: 2px solid #5eb98a; outline-offset: 2px; }
-		.ti-btn { background: #5eb98a; color: #0d0e11; border: 0; font-weight: 600; font-size: 13px; height: 34px; padding: 0 18px; border-radius: 8px; cursor: pointer; }
-		.ti-clear { font-size: 12px; color: #b0b6be; display: inline-flex; align-items: center; height: 34px; text-decoration: none; }
-		.ti-clear:hover { color: #fff; text-decoration: underline; }
-		.ti-browse .rmeta { font-size: 13px; color: #b0b6be; margin: 0; }
-		.ti-browse .ti-gap { margin-top: 2px; }
-		.ti-table { width: 100%; border-collapse: collapse; table-layout: auto; font-size: 14px; }
-		.ti-table th { text-align: left; font-size: 12px; font-weight: 500; color: #b0b6be; padding: 9px 10px 9px 0; border-bottom: 1px solid #2e3239; white-space: nowrap; }
-		.ti-table th.ti-idcol,
-		.ti-table td.ti-idcol { text-align: right; padding-right: 0; width: 4.5rem; }
-		.ti-table td { padding: 9px 10px 9px 0; border-bottom: 1px solid #23262c; vertical-align: middle; font-size: 14px; }
-		.ti-table tbody tr:last-child td { border-bottom: 0; }
-		.ti-table tbody tr:hover td { background: rgba(24, 26, 31, 0.6); }
-		.ti-name { color: #e8e9ec; font-weight: 500; font-size: 14px; text-decoration: none; overflow-wrap: break-word; word-break: normal; }
-		.ti-name:hover { color: #fff; text-decoration: underline; }
-		.ti-idv { font-family: ui-monospace, Menlo, monospace; font-size: 12px; color: #9aa0a8; font-variant-numeric: tabular-nums; white-space: nowrap; }
-		.ti-drawer { background: #14161a; border: 1px solid #23262c; border-radius: 10px; padding: 10px 14px; font-size: 12px; color: #b0b6be; }
-		.ti-drawer > summary { cursor: pointer; font-size: 12px; font-weight: 500; color: #e8e9ec; }
-		.ti-drawer .rmeta { font-size: 12px; color: #b0b6be; margin: 6px 0; overflow-wrap: anywhere; word-break: normal; }
-		.ti-drawer ul { margin: 6px 0 0; padding: 0; list-style: none; }
-		.ti-drawer li { font-family: ui-monospace, Menlo, monospace; font-size: 12px; color: #b0b6be; overflow-wrap: anywhere; word-break: break-word; }
-		.ti-empty { background: #14161a; border: 1px solid #23262c; border-radius: 12px; padding: 14px; font-size: 14px; color: #e8e9ec; }
-		.ti-empty p { margin: 0 0 6px; font-size: 14px; }
-		.ti-empty p:last-child { margin-bottom: 0; }
-		.ti-empty a { color: #5eb98a; text-decoration: underline; }
-		.ti-pager-btn { font-size: 12px; }
+		.ti-browse { color: var(--ink); font-family: var(--serif); min-width: 0; }
+		.ti-browse .ti-sub { margin: 0 0 4px; font-size: 13px; }
+		.ti-browse form.bfilters.ti-filters { margin: 14px 0; }
+		.ti-browse .ti-fg { display: flex; flex-direction: column; gap: 4px; min-width: 0; flex: 1 1 240px; }
+		.ti-browse .ti-filters input { width: 100%; box-sizing: border-box; }
+		.ti-browse .ti-filters .ti-btn { align-self: flex-end; }
+		.ti-browse .ti-filters .ti-clear { align-self: flex-end; display: inline-flex; align-items: center; min-height: 40px; box-sizing: border-box; }
+		.ti-browse .rmeta { font-family: var(--sans); font-size: 13px; color: var(--ink-2); margin: 12px 0 8px; }
+		.ti-browse .rmeta strong { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
+		.ti-browse .ti-gap { margin-top: 10px; }
+		.ti-browse table.ti-table { width: 100%; max-width: 100%; border-collapse: collapse; table-layout: auto; }
+		.ti-browse .ti-table th.ti-idcol,
+		.ti-browse .ti-table td.ti-idcol { text-align: right; padding-right: 0; width: 4.5rem; }
+		.ti-browse a.ti-name { color: var(--link); font-weight: 600; font-size: 14.5px; overflow-wrap: break-word; word-break: normal; }
+		.ti-browse a.ti-name:hover { color: var(--gold-2); text-decoration: underline; }
+		.ti-browse .ti-idv { font-family: var(--mono); font-size: 12px; color: var(--ink-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+		.ti-browse .ti-empty { background-color: #1b1610; border: 1px solid var(--rule); border-radius: 3px; padding: 14px 16px; margin-top: 12px; }
+		.ti-browse .ti-empty p { margin: 0 0 6px; font-size: 14.5px; color: var(--ink); }
+		.ti-browse .ti-empty p:last-child { margin-bottom: 0; }
+		.ti-browse .ti-empty a { color: var(--link); text-decoration: underline; }
+		.ti-browse nav.pager { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+		.ti-browse .pmeta { font-family: var(--mono); font-size: 12px; color: var(--ink-2); margin-left: auto; }
 		@media (max-width: 767px) {
-			.ti-fg { flex: 1 1 100%; }
-			.ti-table th, .ti-table td { font-size: 13px; padding-right: 8px; }
-			.ti-table th.ti-idcol, .ti-table td.ti-idcol { width: 3.75rem; padding-right: 0; }
+			.ti-browse .ti-fg { flex: 1 1 100%; }
+			.ti-browse .ti-table th, .ti-browse .ti-table td { font-size: 13px; padding-right: 8px; }
+			.ti-browse .ti-table th.ti-idcol, .ti-browse .ti-table td.ti-idcol { width: 3.75rem; padding-right: 0; }
 		}
 	</style>
 }
@@ -59,27 +45,17 @@ templ tiBrowseStyle() {
 templ BrowsePage(meta render.PageMeta, vm BrowseViewModel) {
 	@render.Shell(meta) {
 		@tiBrowseStyle()
-		<div class="wrap-wide space-y-5 ti-browse" data-surface="titles">
-			<div class="breadcrumbs text-xs text-base-content/70">
-				<ul>
-					<li><a href="/">Home</a></li>
-					<li>Titles</li>
-				</ul>
-			</div>
-			<div class="ti-head">
-				<h1>Titles</h1>
-				<p class="ti-sub">
-					{ fmt.Sprintf("%d titles from the client CharTitles table", vm.TotalAll) }
-				</p>
-			</div>
-			<form class="bfilters ti-filters" method="get" action="/titles">
+		<div class="ti-browse" data-surface="titles">
+			<h1>Titles</h1>
+			<p class="ti-sub meta count">{ fmt.Sprintf("%d titles from the client CharTitles table", vm.TotalAll) }</p>
+			<form class="bfilters ti-filters filters" method="get" action="/titles">
 				<label class="ti-fg">
 					<span>Name</span>
 					<input type="text" name="q" placeholder="Name…" value={ vm.Query }/>
 				</label>
-				<button type="submit" class="ti-btn">Filter</button>
+				<button type="submit" class="ti-btn btn">Apply</button>
 				if vm.HasFilters {
-					<a class="ti-clear" href="/titles">Clear filters</a>
+					<a class="ti-clear btn ghost" href="/titles">Clear filters</a>
 				}
 			</form>
 			if len(vm.Items) > 0 {
@@ -89,7 +65,7 @@ templ BrowsePage(meta render.PageMeta, vm BrowseViewModel) {
 						<span> (capped at { fmt.Sprintf("%d", vm.PageSize) } per page)</span>
 					}
 				</p>
-				<table class="ti-table">
+				<table class="ti-table grid">
 					<thead>
 						<tr>
 							<th scope="col">Title</th>
@@ -117,96 +93,108 @@ templ BrowsePage(meta render.PageMeta, vm BrowseViewModel) {
 				</table>
 				<p class="rmeta ti-gap">How-to-earn is not recorded in this build.</p>
 			} else if vm.HasFilters {
-				<div class="ti-empty">
-					<p class="rmeta"><strong>0</strong> results matching these filters</p>
-					<p class="empty-note">
-						No titles match these filters.
-						<a href="/titles">Clear the filters</a>
-						to see every title.
-					</p>
+				<div class="ti-empty card">
+					<p class="empty-note">No titles match these filters.</p>
+					<p class="empty-note"><a href="/titles">Clear filters</a></p>
 				</div>
 			} else {
-				<div class="ti-empty">
-					<p class="rmeta"><strong>0</strong> results</p>
+				<div class="ti-empty card">
 					<p class="empty-note">No titles are recorded for this build.</p>
 				</div>
 			}
 			if vm.PrevHref != "" || vm.NextHref != "" {
-				<nav class="pager flex items-center gap-3 text-xs" aria-label="Index pages">
-					if vm.PrevHref != "" {
-						<a class="btn btn-xs btn-outline border-neutral text-xs ti-pager-btn" rel="prev" href={ templ.SafeURL(vm.PrevHref) }>‹ Previous</a>
-					}
-					if vm.NextHref != "" {
-						<a class="btn btn-xs btn-outline border-neutral text-xs ti-pager-btn" rel="next" href={ templ.SafeURL(vm.NextHref) }>Next ›</a>
-					}
-					<span class="pmeta text-base-content/70 font-mono">Page { fmt.Sprintf("%d", vm.Page) }</span>
-				</nav>
+				<div class="pfoot">
+					<nav class="pager" aria-label="Index pages">
+						if vm.PrevHref != "" {
+							<a class="btn ghost ti-pager-btn" rel="prev" href={ templ.SafeURL(vm.PrevHref) }>‹ Previous</a>
+						}
+						if vm.NextHref != "" {
+							<a class="btn ghost ti-pager-btn" rel="next" href={ templ.SafeURL(vm.NextHref) }>Next ›</a>
+						}
+						<span class="pmeta">Page { fmt.Sprintf("%d", vm.Page) }</span>
+					</nav>
+				</div>
 			}
 			<script src="/embed/tooltips.js" defer></script>
 		</div>
 	}
 }
 
+templ tiDetailStyle() {
+	<style type="text/css">
+		.ti-detail { color: var(--ink); font-family: var(--serif); min-width: 0; }
+		.ti-detail h1 { margin-top: 0; }
+		.ti-detail .meta { margin-top: 8px; }
+		.ti-detail #fields { min-width: 0; }
+		.ti-detail #fields h2.sec { margin-top: 0; }
+		.ti-detail table.ti-fields-table td { overflow-wrap: anywhere; word-break: break-word; }
+		.ti-detail table.ti-fields-table th:first-child, .ti-detail table.ti-fields-table td:first-child { width: 28%; }
+		.ti-detail table.ti-fields-table td:first-child { color: var(--ink-2); }
+		.ti-detail .empty-note { color: var(--ink-2); font-size: 14.5px; }
+		.ti-detail .note { margin-bottom: 14px; }
+		.ti-detail .margin .lbl { margin-bottom: 10px; }
+	</style>
+}
+
 templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 	@render.Shell(meta) {
-		<div class="wrap-wide space-y-5">
-			<div class="breadcrumbs text-xs text-base-content/70">
-				<ul>
-					<li><a href="/">Home</a></li>
-					<li><a href="/titles">Titles</a></li>
-					<li>#{ vm.ID }</li>
-				</ul>
-			</div>
-			<div class="space-y-1">
-				<h1 class="text-2xl font-semibold tracking-tight">
-					@TitleText(vm.DisplayName)
-				</h1>
-				<p class="text-sm text-base-content/80">
-					Title #{ vm.ID }
-					if vm.MaskID != "" {
-						<span> · Title mask { vm.MaskID }</span>
-					}
-					if vm.FlagsText != "" {
-						<span> · Flags: { vm.FlagsText }</span>
-					}
-				</p>
-			</div>
-			<section class="space-y-3" id="fields">
-				<h2 class="text-lg font-semibold">Fields</h2>
-				if len(vm.Fields) == 0 {
-					<p class="empty-note text-sm text-base-content/70">No statement rows are recorded for this title in the pinned export.</p>
-				} else {
-					<div class="overflow-x-auto rounded-box bg-base-200 border border-neutral">
-						<table class="table table-zebra w-full text-sm">
-							<thead>
-								<tr>
-									<th scope="col">Property</th>
-									<th scope="col">Value</th>
-									<th scope="col">Status</th>
-									</tr>
-							</thead>
-							<tbody>
-								for _, f := range vm.Fields {
-									<tr data-field={ f.Property }>
-										<td class="font-mono text-xs">{ f.Label }</td>
-										<td class="text-sm">
-											if f.MonoPercent {
-												@TitleText(f.ValueText)
-											} else {
-												{ f.ValueText }
-											}
-										</td>
-										<td><span class="badge badge-xs badge-ghost font-mono text-xs">{ f.Status }</span></td>
-									</tr>
-								}
-							</tbody>
-						</table>
-					</div>
+		@tiDetailStyle()
+		<div class="ti-detail" data-surface="title-detail">
+			<h1>{ vm.DisplayName }</h1>
+			<div class="krow">{ fmt.Sprintf("Title · #%s", vm.ID) }</div>
+			<p class="meta">
+				if vm.MaskID != "" {
+					<span>Mask { vm.MaskID }</span>
 				}
-			</section>
-			<div class="flex flex-wrap items-center gap-3 text-sm">
-				<a class="btn btn-xs btn-outline border-neutral text-xs" href="/titles">All titles</a>
+				if vm.FlagsText != "" {
+					<span>Flags: { vm.FlagsText }</span>
+				}
+			</p>
+			<hr class="rule"/>
+			<div class="cols">
+				<div class="main">
+					<p class="note">How-to-earn is not recorded in this build.</p>
+					<section id="fields">
+						<h2 class="sec">Fields</h2>
+						if len(vm.Fields) == 0 {
+							<p class="empty-note">No statement rows are recorded for this title in the pinned export.</p>
+						} else {
+							<table class="grid ti-fields-table">
+								<thead>
+									<tr>
+										<th scope="col">Field</th>
+										<th scope="col">Value</th>
+									</tr>
+								</thead>
+								<tbody>
+									for _, f := range vm.Fields {
+										<tr data-field={ f.Property }>
+											<td>{ f.Label }</td>
+											<td>{ f.ValueText }</td>
+										</tr>
+									}
+								</tbody>
+							</table>
+						}
+					</section>
+				</div>
+				<aside class="margin">
+					<p class="lbl">Quick facts</p>
+					<div class="kv"><span>Title ID</span><span>{ "#" + vm.ID }</span></div>
+					if vm.MaskID != "" {
+						<div class="kv"><span>Title mask</span><span>{ vm.MaskID }</span></div>
+					}
+					<div class="kv">
+						<span>Flags</span>
+						if vm.FlagsText != "" {
+							<span>{ vm.FlagsText }</span>
+						} else {
+							<span>No flags</span>
+						}
+					</div>
+				</aside>
 			</div>
+			<div class="pfoot"><a href="/titles">All titles</a></div>
 			<script src="/embed/tooltips.js" defer></script>
 		</div>
 	}
@@ -214,46 +202,33 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 
 templ NotFoundPage(meta render.PageMeta, id string) {
 	@render.Shell(meta) {
-		<div class="wrap-wide space-y-4">
-			<div class="breadcrumbs text-xs text-base-content/70">
-				<ul>
-					<li><a href="/">Home</a></li>
-					<li><a href="/titles">Titles</a></li>
-					<li>#{ id }</li>
-				</ul>
-			</div>
-			<h1 class="text-2xl font-semibold tracking-tight">Title not available</h1>
-			<p class="text-sm text-base-content/80">
+		<div class="ti-detail" data-surface="title-not-found">
+			<h1>Title not available</h1>
+			<div class="krow">{ fmt.Sprintf("Title · #%s", id) }</div>
+			<p class="lead">
 				No title with ID #{ id } is recorded in this build. A lookup miss is reported as not available — this page does not fabricate a record.
 			</p>
-			<div class="flex flex-wrap items-center gap-3 text-sm">
-				<a class="btn btn-xs btn-outline border-neutral text-xs" href="/titles">All titles</a>
-			</div>
+			<div class="pfoot"><a href="/titles">All titles</a></div>
 		</div>
 	}
 }
 
 templ OutOfRangePage(meta render.PageMeta, page int, lastPage int, validHref string, hasRecords bool, hasFilters bool) {
 	@render.Shell(meta) {
-		<div class="wrap-wide space-y-4">
-			<div class="breadcrumbs text-xs text-base-content/70">
-				<ul>
-					<li><a href="/">Home</a></li>
-					<li><a href="/titles">Titles</a></li>
-				</ul>
-			</div>
-			<h1 class="text-2xl font-semibold">Page not available</h1>
-			<p class="text-sm text-base-content/80">Out of range — requested page { fmt.Sprintf("%d", page) } is beyond the last page { fmt.Sprintf("%d", lastPage) }.</p>
+		<div class="ti-detail" data-surface="title-out-of-range">
+			<h1>Page not available</h1>
+			<div class="krow">Titles</div>
+			<p class="lead">Out of range — requested page { fmt.Sprintf("%d", page) } is beyond the last page { fmt.Sprintf("%d", lastPage) }.</p>
 			if hasRecords {
-				<p class="text-sm text-base-content/75">This index holds titles; this page number is just past its end.</p>
+				<p>This index holds titles; this page number is just past its end.</p>
 			} else if hasFilters {
-				<p class="text-sm text-base-content/75">No titles match these filters; page 1 is the only valid page.</p>
+				<p>No titles match these filters; page 1 is the only valid page.</p>
 			} else {
-				<p class="text-sm text-base-content/75">This index holds no titles in the pinned export; page 1 is the only valid page.</p>
+				<p>This index holds no titles in the pinned export; page 1 is the only valid page.</p>
 			}
-			<div class="flex flex-wrap items-center gap-3 text-sm">
-				<a class="link link-primary" href={ templ.SafeURL(validHref) }>Go to the last valid page</a>
-				<a class="btn btn-xs btn-outline border-neutral text-xs" href="/titles">All titles</a>
+			<div class="pfoot">
+				<a href={ templ.SafeURL(validHref) }>Go to the last valid page</a>
+				<a href="/titles">All titles</a>
 			</div>
 		</div>
 	}

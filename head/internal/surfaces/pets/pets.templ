@@ -8,81 +8,95 @@ import (
 
 templ surfaceStyle() {
 	<style type="text/css">
-		.pf-grid { display: grid; grid-template-columns: 1fr; gap: 12px; }
-		@media (min-width: 640px) { .pf-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-		@media (min-width: 1120px) { .pf-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+		.pf-detail { color: var(--ink); font-family: var(--serif); min-width: 0; }
+		.pf-icon { display: inline-flex; align-items: center; justify-content: center; border-radius: 4px; overflow: hidden; flex: none; box-sizing: border-box; background-color: #221b11; border: 1px solid var(--rule-2); }
 		.pf-tile-lg { width: 48px; height: 48px; }
+		.pf-tile-sm { width: 28px; height: 28px; }
+		.pf-icon-img { width: 100%; height: 100%; object-fit: cover; display: block; }
 		.pf-measure { max-width: 65ch; text-wrap: pretty; }
-		.pf-val { display: inline-block; max-width: 56ch; }
-		.pf-dietline { font-size: 14px; color: #b0b6be; margin: 0; overflow-wrap: break-word; word-break: normal; }
-		.pf-dietline .pf-dietlbl { color: #e8e9ec; font-weight: 600; }
+		.pf-val { display: inline-block; max-width: 100%; overflow-wrap: anywhere; }
+		.pf-detail .pf-hero { display: flex; align-items: flex-start; gap: 14px; min-width: 0; }
+		.pf-detail .pf-headtext { min-width: 0; flex: 1 1 auto; }
+		.pf-detail .pf-headtext h1 { margin-top: 0; }
+		.pf-detail .pf-dietline { font-size: 16px; color: var(--ink); margin: 0 0 10px; overflow-wrap: break-word; }
+		.pf-detail .pf-dietline .pf-dietlbl { color: var(--ink-2); font-weight: 600; margin-right: 6px; }
+		.pf-detail .pf-gapnote { color: var(--ink-2); font-size: 15px; margin: 0 0 12px; }
+		.pf-detail .pf-iconnote { color: var(--ink-2); font-size: 13px; font-family: var(--sans); margin: 0 0 12px; }
+		.pf-detail .pf-data-details,
+		.pf-detail .pf-fields-details { border: 1px solid var(--rule); border-radius: 3px; background-color: #1b1610; padding: 10px 14px; margin-top: 14px; min-width: 0; }
+		.pf-detail .pf-data-details > summary,
+		.pf-detail .pf-fields-details > summary { cursor: pointer; font-family: var(--sans); font-size: 13px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--gold); }
+		.pf-detail .pf-details-body { margin-top: 10px; font-size: 14.5px; color: var(--ink); line-height: 1.5; }
+		.pf-detail .pf-details-body p { margin: 0 0 8px; }
+		.pf-detail table.pf-fields-table { margin-top: 10px; }
+		.pf-detail .pf-fields-table td { overflow-wrap: anywhere; word-break: break-word; }
+		.pf-detail table.pf-fields-table th:first-child, .pf-detail table.pf-fields-table td:first-child { width: 28%; }
+		.pf-detail table.pf-fields-table td:first-child { color: var(--ink-2); }
+		.pf-detail .margin .lbl { margin-bottom: 10px; }
+		.pf-detail .pfoot span { display: inline-flex; gap: 12px; align-items: center; }
 	</style>
 }
 
 templ familyIcon(iconID int64, ok bool, name string, large bool) {
 	if ok {
-		<span class={ "inline-flex items-center justify-center rounded border border-neutral bg-base-300 overflow-hidden shrink-0", templ.KV("pf-tile-lg", large), templ.KV("w-6 h-6", !large) } data-icon-state="image">
-			<img src={ fmt.Sprintf("/icons/%d.png", iconID) } alt={ name } loading="lazy" class="w-full h-full object-cover"/>
+		<span class={ "pf-icon", templ.KV("pf-tile-lg", large), templ.KV("pf-tile-sm", !large) } data-icon-state="image">
+			<img src={ fmt.Sprintf("/icons/%d.png", iconID) } alt={ name } loading="lazy" class="pf-icon-img"/>
 		</span>
 	} else {
-		<span class={ "inline-flex items-center justify-center rounded border border-neutral bg-base-300 overflow-hidden shrink-0", templ.KV("pf-tile-lg", large), templ.KV("w-6 h-6", !large) } aria-hidden="true"></span>
+		<span class={ "pf-icon", templ.KV("pf-tile-lg", large), templ.KV("pf-tile-sm", !large) } aria-hidden="true"></span>
 	}
 }
 
 templ p5BrowseStyle() {
 	<style type="text/css">
-		.p5-browse { color: #e8e9ec; }
-		.p5-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 12px; }
-		.p5-head h1 { font-size: 24px; font-weight: 600; letter-spacing: -0.02em; margin: 0 0 6px; color: #e8e9ec; overflow-wrap: break-word; word-break: normal; }
-		.p5-sub { font-size: 14px; color: #b0b6be; margin: 0; }
-		.p5-toplink { font-size: 13px; color: #b0b6be; text-decoration: none; white-space: nowrap; padding-top: 5px; }
-		.p5-toplink:hover { color: #fff; text-decoration: underline; }
-		.p5-scope { background: #14161a; border: 1px solid #23262c; border-radius: 10px; padding: 10px 14px; font-size: 12px; color: #b0b6be; }
-		.p5-scope > summary { cursor: pointer; font-size: 12px; color: #b0b6be; }
-		.p5-scope .pf-measure { font-size: 12px; color: #b0b6be; margin: 6px 0 0; line-height: 1.55; overflow-wrap: anywhere; word-break: normal; }
-		.p5-filters { background: #14161a; border: 1px solid #23262c; border-radius: 12px; padding: 12px 14px; display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; min-width: 0; margin: 0; }
-		.p5-fg { display: flex; flex-direction: column; gap: 4px; min-width: 0; flex: 0 1 230px; }
-		.p5-fg.p5-grow { flex: 1 1 240px; }
-		.p5-fg > span { font-size: 12px; color: #b0b6be; line-height: 1.4; }
-		.p5-filters input { height: 34px; box-sizing: border-box; background: #0d0e11; border: 1px solid #2e3239; border-radius: 8px; padding: 0 10px; color: #e8e9ec; font-size: 13px; width: 100%; min-width: 0; }
-		.p5-filters input:focus-visible,
-		.p5-btn:focus-visible,
-		.p5-clear:focus-visible,
-		.p5-diet > summary:focus-visible,
-		.p5-diet select:focus-visible { outline: 2px solid #5eb98a; outline-offset: 2px; }
-		.p5-btn { background: #5eb98a; color: #0d0e11; border: 0; font-weight: 600; font-size: 13px; height: 34px; padding: 0 18px; border-radius: 8px; cursor: pointer; }
-		.p5-clear { font-size: 12px; color: #b0b6be; display: inline-flex; align-items: center; height: 34px; text-decoration: none; }
-		.p5-clear:hover { color: #fff; text-decoration: underline; }
-		.p5-diet { min-width: 0; }
-		.p5-diet > summary { list-style: none; height: 34px; box-sizing: border-box; display: flex; align-items: center; justify-content: space-between; gap: 8px; background: #0d0e11; border: 1px solid #2e3239; border-radius: 8px; padding: 0 10px; color: #e8e9ec; font-size: 13px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
-		.p5-diet > summary::-webkit-details-marker { display: none; }
-		.p5-diet > summary::after { content: "▾"; color: #b0b6be; font-size: 12px; line-height: 1; flex: none; }
-		.p5-diet[open] > summary::after { content: "▴"; }
-		.p5-dbody { margin-top: 6px; min-width: 0; }
-		.p5-dbody select { height: 34px; box-sizing: border-box; background: #0d0e11; border: 1px solid #2e3239; border-radius: 8px; padding: 0 10px; color: #e8e9ec; font-size: 13px; width: 100%; min-width: 0; max-width: 100%; }
-		.p5-show { font-size: 13px; color: #b0b6be; margin: 0; }
-		.p5-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
-		.p5-card { background: #14161a; border: 1px solid #23262c; border-radius: 10px; padding: 12px; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
-		.p5-cardrow { display: flex; align-items: center; gap: 12px; min-width: 0; }
-		.p5-ic { width: 44px; height: 44px; border-radius: 6px; overflow: hidden; flex: none; display: block; background: #181a1f; box-sizing: border-box; }
-		.p5-icimg { width: 44px; height: 44px; box-sizing: border-box; object-fit: cover; display: block; border: 1px solid #2e3239; border-radius: 6px; }
-		.p5-mono { width: 44px; height: 44px; border-radius: 8px; background: #1c2026; border: 1px solid #2e3239; color: #b0b6be; font-size: 18px; font-weight: 700; display: flex; align-items: center; justify-content: center; flex: none; line-height: 1; box-sizing: border-box; }
-		.p5-cinfo { min-width: 0; flex: 1 1 auto; }
-		.p5-name { display: inline-block; color: #e8e9ec; font-weight: 600; font-size: 14px; text-decoration: none; overflow-wrap: break-word; word-break: normal; line-height: 1.35; }
-		.p5-name:hover { color: #fff; text-decoration: underline; }
-		.p5-meta { font-size: 12px; color: #9aa0a8; margin-top: 2px; font-variant-numeric: tabular-nums; }
-		.p5-foodpill { display: inline-block; margin-top: 4px; font-size: 12px; line-height: 1.4; color: #9fd3b4; border: 1px solid #2e3239; border-radius: 999px; padding: 2px 8px; overflow-wrap: break-word; word-break: normal; }
-		.p5-notes { font-size: 12px; color: #b0b6be; border-top: 1px solid #23262c; padding-top: 8px; margin-top: 2px; }
-		.p5-notes > summary { cursor: pointer; font-size: 12px; color: #b0b6be; }
-		.p5-notesbody { margin-top: 6px; font-size: 12px; line-height: 1.55; overflow-wrap: anywhere; word-break: normal; }
-		.p5-notesbody p { margin: 0 0 4px; font-size: 12px; overflow-wrap: anywhere; word-break: normal; }
-		.p5-notesbody p:last-child { margin-bottom: 0; }
-		.p5-provrow { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; color: #9aa0a8; }
-		.p5-empty { background: #14161a; border: 1px solid #23262c; border-radius: 12px; padding: 14px; font-size: 14px; color: #e8e9ec; }
-		.p5-empty p { margin: 0 0 6px; font-size: 14px; }
-		.p5-empty a { color: #5eb98a; text-decoration: underline; }
+		.p5-browse { color: var(--ink); font-family: var(--serif); min-width: 0; }
+		.p5-browse .p5-head { min-width: 0; }
+		.p5-browse .p5-head h1 { margin-top: 0; }
+		.p5-browse .p5-sub { margin: 0; font-size: 13px; }
+		.p5-browse .p5-scope { background: transparent; border: 1px solid var(--rule); border-radius: 3px; padding: 10px 14px; margin: 14px 0; font-size: 13px; color: var(--ink-2); }
+		.p5-browse .p5-scope > summary { cursor: pointer; font-family: var(--sans); font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-2); }
+		.p5-browse .p5-scope .pf-measure { font-size: 13px; color: var(--ink-2); margin: 8px 0 0; line-height: 1.55; max-width: none; overflow-wrap: anywhere; word-break: normal; }
+		.p5-browse form.bfilters.p5-filters { margin: 14px 0; }
+		.p5-browse .p5-fg { display: flex; flex-direction: column; gap: 4px; min-width: 0; flex: 0 1 240px; }
+		.p5-browse .p5-fg.p5-grow { flex: 1 1 240px; }
+		.p5-browse .p5-fg > span,
+		.p5-browse .p5-fglbl { font-family: var(--sans); font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; color: var(--ink-2); line-height: 1.4; }
+		.p5-browse .p5-filters input { width: 100%; box-sizing: border-box; }
+		.p5-browse .p5-filters .p5-btn { align-self: flex-end; }
+		.p5-browse .p5-filters .p5-clear { align-self: flex-end; display: inline-flex; align-items: center; min-height: 40px; box-sizing: border-box; }
+		.p5-browse .p5-foodfg { justify-content: flex-start; }
+		.p5-browse .p5-diet { min-width: 0; position: relative; }
+		.p5-browse .p5-diet > summary { list-style: none; box-sizing: border-box; min-height: 36px; display: flex; align-items: center; justify-content: space-between; gap: 8px; background: #241c14; border: 1px solid var(--rule-2); border-radius: 2px; padding: 6px 8px; color: var(--ink); font-family: var(--sans); font-size: 13px; text-transform: none; letter-spacing: normal; font-weight: 400; cursor: pointer; max-width: 100%; }
+		.p5-browse .p5-diet > summary::-webkit-details-marker { display: none; }
+		.p5-browse .p5-diet > summary::after { content: "▾"; color: var(--ink-2); font-size: 12px; line-height: 1; flex: none; }
+		.p5-browse .p5-diet[open] > summary::after { content: "▴"; }
+		.p5-browse .p5-dbody { margin-top: 6px; min-width: 0; }
+		.p5-browse .p5-dbody select { box-sizing: border-box; background: #241c14; border: 1px solid var(--rule-2); border-radius: 2px; padding: 6px 8px; color: var(--ink); font-size: 13px; width: 100%; min-width: 0; max-width: 100%; }
+		.p5-browse .p5-show { font-family: var(--sans); font-size: 13px; color: var(--ink-2); margin: 10px 0 12px; }
+		.p5-browse .p5-show strong { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
+		.p5-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 14px; }
+		.p5-browse .p5-card { min-width: 0; display: flex; flex-direction: column; gap: 10px; }
+		.p5-browse .p5-cardrow { display: flex; align-items: center; gap: 12px; min-width: 0; }
+		.p5-browse .p5-ic { width: 44px; height: 44px; border-radius: 4px; overflow: hidden; flex: none; display: block; background: #221b11; box-sizing: border-box; border: 1px solid var(--rule-2); }
+		.p5-browse .p5-icimg { width: 44px; height: 44px; box-sizing: border-box; object-fit: cover; display: block; }
+		.p5-browse .p5-mono { width: 44px; height: 44px; border-radius: 4px; background: #221b11; border: 1px solid var(--rule-2); color: var(--ink-2); font-family: var(--serif); font-size: 19px; font-weight: 700; display: flex; align-items: center; justify-content: center; flex: none; line-height: 1; box-sizing: border-box; }
+		.p5-browse .p5-cinfo { min-width: 0; flex: 1 1 auto; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+		.p5-browse .p5-name { display: inline-block; color: var(--link); font-family: var(--serif); font-weight: 600; font-size: 16px; overflow-wrap: break-word; word-break: normal; line-height: 1.35; }
+		.p5-browse .p5-name:hover { color: var(--gold-2); text-decoration: underline; }
+		.p5-browse .p5-meta { font-family: var(--sans); font-size: 12px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+		.p5-browse .p5-foodpill { display: inline-block; font-family: var(--sans); font-size: 12px; line-height: 1.4; color: var(--ink); border: 1px solid var(--rule-2); border-radius: 999px; padding: 3px 10px; overflow-wrap: break-word; word-break: normal; }
+		.p5-browse .p5-notes { border-top: 1px solid var(--rule); padding-top: 8px; font-size: 13px; color: var(--ink-2); margin-top: auto; }
+		.p5-browse .p5-notes > summary { cursor: pointer; font-family: var(--sans); font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-2); }
+		.p5-browse .p5-notesbody { margin-top: 8px; font-size: 13px; line-height: 1.55; overflow-wrap: anywhere; word-break: normal; }
+		.p5-browse .p5-notesbody p { margin: 0 0 5px; font-size: 13px; color: var(--ink-2); overflow-wrap: anywhere; word-break: normal; }
+		.p5-browse .p5-notesbody p:last-child { margin-bottom: 0; }
+		.p5-browse .p5-foodnote { font-family: var(--sans); font-size: 12px; color: var(--ink-2); }
+		.p5-browse .p5-empty { margin-top: 12px; }
+		.p5-browse .p5-empty p { margin: 0 0 8px; font-size: 14.5px; color: var(--ink); }
+		.p5-browse .p5-empty p:last-child { margin-bottom: 0; }
+		.p5-browse .pfoot { margin-top: 22px; }
 		@media (max-width: 767px) {
-			.p5-fg, .p5-fg.p5-grow { flex: 1 1 100%; }
+			.p5-browse .p5-fg, .p5-browse .p5-fg.p5-grow { flex: 1 1 100%; }
 			.p5-grid { grid-template-columns: minmax(0, 1fr); }
 		}
 	</style>
@@ -101,21 +115,10 @@ templ cardIcon(iconID int64, ok bool, name string, mono string) {
 templ BrowsePage(meta render.PageMeta, vm BrowseViewModel) {
 	@render.Shell(meta) {
 		@p5BrowseStyle()
-		<div class="space-y-5 p5-browse" data-surface="pets">
-			<div class="breadcrumbs text-xs text-base-content/70">
-				<ul>
-					<li><a href="/">Home</a></li>
-					<li>Hunter pet families</li>
-				</ul>
-			</div>
+		<div class="p5-browse" data-surface="pets">
 			<div class="p5-head">
-				<div>
-					<h1>Hunter pet families</h1>
-					<p class="p5-sub">
-						{ fmt.Sprintf("%d", vm.TotalAll) } hunter pet families from the game client.
-					</p>
-				</div>
-				<a class="p5-toplink" href="/races">Pet classes &amp; races</a>
+				<h1>Hunter pet families</h1>
+				<p class="p5-sub meta count">{ fmt.Sprintf("%d hunter pet families from the game client.", vm.TotalAll) }</p>
 			</div>
 			<details class="p5-scope">
 				<summary>How pet families are counted</summary>
@@ -134,13 +137,13 @@ templ BrowsePage(meta render.PageMeta, vm BrowseViewModel) {
 					</p>
 				</div>
 			</details>
-			<form class="bfilters p5-filters" method="get" action="/pets">
+			<form class="bfilters p5-filters filters" method="get" action="/pets">
 				<label class="p5-fg p5-grow">
 					<span>Family name</span>
 					<input type="text" name="q" placeholder="Wolf, Cat…" value={ vm.Query }/>
 				</label>
-				<div class="p5-fg">
-					<span>Food preference</span>
+				<div class="p5-fg p5-foodfg">
+					<span class="p5-fglbl">Food preference</span>
 					<details class="p5-diet" data-diet-filter-details="true">
 						<summary>
 							for _, opt := range vm.FoodOptions {
@@ -158,23 +161,23 @@ templ BrowsePage(meta render.PageMeta, vm BrowseViewModel) {
 						</div>
 					</details>
 				</div>
-				<button type="submit" class="p5-btn">Filter</button>
+				<button type="submit" class="p5-btn btn">Apply</button>
 				if vm.HasFilters {
-					<a class="p5-clear" href="/pets">Clear filters</a>
+					<a class="p5-clear btn ghost" href="/pets">Clear filters</a>
 				}
 			</form>
 			<p class="p5-show" data-pet-shown={ fmt.Sprintf("%d", vm.ShownCount) }>
 				Showing <strong>{ fmt.Sprintf("%d", vm.ShownCount) }</strong> of <strong>{ fmt.Sprintf("%d", vm.TotalAll) }</strong> family cards
 			</p>
 			if vm.Empty {
-				<div class="p5-empty" data-empty-results="true">
+				<div class="p5-empty card" data-empty-results="true">
 					<p>No pet families match these filters.</p>
-					<p><a href="/pets">Clear the filters</a></p>
+					<p><a href="/pets">Clear filters</a></p>
 				</div>
 			} else {
 				<div class="p5-grid" id="family-cards">
 					for _, card := range vm.Cards {
-						<article class="p5-card" data-family-card={ card.ID }>
+						<article class="p5-card card" data-family-card={ card.ID }>
 							<div class="p5-cardrow">
 								@cardIcon(card.IconID, card.IconOK, card.Name, card.Monogram)
 								<div class="p5-cinfo">
@@ -190,7 +193,7 @@ templ BrowsePage(meta render.PageMeta, vm BrowseViewModel) {
 								<div class="p5-notesbody">
 									<p>{ card.FoodLabel }</p>
 									if card.TalentType != 0 {
-										<p>Talent category code { fmt.Sprintf("%d", card.TalentType) } (label not held)</p>
+										<p>Talent category code { fmt.Sprintf("%d", card.TalentType) } (label not recorded)</p>
 									}
 									<p>
 										Skill line { fmt.Sprintf("%d", card.SkillLine0) }
@@ -202,7 +205,7 @@ templ BrowsePage(meta render.PageMeta, vm BrowseViewModel) {
 										<p>Icon: no icon image recorded for this family in the client export.</p>
 									}
 									if card.HasFoodProv {
-										<div class="p5-provrow"><span>Diet mask source</span></div>
+										<div class="p5-foodnote"><span>Diet mask source</span></div>
 									}
 								</div>
 							</details>
@@ -210,6 +213,7 @@ templ BrowsePage(meta render.PageMeta, vm BrowseViewModel) {
 					}
 				</div>
 			}
+			<div class="pfoot"><a class="p5-toplink" href="/races">Pet classes &amp; races</a></div>
 			<script src="/embed/tooltips.js" defer></script>
 		</div>
 	}
@@ -218,99 +222,89 @@ templ BrowsePage(meta render.PageMeta, vm BrowseViewModel) {
 templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 	@render.Shell(meta) {
 		@surfaceStyle()
-		<div class="space-y-5" data-surface="pet-detail" data-family-id={ vm.ID }>
-			<div class="breadcrumbs text-xs text-base-content/70">
-				<ul>
-					<li><a href="/">Home</a></li>
-					<li><a href="/pets">Hunter pet families</a></li>
-					<li>{ vm.Name }</li>
-				</ul>
-			</div>
-			<div class="flex flex-wrap items-start justify-between gap-4 rounded border border-neutral bg-base-200 p-4">
-				<div class="flex items-start gap-4 min-w-0">
-					@familyIcon(vm.IconID, vm.IconOK, vm.Name, true)
-					<div class="space-y-1 min-w-0">
-						<h1 class="text-2xl font-semibold tracking-tight">{ vm.Name }</h1>
-						<p class="text-sm text-base-content/80">Hunter pet family #{ vm.ID }</p>
-						if vm.DietText != "" {
-							<p class="pf-dietline" data-pet-diet><span class="pf-dietlbl">Diet:</span> { vm.DietText }</p>
-						}
-						if !vm.IconOK {
-							if vm.HasIconStmt {
-								<p class="text-xs text-base-content/70">This family's icon image ({ fmt.Sprintf("%d", vm.IconID) }) isn't available yet.</p>
-							} else {
-								<p class="text-xs text-base-content/70">Icon image not recorded in this client build.</p>
-							}
-						}
-					</div>
-				</div>
-				<div class="flex items-center gap-3 text-sm">
-					<a class="btn btn-xs btn-outline text-xs" href="/pets">All families</a>
-					<a class="btn btn-xs btn-outline text-xs" href={ templ.SafeURL(vm.JSONHref) } data-json-link="pet">JSON</a>
+		<div class="pf-detail" data-surface="pet-detail" data-family-id={ vm.ID }>
+			<div class="pf-hero">
+				@familyIcon(vm.IconID, vm.IconOK, vm.Name, true)
+				<div class="pf-headtext">
+					<h1>{ vm.Name }</h1>
+					<div class="krow">{ fmt.Sprintf("Hunter pet family · #%s", vm.ID) }</div>
 				</div>
 			</div>
-			<div class="rp-note-grid space-y-2 rounded border border-neutral bg-base-200 p-4 text-sm text-base-content/85">
-				if vm.DietText != "" {
-					<p class="pf-measure">Creature membership details aren't available for this pet family yet.</p>
-				} else {
-					<p class="pf-measure">Diet and creature membership details aren't available for this pet family yet.</p>
-				}
-			</div>
-			<details class="rounded border border-neutral bg-base-200 px-4 py-2" data-data-details="true">
-				<summary class="cursor-pointer text-sm font-semibold">Data details</summary>
-				<div class="space-y-2 mt-3 text-sm text-base-content/85">
-					<p class="pf-measure"><strong>Diet:</strong> { vm.FoodLabel }. Diet labels come from the client's pet-food table.</p>
-					<p class="pf-measure" data-creatures-by-family="omitted"><strong>Creatures in this family:</strong> not linked — the served NPC records carry name, level, zone and subname only, with no family membership field to join on.</p>
-				</div>
-			</details>
-			<details class="rounded border border-neutral bg-base-200 px-4 py-2">
-				<summary class="cursor-pointer text-lg font-semibold">Fields</summary>
-				<div class="space-y-3 mt-3">
-					<section id="fields" class="space-y-3" aria-label="Pet fields">
-						if len(vm.Fields) == 0 {
-							<p class="text-sm text-base-content/75 italic">No statements are recorded for this family.</p>
+			<hr class="rule"/>
+			<div class="cols">
+				<div class="main">
+					if vm.DietText != "" {
+						<p class="pf-dietline" data-pet-diet><span class="pf-dietlbl">Diet:</span> { vm.DietText }</p>
+					}
+					if vm.DietText != "" {
+						<p class="pf-gapnote pf-measure">Creature membership details aren't available for this pet family yet.</p>
+					} else {
+						<p class="pf-gapnote pf-measure">Diet and creature membership details aren't available for this pet family yet.</p>
+					}
+					if !vm.IconOK {
+						if vm.HasIconStmt {
+							<p class="pf-iconnote">This family's icon image ({ fmt.Sprintf("%d", vm.IconID) }) isn't available yet.</p>
 						} else {
-							<div class="overflow-x-auto rounded border border-neutral bg-base-200">
-								<table class="table table-zebra w-full text-sm">
+							<p class="pf-iconnote">Icon image not recorded in this client build.</p>
+						}
+					}
+					<details class="pf-data-details" data-data-details="true">
+						<summary>Data details</summary>
+						<div class="pf-details-body">
+							<p class="pf-measure"><strong>Diet:</strong> { vm.FoodLabel }. Diet labels come from the client's pet-food table.</p>
+							<p class="pf-measure" data-creatures-by-family="omitted"><strong>Creatures in this family:</strong> not linked — the served NPC records carry name, level, zone and subname only, with no family membership field to join on.</p>
+						</div>
+					</details>
+					<details class="pf-fields-details">
+						<summary>Fields</summary>
+						<section id="fields" aria-label="Pet fields">
+							if len(vm.Fields) == 0 {
+								<p class="pf-measure">No statements are recorded for this family.</p>
+							} else {
+								<table class="grid pf-fields-table">
 									<thead>
 										<tr>
 											<th scope="col">Field</th>
 											<th scope="col">Value</th>
-											<th scope="col">State</th>
 										</tr>
 									</thead>
 									<tbody>
 										for _, f := range vm.Fields {
 											<tr data-field={ f.Property }>
-												<td class="font-medium text-sm">{ f.Label }</td>
-												<td class="text-sm align-top"><span class="pf-val">{ f.ValueText }</span></td>
-												<td><span class="text-xs text-base-content/75">{ f.Status }</span></td>
+												<td>{ f.Label }</td>
+												<td><span class="pf-val">{ f.ValueText }</span></td>
 											</tr>
 										}
 									</tbody>
 								</table>
-							</div>
-						}
-					</section>
+							}
+						</section>
+					</details>
 				</div>
-			</details>
+				<aside class="margin">
+					<p class="lbl">Quick facts</p>
+					<div class="kv"><span>Family ID</span><span>{ "#" + vm.ID }</span></div>
+					<div class="kv"><span>Type</span><span>Pet family</span></div>
+					if vm.DietText != "" {
+						<div class="kv"><span>Diet</span><span>{ vm.DietText }</span></div>
+					}
+				</aside>
+			</div>
+			<div class="pfoot">
+				<span><a href="/pets">All families</a></span>
+				<span><a href={ templ.SafeURL(vm.JSONHref) } data-json-link="pet">JSON</a></span>
+			</div>
 		</div>
 	}
 }
 
 templ NotFoundPage(meta render.PageMeta, id string) {
 	@render.Shell(meta) {
-		<div class="space-y-4">
-			<div class="breadcrumbs text-xs text-base-content/70">
-				<ul>
-					<li><a href="/">Home</a></li>
-					<li><a href="/pets">Hunter pet families</a></li>
-					<li>#{ id }</li>
-				</ul>
-			</div>
-			<h1 class="text-2xl font-semibold tracking-tight">Pet family not available</h1>
-			<p class="text-sm text-base-content/80">No pet family with ID #{ id } is recorded in this build. A lookup miss is reported as not available — this page does not fabricate a record.</p>
-			<a class="btn btn-xs btn-outline text-xs" href="/pets">All families</a>
+		<div class="pf-detail" data-surface="pet-not-found">
+			<h1>Pet family not available</h1>
+			<div class="krow">{ fmt.Sprintf("Hunter pet family · #%s", id) }</div>
+			<p class="lead">No pet family with ID #{ id } is recorded in this build. A lookup miss is reported as not available — this page does not fabricate a record.</p>
+			<div class="pfoot"><span><a href="/pets">All families</a></span></div>
 		</div>
 	}
 }
