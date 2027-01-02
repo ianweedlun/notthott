@@ -232,8 +232,8 @@ func TestRareDetailStatusCodesAndContent(t *testing.T) {
 	if got := doc.Find("table.rare-points-table tbody tr.rare-point-row").Length(); got != 2 {
 		t.Errorf("point rows = %d, want 2", got)
 	}
-	if doc.Find("footer div[data-field]").Length() < 2 {
-		t.Errorf("expected provenance drawers")
+	if doc.Find("footer div[data-field]").Length() != 0 {
+		t.Errorf("expected zero footer provenance drawers")
 	}
 	drawerRe := regexp.MustCompile(`(?s)<details\b[^>]*>.*?</details>`)
 	for _, m := range drawerRe.FindAllString(body, -1) {
@@ -246,12 +246,6 @@ func TestRareDetailStatusCodesAndContent(t *testing.T) {
 		if !strings.Contains(body, want) {
 			t.Errorf("detail missing %q", want)
 		}
-	}
-	if !strings.Contains(strings.TrimSpace(doc.Find("footer details.prov-drawer").First().Text()), "community:foreverdb") {
-		t.Errorf("status prov-drawer summary should show community:foreverdb")
-	}
-	if !strings.Contains(body, "world:questie") || !strings.Contains(body, "1.60.1.69893") {
-		t.Errorf("spawn drawer should carry world:questie layer and build")
 	}
 
 	// Zero-spawn rare: honest-empty block and 0 point rows.

@@ -129,9 +129,8 @@ func TestScheduleHTMLRenderOutsideProvenanceDrawer(t *testing.T) {
 	if strings.Contains(visibleMainText(t, brec.Body.String()), "_") {
 		t.Errorf("browse visible main text contains underscore")
 	}
-	if !strings.Contains(bdoc.Find("footer details.prov-drawer").Text(), holidayDateDisclosure) ||
-		!strings.Contains(bdoc.Find("footer details.prov-drawer").Text(), "client:Holidays.Date_*") {
-		t.Errorf("browse provenance drawer missing exact schedule disclosure / source")
+	if bdoc.Find("footer details.prov-drawer").Length() != 0 {
+		t.Errorf("browse must not render footer provenance drawers")
 	}
 
 	// Detail: all dates paired with raw integers outside closed <details> drawers.

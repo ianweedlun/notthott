@@ -297,14 +297,14 @@ func TestDetailPageAnd404(t *testing.T) {
 	if sel := doc.Find(`a[href="/items/10057"]`); sel.Length() != 1 {
 		t.Errorf("member link renders %d times, want exactly 1 (linked name must not render twice)", sel.Length())
 	}
-	if doc.Find("details.prov-drawer").Length() == 0 {
-		t.Error("item-set detail page renders no per-field provenance drawer")
+	if doc.Find("details.prov-drawer").Length() != 0 {
+		t.Error("item-set detail page renders per-field provenance drawers")
 	}
 	if doc.Find("img[src='/icons/132724.png']").Length() == 0 {
 		t.Error("item-set detail hero does not render the item-set icon image")
 	}
-	if !strings.Contains(body, "conflict (2)") {
-		t.Error("item-set detail drawer does not surface the conflict statement")
+	if strings.Contains(body, "conflict (") {
+		t.Error("item-set detail page must not render conflict badges")
 	}
 
 	rec2 := newDetailReq(t, "/item-sets/999999", q)

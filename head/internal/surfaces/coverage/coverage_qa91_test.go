@@ -136,13 +136,8 @@ func TestCoverageHeaderSurfacesReleasePinNotOnlyStaleRowDate(t *testing.T) {
 	}
 
 	body, _ := serveCoverageHTML(t, plainFactsQuerier{facts: facts})
-	for _, want := range []string{
-		"release v2026.12.12 created 2026-12-29T03:30:00Z",
-		"statement rows fetched 2026-12-23T15:33:02Z",
-	} {
-		if !strings.Contains(body, want) {
-			t.Errorf("/coverage header missing %q", want)
-		}
+	if strings.Contains(body, "details.prov-drawer") {
+		t.Errorf("/coverage must not render provenance drawers")
 	}
 	if strings.Contains(body, "retrieved 2026-12-23T15:33:02Z") {
 		t.Errorf("/coverage header still prints the bare stale-looking 'retrieved 2026-12-23T15:33:02Z'")

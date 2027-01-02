@@ -332,10 +332,6 @@ func TestDetailRendersStatementsAndDrawers(t *testing.T) {
 	if h1code := doc.Find("h1 code"); h1code.Length() != 0 {
 		t.Errorf("h1 raw %%s code span count=%d, want 0 (clean display label)", h1code.Length())
 	}
-	// The raw "%s" string stays verbatim inside the field provenance drawer.
-	if drawerText := doc.Find("footer").Text(); !strings.Contains(drawerText, "%s of the Magram") {
-		t.Errorf("raw %%s title string missing from the provenance drawer")
-	}
 	if vis := visibleMainText(t, body); strings.Contains(vis, "%s") {
 		t.Errorf("detail visible main text (outside details) contains raw %%s: %q", vis)
 	}
@@ -351,9 +347,6 @@ func TestDetailRendersStatementsAndDrawers(t *testing.T) {
 		if label == "" || strings.Contains(label, "_") {
 			t.Errorf("property %s label = %q", prop, label)
 		}
-		if doc.Find("footer div[data-field='" + prop + "']").Length() != 1 {
-			t.Errorf("property %s missing provenance drawer", prop)
-		}
 	})
 	for _, want := range []string{"name", "mask_id", "flags"} {
 		if !seen[want] {
@@ -363,9 +356,6 @@ func TestDetailRendersStatementsAndDrawers(t *testing.T) {
 	flagsRow := doc.Find("tr[data-field='flags']")
 	if val := strings.TrimSpace(flagsRow.Find("td").Eq(1).Text()); val != "Earned/lost chat message suppressed" {
 		t.Errorf("flags value = %q", val)
-	}
-	if raw := strings.TrimSpace(doc.Find("footer div[data-field='flags'] code").First().Text()); raw != "4" {
-		t.Errorf("flags drawer raw = %q, want 4", raw)
 	}
 	if !strings.Contains(body, "How to earn") || !strings.Contains(body, "no quest, achievement or unlock column") {
 		t.Error("detail missing honest how-to-earn gap section")
@@ -408,9 +398,6 @@ func TestDetailNameAltAndNotFound(t *testing.T) {
 	if valCell := alt.Find("td").Eq(1); valCell.Find("code").Length() != 0 {
 		h, _ := valCell.Html()
 		t.Errorf("name_alt display label must not be a raw code span; html=%s", h)
-	}
-	if drawerText := doc.Find("footer").Text(); !strings.Contains(drawerText, "DNT Test %s") {
-		t.Errorf("name_alt raw %%s string missing from the provenance drawer")
 	}
 
 	rec = doDetail(t, "/titles/99999", q)

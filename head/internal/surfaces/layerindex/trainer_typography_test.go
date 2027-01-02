@@ -88,7 +88,7 @@ func TestTrainerDetailTypographyNoTinyTextAndProseMaxWidth(t *testing.T) {
 		t.Fatalf("rendered <main> HTML must not contain text-[11px]")
 	}
 
-	var foundBuild, foundConfidence, foundSummary, foundDrawerBox bool
+	var foundBuild, foundConfidence bool
 	doc.Find("span").Each(func(_ int, s *goquery.Selection) {
 		txt := strings.TrimSpace(s.Text())
 		cls, _ := s.Attr("class")
@@ -112,30 +112,6 @@ func TestTrainerDetailTypographyNoTinyTextAndProseMaxWidth(t *testing.T) {
 	}
 	if !foundConfidence {
 		t.Error("Set confidence span not found")
-	}
-
-	doc.Find("details.prov-drawer > summary").Each(func(_ int, s *goquery.Selection) {
-		if strings.TrimSpace(s.Text()) == "Provenance" {
-			foundSummary = true
-			cls, _ := s.Attr("class")
-			if !strings.Contains(cls, "text-xs") {
-				t.Errorf("provenance summary class = %q, want text-xs", cls)
-			}
-		}
-	})
-	if !foundSummary {
-		t.Error("Provenance summary not found")
-	}
-
-	doc.Find("details.prov-drawer > div").Each(func(_ int, s *goquery.Selection) {
-		foundDrawerBox = true
-		cls, _ := s.Attr("class")
-		if !strings.Contains(cls, "text-xs") {
-			t.Errorf("provenance drawer div class = %q, want text-xs", cls)
-		}
-	})
-	if !foundDrawerBox {
-		t.Error("provenance drawer div not found")
 	}
 
 	var foundServicesProse, foundCaveat, foundCoset bool

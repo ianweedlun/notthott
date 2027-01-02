@@ -451,13 +451,6 @@ func TestDetailRendersAllStatementsAndDecodes(t *testing.T) {
 		if label == "" || strings.Contains(label, "_") {
 			t.Errorf("property %s label = %q", prop, label)
 		}
-		drawer := doc.Find("footer div[data-field='" + prop + "']")
-		if drawer.Length() != 1 {
-			t.Errorf("property %s drawer count = %d, want 1", prop, drawer.Length())
-		}
-		if raw := strings.TrimSpace(drawer.Find("code").First().Text()); raw == "" && prop != "" {
-			t.Errorf("property %s drawer raw empty", prop)
-		}
 	})
 	for _, want := range []string{"name", "duration", "flags", "region", "calendar_flags", "dates", "holiday_name_id", "holiday_description_id", "priority", "calendar_filter_type", "texture_file_data_ids"} {
 		if !seen[want] {
@@ -483,12 +476,6 @@ func TestDetailRendersAllStatementsAndDecodes(t *testing.T) {
 				t.Errorf("field %s value = %q, want it to contain %q", prop, val, want)
 			}
 		}
-	}
-	if raw := strings.TrimSpace(doc.Find("footer div[data-field='flags'] code").First().Text()); raw != "1" {
-		t.Errorf("flags drawer raw = %q, want 1", raw)
-	}
-	if raw := strings.TrimSpace(doc.Find("footer div[data-field='dates'] code").First().Text()); raw != "[526449024]" {
-		t.Errorf("dates drawer raw = %q, want [526449024]", raw)
 	}
 	if visible := visibleMainText(t, body); strings.Contains(visible, "_") {
 		t.Errorf("visible main text contains underscore: %q", visible[:minInt(len(visible), 120)])

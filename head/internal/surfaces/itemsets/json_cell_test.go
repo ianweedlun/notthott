@@ -159,17 +159,6 @@ func TestDetailPageStructuredFieldsSummarizedAndRawInDrawer(t *testing.T) {
 		if strings.Contains(valueCell, `{"`) || strings.Contains(valueCell, `": "`) {
 			t.Errorf("%s value cell still carries raw JSON: %q", tc.prop, valueCell)
 		}
-		drawer := doc.Find("footer div[data-field='" + tc.prop + "']")
-		if drawer.Length() != 1 {
-			t.Fatalf("%s row provenance drawer count = %d, want 1", tc.prop, drawer.Length())
-		}
-		code := drawer.Find("code")
-		if code.Length() == 0 {
-			t.Fatalf("%s drawer missing raw <code> block", tc.prop)
-		}
-		if got := strings.TrimSpace(code.First().Text()); got != tc.raw {
-			t.Errorf("%s drawer raw = %q, want %q", tc.prop, got, tc.raw)
-		}
 	}
 
 	// Scalar rows render unchanged.

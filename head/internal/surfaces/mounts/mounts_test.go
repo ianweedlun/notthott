@@ -536,27 +536,15 @@ func TestDetailPageRendersAllStatementsWithDrawers(t *testing.T) {
 		if label == "" || strings.Contains(label, "_") {
 			t.Errorf("property %s human label = %q (must be non-empty, no underscore)", prop, label)
 		}
-		drawer := doc.Find("footer div[data-field='" + prop + "']")
-		if drawer.Length() != 1 {
-			t.Errorf("property %s provenance drawer count = %d, want 1", prop, drawer.Length())
-		}
 	})
 	for _, want := range []string{"name", "name_lang", "source_spell_id", "mount_type_id", "flags", "source_text", "description", "source_type_enum", "ui_model_scene_id"} {
 		if !seen[want] {
 			t.Errorf("detail missing statement row %q", want)
 		}
 	}
-	// Raw JSON value stays in the drawer for each row.
-	nameRow := doc.Find("footer div[data-field='name']")
-	if raw := strings.TrimSpace(nameRow.Find("code").First().Text()); raw != `"Brown Horse"` {
-		t.Errorf("name drawer raw = %q, want %q", raw, `"Brown Horse"`)
-	}
 	flagsRow := doc.Find("tr[data-field='flags']")
 	if val := strings.TrimSpace(flagsRow.Find("td").Eq(1).Text()); val != "No bits set" {
 		t.Errorf("flags value cell = %q, want No bits set", val)
-	}
-	if raw := strings.TrimSpace(doc.Find("footer div[data-field='flags'] code").First().Text()); raw != "0" {
-		t.Errorf("flags drawer raw = %q, want 0", raw)
 	}
 	srcRow := doc.Find("tr[data-field='source_text']")
 	if val := strings.TrimSpace(srcRow.Find("td").Eq(1).Text()); !strings.Contains(val, "empty — no acquisition text in client") {
