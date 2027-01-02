@@ -690,6 +690,10 @@ func handleBrowse(w http.ResponseWriter, r *http.Request) {
 		hasFilters := filter.Query != "" || filter.State != "" || filter.Continent != ""
 		validHref := browseHref(filter, lastPage)
 		pageMeta := render.PageMeta{Title: "Zones", Build: meta.TargetBuild, StatementCount: meta.StatementCount}
+		setZonesBrowseVaryHXRequest(w)
+		if r.Header.Get("HX-Request") == "true" {
+			w.Header().Set("Cache-Control", "no-store")
+		}
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.WriteHeader(http.StatusNotFound)
 		if r.Header.Get("HX-Request") == "true" {
@@ -763,8 +767,10 @@ func handleBrowse(w http.ResponseWriter, r *http.Request) {
 			vm.MainZoneCount = n
 		}
 	}
+	setZonesBrowseVaryHXRequest(w)
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	if r.Header.Get("HX-Request") == "true" {
+		w.Header().Set("Cache-Control", "no-store")
 		if err := BrowseResults(vm).Render(r.Context(), w); err != nil {
 			http.Error(w, "render error: "+err.Error(), http.StatusInternalServerError)
 		}
@@ -774,6 +780,21 @@ func handleBrowse(w http.ResponseWriter, r *http.Request) {
 	if err := BrowsePage(pageMeta, vm).Render(r.Context(), w); err != nil {
 		http.Error(w, "render error: "+err.Error(), http.StatusInternalServerError)
 	}
+}
+
+// setZonesBrowseVaryHXRequest marks browse HTML responses as varying on
+// HX-Request (preserving existing Vary tokens) so caches never serve a fragment
+// for a full-document request of the same URL.
+func setZonesBrowseVaryHXRequest(w http.ResponseWriter) {
+	h := w.Header()
+	for _, v := range h.Values("Vary") {
+		for _, token := range strings.Split(v, ",") {
+			if strings.EqualFold(strings.TrimSpace(token), "HX-Request") {
+				return
+			}
+		}
+	}
+	h.Add("Vary", "HX-Request")
 }
 
 func handleDetail(w http.ResponseWriter, r *http.Request) {
