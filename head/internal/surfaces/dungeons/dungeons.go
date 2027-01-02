@@ -470,6 +470,10 @@ func handleBrowse(w http.ResponseWriter, r *http.Request) {
 		hasFilters := f.Query != "" || f.Type != ""
 		validHref := browseHref(f, lastPage)
 		pageMeta := render.PageMeta{Title: "Dungeons", Build: meta.TargetBuild, StatementCount: meta.StatementCount}
+		setBrowseVaryHXRequest(w)
+		if r.Header.Get("HX-Request") == "true" {
+			w.Header().Set("Cache-Control", "no-store")
+		}
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.WriteHeader(http.StatusNotFound)
 		if r.Header.Get("HX-Request") == "true" {
@@ -499,8 +503,10 @@ func handleBrowse(w http.ResponseWriter, r *http.Request) {
 	}
 	vm := buildBrowseVM(res, f, resolved)
 	pageMeta := render.PageMeta{Title: "Dungeons", Build: meta.TargetBuild, StatementCount: meta.StatementCount}
+	setBrowseVaryHXRequest(w)
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	if r.Header.Get("HX-Request") == "true" {
+		w.Header().Set("Cache-Control", "no-store")
 		if err := BrowseResultsPartial(vm).Render(r.Context(), w); err != nil {
 			http.Error(w, "render error: "+err.Error(), http.StatusInternalServerError)
 		}
@@ -509,6 +515,21 @@ func handleBrowse(w http.ResponseWriter, r *http.Request) {
 	if err := BrowsePage(pageMeta, vm).Render(r.Context(), w); err != nil {
 		http.Error(w, "render error: "+err.Error(), http.StatusInternalServerError)
 	}
+}
+
+// setBrowseVaryHXRequest marks browse HTML responses as varying on HX-Request
+// (preserving existing Vary tokens and never duplicating HX-Request) so caches
+// never serve an htmx fragment for a full-page navigation of the same URL.
+func setBrowseVaryHXRequest(w http.ResponseWriter) {
+	h := w.Header()
+	for _, v := range h.Values("Vary") {
+		for _, token := range strings.Split(v, ",") {
+			if strings.EqualFold(strings.TrimSpace(token), "HX-Request") {
+				return
+			}
+		}
+	}
+	h.Add("Vary", "HX-Request")
 }
 
 func handleDetail(w http.ResponseWriter, r *http.Request) {

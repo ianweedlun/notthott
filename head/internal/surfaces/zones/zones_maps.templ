@@ -13,7 +13,37 @@ templ MapsGalleryPage(meta render.PageMeta, vm MapsViewModel) {
 			.map-thumb { aspect-ratio: 3 / 2; width: 100%; }
 			.map-thumb img { display: block; width: 100%; height: 100%; object-fit: cover; }
 		</style>
-		<div class="wrap-wide space-y-5">
+		<style type="text/css">
+			.sp .zn-maps-night { color: var(--ink); font-family: var(--serif); }
+			.sp .zn-maps-night.wrap-wide { max-width: 100%; width: 100%; padding: 0; margin: 0; background: transparent; border: none; box-shadow: none; }
+			.sp .zn-maps-night .breadcrumbs, .sp .zn-maps-night .breadcrumbs ul, .sp .zn-maps-night .breadcrumbs li { font-family: var(--sans); font-size: 12px; color: var(--ink-2); background: transparent; }
+			.sp .zn-maps-night .breadcrumbs a { color: var(--ink-2); text-decoration: none; }
+			.sp .zn-maps-night h1 { font-family: var(--serif); font-size: 38px; font-weight: 700; line-height: 1.08; letter-spacing: -0.01em; color: var(--ink); margin: 6px 0 8px; }
+			.sp .zn-maps-night .krow { margin: 0 0 8px; }
+			.sp .zn-maps-night a { color: var(--link); }
+			.sp .zn-maps-night a:hover { color: var(--gold-2); }
+			.sp .zn-maps-night details { font-family: var(--sans); font-size: 12.5px; color: var(--ink-2); }
+			.sp .zn-maps-night details summary { color: var(--ink-2); cursor: pointer; }
+			.sp .zn-maps-night form.bfilters { background-color: #1b1610; border: 1px solid var(--rule); border-radius: 3px; padding: 12px 14px; gap: 10px; margin: 14px 0; box-shadow: none; }
+			.sp .zn-maps-night form.bfilters label span { font-family: var(--sans); font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-2); }
+			.sp .zn-maps-night form.bfilters select, .sp .zn-maps-night form.bfilters input { background-color: #241c14; border: 1px solid var(--rule-2); border-radius: 2px; color: var(--ink); font-family: var(--sans); font-size: 13px; height: 36px; min-height: 36px; box-shadow: none; }
+			.sp .zn-maps-night form.bfilters .bf-btn { background-color: var(--ox); border: 1px solid #5c1f12; border-radius: 3px; color: #f6e9d4; font-family: var(--sans); font-size: 13px; font-weight: 700; height: 36px; padding: 0 16px; box-shadow: none; }
+			.sp .zn-maps-night form.bfilters .bf-btn:hover { background-color: #b5442a; color: #f6e9d4; }
+			.sp .zn-maps-night form.bfilters a.bf-clear { color: var(--link); font-family: var(--sans); font-size: 13px; }
+			.sp .zn-maps-night p.rmeta { font-family: var(--sans); font-size: 13px; color: var(--ink-2); }
+			.sp .zn-maps-night p.rmeta strong { color: var(--ink); }
+			.sp .zn-maps-night .map-card { background-color: #1b1610; background-image: none; border: 1px solid var(--rule); border-radius: 3px; padding: 14px; box-shadow: none; gap: 10px; }
+			.sp .zn-maps-night .map-card:hover { border-color: var(--rule-2); }
+			.sp .zn-maps-night .map-thumb { background-color: #221b11; border: 1px solid var(--rule); border-radius: 2px; overflow: hidden; }
+			.sp .zn-maps-night .map-card h2 { font-family: var(--serif); font-size: 19px; font-weight: 600; margin: 0; }
+			.sp .zn-maps-night .map-card h2 a { text-decoration: underline; text-decoration-color: rgba(227,199,148,.35); text-underline-offset: 3px; }
+			.sp .zn-maps-night .map-meta { color: var(--ink-2); border-top: 1px dotted var(--rule); padding-top: 6px; font-family: var(--mono); font-size: 12px; }
+			.sp .zn-maps-night .pager a.btn { background-color: transparent; background-image: none; border: 1px solid var(--rule-2); color: var(--ink); border-radius: 3px; font-family: var(--sans); font-size: 13px; box-shadow: none; min-height: 36px; height: auto; padding: 7px 14px; }
+			.sp .zn-maps-night .pager a.btn:hover { border-color: var(--gold); color: var(--gold-2); background-color: transparent; }
+			.sp .zn-maps-night .pager .pmeta { font-family: var(--mono); color: var(--ink-2); }
+			@media (max-width: 1000px) { .sp .zn-maps-night h1 { font-size: 30px; } }
+		</style>
+		<div class="wrap-wide zn-maps-night space-y-5">
 			<div class="breadcrumbs text-xs text-base-content/70">
 				<ul>
 					<li><a href="/">Home</a></li>
@@ -21,6 +51,7 @@ templ MapsGalleryPage(meta render.PageMeta, vm MapsViewModel) {
 				</ul>
 			</div>
 			<h1 class="text-2xl font-semibold tracking-tight">Maps</h1>
+			<div class="krow">Browse · Maps</div>
 			<p class="text-sm text-base-content/80">
 				Browse zones and open an interactive map.
 			</p>
@@ -30,7 +61,7 @@ templ MapsGalleryPage(meta render.PageMeta, vm MapsViewModel) {
 					Cards show map art when art is available for the zone's UiMap, and a placeholder when it is not.
 				</p>
 			</details>
-			<form class="bfilters flex flex-wrap items-end gap-3 p-4 rounded-box bg-base-200 border border-neutral" method="get" action="/maps">
+			<form class="bfilters filters flex flex-wrap items-end gap-3 p-4 rounded-box bg-base-200 border border-neutral" method="get" action="/maps">
 				for _, ctrl := range vm.Controls {
 					<label class="flex flex-col gap-1 text-xs text-base-content/70 max-w-full">
 						<span>{ ctrl.Label }</span>

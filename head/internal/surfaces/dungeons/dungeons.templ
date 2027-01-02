@@ -6,6 +6,98 @@ import (
 	"github.com/ianweedlun/notthott/head/internal/render"
 )
 
+templ dungeonsNightStyle() {
+	<style type="text/css">
+/* Spellbook Pages (Night) — cascade-appended after legacy S7 rules and HouseStyle. */
+.sp .dg-night { color: var(--ink); font-family: var(--serif); line-height: 1.5; background: transparent; }
+.sp .dg-night.wrap-wide, .sp .dg-night.wrap-detail { max-width: 100%; width: 100%; padding: 0; margin: 0; background: transparent; border: none; box-shadow: none; }
+.sp .dg-night .breadcrumbs, .sp .dg-night .breadcrumbs ul, .sp .dg-night .breadcrumbs li { font-family: var(--sans); font-size: 12px; color: var(--ink-2); background: transparent; }
+.sp .dg-night .breadcrumbs a { color: var(--ink-2); text-decoration: none; }
+.sp .dg-night .breadcrumbs a:hover { color: var(--gold-2); }
+.sp .dg-night a { color: var(--link); }
+.sp .dg-night a:hover { color: var(--gold-2); }
+.sp .dg-night h1.page-h1, .sp .dg-night h1.dg-h1 { font-family: var(--serif); font-size: 38px; font-weight: 700; line-height: 1.08; letter-spacing: -0.01em; color: var(--ink); margin: 6px 0 8px; }
+.sp .dg-night .krow { margin: 0 0 8px; color: var(--ink-2); }
+.sp .dg-night .idx-head { display: block; margin-bottom: 4px; }
+.sp .dg-night form.bfilters-clean { background-color: #1b1610; border: 1px solid var(--rule); border-radius: 3px; padding: 12px 14px; gap: 10px; margin: 14px 0; align-items: flex-end; }
+.sp .dg-night form.bfilters-clean .fg-col { min-width: 0; }
+.sp .dg-night form.bfilters-clean .fg-col > span { font-family: var(--sans); font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-2); }
+.sp .dg-night form.bfilters-clean .fg-col input, .sp .dg-night form.bfilters-clean .fg-col select { background-color: #241c14; border: 1px solid var(--rule-2); border-radius: 2px; color: var(--ink); font-family: var(--sans); font-size: 13px; height: 36px; box-shadow: none; }
+.sp .dg-night form.bfilters-clean .fg-col input::placeholder { color: var(--ink-3); }
+.sp .dg-night form.bfilters-clean .bf-btn { background-color: var(--ox); color: #f6e9d4; border: 1px solid #5c1f12; border-radius: 3px; font-family: var(--sans); font-size: 13px; font-weight: 700; height: 36px; padding: 0 16px; box-shadow: none; }
+.sp .dg-night form.bfilters-clean .bf-btn:hover { background-color: #b5442a; color: #f6e9d4; }
+.sp .dg-night form.bfilters-clean .bf-clear { color: var(--link); font-family: var(--sans); font-size: 13px; text-decoration: underline; min-height: 36px; }
+.sp .dg-night .rmeta, .sp .dg-night .dg-rmeta { font-family: var(--sans); font-size: 13px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.sp .dg-night .rmeta strong { color: var(--ink); font-weight: 600; }
+.sp .dg-night table.results.grid { display: table; width: 100%; max-width: 100%; border-collapse: collapse; background: transparent; background-image: none; border: none; }
+.sp .dg-night table.results.grid > thead { display: table-header-group; }
+.sp .dg-night table.results.grid > tbody { display: table-row-group; }
+.sp .dg-night table.results.grid tr { display: table-row; }
+.sp .dg-night table.results.grid th, .sp .dg-night table.results.grid td { display: table-cell; }
+.sp .dg-night table.results.grid th { font-family: var(--sans); font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-2); text-align: left; padding: 6px 10px 6px 0; border-bottom: 1px solid var(--rule-2); background: transparent; white-space: nowrap; }
+.sp .dg-night table.results.grid td { font-size: 14.5px; color: var(--ink); padding: 8px 10px 8px 0; border-bottom: 1px dotted var(--rule); vertical-align: middle; background: transparent; }
+.sp .dg-night table.results.grid tbody tr:last-child td { border-bottom: 1px dotted var(--rule); }
+.sp .dg-night table.results.grid tbody tr:hover td { background-color: rgba(201,168,106,.045); }
+.sp .dg-night table.results.grid th.col-enc, .sp .dg-night table.results.grid td.col-enc { text-align: right; font-variant-numeric: tabular-nums; }
+.sp .dg-night .res-t .num-c { font-family: var(--mono); font-size: 13px; color: var(--ink-2); }
+.sp .dg-night .res-t .id { font-family: var(--mono); font-size: 12px; color: var(--ink-2); }
+.sp .dg-night .res-t .disambig { color: var(--ink-2); font-size: 13px; }
+.sp .dg-night table.results.grid .dg-type-c, .sp .dg-night table.results.grid .dg-zone-c { color: var(--ink-2); font-size: 14px; }
+.sp .dg-night .empty-note { color: var(--ink-2); font-family: var(--sans); font-size: 14px; }
+.sp .dg-night .empty-note a { color: var(--link); }
+.sp .dg-night .zhead.dg-zhead, .sp .dg-night .sec-card.dg-sec-card, .sp .dg-night .hero-sum-card.dg-hero-sum-card { background-color: #1b1610; background-image: none; border: 1px solid var(--rule); border-radius: 3px; box-shadow: none; }
+.sp .dg-night .fact-strip.dg-z-meta { font-family: var(--sans); font-size: 13px; color: var(--ink-2); display: flex; flex-wrap: wrap; gap: 6px 10px; margin: 0 0 6px; align-items: baseline; }
+.sp .dg-night .dg-z-meta .level-range { color: var(--ink); font-weight: 600; }
+.sp .dg-night .dg-z-meta .dg-sep { color: var(--ink-3); }
+.sp .dg-night .meta-strip { color: var(--ink-2); font-family: var(--sans); }
+.sp .dg-night .meta-strip .id-mono { font-family: var(--mono); color: var(--ink-2); background: transparent; border: 1px solid var(--rule); border-radius: 2px; }
+.sp .dg-night .fact-grid .fg-cell { border-bottom: 1px dotted var(--rule); }
+.sp .dg-night .fact-grid .fg-cell dt { font-family: var(--sans); font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-2); }
+.sp .dg-night .fact-grid .fg-cell dd { font-family: var(--serif); font-size: 15px; font-weight: 600; color: var(--ink); }
+.sp .dg-night .dg-h2, .sp .dg-night .dg-sec-card h2.dg-h2, .sp .dg-night .dg-sec-card h2.dg-h2-sub { font-family: var(--sans); font-size: 13px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--gold); margin: 0 0 10px; }
+.sp .dg-night .dg-sec-card h2.dg-h2-sub { margin-top: 16px; }
+.sp .dg-night .dg-g-line, .sp .dg-night .dg-act-list li { color: var(--ink); font-size: 15px; }
+.sp .dg-night .dg-g-line .dg-g-lab { color: var(--ink-2); font-family: var(--sans); font-size: 13px; }
+.sp .dg-night .dg-muted { color: var(--ink-2); font-family: var(--sans); font-size: 13px; }
+.sp .dg-night .dg-gf-sub { border-top: 1px solid var(--rule); margin-top: 14px; padding-top: 12px; }
+.sp .dg-night .dg-gf-h3 { font-family: var(--sans); font-size: 12px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--ink-2); margin: 0 0 6px; }
+.sp .dg-night details { font-family: var(--sans); font-size: 12px; color: var(--ink-2); }
+.sp .dg-night details > summary { color: var(--ink-2); cursor: pointer; }
+.sp .dg-night details > summary:hover { color: var(--gold-2); }
+.sp .dg-night .dg-map-stage { border-radius: 2px; background-color: #221b11; border: 1px solid var(--rule); }
+.sp .dg-night .dg-map-figcap { font-family: var(--sans); font-size: 12px; color: var(--ink-2); }
+.sp .dg-night table.dg-enc-table.grid, .sp .dg-night table.dungeons-loot-table, .sp .dg-night table.dungeons-fields-table { display: table; width: 100%; max-width: 100%; border-collapse: collapse; background: transparent; background-image: none; border: none; }
+.sp .dg-night table.dg-enc-table.grid th, .sp .dg-night table.dungeons-loot-table th, .sp .dg-night table.dungeons-fields-table th { font-family: var(--sans); font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-2); text-align: left; border-bottom: 1px solid var(--rule-2); background: transparent; background-image: none; }
+.sp .dg-night table.dg-enc-table.grid td, .sp .dg-night table.dungeons-loot-table td, .sp .dg-night table.dungeons-fields-table td { border-bottom: 1px dotted var(--rule); color: var(--ink); background: transparent; background-image: none; }
+.sp .dg-night table.dungeons-loot-table th:nth-child(3), .sp .dg-night table.dungeons-loot-table td:nth-child(3) { text-align: right; font-family: var(--mono); font-variant-numeric: tabular-nums; color: var(--ink); }
+.sp .dg-night table.dungeons-loot-table tbody tr:hover td, .sp .dg-night table.dg-enc-table.grid tbody tr:hover td { background-color: rgba(201,168,106,.045); }
+.sp .dg-night table.dg-enc-table.grid a, .sp .dg-night table.dungeons-loot-table a { font-weight: 500; text-decoration: underline; text-decoration-color: rgba(227,199,148,.35); text-underline-offset: 3px; }
+.sp .dg-night .dg-enc-table .dg-col-id { color: var(--ink-2); font-family: var(--mono); font-size: 12px; }
+.sp .dg-night .dg-enc-alt { color: var(--ink-2); font-family: var(--sans); font-size: 12px; }
+.sp .dg-night .dungeons-fields-table .badge { display: inline-block; border: 1px solid var(--rule-2); background-color: #221a12; color: var(--ink-2); font-family: var(--mono); font-size: 12px; border-radius: 2px; padding: 1px 6px; height: auto; }
+.sp .dg-night .drawers-stack .dg-drawer { background-color: #1b1610; border: 1px solid var(--rule); border-radius: 3px; box-shadow: none; }
+.sp .dg-night .dg-drawer > summary { font-family: var(--sans); font-size: 13px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--ink); padding: 12px 14px; background: transparent; }
+.sp .dg-night .dg-drawer > summary:hover { background-color: #221b11; color: var(--gold-2); }
+.sp .dg-night .dg-drawer[open] > summary { border-bottom: 1px solid var(--rule); }
+.sp .dg-night .dg-drawer-body p, .sp .dg-night .dg-drawer-body div, .sp .dg-night .dg-drawer-body td, .sp .dg-night .dg-drawer-body th { font-size: 13px; color: var(--ink-2); }
+.sp .dg-night .dg-drawer-body td.font-mono { color: var(--ink); font-family: var(--mono); font-size: 12px; }
+.sp .dg-night .pager a.btn, .sp .dg-night a.btn.btn-outline { background-color: transparent; background-image: none; border: 1px solid var(--rule-2); color: var(--ink); border-radius: 3px; font-family: var(--sans); font-size: 13px; box-shadow: none; min-height: 36px; height: auto; padding: 7px 14px; }
+.sp .dg-night .pager a.btn:hover, .sp .dg-night a.btn.btn-outline:hover { border-color: var(--gold); color: var(--gold-2); background-color: transparent; }
+.sp .dg-night .pager .pmeta { font-family: var(--mono); font-size: 12px; color: var(--ink-2); }
+@media (max-width: 1000px) {
+  .sp .dg-night h1.page-h1, .sp .dg-night h1.dg-h1 { font-size: 30px; }
+}
+@media (max-width: 767px) {
+  .sp .dg-night table.results.grid th { white-space: normal; }
+  .sp .dg-night table.results.grid th.col-enc, .sp .dg-night table.results.grid td.col-enc { display: none; }
+  .sp .dg-night .dg-enc-table .col-eid { display: none; }
+}
+@media (max-width: 639px) {
+  .sp .dg-night table.results.grid th.dungeons-zone-col, .sp .dg-night table.results.grid td.dungeons-zone-col { display: none; }
+}
+	</style>
+}
+
 templ BrowsePage(meta render.PageMeta, vm BrowseViewModel) {
 	@render.Shell(meta) {
 		<style>
@@ -61,7 +153,8 @@ table.results.res-t th.col-enc { text-align: right; }
 }
 table.results .dungeons-zone-col { overflow-wrap: break-word; }
 		</style>
-		<div class="wrap-wide dg-index space-y-5">
+		@dungeonsNightStyle()
+		<div class="wrap-wide dg-index dg-night space-y-5">
 			<div class="breadcrumbs text-xs text-base-content/70">
 				<ul>
 					<li><a href="/">Home</a></li>
@@ -72,10 +165,11 @@ table.results .dungeons-zone-col { overflow-wrap: break-word; }
 				<div class="idx-head">
 					<div>
 						<h1 class="page-h1">Dungeons</h1>
+						<div class="krow">Browse · Dungeons</div>
 					</div>
 				</div>
 				<form
-					class="bfilters bfilters-clean"
+					class="bfilters bfilters-clean filters"
 					method="get"
 					action="/dungeons"
 					hx-get="/dungeons"
@@ -109,7 +203,7 @@ table.results .dungeons-zone-col { overflow-wrap: break-word; }
 					<button type="submit" class="bf-btn">Filter</button>
 					<span id="bf-clear-slot" style="display:contents">
 						if vm.HasFilters {
-							<a class="bf-clear" href="/dungeons">Clear filters</a>
+							<a class="bf-clear" href="/dungeons" hx-get="/dungeons" hx-target="#browse-results" hx-swap="outerHTML" hx-push-url="true">Clear filters</a>
 						}
 					</span>
 				</form>
@@ -168,7 +262,7 @@ templ BrowseResults(vm BrowseViewModel) {
 			<p class="rmeta">
 				Showing <strong>{ fmt.Sprintf("%d–%d", vm.Start, vm.End) }</strong> of <strong>{ render.FormatInt(vm.Total) }</strong> results
 			</p>
-			<table class="table table-sm results res-t w-full">
+			<table class="table table-sm results res-t w-full grid">
 				<thead>
 					<tr class="text-xs text-base-content/70 border-neutral">
 						<th scope="col" class="text-left">Dungeon</th>
@@ -403,7 +497,8 @@ table.dungeons-fields-table th, table.dungeons-fields-table td { overflow-wrap: 
   table.dungeons-fields-table td .badge { white-space: normal; padding-left: 4px; padding-right: 4px; }
 }
 		</style>
-		<div class="wrap-detail dg-detail space-y-6">
+		@dungeonsNightStyle()
+		<div class="wrap-detail dg-detail dg-night space-y-6">
 			<div class="breadcrumbs text-xs text-base-content/70">
 				<ul>
 					<li><a href="/">Home</a></li>
@@ -415,7 +510,6 @@ table.dungeons-fields-table th, table.dungeons-fields-table td { overflow-wrap: 
 			<div class="dg-hero-band">
 				<div class="zhead dg-zhead">
 					<div class="dg-zhead-main">
-						<div class="dg-z-sub">Dungeon #{ vm.ID }</div>
 						<h1 class="dg-h1">
 							if vm.Name != "" {
 								{ vm.Name }
@@ -423,6 +517,7 @@ table.dungeons-fields-table th, table.dungeons-fields-table td { overflow-wrap: 
 								Dungeon #{ vm.ID }
 							}
 						</h1>
+						<div class="krow">Dungeon · #{ vm.ID }</div>
 						<p class="fact-strip dg-z-meta">
 							if vm.ZoneName != "" {
 								<span class="font-medium">{ vm.ZoneName }</span>
@@ -528,7 +623,7 @@ table.dungeons-fields-table th, table.dungeons-fields-table td { overflow-wrap: 
 						if vm.EncountersEmpty {
 							<p class="dg-muted">No encounters are recorded for this dungeon in this build.</p>
 						} else {
-							<table class="dg-enc-table">
+							<table class="dg-enc-table grid">
 								<thead>
 									<tr>
 										<th scope="col" class="dg-col-id col-eid">ID</th>
@@ -599,6 +694,14 @@ table.dungeons-fields-table th, table.dungeons-fields-table td { overflow-wrap: 
 .dg-floor-list li { font-size: 13px; line-height: 1.45; min-width: 0; }
 .dg-floor-list a, .dg-floor-zone-link { color: #8fb3e8; font-size: 13px; }
 .dg-floor-zone-row { margin: 12px 0 0; font-size: 13px; }
+.dg-night .dg-floor-heading { font-family: var(--sans); font-size: 13px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--gold); }
+.dg-night .dg-floor-tab { color: var(--link); background: #221a12; border: 1px solid var(--rule-2); border-radius: 999px; font-family: var(--sans); font-size: 13px; min-height: 36px; }
+.dg-night .dg-floor-tab:hover { border-color: var(--gold); color: var(--gold-2); background: #221a12; }
+.dg-night .dg-floor-tab.dg-floor-tab-active, .dg-night .dg-floor-tab-active, .dg-night .dg-floor-tab-active:hover { background: var(--ox); border-color: #5c1f12; color: #f6e9d4; }
+.dg-night .dg-floor-frame { border: 1px solid var(--rule); border-radius: 2px; background: #221b11; }
+.dg-night .dg-floor-list-heading { font-family: var(--sans); font-size: 12px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--ink-2); }
+.dg-night .dg-floor-list a, .dg-night .dg-floor-zone-link { color: var(--link); }
+.dg-night .dg-floor-panel { margin-top: 20px; }
 				</style>
 				<section class="dg-floor-panel" aria-labelledby="dungeon-map-heading">
 					<h2 id="dungeon-map-heading" class="dg-floor-heading">Dungeon map</h2>
