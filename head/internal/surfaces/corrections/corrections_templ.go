@@ -44,19 +44,19 @@ func CorrectionsPage(meta render.PageMeta, params CorrectionParams) templ.Compon
 				}()
 			}
 			ctx = templ.InitializeContext(ctx)
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 1, "<div class=\"wrap-wide space-y-5\"><div class=\"breadcrumbs text-xs text-base-content/70\"><ul><li><a href=\"/\">Home</a></li><li>Corrections</li></ul></div><h1 class=\"text-2xl font-semibold tracking-tight\">Corrections</h1><p class=\"text-sm text-base-content/80 max-w-prose\">Structured proposals go in, a human decides, and every decision is appended to an audit log. No value on a record page is ever rewritten in place.</p><details class=\"text-xs text-base-content/75\"><summary class=\"cursor-pointer\">How this works</summary><p class=\"mt-2 max-w-prose\">Every proposal is kept permanently; nothing is overwritten; the export itself is not changed. A reviewer sees each proposal first — nothing on the record page changes on its own.</p><p class=\"mt-2 max-w-prose\">Data source: the append-only corrections audit log (<code>corrections.jsonl</code>; path via <code>NOTTHOTT_AUDIT_LOG</code>, matching the Python head's <code>--audit</code> log).</p></details><div class=\"tabs tabs-boxed bg-base-200 border border-neutral w-fit text-xs\"><a class=\"tab tab-active\" href=\"/corrections\">Propose</a> <a class=\"tab\" href=\"/admin/corrections\">Review queue</a></div><div class=\"grid gap-5 md:grid-cols-3\"><section class=\"card bg-base-200 border border-neutral md:col-span-2\"><div class=\"card-body p-4 sm:p-5 space-y-3\"><h2 class=\"card-title text-base\">Propose a correction</h2><p class=\"text-xs text-base-content/70\">One field per proposal. Every submission is recorded with the value it was compared against.</p>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 1, "<style>\n\t\t\t.sp .corr-house .breadcrumbs { font-family: var(--sans); font-size: 12px; color: var(--ink-2); margin-bottom: 10px; }\n\t\t\t.sp .corr-house .breadcrumbs ul { display: flex; flex-wrap: wrap; gap: 6px; padding: 0; margin: 0; list-style: none; }\n\t\t\t.sp .corr-house .breadcrumbs li { display: flex; align-items: center; gap: 6px; color: var(--ink-2); }\n\t\t\t.sp .corr-house .breadcrumbs li + li::before { content: \"›\"; color: var(--ink-3); }\n\t\t\t.sp .corr-house .breadcrumbs a { color: var(--link); }\n\t\t\t.sp .corr-house .corr-lead { font-size: 18px; line-height: 1.5; max-width: 70ch; color: var(--ink); margin: 6px 0 0; }\n\t\t\t.sp .corr-house .corr-how { margin-top: 12px; font-family: var(--sans); font-size: 13px; color: var(--ink-2); }\n\t\t\t.sp .corr-house .corr-how summary { cursor: pointer; color: var(--link); font-size: 13px; }\n\t\t\t.sp .corr-house .corr-how p { font-size: 13.5px; line-height: 1.55; color: var(--ink-2); max-width: 70ch; margin: 8px 0 0; }\n\t\t\t.sp .corr-house code { font-family: var(--mono); font-size: 12px; color: var(--ink); overflow-wrap: anywhere; }\n\t\t\t.sp .corr-house .tabs { display: inline-flex; gap: 6px; margin-top: 16px; background: transparent; border: none; padding: 0; width: fit-content; }\n\t\t\t.sp .corr-house .tabs .tab { display: inline-block; font-family: var(--sans); font-size: 13px; font-weight: 600; padding: 7px 14px; border: 1px solid var(--rule-2); border-radius: 3px; background-color: #1b1610; color: var(--ink-2); text-decoration: none; }\n\t\t\t.sp .corr-house .tabs .tab:hover { color: var(--ink); border-color: var(--gold); text-decoration: none; }\n\t\t\t.sp .corr-house .tabs .tab.tab-active { background-color: var(--ox); border-color: #5c1f12; color: #f6e9d4; }\n\t\t\t.sp .corr-house .corr-layout { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 20px; align-items: start; margin-top: 16px; min-width: 0; }\n\t\t\t.sp .corr-house .corr-card { border: 1px solid var(--rule); background-color: #1b1610; border-radius: 3px; padding: 16px 18px; min-width: 0; }\n\t\t\t.sp .corr-house .corr-card h2, .sp .corr-house .corr-log-h2 { font-family: var(--sans); font-size: 13px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--gold); margin: 0 0 8px; }\n\t\t\t.sp .corr-house .corr-sub { font-family: var(--sans); font-size: 12.5px; color: var(--ink-2); margin: 0 0 12px; line-height: 1.5; }\n\t\t\t.sp .corr-house [role=\"alert\"] { font-family: var(--sans); font-size: 13.5px; font-weight: 600; color: var(--note); background-color: var(--note-bg); border: 1px solid var(--note-bd); padding: 9px 12px; border-radius: 3px; margin: 0 0 12px; }\n\t\t\t.sp .corr-house .corr-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; min-width: 0; }\n\t\t\t.sp .corr-house .corr-span2 { grid-column: span 2; }\n\t\t\t.sp .corr-house form label { display: flex; flex-direction: column; gap: 4px; font-family: var(--sans); font-size: 12.5px; color: var(--ink); min-width: 0; max-width: 100%; }\n\t\t\t.sp .corr-house form label .lbl-main { color: var(--ink); font-weight: 600; font-size: 12.5px; }\n\t\t\t.sp .corr-house form label .lbl-hint { color: var(--ink-2); font-size: 12px; line-height: 1.45; overflow-wrap: break-word; }\n\t\t\t.sp .corr-house form label .lbl-req { color: var(--ox-2); }\n\t\t\t.sp .corr-house form label .lbl-opt { color: var(--ink-2); font-weight: 400; }\n\t\t\t.sp .corr-house form input, .sp .corr-house form select, .sp .corr-house form textarea { width: 100%; max-width: 100%; font-family: var(--sans); font-size: 14px; line-height: 1.45; background-color: #241c14; border: 1px solid var(--rule-2); color: var(--ink); padding: 8px 10px; border-radius: 3px; height: auto; min-height: 38px; box-shadow: none; }\n\t\t\t.sp .corr-house form textarea { font-family: var(--serif); font-size: 15px; }\n\t\t\t.sp .corr-house .corr-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 14px; }\n\t\t\t.sp .corr-house .corr-note-inline { font-family: var(--sans); font-size: 12.5px; color: var(--ink-2); }\n\t\t\t.sp .corr-house .corr-next-list { margin: 0; padding: 0; list-style: none; font-size: 14.5px; line-height: 1.5; color: var(--ink-2); }\n\t\t\t.sp .corr-house .corr-next-list li { padding: 7px 0; border-bottom: 1px dotted var(--rule); }\n\t\t\t.sp .corr-house .corr-next-list li:last-child { border-bottom: none; }\n\t\t\t.sp .corr-house .corr-next-list b { color: var(--ink); font-weight: 600; }\n\t\t\t.sp .corr-house .corr-log-sec { margin-top: 26px; min-width: 0; }\n\t\t\t.sp .corr-house .corr-caption { font-family: var(--sans); font-size: 12.5px; color: var(--ink-2); margin: 4px 0 0; max-width: 75ch; }\n\t\t\t.sp .corr-house form.bfilters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; background-color: #1b1610; border: 1px solid var(--rule); border-radius: 3px; padding: 12px 14px; margin: 12px 0; }\n\t\t\t.sp .corr-house form.bfilters label { flex-direction: column; font-size: 12px; color: var(--ink-2); }\n\t\t\t.sp .corr-house form.bfilters select { width: auto; min-width: 150px; font-size: 13px; padding: 6px 8px; min-height: 34px; }\n\t\t\t.sp .corr-house form.bfilters button.btn { background-color: transparent; color: var(--ink); border: 1px solid var(--rule-2); min-height: 34px; padding: 6px 12px; font-size: 13px; }\n\t\t\t.sp .corr-house form.bfilters button.btn:hover { color: var(--gold-2); border-color: var(--gold); }\n\t\t\t.sp .corr-house .sources-tablewrap { overflow-x: auto; max-width: 100%; min-width: 0; margin-top: 10px; }\n\t\t\t.sp .corr-house .corr-log-table th { white-space: normal; }\n\t\t\t.sp .corr-house .corr-log-table td { font-size: 13px; overflow-wrap: break-word; }\n\t\t\t.sp .corr-house .corr-log-table td.whitespace-nowrap { white-space: normal; }\n\t\t\t.sp .corr-house .corr-empty { font-size: 15px; color: var(--ink-2); }\n\t\t\t.sp .corr-house .corr-pager { display: flex; flex-wrap: wrap; gap: 16px; margin-top: 12px; font-family: var(--sans); font-size: 13px; }\n\t\t\t@media (max-width: 1000px) {\n\t\t\t\t.sp .corr-house .corr-layout { grid-template-columns: minmax(0, 1fr); }\n\t\t\t\t.sp .corr-house .corr-card.aside-card { width: 100%; }\n\t\t\t}\n\t\t\t@media (max-width: 640px) {\n\t\t\t\t.sp .corr-house .corr-form-grid { grid-template-columns: minmax(0, 1fr); }\n\t\t\t\t.sp .corr-house .corr-span2 { grid-column: auto; }\n\t\t\t\t.sp .corr-house .corr-log-table { table-layout: fixed !important; width: 100% !important; }\n\t\t\t\t.sp .corr-house .corr-log-table th, .sp .corr-house .corr-log-table td { padding: 5px 4px 5px 0; font-size: 12px; white-space: normal !important; overflow-wrap: anywhere; word-break: normal; }\n\t\t\t}\n\t\t</style> <div class=\"wrap-wide corr-house\"><div class=\"breadcrumbs\"><ul><li><a href=\"/\">Home</a></li><li>Corrections</li></ul></div><h1>Corrections</h1><p class=\"corr-lead\">Structured proposals go in, a human decides, and every decision is appended to an audit log. No value on a record page is ever rewritten in place.</p><details class=\"corr-how\"><summary>How this works</summary><p>Every proposal is kept permanently; nothing is overwritten; the export itself is not changed. A reviewer sees each proposal first — nothing on the record page changes on its own.</p><p>Data source: the append-only corrections audit log (<code>corrections.jsonl</code>; path via <code>NOTTHOTT_AUDIT_LOG</code>, matching the Python head's <code>--audit</code> log).</p></details><div class=\"tabs\"><a class=\"tab tab-active\" href=\"/corrections\">Propose</a> <a class=\"tab\" href=\"/admin/corrections\">Review queue</a></div><div class=\"corr-layout\"><section class=\"corr-card\"><h2>Propose a correction</h2><p class=\"corr-sub\">One field per proposal. Every submission is recorded with the value it was compared against.</p>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			if params.ErrorMsg != "" {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 2, "<p role=\"alert\" class=\"text-sm font-medium text-warning\">")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 2, "<p role=\"alert\">")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 				var templ_7745c5c3_Var3 string
 				templ_7745c5c3_Var3, templ_7745c5c3_Err = templ.JoinStringErrs(params.ErrorMsg)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/corrections/corrections.templ`, Line: 44, Col: 81}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/corrections/corrections.templ`, Line: 102, Col: 39}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var3))
 				if templ_7745c5c3_Err != nil {
@@ -67,7 +67,7 @@ func CorrectionsPage(meta render.PageMeta, params CorrectionParams) templ.Compon
 					return templ_7745c5c3_Err
 				}
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 4, "<form method=\"post\" action=\"/corrections\" class=\"space-y-3\"><div class=\"grid gap-3 sm:grid-cols-2\"><label class=\"flex flex-col gap-1 text-xs\"><span class=\"text-base-content/70\">Which entry?</span> <select id=\"f-kind\" name=\"kind\" class=\"select select-xs select-bordered bg-base-100 border-neutral text-xs\"><option value=\"item\"")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 4, "<form method=\"post\" action=\"/corrections\"><div class=\"corr-form-grid\"><label><span class=\"lbl-main\">Which entry?</span> <select id=\"f-kind\" name=\"kind\"><option value=\"item\"")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -87,124 +87,124 @@ func CorrectionsPage(meta render.PageMeta, params CorrectionParams) templ.Compon
 					return templ_7745c5c3_Err
 				}
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 8, ">Spell</option></select> <span class=\"text-base-content/60\">Item or spell.</span></label> <label class=\"flex flex-col gap-1 text-xs\"><span class=\"text-base-content/70\">ID or link</span> <input id=\"f-id\" name=\"id\" type=\"text\" required value=\"")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 8, ">Spell</option></select> <span class=\"lbl-hint\">Item or spell.</span></label> <label><span class=\"lbl-main\">ID or link</span> <input id=\"f-id\" name=\"id\" type=\"text\" required value=\"")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			var templ_7745c5c3_Var4 string
 			templ_7745c5c3_Var4, templ_7745c5c3_Err = templruntime.NewAttributeExpression(params.ID).Resolve(ctx)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/corrections/corrections.templ`, Line: 58, Col: 74}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/corrections/corrections.templ`, Line: 116, Col: 73}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var4)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 9, "\" class=\"input input-xs input-bordered bg-base-100 border-neutral text-xs\"> <span class=\"text-base-content/60\">The number from the page URL.</span></label> <label class=\"flex flex-col gap-1 text-xs\"><span class=\"text-base-content/70\">What needs fixing?</span> <input id=\"f-field\" name=\"field\" required value=\"")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 9, "\"> <span class=\"lbl-hint\">The number from the page URL.</span></label> <label><span class=\"lbl-main\">What needs fixing?</span> <input id=\"f-field\" name=\"field\" required value=\"")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			var templ_7745c5c3_Var5 string
 			templ_7745c5c3_Var5, templ_7745c5c3_Err = templruntime.NewAttributeExpression(params.Field).Resolve(ctx)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/corrections/corrections.templ`, Line: 63, Col: 71}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/corrections/corrections.templ`, Line: 121, Col: 70}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var5)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 10, "\" placeholder=\"item: description / spell: description\" class=\"input input-xs input-bordered bg-base-100 border-neutral text-xs\"> <span class=\"text-base-content/60\">The field name to correct, e.g. description or name.</span> <span class=\"block text-xs text-base-content/60\">Item fields: ")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 10, "\" placeholder=\"item: description / spell: description\"> <span class=\"lbl-hint\">The field name to correct, e.g. description or name.</span> <span class=\"lbl-hint\">Item fields: ")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			var templ_7745c5c3_Var6 string
 			templ_7745c5c3_Var6, templ_7745c5c3_Err = templ.JoinStringErrs(sortedAllowedFields(itemFields))
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/corrections/corrections.templ`, Line: 65, Col: 104}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/corrections/corrections.templ`, Line: 123, Col: 77}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var6))
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 11, ".</span> <span class=\"block text-xs text-base-content/60\">Spell fields: ")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 11, ".</span> <span class=\"lbl-hint\">Spell fields: ")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			var templ_7745c5c3_Var7 string
 			templ_7745c5c3_Var7, templ_7745c5c3_Err = templ.JoinStringErrs(sortedAllowedFields(spellFields))
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/corrections/corrections.templ`, Line: 66, Col: 106}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/corrections/corrections.templ`, Line: 124, Col: 79}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var7))
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 12, ".</span></label> <label class=\"flex flex-col gap-1 text-xs\"><span class=\"text-base-content/70\">Current value <span class=\"text-base-content/50\">optional</span></span> <input id=\"f-current\" name=\"current\" value=\"")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 12, ".</span></label> <label><span class=\"lbl-main\">Current value <span class=\"lbl-opt\">optional</span></span> <input id=\"f-current\" name=\"current\" value=\"")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			var templ_7745c5c3_Var8 string
 			templ_7745c5c3_Var8, templ_7745c5c3_Err = templruntime.NewAttributeExpression(params.Current).Resolve(ctx)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/corrections/corrections.templ`, Line: 70, Col: 68}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/corrections/corrections.templ`, Line: 128, Col: 67}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var8)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 13, "\" class=\"input input-xs input-bordered bg-base-100 border-neutral text-xs\"></label> <label class=\"flex flex-col gap-1 text-xs sm:col-span-2\"><span class=\"text-base-content/70\">Proposed value <span class=\"text-warning\">required</span></span> <textarea id=\"f-proposed\" name=\"proposed\" required class=\"w-full rounded border border-neutral bg-base-100 p-2 text-xs\" rows=\"3\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 13, "\"></label> <label class=\"corr-span2\"><span class=\"lbl-main\">Proposed value <span class=\"lbl-req\">required</span></span> <textarea id=\"f-proposed\" name=\"proposed\" required rows=\"3\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			var templ_7745c5c3_Var9 string
 			templ_7745c5c3_Var9, templ_7745c5c3_Err = templ.JoinStringErrs(params.Proposed)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/corrections/corrections.templ`, Line: 74, Col: 155}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/corrections/corrections.templ`, Line: 132, Col: 85}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var9))
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 14, "</textarea></label> <label class=\"flex flex-col gap-1 text-xs sm:col-span-2\"><span class=\"text-base-content/70\">Source <span class=\"text-warning\">required</span></span> <textarea id=\"f-evidence\" name=\"evidence\" required placeholder=\"URL or quote supporting the change\" class=\"w-full rounded border border-neutral bg-base-100 p-2 text-xs\" rows=\"2\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 14, "</textarea></label> <label class=\"corr-span2\"><span class=\"lbl-main\">Source <span class=\"lbl-req\">required</span></span> <textarea id=\"f-evidence\" name=\"evidence\" required placeholder=\"URL or quote supporting the change\" rows=\"2\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			var templ_7745c5c3_Var10 string
 			templ_7745c5c3_Var10, templ_7745c5c3_Err = templ.JoinStringErrs(params.Evidence)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/corrections/corrections.templ`, Line: 78, Col: 204}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/corrections/corrections.templ`, Line: 136, Col: 134}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var10))
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 15, "</textarea></label> <label class=\"flex flex-col gap-1 text-xs sm:col-span-2\"><span class=\"text-base-content/70\">Note <span class=\"text-base-content/50\">optional</span></span> <textarea id=\"f-notes\" name=\"notes\" class=\"w-full rounded border border-neutral bg-base-100 p-2 text-xs\" rows=\"2\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 15, "</textarea></label> <label class=\"corr-span2\"><span class=\"lbl-main\">Note <span class=\"lbl-opt\">optional</span></span> <textarea id=\"f-notes\" name=\"notes\" rows=\"2\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			var templ_7745c5c3_Var11 string
 			templ_7745c5c3_Var11, templ_7745c5c3_Err = templ.JoinStringErrs(params.Notes)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/corrections/corrections.templ`, Line: 82, Col: 137}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/corrections/corrections.templ`, Line: 140, Col: 67}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var11))
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 16, "</textarea></label></div><div class=\"flex flex-wrap items-center gap-3\"><button class=\"btn btn-xs btn-primary text-xs\" type=\"submit\">Send for review</button> <span class=\"text-xs text-base-content/60\">Nothing is applied on submit. A reviewer sees it first.</span></div></form></div></section><aside class=\"card bg-base-200 border border-neutral\"><div class=\"card-body p-4 sm:p-5 space-y-3\"><h2 class=\"card-title text-base\">What happens next</h2><ol class=\"text-xs text-base-content/80 space-y-2 list-none\"><li><b>1 · Recorded</b> — appended to the audit log with the current value it was compared against.</li><li><b>2 · Reviewed</b> — a human approves or rejects it, always with a written note.</li><li><b>3 · Applied at export</b> — approved values only reach the site after the next export cycle, with the new provenance")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 16, "</textarea></label></div><div class=\"corr-actions\"><button class=\"btn\" type=\"submit\">Send for review</button> <span class=\"corr-note-inline\">Nothing is applied on submit. A reviewer sees it first.</span></div></form></section><aside class=\"corr-card aside-card\"><h2>What happens next</h2><ol class=\"corr-next-list\"><li><b>1 · Recorded</b> — appended to the audit log with the current value it was compared against.</li><li><b>2 · Reviewed</b> — a human approves or rejects it, always with a written note.</li><li><b>3 · Applied at export</b> — approved values only reach the site after the next export cycle, with the new provenance")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			var templ_7745c5c3_Var12 string
 			templ_7745c5c3_Var12, templ_7745c5c3_Err = templ.JoinStringErrs("\u00a0")
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/corrections/corrections.templ`, Line: 98, Col: 143}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/corrections/corrections.templ`, Line: 154, Col: 142}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var12))
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 17, "attached.</li></ol><p class=\"text-xs text-base-content/70\">The export row is never edited in place, and nothing changes on a record page on its own.</p></div></aside></div>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 17, "attached.</li></ol><p class=\"corr-sub\" style=\"margin-top:10px;margin-bottom:0\">The export row is never edited in place, and nothing changes on a record page on its own.</p></aside></div>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -245,20 +245,20 @@ func publicLogSection(vm publicLogVM) templ.Component {
 		}
 		ctx = templ.InitializeContext(ctx)
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 19, "<section data-section=\"corrections-public-log\" class=\"space-y-3\"><h2 class=\"text-lg font-semibold\">Public proposal log</h2><p class=\"text-xs text-base-content/70 max-w-prose\">")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 19, "<section data-section=\"corrections-public-log\" class=\"corr-log-sec\"><h2 class=\"corr-log-h2\">Public proposal log</h2><p class=\"corr-caption\">")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
 		var templ_7745c5c3_Var14 string
 		templ_7745c5c3_Var14, templ_7745c5c3_Err = templ.JoinStringErrs(publicLogPrivacyCaption)
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/corrections/corrections.templ`, Line: 114, Col: 79}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/corrections/corrections.templ`, Line: 169, Col: 51}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var14))
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 20, "</p><form method=\"get\" action=\"/corrections\" class=\"bfilters flex flex-wrap items-end gap-3 p-3 rounded-box bg-base-200 border border-neutral\"><label class=\"flex flex-col gap-1 text-xs\"><span class=\"text-base-content/70\">Proposal kind</span> <select name=\"log_kind\" class=\"select select-xs select-bordered bg-base-100 border-neutral text-xs\"><option value=\"all\"")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 20, "</p><form method=\"get\" action=\"/corrections\" class=\"bfilters corr-filter-form\"><label><span class=\"lbl-hint\">Proposal kind</span> <select name=\"log_kind\"><option value=\"all\"")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -288,27 +288,27 @@ func publicLogSection(vm publicLogVM) templ.Component {
 				return templ_7745c5c3_Err
 			}
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 26, ">Spells</option></select></label> <button class=\"btn btn-xs btn-outline border-neutral text-xs\" type=\"submit\">Filter log</button> <a class=\"link link-primary text-xs\" href=\"")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 26, ">Spells</option></select></label> <button class=\"btn\" type=\"submit\">Filter log</button> <a href=\"")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
 		var templ_7745c5c3_Var15 string
 		templ_7745c5c3_Var15, templ_7745c5c3_Err = templruntime.NewAttributeExpression(templ.SafeURL(vm.JSONURL)).ResolveURL(ctx)
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/corrections/corrections.templ`, Line: 125, Col: 72}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/corrections/corrections.templ`, Line: 180, Col: 38}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var15)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 27, "\">Download log JSON</a></form><p class=\"text-xs text-base-content/70\">")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 27, "\">Download log JSON</a></form><p class=\"corr-caption\">")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
 		var templ_7745c5c3_Var16 string
 		templ_7745c5c3_Var16, templ_7745c5c3_Err = templ.JoinStringErrs(vm.Caption)
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/corrections/corrections.templ`, Line: 127, Col: 54}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/corrections/corrections.templ`, Line: 182, Col: 38}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var16))
 		if templ_7745c5c3_Err != nil {
@@ -319,14 +319,14 @@ func publicLogSection(vm publicLogVM) templ.Component {
 			return templ_7745c5c3_Err
 		}
 		if vm.Unavailable {
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 29, "<p class=\"empty-note text-sm text-base-content/80\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 29, "<p class=\"corr-empty empty-note\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			var templ_7745c5c3_Var17 string
 			templ_7745c5c3_Var17, templ_7745c5c3_Err = templ.JoinStringErrs(publicLogUnavailableMsg)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/corrections/corrections.templ`, Line: 129, Col: 79}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/corrections/corrections.templ`, Line: 184, Col: 61}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var17))
 			if templ_7745c5c3_Err != nil {
@@ -338,14 +338,14 @@ func publicLogSection(vm publicLogVM) templ.Component {
 			}
 		} else if len(vm.Proposals) == 0 {
 			if vm.Count == 0 {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 31, "<p class=\"empty-note text-sm text-base-content/80\">")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 31, "<p class=\"corr-empty empty-note\">")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 				var templ_7745c5c3_Var18 string
 				templ_7745c5c3_Var18, templ_7745c5c3_Err = templ.JoinStringErrs(vm.emptyNote())
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/corrections/corrections.templ`, Line: 132, Col: 71}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/corrections/corrections.templ`, Line: 187, Col: 53}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var18))
 				if templ_7745c5c3_Err != nil {
@@ -356,14 +356,14 @@ func publicLogSection(vm publicLogVM) templ.Component {
 					return templ_7745c5c3_Err
 				}
 			} else {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 33, "<p class=\"empty-note text-sm text-base-content/80\">No proposals on this page. <a class=\"link link-primary\" href=\"")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 33, "<p class=\"corr-empty empty-note\">No proposals on this page. <a href=\"")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 				var templ_7745c5c3_Var19 string
 				templ_7745c5c3_Var19, templ_7745c5c3_Err = templruntime.NewAttributeExpression(templ.SafeURL(vm.FirstURL)).ResolveURL(ctx)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/corrections/corrections.templ`, Line: 135, Col: 94}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/corrections/corrections.templ`, Line: 190, Col: 68}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var19)
 				if templ_7745c5c3_Err != nil {
@@ -375,7 +375,7 @@ func publicLogSection(vm publicLogVM) templ.Component {
 				}
 			}
 		} else {
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 35, "<div class=\"sources-tablewrap overflow-x-auto bg-base-200 border border-neutral rounded-box\" style=\"overflow-x: auto; max-width: 100%;\"><table class=\"table table-sm\"><thead><tr><th scope=\"col\">Record</th><th scope=\"col\">Field</th><th scope=\"col\">Current</th><th scope=\"col\">Proposed</th><th scope=\"col\">Evidence</th><th scope=\"col\">Status</th><th scope=\"col\">Submitted (UTC)</th></tr></thead> <tbody>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 35, "<div class=\"sources-tablewrap\" style=\"overflow-x: auto; max-width: 100%;\"><table class=\"table table-sm grid corr-log-table\"><thead><tr><th scope=\"col\">Record</th><th scope=\"col\">Field</th><th scope=\"col\">Current</th><th scope=\"col\">Proposed</th><th scope=\"col\">Evidence</th><th scope=\"col\">Status</th><th scope=\"col\">Submitted (UTC)</th></tr></thead> <tbody>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -387,7 +387,7 @@ func publicLogSection(vm publicLogVM) templ.Component {
 				var templ_7745c5c3_Var20 string
 				templ_7745c5c3_Var20, templ_7745c5c3_Err = templruntime.NewAttributeExpression(p.AuditID).Resolve(ctx)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/corrections/corrections.templ`, Line: 154, Col: 61}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/corrections/corrections.templ`, Line: 209, Col: 61}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var20)
 				if templ_7745c5c3_Err != nil {
@@ -400,25 +400,25 @@ func publicLogSection(vm publicLogVM) templ.Component {
 				var templ_7745c5c3_Var21 string
 				templ_7745c5c3_Var21, templ_7745c5c3_Err = templruntime.NewAttributeExpression(p.Status).Resolve(ctx)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/corrections/corrections.templ`, Line: 154, Col: 86}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/corrections/corrections.templ`, Line: 209, Col: 86}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var21)
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 38, "\"><td class=\"text-xs whitespace-nowrap\">")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 38, "\"><td>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 				if p.URL != "" {
-					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 39, "<a class=\"link link-primary\" href=\"")
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 39, "<a href=\"")
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
 					var templ_7745c5c3_Var22 string
 					templ_7745c5c3_Var22, templ_7745c5c3_Err = templruntime.NewAttributeExpression(templ.SafeURL(p.URL)).ResolveURL(ctx)
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/corrections/corrections.templ`, Line: 157, Col: 66}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/corrections/corrections.templ`, Line: 212, Col: 40}
 					}
 					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var22)
 					if templ_7745c5c3_Err != nil {
@@ -431,7 +431,7 @@ func publicLogSection(vm publicLogVM) templ.Component {
 					var templ_7745c5c3_Var23 string
 					templ_7745c5c3_Var23, templ_7745c5c3_Err = templruntime.NewAttributeExpression(p.ID).Resolve(ctx)
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/corrections/corrections.templ`, Line: 157, Col: 83}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/corrections/corrections.templ`, Line: 212, Col: 57}
 					}
 					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var23)
 					if templ_7745c5c3_Err != nil {
@@ -444,7 +444,7 @@ func publicLogSection(vm publicLogVM) templ.Component {
 					var templ_7745c5c3_Var24 string
 					templ_7745c5c3_Var24, templ_7745c5c3_Err = templ.JoinStringErrs(p.RecordLabel)
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/corrections/corrections.templ`, Line: 157, Col: 101}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/corrections/corrections.templ`, Line: 212, Col: 75}
 					}
 					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var24))
 					if templ_7745c5c3_Err != nil {
@@ -462,7 +462,7 @@ func publicLogSection(vm publicLogVM) templ.Component {
 					var templ_7745c5c3_Var25 string
 					templ_7745c5c3_Var25, templ_7745c5c3_Err = templ.JoinStringErrs(p.RecordLabel)
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/corrections/corrections.templ`, Line: 159, Col: 31}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/corrections/corrections.templ`, Line: 214, Col: 31}
 					}
 					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var25))
 					if templ_7745c5c3_Err != nil {
@@ -473,66 +473,66 @@ func publicLogSection(vm publicLogVM) templ.Component {
 						return templ_7745c5c3_Err
 					}
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 45, "</td><td class=\"text-xs\">")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 45, "</td><td>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 				var templ_7745c5c3_Var26 string
 				templ_7745c5c3_Var26, templ_7745c5c3_Err = templ.JoinStringErrs(p.Field)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/corrections/corrections.templ`, Line: 162, Col: 37}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/corrections/corrections.templ`, Line: 217, Col: 21}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var26))
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 46, "</td><td class=\"text-xs\">")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 46, "</td><td>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 				var templ_7745c5c3_Var27 string
 				templ_7745c5c3_Var27, templ_7745c5c3_Err = templ.JoinStringErrs(p.Current)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/corrections/corrections.templ`, Line: 163, Col: 39}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/corrections/corrections.templ`, Line: 218, Col: 23}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var27))
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 47, "</td><td class=\"text-xs\">")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 47, "</td><td>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 				var templ_7745c5c3_Var28 string
 				templ_7745c5c3_Var28, templ_7745c5c3_Err = templ.JoinStringErrs(p.Proposed)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/corrections/corrections.templ`, Line: 164, Col: 40}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/corrections/corrections.templ`, Line: 219, Col: 24}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var28))
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 48, "</td><td class=\"text-xs\">")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 48, "</td><td>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 				var templ_7745c5c3_Var29 string
 				templ_7745c5c3_Var29, templ_7745c5c3_Err = templ.JoinStringErrs(p.Evidence)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/corrections/corrections.templ`, Line: 165, Col: 40}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/corrections/corrections.templ`, Line: 220, Col: 24}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var29))
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 49, "</td><td class=\"text-xs\"><span>")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 49, "</td><td><span>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 				var templ_7745c5c3_Var30 string
 				templ_7745c5c3_Var30, templ_7745c5c3_Err = templ.JoinStringErrs(p.StatusLabel)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/corrections/corrections.templ`, Line: 167, Col: 30}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/corrections/corrections.templ`, Line: 222, Col: 30}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var30))
 				if templ_7745c5c3_Err != nil {
@@ -543,19 +543,19 @@ func publicLogSection(vm publicLogVM) templ.Component {
 					return templ_7745c5c3_Err
 				}
 				if p.Status == "open" {
-					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 51, "<span class=\"block text-base-content/70\">(unreviewed — not applied)</span>")
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 51, "<span class=\"block corr-caption\">(unreviewed — not applied)</span>")
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 52, "</td><td class=\"text-xs whitespace-nowrap\" data-submitted-at=\"")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 52, "</td><td data-submitted-at=\"")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 				var templ_7745c5c3_Var31 string
 				templ_7745c5c3_Var31, templ_7745c5c3_Err = templruntime.NewAttributeExpression(p.SubmittedAt).Resolve(ctx)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/corrections/corrections.templ`, Line: 172, Col: 79}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/corrections/corrections.templ`, Line: 227, Col: 45}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var31)
 				if templ_7745c5c3_Err != nil {
@@ -568,7 +568,7 @@ func publicLogSection(vm publicLogVM) templ.Component {
 				var templ_7745c5c3_Var32 string
 				templ_7745c5c3_Var32, templ_7745c5c3_Err = templ.JoinStringErrs(publicLogSubmittedDisplay(p.SubmittedAt))
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/corrections/corrections.templ`, Line: 172, Col: 124}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/corrections/corrections.templ`, Line: 227, Col: 90}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var32))
 				if templ_7745c5c3_Err != nil {
@@ -585,19 +585,19 @@ func publicLogSection(vm publicLogVM) templ.Component {
 			}
 		}
 		if vm.PrevURL != "" || vm.NextURL != "" {
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 56, "<nav class=\"flex flex-wrap items-center gap-4 text-xs\" aria-label=\"Public proposal log pages\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 56, "<nav class=\"corr-pager\" aria-label=\"Public proposal log pages\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			if vm.PrevURL != "" {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 57, "<a class=\"link link-primary\" href=\"")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 57, "<a href=\"")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 				var templ_7745c5c3_Var33 string
 				templ_7745c5c3_Var33, templ_7745c5c3_Err = templruntime.NewAttributeExpression(templ.SafeURL(vm.PrevURL)).ResolveURL(ctx)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/corrections/corrections.templ`, Line: 182, Col: 66}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/corrections/corrections.templ`, Line: 237, Col: 40}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var33)
 				if templ_7745c5c3_Err != nil {
@@ -609,14 +609,14 @@ func publicLogSection(vm publicLogVM) templ.Component {
 				}
 			}
 			if vm.NextURL != "" {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 59, "<a class=\"link link-primary\" href=\"")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 59, "<a href=\"")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 				var templ_7745c5c3_Var34 string
 				templ_7745c5c3_Var34, templ_7745c5c3_Err = templruntime.NewAttributeExpression(templ.SafeURL(vm.NextURL)).ResolveURL(ctx)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/corrections/corrections.templ`, Line: 185, Col: 66}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/corrections/corrections.templ`, Line: 240, Col: 40}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var34)
 				if templ_7745c5c3_Err != nil {
@@ -676,7 +676,7 @@ func ErrorPage(meta render.PageMeta, title string, message string) templ.Compone
 			var templ_7745c5c3_Var37 string
 			templ_7745c5c3_Var37, templ_7745c5c3_Err = templ.JoinStringErrs(title)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/corrections/corrections.templ`, Line: 195, Col: 60}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/corrections/corrections.templ`, Line: 250, Col: 60}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var37))
 			if templ_7745c5c3_Err != nil {
@@ -689,7 +689,7 @@ func ErrorPage(meta render.PageMeta, title string, message string) templ.Compone
 			var templ_7745c5c3_Var38 string
 			templ_7745c5c3_Var38, templ_7745c5c3_Err = templ.JoinStringErrs(message)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/corrections/corrections.templ`, Line: 196, Col: 64}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/corrections/corrections.templ`, Line: 251, Col: 64}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var38))
 			if templ_7745c5c3_Err != nil {
@@ -745,7 +745,7 @@ func RecordedPage(vm RecordedViewModel) templ.Component {
 			var templ_7745c5c3_Var41 string
 			templ_7745c5c3_Var41, templ_7745c5c3_Err = templ.JoinStringErrs(vm.AuditID)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/corrections/corrections.templ`, Line: 206, Col: 67}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/corrections/corrections.templ`, Line: 261, Col: 67}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var41))
 			if templ_7745c5c3_Err != nil {
@@ -758,7 +758,7 @@ func RecordedPage(vm RecordedViewModel) templ.Component {
 			var templ_7745c5c3_Var42 string
 			templ_7745c5c3_Var42, templ_7745c5c3_Err = templ.JoinStringErrs(vm.Kind)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/corrections/corrections.templ`, Line: 208, Col: 13}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/corrections/corrections.templ`, Line: 263, Col: 13}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var42))
 			if templ_7745c5c3_Err != nil {
@@ -771,7 +771,7 @@ func RecordedPage(vm RecordedViewModel) templ.Component {
 			var templ_7745c5c3_Var43 string
 			templ_7745c5c3_Var43, templ_7745c5c3_Err = templ.JoinStringErrs(fmt.Sprintf("%d", vm.ID))
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/corrections/corrections.templ`, Line: 208, Col: 42}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/corrections/corrections.templ`, Line: 263, Col: 42}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var43))
 			if templ_7745c5c3_Err != nil {
@@ -784,7 +784,7 @@ func RecordedPage(vm RecordedViewModel) templ.Component {
 			var templ_7745c5c3_Var44 string
 			templ_7745c5c3_Var44, templ_7745c5c3_Err = templ.JoinStringErrs(vm.Field)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/corrections/corrections.templ`, Line: 208, Col: 57}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/corrections/corrections.templ`, Line: 263, Col: 57}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var44))
 			if templ_7745c5c3_Err != nil {
@@ -797,7 +797,7 @@ func RecordedPage(vm RecordedViewModel) templ.Component {
 			var templ_7745c5c3_Var45 string
 			templ_7745c5c3_Var45, templ_7745c5c3_Err = templ.JoinStringErrs(vm.Current)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/corrections/corrections.templ`, Line: 209, Col: 16}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/corrections/corrections.templ`, Line: 264, Col: 16}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var45))
 			if templ_7745c5c3_Err != nil {
@@ -810,7 +810,7 @@ func RecordedPage(vm RecordedViewModel) templ.Component {
 			var templ_7745c5c3_Var46 string
 			templ_7745c5c3_Var46, templ_7745c5c3_Err = templ.JoinStringErrs(vm.Proposed)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/corrections/corrections.templ`, Line: 209, Col: 44}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/corrections/corrections.templ`, Line: 264, Col: 44}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var46))
 			if templ_7745c5c3_Err != nil {
@@ -876,7 +876,7 @@ func AdminPage(vm AdminViewModel) templ.Component {
 				var templ_7745c5c3_Var49 string
 				templ_7745c5c3_Var49, templ_7745c5c3_Err = templ.JoinStringErrs(fmt.Sprintf("%d", vm.Count))
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/corrections/corrections.templ`, Line: 229, Col: 34}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/corrections/corrections.templ`, Line: 284, Col: 34}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var49))
 				if templ_7745c5c3_Err != nil {
@@ -894,7 +894,7 @@ func AdminPage(vm AdminViewModel) templ.Component {
 					var templ_7745c5c3_Var50 string
 					templ_7745c5c3_Var50, templ_7745c5c3_Err = templ.JoinStringErrs(row.AuditID)
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/corrections/corrections.templ`, Line: 246, Col: 52}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/corrections/corrections.templ`, Line: 301, Col: 52}
 					}
 					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var50))
 					if templ_7745c5c3_Err != nil {
@@ -907,7 +907,7 @@ func AdminPage(vm AdminViewModel) templ.Component {
 					var templ_7745c5c3_Var51 string
 					templ_7745c5c3_Var51, templ_7745c5c3_Err = templ.JoinStringErrs(row.Record)
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/corrections/corrections.templ`, Line: 247, Col: 51}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/corrections/corrections.templ`, Line: 302, Col: 51}
 					}
 					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var51))
 					if templ_7745c5c3_Err != nil {
@@ -920,7 +920,7 @@ func AdminPage(vm AdminViewModel) templ.Component {
 					var templ_7745c5c3_Var52 string
 					templ_7745c5c3_Var52, templ_7745c5c3_Err = templ.JoinStringErrs(row.Current)
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/corrections/corrections.templ`, Line: 248, Col: 42}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/corrections/corrections.templ`, Line: 303, Col: 42}
 					}
 					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var52))
 					if templ_7745c5c3_Err != nil {
@@ -933,7 +933,7 @@ func AdminPage(vm AdminViewModel) templ.Component {
 					var templ_7745c5c3_Var53 string
 					templ_7745c5c3_Var53, templ_7745c5c3_Err = templ.JoinStringErrs(row.Proposed)
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/corrections/corrections.templ`, Line: 248, Col: 63}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/corrections/corrections.templ`, Line: 303, Col: 63}
 					}
 					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var53))
 					if templ_7745c5c3_Err != nil {
@@ -946,7 +946,7 @@ func AdminPage(vm AdminViewModel) templ.Component {
 					var templ_7745c5c3_Var54 string
 					templ_7745c5c3_Var54, templ_7745c5c3_Err = templ.JoinStringErrs(row.Status)
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/corrections/corrections.templ`, Line: 249, Col: 41}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/corrections/corrections.templ`, Line: 304, Col: 41}
 					}
 					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var54))
 					if templ_7745c5c3_Err != nil {
@@ -959,7 +959,7 @@ func AdminPage(vm AdminViewModel) templ.Component {
 					var templ_7745c5c3_Var55 string
 					templ_7745c5c3_Var55, templ_7745c5c3_Err = templ.JoinStringErrs(row.Evidence)
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/corrections/corrections.templ`, Line: 250, Col: 43}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/corrections/corrections.templ`, Line: 305, Col: 43}
 					}
 					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var55))
 					if templ_7745c5c3_Err != nil {
@@ -972,7 +972,7 @@ func AdminPage(vm AdminViewModel) templ.Component {
 					var templ_7745c5c3_Var56 string
 					templ_7745c5c3_Var56, templ_7745c5c3_Err = templ.JoinStringErrs(row.Review)
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/corrections/corrections.templ`, Line: 252, Col: 56}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/corrections/corrections.templ`, Line: 307, Col: 56}
 					}
 					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var56))
 					if templ_7745c5c3_Err != nil {
@@ -985,7 +985,7 @@ func AdminPage(vm AdminViewModel) templ.Component {
 					var templ_7745c5c3_Var57 string
 					templ_7745c5c3_Var57, templ_7745c5c3_Err = templruntime.NewAttributeExpression(templ.SafeURL("/admin/corrections/" + row.AuditID + "/review")).ResolveURL(ctx)
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/corrections/corrections.templ`, Line: 253, Col: 101}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/corrections/corrections.templ`, Line: 308, Col: 101}
 					}
 					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var57)
 					if templ_7745c5c3_Err != nil {
@@ -998,7 +998,7 @@ func AdminPage(vm AdminViewModel) templ.Component {
 					var templ_7745c5c3_Var58 string
 					templ_7745c5c3_Var58, templ_7745c5c3_Err = templruntime.NewAttributeExpression(row.AuditID).Resolve(ctx)
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/corrections/corrections.templ`, Line: 254, Col: 67}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/corrections/corrections.templ`, Line: 309, Col: 67}
 					}
 					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var58)
 					if templ_7745c5c3_Err != nil {

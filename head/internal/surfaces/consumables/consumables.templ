@@ -20,7 +20,8 @@ templ BrowsePage(meta render.PageMeta, vm BrowseViewModel) {
 .consumables-table td, .consumables-table th { white-space: normal; overflow-wrap: break-word; word-break: normal; }
 .consumables-table .dashcell::after { content: "\2014"; color: #9aa0a8; }
 		</style>
-		<div class="wrap-wide space-y-5">
+		@ConsumablesNightStyles()
+		<div class="wrap-wide space-y-5 cons-house">
 			<div class="breadcrumbs text-xs text-base-content/70">
 				<ul>
 					<li><a href="/">Home</a></li>
@@ -49,7 +50,7 @@ templ BrowsePage(meta render.PageMeta, vm BrowseViewModel) {
 				</div>
 			</details>
 			<form
-				class="bfilters flex flex-wrap items-end gap-3 p-4 rounded-box bg-base-200 border border-neutral"
+				class="bfilters filters flex flex-wrap items-end gap-3 p-4 rounded-box bg-base-200 border border-neutral"
 				method="get"
 				action="/consumables"
 				hx-get="/consumables"
@@ -82,7 +83,7 @@ templ BrowsePage(meta render.PageMeta, vm BrowseViewModel) {
 				<button type="submit" class="bf-btn btn btn-xs btn-primary text-xs">Filter</button>
 				<span id="bf-clear-slot" style="display:contents">
 					if vm.HasFilters {
-						<a class="bf-clear link link-hover text-xs text-base-content/70 pb-1" href="/consumables">Clear filters</a>
+						<a class="bf-clear link link-hover text-xs text-base-content/70 pb-1" href="/consumables" hx-get="/consumables" hx-target="#browse-results" hx-swap="outerHTML" hx-push-url="true">Clear filters</a>
 					}
 				</span>
 			</form>
@@ -146,8 +147,8 @@ templ BrowseResults(vm BrowseViewModel) {
 			<p class="rmeta text-xs text-base-content/75">
 				Showing <strong>{ fmt.Sprintf("%d–%d", vm.Start, vm.End) }</strong> of <strong>{ render.FormatInt(vm.Total) }</strong> results
 			</p>
-			<div class="overflow-x-auto rounded-box bg-base-200 border border-neutral" style="padding:0.5rem">
-				<table class="table table-zebra w-full text-sm consumables-table">
+			<div class="overflow-x-auto cons-table-wrap">
+				<table class="table table-zebra w-full text-sm consumables-table grid">
 					<thead>
 						<tr>
 							<th scope="col">Item</th>
@@ -213,7 +214,7 @@ templ BrowseResultsFragment(vm BrowseViewModel) {
 	@BrowseResults(vm)
 	<span id="bf-clear-slot" hx-swap-oob="innerHTML" style="display:none">
 		if vm.HasFilters {
-			<a class="bf-clear link link-hover text-xs text-base-content/70 pb-1" href="/consumables">Clear filters</a>
+			<a class="bf-clear link link-hover text-xs text-base-content/70 pb-1" href="/consumables" hx-get="/consumables" hx-target="#browse-results" hx-swap="outerHTML" hx-push-url="true">Clear filters</a>
 		}
 	</span>
 }
@@ -248,7 +249,8 @@ templ consumableLink(item BrowseItem) {
 
 templ OutOfRangePage(meta render.PageMeta, page int, lastPage int, validHref string, hasRecords bool, hasFilters bool) {
 	@render.Shell(meta) {
-		<div class="wrap-detail space-y-4">
+		@ConsumablesNightStyles()
+		<div class="wrap-detail space-y-4 cons-house">
 			<div class="breadcrumbs text-xs text-base-content/70">
 				<ul>
 					<li><a href="/">Home</a></li>

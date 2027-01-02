@@ -168,7 +168,8 @@ templ TalentClassStyles() {
 
 templ BrowsePage(meta render.PageMeta, vm BrowseViewModel) {
 	@render.Shell(meta) {
-		<div class="wrap-wide space-y-5">
+		@TalentNightStyles()
+		<div class="wrap-wide space-y-5 talent-house">
 			<div class="breadcrumbs text-xs text-base-content/70">
 				<ul>
 					<li><a href="/">Home</a></li>
@@ -210,8 +211,9 @@ templ BrowsePage(meta render.PageMeta, vm BrowseViewModel) {
 
 templ TreePage(meta render.PageMeta, vm TreeViewModel) {
 	@render.Shell(meta) {
-		<div class="wrap-wide space-y-5">
+		<div class="wrap-wide space-y-5 talent-house">
 			@TalentStyles()
+			@TalentNightStyles()
 			<div class="breadcrumbs text-xs text-base-content/70">
 				<ul>
 					<li><a href="/">Home</a></li>
@@ -243,7 +245,7 @@ templ TreePage(meta render.PageMeta, vm TreeViewModel) {
 					for _, a := range vm.Arrows {
 						@ArrowEl(a)
 					}
-					<table class="table table-sm text-xs" style="min-width:680px;position:relative;z-index:1">
+					<table class="table table-sm text-xs talent-tree-table grid" style="min-width:680px;position:relative;z-index:1">
 						<thead>
 							<tr>
 								<th scope="col" class="w-24 text-xs">Tier</th>
@@ -281,9 +283,10 @@ templ TreePage(meta render.PageMeta, vm TreeViewModel) {
 
 templ ClassPage(meta render.PageMeta, vm ClassViewModel) {
 	@render.Shell(meta) {
-		<div class="t5-page">
+		<div class="t5-page talent-house">
 			@TalentStyles()
 			@TalentClassStyles()
+			@TalentNightStyles()
 			<div class="breadcrumbs text-xs text-base-content/70">
 				<ul>
 					<li><a href="/">Home</a></li>
@@ -671,7 +674,7 @@ templ ClassPlannerPanel(vm ClassViewModel) {
 }
 
 templ TalentCell(t TalentVM) {
-	<article class="talent-cell tcell" data-talent-id={ t.ID } data-tab-id={ t.TabID } data-col={ fmt.Sprintf("%d", t.Col) } data-max-rank={ fmt.Sprintf("%d", t.MaxRank) } data-tier={ fmt.Sprintf("%d", t.Tier) } data-prereq={ t.PrereqJSON } data-rank={ fmt.Sprintf("%d", t.Rank) } data-spell-id={ t.SpellID } data-description={ t.Description } data-prov-source={ t.ProvSource } data-prov-build={ t.ProvBuild }>
+	<article class="talent-cell tcell" data-talent-id={ t.ID } data-tab-id={ t.TabID } data-col={ fmt.Sprintf("%d", t.Col) } data-max-rank={ fmt.Sprintf("%d", t.MaxRank) } data-tier={ fmt.Sprintf("%d", t.Tier) } data-prereq={ t.PrereqJSON } data-rank={ fmt.Sprintf("%d", t.Rank) } data-spell-id={ t.SpellID } data-description={ t.Description }>
 		<div class="ticon-wrap">
 			if t.IconID > 0 {
 				<img src={ fmt.Sprintf("/icons/%d.png", t.IconID) } width="48" height="48" loading="lazy" alt="" class="talent-icon rounded border border-neutral"/>
@@ -705,7 +708,8 @@ templ talentFieldValue(f FieldVM) {
 
 templ NotFoundPage(meta render.PageMeta, id string) {
 	@render.Shell(meta) {
-		<div class="wrap-wide space-y-4">
+		@TalentNightStyles()
+		<div class="wrap-wide space-y-4 talent-house">
 			<div class="breadcrumbs text-xs text-base-content/70">
 				<ul>
 					<li><a href="/">Home</a></li>

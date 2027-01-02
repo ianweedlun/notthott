@@ -8,97 +8,152 @@ import (
 
 templ CorrectionsPage(meta render.PageMeta, params CorrectionParams) {
 	@render.Shell(meta) {
-		<div class="wrap-wide space-y-5">
-			<div class="breadcrumbs text-xs text-base-content/70">
+		<style>
+			.sp .corr-house .breadcrumbs { font-family: var(--sans); font-size: 12px; color: var(--ink-2); margin-bottom: 10px; }
+			.sp .corr-house .breadcrumbs ul { display: flex; flex-wrap: wrap; gap: 6px; padding: 0; margin: 0; list-style: none; }
+			.sp .corr-house .breadcrumbs li { display: flex; align-items: center; gap: 6px; color: var(--ink-2); }
+			.sp .corr-house .breadcrumbs li + li::before { content: "›"; color: var(--ink-3); }
+			.sp .corr-house .breadcrumbs a { color: var(--link); }
+			.sp .corr-house .corr-lead { font-size: 18px; line-height: 1.5; max-width: 70ch; color: var(--ink); margin: 6px 0 0; }
+			.sp .corr-house .corr-how { margin-top: 12px; font-family: var(--sans); font-size: 13px; color: var(--ink-2); }
+			.sp .corr-house .corr-how summary { cursor: pointer; color: var(--link); font-size: 13px; }
+			.sp .corr-house .corr-how p { font-size: 13.5px; line-height: 1.55; color: var(--ink-2); max-width: 70ch; margin: 8px 0 0; }
+			.sp .corr-house code { font-family: var(--mono); font-size: 12px; color: var(--ink); overflow-wrap: anywhere; }
+			.sp .corr-house .tabs { display: inline-flex; gap: 6px; margin-top: 16px; background: transparent; border: none; padding: 0; width: fit-content; }
+			.sp .corr-house .tabs .tab { display: inline-block; font-family: var(--sans); font-size: 13px; font-weight: 600; padding: 7px 14px; border: 1px solid var(--rule-2); border-radius: 3px; background-color: #1b1610; color: var(--ink-2); text-decoration: none; }
+			.sp .corr-house .tabs .tab:hover { color: var(--ink); border-color: var(--gold); text-decoration: none; }
+			.sp .corr-house .tabs .tab.tab-active { background-color: var(--ox); border-color: #5c1f12; color: #f6e9d4; }
+			.sp .corr-house .corr-layout { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 20px; align-items: start; margin-top: 16px; min-width: 0; }
+			.sp .corr-house .corr-card { border: 1px solid var(--rule); background-color: #1b1610; border-radius: 3px; padding: 16px 18px; min-width: 0; }
+			.sp .corr-house .corr-card h2, .sp .corr-house .corr-log-h2 { font-family: var(--sans); font-size: 13px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--gold); margin: 0 0 8px; }
+			.sp .corr-house .corr-sub { font-family: var(--sans); font-size: 12.5px; color: var(--ink-2); margin: 0 0 12px; line-height: 1.5; }
+			.sp .corr-house [role="alert"] { font-family: var(--sans); font-size: 13.5px; font-weight: 600; color: var(--note); background-color: var(--note-bg); border: 1px solid var(--note-bd); padding: 9px 12px; border-radius: 3px; margin: 0 0 12px; }
+			.sp .corr-house .corr-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; min-width: 0; }
+			.sp .corr-house .corr-span2 { grid-column: span 2; }
+			.sp .corr-house form label { display: flex; flex-direction: column; gap: 4px; font-family: var(--sans); font-size: 12.5px; color: var(--ink); min-width: 0; max-width: 100%; }
+			.sp .corr-house form label .lbl-main { color: var(--ink); font-weight: 600; font-size: 12.5px; }
+			.sp .corr-house form label .lbl-hint { color: var(--ink-2); font-size: 12px; line-height: 1.45; overflow-wrap: break-word; }
+			.sp .corr-house form label .lbl-req { color: var(--ox-2); }
+			.sp .corr-house form label .lbl-opt { color: var(--ink-2); font-weight: 400; }
+			.sp .corr-house form input, .sp .corr-house form select, .sp .corr-house form textarea { width: 100%; max-width: 100%; font-family: var(--sans); font-size: 14px; line-height: 1.45; background-color: #241c14; border: 1px solid var(--rule-2); color: var(--ink); padding: 8px 10px; border-radius: 3px; height: auto; min-height: 38px; box-shadow: none; }
+			.sp .corr-house form textarea { font-family: var(--serif); font-size: 15px; }
+			.sp .corr-house .corr-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 14px; }
+			.sp .corr-house .corr-note-inline { font-family: var(--sans); font-size: 12.5px; color: var(--ink-2); }
+			.sp .corr-house .corr-next-list { margin: 0; padding: 0; list-style: none; font-size: 14.5px; line-height: 1.5; color: var(--ink-2); }
+			.sp .corr-house .corr-next-list li { padding: 7px 0; border-bottom: 1px dotted var(--rule); }
+			.sp .corr-house .corr-next-list li:last-child { border-bottom: none; }
+			.sp .corr-house .corr-next-list b { color: var(--ink); font-weight: 600; }
+			.sp .corr-house .corr-log-sec { margin-top: 26px; min-width: 0; }
+			.sp .corr-house .corr-caption { font-family: var(--sans); font-size: 12.5px; color: var(--ink-2); margin: 4px 0 0; max-width: 75ch; }
+			.sp .corr-house form.bfilters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; background-color: #1b1610; border: 1px solid var(--rule); border-radius: 3px; padding: 12px 14px; margin: 12px 0; }
+			.sp .corr-house form.bfilters label { flex-direction: column; font-size: 12px; color: var(--ink-2); }
+			.sp .corr-house form.bfilters select { width: auto; min-width: 150px; font-size: 13px; padding: 6px 8px; min-height: 34px; }
+			.sp .corr-house form.bfilters button.btn { background-color: transparent; color: var(--ink); border: 1px solid var(--rule-2); min-height: 34px; padding: 6px 12px; font-size: 13px; }
+			.sp .corr-house form.bfilters button.btn:hover { color: var(--gold-2); border-color: var(--gold); }
+			.sp .corr-house .sources-tablewrap { overflow-x: auto; max-width: 100%; min-width: 0; margin-top: 10px; }
+			.sp .corr-house .corr-log-table th { white-space: normal; }
+			.sp .corr-house .corr-log-table td { font-size: 13px; overflow-wrap: break-word; }
+			.sp .corr-house .corr-log-table td.whitespace-nowrap { white-space: normal; }
+			.sp .corr-house .corr-empty { font-size: 15px; color: var(--ink-2); }
+			.sp .corr-house .corr-pager { display: flex; flex-wrap: wrap; gap: 16px; margin-top: 12px; font-family: var(--sans); font-size: 13px; }
+			@media (max-width: 1000px) {
+				.sp .corr-house .corr-layout { grid-template-columns: minmax(0, 1fr); }
+				.sp .corr-house .corr-card.aside-card { width: 100%; }
+			}
+			@media (max-width: 640px) {
+				.sp .corr-house .corr-form-grid { grid-template-columns: minmax(0, 1fr); }
+				.sp .corr-house .corr-span2 { grid-column: auto; }
+				.sp .corr-house .corr-log-table { table-layout: fixed !important; width: 100% !important; }
+				.sp .corr-house .corr-log-table th, .sp .corr-house .corr-log-table td { padding: 5px 4px 5px 0; font-size: 12px; white-space: normal !important; overflow-wrap: anywhere; word-break: normal; }
+			}
+		</style>
+		<div class="wrap-wide corr-house">
+			<div class="breadcrumbs">
 				<ul>
 					<li><a href="/">Home</a></li>
 					<li>Corrections</li>
 				</ul>
 			</div>
-			<h1 class="text-2xl font-semibold tracking-tight">Corrections</h1>
-			<p class="text-sm text-base-content/80 max-w-prose">
+			<h1>Corrections</h1>
+			<p class="corr-lead">
 				Structured proposals go in, a human decides, and every decision is appended to an audit log.
 				No value on a record page is ever rewritten in place.
 			</p>
-			<details class="text-xs text-base-content/75">
-				<summary class="cursor-pointer">How this works</summary>
-				<p class="mt-2 max-w-prose">
+			<details class="corr-how">
+				<summary>How this works</summary>
+				<p>
 					Every proposal is kept permanently; nothing is overwritten; the export itself is not changed.
 					A reviewer sees each proposal first — nothing on the record page changes on its own.
 				</p>
-				<p class="mt-2 max-w-prose">
+				<p>
 					Data source: the append-only corrections audit log (<code>corrections.jsonl</code>; path via
 					<code>NOTTHOTT_AUDIT_LOG</code>, matching the Python head's <code>--audit</code> log).
 				</p>
 			</details>
-			<div class="tabs tabs-boxed bg-base-200 border border-neutral w-fit text-xs">
+			<div class="tabs">
 				<a class="tab tab-active" href="/corrections">Propose</a>
 				<a class="tab" href="/admin/corrections">Review queue</a>
 			</div>
-			<div class="grid gap-5 md:grid-cols-3">
-				<section class="card bg-base-200 border border-neutral md:col-span-2">
-					<div class="card-body p-4 sm:p-5 space-y-3">
-						<h2 class="card-title text-base">Propose a correction</h2>
-						<p class="text-xs text-base-content/70">One field per proposal. Every submission is recorded with the value it was compared against.</p>
-						if params.ErrorMsg != "" {
-							<p role="alert" class="text-sm font-medium text-warning">{ params.ErrorMsg }</p>
-						}
-						<form method="post" action="/corrections" class="space-y-3">
-							<div class="grid gap-3 sm:grid-cols-2">
-								<label class="flex flex-col gap-1 text-xs">
-									<span class="text-base-content/70">Which entry?</span>
-									<select id="f-kind" name="kind" class="select select-xs select-bordered bg-base-100 border-neutral text-xs">
-										<option value="item" selected?={ params.Kind == "item" }>Item</option>
-										<option value="spell" selected?={ params.Kind == "spell" }>Spell</option>
-									</select>
-									<span class="text-base-content/60">Item or spell.</span>
-								</label>
-								<label class="flex flex-col gap-1 text-xs">
-									<span class="text-base-content/70">ID or link</span>
-									<input id="f-id" name="id" type="text" required value={ params.ID } class="input input-xs input-bordered bg-base-100 border-neutral text-xs"/>
-									<span class="text-base-content/60">The number from the page URL.</span>
-								</label>
-								<label class="flex flex-col gap-1 text-xs">
-									<span class="text-base-content/70">What needs fixing?</span>
-									<input id="f-field" name="field" required value={ params.Field } placeholder="item: description / spell: description" class="input input-xs input-bordered bg-base-100 border-neutral text-xs"/>
-									<span class="text-base-content/60">The field name to correct, e.g. description or name.</span>
-									<span class="block text-xs text-base-content/60">Item fields: { sortedAllowedFields(itemFields) }.</span>
-									<span class="block text-xs text-base-content/60">Spell fields: { sortedAllowedFields(spellFields) }.</span>
-								</label>
-								<label class="flex flex-col gap-1 text-xs">
-									<span class="text-base-content/70">Current value <span class="text-base-content/50">optional</span></span>
-									<input id="f-current" name="current" value={ params.Current } class="input input-xs input-bordered bg-base-100 border-neutral text-xs"/>
-								</label>
-								<label class="flex flex-col gap-1 text-xs sm:col-span-2">
-									<span class="text-base-content/70">Proposed value <span class="text-warning">required</span></span>
-									<textarea id="f-proposed" name="proposed" required class="w-full rounded border border-neutral bg-base-100 p-2 text-xs" rows="3">{ params.Proposed }</textarea>
-								</label>
-								<label class="flex flex-col gap-1 text-xs sm:col-span-2">
-									<span class="text-base-content/70">Source <span class="text-warning">required</span></span>
-									<textarea id="f-evidence" name="evidence" required placeholder="URL or quote supporting the change" class="w-full rounded border border-neutral bg-base-100 p-2 text-xs" rows="2">{ params.Evidence }</textarea>
-								</label>
-								<label class="flex flex-col gap-1 text-xs sm:col-span-2">
-									<span class="text-base-content/70">Note <span class="text-base-content/50">optional</span></span>
-									<textarea id="f-notes" name="notes" class="w-full rounded border border-neutral bg-base-100 p-2 text-xs" rows="2">{ params.Notes }</textarea>
-								</label>
-							</div>
-							<div class="flex flex-wrap items-center gap-3">
-								<button class="btn btn-xs btn-primary text-xs" type="submit">Send for review</button>
-								<span class="text-xs text-base-content/60">Nothing is applied on submit. A reviewer sees it first.</span>
-							</div>
-						</form>
-					</div>
+			<div class="corr-layout">
+				<section class="corr-card">
+					<h2>Propose a correction</h2>
+					<p class="corr-sub">One field per proposal. Every submission is recorded with the value it was compared against.</p>
+					if params.ErrorMsg != "" {
+						<p role="alert">{ params.ErrorMsg }</p>
+					}
+					<form method="post" action="/corrections">
+						<div class="corr-form-grid">
+							<label>
+								<span class="lbl-main">Which entry?</span>
+								<select id="f-kind" name="kind">
+									<option value="item" selected?={ params.Kind == "item" }>Item</option>
+									<option value="spell" selected?={ params.Kind == "spell" }>Spell</option>
+								</select>
+								<span class="lbl-hint">Item or spell.</span>
+							</label>
+							<label>
+								<span class="lbl-main">ID or link</span>
+								<input id="f-id" name="id" type="text" required value={ params.ID }/>
+								<span class="lbl-hint">The number from the page URL.</span>
+							</label>
+							<label>
+								<span class="lbl-main">What needs fixing?</span>
+								<input id="f-field" name="field" required value={ params.Field } placeholder="item: description / spell: description"/>
+								<span class="lbl-hint">The field name to correct, e.g. description or name.</span>
+								<span class="lbl-hint">Item fields: { sortedAllowedFields(itemFields) }.</span>
+								<span class="lbl-hint">Spell fields: { sortedAllowedFields(spellFields) }.</span>
+							</label>
+							<label>
+								<span class="lbl-main">Current value <span class="lbl-opt">optional</span></span>
+								<input id="f-current" name="current" value={ params.Current }/>
+							</label>
+							<label class="corr-span2">
+								<span class="lbl-main">Proposed value <span class="lbl-req">required</span></span>
+								<textarea id="f-proposed" name="proposed" required rows="3">{ params.Proposed }</textarea>
+							</label>
+							<label class="corr-span2">
+								<span class="lbl-main">Source <span class="lbl-req">required</span></span>
+								<textarea id="f-evidence" name="evidence" required placeholder="URL or quote supporting the change" rows="2">{ params.Evidence }</textarea>
+							</label>
+							<label class="corr-span2">
+								<span class="lbl-main">Note <span class="lbl-opt">optional</span></span>
+								<textarea id="f-notes" name="notes" rows="2">{ params.Notes }</textarea>
+							</label>
+						</div>
+						<div class="corr-actions">
+							<button class="btn" type="submit">Send for review</button>
+							<span class="corr-note-inline">Nothing is applied on submit. A reviewer sees it first.</span>
+						</div>
+					</form>
 				</section>
-				<aside class="card bg-base-200 border border-neutral">
-					<div class="card-body p-4 sm:p-5 space-y-3">
-						<h2 class="card-title text-base">What happens next</h2>
-						<ol class="text-xs text-base-content/80 space-y-2 list-none">
-							<li><b>1 · Recorded</b> — appended to the audit log with the current value it was compared against.</li>
-							<li><b>2 · Reviewed</b> — a human approves or rejects it, always with a written note.</li>
-							<li><b>3 · Applied at export</b> — approved values only reach the site after the next export cycle, with the new provenance{ "\u00a0" }attached.</li>
-						</ol>
-						<p class="text-xs text-base-content/70">The export row is never edited in place, and nothing changes on a record page on its own.</p>
-					</div>
+				<aside class="corr-card aside-card">
+					<h2>What happens next</h2>
+					<ol class="corr-next-list">
+						<li><b>1 · Recorded</b> — appended to the audit log with the current value it was compared against.</li>
+						<li><b>2 · Reviewed</b> — a human approves or rejects it, always with a written note.</li>
+						<li><b>3 · Applied at export</b> — approved values only reach the site after the next export cycle, with the new provenance{ "\u00a0" }attached.</li>
+					</ol>
+					<p class="corr-sub" style="margin-top:10px;margin-bottom:0">The export row is never edited in place, and nothing changes on a record page on its own.</p>
 				</aside>
 			</div>
 			if params.Log != nil {
@@ -109,35 +164,35 @@ templ CorrectionsPage(meta render.PageMeta, params CorrectionParams) {
 }
 
 templ publicLogSection(vm publicLogVM) {
-	<section data-section="corrections-public-log" class="space-y-3">
-		<h2 class="text-lg font-semibold">Public proposal log</h2>
-		<p class="text-xs text-base-content/70 max-w-prose">{ publicLogPrivacyCaption }</p>
-		<form method="get" action="/corrections" class="bfilters flex flex-wrap items-end gap-3 p-3 rounded-box bg-base-200 border border-neutral">
-			<label class="flex flex-col gap-1 text-xs">
-				<span class="text-base-content/70">Proposal kind</span>
-				<select name="log_kind" class="select select-xs select-bordered bg-base-100 border-neutral text-xs">
+	<section data-section="corrections-public-log" class="corr-log-sec">
+		<h2 class="corr-log-h2">Public proposal log</h2>
+		<p class="corr-caption">{ publicLogPrivacyCaption }</p>
+		<form method="get" action="/corrections" class="bfilters corr-filter-form">
+			<label>
+				<span class="lbl-hint">Proposal kind</span>
+				<select name="log_kind">
 					<option value="all" selected?={ vm.FilterKind == "all" }>All kinds</option>
 					<option value="item" selected?={ vm.FilterKind == "item" }>Items</option>
 					<option value="spell" selected?={ vm.FilterKind == "spell" }>Spells</option>
 				</select>
 			</label>
-			<button class="btn btn-xs btn-outline border-neutral text-xs" type="submit">Filter log</button>
-			<a class="link link-primary text-xs" href={ templ.SafeURL(vm.JSONURL) }>Download log JSON</a>
+			<button class="btn" type="submit">Filter log</button>
+			<a href={ templ.SafeURL(vm.JSONURL) }>Download log JSON</a>
 		</form>
-		<p class="text-xs text-base-content/70">{ vm.Caption }</p>
+		<p class="corr-caption">{ vm.Caption }</p>
 		if vm.Unavailable {
-			<p class="empty-note text-sm text-base-content/80">{ publicLogUnavailableMsg }</p>
+			<p class="corr-empty empty-note">{ publicLogUnavailableMsg }</p>
 		} else if len(vm.Proposals) == 0 {
 			if vm.Count == 0 {
-				<p class="empty-note text-sm text-base-content/80">{ vm.emptyNote() }</p>
+				<p class="corr-empty empty-note">{ vm.emptyNote() }</p>
 			} else {
-				<p class="empty-note text-sm text-base-content/80">
-					No proposals on this page. <a class="link link-primary" href={ templ.SafeURL(vm.FirstURL) }>Back to page 1</a>
+				<p class="corr-empty empty-note">
+					No proposals on this page. <a href={ templ.SafeURL(vm.FirstURL) }>Back to page 1</a>
 				</p>
 			}
 		} else {
-			<div class="sources-tablewrap overflow-x-auto bg-base-200 border border-neutral rounded-box" style="overflow-x: auto; max-width: 100%;">
-				<table class="table table-sm">
+			<div class="sources-tablewrap" style="overflow-x: auto; max-width: 100%;">
+				<table class="table table-sm grid corr-log-table">
 					<thead>
 						<tr>
 							<th scope="col">Record</th>
@@ -152,24 +207,24 @@ templ publicLogSection(vm publicLogVM) {
 					<tbody>
 						for _, p := range vm.Proposals {
 							<tr data-public-proposal="1" data-audit-id={ p.AuditID } data-status={ p.Status }>
-								<td class="text-xs whitespace-nowrap">
+								<td>
 									if p.URL != "" {
-										<a class="link link-primary" href={ templ.SafeURL(p.URL) } data-id={ p.ID }>{ p.RecordLabel }</a>
+										<a href={ templ.SafeURL(p.URL) } data-id={ p.ID }>{ p.RecordLabel }</a>
 									} else {
 										<span>{ p.RecordLabel }</span>
 									}
 								</td>
-								<td class="text-xs">{ p.Field }</td>
-								<td class="text-xs">{ p.Current }</td>
-								<td class="text-xs">{ p.Proposed }</td>
-								<td class="text-xs">{ p.Evidence }</td>
-								<td class="text-xs">
+								<td>{ p.Field }</td>
+								<td>{ p.Current }</td>
+								<td>{ p.Proposed }</td>
+								<td>{ p.Evidence }</td>
+								<td>
 									<span>{ p.StatusLabel }</span>
 									if p.Status == "open" {
-										<span class="block text-base-content/70">(unreviewed — not applied)</span>
+										<span class="block corr-caption">(unreviewed — not applied)</span>
 									}
 								</td>
-								<td class="text-xs whitespace-nowrap" data-submitted-at={ p.SubmittedAt }>{ publicLogSubmittedDisplay(p.SubmittedAt) }</td>
+								<td data-submitted-at={ p.SubmittedAt }>{ publicLogSubmittedDisplay(p.SubmittedAt) }</td>
 							</tr>
 						}
 					</tbody>
@@ -177,12 +232,12 @@ templ publicLogSection(vm publicLogVM) {
 			</div>
 		}
 		if vm.PrevURL != "" || vm.NextURL != "" {
-			<nav class="flex flex-wrap items-center gap-4 text-xs" aria-label="Public proposal log pages">
+			<nav class="corr-pager" aria-label="Public proposal log pages">
 				if vm.PrevURL != "" {
-					<a class="link link-primary" href={ templ.SafeURL(vm.PrevURL) }>Previous page</a>
+					<a href={ templ.SafeURL(vm.PrevURL) }>Previous page</a>
 				}
 				if vm.NextURL != "" {
-					<a class="link link-primary" href={ templ.SafeURL(vm.NextURL) }>Next page</a>
+					<a href={ templ.SafeURL(vm.NextURL) }>Next page</a>
 				}
 			</nav>
 		}

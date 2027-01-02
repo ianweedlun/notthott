@@ -4,36 +4,90 @@ import (
 	"github.com/ianweedlun/notthott/head/internal/render"
 )
 
+templ sitemapHouseStyle() {
+	<style type="text/css">
+		.sp .sitemap-house { color: var(--ink); font-family: var(--serif); min-width: 0; }
+		.sp .sitemap-house .sitemap-crumbs { margin: 0 0 8px; font-family: var(--sans); font-size: 12px; color: var(--ink-2); }
+		.sp .sitemap-house .sitemap-crumbs ul { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; list-style: none; margin: 0; padding: 0; }
+		.sp .sitemap-house .sitemap-crumbs a { color: var(--ink-2); text-decoration: none; font-size: 12px; }
+		.sp .sitemap-house .sitemap-crumbs a:hover { color: var(--gold-2); text-decoration: underline; }
+		.sp .sitemap-house .sitemap-crumbs li { min-width: 0; }
+		.sp .sitemap-house .sitemap-crumbs li + li::before { content: "·"; margin-right: 6px; color: var(--ink-2); }
+		.sp .sitemap-house h1.sitemap-h {
+			font-family: var(--serif) !important;
+			font-size: 38px;
+			font-weight: 700;
+			line-height: 1.08;
+			letter-spacing: -0.01em;
+			color: var(--ink);
+			margin: 6px 0 10px;
+		}
+		.sp .sitemap-house .sitemap-krow { font-family: var(--sans); font-size: 12px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; color: var(--ink-2); margin: 0 0 10px; }
+		.sp .sitemap-house p.sitemap-lead { font-size: 17px; line-height: 1.5; color: var(--ink); max-width: 68ch; margin: 0 0 14px; overflow-wrap: break-word; }
+		.sp .sitemap-house p.sitemap-lead a { color: var(--link); text-decoration: underline; text-underline-offset: 3px; }
+		.sp .sitemap-house hr.sitemap-rule { height: 1px; background: linear-gradient(90deg, var(--gold), #7d6a45 55%, rgba(201,168,106,0)); border: none; margin: 14px 0 20px; }
+		.sp .sitemap-house .sitemap-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; align-items: start; min-width: 0; }
+		.sp .sitemap-house .sitemap-card {
+			background-color: #1b1610;
+			background-image: none;
+			border: 1px solid var(--rule);
+			border-radius: 3px;
+			padding: 16px 18px;
+			margin: 0;
+			min-width: 0;
+			box-shadow: none;
+		}
+		.sp .sitemap-house .sitemap-card h2 { font-family: var(--serif); font-size: 19px; font-weight: 700; line-height: 1.25; color: var(--gold-2); margin: 0 0 10px; padding-bottom: 8px; border-bottom: 1px solid var(--rule); overflow-wrap: break-word; }
+		.sp .sitemap-house ul.sitemap-links { display: flex; flex-wrap: wrap; gap: 8px 14px; list-style: none; margin: 0; padding: 0; min-width: 0; }
+		.sp .sitemap-house ul.sitemap-links li { min-width: 0; max-width: 100%; }
+		.sp .sitemap-house ul.sitemap-links a { display: inline-block; font-family: var(--sans); font-size: 14px; line-height: 1.4; color: var(--link) !important; text-decoration: underline !important; text-decoration-color: rgba(227,199,148,.35) !important; text-underline-offset: 3px; overflow-wrap: break-word; word-break: normal; max-width: 100%; }
+		.sp .sitemap-house ul.sitemap-links a:hover { color: var(--gold-2) !important; text-decoration-color: var(--gold) !important; }
+		@media (max-width: 1000px) {
+			.sp .sitemap-house .sitemap-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+			.sp .sitemap-house h1.sitemap-h { font-size: 30px; }
+		}
+		@media (max-width: 639px) {
+			.sp .sitemap-house .sitemap-grid { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+			.sp .sitemap-house .sitemap-card { padding: 14px; }
+		}
+	</style>
+}
+
 templ SitemapPage(meta render.PageMeta, groups []render.IntentGroup) {
 	@render.Shell(meta) {
-		<div class="wrap-wide space-y-6 max-w-5xl mx-auto">
-			<div class="breadcrumbs text-xs text-base-content/70">
+		@sitemapHouseStyle()
+		<div class="sitemap-house">
+			<nav class="sitemap-crumbs" aria-label="Breadcrumb">
 				<ul>
 					<li><a href="/">Home</a></li>
-					<li>Sitemap</li>
+					<li aria-current="page">Sitemap</li>
 				</ul>
-			</div>
-			<h1 class="text-2xl font-semibold tracking-tight">Sitemap</h1>
-			<p class="text-xs text-base-content/70" style="font-size:12px">
+			</nav>
+			<h1 class="sitemap-h">Sitemap</h1>
+			<div class="sitemap-krow">Site · Sitemap</div>
+			<p class="sitemap-lead">
 				Every public Notthott surface, grouped by what you are trying to do. Machine-readable list:
-				<a class="link link-primary" href="/sitemap-pages.xml">sitemap-pages.xml</a>.
+				<a href="/sitemap-pages.xml">sitemap-pages.xml</a>.
 			</p>
-			for _, g := range groups {
-				<section class="sitemap-group space-y-2" aria-label={ g.Title }>
-					<h2 class="text-sm font-semibold text-base-content">{ g.Title }</h2>
-					<ul class="flex flex-wrap gap-x-4 gap-y-2 text-xs" style="list-style:none;padding:0;margin:0">
-						for _, l := range g.Links {
-							<li>
-								if l.External {
-									<a class="link link-hover text-base-content/85 text-xs" href={ templ.SafeURL(l.Href) } rel="noopener noreferrer">{ l.Label }</a>
-								} else {
-									<a class="link link-hover text-base-content/85 text-xs" href={ templ.SafeURL(l.Href) }>{ l.Label }</a>
-								}
-							</li>
-						}
-					</ul>
-				</section>
-			}
+			<hr class="sitemap-rule"/>
+			<div class="sitemap-grid">
+				for _, g := range groups {
+					<section class="sitemap-group sitemap-card" aria-label={ g.Title }>
+						<h2>{ g.Title }</h2>
+						<ul class="sitemap-links">
+							for _, l := range g.Links {
+								<li>
+									if l.External {
+										<a href={ templ.SafeURL(l.Href) } rel="noopener noreferrer">{ l.Label }</a>
+									} else {
+										<a href={ templ.SafeURL(l.Href) }>{ l.Label }</a>
+									}
+								</li>
+							}
+						</ul>
+					</section>
+				}
+			</div>
 		</div>
 	}
 }
