@@ -52,19 +52,6 @@ templ ClientText(text string) {
 // ProvenanceDrawer renders a closed-by-default per-field provenance disclosure from statement rows.
 // Conflicts render BOTH values with rank/layer/source/build evidence.
 templ ProvenanceDrawer(row oracle2.FieldRow, stmts []oracle2.StatementRow) {
-	if HasPageProvCollector(ctx) {
-		{{ CollectPageProv(ctx, row, stmts) }}
-	} else {
-		<details class="prov-drawer text-xs">
-			<summary class="cursor-pointer select-none inline-flex items-center gap-1.5 text-base-content/70 hover:text-base-content font-mono text-xs">
-				<span>{ row.Layer }</span>
-				if row.StatementCount > 1 {
-					<span class="badge badge-sm badge-warning font-mono text-xs">conflict ({ fmt.Sprintf("%d", row.StatementCount) })</span>
-				}
-			</summary>
-			@provenanceRowBody(row, stmts)
-		</details>
-	}
 }
 
 templ provenanceRowBody(row oracle2.FieldRow, stmts []oracle2.StatementRow) {

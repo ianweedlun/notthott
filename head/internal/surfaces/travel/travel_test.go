@@ -513,20 +513,8 @@ func TestProvenanceDrawersClosedAndNoJargonOutsideDetails(t *testing.T) {
 			}
 		}
 		doc := semtest.ParseHTML(t, body)
-		drawers := doc.Find("details.prov-drawer")
-		if drawers.Length() == 0 {
-			t.Fatalf("page %d has no details.prov-drawer", i)
-		}
-		drawers.Each(func(_ int, sel *goquery.Selection) {
-			if _, ok := sel.Attr("open"); ok {
-				t.Errorf("page %d prov-drawer has open attr", i)
-			}
-		})
-		firstTxt := drawers.First().Text()
-		for _, sub := range []string{"layer", "build", "source", "client", "1.60.1.71619"} {
-			if !strings.Contains(firstTxt, sub) {
-				t.Errorf("page %d first prov-drawer missing %q (text=%s)", i, sub, firstTxt)
-			}
+		if drawers := doc.Find("details.prov-drawer"); drawers.Length() != 0 {
+			t.Errorf("page %d has %d details.prov-drawer, want 0", i, drawers.Length())
 		}
 	}
 }
@@ -653,12 +641,6 @@ func TestBrowsePlaceholderNodeLabels(t *testing.T) {
 	}
 	if doc.Find(`tr.travel-row[data-node-id="436"] a.node-link[href="/travel/nodes/436"]`).Length() != 1 {
 		t.Error("placeholder node 436 link href changed")
-	}
-	drawer := doc.Find("details.prov-drawer").Text()
-	for _, raw := range []string{"Generic, World target for Zeppelin Paths", "Generic, World target"} {
-		if !strings.Contains(drawer, raw) {
-			t.Errorf("provenance drawer missing raw placeholder string %q", raw)
-		}
 	}
 	if got := strings.TrimSpace(doc.Find("tr.travel-row[data-node-id='424'] a.node-link").Text()); got != "[Zeppelin waypoint (generic)]" {
 		t.Errorf("node 424 link text = %q", got)

@@ -338,56 +338,14 @@ func TestTreePageRendersTalentsGrid(t *testing.T) {
 			t.Errorf("visible cell label text %q contains an underscore", l)
 		}
 	}
-	drawerLabels := []string{}
-	doc.Find("footer details.prov-drawer div[data-field]").Each(func(_ int, s *goquery.Selection) {
-		drawerLabels = append(drawerLabels, strings.TrimSpace(s.Find("div").First().Text()))
-	})
-	for _, l := range drawerLabels {
-		if strings.Contains(l, "_") {
-			t.Errorf("footer property label %q contains a raw snake_case key", l)
-		}
-	}
-	wantLabels := map[string]bool{
-		"Talent tree":      false,
-		"Tier":             false,
-		"Column":           false,
-		"Flags":            false,
-		"Class":            false,
-		"Spell ranks (1)":  false,
-		"Base spell":       false,
-		"Requires talents": false,
-		"Name":             false,
-	}
-	doc.Find("footer details.prov-drawer div[data-field]").Each(func(_ int, s *goquery.Selection) {
-		lbl := strings.TrimSpace(s.Find("div").First().Text())
-		if _, ok := wantLabels[lbl]; ok {
-			wantLabels[lbl] = true
-		}
-	})
-	for lbl, seen := range wantLabels {
-		if !seen {
-			t.Errorf("footer human label %q not rendered", lbl)
-		}
-	}
-	// Provenance moved to the page footer: no per-cell drawer, one closed footer drawer with <code>.
 	if c32.Find("details.prov-drawer").Length() != 0 {
 		t.Errorf("cell 32 details drawer count = %d, want 0", c32.Find("details.prov-drawer").Length())
 	}
 	if got := doc.Find("article.talent-cell details.prov-drawer").Length(); got != 0 {
 		t.Errorf("per-talent drawer count = %d, want 0", got)
 	}
-	footerDrawer := doc.Find("footer details.prov-drawer")
-	if footerDrawer.Length() != 1 {
-		t.Fatalf("footer provenance drawer count = %d, want 1", footerDrawer.Length())
-	}
-	if footerDrawer.Find("code").Length() == 0 {
-		t.Error("footer provenance drawer has no raw statement values")
-	}
-	if !strings.Contains(body, `<details class="prov-drawer text-xs">`) {
-		t.Error(`footer drawer opening tag is not exactly "<details class=\"prov-drawer text-xs\">"`)
-	}
-	if strings.Contains(body, `<details class="prov-drawer text-xs" open`) {
-		t.Error("footer provenance drawer must render closed (no open attribute)")
+	if got := doc.Find("footer details.prov-drawer").Length(); got != 0 {
+		t.Errorf("footer provenance drawer count = %d, want 0", got)
 	}
 }
 

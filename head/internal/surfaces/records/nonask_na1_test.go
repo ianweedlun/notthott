@@ -224,7 +224,10 @@ func TestNA1VendorMapCaptionProvenanceInDetails(t *testing.T) {
 	if !strings.Contains(vis, "1 position pin") {
 		t.Errorf("vendor map caption lost its pin count: %q", vis)
 	}
-	if !strings.Contains(raw, "world:eglink") || !strings.Contains(raw, eglinkBuild) {
-		t.Errorf("vendor detail lost world:eglink/build attribution from HTML (must stay inside <details>)")
+	if strings.Contains(raw, "world:eglink") || strings.Contains(raw, "data-page-prov-footer") || strings.Contains(raw, "prov-drawer") {
+		t.Errorf("vendor detail still renders removed world:eglink provenance chrome")
+	}
+	if !strings.Contains(raw, "Build "+eglinkBuild) {
+		t.Errorf("vendor detail lost clean version build attribution")
 	}
 }

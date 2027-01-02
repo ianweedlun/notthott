@@ -86,18 +86,16 @@ func TestSpellPageRendersRecipeBooksSectionFromReverseIndex(t *testing.T) {
 	if b.Length() != 1 || strings.TrimSpace(b.Text()) != "[Synthetic Recipe Book B]" {
 		t.Errorf("book 4002 link = %d %q", b.Length(), b.Text())
 	}
-	txt := sec.Text() + " " + doc.Find("footer details.prov-drawer").Text()
-	for _, want := range []string{
-		"2 recipe-book item source(s)",
-		"annot:foreverfraddons",
-		"Data from foreverfraddons/forever-db (GPL-3.0; CC BY-SA 4.0 parts)",
-		"ItemEffect",
-		"TriggerType=6",
-		"1.60.1.71619",
-	} {
-		if !strings.Contains(txt, want) {
-			t.Errorf("recipe-books section missing %q: %q", want, txt)
-		}
+	// Clean single-winner UI: the section renders the real held recipe-book
+	// count and links; provenance-only annotation strings are gone.
+	if txt := sec.Text(); !strings.Contains(txt, "2 recipe books") {
+		t.Errorf("recipe-books section missing clean count %q: %q", "2 recipe books", txt)
+	}
+	if n := doc.Find("details.prov-drawer").Length(); n != 0 {
+		t.Errorf("details.prov-drawer count = %d, want 0", n)
+	}
+	if n := doc.Find("[data-page-prov-footer]").Length(); n != 0 {
+		t.Errorf("data-page-prov-footer count = %d, want 0", n)
 	}
 	for _, banned := range []string{"availability gate", "wowhead", "/items/3090"} {
 		if strings.Contains(strings.ToLower(body), banned) {

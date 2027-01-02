@@ -298,12 +298,10 @@ func TestPolishSpell116TrainersTableAndRawJSON(t *testing.T) {
 	if !strings.Contains(outside, "26 trainers known") || strings.Contains(outside, "26 recorded trainers") {
 		t.Errorf("/spells/116 missing short human count line: %s", outside)
 	}
-	// Per-row source layers stay in the provenance drawer (details text).
-	for _, want := range []string{"annot:foreverfraddons", "per_npc_recorded", "EG observed"} {
-		_ = want
-	}
-	if !strings.Contains(inside, "per_npc_recorded") || !strings.Contains(inside, "annot:foreverfraddons") {
-		t.Errorf("/spells/116 provenance drawer missing per-row synthesis breakdown")
+	// Clean single-winner UI: per-row provenance breakdown is no longer
+	// rendered into page HTML.
+	if strings.Contains(raw, "per_npc_recorded") || strings.Contains(raw, "annot:foreverfraddons") {
+		t.Errorf("/spells/116 removed provenance breakdown leaked into clean page HTML")
 	}
 	// learned_from_items_unconfirmed JSON moved inside <details>.
 	if strings.Contains(outside, "item-learn-availability-gate-v1.6") {
@@ -359,15 +357,15 @@ func TestPolishItem10001EmptyPanelsModelAndProvenance(t *testing.T) {
 	if n := strings.Count(outside, "foreverfraddons"); n > 0 {
 		t.Errorf("/items/10001 outside <details> advertises foreverfraddons %d time(s)", n)
 	}
-	// Empty Sources panel and Source map bordered panel are gone outside <details>.
+	// Empty Sources panel and Source map section are gone from page HTML.
 	if strings.Contains(raw, `data-section="item-sources"`) {
 		t.Errorf("/items/10001 empty Sources panel should not render")
 	}
-	if strings.Contains(outside, "No verified world:questie source positions") {
-		t.Errorf("/items/10001 empty Source map caption visible outside <details>")
+	if strings.Contains(raw, "item-source-map") {
+		t.Errorf("/items/10001 item-source-map section should not render in clean UI")
 	}
-	if !strings.Contains(inside, "No verified world:questie source positions") {
-		t.Errorf("/items/10001 empty Source map caption missing from <details>")
+	if strings.Contains(raw, "No verified world:questie source positions") {
+		t.Errorf("/items/10001 empty Source map caption should not render in clean UI")
 	}
 	if strings.Contains(outside, "No item-source rows recorded") {
 		t.Errorf("/items/10001 empty Sources note visible outside <details>")
@@ -519,8 +517,8 @@ func TestPolishNPC4306LootCollapse(t *testing.T) {
 	if len(rows[0].SourceKey) > 0 && strings.Contains(lootBlock[:moreIdx], "<th>Source</th>") {
 		t.Errorf("/npcs/4306 uniform dropped_by loot table still renders a Source column")
 	}
-	if !strings.Contains(inside, "Source: dropped_by") {
-		t.Errorf("/npcs/4306 uniform loot source label missing from provenance drawer")
+	if strings.Contains(raw, "Source: dropped_by") || strings.Contains(inside, "annot:foreverfraddons") {
+		t.Errorf("/npcs/4306 removed provenance drawer chrome leaked into clean page HTML")
 	}
 	if !strings.Contains(raw, `data-loot-rate="drop rate unknown"`) || strings.Contains(raw, `data-loot-rate="0%"`) {
 		t.Errorf("/npcs/4306 drop rate unknown / never 0%% contract broken")

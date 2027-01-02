@@ -196,8 +196,8 @@ func TestDetailLabelsProvenanceJSONAndStatusCodes(t *testing.T) {
 	if got := doc.Find("#fields tbody tr").Length(); got != len(q.recs[0].Fields) {
 		t.Fatalf("field rows = %d, want %d (all statements)", got, len(q.recs[0].Fields))
 	}
-	if got := doc.Find("footer div[data-field]").Length(); got != len(q.recs[0].Fields) {
-		t.Fatalf("provenance drawers = %d, want per-field", got)
+	if got := doc.Find("footer details.prov-drawer").Length(); got != 0 {
+		t.Fatalf("provenance drawers = %d, want 0", got)
 	}
 	if got := doc.Find(`footer details.prov-drawer[open]`).Length(); got != 0 {
 		t.Fatalf("drawers open by default = %d, want 0", got)

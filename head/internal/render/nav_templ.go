@@ -640,7 +640,7 @@ func MobileNavMenu(meta PageMeta) templ.Component {
 				return templ_7745c5c3_Err
 			}
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 70, "<div><span>Sources</span> <b>shown on each entry</b></div></div><a class=\"navdrawer-link\" href=\"/whats-new\">What's new</a><div class=\"navdrawer-group\">Classes</div>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 70, "<div><span>Sources</span> <b>game data</b></div></div><a class=\"navdrawer-link\" href=\"/whats-new\">What's new</a><div class=\"navdrawer-group\">Classes</div>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}

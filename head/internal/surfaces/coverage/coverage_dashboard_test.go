@@ -108,12 +108,7 @@ func TestCoverageKPIStripMatchesMatrixAndDrawers(t *testing.T) {
 		t.Errorf("Missing section anchor id=missing count = %d, want 1", n)
 	}
 
-	// Build/release provenance moved into the footer provenance drawer.
-	footerProv := doc.Find("footer details.prov-drawer").Text()
-	if !strings.Contains(footerProv, "Build 1.60.1.71619") {
-		t.Errorf("footer provenance drawer missing build pin")
-	}
-	if !strings.Contains(footerProv, "1,000 statements") {
-		t.Errorf("footer provenance drawer missing statement count")
+	if n := doc.Find("footer details.prov-drawer").Length(); n != 0 {
+		t.Errorf("footer provenance drawer count = %d, want 0", n)
 	}
 }

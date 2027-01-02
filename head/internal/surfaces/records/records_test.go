@@ -398,15 +398,20 @@ func TestOfflineDetailPagesProvenanceEscapesAndEmptyMissing(t *testing.T) {
 	}
 	body := rec.Body.String()
 	doc := semtest.ParseHTML(t, body)
+	// Item detail: clean DOM keeps game values; escaping stays intact.
 	semtest.AssertRawContainsAll(t, body,
 		"Duskwoven Tunic",
 		"Uncommon (2)",
 		"0 (no minimum level)",
 		"not in export",
-		"Conflicting statements:",
-		"world:questie",
-		"conflict with layer=",
 	)
+	// Clean single-winner UI: provenance/conflict chrome is intentionally removed
+	// from page HTML — no footer drawer, no conflict drawer, no raw layer tokens.
+	for _, provOnly := range []string{"Conflicting statements:", "conflict with layer=", "world:questie", "data-page-prov-footer"} {
+		if strings.Contains(body, provOnly) {
+			t.Errorf("clean item detail page still rendered provenance chrome %q", provOnly)
+		}
+	}
 	// S4-A: the record page carries a live JSON link to /api/v1/{kind}/{id}.
 	if !strings.Contains(body, "/api/v1/items/10057") {
 		t.Errorf("GET /items/10057 missing JSON link /api/v1/items/10057")
@@ -417,8 +422,8 @@ func TestOfflineDetailPagesProvenanceEscapesAndEmptyMissing(t *testing.T) {
 	if strings.Contains(body, "conflict_value=") {
 		t.Errorf("GET /items/10057 still contains misleading conflict_value= label")
 	}
-	if doc.Find("footer details.prov-drawer").Length() != 1 {
-		t.Errorf("expected one footer provenance drawer, got %d", doc.Find("footer details.prov-drawer").Length())
+	if got := doc.Find("footer details.prov-drawer").Length(); got != 0 {
+		t.Errorf("clean UI: expected zero footer provenance drawers, got %d", got)
 	}
 
 	// Quest detail: client text escape-first + $b -> <br>, $n preserved, empty description, [Name] giver link
@@ -442,10 +447,18 @@ func TestOfflineDetailPagesProvenanceEscapesAndEmptyMissing(t *testing.T) {
 		"To Senani, $n.",
 		"empty — present, no text",
 		"[Sharptalon&#39;s Claw]",
-		"Conflicting statements:",
-		"world:polestar",
-		"5521",
 	)
+	// Clean single-winner UI: raw conflict/provenance values (typed_objectives
+	// conflict payload 5521, world:polestar layer, conflict drawer) no longer
+	// render into page HTML; the escaped game text above stays escaped.
+	for _, provOnly := range []string{"Conflicting statements:", "5521", "world:polestar", "conflict with layer=", "data-page-prov-footer"} {
+		if strings.Contains(qBody, provOnly) {
+			t.Errorf("clean quest detail page still rendered provenance chrome %q", provOnly)
+		}
+	}
+	if got := qDoc.Find("footer details.prov-drawer").Length(); got != 0 {
+		t.Errorf("clean UI: expected zero footer provenance drawers, got %d", got)
+	}
 	repCell := qDoc.Find("tr[data-field='reputation_rewards'] td").First()
 	if got := strings.TrimSpace(repCell.Find("a[href='/factions/47']").First().Text()); got != "[Ironforge]" {
 		t.Errorf("reputation_rewards faction 47 link text = %q, want [Ironforge]", got)

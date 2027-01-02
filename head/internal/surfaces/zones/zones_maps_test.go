@@ -185,8 +185,8 @@ func TestMapsGalleryHermetic200CountsArtAndBracketLinks(t *testing.T) {
 			t.Fatalf("banned provenance-brag phrase %q outside <details>", banned)
 		}
 	}
-	if !strings.Contains(body, `<details class="prov-drawer text-xs">`) {
-		t.Fatal("expected collapsed prov-drawer elements")
+	if strings.Contains(body, `<details class="prov-drawer`) {
+		t.Fatal("expected zero prov-drawer elements")
 	}
 }
 

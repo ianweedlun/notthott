@@ -302,8 +302,12 @@ func TestItemDiffHTMLDetailBadges(t *testing.T) {
 	if rawDrawer := doc.Find("details.diff-raw-fields"); rawDrawer.Length() != 1 || !strings.Contains(rawDrawer.Text(), "quality, subclass") {
 		t.Errorf("detail 102 raw compared fields missing from <details>: count=%d text=%q", rawDrawer.Length(), rawDrawer.Text())
 	}
-	if !strings.Contains(raw, "Diff status: changed") {
-		t.Errorf("detail 102 provenance drawer missing Diff status row")
+	// Clean single-winner UI: diff-status provenance rows no longer render.
+	if strings.Contains(raw, "Diff status:") {
+		t.Errorf("detail 102 still renders legacy Diff status provenance row")
+	}
+	if n := doc.Find("footer details.prov-drawer, footer [data-page-prov-footer]").Length(); n != 0 {
+		t.Errorf("detail 102 rendered provenance footer chrome (%d nodes)", n)
 	}
 	// unchanged detail 104: no badge, no no-verdict note.
 	_, raw104, doc104 := itemDiffHTMLGet(t, f, "/items/104", testLivePin)
@@ -334,19 +338,24 @@ func TestItemDiffPinGateMismatchHTMLAndAPI(t *testing.T) {
 	if doc.Find(".diff-verdict-badge, .diff-no-verdict").Length() != 0 {
 		t.Errorf("pin mismatch: expected zero badges/verdict notes on /items")
 	}
-	if strings.Count(raw, wantNote) != 1 {
-		t.Errorf("pin mismatch drawer note count = %d, want 1 (%s)", strings.Count(raw, wantNote), wantNote)
+	// Clean single-winner UI: the pin-gate note is no longer rendered into
+	// page provenance chrome.
+	if strings.Contains(raw, wantNote) {
+		t.Errorf("pin mismatch provenance note still rendered on /items (%s)", wantNote)
 	}
-	if doc.Find("footer [data-page-prov-footer]").Length() == 0 || !strings.Contains(doc.Find("footer [data-page-prov-footer]").Text(), wantNote) {
-		t.Errorf("pin mismatch note must render inside footer provenance drawer")
+	if n := doc.Find("footer details.prov-drawer, footer [data-page-prov-footer]").Length(); n != 0 {
+		t.Errorf("pin mismatch: provenance footer chrome rendered (%d nodes)", n)
 	}
 
-	_, _, docDetail := itemDiffHTMLGet(t, f, "/items/102", testLivePin)
+	_, detailRaw, docDetail := itemDiffHTMLGet(t, f, "/items/102", testLivePin)
 	if docDetail.Find(".diff-verdict-badge, .diff-no-verdict").Length() != 0 {
 		t.Errorf("pin mismatch: detail page rendered badges")
 	}
-	if !strings.Contains(docDetail.Find("footer [data-page-prov-footer]").Text(), wantNote) {
-		t.Errorf("pin mismatch: detail footer drawer missing note")
+	if strings.Contains(detailRaw, wantNote) {
+		t.Errorf("pin mismatch: detail page still rendered provenance note")
+	}
+	if n := docDetail.Find("footer details.prov-drawer, footer [data-page-prov-footer]").Length(); n != 0 {
+		t.Errorf("pin mismatch: detail provenance footer chrome rendered (%d nodes)", n)
 	}
 
 	// API on pin mismatch: diff_status = unavailable_pin_mismatch, rows omit diff_verdict.

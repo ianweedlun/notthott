@@ -39,7 +39,7 @@ func TestSharedChromeTypographyFloor(t *testing.T) {
 		t.Errorf("build chip class = %q, want text-xs", cls)
 	}
 
-	// 2. Global provenance drawer: summary, conflict badge, and body use text-xs.
+	// 2. Global provenance drawer emits no provenance chrome on pages.
 	var drawer strings.Builder
 	row := oracle2.FieldRow{
 		Kind:           "item",
@@ -55,32 +55,11 @@ func TestSharedChromeTypographyFloor(t *testing.T) {
 		t.Fatalf("render ProvenanceDrawer: %v", err)
 	}
 	drawerBody := drawer.String()
-	if strings.Contains(drawerBody, "text-[11px]") {
-		t.Errorf("ProvenanceDrawer output contains text-[11px]")
-	}
 	drawerDoc, err := goquery.NewDocumentFromReader(strings.NewReader(drawerBody))
 	if err != nil {
 		t.Fatalf("parse ProvenanceDrawer HTML: %v", err)
 	}
-	summary := drawerDoc.Find("details.prov-drawer > summary")
-	if summary.Length() != 1 {
-		t.Fatalf("details.prov-drawer > summary count = %d, want 1", summary.Length())
-	}
-	if cls, _ := summary.Attr("class"); !strings.Contains(cls, "text-xs") {
-		t.Errorf("drawer summary class = %q, want text-xs", cls)
-	}
-	badge := drawerDoc.Find("details.prov-drawer > summary .badge")
-	if badge.Length() != 1 {
-		t.Fatalf("conflict badge count = %d, want 1", badge.Length())
-	}
-	if cls, _ := badge.Attr("class"); !strings.Contains(cls, "text-xs") {
-		t.Errorf("conflict badge class = %q, want text-xs", cls)
-	}
-	body := drawerDoc.Find("details.prov-drawer > div")
-	if body.Length() != 1 {
-		t.Fatalf("drawer body count = %d, want 1", body.Length())
-	}
-	if cls, _ := body.Attr("class"); !strings.Contains(cls, "text-xs") {
-		t.Errorf("drawer body class = %q, want text-xs", cls)
+	if got := drawerDoc.Find("details.prov-drawer").Length(); got != 0 {
+		t.Fatalf("details.prov-drawer count = %d, want 0", got)
 	}
 }

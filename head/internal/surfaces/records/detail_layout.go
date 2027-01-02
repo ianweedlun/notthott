@@ -54,10 +54,7 @@ func detailSectionAnchors(vm DetailViewModel) []DetailAnchor {
 			add("#item-dropped-by", "Dropped by")
 		}
 		if vm.ItemSources != nil && (len(vm.ItemSources.Rows) > 0 || len(vm.ItemSources.QuestRewards) > 0) {
-			add("#item-sources", "Sources")
-		}
-		if vm.ItemSourceMap != nil && len(vm.ItemSourceMap.Maps) > 0 {
-			add("#item-source-map", "Source map")
+			add("#item-sources", "How to obtain")
 		}
 	case "spell":
 		if vm.Trainers != nil {
@@ -73,10 +70,7 @@ func detailSectionAnchors(vm DetailViewModel) []DetailAnchor {
 			add("#spell-recipe-books", "Recipe books")
 		}
 		if vm.ItemSources != nil && len(vm.ItemSources.Rows) > 0 {
-			add("#item-sources", "Sources")
-		}
-		if vm.ItemSourceMap != nil && len(vm.ItemSourceMap.Maps) > 0 {
-			add("#item-source-map", "Source map")
+			add("#item-sources", "How to obtain")
 		}
 	default:
 		return nil

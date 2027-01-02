@@ -118,8 +118,6 @@ func TestTrainerDetailVMRendersTrainerSurface(t *testing.T) {
 		"Set #7",
 		"Alchemy",
 		"Requires spell",
-		"prov-drawer",
-		"Provenance",
 		"/api/v1/trainers/927",
 		"server-derived, low confidence",
 	} {
