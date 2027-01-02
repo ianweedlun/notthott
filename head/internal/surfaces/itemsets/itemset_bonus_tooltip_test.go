@@ -62,7 +62,7 @@ func TestDetailBonusSpellLinksTooltipAttrsAndScript(t *testing.T) {
 
 	for href, want := range map[string]string{
 		"/spells/9346":  "[Arcanist's Focus]",
-		"/spells/26175": "[(name not available)]",
+		"/spells/26175": "[Spell #26175]",
 	} {
 		sel := doc.Find(`a[href="` + href + `"]`)
 		if sel.Length() != 1 {

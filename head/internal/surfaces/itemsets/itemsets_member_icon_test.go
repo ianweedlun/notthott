@@ -69,7 +69,7 @@ func TestDetailMemberIconsAndHoverTooltips(t *testing.T) {
 		text string
 	}{
 		{id: "16802", text: "[Arcanist Belt]"},
-		{id: "211506", text: "[(name not available)]"},
+		{id: "211506", text: "[Item #211506]"},
 		{id: "100", text: "[Test]"},
 	} {
 		sel := doc.Find(`a[href="/items/` + want.id + `"]`)
