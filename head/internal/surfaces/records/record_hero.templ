@@ -173,8 +173,6 @@ templ recSpellTooltipCard(vm DetailViewModel) {
 			for _, line := range spellHeroLines(vm) {
 				<div class={ recSpellHeroClass(line) } data-hero-field={ line.Property }>{ line.Text }</div>
 			}
-		} else {
-			<div class="empty-note rec-tt-sub">empty — present, no text</div>
 		}
 	</div>
 }

@@ -1542,7 +1542,7 @@ func formatAuraDisplay(s string) string {
 	clean := strings.Join(render.DecodeClientText(s), " ")
 	clean = strings.Join(strings.Fields(clean), " ")
 	if strings.Contains(clean, "$?") || strings.Contains(clean, "${") {
-		return "Client aura template with conditional expressions (variable values not computed; full template in provenance)"
+		return "Client aura template with conditional expressions (variable values not computed)"
 	}
 	out := reAuraVarToken.ReplaceAllString(clean, "[value]")
 	out = strings.TrimSpace(strings.ReplaceAll(out, "[value] .", "[value]."))
