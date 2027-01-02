@@ -200,6 +200,18 @@ func vendorPositionCoords(vm DetailViewModel) string {
 	return ""
 }
 
+// genericMarginFacts picks compact present fields for the margin Quick facts
+// block on generic record kinds (object and other non-hero detail kinds).
+func genericMarginFacts(vm DetailViewModel) []HeroFact {
+	return heroFactsFromSpecs(vm.Fields, [][2]string{
+		{"type", "Type"},
+		{"zone", "Zone"},
+		{"level", "Level"},
+		{"min_level", "Min level"},
+		{"item_level", "Item level"},
+	})
+}
+
 func vendorHeroFacts(vm DetailViewModel) []HeroFact {
 	var out []HeroFact
 	if z := vendorPositionZone(vm); z != nil && z.Name != "" {

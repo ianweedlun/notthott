@@ -58,11 +58,39 @@ templ RecMetaStrip(vm DetailViewModel) {
 
 templ RecSubNav(vm DetailViewModel) {
 	if anchors := detailSectionAnchors(vm); len(anchors) > 0 {
-		<nav class="rec-subnav" aria-label="On this page">
+		<nav class="rec-subnav tabrail sp-tabrail" aria-label="On this page">
 			for _, a := range anchors {
-				<a class="rec-subnav-a" href={ templ.SafeURL(a.Href) }>{ a.Label }</a>
+				<a class="rec-subnav-a tab" href={ templ.SafeURL(a.Href) }>{ a.Label }</a>
 			}
 		</nav>
+	}
+}
+
+// recMarginFacts renders compact hero/field facts as house .kv rows in the
+// right-hand margin column. It emits no element ids and no <h2> headings so
+// section anchors, unique-id checks and pinned heading counts stay untouched.
+templ recMarginFacts(facts []HeroFact) {
+	if len(facts) > 0 {
+		<div class="rec-margin-facts">
+			<p class="lbl">Quick facts</p>
+			for _, f := range facts {
+				<div class="kv">
+					<span>{ f.Label }</span>
+					<span>
+						if len(f.Links) > 0 {
+							for i, lnk := range f.Links {
+								if i > 0 {
+									{ " " }
+								}
+								@detailRecordLink(lnk.Href, lnk.Name, lnk.Quality)
+							}
+						} else {
+							{ f.Value }
+						}
+					</span>
+				</div>
+			}
+		</div>
 	}
 }
 
@@ -95,7 +123,7 @@ templ recItemSourcesCard(vm DetailViewModel) {
 }
 
 templ recItemTooltipCard(vm DetailViewModel) {
-	<div class="tooltip-hero rec-tooltip" data-hero-kind="item">
+	<div class="tooltip-hero rec-tooltip card" data-hero-kind="item">
 		<div class="rec-tt-top">
 			if vm.IconID > 0 {
 				if browseIconAvailable(vm.IconID) {
@@ -110,6 +138,7 @@ templ recItemTooltipCard(vm DetailViewModel) {
 				} else {
 					<h1 class="rec-tt-h1">{ heroName(vm) }</h1>
 				}
+				<div class="krow">Item · #{ vm.ID }</div>
 				if vm.TypeLine != "" {
 					<div class="rec-tt-sub">{ vm.TypeLine }</div>
 				}
@@ -125,7 +154,7 @@ templ recItemTooltipCard(vm DetailViewModel) {
 }
 
 templ recSpellTooltipCard(vm DetailViewModel) {
-	<div class="tooltip-hero spell-tooltip-hero rec-tooltip" data-hero-kind="spell">
+	<div class="tooltip-hero spell-tooltip-hero rec-tooltip card" data-hero-kind="spell">
 		<div class="rec-tt-top">
 			if vm.IconID > 0 {
 				if browseIconAvailable(vm.IconID) {
@@ -136,6 +165,7 @@ templ recSpellTooltipCard(vm DetailViewModel) {
 			}
 			<div class="min-w-0">
 				<h1 class="rec-tt-h1 rec-tt-spell">{ heroName(vm) }</h1>
+				<div class="krow">Spell · #{ vm.ID }</div>
 				<div class="rec-tt-sub">Spell</div>
 			</div>
 		</div>
@@ -151,8 +181,8 @@ templ recSpellTooltipCard(vm DetailViewModel) {
 
 templ recQuestHeroCard(vm DetailViewModel) {
 	<div class="quest-hero-card rec-quest-card" data-hero-kind="quest">
-		<div class="rec-quest-sub">Quest #{ vm.ID }</div>
 		<h1 class="rec-quest-h1">{ heroName(vm) }</h1>
+		<div class="krow">Quest · #{ vm.ID }</div>
 		if vm.SummaryLine != "" {
 			<p class="rec-quest-line">{ vm.SummaryLine }</p>
 		}
@@ -184,201 +214,204 @@ templ recDiffNotes(vm DetailViewModel) {
 templ recItemDetail(vm DetailViewModel) {
 	<div class="rec-hero rec-hero-3c">
 		<div class="rec-hero-tip">@recItemTooltipCard(vm)</div>
-		<div class="rec-hero-sum">
-			<div class="hero-sum-card rec-sumcard">
-				if facts := itemHeroFacts(vm); len(facts) > 0 {
-					@recFactGrid(facts)
+		if vm.ItemDiffBadge != nil && vm.ItemDiffBadge.ShowBadge {
+			<div class="rec-diff-notes">@recItemDiffNotes(vm)</div>
+		}
+	</div>
+	<hr class="rule"/>
+	<div class="cols rec-detail-cols">
+		<div class="main">
+			<div class="sec-flow">
+				<div class="pair-grid">
+					<section class="rec-sec sec-card" id="rec-key-facts" aria-labelledby="rec-key-facts-h">
+						<h2 id="rec-key-facts-h" class="rec-h2">Key facts</h2>
+						if facts := itemHeroFacts(vm); len(facts) > 0 {
+							@RecKeyFactsList(facts)
+						} else {
+							<p class="rec-missing">Not recorded</p>
+						}
+					</section>
+				</div>
+				if vm.ItemStats != nil {
+					@ItemStatsSection(*vm.ItemStats)
 				}
-				if vm.ItemDiffBadge != nil && vm.ItemDiffBadge.ShowBadge {
-					<div class="rec-diff-notes">@recItemDiffNotes(vm)</div>
+				if vm.ItemSpellEffects != nil {
+					@ItemSpellEffectsSection(*vm.ItemSpellEffects)
 				}
-				@RecMetaStrip(vm)
+				if len(vm.ItemSets) > 0 {
+					@ItemSetSection(vm.ItemSets)
+				}
+				if vm.ItemTeaches != nil {
+					@ItemTeachesSection(*vm.ItemTeaches)
+				}
+				if vm.ItemCraftedBy != nil {
+					@ItemCraftedBySection(*vm.ItemCraftedBy)
+				}
+				if vm.ItemSoldBy != nil {
+					@ItemSoldBySection(*vm.ItemSoldBy)
+				}
+				if vm.ItemDroppedBy != nil {
+					@ItemDroppedBySection(*vm.ItemDroppedBy)
+				}
+				if vm.ItemSources != nil {
+					@ItemSourcesSection(*vm.ItemSources)
+				}
+				if vm.Vendor != nil {
+					@VendorExtrasSections(*vm.Vendor)
+				}
+				<div class="rec-drawers">
+					if vm.Model != nil {
+						@ModelViewerSection(vm.Model)
+					}
+					@detailFieldsDrawer(vm)
+				</div>
 			</div>
+		</div>
+		<div class="margin">
+			@recMarginFacts(itemHeroFacts(vm))
+			@RecMetaStrip(vm)
 		</div>
 	</div>
 	@RecSubNav(vm)
-	<div class="sec-flow">
-		<div class="pair-grid">
-			<section class="rec-sec sec-card" id="rec-key-facts" aria-labelledby="rec-key-facts-h">
-				<h2 id="rec-key-facts-h" class="rec-h2">Key facts</h2>
-				if facts := itemHeroFacts(vm); len(facts) > 0 {
-					@RecKeyFactsList(facts)
-				} else {
-					<p class="rec-missing">Not recorded</p>
-				}
-			</section>
-		</div>
-		if vm.ItemStats != nil {
-			@ItemStatsSection(*vm.ItemStats)
-		}
-		if vm.ItemSpellEffects != nil {
-			@ItemSpellEffectsSection(*vm.ItemSpellEffects)
-		}
-		if len(vm.ItemSets) > 0 {
-			@ItemSetSection(vm.ItemSets)
-		}
-		if vm.ItemTeaches != nil {
-			@ItemTeachesSection(*vm.ItemTeaches)
-		}
-		if vm.ItemCraftedBy != nil {
-			@ItemCraftedBySection(*vm.ItemCraftedBy)
-		}
-		if vm.ItemSoldBy != nil {
-			@ItemSoldBySection(*vm.ItemSoldBy)
-		}
-		if vm.ItemDroppedBy != nil {
-			@ItemDroppedBySection(*vm.ItemDroppedBy)
-		}
-		if vm.ItemSources != nil {
-			@ItemSourcesSection(*vm.ItemSources)
-		}
-		if vm.Vendor != nil {
-			@VendorExtrasSections(*vm.Vendor)
-		}
-		<div class="rec-drawers">
-			if vm.Model != nil {
-				@ModelViewerSection(vm.Model)
-			}
-			@detailFieldsDrawer(vm)
-		</div>
-	</div>
 }
 
 templ recSpellDetail(vm DetailViewModel) {
 	<div class="rec-hero rec-hero-3c">
 		<div class="rec-hero-tip">@recSpellTooltipCard(vm)</div>
-		<div class="rec-hero-sum">
-			<div class="hero-sum-card rec-sumcard">
-				if facts := spellHeroFacts(vm); len(facts) > 0 {
-					@recFactGrid(facts)
+		if vm.ItemDiffBadge != nil && vm.ItemDiffBadge.ShowBadge {
+			<div class="rec-diff-notes">@recDiffNotes(vm)</div>
+		} else {
+			@recDiffNotes(vm)
+		}
+	</div>
+	<hr class="rule"/>
+	<div class="cols rec-detail-cols">
+		<div class="main">
+			<div class="sec-flow">
+				if vm.Trainers != nil && len(vm.Trainers.Rows) > 0 {
+					@SpellTaughtBySection(*vm.Trainers)
+				} else if vm.Trainers != nil {
+					@SpellTrainersSection(*vm.Trainers)
 				}
-				if vm.ItemDiffBadge != nil && vm.ItemDiffBadge.ShowBadge {
-					<div class="rec-diff-notes">@recDiffNotes(vm)</div>
-				} else {
-					@recDiffNotes(vm)
+				if vm.TrainerMap != nil {
+					@SpellTrainerMapSection(*vm.TrainerMap)
 				}
-				@RecMetaStrip(vm)
+				if vm.RankFamily != nil {
+					@SpellRankClassicSection(*vm.RankFamily)
+				}
+				if vm.Trainers != nil {
+					@SpellRecipeBooksSection(*vm.Trainers)
+				}
+				if vm.ItemSources != nil {
+					@ItemSourcesSection(*vm.ItemSources)
+				}
+				if vm.Vendor != nil {
+					@VendorExtrasSections(*vm.Vendor)
+				}
+				<div class="rec-drawers">
+					if vm.Model != nil {
+						@ModelViewerSection(vm.Model)
+					}
+					@detailFieldsDrawer(vm)
+				</div>
 			</div>
+		</div>
+		<div class="margin">
+			@recMarginFacts(spellHeroFacts(vm))
+			@RecMetaStrip(vm)
 		</div>
 	</div>
 	@RecSubNav(vm)
-	<div class="sec-flow">
-		if vm.Trainers != nil && len(vm.Trainers.Rows) > 0 {
-			@SpellTaughtBySection(*vm.Trainers)
-		} else if vm.Trainers != nil {
-			@SpellTrainersSection(*vm.Trainers)
-		}
-		if vm.TrainerMap != nil {
-			@SpellTrainerMapSection(*vm.TrainerMap)
-		}
-		if vm.RankFamily != nil {
-			@SpellRankClassicSection(*vm.RankFamily)
-		}
-		if vm.Trainers != nil {
-			@SpellRecipeBooksSection(*vm.Trainers)
-		}
-		if vm.ItemSources != nil {
-			@ItemSourcesSection(*vm.ItemSources)
-		}
-		if vm.Vendor != nil {
-			@VendorExtrasSections(*vm.Vendor)
-		}
-		<div class="rec-drawers">
-			if vm.Model != nil {
-				@ModelViewerSection(vm.Model)
-			}
-			@detailFieldsDrawer(vm)
-		</div>
-	</div>
 }
 
 templ recQuestDetail(vm DetailViewModel) {
 	<div class="rec-hero rec-hero-3c">
 		<div class="rec-hero-tip">@recQuestHeroCard(vm)</div>
-		<div class="rec-hero-sum">
-			<div class="hero-sum-card rec-sumcard">
-				if facts := questHeroFacts(vm); len(facts) > 0 {
-					@recFactGrid(facts)
+		if vm.ItemDiffBadge != nil && vm.ItemDiffBadge.ShowBadge {
+			<div class="rec-diff-notes">@recDiffNotes(vm)</div>
+		} else {
+			@recDiffNotes(vm)
+		}
+	</div>
+	<hr class="rule"/>
+	<div class="cols rec-detail-cols">
+		<div class="main">
+			<div class="sec-flow">
+				<div class="pair-grid">
+					<section class="rec-sec sec-card quest-objective" id="quest-objective" aria-label="Objective" data-quest-objective="1">
+						<h2 class="rec-h2">Objective</h2>
+						if obj := questObjectiveText(vm.Fields); obj != "" {
+							<p class="obj-text">@render.ClientText(obj)</p>
+						} else {
+							<p class="rec-missing">Not recorded</p>
+						}
+						for _, l := range questEndpointLines(vm.Fields) {
+							@recQuestEndpointLine(l)
+						}
+					</section>
+					if vm.QuestRewards != nil {
+						@W7QuestRewardsSection(*vm.QuestRewards)
+					} else {
+						<section class="rec-sec sec-card" id="quest-rewards" data-section="quest-rewards">
+							<h2 class="rec-h2">Rewards</h2>
+							<p class="rec-muted">No structured rewards recorded.</p>
+						</section>
+					}
+				</div>
+				if vm.QuestLocations != nil && len(vm.QuestLocations.Maps) > 0 {
+					@QuestLocationsSection(*vm.QuestLocations)
 				}
-				if vm.ItemDiffBadge != nil && vm.ItemDiffBadge.ShowBadge {
-					<div class="rec-diff-notes">@recDiffNotes(vm)</div>
-				} else {
-					@recDiffNotes(vm)
+				<div class="pair-grid">
+					if vm.QuestSteps != nil {
+						@QuestStepsSection(*vm.QuestSteps)
+					}
+					if vm.QuestChain != nil {
+						@QuestChainCard(*vm.QuestChain, chainQCheckBuildVM(vm.ID, vm.Name, *vm.QuestChain))
+					}
+				</div>
+				if vm.QuestStarterItems != nil {
+					@QuestStarterItemsSection(*vm.QuestStarterItems)
 				}
-				@RecMetaStrip(vm)
+				if vm.QuestObjectStarters != nil {
+					@QuestObjectStartersSection(*vm.QuestObjectStarters)
+				}
+				if vm.ObjectStarterExtraQuests != nil {
+					@ObjectStarterExtraQuestsSection(*vm.ObjectStarterExtraQuests)
+				}
+				if vm.Vendor != nil {
+					@VendorExtrasSections(*vm.Vendor)
+				}
+				if vm.Trainers != nil {
+					@SpellTrainersSection(*vm.Trainers)
+					@SpellRecipeBooksSection(*vm.Trainers)
+				}
+				if vm.TrainerMap != nil {
+					@SpellTrainerMapSection(*vm.TrainerMap)
+				}
+				if vm.NPCQuests != nil {
+					@W7NPCQuestsSection(*vm.NPCQuests)
+				}
+				<div class="rec-drawers">
+					if vm.Model != nil {
+						@ModelViewerSection(vm.Model)
+					}
+					@detailFieldsDrawer(vm)
+				</div>
 			</div>
+		</div>
+		<div class="margin">
+			@recMarginFacts(questHeroFacts(vm))
+			@RecMetaStrip(vm)
 		</div>
 	</div>
 	@RecSubNav(vm)
-	<div class="sec-flow">
-		<div class="pair-grid">
-			<section class="rec-sec sec-card quest-objective" id="quest-objective" aria-label="Objective" data-quest-objective="1">
-				<h2 class="rec-h2">Objective</h2>
-				if obj := questObjectiveText(vm.Fields); obj != "" {
-					<p class="obj-text">@render.ClientText(obj)</p>
-				} else {
-					<p class="rec-missing">Not recorded</p>
-				}
-				for _, l := range questEndpointLines(vm.Fields) {
-					@recQuestEndpointLine(l)
-				}
-			</section>
-			if vm.QuestRewards != nil {
-				@W7QuestRewardsSection(*vm.QuestRewards)
-			} else {
-				<section class="rec-sec sec-card" id="quest-rewards" data-section="quest-rewards">
-					<h2 class="rec-h2">Rewards</h2>
-					<p class="rec-muted">No structured rewards recorded.</p>
-				</section>
-			}
-		</div>
-		if vm.QuestLocations != nil && len(vm.QuestLocations.Maps) > 0 {
-			@QuestLocationsSection(*vm.QuestLocations)
-		}
-		<div class="pair-grid">
-			if vm.QuestSteps != nil {
-				@QuestStepsSection(*vm.QuestSteps)
-			}
-			if vm.QuestChain != nil {
-				@QuestChainCard(*vm.QuestChain, chainQCheckBuildVM(vm.ID, vm.Name, *vm.QuestChain))
-			}
-		</div>
-		if vm.QuestStarterItems != nil {
-			@QuestStarterItemsSection(*vm.QuestStarterItems)
-		}
-		if vm.QuestObjectStarters != nil {
-			@QuestObjectStartersSection(*vm.QuestObjectStarters)
-		}
-		if vm.ObjectStarterExtraQuests != nil {
-			@ObjectStarterExtraQuestsSection(*vm.ObjectStarterExtraQuests)
-		}
-		if vm.Vendor != nil {
-			@VendorExtrasSections(*vm.Vendor)
-		}
-		if vm.Trainers != nil {
-			@SpellTrainersSection(*vm.Trainers)
-			@SpellRecipeBooksSection(*vm.Trainers)
-		}
-		if vm.TrainerMap != nil {
-			@SpellTrainerMapSection(*vm.TrainerMap)
-		}
-		if vm.NPCQuests != nil {
-			@W7NPCQuestsSection(*vm.NPCQuests)
-		}
-		<div class="rec-drawers">
-			if vm.Model != nil {
-				@ModelViewerSection(vm.Model)
-			}
-			@detailFieldsDrawer(vm)
-		</div>
-	</div>
 }
 
 templ recNPCDetail(vm DetailViewModel) {
 	<div class="rec-hero rec-hero-4a">
 		<div class="zhead rec-npc-head">
-			<div class="rec-npc-sub">{ npcHeroSubline(vm) }</div>
 			<h1 class="rec-npc-h1">{ heroName(vm) }</h1>
+			<div class="krow rec-npc-sub">{ npcHeroSubline(vm) }</div>
 			<div class="z-meta rec-npc-meta">
 				if lvl := npcLevelText(vm); lvl != "" {
 					<span>Level { lvl }</span>
@@ -398,74 +431,71 @@ templ recNPCDetail(vm DetailViewModel) {
 				}
 			</div>
 		</div>
-		<div class="hero-sum-card rec-sumcard">
-			if facts := npcHeroFacts(vm); len(facts) > 0 {
-				@recFactGrid(facts)
-			}
+	</div>
+	<hr class="rule"/>
+	<div class="cols rec-detail-cols">
+		<div class="main">
+			<div class="sec-flow">
+				if vm.Locations != nil && locationsSectionHasContent(*vm.Locations) {
+					@LocationsSection(*vm.Locations)
+				}
+				if vm.NPCLoot != nil {
+					@NPCLootSection(*vm.NPCLoot)
+				}
+				if vm.NPCVendorStock != nil {
+					@NPCVendorStockSection(*vm.NPCVendorStock)
+				}
+				if vm.NPCServices != nil {
+					@NPCServicesSection(*vm.NPCServices)
+				}
+				if vm.NPCProfessionRanks != nil {
+					@NPCProfessionRanksSection(*vm.NPCProfessionRanks)
+				}
+				if vm.NPCTaughtSpells != nil && len(vm.NPCTaughtSpells.Entries) > 0 {
+					@NPCTaughtSpellsSection(*vm.NPCTaughtSpells)
+				}
+				if vm.NPCQuests != nil {
+					@W7NPCQuestsSection(*vm.NPCQuests)
+				}
+				<div class="rec-drawers">
+					if vm.Model != nil {
+						@ModelViewerSection(vm.Model)
+					}
+					@detailFieldsDrawer(vm)
+				</div>
+			</div>
+		</div>
+		<div class="margin">
+			@recMarginFacts(npcHeroFacts(vm))
 			@RecMetaStrip(vm)
 		</div>
-	</div>
-	if (vm.Locations != nil && locationsSectionHasContent(*vm.Locations)) || vm.NPCLoot != nil || vm.NPCVendorStock != nil {
-		<div class={ "rec-split-a map-split-a" + recNPCSplitClass(vm) }>
-			if vm.Locations != nil && locationsSectionHasContent(*vm.Locations) {
-				@LocationsSection(*vm.Locations)
-			}
-			if vm.NPCLoot != nil || vm.NPCVendorStock != nil {
-				<div class="rec-main-col rec-main-card">
-					if vm.NPCLoot != nil {
-						@NPCLootSection(*vm.NPCLoot)
-					}
-					if vm.NPCVendorStock != nil {
-						@NPCVendorStockSection(*vm.NPCVendorStock)
-					}
-				</div>
-			}
-		</div>
-	}
-	if vm.NPCServices != nil || vm.NPCProfessionRanks != nil || vm.NPCQuests != nil || vm.NPCTaughtSpells != nil {
-		<div class="sec-flow rec-extra-flow">
-			if vm.NPCServices != nil {
-				@NPCServicesSection(*vm.NPCServices)
-			}
-			if vm.NPCProfessionRanks != nil {
-				@NPCProfessionRanksSection(*vm.NPCProfessionRanks)
-			}
-			if vm.NPCTaughtSpells != nil && len(vm.NPCTaughtSpells.Entries) > 0 {
-				@NPCTaughtSpellsSection(*vm.NPCTaughtSpells)
-			}
-			if vm.NPCQuests != nil {
-				@W7NPCQuestsSection(*vm.NPCQuests)
-			}
-		</div>
-	}
-	<div class="rec-drawers">
-		if vm.Model != nil {
-			@ModelViewerSection(vm.Model)
-		}
-		@detailFieldsDrawer(vm)
 	</div>
 }
 
 templ recVendorDetail(vm DetailViewModel) {
 	<div class="rec-hero rec-hero-4a">
 		<div class="zhead rec-npc-head">
-			<div class="rec-npc-sub">VENDOR #{ vm.ID }</div>
 			<h1 class="rec-npc-h1">{ heroName(vm) }</h1>
+			<div class="krow rec-npc-sub">VENDOR #{ vm.ID }</div>
 			if vm.Vendor != nil {
 				@VendorHeaderSummary(*vm.Vendor)
 			}
 		</div>
-		<div class="hero-sum-card rec-sumcard">
-			if facts := vendorHeroFacts(vm); len(facts) > 0 {
-				@recFactGrid(facts)
-			}
-			@RecMetaStrip(vm)
-		</div>
 	</div>
-	if vm.Vendor != nil {
-		@VendorExtrasSections(*vm.Vendor)
-	}
-	<div class="rec-drawers">
-		@vendorFieldsDrawer(vm)
+	<hr class="rule"/>
+	<div class="cols rec-detail-cols">
+		<div class="main">
+			<div class="sec-flow">
+				if vm.Vendor != nil {
+					@VendorExtrasSections(*vm.Vendor)
+				}
+				<div class="rec-drawers">
+					@vendorFieldsDrawer(vm)
+				</div>
+			</div>
+		</div>
+		<div class="margin">
+			@recMarginFacts(vendorHeroFacts(vm))
+		</div>
 	</div>
 }
