@@ -23,31 +23,36 @@ func AbsSAmount(effectBasePointsF float64) float64 {
 	return math.Abs(effectBasePointsF)
 }
 
-// DoTTotalAmount computes a candidate $o total for integer-tick DoTs from
+// DoTTotalAmount computes a $o DoT total under the ORACLE v1.3 exact-product
+// integer-total guard (owner-delegated cross-reference verification) from
 // unmodified, hotfix-applied client DB2 base values (basePoints =
 // SpellEffect.EffectBasePointsF, auraPeriodMs = SpellEffect.EffectAuraPeriod,
 // durationMs = SpellDuration.Duration via SpellMisc.DurationIndex — never
 // character spell power, never talent multipliers, never tooltip coefficients
 // such as Corruption's 0.2 note).
 //
-// Returns (abs(basePoints)*ticks, true) only when auraPeriodMs > 0, durationMs > 0,
-// and durationMs/auraPeriodMs is an exact positive integer (ratio within 1e-9 of
-// math.Round(ticks)). Otherwise returns (0, false): non-integer tick formatting
-// is intentionally left unresolved per owner 5A discipline.
-//
-// Rules v1.2 row 5A currently keeps $o unmapped in production. This is a tested
-// evidence-gated recipe candidate for owner rules-bump review ONLY.
+// Returns (rounded, true) for rounded = math.Round(q) with
+// q = math.Abs(basePoints)*durationMs/auraPeriodMs iff auraPeriodMs > 0,
+// durationMs > 0, basePoints != 0, all inputs and q are finite, rounded > 0,
+// and math.Abs(q-rounded) < 1e-6 (exact integer total). Otherwise returns
+// (0, false): fractional totals, non-positive period/duration, zero base, and
+// NaN/Inf inputs stay unresolved (never rounded or emitted as 0).
 func DoTTotalAmount(basePoints, auraPeriodMs, durationMs float64) (float64, bool) {
-	if !(auraPeriodMs > 0) || !(durationMs > 0) {
+	if math.IsNaN(basePoints) || math.IsInf(basePoints, 0) ||
+		math.IsNaN(auraPeriodMs) || math.IsInf(auraPeriodMs, 0) ||
+		math.IsNaN(durationMs) || math.IsInf(durationMs, 0) {
 		return 0, false
 	}
-	ticks := durationMs / auraPeriodMs
-	if math.IsNaN(ticks) || math.IsInf(ticks, 0) {
+	if !(auraPeriodMs > 0) || !(durationMs > 0) || basePoints == 0 {
 		return 0, false
 	}
-	rounded := math.Round(ticks)
-	if rounded <= 0 || math.Abs(ticks-rounded) > 1e-9 {
+	q := math.Abs(basePoints) * durationMs / auraPeriodMs
+	if math.IsNaN(q) || math.IsInf(q, 0) {
 		return 0, false
 	}
-	return math.Abs(basePoints) * rounded, true
+	rounded := math.Round(q)
+	if rounded <= 0 || math.Abs(q-rounded) >= 1e-6 {
+		return 0, false
+	}
+	return rounded, true
 }

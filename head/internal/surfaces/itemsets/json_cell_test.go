@@ -173,8 +173,8 @@ func TestDetailPageStructuredFieldsSummarizedAndRawInDrawer(t *testing.T) {
 	}
 
 	// Member/bonus section markup stays untouched: link text, placeholders, tooltips attrs.
-	if got := strings.TrimSpace(doc.Find(`a[href="/items/211506"]`).Text()); got != "[(name not available)]" {
-		t.Errorf("unnamed member link text = %q, want [(name not available)]", got)
+	if got := strings.TrimSpace(doc.Find(`a[href="/items/211506"]`).Text()); got != "[Item #211506]" {
+		t.Errorf("unnamed member link text = %q, want [Item #211506]", got)
 	}
 	for _, want := range []string{`data-notthott="item:16802"`, `data-notthott="item:211506"`, `data-notthott="spell:9346"`} {
 		if !strings.Contains(body, want) {
