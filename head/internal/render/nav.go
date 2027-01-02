@@ -123,15 +123,40 @@ func DatabaseGroups() []IntentGroup {
 // here. DatabaseGroups itself stays intact: the home intent card grid, the
 // sitemaps and the footer taxonomy still list those surfaces.
 func HeaderDatabaseGroups() []IntentGroup {
-	out := make([]IntentGroup, 0, len(DatabaseGroups()))
-	for _, g := range DatabaseGroups() {
+	src := DatabaseGroups()
+	out := make([]IntentGroup, 0, len(src))
+	for _, g := range src {
 		ng := g
-		ng.Links = nil
+		ng.Links = make([]SurfaceLink, 0, len(g.Links)+1)
 		for _, l := range g.Links {
 			if l.Href == "/whats-new" {
 				continue
 			}
 			ng.Links = append(ng.Links, l)
+		}
+		if ng.Key == "professions-services" {
+			hasProfessions := false
+			for _, l := range ng.Links {
+				if l.Href == "/professions" {
+					hasProfessions = true
+					break
+				}
+			}
+			if !hasProfessions {
+				prof := SurfaceLink{Label: "Professions", Href: "/professions", Glyph: "hammer"}
+				// Insert before Trainers (front of group if Trainers absent).
+				pos := 0
+				for i, l := range ng.Links {
+					if l.Href == "/trainers" {
+						pos = i
+						break
+					}
+					pos = i + 1
+				}
+				ng.Links = append(ng.Links, SurfaceLink{})
+				copy(ng.Links[pos+1:], ng.Links[pos:])
+				ng.Links[pos] = prof
+			}
 		}
 		out = append(out, ng)
 	}
@@ -185,6 +210,7 @@ func FooterLinks() []SurfaceLink {
 		{Label: "Mounts", Href: "/mounts"},
 		{Label: "Events", Href: "/events"},
 		{Label: "Consumables", Href: "/consumables"},
+		{Label: "Professions", Href: "/professions"},
 		{Label: "Trainers", Href: "/trainers"},
 		{Label: "Vendors", Href: "/vendors"},
 		{Label: "What's new", Href: "/whats-new"},
