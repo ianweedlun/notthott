@@ -7,6 +7,108 @@ import (
 	"github.com/ianweedlun/notthott/head/internal/render"
 )
 
+templ zonesNightStyle() {
+	<style type="text/css">
+/* Spellbook Pages (Night) — cascade-appended after legacy S7 rules and HouseStyle. */
+.sp .zn-night { color: var(--ink); font-family: var(--serif); line-height: 1.5; background: transparent; }
+.sp .zn-night.wrap-wide, .sp .zn-night.wrap-detail { max-width: 100%; width: 100%; padding: 0; margin: 0; background: transparent; border: none; box-shadow: none; }
+.sp .zn-night .breadcrumbs, .sp .zn-night .breadcrumbs ul, .sp .zn-night .breadcrumbs li { font-family: var(--sans); font-size: 12px; color: var(--ink-2); background: transparent; }
+.sp .zn-night .breadcrumbs a { color: var(--ink-2); text-decoration: none; }
+.sp .zn-night .breadcrumbs a:hover { color: var(--gold-2); }
+.sp .zn-night a { color: var(--link); }
+.sp .zn-night a:hover { color: var(--gold-2); }
+.sp .zn-night h1.zn-h1, .sp .zn-night .zn-idx-hd h1 { font-family: var(--serif); font-size: 38px; font-weight: 700; line-height: 1.08; letter-spacing: -0.01em; color: var(--ink); margin: 6px 0 8px; }
+.sp .zn-night .krow { margin: 0 0 8px; color: var(--ink-2); }
+.sp .zn-night .z-sub.zn-sub.krow { font-family: var(--sans); font-size: 12px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; color: var(--ink-2); margin: 0 0 8px; }
+.sp .zn-night .zn-sub-line { font-family: var(--serif); font-size: 16px; line-height: 1.5; color: var(--ink-2); margin: 4px 0 0; max-width: 72ch; }
+.sp .zn-night form.bfilters-clean { background-color: #1b1610; border: 1px solid var(--rule); border-radius: 3px; padding: 12px 14px; gap: 10px; margin: 14px 0; align-items: flex-end; }
+.sp .zn-night .zn-fg { min-width: 0; }
+.sp .zn-night .zn-fg-lab { font-family: var(--sans); font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-2); }
+.sp .zn-night form.bfilters-clean .zn-select, .sp .zn-night form.bfilters-clean .zn-input { background-color: #241c14; border: 1px solid var(--rule-2); border-radius: 2px; color: var(--ink); font-family: var(--sans); font-size: 13px; height: 36px; box-shadow: none; }
+.sp .zn-night form.bfilters-clean .zn-btn-f { background-color: var(--ox); color: #f6e9d4; border: 1px solid #5c1f12; border-radius: 3px; font-family: var(--sans); font-size: 13px; font-weight: 700; height: 36px; padding: 0 16px; box-shadow: none; }
+.sp .zn-night form.bfilters-clean .zn-btn-f:hover { background-color: #b5442a; color: #f6e9d4; }
+.sp .zn-night form.bfilters-clean .zn-clear { color: var(--link); font-family: var(--sans); font-size: 13px; min-height: 36px; display: inline-flex; align-items: center; text-decoration: underline; }
+.sp .zn-night .rmeta { font-family: var(--sans); font-size: 13px; color: var(--ink-2); font-variant-numeric: tabular-nums; margin: 10px 0 8px; }
+.sp .zn-night .rmeta strong { color: var(--ink); font-weight: 600; }
+.sp .zn-night table.results.grid { display: table; width: 100%; max-width: 100%; border-collapse: collapse; background: transparent; background-image: none; border: none; }
+.sp .zn-night table.results.grid > thead { display: table-header-group; }
+.sp .zn-night table.results.grid > tbody { display: table-row-group; }
+.sp .zn-night table.results.grid tr { display: table-row; }
+.sp .zn-night table.results.grid th, .sp .zn-night table.results.grid td { display: table-cell; }
+.sp .zn-night table.results.grid th { font-family: var(--sans); font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-2); text-align: left; padding: 6px 10px 6px 0; border-bottom: 1px solid var(--rule-2); background: transparent; white-space: nowrap; }
+.sp .zn-night table.results.grid td { font-size: 14.5px; color: var(--ink); padding: 8px 10px 8px 0; border-bottom: 1px dotted var(--rule); vertical-align: middle; background: transparent; }
+.sp .zn-night table.results.grid tbody tr:hover td { background-color: rgba(201,168,106,.045); background: rgba(201,168,106,.045); }
+.sp .zn-night table.results.grid th.text-right, .sp .zn-night table.results.grid td.text-right { text-align: right; }
+.sp .zn-night .zn-level-cell { color: var(--ink-2); font-family: var(--mono); font-size: 13px; font-variant-numeric: tabular-nums; }
+.sp .zn-night .zn-id-cell { color: var(--ink-2); font-family: var(--mono); font-size: 12px; }
+.sp .zn-night table.results.grid tbody a { color: var(--link); font-weight: 600; text-decoration: underline; text-decoration-color: rgba(227,199,148,.35); text-underline-offset: 3px; }
+.sp .zn-night table.results.grid tbody a:hover { color: var(--gold-2); }
+.sp .zn-night .empty-note { color: var(--ink-2); font-family: var(--sans); font-size: 14px; }
+.sp .zn-night .empty-note a { color: var(--link); }
+.sp .zn-night .zhead.zn-zhead, .sp .zn-night .sec-card.zn-card, .sp .zn-night .hero-sum-card.zn-hero-sum { background-color: #1b1610; background: #1b1610; border: 1px solid var(--rule); border-radius: 3px; box-shadow: none; }
+.sp .zn-night .zhead { background: #1b1610; border: 1px solid var(--rule); border-radius: 3px; padding: 16px 20px; }
+.sp .zn-night .zn-zmeta { font-family: var(--sans); font-size: 13px; color: var(--ink-2); display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: baseline; margin: 0; }
+.sp .zn-night .zn-zmeta .level-range { color: var(--ink); font-weight: 600; }
+.sp .zn-night .zn-sep { color: var(--ink-3); }
+.sp .zn-night .fact-grid .fg-cell { border-bottom: 1px dotted var(--rule); }
+.sp .zn-night .fact-grid .fg-cell dt { font-family: var(--sans); font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-2); }
+.sp .zn-night .fact-grid .fg-cell dd { font-family: var(--serif); font-size: 16px; font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; }
+.sp .zn-night .meta-strip { color: var(--ink-2); font-family: var(--sans); }
+.sp .zn-night .meta-strip .id-mono { font-family: var(--mono); color: var(--ink-2); background: transparent; border: 1px solid var(--rule); border-radius: 2px; }
+.sp .zn-night .sec-card.zn-map-card { background-color: #1b1610; border: 1px solid var(--rule); border-radius: 3px; }
+.sp .zn-night .sec-card > h2, .sp .zn-night .zn-h2, .sp .zn-night .zn-page .zn-h2 { font-family: var(--sans); font-size: 13px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--gold); margin: 0 0 10px; }
+.sp .zn-night .zone-map figcaption { font-family: var(--sans); font-size: 12px; color: var(--ink-2); }
+.sp .zn-night .zone-map-stage { border-radius: 2px; background-color: #221b11 !important; border: 1px solid var(--rule) !important; }
+.sp .zn-night .zone-map-stage .zm-btn { background: rgba(28,19,13,.92); border: 1px solid var(--rule-2); color: var(--ink); border-radius: 3px; }
+.sp .zn-night .zone-map-stage .zm-btn:hover { background: #2a1d12; border-color: var(--gold); }
+.sp .zn-night .zone-map-stage .zm-status { background: rgba(28,19,13,.92); border: 1px solid var(--rule-2); color: var(--ink-2); border-radius: 3px; }
+.sp .zn-night .zn-map-toggles { font-family: var(--sans); font-size: 12px; }
+.sp .zn-night .zn-link-quiet { color: var(--link); font-size: 12px; text-decoration: underline; text-underline-offset: 3px; }
+.sp .zn-night .zn-link-quiet:hover { color: var(--gold-2); }
+.sp .zn-night .zn-rare-legend { color: var(--ink-2); font-family: var(--sans); font-size: 12px; }
+.sp .zn-night .bfilters.zn-layer-bar { border-top: 1px solid var(--rule); border-radius: 0; background: transparent; padding: 10px 0 0; margin: 12px 0 0; }
+.sp .zn-night .zn-layer-lab { font-family: var(--sans); font-size: 12px; color: var(--ink-2); }
+.sp .zn-night select.zn-select { background-color: #241c14; border: 1px solid var(--rule-2); border-radius: 2px; color: var(--ink); font-family: var(--sans); font-size: 13px; height: 34px; box-shadow: none; }
+.sp .zn-night .zn-btn-quiet { background-color: transparent; border: 1px solid var(--rule-2); color: var(--ink); font-family: var(--sans); font-size: 12px; border-radius: 3px; padding: 5px 12px; height: 34px; box-shadow: none; }
+.sp .zn-night .zn-btn-quiet:hover { border-color: var(--gold); color: var(--gold-2); background: transparent; }
+.sp .zn-night .zn-list li, .sp .zn-night .zn-qlist li, .sp .zn-night .zn-roster li { border-bottom: 1px dotted var(--rule); color: var(--ink); font-size: 14.5px; }
+.sp .zn-night .zn-meta-inline { color: var(--ink-2); font-family: var(--sans); font-size: 12px; }
+.sp .zn-night .zn-note { color: var(--ink-2); font-family: var(--sans); font-size: 12px; }
+.sp .zn-night .zn-empty { color: var(--ink-2); }
+.sp .zn-night .drawers-stack .zn-drawer { background-color: #1b1610; border: 1px solid var(--rule); border-radius: 3px; box-shadow: none; }
+.sp .zn-night details.zn-drawer > summary, .sp .zn-night .zn-page details.zn-drawer > summary { font-family: var(--sans); font-size: 13px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--ink); padding: 12px 14px; background: transparent; }
+.sp .zn-night details.zn-drawer > summary:hover { background-color: #221b11; color: var(--gold-2); }
+.sp .zn-night details.zn-drawer[open] > summary { border-bottom: 1px solid var(--rule); }
+.sp .zn-night .zn-drawer-body { color: var(--ink-2); }
+.sp .zn-night .zn-drawer-body p, .sp .zn-night .zn-drawer-note { color: var(--ink-2); font-family: var(--sans); font-size: 12.5px; }
+.sp .zn-night table.grid { display: table; width: 100%; max-width: 100%; border-collapse: collapse; background: transparent; background-image: none; border: none; }
+.sp .zn-night table.grid > thead { display: table-header-group; }
+.sp .zn-night table.grid > tbody { display: table-row-group; }
+.sp .zn-night table.grid tr { display: table-row; }
+.sp .zn-night table.grid th, .sp .zn-night table.grid td { display: table-cell; }
+.sp .zn-night table.grid th { font-family: var(--sans); font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-2); text-align: left; border-bottom: 1px solid var(--rule-2); background: transparent; background-image: none; }
+.sp .zn-night table.grid td { color: var(--ink); border-bottom: 1px dotted var(--rule); background: transparent; background-image: none; }
+.sp .zn-night table.grid tbody tr:hover td { background-color: rgba(201,168,106,.045); }
+.sp .zn-night .zn-drawer table.grid th, .sp .zn-night .zn-drawer table.grid td { text-align: left; font-size: 12.5px; border-bottom: 1px dotted var(--rule); }
+.sp .zn-night .zn-drawer table.grid th { border-bottom: 1px solid var(--rule-2); }
+.sp .zn-night .zn-drawer table.grid a { font-size: 12.5px; color: var(--link); }
+.sp .zn-night .zn-muted { color: var(--ink-2); }
+.sp .zn-night .missing { color: var(--note); font-style: normal; }
+.sp .zn-night input[type="checkbox"] { accent-color: var(--ox); width: 16px; height: 16px; }
+.sp .zn-night .pager a.btn { background-color: transparent; background-image: none; border: 1px solid var(--rule-2); color: var(--ink); border-radius: 3px; font-family: var(--sans); font-size: 13px; box-shadow: none; min-height: 36px; height: auto; padding: 7px 14px; }
+.sp .zn-night .pager a.btn:hover { border-color: var(--gold); color: var(--gold-2); background-color: transparent; }
+.sp .zn-night .pager .pmeta { font-family: var(--mono); font-size: 12px; color: var(--ink-2); }
+@media (max-width: 1000px) {
+  .sp .zn-night h1.zn-h1, .sp .zn-night .zn-idx-hd h1 { font-size: 30px; }
+}
+@media (max-width: 767px) {
+  .sp .zn-night table.results.grid th, .sp .zn-night table.results.grid td { white-space: normal; }
+  .sp .zn-night table.results.grid th.col-id, .sp .zn-night table.results.grid td.col-id { display: none; }
+  .sp .zn-night .zn-page .drawers-stack table.grid, .sp .zn-night .zn-page .zn-drawer table.grid { table-layout: fixed !important; width: 100% !important; min-width: 0 !important; }
+}
+	</style>
+}
+
 templ BrowsePage(meta render.PageMeta, vm BrowseViewModel) {
 	@render.Shell(meta) {
 		<style>
@@ -45,7 +147,8 @@ templ BrowsePage(meta render.PageMeta, vm BrowseViewModel) {
   .zn-idx table.results th, .zn-idx table.results td { padding-right: 8px; font-size: 13px; }
 }
 		</style>
-		<div class="wrap-wide space-y-5">
+		@zonesNightStyle()
+		<div class="wrap-wide zn-night space-y-5">
 			<div class="breadcrumbs text-xs text-base-content/70">
 				<ul>
 					<li><a href="/">Home</a></li>
@@ -55,12 +158,13 @@ templ BrowsePage(meta render.PageMeta, vm BrowseViewModel) {
 			<div class="zn-idx">
 				<div class="zn-idx-hd">
 					<h1 class="text-2xl font-semibold tracking-tight">Zones</h1>
+					<div class="krow">Browse · Zones</div>
 					if !vm.HasFilters && vm.Total > 0 {
 						<p class="zn-sub-line text-sm text-base-content/75" data-zone-browse-summary>{ zoneBrowseSubtitle(vm) }</p>
 					}
 				</div>
 				<form
-					class="bfilters bfilters-clean"
+					class="bfilters bfilters-clean filters"
 					method="get"
 					action="/zones"
 					hx-get="/zones"
@@ -90,9 +194,11 @@ templ BrowsePage(meta render.PageMeta, vm BrowseViewModel) {
 						</label>
 					}
 					<button type="submit" class="bf-btn zn-btn-f">Filter</button>
-					if vm.HasFilters {
-						<a class="bf-clear zn-clear" href="/zones">Clear filters</a>
-					}
+					<span id="bf-clear-slot" style="display:contents">
+						if vm.HasFilters {
+							<a class="bf-clear zn-clear" href="/zones" hx-get="/zones" hx-target="#browse-results" hx-swap="outerHTML" hx-push-url="true">Clear filters</a>
+						}
+					</span>
 				</form>
 				@BrowseResults(vm)
 				@filterHistorySync()
@@ -145,7 +251,7 @@ templ BrowseResults(vm BrowseViewModel) {
 				Showing <strong>{ fmt.Sprintf("%d–%d", vm.Start, vm.End) }</strong> of <strong>{ render.FormatInt(vm.Total) }</strong> results
 			</p>
 			<div class="zn-table-scroll overflow-x-auto">
-				<table class="table table-sm results w-full">
+				<table class="table table-sm results w-full grid">
 					<thead>
 						<tr class="border-neutral">
 							<th scope="col" class="text-left">Zone</th>
@@ -650,7 +756,6 @@ templ ZoneMap(vm DetailViewModel) {
 templ zoneHeadBand(vm DetailViewModel) {
 	<div class="zn-headband">
 		<div class="zhead zn-zhead">
-			<div class="z-sub zn-sub">Zone #{ vm.ID }</div>
 			<h1 class="zn-h1">
 				if vm.Name != "" {
 					{ vm.Name }
@@ -658,6 +763,7 @@ templ zoneHeadBand(vm DetailViewModel) {
 					Zone #{ vm.ID }
 				}
 			</h1>
+			<div class="z-sub zn-sub krow">Zone #{ vm.ID }</div>
 			<p class="z-meta zn-zmeta text-sm text-base-content/80">
 				<span class="level-range">{ vm.LevelText }</span>
 				<span class="zn-sep" aria-hidden="true">·</span>
@@ -775,7 +881,7 @@ templ zoneFieldsDrawer(vm DetailViewModel) {
 		<div class="zn-drawer-body">
 			<section aria-label="Record fields" class="zn-fields">
 				<div class="zn-tablewrap">
-					<table class="table table-sm zn-table zn-fields-table">
+					<table class="table table-sm zn-table zn-fields-table grid">
 						<thead>
 							<tr class="border-neutral">
 								<th class="w-40">Field</th>
@@ -908,7 +1014,8 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
   .zn-page .zn-qlist { columns: 1; }
 }
 		</style>
-		<div class="wrap-detail zn-page space-y-6">
+		@zonesNightStyle()
+		<div class="wrap-detail zn-page zn-night space-y-6">
 			<div class="breadcrumbs text-xs text-base-content/70">
 				<ul>
 					<li><a href="/">Home</a></li>

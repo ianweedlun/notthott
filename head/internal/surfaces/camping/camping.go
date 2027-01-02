@@ -233,6 +233,16 @@ type PageVM struct {
 	StationCanon     string
 }
 
+// campingObjectCount counts the camping objects actually rendered across the
+// page's profession sections so the header meta line reports the shown count.
+func campingObjectCount(vm PageVM) int {
+	n := 0
+	for _, sec := range vm.Sections {
+		n += len(sec.Objects)
+	}
+	return n
+}
+
 func professionHref(profession string) string {
 	if profession == "" {
 		return "/camping"

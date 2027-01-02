@@ -66,9 +66,9 @@ type IndexVM struct {
 	MissingLabels []string
 	// DetailHeaders heads the per-row secondary table rendered inside the
 	// collapsed counting drawer; empty means no secondary table.
-	DetailHeaders   []string
-	Notes           [][]string
-	Lead            string
+	DetailHeaders []string
+	Notes         [][]string
+	Lead          string
 	// ProvenanceLead is the full dataset-merge/provenance sentence rendered
 	// verbatim inside the closed counting drawer; the visible Lead stays a
 	// one-line player summary.
@@ -263,16 +263,27 @@ func orDash(s string) string {
 // indexCellClass returns the optional per-column CSS class for the header/cell
 // at index i, or "" when none is configured.
 func indexCellClass(vm IndexVM, i int) string {
+	base := ""
 	if i >= 0 && i < len(vm.CellClasses) {
-		return vm.CellClasses[i]
+		base = vm.CellClasses[i]
 	}
-	return ""
+	// /vendors has two columns (Vendor | Items): the secondary non-link Items
+	// column carries an explicit mobile-hide class on both <th> and <td> so
+	// narrow viewports can collapse it while <td> stays in the DOM.
+	if vm.Kind == "vendors" && i == 0 {
+		if base != "" {
+			return base + " col-vendor-items"
+		}
+		return "col-vendor-items"
+	}
+	return base
 }
 
 // indexTableClass returns the table class list for a layer index: the shared
-// house hooks plus the S4 A unframed .res-t rhythm and a per-kind hook.
+// house hooks plus the S4 A unframed .res-t rhythm and a per-kind hook, with
+// house .grid layered alongside (never replacing sources-table/res-t).
 func indexTableClass(vm IndexVM) string {
-	base := "sources-table li-table res-t"
+	base := "sources-table li-table res-t grid"
 	switch vm.Kind {
 	case "vendors":
 		return base + " vendors-idx-table"

@@ -41,17 +41,57 @@ templ campingStyle() {
 		.camp-recipes a { font-size: 14px; overflow-wrap: anywhere; word-break: normal; }
 		.camp-empty { background: #14161a; border: 1px solid #2e3239; border-radius: 12px; padding: 14px; font-size: 14px; color: #e8e9ec; }
 		.camp-empty p { margin: 0; font-size: 14px; }
+
+		/* Spellbook Pages (Night) overrides — appended after legacy rules. */
+		.sp .camp { color: var(--ink); font-family: var(--serif); font-size: 15px; max-width: 100%; min-width: 0; }
+		.sp .camp h1 { font-family: var(--serif); font-size: 38px; font-weight: 700; line-height: 1.08; letter-spacing: -.01em; margin: 0 0 8px; color: var(--ink); }
+		.sp .camp .krow { font-family: var(--sans); font-size: 12px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; color: var(--ink-2); margin: 4px 0 10px; }
+		.sp .camp .camp-desc { font-family: var(--serif); font-size: 16.5px; line-height: 1.5; color: var(--ink); margin: 0 0 8px; max-width: 72ch; }
+		.sp .camp p.camp-credit { font-family: var(--sans); font-size: 12px; line-height: 1.5; color: var(--ink-2); margin: 6px 0 0; }
+		.sp .camp .meta { font-family: var(--sans); font-size: 13px; color: var(--ink-2); display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 12px 0 0; }
+		.sp .camp a { color: var(--link); text-decoration: underline; text-decoration-color: rgba(227,199,148,.4); text-underline-offset: 3px; }
+		.sp .camp a:hover { color: var(--gold-2); text-decoration-color: var(--gold); }
+		.sp .camp-filters.filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; border: 1px solid var(--rule); background-color: #1b1610; padding: 12px 14px; border-radius: 3px; margin: 14px 0 16px; min-width: 0; }
+		.sp .camp-filters a.camp-pill,
+		.sp a.camp-pill { display: inline-block; font-family: var(--sans); font-size: 13px; color: var(--ink-2); border: 1px solid var(--rule-2); border-radius: 999px; padding: 6px 12px; background-color: #221a12; background-image: none; text-decoration: none; box-shadow: none; overflow-wrap: anywhere; max-width: 100%; box-sizing: border-box; }
+		.sp .camp-filters a.camp-pill:hover,
+		.sp a.camp-pill:hover { color: var(--ink); border-color: var(--gold); text-decoration: none; }
+		.sp .camp-filters a.camp-pill.camp-active,
+		.sp a.camp-pill.camp-active { background-color: var(--ox); color: #f6e9d4; border-color: #5c1f12; font-weight: 700; text-decoration: none; }
+		.sp .camp-section { background-color: #1b1610; background-image: none; border: 1px solid var(--rule); border-radius: 3px; padding: 16px 18px; margin: 0 0 16px; min-width: 0; box-sizing: border-box; box-shadow: none; }
+		.sp .camp h2 { font-family: var(--sans); font-size: 13px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--gold); margin: 0 0 12px; overflow-wrap: break-word; }
+		.sp .camp-grid { display: grid; grid-template-columns: 1fr; gap: 12px; min-width: 0; }
+		@media (min-width: 720px) { .sp .camp-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+		.sp .camp-card { background-color: #221b13; background-image: none; border: 1px solid var(--rule); border-radius: 3px; padding: 14px 16px; min-width: 0; box-sizing: border-box; }
+		.sp .camp-row { display: flex; align-items: flex-start; gap: 10px; min-width: 0; }
+		.sp .camp-icon { border: 1px solid var(--rule-2); border-radius: 3px; overflow: hidden; flex: none; }
+		.sp .camp-iconimg { width: 24px; height: 24px; border-radius: 3px; display: block; }
+		.sp .camp a.camp-name { font-family: var(--serif); font-size: 15px; font-weight: 600; color: var(--link); text-decoration: none; overflow-wrap: break-word; word-break: normal; line-height: 1.35; }
+		.sp .camp a.camp-name:hover { color: var(--gold-2); text-decoration: underline; }
+		.sp .camp .camp-meta { font-family: var(--sans); font-size: 12px; color: var(--ink-2); margin-top: 3px; }
+		.sp .camp p.camp-effect { font-family: var(--serif); font-size: 14.5px; color: var(--ink); margin: 8px 0 0; line-height: 1.5; }
+		.sp .camp p.camp-reagents { font-family: var(--serif); font-size: 14px; color: var(--ink-2); margin: 8px 0 0; line-height: 1.5; overflow-wrap: break-word; word-break: normal; }
+		.sp .camp p.camp-reagents a { color: var(--link); }
+		.sp .camp .camp-details { margin-top: 10px; font-family: var(--sans); font-size: 12px; color: var(--ink-2); }
+		.sp .camp .camp-details > summary { cursor: pointer; font-family: var(--sans); font-size: 12px; color: var(--ink-2); min-height: 22px; }
+		.sp .camp .camp-details-body,
+		.sp .camp .camp-details-body p { font-family: var(--sans); font-size: 12px; line-height: 1.55; color: var(--ink-2); overflow-wrap: anywhere; word-break: normal; }
+		.sp .camp-recipes a { font-size: 14.5px; color: var(--link); overflow-wrap: anywhere; word-break: normal; }
+		.sp .camp-empty { background-color: #1b1610; border: 1px solid var(--rule); border-radius: 3px; padding: 14px 16px; font-size: 14.5px; color: var(--ink); margin-top: 14px; }
+		.sp .camp-empty p { margin: 0; font-family: var(--serif); font-size: 15px; color: var(--ink); }
+		@media (max-width: 767px) {
+			.sp .camp h1 { font-size: 30px; }
+			.sp .camp-section { padding: 14px; }
+		}
 	</style>
 }
 
 templ CampingPage(meta render.PageMeta, vm PageVM) {
 	@render.Shell(meta) {
 		@campingStyle()
-		<div class="camp" style="max-width:1100px; margin:0 auto; padding:16px 12px 32px; min-width:0; box-sizing:border-box">
-			<div style="font-size:12px; color:#9aa0a8; margin-bottom:8px">
-				<a href="/" style="color:#8fb3e8">Home</a> <span aria-hidden="true">/</span> Camping
-			</div>
+		<div class="camp">
 			<h1>Camping</h1>
+			<div class="krow">Browse · Camping</div>
 			<p class="camp-desc">
 				Camping items are useful objects you can place or use outdoors and around camp — tents, wells, fires, anvils and similar gear.
 				Each profession crafts its own camp objects; the skill line below each item shows the profession level needed, followed by the materials it takes.
@@ -63,12 +103,13 @@ templ CampingPage(meta render.PageMeta, vm PageVM) {
 					<p>Camping data is not loaded yet.</p>
 				</div>
 			} else {
-				<nav class="camp-filters" aria-label="Filter by profession">
+				<p class="meta camp-count">{ fmt.Sprintf("%d", campingObjectCount(vm)) } camping objects shown</p>
+				<nav class="camp-filters filters" aria-label="Filter by profession">
 					for _, pf := range vm.Professions {
 						if pf.Active {
-							<a class="camp-pill camp-active" href={ pf.Href } aria-current="page">{ pf.Name }</a>
+							<a class="camp-pill chip on camp-active" href={ pf.Href } aria-current="page">{ pf.Name }</a>
 						} else {
-							<a class="camp-pill" href={ pf.Href }>{ pf.Name }</a>
+							<a class="camp-pill chip" href={ pf.Href }>{ pf.Name }</a>
 						}
 					}
 				</nav>
@@ -76,7 +117,7 @@ templ CampingPage(meta render.PageMeta, vm PageVM) {
 					<section class="camp-section" aria-label="Recipes for station">
 						<h2>Recipes requiring { vm.StationCanon }</h2>
 						if len(vm.Recipes) == 0 {
-							<p style="font-size:13px; color:#b0b6be; margin:0">No named recipes are listed for this station yet.</p>
+							<p class="camp-meta">No named recipes are listed for this station yet.</p>
 						} else {
 							<div class="camp-recipes">
 								for _, rec := range vm.Recipes {
@@ -100,6 +141,7 @@ templ CampingPage(meta render.PageMeta, vm PageVM) {
 				if len(vm.Sections) == 0 {
 					<div class="camp-empty">
 						<p>No camping objects match this filter.</p>
+						<p class="camp-empty-clear"><a class="chip" href="/camping">Clear filters</a></p>
 					</div>
 				}
 				for _, sec := range vm.Sections {
@@ -158,9 +200,9 @@ templ CampingPage(meta render.PageMeta, vm PageVM) {
 						<div class="camp-stations">
 							for _, st := range vm.Stations {
 								if st.Active {
-									<a class="camp-pill camp-active" href={ st.Href } aria-current="page">{ fmt.Sprintf("%s (%d recipes)", st.Name, st.Count) }</a>
+									<a class="camp-pill chip on camp-active" href={ st.Href } aria-current="page">{ fmt.Sprintf("%s (%d recipes)", st.Name, st.Count) }</a>
 								} else {
-									<a class="camp-pill" href={ st.Href }>{ fmt.Sprintf("%s (%d recipes)", st.Name, st.Count) }</a>
+									<a class="camp-pill chip" href={ st.Href }>{ fmt.Sprintf("%s (%d recipes)", st.Name, st.Count) }</a>
 								}
 							}
 						</div>
