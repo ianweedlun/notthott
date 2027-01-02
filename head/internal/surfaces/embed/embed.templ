@@ -2,81 +2,144 @@ package embed
 
 import "github.com/ianweedlun/notthott/head/internal/render"
 
+templ embedHouseStyle() {
+	<style type="text/css">
+		.sp .embed-house { color: var(--ink); min-width: 0; }
+		.sp .embed-house .breadcrumbs { font-family: var(--sans); font-size: 12px; color: var(--ink-2); margin: 0 0 8px; padding: 0; }
+		.sp .embed-house .breadcrumbs a { color: var(--ink-2); text-decoration: none; }
+		.sp .embed-house .breadcrumbs a:hover { color: var(--gold-2); text-decoration: underline; }
+		.sp .embed-house .cols { margin-top: 4px; align-items: stretch; }
+		.sp .embed-house .cols > .main { width: 100%; max-width: 76ch; min-width: 0; }
+		@media (max-width: 1000px) { .sp .embed-house .cols > .main { max-width: 100%; } }
+		.sp .embed-house section { min-width: 0; margin: 0 0 20px; scroll-margin-top: 72px; }
+		.sp .embed-house p { color: var(--ink); max-width: 68ch; overflow-wrap: break-word; }
+		.sp .embed-house .embed-note { color: var(--ink-2); font-size: 15px; line-height: 1.5; }
+		.sp .embed-house .embed-sub { font-size: 14.5px; font-weight: 600; color: var(--gold-2); margin: 12px 0 6px; }
+		.sp .embed-house pre { display: block; background-color: #191410; color: var(--ink); border: 1px solid var(--rule); border-radius: 3px; padding: 12px 14px; margin: 0 0 12px; max-width: 100%; width: 100%; box-sizing: border-box; overflow-x: auto; font-family: var(--mono); font-size: 12.5px; line-height: 1.55; white-space: pre; }
+		.sp .embed-house pre code { font-family: inherit; font-size: inherit; color: inherit; background: transparent; }
+		.sp .embed-house code { font-family: var(--mono); font-size: 13px; color: var(--gold-2); overflow-wrap: anywhere; }
+		.sp .embed-house pre code { overflow-wrap: normal; }
+		.sp .embed-house .embed-tablewrap { overflow-x: auto; max-width: 100%; min-width: 0; border-bottom: 1px solid var(--rule); }
+		.sp .embed-house table.grid { font-size: 14px; }
+		.sp .embed-house table.grid td code { font-size: 12px; color: var(--ink); overflow-wrap: anywhere; }
+		.sp .embed-house ul { padding-left: 22px; margin: 0 0 12px; color: var(--ink); max-width: 68ch; }
+		.sp .embed-house ul li { font-size: 15px; line-height: 1.55; margin-bottom: 6px; }
+		.sp .embed-house .embed-try a { display: inline-block; margin: 2px 10px 2px 0; }
+		.sp .embed-house .margin a { overflow-wrap: anywhere; }
+		.sp .embed-house .margin .kv span:last-child { font-size: 12px; }
+	</style>
+}
+
 templ EmbedPage(vm EmbedViewModel) {
 	@render.Shell(vm.Meta) {
-		<div class="wrap-detail space-y-6">
-			<div class="breadcrumbs text-xs text-base-content/70">
+		@embedHouseStyle()
+		<div class="embed-house">
+			<div class="breadcrumbs">
 				<ul>
 					<li><a href="/">Home</a></li>
 					<li>Embed</li>
 				</ul>
 			</div>
-			<h1 class="text-2xl font-semibold tracking-tight">Embeddable tooltips</h1>
-			<p class="text-sm text-base-content/80 max-w-prose">
+			<h1>Embeddable tooltips</h1>
+			<div class="krow">Developers · Embed</div>
+			<p class="lead" style="margin-top:6px">
 				Mark any link with a <code>data-notthott</code> attribute and load one script.
 				Hovering, focusing, or (on touch screens) tapping the link shows a tooltip
 				fetched from this server's read-only JSON API: the record name (coloured by
 				the item quality in the data), key facts, and an honest provenance line.
 				No API key, no cookies, no analytics.
 			</p>
-			<pre class="overflow-x-auto bg-base-300 border border-neutral rounded-box p-3 text-xs font-mono"><code>{ vm.ExampleSnippet }</code></pre>
+			<hr class="rule"/>
 
-			<section class="space-y-2">
-				<h2 class="text-lg font-semibold">Supported kinds</h2>
-				<div class="overflow-x-auto bg-base-200 border border-neutral rounded-box">
-					<table class="table table-sm">
-						<thead>
-							<tr>
-								<th>Kind</th>
-								<th>Attribute value</th>
-								<th>JSON → record page</th>
-							</tr>
-						</thead>
-						<tbody>
+			<div class="cols">
+				<div class="main">
+					<section aria-label="Script and markup" id="embed-code">
+						<h2 class="sec">Script &amp; markup</h2>
+						<p class="embed-note">Load the self-contained script once per page, then mark record links with <code>data-notthott="kind:id"</code>:</p>
+						<pre>{ "<script src=\"/embed/tooltips.js\" defer></script>" }</pre>
+						<p class="embed-note">Full snippet for every supported kind (served from this site's public origin):</p>
+						<pre class="overflow-x-auto"><code>{ vm.ExampleSnippet }</code></pre>
+					</section>
+
+					<section aria-label="Supported kinds" id="embed-kinds">
+						<h2 class="sec">Supported kinds</h2>
+						<div class="overflow-x-auto embed-tablewrap">
+							<table class="grid">
+								<thead>
+									<tr>
+										<th>Kind</th>
+										<th>Attribute value</th>
+										<th>JSON → record page</th>
+									</tr>
+								</thead>
+								<tbody>
+									for _, row := range vm.Kinds {
+										<tr>
+											<td>{ row.Kind }</td>
+											<td><code>data-notthott="{ row.attribute() }"</code></td>
+											<td>
+												<code>/api/v1/{ row.Plural }/&#123;id&#125;</code> →
+												<code>/{ row.Plural }/&#123;id&#125;</code>
+											</td>
+										</tr>
+									}
+								</tbody>
+							</table>
+						</div>
+					</section>
+
+					<section aria-label="How it behaves" id="embed-behavior">
+						<h2 class="sec">How it behaves</h2>
+						<ul>
+							<li>Shows on <b>hover</b> and on <b>keyboard focus</b>; <b>Escape</b> hides it. On touch screens the first tap shows the tooltip and the next tap follows the link.</li>
+							<li>Works at 390px wide: the tooltip is capped at the viewport width and kept on screen.</li>
+							<li>Fetches <code>GET /api/v1/&lt;plural&gt;/&lt;id&gt;</code> from the origin that served <code>tooltips.js</code>, without credentials. CORS is <code>GET</code>/<code>HEAD</code> only.</li>
+							<li>An unknown ID renders an explicit “Not available in this build” tooltip — never invented data.</li>
+						</ul>
+					</section>
+
+					<section aria-label="Attribution" id="embed-attribution">
+						<h2 class="sec">Attribution</h2>
+						<p class="embed-note">Every tooltip carries this line, linked to the record page:</p>
+						<p><b>{ vm.Attribution }</b></p>
+						<p class="embed-note">
+							Keep it. The full machine-readable contract is at
+							<a href="/api/v1/openapi.json">/api/v1/openapi.json</a>.
+						</p>
+					</section>
+
+					<section aria-label="Try it here" id="embed-try">
+						<h2 class="sec">Try it here</h2>
+						<p class="embed-try">
+							Hover, focus, or tap a record:
 							for _, row := range vm.Kinds {
-								<tr>
-									<td class="font-mono text-xs">{ row.Kind }</td>
-									<td><code>data-notthott="{ row.attribute() }"</code></td>
-									<td class="font-mono text-xs">
-										<code>/api/v1/{ row.Plural }/&#123;id&#125;</code> →
-										<code>/{ row.Plural }/&#123;id&#125;</code>
-									</td>
-								</tr>
+								<a href={ templ.URL(row.path()) } data-notthott={ row.attribute() }>[{ row.Name }]</a>{ " " }
 							}
-						</tbody>
-					</table>
+						</p>
+					</section>
 				</div>
-			</section>
 
-			<section class="space-y-2">
-				<h2 class="text-lg font-semibold">How it behaves</h2>
-				<ul class="text-sm text-base-content/80 list-disc pl-5 space-y-1">
-					<li>Shows on <b>hover</b> and on <b>keyboard focus</b>; <b>Escape</b> hides it. On touch screens the first tap shows the tooltip and the next tap follows the link.</li>
-					<li>Works at 390px wide: the tooltip is capped at the viewport width and kept on screen.</li>
-					<li>Fetches <code>GET /api/v1/&lt;plural&gt;/&lt;id&gt;</code> from the origin that served <code>tooltips.js</code>, without credentials. CORS is <code>GET</code>/<code>HEAD</code> only.</li>
-					<li>An unknown ID renders an explicit “Not available in this build” tooltip — never invented data.</li>
-				</ul>
-			</section>
-
-			<section class="space-y-2">
-				<h2 class="text-lg font-semibold">Attribution</h2>
-				<p class="text-sm text-base-content/80">Every tooltip carries this line, linked to the record page:</p>
-				<p class="text-sm"><b>{ vm.Attribution }</b></p>
-				<p class="text-sm text-base-content/80">
-					Keep it. The full machine-readable contract is at
-					<a class="link link-primary" href="/api/v1/openapi.json">/api/v1/openapi.json</a>.
-				</p>
-			</section>
-
-			<section class="space-y-2">
-				<h2 class="text-lg font-semibold">Try it here</h2>
-				<p class="text-sm text-base-content/80">
-					Hover, focus, or tap a record:
-					for _, row := range vm.Kinds {
-						<a class="link link-hover" href={ templ.URL(row.path()) } data-notthott={ row.attribute() }>[{ row.Name }]</a>{ " " }
-					}
-				</p>
-			</section>
+				<aside class="margin" aria-label="On this page">
+					<p class="lbl">On this page</p>
+					<div class="stack">
+						<div><a href="#embed-code">Script &amp; markup</a></div>
+						<div><a href="#embed-kinds">Supported kinds</a></div>
+						<div><a href="#embed-behavior">How it behaves</a></div>
+						<div><a href="#embed-attribution">Attribution</a></div>
+						<div><a href="#embed-try">Try it here</a></div>
+					</div>
+					<p class="lbl" style="margin-top:20px">Quick facts</p>
+					<div class="kv"><span>Script</span><span>/embed/tooltips.js</span></div>
+					<div class="kv"><span>Kinds</span><span>{ len(vm.Kinds) }</span></div>
+					<div class="kv"><span>Auth</span><span>none</span></div>
+					<div class="kv"><span>Build</span><span>{ vm.BuildVersion }</span></div>
+					<p class="lbl" style="margin-top:20px">Related</p>
+					<div class="stack">
+						<div><a href="/developers">Data &amp; API guide</a></div>
+						<div><a href="/api/v1/openapi.json">OpenAPI JSON</a></div>
+					</div>
+				</aside>
+			</div>
 			<script src="/embed/tooltips.js" defer></script>
 		</div>
 	}
