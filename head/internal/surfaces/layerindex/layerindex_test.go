@@ -390,7 +390,15 @@ func TestTrainersUnionIndexColumnsAndTiers(t *testing.T) {
 
 	// Provenance/attribution moved into the collapsed counting drawer: zero
 	// layer/licence strings visible outside <details>, all preserved inside.
-	visible := textOutsideDetails(t, body)
+	visDoc, err := goquery.NewDocumentFromReader(strings.NewReader(body))
+	if err != nil {
+		t.Fatalf("parse trainers html: %v", err)
+	}
+	if visDoc.Find("nav.site-nav").Length() != 1 || visDoc.Find("footer").Length() < 1 {
+		t.Fatalf("trainers shell chrome missing nav.site-nav or footer")
+	}
+	visDoc.Find("details, script, style, nav.site-nav, footer").Remove()
+	visible := visDoc.Find("body").First().Text()
 	for _, banned := range []string{"world:", "annot:", "Data from", "CC BY", "cjber", "EG Link", "union", "1.60.", "EG services"} {
 		if strings.Contains(visible, banned) {
 			t.Errorf("/trainers still renders %q outside <details>: %s", banned, visible)
@@ -488,7 +496,15 @@ func TestVendorsIndexNonRegression(t *testing.T) {
 	// collapsed counting drawer, and the per-vendor stock-entry vs distinct-item
 	// values stay in the served HTML there.
 	body := rec.Body.String()
-	visible := textOutsideDetails(t, body)
+	visDoc, err := goquery.NewDocumentFromReader(strings.NewReader(body))
+	if err != nil {
+		t.Fatalf("parse vendors html: %v", err)
+	}
+	if visDoc.Find("nav.site-nav").Length() != 1 || visDoc.Find("footer").Length() < 1 {
+		t.Fatalf("vendors shell chrome missing nav.site-nav or footer")
+	}
+	visDoc.Find("details, script, style, nav.site-nav, footer").Remove()
+	visible := visDoc.Find("body").First().Text()
 	for _, banned := range []string{"world:", "annot:", "Data from", "CC BY", "1.60", "Visits / players", "Last seen", "sparse sample"} {
 		if strings.Contains(visible, banned) {
 			t.Errorf("/vendors still renders %q outside <details>: %s", banned, visible)

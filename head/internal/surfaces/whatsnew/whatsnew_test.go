@@ -499,7 +499,12 @@ func TestWhatsNewPlainCopyNoJargonAndCleanNames(t *testing.T) {
 		t.Fatalf("status = %d", rec.Code)
 	}
 	body := rec.Body.String()
-	out := outsideDetailsText(body)
+	if doc.Find("nav.site-nav").Length() != 1 || doc.Find("footer").Length() < 1 {
+		t.Fatalf("whats-new shell chrome missing nav.site-nav or footer")
+	}
+	outClone := goquery.CloneDocument(doc)
+	outClone.Find("details, script, style, nav.site-nav, footer").Remove()
+	out := strings.Join(strings.Fields(outClone.Find("body").First().Text()), " ")
 
 	for _, want := range []string{
 		"This compares the game data tables between Forever and Classic Era",
