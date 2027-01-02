@@ -482,6 +482,9 @@ templ ItemSourcesSection(s ItemSourcesVM) {
 					</ul>
 				</div>
 			}
+			if s.GapNote != "" {
+				<p class="note-amber" data-item-data-gap="1"><span class="dot-amber" aria-hidden="true"></span><span>{ s.GapNote }</span></p>
+			}
 			if sectionProvenanceInline(ctx) {
 				<details class="record-section-prov text-xs">
 					<summary>Sources &amp; provenance</summary>

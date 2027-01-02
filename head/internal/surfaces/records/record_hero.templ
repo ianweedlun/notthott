@@ -211,10 +211,6 @@ templ recItemDetail(vm DetailViewModel) {
 					<p class="rec-missing">Not recorded</p>
 				}
 			</section>
-			<section class="rec-sec sec-card" id="rec-sources" aria-labelledby="rec-sources-h">
-				<h2 id="rec-sources-h" class="rec-h2">Sources</h2>
-				@recItemSourcesCard(vm)
-			</section>
 		</div>
 		if vm.ItemStats != nil {
 			@ItemStatsSection(*vm.ItemStats)
