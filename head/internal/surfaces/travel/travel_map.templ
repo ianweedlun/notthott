@@ -6,54 +6,101 @@ import (
 	"github.com/ianweedlun/notthott/head/internal/render"
 )
 
+templ travelMapStyle() {
+	<style type="text/css">
+		.w4b-travel { color: var(--ink); font-family: var(--serif); min-width: 0; }
+		.w4b-travel a { color: var(--link); }
+		.w4b-travel .w4b-map-summary { margin: 0 0 6px; }
+		.w4b-travel .w4b-map-summary .count { font-family: var(--mono); font-variant-numeric: tabular-nums; color: var(--ink-2); font-size: 13px; }
+		.w4b-travel .w4b-map-summary strong { color: var(--ink); font-weight: 600; }
+		.w4b-travel .w4b-legend { margin: 0 0 20px; }
+		.w4b-travel .w4b-legend p { margin: 0 0 8px; font-family: var(--sans); font-size: 12.5px; line-height: 1.5; color: var(--ink-2); }
+		.w4b-travel .w4b-legend p:last-child { margin-bottom: 0; }
+		.w4b-travel .w4b-legend ul { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 6px; }
+		.w4b-travel .w4b-legend li { display: flex; align-items: flex-start; gap: 8px; font-family: var(--sans); font-size: 13px; line-height: 1.45; color: var(--ink); }
+		.w4b-travel .w4b-legend svg { flex: none; }
+		.w4b-travel .w4b-legend strong { color: var(--ink); }
+		.w4b-travel table.grid { display: table; }
+		.w4b-travel .taxi-map-panel { margin: 0 0 22px; padding: 16px 18px; min-width: 0; }
+		.w4b-travel .w4b-mapplate { background-color: #221b11; border: 1px solid var(--rule); }
+		.w4b-travel .w4b-panel-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px; }
+		.w4b-travel .w4b-panel-head h2.sec { margin: 0 0 8px; }
+		.w4b-travel .w4b-panel-count { font-family: var(--sans); font-size: 12px; color: var(--ink-2); font-variant-numeric: tabular-nums; margin: 0 0 8px; }
+		.w4b-travel .w4b-panel-count strong { color: var(--ink); }
+		.w4b-travel .w4b-coords { font-family: var(--mono); font-size: 12px; line-height: 1.5; color: var(--ink-2); margin: 0 0 8px; }
+		.w4b-travel .taxi-map-bounds-note { font-family: var(--sans); font-size: 12px; line-height: 1.5; color: var(--ink-2); background-color: var(--note-bg); border: 1px solid var(--note-bd); border-radius: 2px; padding: 6px 10px; margin: 0 0 10px; }
+		.w4b-travel .taxi-map-bounds-note strong { color: var(--ink); }
+		.w4b-travel .w4b-mapwrap { background-color: #221b11; border: 1px solid var(--rule); border-radius: 2px; padding: 8px; overflow-x: auto; min-width: 0; max-width: 100%; }
+		.w4b-travel .w4b-mapwrap svg { display: block; width: 100%; height: auto; max-width: 100%; }
+		.w4b-travel .taxi-map-svg polyline { stroke: var(--gold-2); }
+		.w4b-travel .taxi-map-svg circle.taxi-node-circle { fill: var(--gold); stroke: var(--leather); }
+		.w4b-travel .taxi-map-svg .taxi-map-node-label { fill: var(--ink); stroke: var(--leather); }
+		.w4b-travel .taxi-map-svg .taxi-map-inset-label { fill: var(--ink); }
+		.w4b-travel .w4b-panel-subhead { font-family: var(--sans); font-size: 12px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--gold); margin: 14px 0 8px; }
+		.w4b-travel .w4b-tablewrap { overflow-x: auto; min-width: 0; max-width: 100%; }
+		.w4b-travel table.taxi-node-index td, .w4b-travel table.taxi-node-index th { font-size: 13px; }
+		.w4b-travel .w4b-rule { height: 1px; background-color: var(--rule); border: none; margin: 14px 0; }
+		.w4b-travel .routes-summary { margin: 12px 0 0; }
+		.w4b-travel .routes-summary > summary { cursor: pointer; font-family: var(--sans); font-size: 13px; font-weight: 700; letter-spacing: .06em; color: var(--gold); }
+		.w4b-travel .w4b-mapnotes { margin: 0 0 20px; padding: 16px 18px; min-width: 0; }
+		.w4b-travel .w4b-mapnotes h2 { margin: 0 0 8px; }
+		.w4b-travel .w4b-mapnotes p { margin: 0 0 6px; font-family: var(--sans); font-size: 12px; line-height: 1.5; color: var(--ink-2); }
+		.w4b-travel .w4b-mapnotes details { margin-top: 8px; }
+		.w4b-travel .w4b-mapnotes summary { cursor: pointer; font-family: var(--sans); font-size: 12px; color: var(--ink-2); }
+		.w4b-travel .w4b-map-links { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 18px; }
+		.w4b-travel .tab-inline-nums { font-variant-numeric: tabular-nums; }
+		@media (max-width: 500px) { .w4b-travel .taxi-map-svg circle.taxi-node-circle { r: 10; } }
+		.w4b-travel .taxi-map-svg polyline.map-dim { stroke-opacity: 0.14; }
+		.w4b-travel .taxi-map-svg polyline.map-hl { stroke: #e3c794; stroke-width: 2.8; stroke-opacity: 1; }
+		.w4b-travel .taxi-map-svg a.taxi-map-node:hover circle, .w4b-travel .taxi-map-svg a.taxi-map-node:focus circle, .w4b-travel .taxi-map-svg circle.map-node-hl { stroke: var(--ink); stroke-width: 3; r: 9; }
+		.w4b-travel .taxi-node-index tr.map-row-hl > td { background-color: rgba(201, 168, 106, 0.12); }
+	</style>
+}
+
 templ TravelMapPage(meta render.PageMeta, vm travelMapPageVM) {
 	@render.Shell(meta) {
-		<div class="wrap-wide space-y-5" id="travel-map-page">
-			<div class="breadcrumbs text-xs text-base-content/80">
-				<ul>
-					<li><a href="/">Home</a></li>
-					<li><a href="/travel">Flight points</a></li>
-					<li>Network map</li>
-				</ul>
-			</div>
-			<div class="flex flex-wrap items-center justify-between gap-3">
-				<h1 class="text-2xl font-semibold tracking-tight">Flight network map</h1>
-				<a class="btn btn-xs btn-outline border-neutral text-xs" href="/travel">Flight points list</a>
-			</div>
-			<p class="text-sm text-base-content/90">
-				<strong>{ fmt.Sprintf("%d", vm.TotalNodes) }</strong> flight points and <strong>{ fmt.Sprintf("%d", vm.PolylineCount) }</strong> drawn route segments from <strong>{ fmt.Sprintf("%d", vm.DrawablePaths) }</strong> taxi paths across { fmt.Sprintf("%d", len(vm.Panels)) } coordinate panels.
+		@travelMapStyle()
+		<div class="w4b-travel w4b-map" id="travel-map-page">
+			<h1>Flight network map</h1>
+			<div class="krow">Browse · Travel map</div>
+			<p class="meta w4b-map-summary">
+				<span class="count"><strong>{ fmt.Sprintf("%d", vm.TotalNodes) }</strong> flight points and <strong>{ fmt.Sprintf("%d", vm.PolylineCount) }</strong> drawn route segments from <strong>{ fmt.Sprintf("%d", vm.DrawablePaths) }</strong> taxi paths across { fmt.Sprintf("%d", len(vm.Panels)) } coordinate panels.</span>
 			</p>
-			<div class="rounded-box bg-base-200 border border-neutral p-3 space-y-1.5 text-xs text-base-content/90">
-				<p class="font-semibold text-base-content">Legend</p>
-				<ul class="space-y-1">
-					<li class="flex items-center gap-2"><svg width="18" height="14" viewBox="0 0 18 14" aria-hidden="true" class="shrink-0"><circle cx="9" cy="7" r="4.5" fill="#f5b942" stroke="#14171a" stroke-width="1"></circle></svg><span>Amber dot — flight point (taxi node); click to open its detail page.</span></li>
-					<li class="flex items-center gap-2"><svg width="18" height="14" viewBox="0 0 18 14" aria-hidden="true" class="shrink-0"><line x1="1" y1="7" x2="17" y2="7" stroke="#5eb98a" stroke-width="2.2" stroke-linecap="round"></line></svg><span>Green line — taxi flight route plotted from client waypoint positions (up to 24 points per segment).</span></li>
+			<hr class="rule"/>
+			<div class="w4b-map-links">
+				<a class="btn ghost" href="/travel">Flight points list</a>
+			</div>
+			<div class="w4b-legend card">
+				<p class="w4b-panel-subhead">Legend</p>
+				<ul>
+					<li><svg width="18" height="14" viewBox="0 0 18 14" aria-hidden="true" class="shrink-0"><circle cx="9" cy="7" r="4.5" fill="#c9a86a" stroke="#1c130d" stroke-width="1"></circle></svg><span>Gold dot — flight point (taxi node); click to open its detail page.</span></li>
+					<li><svg width="18" height="14" viewBox="0 0 18 14" aria-hidden="true" class="shrink-0"><line x1="1" y1="7" x2="17" y2="7" stroke="#e3c794" stroke-width="2.2" stroke-linecap="round"></line></svg><span>Gold line — taxi flight route plotted from client waypoint positions (up to 24 points per segment).</span></li>
 				</ul>
-				<p class="text-base-content/80">This map draws <strong>taxi flights</strong> (air routes) only. Boats, zeppelins and unmeasured walking times are not drawn; nothing is estimated. Busiest hubs carry inline name labels. Hovering or focusing a route row, flight-point row, or map dot highlights matching routes and dots when JavaScript is enabled; every map and list renders fully without JavaScript.</p>
+				<p>This map draws <strong>taxi flights</strong> (air routes) only. Boats, zeppelins and unmeasured walking times are not drawn; nothing is estimated. Busiest hubs carry inline name labels. Hovering or focusing a route row, flight-point row, or map dot highlights matching routes and dots when JavaScript is enabled; every map and list renders fully without JavaScript.</p>
 			</div>
 
 			for _, p := range vm.Panels {
-				<section id={ p.Slug } class="taxi-map-panel space-y-3" data-map-id={ p.MapIDText }>
-					<div class="flex flex-wrap items-baseline justify-between gap-2">
-						<h2 class="text-lg font-semibold">{ p.Title }</h2>
-						<p class="text-xs text-base-content/85 tabular-nums">
+				<section id={ p.Slug } class="taxi-map-panel card w4b-mapplate" data-map-id={ p.MapIDText }>
+					<div class="w4b-panel-head">
+						<h2 class="sec text-lg font-semibold">{ p.Title }</h2>
+						<p class="w4b-panel-count">
 							<strong>{ fmt.Sprintf("%d", len(p.Nodes)) }</strong> nodes shown · <strong>{ fmt.Sprintf("%d", len(p.Polylines)) }</strong> routes drawn
 						</p>
 					</div>
-					<p class="text-xs text-base-content/80 tabular-nums">
+					<p class="w4b-coords tabular-nums">
 						Linear map coords: world x (vertical, north +) { p.WorldXMinText } to { p.WorldXMaxText } · world y (horizontal, west +) { p.WorldYMinText } to { p.WorldYMaxText }
 					</p>
 					if p.ExcludedBoundsCount > 0 || p.OffBoundsCount > 0 {
-						<p class="taxi-map-bounds-note max-w-[65ch] text-xs text-base-content/85">
+						<p class="taxi-map-bounds-note max-w-[65ch]">
 							Linear bounds use the <strong>{ fmt.Sprintf("%d", p.ConnectedCount) }</strong> route-connected flight points and drawn waypoints. <strong>{ fmt.Sprintf("%d", p.ExcludedBoundsCount) }</strong> zero-route node(s) (0 drawn routes touching them on this panel) are excluded from linear bounds so they do not compress the network scale; zero-route nodes inside the frame keep their true projected positions. <strong>{ fmt.Sprintf("%d", p.OffBoundsCount) }</strong> node(s) outside those bounds are drawn in the labelled dashed inset (positions not to scale; every node stays linked and listed below).
 						</p>
 					}
-					<div class="overflow-x-auto rounded-box border border-neutral bg-base-200 p-2">
+					<div class="w4b-mapwrap">
 						<svg viewBox={ p.ViewBox } role="img" aria-label={ p.Title } style="width:100%;height:auto;display:block" class="taxi-map-svg block w-full h-auto">
 							<title>{ p.Title }</title>
 							<desc>{ p.Desc }</desc>
 							for _, pl := range p.Polylines {
-								<polyline fill="none" stroke="#5eb98a" stroke-width={ pl.StrokeWidth } stroke-opacity="0.72" stroke-linejoin="round" stroke-linecap="round" points={ pl.PointsAttr } data-from={ pl.From } data-to={ pl.To }>
+								<polyline fill="none" stroke="#e3c794" stroke-width={ pl.StrokeWidth } stroke-opacity="0.72" stroke-linejoin="round" stroke-linecap="round" points={ pl.PointsAttr } data-from={ pl.From } data-to={ pl.To }>
 									<title>{ pl.Title }</title>
 								</polyline>
 							}
@@ -63,21 +110,21 @@ templ TravelMapPage(meta render.PageMeta, vm travelMapPageVM) {
 							}
 							for _, n := range p.Nodes {
 								<a href={ templ.SafeURL(n.Href) } class="taxi-map-node" data-node-id={ n.ID }>
-									<circle class="taxi-node-circle" cx={ n.CX } cy={ n.CY } r={ n.R } fill="#f5b942" stroke="#14171a" stroke-width="1.4" data-node-id={ n.ID } data-off-bounds={ n.OffBoundsAttr }>
+									<circle class="taxi-node-circle" cx={ n.CX } cy={ n.CY } r={ n.R } fill="#c9a86a" stroke="#1c130d" stroke-width="1.4" data-node-id={ n.ID } data-off-bounds={ n.OffBoundsAttr }>
 										<title>{ n.Title }</title>
 									</circle>
 									if n.Label != "" {
-										<text x={ n.LabelX } y={ n.LabelY } text-anchor={ n.LabelAnchor } font-size="15" fill="#e8e9ec" stroke="#14171a" stroke-width="3.5" paint-order="stroke" class="taxi-map-node-label">{ n.Label }</text>
+										<text x={ n.LabelX } y={ n.LabelY } text-anchor={ n.LabelAnchor } font-size="15" fill="#ead9b8" stroke="#1c130d" stroke-width="3.5" paint-order="stroke" class="taxi-map-node-label">{ n.Label }</text>
 									}
 								</a>
 							}
 						</svg>
 					</div>
 
-					<h3 class="text-sm font-semibold">Flight points on this panel ({ fmt.Sprintf("%d", len(p.Nodes)) })</h3>
+					<h3 class="w4b-panel-subhead">Flight points on this panel ({ fmt.Sprintf("%d", len(p.Nodes)) })</h3>
 					if len(p.Nodes) > 0 {
-						<div class="overflow-x-auto rounded-box bg-base-200 border border-neutral">
-							<table class="taxi-node-index table table-zebra w-full text-xs">
+						<div class="w4b-tablewrap">
+							<table class="taxi-node-index table table-zebra grid w-full text-xs">
 								<thead>
 									<tr>
 										<th scope="col">Flight point</th>
@@ -88,7 +135,7 @@ templ TravelMapPage(meta render.PageMeta, vm travelMapPageVM) {
 									for _, n := range p.Nodes {
 										<tr data-node-row={ n.ID }>
 											<td>
-												<a class="node-link link link-hover font-medium text-base-content" href={ templ.SafeURL(n.Href) }>{ render.BracketName(n.Name) }</a>
+												<a class="node-link link link-hover link-primary font-medium text-base-content" href={ templ.SafeURL(n.Href) }>{ render.BracketName(n.Name) }</a>
 												if n.OffBounds {
 													<span class="ml-2 text-base-content/75">(inset — outside linear bounds)</span>
 												}
@@ -100,14 +147,14 @@ templ TravelMapPage(meta render.PageMeta, vm travelMapPageVM) {
 							</table>
 						</div>
 					} else {
-						<p class="text-xs text-base-content/80">No taxi node records carry this map's continent ID; only matching route waypoints are drawn above.</p>
+						<p class="w4b-panel-count">No taxi node records carry this map's continent ID; only matching route waypoints are drawn above.</p>
 					}
 
 					if len(p.Routes) > 0 {
-						<details class="routes-summary rounded-box bg-base-200 border border-neutral p-3">
-							<summary class="cursor-pointer text-sm font-semibold">Routes on this panel ({ fmt.Sprintf("%d", len(p.Routes)) })</summary>
-							<div class="overflow-x-auto mt-2">
-								<table class="table table-zebra w-full text-xs">
+						<details class="routes-summary card w4b-mapplate">
+							<summary>Routes on this panel ({ fmt.Sprintf("%d", len(p.Routes)) })</summary>
+							<div class="w4b-tablewrap mt-2">
+								<table class="table table-zebra grid w-full text-xs">
 									<thead>
 										<tr>
 											<th scope="col">From</th>
@@ -141,21 +188,17 @@ templ TravelMapPage(meta render.PageMeta, vm travelMapPageVM) {
 				</section>
 			}
 
-			<section class="taxi-map-provenance rounded-box bg-base-200 border border-neutral p-4 text-xs text-base-content/85 space-y-1.5" aria-label="Map provenance">
-				<h2 class="text-sm font-semibold text-base-content">Map provenance and coordinates</h2>
-				<p class="font-mono">layer: client · build: { vm.TargetBuild }</p>
-				<p>Held client sources: client TaxiNodes (client:TaxiNodes.Name_lang, client:TaxiNodes.ContinentID, client:TaxiNodes.Pos_0, client:TaxiNodes.Pos_1) and client TaxiPathNode with client TaxiPath (client:TaxiPath.FromTaxiNode, client:TaxiPath.ToTaxiNode).</p>
+			<section class="w4b-mapnotes card" aria-label="Map coordinate notes">
+				<h2 class="sec">Map coordinate notes</h2>
 				<p>Positions come from client taxi node and taxi path waypoint coordinates in linear world map space — a visual network layout, not exact terrain pins and never zone-map percentage coordinates. Cross-map waypoint jumps are split so routes are drawn only on the panel of their segment's map ID. { fmt.Sprintf("%d", vm.SkippedPaths) } path record(s) had no drawable same-map waypoint run and are not drawn.</p>
+				<details>
+					<summary>Client field details</summary>
+					<p class="font-mono">layer: client</p>
+					<p>Client fields: client TaxiNodes (client:TaxiNodes.Name_lang, client:TaxiNodes.ContinentID, client:TaxiNodes.Pos_0, client:TaxiNodes.Pos_1) and client TaxiPathNode with client TaxiPath (client:TaxiPath.FromTaxiNode, client:TaxiPath.ToTaxiNode).</p>
+					<p>Client build <span class="font-mono">{ vm.TargetBuild }</span></p>
+				</details>
 			</section>
-			{{ render.CollectPageProvExtra(ctx, "travel-map-sources", travelMapFooterProv(vm)) }}
 		</div>
-		<style>
-			@media (max-width: 500px) { .taxi-map-svg circle.taxi-node-circle { r: 10; } }
-			.taxi-map-svg polyline.map-dim { stroke-opacity: 0.14; }
-			.taxi-map-svg polyline.map-hl { stroke: #fbbf24; stroke-width: 2.8; stroke-opacity: 1; }
-			.taxi-map-svg a.taxi-map-node:hover circle, .taxi-map-svg a.taxi-map-node:focus circle, .taxi-map-svg circle.map-node-hl { stroke: #ffffff; stroke-width: 3; r: 9; }
-			.taxi-node-index tr.map-row-hl > td { background-color: rgba(94, 185, 138, 0.16); }
-		</style>
 		<script>
 		(function () {
 		  function clearAll() {

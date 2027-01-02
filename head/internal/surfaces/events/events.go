@@ -496,7 +496,7 @@ func (d CalendarDay) Class() string {
 func (d CalendarDay) TdStyle() string {
 	style := "vertical-align:top;padding:3px;overflow:hidden"
 	if d.IsToday {
-		style += ";border:1px solid #5eb98a;background:rgba(94,185,138,0.08)"
+		style += ";border:1px solid var(--ox-2);background:rgba(211,114,88,0.10)"
 	}
 	return style
 }

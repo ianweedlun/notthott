@@ -189,8 +189,8 @@ func TestEventsS6ToggleAndUniquenessContract(t *testing.T) {
 
 	// Mandatory mobile open-drawer overflow guard + drawer-scoped wrap rules.
 	for _, want := range []string{
-		"#ev-drawers details, #ev-drawers details p, #ev-drawers details li, #ev-drawers details td, #ev-drawers details th { overflow-wrap:anywhere }",
-		"@media (max-width:767px){ #ev-drawers table{width:100% !important;table-layout:fixed !important;min-width:0 !important} #ev-drawers th, #ev-drawers td{overflow-wrap:break-word !important;word-break:normal !important;width:auto !important; white-space:normal !important} #ev-drawers div{max-width:100% !important} }",
+		".w4b-events #ev-drawers details, .w4b-events #ev-drawers details p, .w4b-events #ev-drawers details li, .w4b-events #ev-drawers details td, .w4b-events #ev-drawers details th { overflow-wrap:anywhere }",
+		".w4b-events #ev-drawers table{width:100% !important;table-layout:fixed !important;min-width:0 !important} .w4b-events #ev-drawers th, .w4b-events #ev-drawers td{overflow-wrap:break-word !important;word-break:normal !important;width:auto !important; white-space:normal !important} .w4b-events #ev-drawers div{max-width:100% !important}",
 		".ev-seg-on[data-evmode=\"cal\"] [data-evpane=\"agenda\"] { display: none; }",
 		".ev-seg-on[data-evmode=\"agenda\"] [data-evpane=\"cal\"] { display: none; }",
 	} {

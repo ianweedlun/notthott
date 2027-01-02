@@ -149,15 +149,19 @@ func TestEventsCalendarFreshEyesReadabilityAndPlainCopy(t *testing.T) {
 		t.Errorf("unlisted 193 span = %q", span)
 	}
 
-	// Mobile: keep the calendar grid + legend visible; hide the in-cell chip
-	// text labels below 640px (day numbers, soft bands and bar links remain) so
-	// a ~51px cell never splits [Call to Arms: Darkspear Islands] mid-word. The
-	// full-width month list below carries the readable names.
+	// Mobile: keep the calendar grid + legend visible and let the grid scroll
+	// horizontally inside #event-calendar below 640px so in-cell chip labels
+	// stay readable at the 12px floor instead of splitting mid-word or being
+	// hidden (day numbers, soft bands and bar links remain). The full-width
+	// month list below carries the readable names.
 	if !strings.Contains(html, "@media (max-width: 639px)") {
 		t.Error("component <style> missing the <640px media query")
 	}
-	if !strings.Contains(html, ".events-calendar .cal-chip, .events-calendar .cal-chip-meta { display: none !important; }") {
-		t.Error("component <style> must hide in-cell chip text labels below 640px")
+	if !strings.Contains(html, ".w4b-events table.events-calendar { min-width: 620px; }") {
+		t.Error("component <style> must let the calendar grid scroll horizontally below 640px instead of hiding event labels")
+	}
+	if strings.Contains(html, ".cal-chip { display: none") || strings.Contains(html, ".cal-chip-meta { display: none") {
+		t.Error("component <style> must keep in-cell event labels visible below 640px (no display:none on .cal-chip)")
 	}
 	if strings.Contains(html, "overflow-wrap:anywhere;word-break:break-word") {
 		t.Error("visible calendar chip styles must not use overflow-wrap:anywhere (mid-word breaking)")

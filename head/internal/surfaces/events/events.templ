@@ -2,151 +2,190 @@ package events
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/ianweedlun/notthott/head/internal/render"
 )
 
-templ scheduleProvenanceExtra() {
-	<div class="space-y-1 text-xs font-mono" style="overflow-wrap:anywhere">
-		<div>source: client:Holidays.Date_* · layer: client · build: 1.60.1.71619</div>
-		<div class="font-sans">{ holidayDateDisclosure }</div>
-	</div>
+// eventsHouseStyle is the Spellbook Pages (Night) scoped stylesheet for the
+// events surface (/events, /holidays alias, /events/{id}). Every selector is
+// scoped under the .w4b-events wrapper so the shared sheet and app.css stay
+// untouched.
+templ eventsHouseStyle() {
+	<style type="text/css">
+		.w4b-events { color: var(--ink); font-family: var(--serif); min-width: 0; }
+		.w4b-events .ev-sub { margin: 0 0 4px; font-family: var(--sans); font-size: 13px; }
+		.w4b-events .ev-sub .count { font-family: var(--mono); font-variant-numeric: tabular-nums; color: var(--ink); font-size: 13px; }
+		.w4b-events .ev-cal-section.card { padding: 14px 16px; margin: 0 0 16px; min-width: 0; }
+		.w4b-events #event-calendar { overflow-x: auto; max-width: 100%; }
+		.w4b-events .month-nav { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; width: fit-content; max-width: 100%; background-color: #241c14; border: 1px solid var(--rule); border-radius: 3px; padding: 4px 6px; margin: 0 0 12px; }
+		.w4b-events .month-nav .mn-btn { font-family: var(--sans); font-size: 13px; line-height: 1.3; color: var(--ink); padding: 5px 11px; border-radius: 2px; text-decoration: none; }
+		.w4b-events .month-nav .mn-btn:hover { background-color: #2a2218; color: var(--gold-2); }
+		.w4b-events .month-nav h2.mn-cur { font-family: var(--serif); font-size: 17px; font-weight: 700; letter-spacing: 0; line-height: 1.3; color: var(--ink); padding: 0 10px; margin: 0; font-variant-numeric: tabular-nums; }
+		.w4b-events .month-nav a.link.mn-today { font-family: var(--sans); font-size: 12px; font-weight: 600; line-height: 1.3; color: var(--gold-2); padding: 5px 10px; margin-left: 4px; border-radius: 2px; }
+		.w4b-events .month-nav a.link.mn-today:hover { color: var(--ink); }
+		.w4b-events .month-nav a:focus-visible, .w4b-events .ev-seg-btn:focus-visible, .w4b-events .ev-filt input:focus-visible, .w4b-events .ev-filt button:focus-visible, .w4b-events #ev-drawers summary:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; border-radius: 2px; }
+		.w4b-events .ev-top { display: flex; align-items: flex-end; justify-content: space-between; flex-wrap: wrap; gap: 10px; margin: 0 0 12px; min-width: 0; }
+		.w4b-events form.bfilters.ev-filt { display: flex; align-items: flex-end; flex-wrap: wrap; gap: 10px; margin: 0; padding: 10px 12px; min-width: 0; }
+		.w4b-events .ev-filt .ev-lab { display: flex; flex-direction: column; gap: 4px; font-family: var(--sans); font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-2); margin: 0; min-width: 0; }
+		.w4b-events .ev-filt .ev-lab input[type="text"] { width: 200px; max-width: 100%; height: 36px; padding: 0 10px; background-color: #241c14; border: 1px solid var(--rule-2); border-radius: 2px; color: var(--ink); font-family: var(--sans); font-size: 13px; box-shadow: none; }
+		.w4b-events .ev-filt .ev-lab input[type="text"]::placeholder { color: var(--ink-2); }
+		.w4b-events .ev-filt .ev-apply { min-height: 36px; padding: 8px 16px; }
+		.w4b-events .ev-filt .bf-clear { min-height: 36px; padding: 8px 14px; display: inline-flex; align-items: center; }
+		.w4b-events .rmeta { margin: 0; font-family: var(--sans); font-size: 13px; line-height: 1.4; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+		.w4b-events .rmeta strong { color: var(--ink); font-weight: 600; }
+		.w4b-events .empty-note { margin: 0 0 8px; font-size: 14.5px; color: var(--ink-2); }
+		.w4b-events .empty-note a { color: var(--link); text-decoration: underline; }
+		.w4b-events .ev-seg-bar { display: inline-flex; gap: 4px; max-width: 100%; background-color: #241c14; border: 1px solid var(--rule); border-radius: 3px; padding: 4px; margin: 0 0 12px; }
+		.w4b-events .ev-seg-btn { background-color: transparent; border: 0; border-radius: 2px; color: var(--ink-2); font-family: var(--sans); font-size: 13px; font-weight: 600; line-height: 1.3; padding: 8px 16px; min-height: 36px; cursor: pointer; }
+		.w4b-events .ev-seg-btn:hover { color: var(--ink); }
+		.w4b-events .ev-seg-btn[aria-pressed="true"] { background-color: var(--ox); color: #f6e9d4; }
+		.w4b-events .ev-pane { display: block; min-width: 0; }
+		.w4b-events .ev-seg-on[data-evmode="cal"] [data-evpane="agenda"] { display: none; }
+		.w4b-events .ev-seg-on[data-evmode="agenda"] [data-evpane="cal"] { display: none; }
+		.w4b-events .narrow-hint { display: none; }
+		.w4b-events .legend-note { font-family: var(--sans); font-size: 12px; line-height: 1.5; color: var(--ink-2); margin: 8px 0 0; overflow-wrap: break-word; text-wrap: pretty; }
+		.w4b-events .cal-card { background-color: transparent; border: 0; border-radius: 0; padding: 0; min-width: 0; }
+		.w4b-events .cal-card .events-calendar-wrap { background-color: transparent; border: 0; border-radius: 0; padding: 0; min-width: 0; }
+		.w4b-events table.events-calendar { width: 100%; max-width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 12px; color: var(--ink); background-color: transparent; }
+		.w4b-events table.events-calendar thead th { text-align: left; font-family: var(--sans); font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; line-height: 1.3; color: var(--ink-2); padding: 6px; border: 0; border-bottom: 1px solid var(--rule-2); background-color: transparent; }
+		.w4b-events table.events-calendar tbody td, .w4b-events table.events-calendar tbody th { border: 1px solid var(--rule); background-color: transparent; padding: 4px; vertical-align: top; height: 86px; font-size: 12px; line-height: 1.25; color: var(--ink); }
+		.w4b-events table.events-calendar tbody td > * { max-width: 100%; }
+		.w4b-events table.events-calendar tbody td.cal-blank { border-style: dotted; }
+		.w4b-events table.events-calendar a { text-decoration: none; }
+		.w4b-events .cal-daynum { margin-bottom: 3px; font-family: var(--mono); font-size: 12px; line-height: 1.2; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+		.w4b-events .cal-event { margin-top: 4px; min-width: 0; }
+		.w4b-events a.cal-chip { display: block; min-width: 0; color: var(--gold-2); text-decoration: none; }
+		.w4b-events a.cal-chip:hover { color: var(--ink); text-decoration: underline; }
+		.w4b-events .cal-chip-meta { margin: 1px 0 0 4px; font-family: var(--sans); font-size: 12px; line-height: 1.2; color: var(--ink-2); overflow-wrap: break-word; word-break: normal; }
+		.w4b-events .cal-bar-link { display: block; padding: 3px 0 1px; }
+		.w4b-events .cal-now { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background-color: var(--ox-2); margin-top: 3px; box-shadow: 0 0 0 2px rgba(211,114,88,.25); }
+		.w4b-events .legend-card { background-color: transparent; border: 0; border-top: 1px solid var(--rule); border-radius: 0; padding: 10px 0 0; margin-top: 12px; min-width: 0; }
+		.w4b-events .events-cal-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; margin: 0; padding: 0; list-style: none; }
+		.w4b-events .events-cal-legend li { display: flex; align-items: center; gap: 6px; min-width: 0; }
+		.w4b-events .events-cal-legend a { font-family: var(--sans); font-size: 13px; color: var(--ink); text-decoration: none; }
+		.w4b-events .events-cal-legend a:hover { color: var(--gold-2); text-decoration: underline; text-underline-offset: 2px; }
+		.w4b-events .legend-card .event-note-first { margin-top: 10px; }
+		.w4b-events .agenda-cards-box, .w4b-events .agenda-cards-box .month-list-wrap { min-width: 0; }
+		.w4b-events #events-in-month { margin-top: 0; }
+		.w4b-events #events-in-month h2 { font-family: var(--serif); font-size: 19px; font-weight: 700; letter-spacing: 0; line-height: 1.3; margin: 0 0 10px; color: var(--ink); }
+		.w4b-events #events-in-month ul.agenda-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; list-style: none; margin: 0; padding: 0; background-color: transparent; border: 0; border-radius: 0; min-width: 0; }
+		.w4b-events #events-in-month li.month-event-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; background-color: #241c14; border: 1px solid var(--rule); border-radius: 3px; padding: 10px 12px; min-width: 0; font-size: 15px; line-height: 1.45; color: var(--ink); }
+		.w4b-events #events-in-month .month-event-range { font-family: var(--mono); font-size: 12px; line-height: 1.4; color: var(--gold-2); background-color: rgba(201,168,106,.1); border: 1px solid rgba(201,168,106,.35); border-radius: 999px; padding: 2px 10px; font-variant-numeric: tabular-nums; min-width: 0; white-space: normal; }
+		.w4b-events #events-in-month a { font-size: 15px; font-weight: 600; line-height: 1.45; color: var(--ink); text-decoration: none; }
+		.w4b-events #events-in-month a:hover { color: var(--gold-2); text-decoration: underline; text-underline-offset: 2px; }
+		.w4b-events #events-in-month .month-event-now { flex: none; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background-color: var(--ox-2); }
+		.w4b-events #events-in-month .month-event-now-label { flex: none; color: var(--ox-2); font-family: var(--sans); font-size: 12px; font-weight: 600; line-height: 1.2; }
+		.w4b-events #ev-drawers { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; margin-top: 14px; min-width: 0; }
+		.w4b-events #ev-drawers > details { background-color: #1b1610; border: 1px solid var(--rule); border-radius: 3px; padding: 0; font-size: 12px; min-width: 0; }
+		.w4b-events #ev-drawers > details > summary { list-style: none; display: flex; align-items: center; gap: 8px; padding: 11px 14px; cursor: pointer; font-family: var(--sans); font-size: 13px; font-weight: 600; line-height: 1.35; color: var(--ink); min-height: 44px; }
+		.w4b-events #ev-drawers > details > summary::-webkit-details-marker { display: none; }
+		.w4b-events #ev-drawers > details[open] > summary { border-bottom: 1px solid var(--rule); }
+		.w4b-events #ev-drawers > details > :not(summary) { font-size: 12px; padding: 10px 14px 14px; }
+		.w4b-events #ev-drawers > details details { background-color: transparent; border: 0; border-radius: 0; padding: 0; margin: 0; }
+		.w4b-events #ev-drawers > details details > summary { list-style: none; display: flex; align-items: center; gap: 6px; padding: 6px 0; cursor: pointer; font-family: var(--sans); font-size: 12px; font-weight: 600; line-height: 1.35; color: var(--ink-2); min-height: 0; }
+		.w4b-events #ev-drawers > details details > summary::-webkit-details-marker { display: none; }
+		.w4b-events #ev-drawers > details details > :not(summary) { padding: 4px 0 8px; font-size: 12px; }
+		.w4b-events #ev-drawers table { width: 100%; border-collapse: collapse; font-size: 12px; table-layout: auto; }
+		.w4b-events #ev-drawers th, .w4b-events #ev-drawers td { padding: 6px 8px 6px 0; font-size: 12px; line-height: 1.45; border-bottom: 1px dotted var(--rule); vertical-align: top; text-align: left; overflow-wrap: break-word; word-break: normal; }
+		.w4b-events #ev-drawers p, .w4b-events #ev-drawers div, .w4b-events #ev-drawers span { font-size: 12px; overflow-wrap: break-word; }
+		.w4b-events #ev-drawers a { font-family: var(--sans); font-size: 12px; color: var(--link); text-decoration: none; overflow-wrap: break-word; word-break: normal; }
+		.w4b-events #ev-drawers a:hover { color: var(--gold-2); text-decoration: underline; text-underline-offset: 2px; }
+		.w4b-events #ev-drawers h3, .w4b-events #ev-drawers h4 { font-size: 12px; margin: 6px 0; }
+		.w4b-events #ev-drawers details, .w4b-events #ev-drawers details p, .w4b-events #ev-drawers details li, .w4b-events #ev-drawers details td, .w4b-events #ev-drawers details th { overflow-wrap:anywhere }
+		.w4b-events #ev-drawers details a { overflow-wrap:anywhere }
+		.w4b-events #ev-drawers .unlisted-row, .w4b-events #ev-drawers .unscheduled-row { padding: 5px 0; border-bottom: 1px dotted var(--rule); }
+		.w4b-events #ev-drawers .unlisted-span { margin-left: 0.5rem; color: var(--ink-2); }
+		.w4b-events #ev-drawers .unlisted-raw { margin-top: 3px; }
+		.w4b-events #ev-drawers .unlisted-raw > summary { color: var(--ink-2); }
+		.w4b-events #ev-drawers .unlisted-raw > div { font-family: var(--mono); font-size: 12px; overflow-wrap:anywhere; color: var(--ink-2); }
+		.w4b-events #ev-drawers .unscheduled-row .id { margin-left: 0.6rem; font-family: var(--mono); color: var(--ink-2); font-variant-numeric: tabular-nums; }
+		.w4b-events #ev-drawers .unscheduled-note { margin-top: 2px; font-size: 13px; color: var(--ink-2); }
+		.w4b-events #ev-drawers .event-row-notes { margin-top: 2px; }
+		.w4b-events #ev-drawers .event-row-notes > summary { color: var(--ink-2); }
+		.w4b-events #ev-drawers .event-flags { color: var(--ink-2); }
+		.w4b-events #ev-drawers .event-row .id { margin-left: 0.6rem; font-family: var(--mono); color: var(--ink-2); font-variant-numeric: tabular-nums; }
+		.w4b-events #ev-drawers .event-dates { color: var(--ink); }
+		.w4b-events #ev-drawers .ev-dates-lead { color: var(--ink-2); }
+		.w4b-events #ev-drawers .event-duration { font-family: var(--mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
+		.w4b-events .pager { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+		.w4b-events .pmeta { font-family: var(--mono); font-size: 12px; color: var(--ink-2); }
+		.w4b-events #client-schedule-dates, .w4b-events #fields { margin-top: 22px; min-width: 0; }
+		.w4b-events .ev-notes { margin: 0 0 12px; background-color: #1b1610; border: 1px solid var(--rule); border-radius: 3px; padding: 8px 12px; font-size: 13px; }
+		.w4b-events .ev-notes > summary { cursor: pointer; font-family: var(--sans); font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-2); }
+		.w4b-events .ev-notes p { margin: 8px 0 0; max-width: 68ch; font-family: var(--sans); font-size: 13px; line-height: 1.55; color: var(--ink-2); }
+		.w4b-events ul.schedule-date-list { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--rule); }
+		.w4b-events li.schedule-date-line { padding: 7px 0; border-bottom: 1px dotted var(--rule); font-family: var(--mono); font-size: 13px; line-height: 1.45; color: var(--ink); overflow-wrap: break-word; font-variant-numeric: tabular-nums; }
+		.w4b-events .sentinel-note { margin: 0 0 12px; max-width: 70ch; }
+		.w4b-events table.ev-fields-table { margin-top: 4px; }
+		.w4b-events table.ev-fields-table td { overflow-wrap: break-word; word-break: normal; }
+		.w4b-events table.ev-fields-table th:first-child, .w4b-events table.ev-fields-table td:first-child { width: 34%; padding-right: 18px; color: var(--ink-2); }
+		.w4b-events table.ev-fields-table th:last-child, .w4b-events table.ev-fields-table td:last-child { width: 16%; text-align: right; white-space: nowrap; }
+		.w4b-events .ev-status { font-family: var(--sans); font-size: 12px; color: var(--ink-2); }
+		.w4b-events .ev-detail-meta { margin: 0 0 4px; }
+		.w4b-events .margin .lbl { margin-bottom: 10px; }
+		.w4b-events .cols { width: 100%; max-width: 100%; align-items: stretch; }
+		.w4b-events .cols > .main, .w4b-events .cols > .margin { min-width: 0; max-width: 100%; box-sizing: border-box; }
+		.w4b-events table.grid { display: table; }
+		.w4b-events .pfoot { margin-top: 24px; }
+		@media (max-width: 767px) {
+			.w4b-events #events-in-month h2 { font-size: 17px; }
+			.w4b-events #events-in-month ul.agenda-grid { grid-template-columns: minmax(0, 1fr); }
+			.w4b-events table.events-calendar thead th { padding: 5px 4px; }
+			.w4b-events #ev-drawers table{width:100% !important;table-layout:fixed !important;min-width:0 !important} .w4b-events #ev-drawers th, .w4b-events #ev-drawers td{overflow-wrap:break-word !important;word-break:normal !important;width:auto !important; white-space:normal !important} .w4b-events #ev-drawers div{max-width:100% !important}
+		}
+		@media (max-width:767px){ .w4b-events #ev-drawers > details > :not(summary) { padding-left: 10px; padding-right: 10px; } }
+		@media (max-width: 639px) {
+			.w4b-events .narrow-hint { display: block; }
+			.w4b-events .ev-cal-section.card { padding: 10px 12px; }
+			.w4b-events table.events-calendar { min-width: 620px; }
+			.w4b-events table.events-calendar tbody td, .w4b-events table.events-calendar tbody th { height: 64px; padding: 3px; }
+			.w4b-events .ev-filt .ev-lab { width: 100%; }
+			.w4b-events .ev-filt .ev-lab input[type="text"] { width: 100%; }
+			.w4b-events form.bfilters.ev-filt { width: 100%; }
+			.w4b-events .legend-card { padding-top: 8px; }
+		}
+	</style>
 }
 
 templ eventsFilter(vm BrowseViewModel) {
 	<input type="hidden" name="year" value={ fmt.Sprintf("%d", vm.Calendar.Year) } form="ev-filter-form"/>
 	<input type="hidden" name="month" value={ fmt.Sprintf("%d", vm.Calendar.Month) } form="ev-filter-form"/>
-	<form id="ev-filter-form" class="bfilters ev-filt" method="get" action="/events">
+	<form id="ev-filter-form" class="bfilters ev-filt filters" method="get" action="/events">
 		<label class="ev-lab">
 			<span>Name</span>
 			<input type="text" name="q" placeholder="Name…" value={ vm.Query }/>
 		</label>
-		<button type="submit" class="bf-btn btn-f">Filter</button>
+		<button type="submit" class="bf-btn btn ev-apply">Apply</button>
 		if vm.HasFilters {
-			<a class="bf-clear" href="/events">Clear filters</a>
+			<a class="bf-clear btn ghost" href="/events">Clear filters</a>
 		}
 	</form>
 }
 
 templ BrowsePage(meta render.PageMeta, vm BrowseViewModel) {
 	@render.Shell(meta) {
-		{{ render.CollectPageProvExtra(ctx, "holiday-schedule-dates", scheduleProvenanceExtra()) }}
-		<style>
-/* Locked S6 C (owner 2026-12-30): Month calendar / Agenda list toggle on /events.
-   Every rule is scoped to .ev-page or #ev-* so shared chrome and static/app.css
-   stay untouched, and no live .cal-chip font-size/display rule is overridden. */
-.ev-page { line-height: 1.5; }
-.ev-page a { color: #d6d9de; text-decoration: none; }
-.ev-page a:hover { color: #5eb98a; }
-.ev-page .ev-h1 { font-size: 24px; font-weight: 600; letter-spacing: -0.02em; line-height: 1.25; margin: 0 0 6px; color: #e8e9ec; }
-.ev-page .ev-sub { margin: 0; font-size: 14px; line-height: 1.5; color: #b0b6be; }
-.ev-page .month-nav { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; width: fit-content; max-width: 100%; background: #14161a; border: 1px solid #2e3239; border-radius: 10px; padding: 4px; margin: 0 0 12px; }
-.ev-page .month-nav .mn-btn { font-size: 13px; line-height: 1.3; color: #e8e9ec; padding: 5px 11px; border-radius: 7px; }
-.ev-page .month-nav .mn-btn:hover { background: #23262c; color: #ffffff; }
-.ev-page .month-nav h2.mn-cur { font-size: 14px; font-weight: 600; letter-spacing: 0; line-height: 1.3; color: #e8e9ec; padding: 0 12px; margin: 0; font-variant-numeric: tabular-nums; }
-.ev-page .month-nav a.link.mn-today { font-size: 12px; line-height: 1.3; color: #5eb98a; padding: 5px 10px; margin-left: 4px; border-radius: 7px; }
-.ev-page .month-nav a.link.mn-today:hover { color: #ffffff; }
-.ev-page .month-nav a:focus-visible, .ev-page .ev-seg-btn:focus-visible, .ev-page .ev-filt input:focus-visible, .ev-page .ev-filt button:focus-visible, .ev-page #ev-drawers summary:focus-visible { outline: 2px solid #5eb98a; outline-offset: 2px; border-radius: 6px; }
-.ev-page .ev-top { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; margin: 0 0 12px; min-width: 0; }
-.ev-page form.bfilters.ev-filt { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; background: transparent; border: 0; border-radius: 0; min-width: 0; }
-.ev-page .ev-filt .ev-lab { display: flex; align-items: center; gap: 8px; font-size: 12px; line-height: 1.3; color: #b0b6be; margin: 0; }
-.ev-page .ev-filt .ev-lab input[type="text"] { width: 170px; max-width: 100%; height: 32px; padding: 0 10px; background: #0d0e11; border: 1px solid #2e3239; border-radius: 8px; color: #e8e9ec; font-size: 13px; line-height: 1.2; }
-.ev-page .ev-filt .ev-lab input[type="text"]::placeholder { color: #9aa0a8; }
-.ev-page .ev-filt .btn-f { height: 32px; padding: 0 14px; background: #5eb98a; border: 0; border-radius: 8px; color: #0d0e11; font-size: 13px; font-weight: 600; line-height: 1; cursor: pointer; }
-.ev-page .ev-filt .bf-clear { display: inline-flex; align-items: center; height: 32px; font-size: 12px; color: #9aa0a8; text-decoration: underline; text-underline-offset: 3px; }
-.ev-page .rmeta { margin: 0; font-size: 13px; line-height: 1.4; color: #b0b6be; font-variant-numeric: tabular-nums; }
-.ev-page .rmeta strong { color: #e8e9ec; font-weight: 600; }
-.ev-page .empty-note { margin: 0 0 8px; font-size: 14px; color: #b0b6be; }
-.ev-page .empty-note a { color: #5eb98a; text-decoration: underline; text-underline-offset: 3px; }
-.ev-page .ev-seg-bar { display: inline-flex; gap: 4px; max-width: 100%; background: #14161a; border: 1px solid #2e3239; border-radius: 10px; padding: 4px; margin: 0 0 12px; }
-.ev-page .ev-seg-btn { background: transparent; border: 0; border-radius: 7px; color: #b0b6be; font-family: inherit; font-size: 13px; font-weight: 500; line-height: 1.3; padding: 7px 16px; cursor: pointer; }
-.ev-page .ev-seg-btn:hover { color: #e8e9ec; }
-.ev-page .ev-seg-btn[aria-pressed="true"] { background: #23262c; color: #5eb98a; }
-.ev-page .ev-pane { display: block; min-width: 0; }
-.ev-seg-on[data-evmode="cal"] [data-evpane="agenda"] { display: none; }
-.ev-seg-on[data-evmode="agenda"] [data-evpane="cal"] { display: none; }
-.ev-page .narrow-hint { display: none; }
-.ev-page .legend-note { font-size: 12px; line-height: 1.45; color: #b0b6be; margin: 8px 0 0; overflow-wrap: break-word; text-wrap: pretty; }
-.ev-page .cal-card { background: #14161a; border: 1px solid #23262c; border-radius: 12px; padding: 14px; min-width: 0; }
-.ev-page .cal-card .events-calendar-wrap { background: transparent; border: 0; border-radius: 0; padding: 0; min-width: 0; }
-.ev-page .cal-card table.events-calendar { width: 100%; border-collapse: collapse; table-layout: fixed; }
-.ev-page .cal-card table.events-calendar thead th { text-align: left; font-size: 12px; font-weight: 500; line-height: 1.3; color: #b0b6be; padding: 6px; border-bottom: 1px solid #2e3239; background: transparent; }
-.ev-page .cal-card table.events-calendar tbody td, .ev-page .cal-card table.events-calendar tbody th { border: 1px solid #23262c; background: transparent; padding: 4px; vertical-align: top; height: 86px; font-size: 12px; line-height: 1.25; }
-.ev-page .cal-card table.events-calendar tbody td * { max-width: 100%; }
-.ev-page .cal-card table.events-calendar a { text-decoration: none; }
-.ev-page .legend-card { background: #14161a; border: 1px solid #23262c; border-radius: 10px; padding: 12px 14px; margin-top: 10px; min-width: 0; }
-.ev-page .legend-card .event-note-first { margin-top: 0; }
-.ev-page .legend-card .events-cal-legend { margin-top: 0; }
-.ev-page .legend-card .events-cal-legend li { min-width: 0; }
-.ev-page .legend-card .events-cal-legend a { font-size: 13px; color: #e8e9ec; }
-.ev-page .legend-card .events-cal-legend a:hover { color: #5eb98a; text-decoration: underline; text-underline-offset: 2px; }
-.ev-page .agenda-cards-box, .ev-page .agenda-cards-box .month-list-wrap { min-width: 0; }
-.ev-page #events-in-month { margin-top: 0; }
-.ev-page #events-in-month h2 { font-size: 17px; font-weight: 600; letter-spacing: -0.01em; line-height: 1.3; margin: 0 0 10px; color: #e8e9ec; }
-.ev-page #events-in-month ul.agenda-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; list-style: none; margin: 0; padding: 0; background: transparent; border: 0; border-radius: 0; min-width: 0; }
-.ev-page #events-in-month li.month-event-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; background: #14161a; border: 1px solid #23262c; border-radius: 12px; padding: 12px 14px; min-width: 0; font-size: 14px; line-height: 1.45; color: #e8e9ec; }
-.ev-page #events-in-month .month-event-range { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace; font-size: 12px; line-height: 1.4; color: #5eb98a; background: rgba(94, 185, 138, 0.10); border: 1px solid rgba(94, 185, 138, 0.3); border-radius: 999px; padding: 2px 10px; font-variant-numeric: tabular-nums; min-width: 0; white-space: normal; }
-.ev-page #events-in-month a { font-size: 14px; font-weight: 500; line-height: 1.45; color: #e8e9ec; overflow-wrap: break-word; word-break: normal; }
-.ev-page #events-in-month a:hover { color: #5eb98a; text-decoration: underline; text-underline-offset: 2px; }
-.ev-page #events-in-month .month-event-now { flex: none; }
-.ev-page #events-in-month .month-event-now-label { color: #5eb98a; font-size: 12px; line-height: 1.2; }
-#ev-drawers { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; margin-top: 14px; min-width: 0; }
-#ev-drawers > details { background: #14161a; border: 1px solid #23262c; border-radius: 10px; padding: 0; font-size: 12px; min-width: 0; }
-#ev-drawers > details > summary { list-style: none; display: flex; align-items: center; gap: 8px; padding: 11px 14px; cursor: pointer; font-size: 13px; font-weight: 500; line-height: 1.35; color: #e8e9ec; min-height: 44px; }
-#ev-drawers > details > summary::-webkit-details-marker { display: none; }
-#ev-drawers > details[open] > summary { border-bottom: 1px solid #23262c; }
-#ev-drawers > details > :not(summary) { font-size: 12px; padding: 10px 14px 14px; }
-#ev-drawers > details details { background: transparent; border: 0; border-radius: 0; padding: 0; margin: 0; }
-#ev-drawers > details details > summary { list-style: none; display: flex; align-items: center; gap: 6px; padding: 6px 0; cursor: pointer; font-size: 12px; font-weight: 500; line-height: 1.35; color: #b0b6be; min-height: 0; }
-#ev-drawers > details details > summary::-webkit-details-marker { display: none; }
-#ev-drawers > details details > :not(summary) { padding: 4px 0 8px; font-size: 12px; }
-#ev-drawers table { width: 100%; border-collapse: collapse; font-size: 12px; table-layout: auto; }
-#ev-drawers th, #ev-drawers td { padding: 6px 8px 6px 0; font-size: 12px; line-height: 1.45; border-bottom: 1px solid rgba(35, 38, 44, 0.7); vertical-align: top; text-align: left; overflow-wrap: break-word; word-break: normal; }
-#ev-drawers p, #ev-drawers div, #ev-drawers span { font-size: 12px; overflow-wrap: break-word; }
-#ev-drawers a { font-size: 12px; color: #d6d9de; text-decoration: none; overflow-wrap: break-word; word-break: normal; }
-#ev-drawers a:hover { color: #5eb98a; text-decoration: underline; text-underline-offset: 2px; }
-#ev-drawers h3, #ev-drawers h4 { font-size: 12px; margin: 6px 0; }
-#ev-drawers details, #ev-drawers details p, #ev-drawers details li, #ev-drawers details td, #ev-drawers details th { overflow-wrap:anywhere }
-#ev-drawers details a { overflow-wrap:anywhere }
-@media (max-width:767px){ #ev-drawers table{width:100% !important;table-layout:fixed !important;min-width:0 !important} #ev-drawers th, #ev-drawers td{overflow-wrap:break-word !important;word-break:normal !important;width:auto !important; white-space:normal !important} #ev-drawers div{max-width:100% !important} }
-@media (max-width:767px){ #ev-drawers > details > :not(summary) { padding-left: 10px; padding-right: 10px; } }
-@media (max-width: 767px) {
-  .ev-page #events-in-month h2 { font-size: 16px; }
-  .ev-page #events-in-month ul.agenda-grid { grid-template-columns: minmax(0, 1fr); }
-}
-@media (max-width: 639px) {
-  .ev-page .narrow-hint { display: block; }
-  .ev-page .cal-card { padding: 8px; }
-  .ev-page .cal-card table.events-calendar tbody td, .ev-page .cal-card table.events-calendar tbody th { height: 56px; padding: 2px; }
-  .ev-page .ev-filt .ev-lab input[type="text"] { width: 150px; }
-  .ev-page .legend-card { padding: 10px 12px; }
-}
-		</style>
-		<div class="wrap-wide ev-page space-y-5">
-			<div class="breadcrumbs text-xs text-base-content/70">
-				<ul>
-					<li><a href="/">Home</a></li>
-					<li>World events</li>
-				</ul>
-			</div>
-			<div class="ev-head">
-				<h1 class="ev-h1 text-2xl font-semibold tracking-tight">World events</h1>
-				<p class="ev-sub text-sm text-base-content/80">
-					{ fmt.Sprintf("%d world events from the client Holidays table", vm.TotalAll) } · { fmt.Sprintf("%d without a client name", vm.NameEmpty) }
-				</p>
-			</div>
+		<div class="w4b-events" data-surface="events">
+			@eventsHouseStyle()
+			<h1>World events</h1>
+			<div class="krow">Browse · Events</div>
+			<p class="meta ev-sub">
+				<span class="count">{ fmt.Sprintf("%d events", vm.TotalAll) }</span>
+				<span>{ fmt.Sprintf("%d without a client name", vm.NameEmpty) }</span>
+			</p>
+			<hr class="rule"/>
 			if len(vm.Items) > 0 {
-				<section id="event-calendar" aria-label="Event calendar" class="ev-cal-section">
+				<section id="event-calendar" aria-label="Event calendar" class="ev-cal-section card">
 					<nav class="month-nav" aria-label="Calendar month">
 						<a class="mn-btn" rel="prev" href={ templ.SafeURL(vm.Calendar.PrevHref) }>‹ Prev</a>
-						<h2 class="mn-cur text-base font-semibold tracking-tight">{ vm.Calendar.Title }</h2>
+						<h2 class="mn-cur">{ vm.Calendar.Title }</h2>
 						<a class="mn-btn" rel="next" href={ templ.SafeURL(vm.Calendar.NextHref) }>Next ›</a>
 						<a class="link mn-today" href={ templ.SafeURL(vm.Calendar.TodayHref) }>Today</a>
 					</nav>
 					<div id="ev-host" class="ev-host" data-evmode="cal">
 						<div class="ev-top">
 							@eventsFilter(vm)
-							<p class="rmeta text-xs text-base-content/75">
+							<p class="rmeta">
 								Showing <strong>{ fmt.Sprintf("%d–%d", vm.Start, vm.End) }</strong> of <strong>{ render.FormatInt(vm.Total) }</strong> results
 								if vm.Total > int64(vm.PageSize) {
 									<span> (capped at { fmt.Sprintf("%d", vm.PageSize) } per page)</span>
@@ -163,21 +202,21 @@ templ BrowsePage(meta render.PageMeta, vm BrowseViewModel) {
 						<div class="ev-pane" data-evpane="cal">
 							<div class="cal-card">
 								<div class="cal-host">
-									<div class="events-calendar-wrap rounded-box bg-base-200 border border-neutral" style="padding:4px">
-										<table class="table table-xs cal-table events-calendar w-full" style="table-layout:fixed;width:100%">
+									<div class="events-calendar-wrap">
+										<table class="table table-xs cal-table events-calendar w-full">
 											<thead>
-												<tr class="text-base-content/70 border-neutral">
+												<tr>
 													for _, wd := range vm.Calendar.Weekdays {
-														<th scope="col" class="text-xs" style="padding:4px 2px;font-size:12px">{ wd }</th>
+														<th scope="col">{ wd }</th>
 													}
 												</tr>
 											</thead>
 											<tbody>
 												for _, week := range vm.Calendar.Weeks {
-													<tr class="border-neutral">
+													<tr>
 														for _, day := range week.Days {
 															if day.Day == 0 {
-																<td class="cal-blank" style="vertical-align:top;padding:3px;background:rgba(255,255,255,0.02)"></td>
+																<td class="cal-blank" style="vertical-align:top;padding:3px;background:rgba(201,168,106,0.03)"></td>
 															} else {
 																<td
 																	class={ day.Class() }
@@ -188,28 +227,27 @@ templ BrowsePage(meta render.PageMeta, vm BrowseViewModel) {
 																		aria-current="date"
 																	}
 																>
-																	<div class="cal-daynum font-mono text-xs text-base-content/60 tabular-nums" style="font-size:12px;line-height:1.2">{ fmt.Sprintf("%d", day.Day) }</div>
+																	<div class="cal-daynum">{ fmt.Sprintf("%d", day.Day) }</div>
 																	for _, chip := range day.Chips {
-																		<div class="cal-event" data-cal-event={ chip.ID } style="margin-top:2px">
+																		<div class="cal-event" data-cal-event={ chip.ID }>
 																			if chip.StartsHere {
 																				<a
-																					class="cal-chip link link-hover text-xs font-medium text-base-content"
+																					class="cal-chip"
 																					href={ templ.SafeURL(chip.Href) }
 																					title={ chip.Title }
 																					aria-label={ chip.Title }
-																					data-notthott={ "holiday:" + chip.ID }
 																					style={ calChipStyle(chip.ColorIndex) }
-																					>{ chip.VisibleName }</a>
-																					if chip.Meta != "" {
-																						<div class="cal-chip-meta text-xs text-base-content/60 tabular-nums" style="font-size:12px;line-height:1.2;overflow-wrap:break-word;word-break:normal">{ chip.Meta }</div>
-																					}
+																				>{ chip.VisibleName }</a>
+																				if chip.Meta != "" {
+																					<div class="cal-chip-meta">{ chip.Meta }</div>
+																				}
 																			} else {
 																				<a class="cal-bar-link" href={ templ.SafeURL(chip.Href) } title={ chip.Label } aria-label={ chip.Label }>
 																					<span class="cal-bar" role="img" aria-label={ chip.Label } style={ calBandStyle(chip.ColorIndex) }></span>
 																				</a>
 																			}
 																			if chip.RunningNow {
-																				<span class="cal-now" title="Running now" aria-label="Running now" style="display:inline-block;width:6px;height:6px;border-radius:50%;background:#5eb98a;margin-top:2px"></span>
+																				<span class="cal-now" title="Running now" aria-label="Running now"></span>
 																			}
 																		</div>
 																	}
@@ -227,9 +265,9 @@ templ BrowsePage(meta render.PageMeta, vm BrowseViewModel) {
 								if len(vm.Calendar.MonthEvents) > 0 {
 									<ul class="events-cal-legend" aria-label="Event colours in this month">
 										for _, me := range vm.Calendar.MonthEvents {
-											<li class="cal-legend-item" data-event-id={ me.ID } style="font-size:13px">
+											<li class="cal-legend-item" data-event-id={ me.ID }>
 												<span class="cal-swatch" aria-hidden="true" style={ calSwatchStyle(me.ColorIndex) }></span>
-												<a class="link link-hover text-base-content" href={ templ.SafeURL(me.Href) } data-notthott={ "holiday:" + me.ID }>{ me.Label }</a>
+												<a class="link link-hover" href={ templ.SafeURL(me.Href) }>{ me.Label }</a>
 											</li>
 										}
 									</ul>
@@ -246,16 +284,16 @@ templ BrowsePage(meta render.PageMeta, vm BrowseViewModel) {
 							<div class="ev-pane agenda-wrap" data-evpane="agenda">
 								<div class="agenda-cards-box">
 									<div class="month-list-wrap">
-										<section id="events-in-month" aria-label="Events in this month" class="space-y-1">
-											<h2 class="text-sm font-semibold tracking-tight">Events in { vm.Calendar.Title }</h2>
-											<ul class="rounded-box bg-base-200 border border-neutral agenda-grid" role="list">
+										<section id="events-in-month" aria-label="Events in this month">
+											<h2>Events in { vm.Calendar.Title }</h2>
+											<ul class="agenda-grid" role="list">
 												for _, me := range vm.Calendar.MonthEvents {
-													<li class="month-event-row flex flex-wrap items-baseline gap-2" data-event-id={ me.ID }>
-														<span class="month-event-range font-mono text-base-content/70 tabular-nums whitespace-nowrap">{ me.RangeTxt }</span>
-														<a class="link link-hover font-medium text-base-content" href={ templ.SafeURL(me.Href) } data-notthott={ "holiday:" + me.ID } style="overflow-wrap:break-word;word-break:normal">{ me.Label }</a>
+													<li class="month-event-row" data-event-id={ me.ID }>
+														<span class="month-event-range">{ me.RangeTxt }</span>
+														<a class="link link-hover" href={ templ.SafeURL(me.Href) } style="overflow-wrap:break-word;word-break:normal">{ me.Label }</a>
 														if me.RunningNow && !me.Unnamed {
-															<span class="month-event-now" style="display:inline-block;width:6px;height:6px;border-radius:50%;background:#5eb98a" aria-hidden="true"></span>
-															<span class="month-event-now-label text-base-content/70" style="font-size:12px">Running now</span>
+															<span class="month-event-now" aria-hidden="true"></span>
+															<span class="month-event-now-label">Running now</span>
 														}
 													</li>
 												}
@@ -265,150 +303,126 @@ templ BrowsePage(meta render.PageMeta, vm BrowseViewModel) {
 								</div>
 							</div>
 						}
-						<style>
-							.events-cal-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; margin-top: 8px; padding: 0; list-style: none; }
-							.events-cal-legend li { display: flex; align-items: center; gap: 6px; }
-							.events-calendar, .events-calendar tr, .events-calendar td, .events-calendar th { font-size: 12px; }
-							.events-calendar .cal-day { min-height: 66px; }
-							.events-calendar .cal-daynum { margin-bottom: 3px; }
-							.events-calendar .cal-event { margin-top: 4px; }
-							.events-calendar .cal-chip { min-width: 0; }
-							.events-calendar .cal-chip-meta { margin: 1px 0 0 6px; overflow-wrap: break-word; word-break: normal; }
-							.events-calendar .cal-bar-link { display: block; padding: 3px 0 1px; }
-							@media (max-width: 639px) {
-								.events-calendar .cal-day { min-height: 52px; }
-								.events-calendar-wrap { padding: 2px !important; }
-								.events-calendar .cal-chip, .events-calendar .cal-chip-meta { display: none !important; }
-								.events-cal-legend { gap: 4px 10px; }
-								#events-in-month { margin-top: 8px !important; }
-								.month-event-row { font-size: 14px !important; }
-							}
-						</style>
 					</div>
 				</section>
-						<div id="ev-drawers">
-							<details class="text-xs rounded-box bg-base-200 border border-neutral p-3" style="overflow-wrap:anywhere">
-								<summary class="cursor-pointer select-none text-xs font-medium text-base-content/80">Schedule notes</summary>
-								<div class="mt-2 space-y-2 text-xs text-base-content/70" style="max-width:75ch">
-									<p>{ fmt.Sprintf("%d world events from the client Holidays table (build %s) · %d without a client name", vm.TotalAll, holidayClientBuild, vm.NameEmpty) }</p>
-									<p>
-										Flags and calendar flags are decoded from the client Holidays definition (regionwide, hidden from calendar, Alliance/Horde). Schedule dates decode client Holidays date fields (static start dates; year bits = 31 mean every year). Live/current-year server-computed dates and realm calendar offsets are not held.
-									</p>
-									<p>
-										Each row's Flags disclosure decodes the client Holidays.Flags integer: Is regionwide, Don't show in calendar, Don't display end, Don't display banner, Not available client-side. The Schedule column shows the first decoded date and a +N count of further dates; the event page lists every date.
-									</p>
-								</div>
-							</details>
-							if len(vm.Unlisted) > 0 {
-								<details class="cal-unlisted" style="border-top:1px solid #23262c;padding:8px 0">
-									<summary class="cursor-pointer select-none text-xs font-medium text-base-content/80">Unlisted internal calendar records ({ fmt.Sprintf("%d", len(vm.Unlisted)) })</summary>
-									<p class="text-xs text-base-content/70" style="max-width:75ch;margin-top:4px">These client calendar rows carry no event title in the game data, so they are kept out of the calendar grid and listed here for reference.</p>
-									<ul class="mt-2" role="list">
-										for _, u := range vm.Unlisted {
-											<li class="unlisted-row text-xs" data-event-id={ u.ID } style="padding:4px 0;border-bottom:1px solid #23262c">
-												<a class="link link-hover font-medium text-base-content" href={ templ.SafeURL(u.Href) } data-notthott={ "holiday:" + u.ID }>Event #{ u.ID }</a>
-												<span class="unlisted-span text-base-content/75" style="margin-left:0.5rem">{ u.Span }</span>
-												if len(u.RawLines) > 0 {
-													<details class="unlisted-raw text-xs" style="margin-top:2px">
-														<summary class="cursor-pointer select-none text-xs text-base-content/60">Client fields</summary>
-														for _, line := range u.RawLines {
-															<div class="font-mono text-xs" style="overflow-wrap:anywhere">{ line }</div>
-														}
-													</details>
-												}
-											</li>
-										}
-									</ul>
-								</details>
-							}
-							if len(vm.Unscheduled) > 0 {
-								<details class="cal-unscheduled" style="border-top:1px solid #23262c;padding:8px 0">
-									<summary class="cursor-pointer select-none text-xs font-medium text-base-content/80">Events with no known dates ({ fmt.Sprintf("%d", len(vm.Unscheduled)) })</summary>
-									<p class="text-xs text-base-content/70" style="max-width:75ch;margin-top:4px">These events carry no known start date in the game data. They are never placed on a calendar day — nothing is invented.</p>
-									<ul class="mt-2" role="list">
-										for _, item := range vm.Unscheduled {
-											<li class="unscheduled-row text-xs" data-event-id={ item.ID } style="padding:2px 0">
-												<a class="link link-hover font-medium text-base-content" href={ templ.SafeURL(item.Href) } data-notthott={ "holiday:" + item.ID }>{ render.BracketName(item.DisplayName) }</a>
-												<span class="id font-mono text-xs text-base-content/60 tabular-nums" style="margin-left:0.6rem" aria-hidden="true">#{ item.ID }</span>
-												if item.Note != "" {
-													<div class="unscheduled-note text-base-content/70" style="font-size:13px;margin-top:2px">{ item.Note }</div>
-												}
-											</li>
-										}
-									</ul>
-								</details>
-							}
-							<details class="cal-all-events" style="border-top:1px solid #23262c;padding:8px 0">
-								<summary class="cursor-pointer select-none text-xs font-medium text-base-content/80">All world events — list ({ render.FormatInt(vm.Total) })</summary>
-								<div class="overflow-x-auto rounded-box bg-base-200 border border-neutral mt-2" style="padding:4px">
-									<table class="table table-xs event-table w-full">
-										<thead>
-											<tr class="text-base-content/70 border-neutral">
-												<th scope="col">Event</th>
-												<th scope="col">Duration</th>
-												<th scope="col">Schedule</th>
-											</tr>
-										</thead>
-										<tbody>
-											for _, item := range vm.Items {
-												<tr
-													class="event-row border-neutral"
-													data-event-id={ item.ID }
-													data-duration={ item.Duration }
-													style="font-size:12px"
-												>
-													<td>
-														<a
-															class="link link-hover font-medium text-base-content"
-															href={ templ.SafeURL(item.Href) }
-															data-notthott={ "holiday:" + item.ID }
-														>{ render.BracketName(item.DisplayName) }</a>
-														<span class="id font-mono text-xs text-base-content/60 tabular-nums" style="margin-left:0.6rem" aria-hidden="true">#{ item.ID }</span>
-														<details class="event-row-notes text-xs" style="margin-top:2px">
-															<summary class="cursor-pointer select-none text-xs text-base-content/60">Flags</summary>
-															<span class="event-flags text-xs text-base-content/70">Flags: { item.FlagsTxt }</span>
-														</details>
-													</td>
-													<td class="event-duration text-xs text-base-content/75 tabular-nums whitespace-nowrap">{ item.DurationTxt }</td>
-													<td class="event-dates text-xs text-base-content/80 break-words">
-														<span class="text-base-content/60">Client schedule dates:</span> { item.ScheduleLead }
-														if item.ScheduleExtra > 0 {
-															<span class="text-base-content/65"> +{ fmt.Sprintf("%d", item.ScheduleExtra) }</span>
-														}
-													</td>
-												</tr>
-											}
-										</tbody>
-									</table>
-								</div>
-							</details>
+				<div id="ev-drawers">
+					<details>
+						<summary>Schedule notes</summary>
+						<div>
+							<p>{ fmt.Sprintf("%d world events from the client Holidays table · %d without a client name", vm.TotalAll, vm.NameEmpty) }</p>
+							<p>
+								Flags and calendar flags are decoded from the client Holidays definition (regionwide, hidden from calendar, Alliance/Horde). Schedule dates decode the client Holidays date fields (static start dates; year bits = 31 mean every year). Live/current-year server-computed dates and realm calendar offsets are not held.
+							</p>
+							<p>
+								Each row's Flags disclosure decodes the client Holidays flags: Is regionwide, Don't show in calendar, Don't display end, Don't display banner, Not available client-side. The Schedule column shows the first decoded date and a +N count of further dates; the event page lists every date.
+							</p>
 						</div>
+					</details>
+					if len(vm.Unlisted) > 0 {
+						<details class="cal-unlisted">
+							<summary>Unlisted internal calendar records ({ fmt.Sprintf("%d", len(vm.Unlisted)) })</summary>
+							<p>These client calendar rows carry no event title in the game data, so they are kept out of the calendar grid and listed here for reference.</p>
+							<ul role="list">
+								for _, u := range vm.Unlisted {
+									<li class="unlisted-row" data-event-id={ u.ID }>
+										<a class="link link-hover" href={ templ.SafeURL(u.Href) }>Event #{ u.ID }</a>
+										<span class="unlisted-span">{ u.Span }</span>
+										if len(u.RawLines) > 0 {
+											<details class="unlisted-raw">
+												<summary>Client fields</summary>
+												for _, line := range u.RawLines {
+													<div>{ line }</div>
+												}
+											</details>
+										}
+									</li>
+								}
+							</ul>
+						</details>
+					}
+					if len(vm.Unscheduled) > 0 {
+						<details class="cal-unscheduled">
+							<summary>Events with no known dates ({ fmt.Sprintf("%d", len(vm.Unscheduled)) })</summary>
+							<p>These events carry no known start date in the game data. They are never placed on a calendar day — nothing is invented.</p>
+							<ul role="list">
+								for _, item := range vm.Unscheduled {
+									<li class="unscheduled-row" data-event-id={ item.ID }>
+										<a class="link link-hover" href={ templ.SafeURL(item.Href) }>{ render.BracketName(item.DisplayName) }</a>
+										<span class="id" aria-hidden="true">#{ item.ID }</span>
+										if item.Note != "" {
+											<div class="unscheduled-note">{ item.Note }</div>
+										}
+									</li>
+								}
+							</ul>
+						</details>
+					}
+					<details class="cal-all-events">
+						<summary>All world events — list ({ render.FormatInt(vm.Total) })</summary>
+						<div>
+							<table class="grid event-table">
+								<thead>
+									<tr>
+										<th scope="col">Event</th>
+										<th scope="col">Duration</th>
+										<th scope="col">Schedule</th>
+									</tr>
+								</thead>
+								<tbody>
+									for _, item := range vm.Items {
+										<tr
+											class="event-row"
+											data-event-id={ item.ID }
+											data-duration={ item.Duration }
+										>
+											<td>
+												<a class="link link-hover" href={ templ.SafeURL(item.Href) }>{ render.BracketName(item.DisplayName) }</a>
+												<span class="id" aria-hidden="true">#{ item.ID }</span>
+												<details class="event-row-notes">
+													<summary>Flags</summary>
+													<span class="event-flags">Flags: { item.FlagsTxt }</span>
+												</details>
+											</td>
+											<td class="event-duration num">{ item.DurationTxt }</td>
+											<td class="event-dates">
+												<span class="ev-dates-lead">Client schedule dates:</span> { item.ScheduleLead }
+												if item.ScheduleExtra > 0 {
+													<span> +{ fmt.Sprintf("%d", item.ScheduleExtra) }</span>
+												}
+											</td>
+										</tr>
+									}
+								</tbody>
+							</table>
+						</div>
+					</details>
+				</div>
 			} else if vm.HasFilters {
 				<div class="ev-top">
 					@eventsFilter(vm)
-					<p class="rmeta text-xs text-base-content/75"><strong>0</strong> results matching these filters</p>
+					<p class="rmeta"><strong>0</strong> results matching these filters</p>
 				</div>
-				<p class="empty-note text-sm text-base-content/70">
+				<p class="empty-note">
 					No world events match these filters.
-					<a class="link link-primary" href="/events">Clear the filters</a>
+					<a class="link" href="/events">Clear the filters</a>
 					to see every event.
 				</p>
 			} else {
 				<div class="ev-top">
 					@eventsFilter(vm)
-					<p class="rmeta text-xs text-base-content/75"><strong>0</strong> results</p>
+					<p class="rmeta"><strong>0</strong> results</p>
 				</div>
-				<p class="empty-note text-sm text-base-content/70">No world events are recorded for this build.</p>
+				<p class="empty-note">No world events are recorded for this build.</p>
 			}
 			if vm.PrevHref != "" || vm.NextHref != "" {
-				<nav class="pager flex items-center gap-3 text-xs" aria-label="Index pages">
+				<nav class="pager" aria-label="Index pages">
 					if vm.PrevHref != "" {
-						<a class="btn btn-xs btn-outline border-neutral text-xs" rel="prev" href={ templ.SafeURL(vm.PrevHref) }>‹ Previous</a>
+						<a class="btn ghost" rel="prev" href={ templ.SafeURL(vm.PrevHref) }>‹ Previous</a>
 					}
 					if vm.NextHref != "" {
-						<a class="btn btn-xs btn-outline border-neutral text-xs" rel="next" href={ templ.SafeURL(vm.NextHref) }>Next ›</a>
+						<a class="btn ghost" rel="next" href={ templ.SafeURL(vm.NextHref) }>Next ›</a>
 					}
-					<span class="pmeta text-base-content/70 font-mono">Page { fmt.Sprintf("%d", vm.Page) }</span>
+					<span class="pmeta">Page { fmt.Sprintf("%d", vm.Page) }</span>
 				</nav>
 			}
 			<script src="/embed/tooltips.js" defer></script>
@@ -440,77 +454,88 @@ templ BrowsePage(meta render.PageMeta, vm BrowseViewModel) {
 
 templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 	@render.Shell(meta) {
-		{{ render.CollectPageProvExtra(ctx, "holiday-schedule-dates", scheduleProvenanceExtra()) }}
-		<div class="wrap-wide space-y-5">
-			<div class="breadcrumbs text-xs text-base-content/70">
-				<ul>
-					<li><a href="/">Home</a></li>
-					<li><a href="/events">World events</a></li>
-					<li>#{ vm.ID }</li>
-				</ul>
-			</div>
-			<div class="space-y-1">
-				<h1 class="text-2xl font-semibold tracking-tight">{ vm.DisplayName }</h1>
-				<p class="text-sm text-base-content/80">
-					World event #{ vm.ID }
+		<div class="w4b-events" data-surface="event-detail">
+			@eventsHouseStyle()
+			<h1>{ vm.DisplayName }</h1>
+			<div class="krow">{ fmt.Sprintf("Event · #%s", vm.ID) }</div>
+			<p class="meta ev-detail-meta">
+				<span>World event #{ vm.ID }</span>
+				if vm.DurationTxt != "" {
+					<span>·</span>
+					<span>{ vm.DurationTxt }</span>
+				}
+				if vm.FlagsTxt != "" {
+					<span>·</span>
+					<span>Flags: { vm.FlagsTxt }</span>
+				}
+			</p>
+			<hr class="rule"/>
+			<div class="cols">
+				<div class="main">
+					<section id="client-schedule-dates" aria-label="Client schedule dates">
+						<h2 class="sec">Client schedule dates</h2>
+						<details class="ev-notes">
+							<summary>Schedule notes</summary>
+							<p>{ holidayDateVisibleDisclosure }</p>
+						</details>
+						if vm.SentinelNote != "" {
+							<p class="sentinel-note note">{ vm.SentinelNote }</p>
+						} else if len(vm.ScheduleLines) > 0 {
+							<ul class="schedule-date-list" role="list">
+								for _, line := range vm.ScheduleLines {
+									<li class="schedule-date-line">{ line }</li>
+								}
+							</ul>
+						} else {
+							<p class="empty-note">No client schedule dates are recorded for this world event.</p>
+						}
+					</section>
+					<section id="fields" aria-label="Event fields">
+						<h2 class="sec">Fields</h2>
+						if len(vm.Fields) == 0 {
+							<p class="empty-note">No statement rows are recorded for this world event in the pinned export.</p>
+						} else {
+							<table class="grid ev-fields-table">
+								<thead>
+									<tr>
+										<th scope="col">Property</th>
+										<th scope="col">Value</th>
+										<th scope="col">Status</th>
+									</tr>
+								</thead>
+								<tbody>
+									for _, f := range vm.Fields {
+										<tr data-field={ f.Property }>
+											<td>{ f.Label }</td>
+											<td>{ f.ValueText }</td>
+											<td><span class="ev-status">{ f.Status }</span></td>
+										</tr>
+									}
+								</tbody>
+							</table>
+						}
+					</section>
+				</div>
+				<aside class="margin">
+					<p class="lbl">Quick facts</p>
+					<div class="kv"><span>Event ID</span><span>{ "#" + vm.ID }</span></div>
 					if vm.DurationTxt != "" {
-						<span> · { vm.DurationTxt }</span>
+						<div class="kv"><span>Duration (hours)</span><span>{ strings.TrimPrefix(vm.DurationTxt, "Duration ") }</span></div>
 					}
 					if vm.FlagsTxt != "" {
-						<span> · Flags: { vm.FlagsTxt }</span>
+						<div class="kv"><span>Flags</span><span>{ vm.FlagsTxt }</span></div>
 					}
-				</p>
+					if vm.SentinelNote != "" {
+						<div class="kv"><span>Schedule</span><span>Not listed in the client calendar</span></div>
+					} else if len(vm.ScheduleLines) > 0 {
+						<div class="kv"><span>Schedule dates</span><span>{ fmt.Sprintf("%d recorded", len(vm.ScheduleLines)) }</span></div>
+					} else {
+						<div class="kv"><span>Schedule dates</span><span>None recorded</span></div>
+					}
+					<div class="kv"><span>Type</span><span>World event</span></div>
+				</aside>
 			</div>
-			<section class="space-y-3" id="client-schedule-dates">
-				<h2 class="text-lg font-semibold">Client schedule dates</h2>
-				<details class="text-xs rounded-box bg-base-200 border border-neutral p-3" style="overflow-wrap:anywhere">
-					<summary class="cursor-pointer select-none text-xs font-medium text-base-content/80">Schedule notes</summary>
-					<p class="mt-2 text-xs text-base-content/70" style="max-width:65ch">
-						{ holidayDateVisibleDisclosure }
-					</p>
-				</details>
-				if vm.SentinelNote != "" {
-					<p class="sentinel-note text-sm text-base-content/80" style="max-width:75ch">{ vm.SentinelNote }</p>
-				} else if len(vm.ScheduleLines) > 0 {
-					<ul class="divide-y divide-neutral rounded-box bg-base-200 border border-neutral px-4 py-1" role="list">
-						for _, line := range vm.ScheduleLines {
-							<li class="schedule-date-line py-1.5 text-sm tabular-nums break-words">{ line }</li>
-						}
-					</ul>
-				} else {
-					<p class="empty-note text-sm text-base-content/70">No client schedule dates are recorded for this world event.</p>
-				}
-			</section>
-			<section class="space-y-3" id="fields">
-				<h2 class="text-lg font-semibold">Fields</h2>
-				if len(vm.Fields) == 0 {
-					<p class="empty-note text-sm text-base-content/70">No statement rows are recorded for this world event in the pinned export.</p>
-				} else {
-					<div class="overflow-x-auto rounded-box bg-base-200 border border-neutral">
-						<table class="table table-zebra w-full text-sm">
-							<thead>
-								<tr>
-									<th scope="col">Property</th>
-									<th scope="col">Value</th>
-									<th scope="col">Status</th>
-								</tr>
-							</thead>
-							<tbody>
-								for _, f := range vm.Fields {
-									<tr data-field={ f.Property }>
-										<td class="font-mono text-xs">{ f.Label }</td>
-										<td class="text-sm">{ f.ValueText }</td>
-										<td><span class="badge badge-xs badge-ghost font-mono text-xs">{ f.Status }</span></td>
-									</tr>
-								}
-							</tbody>
-						</table>
-					</div>
-				}
-			</section>
-			<div class="flex flex-wrap items-center gap-3 text-sm">
-				<a class="btn btn-xs btn-outline border-neutral text-xs" href="/events">All world events</a>
-			</div>
+			<div class="pfoot"><a href="/events">All world events</a></div>
 			<script src="/embed/tooltips.js" defer></script>
 		</div>
 	}
@@ -518,46 +543,35 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 
 templ NotFoundPage(meta render.PageMeta, id string) {
 	@render.Shell(meta) {
-		<div class="wrap-wide space-y-4">
-			<div class="breadcrumbs text-xs text-base-content/70">
-				<ul>
-					<li><a href="/">Home</a></li>
-					<li><a href="/events">World events</a></li>
-					<li>#{ id }</li>
-				</ul>
-			</div>
-			<h1 class="text-2xl font-semibold tracking-tight">World event not available</h1>
-			<p class="text-sm text-base-content/80">
+		<div class="w4b-events" data-surface="event-not-found">
+			@eventsHouseStyle()
+			<h1>World event not available</h1>
+			<div class="krow">Event · #{ id }</div>
+			<p class="lead">
 				No world event with ID #{ id } is recorded in this build. A lookup miss is reported as not available — this page does not fabricate a record.
 			</p>
-			<div class="flex flex-wrap items-center gap-3 text-sm">
-				<a class="btn btn-xs btn-outline border-neutral text-xs" href="/events">All world events</a>
-			</div>
+			<div class="pfoot"><a href="/events">All world events</a></div>
 		</div>
 	}
 }
 
 templ OutOfRangePage(meta render.PageMeta, page int, lastPage int, validHref string, hasRecords bool, hasFilters bool) {
 	@render.Shell(meta) {
-		<div class="wrap-wide space-y-4">
-			<div class="breadcrumbs text-xs text-base-content/70">
-				<ul>
-					<li><a href="/">Home</a></li>
-					<li><a href="/events">World events</a></li>
-				</ul>
-			</div>
-			<h1 class="text-2xl font-semibold">Page not available</h1>
-			<p class="text-sm text-base-content/80">Out of range — requested page { fmt.Sprintf("%d", page) } is beyond the last page { fmt.Sprintf("%d", lastPage) }.</p>
+		<div class="w4b-events" data-surface="event-out-of-range">
+			@eventsHouseStyle()
+			<h1>Page not available</h1>
+			<div class="krow">Browse · Events</div>
+			<p class="lead">Out of range — requested page { fmt.Sprintf("%d", page) } is beyond the last page { fmt.Sprintf("%d", lastPage) }.</p>
 			if hasRecords {
-				<p class="text-sm text-base-content/75">This index holds world events; this page number is just past its end.</p>
+				<p class="legend-note">This index holds world events; this page number is just past its end.</p>
 			} else if hasFilters {
-				<p class="text-sm text-base-content/75">No world events match these filters; page 1 is the only valid page.</p>
+				<p class="legend-note">No world events match these filters; page 1 is the only valid page.</p>
 			} else {
-				<p class="text-sm text-base-content/75">This index holds no world events in the pinned export; page 1 is the only valid page.</p>
+				<p class="legend-note">This index holds no world events in the pinned export; page 1 is the only valid page.</p>
 			}
-			<div class="flex flex-wrap items-center gap-3 text-sm">
-				<a class="link link-primary" href={ templ.SafeURL(validHref) }>Go to the last valid page</a>
-				<a class="btn btn-xs btn-outline border-neutral text-xs" href="/events">All world events</a>
+			<div class="pfoot">
+				<a href={ templ.SafeURL(validHref) }>Go to the last valid page</a>
+				<a href="/events">All world events</a>
 			</div>
 		</div>
 	}
