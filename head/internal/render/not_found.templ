@@ -1,0 +1,33 @@
+package render
+
+// NotFoundPage renders the house 404 state inside the standard Shell chrome.
+templ NotFoundPage(meta PageMeta) {
+	@Shell(meta) {
+		<style type="text/css">
+			.nf-wrap { max-width: 760px; }
+			.nf-search { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 20px 0 14px; max-width: 640px; }
+			.nf-search input[type="search"] { flex: 1 1 200px; min-width: 0; height: 44px; padding: 0 16px; background-color: #2a1d12; border: 1px solid #4e3b22; border-radius: 999px; color: #ead9b8; font-family: system-ui, "Segoe UI", Tahoma, sans-serif; font-size: 15px; line-height: 1.3; box-shadow: none; appearance: none; box-sizing: border-box; }
+			.nf-search input[type="search"]::placeholder { color: #a3927a; opacity: 1; }
+			.nf-search button.btn { min-height: 44px; border-radius: 999px; padding: 9px 20px; }
+			.nf-chips a.chip { display: inline-flex; align-items: center; min-height: 44px; padding: 8px 16px; color: var(--ink); box-sizing: border-box; }
+		</style>
+		<div class="nf-wrap">
+			<h1>Page not found</h1>
+			<div class="krow">Not found · 404</div>
+			<p class="lead">The address doesn't match a record in this build. Search by name or try one of the indexes below.</p>
+			<form class="nf-search" method="get" action="/search">
+				<input type="search" name="q" placeholder="Search records by name" aria-label="Search records" autocomplete="off"/>
+				<button type="submit" class="btn">Search</button>
+			</form>
+			<div class="chips nf-chips">
+				<a class="chip" href="/items">Items</a>
+				<a class="chip" href="/spells">Spells</a>
+				<a class="chip" href="/quests">Quests</a>
+				<a class="chip" href="/npcs">NPCs</a>
+				<a class="chip" href="/dungeons">Dungeons</a>
+				<a class="chip" href="/zones">Zones</a>
+			</div>
+			<div class="pfoot"><span>Error 404</span><span><a href="/">Home →</a></span></div>
+		</div>
+	}
+}
