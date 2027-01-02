@@ -19,92 +19,101 @@ func heroName(vm DetailViewModel) string {
 templ BrowsePage(meta render.PageMeta, vm BrowseViewModel) {
 	@render.Shell(meta) {
 		<style>
-/* Records browse index presentation (owner-locked S2 C, 2026-12-30):
-   shared browse filter bar card, label-above-control 4/2 grid, unframed
-   hairline result tables. Scoped under .b2-browse so detail pages are
-   untouched. */
-.b2-browse form.bfilters { margin: 12px 0 14px; padding: 14px; background-color: #14161a; border: 1px solid #23262c; border-radius: 12px; display: flex; flex-direction: column; gap: 12px; }
+/* Spellbook Pages (Night) records browse index: house tokens from W1 HouseStyle,
+   layered onto the b2 browse hooks so un-migrated and detail pages are untouched. */
+.b2-browse { color: var(--ink); font-family: var(--serif); min-width: 0; }
+.b2-browse h1 .count { font-size: 18px; margin-left: 8px; letter-spacing: 0; }
+.b2-browse form.bfilters { margin: 12px 0 16px; padding: 12px 14px; background-color: #1b1610; border: 1px solid var(--rule); border-radius: 3px; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
 .b2-browse .browse-filters-primary,
-.b2-browse .browse-filters-more { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; align-items: end; }
+.b2-browse .browse-filters-more { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px 12px; align-items: end; width: 100%; min-width: 0; }
 .b2-browse .browse-filters-primary > *,
 .b2-browse .browse-filters-more > * { min-width: 0; }
 .b2-browse .b2-wide { grid-column: span 2; }
-@media (max-width: 767px) {
-  .b2-browse .browse-filters-primary,
-  .b2-browse .browse-filters-more { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
-.b2-browse .browse-filter-field { display: flex; flex-direction: column; gap: 4px; min-width: 0; font-size: 13px; line-height: 1.3; color: #b0b6be; }
-.b2-browse .browse-filter-field > span { font-size: 13px; line-height: 1.3; font-weight: 400; color: #b0b6be; }
+.b2-browse .browse-filter-cell { min-width: 0; }
+.b2-browse .browse-filter-field { display: flex; flex-direction: column; gap: 4px; min-width: 0; font-family: var(--sans); font-size: 12px; line-height: 1.3; color: var(--ink-2); }
+.b2-browse .browse-filter-field > span { font-family: var(--sans); font-size: 12px; line-height: 1.3; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-2); }
 .b2-browse .browse-filter-field select,
-.b2-browse .browse-filter-field input { width: 100%; min-width: 0; max-width: 100%; height: 34px; margin: 0; padding: 0 10px; background-color: #0d0e11; border: 1px solid #2e3239; border-radius: 8px; color: #e8e9ec; font-size: 13px; line-height: 1.2; }
-.b2-browse .browse-filter-field input::placeholder { color: #9aa0a8; }
+.b2-browse .browse-filter-field input { width: 100%; min-width: 0; max-width: 100%; height: 34px; margin: 0; padding: 0 10px; background-color: #241c14; background-image: none; border: 1px solid var(--rule-2); border-radius: 2px; color: var(--ink); font-family: var(--sans); font-size: 13px; line-height: 1.2; box-shadow: none; }
+.b2-browse .browse-filter-field input::placeholder { color: var(--ink-3); }
 .b2-browse .browse-filter-field select:focus-visible,
-.b2-browse .browse-filter-field input:focus-visible { outline: 2px solid #5eb98a; outline-offset: 1px; }
+.b2-browse .browse-filter-field input:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
 .b2-browse .browse-filter-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; min-width: 0; }
-.b2-browse .browse-filter-actions { display: flex; align-items: center; align-self: end; flex-wrap: wrap; gap: 12px; min-width: 0; }
-.b2-browse .bf-btn { display: inline-flex; align-items: center; justify-content: center; height: 34px; padding: 0 18px; background-color: #5eb98a; border: 0; border-radius: 8px; color: #0d0e11; font-size: 13px; font-weight: 600; line-height: 1; cursor: pointer; }
-.b2-browse .bf-btn:hover { background-color: #6ec89a; }
-.b2-browse .bf-btn:focus-visible { outline: 2px solid #e8e9ec; outline-offset: 2px; }
-.b2-browse .bf-clear { display: inline-flex; align-items: center; height: 34px; font-size: 12px; color: #9aa0a8; text-decoration: underline; text-underline-offset: 3px; white-space: nowrap; }
-.b2-browse details.browse-more-filters { border-top: 1px solid #23262c; padding-top: 10px; margin-top: 2px; }
-.b2-browse details.browse-more-filters > summary { cursor: pointer; font-size: 13px; font-weight: 500; line-height: 1.4; color: #5eb98a; width: fit-content; }
-.b2-browse details.browse-more-filters > summary:focus-visible { outline: 2px solid #5eb98a; outline-offset: 2px; }
+.b2-browse .browse-filter-actions { display: flex; align-items: center; align-self: end; flex-wrap: wrap; gap: 10px; min-width: 0; min-height: 34px; }
+.b2-browse .bf-btn { display: inline-flex; align-items: center; justify-content: center; height: 34px; min-height: 34px; padding: 0 16px; background-color: var(--ox); background-image: none; border: 1px solid #5c1f12; border-radius: 3px; color: #f6e9d4; font-family: var(--sans); font-size: 13px; font-weight: 700; line-height: 1; cursor: pointer; box-shadow: none; }
+.b2-browse .bf-btn:hover { background-color: var(--ox); color: #f6e9d4; border-color: var(--gold); }
+.b2-browse .bf-btn:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+.b2-browse .bf-clear { display: inline-flex; align-items: center; height: 34px; font-family: var(--sans); font-size: 12px; color: var(--ink-2); text-decoration: underline; text-underline-offset: 3px; white-space: nowrap; }
+.b2-browse .bf-clear:hover { color: var(--gold-2); }
+.b2-browse details.browse-more-filters { border-top: 1px solid var(--rule); padding-top: 10px; margin-top: 2px; }
+.b2-browse details.browse-more-filters > summary { cursor: pointer; font-family: var(--sans); font-size: 13px; font-weight: 600; line-height: 1.4; color: var(--gold); width: fit-content; }
+.b2-browse details.browse-more-filters > summary:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
 .b2-browse details.browse-more-filters .browse-filters-more { padding-top: 10px; }
-.b2-browse details.b2-scope { font-size: 12px; line-height: 1.4; color: #b0b6be; min-width: 0; }
-.b2-browse details.b2-scope > summary { cursor: pointer; font-size: 12px; line-height: 1.4; color: #9aa0a8; width: fit-content; }
-.b2-browse details.b2-scope > summary:focus-visible { outline: 2px solid #5eb98a; outline-offset: 2px; }
-.b2-browse details.b2-scope p { margin: 6px 0 0; font-size: 12px; line-height: 1.5; color: #b0b6be; }
-.b2-browse .b2-results-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 14px; min-width: 0; }
-.b2-browse .b2-results-head .rmeta { margin: 0; min-width: 0; }
-.b2-browse .b2-showall { font-size: 12px; line-height: 1.4; color: #8fb3e8; white-space: nowrap; }
-.b2-browse .b2-showall:hover { color: #5eb98a; }
+.b2-browse details.bfilter-notes { font-family: var(--sans); font-size: 12px; color: var(--ink-2); margin-bottom: 8px; }
+.b2-browse details.bfilter-notes > summary { color: var(--ink-2); }
+.b2-browse details.b2-scope { font-family: var(--sans); font-size: 12px; line-height: 1.4; color: var(--ink-2); min-width: 0; margin: 6px 0 10px; }
+.b2-browse details.b2-scope > summary { cursor: pointer; font-size: 12px; line-height: 1.4; color: var(--ink-2); width: fit-content; }
+.b2-browse details.b2-scope > summary:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+.b2-browse details.b2-scope p { margin: 6px 0 0; font-size: 12px; line-height: 1.5; color: var(--ink-2); }
+.b2-browse .browse-banner { font-family: var(--sans); font-size: 12.5px; color: var(--ink-2); margin: 0 0 6px; }
+.b2-browse .browse-banner a { color: var(--link); }
+.b2-browse .b2-results-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 14px; min-width: 0; margin: 4px 0 8px; }
+.b2-browse .b2-results-head .rmeta { margin: 0; min-width: 0; font-family: var(--sans); font-size: 12.5px; color: var(--ink-2); }
+.b2-browse p.rmeta { font-family: var(--sans); color: var(--ink-2); }
+.b2-browse p.rmeta strong { color: var(--ink); font-weight: 600; }
+.b2-browse .b2-showall { font-family: var(--sans); font-size: 12px; line-height: 1.4; color: var(--link); white-space: nowrap; }
+.b2-browse .b2-showall:hover { color: var(--gold-2); }
 .b2-browse .browse-table-wrap { overflow-x: auto; max-width: 100%; padding: 0; background: transparent; border: 0; border-radius: 0; }
-.b2-browse .browse-table { width: 100%; border-collapse: collapse; font-size: 14px; table-layout: auto; }
-.b2-browse .browse-table th { text-align: left; font-size: 12px; font-weight: 500; line-height: 1.3; color: #b0b6be; padding: 8px 10px 8px 0; border-bottom: 1px solid #2e3239; white-space: nowrap; background: transparent; }
-.b2-browse .browse-table td { padding: 9px 10px 9px 0; vertical-align: middle; border-top: 0; border-bottom: 1px solid #23262c; font-size: 14px; line-height: 1.45; color: #e8e9ec; overflow-wrap: break-word; word-break: normal; }
+.b2-browse .browse-table { width: 100%; max-width: 100%; border-collapse: collapse; font-size: 14px; table-layout: auto; background: transparent; border: none; }
+.b2-browse .browse-table th { text-align: left; font-family: var(--sans); font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; line-height: 1.3; color: var(--ink-2); padding: 6px 10px 6px 0; border: none; border-bottom: 1px solid var(--rule-2); white-space: nowrap; background: transparent; }
+.b2-browse .browse-table td { padding: 7px 10px 7px 0; vertical-align: middle; border: none; border-bottom: 1px dotted var(--rule); font-size: 14px; line-height: 1.45; color: var(--ink); background: transparent; overflow-wrap: break-word; word-break: normal; }
 .b2-browse .browse-table th:last-child, .b2-browse .browse-table td:last-child { padding-right: 0; }
-.b2-browse .browse-table tbody tr:last-child td { border-bottom: 0; }
-.b2-browse .browse-table tbody tr:hover td { background-color: rgba(24, 26, 31, 0.6); }
+.b2-browse .browse-table tbody tr:hover td { background-color: rgba(201, 168, 106, 0.045); }
 .b2-browse .browse-table td a { overflow-wrap: break-word; word-break: normal; }
-.b2-browse .browse-table td.bt-dashcell::after { content: "\2014"; color: #9aa0a8; }
+.b2-browse .browse-table td.bt-dashcell::after { content: "\2014"; color: var(--ink-2); }
 .b2-browse .browse-table .bt-name { min-width: 0; }
-.b2-browse .browse-table .bt-item-line { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; }
-.b2-browse .browse-table .bt-num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.b2-browse .browse-table .bt-muted { color: #9aa0a8; }
-.b2-browse .browse-table .bt-id { color: #9aa0a8; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; white-space: nowrap; }
+.b2-browse .browse-table .bt-item-line { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; min-width: 0; }
+.b2-browse .browse-table td .tt-icon { width: 22px; height: 22px; border-radius: 3px; background-color: #221b11; border: 1px solid var(--rule-2); margin: 0; flex: none; }
+.b2-browse .browse-table td .tt-icon img { width: 100%; height: 100%; display: block; border-radius: 2px; }
+.b2-browse .browse-table .bt-num, .b2-browse .browse-table th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.b2-browse .browse-table td.num { text-align: right; font-family: var(--mono); font-variant-numeric: tabular-nums; }
+.b2-browse .browse-table .bt-muted { color: var(--ink-2); }
+.b2-browse .browse-table .bt-id { color: var(--ink-2); font-family: var(--mono); font-size: 12px; white-space: nowrap; }
 .b2-browse .browse-table .bt-lvl { width: 4rem; }
 .b2-browse .browse-table .bt-side { width: 5.5rem; }
 .b2-browse .browse-table .bt-slot { width: 8.5rem; }
-.b2-browse .browse-table .bt-zone { width: 10rem; color: #9aa0a8; }
+.b2-browse .browse-table .bt-zone { width: 10rem; color: var(--ink-2); }
 .b2-browse .browse-table .diff-fields-details { display: inline-block; margin-left: 4px; }
-.b2-browse .b2-row-diff { display: inline-block; font-size: 12px; line-height: 1.2; }
-.b2-browse .b2-row-diff > summary { cursor: pointer; font-size: 12px; line-height: 1.2; color: #9aa0a8; }
-.b2-browse .b2-row-diff > summary:hover { color: #5eb98a; }
+.b2-browse .b2-row-diff { display: inline-block; font-family: var(--sans); font-size: 12px; line-height: 1.2; }
+.b2-browse .b2-row-diff > summary { cursor: pointer; font-size: 12px; line-height: 1.2; color: var(--ink-2); }
+.b2-browse .b2-row-diff > summary:hover { color: var(--gold-2); }
 .b2-browse .browse-table .diff-verdict-badge,
-.b2-browse .browse-table .diff-no-verdict { font-size: 12px; }
-.b2-browse ul.results { margin: 0; padding: 0; list-style: none; background: transparent; border: 0; border-radius: 0; }
-.b2-browse ul.results > li { padding: 9px 0; display: flex; align-items: center; gap: 12px; border-bottom: 1px solid #23262c; min-width: 0; }
-.b2-browse ul.results > li:first-child { border-top: 1px solid #2e3239; }
-.b2-browse ul.results > li:hover { background-color: rgba(24, 26, 31, 0.6); }
-.b2-browse ul.results > li > span { min-width: 0; }
-.b2-browse ul.results a { overflow-wrap: break-word; word-break: normal; }
-@media (max-width: 639px) {
+.b2-browse .browse-table .diff-no-verdict { font-family: var(--sans); font-size: 12px; }
+.b2-browse .browse-empty { border: 1px solid var(--rule); background-color: #1b1610; border-radius: 3px; padding: 16px 18px; margin: 10px 0; }
+.b2-browse .browse-empty .empty-note { font-size: 17px; color: var(--ink); margin: 0 0 8px; }
+.b2-browse .browse-empty .browse-empty-sub { font-family: var(--sans); font-size: 13px; color: var(--ink-2); margin: 0 0 12px; }
+.b2-browse .browse-empty .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.b2-browse nav.pager { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin-top: 16px; font-family: var(--sans); font-size: 12.5px; color: var(--ink-2); }
+.b2-browse nav.pager a { display: inline-block; padding: 6px 12px; border: 1px solid var(--rule-2); border-radius: 3px; background-color: #221a12; color: var(--link); font-family: var(--sans); font-size: 12.5px; text-decoration: none; }
+.b2-browse nav.pager a:hover { border-color: var(--gold); color: var(--gold-2); }
+.b2-browse nav.pager .pmeta { font-family: var(--mono); color: var(--ink-2); font-variant-numeric: tabular-nums; }
+@media (max-width: 767px) {
+  .b2-browse .browse-filters-primary,
+  .b2-browse .browse-filters-more { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .b2-browse .b2-wide { grid-column: span 2; }
   .b2-browse .browse-table .bt-optional { display: none; }
-  .b2-browse .browse-table .bt-zone { width: 6.5rem; }
-  .b2-browse .browse-table th, .b2-browse .browse-table td { padding: 8px 8px 8px 0; }
-  .b2-browse .browse-table td { font-size: 13px; }
+  .b2-browse .browse-table .bt-zone { width: auto; max-width: 10rem; }
+  .b2-browse .browse-table th, .b2-browse .browse-table td { padding: 7px 8px 7px 0; font-size: 13px; }
+}
+@media (max-width: 479px) {
+  .b2-browse .browse-filters-primary,
+  .b2-browse .browse-filters-more { grid-template-columns: minmax(0, 1fr); }
+  .b2-browse .b2-wide { grid-column: auto; }
 }
 		</style>
-		<div class="wrap-wide space-y-5 b2-browse">
-			<div class="breadcrumbs text-xs text-base-content/70">
-				<ul>
-					<li><a href="/">Home</a></li>
-					<li>{ vm.Meta.Label }</li>
-				</ul>
-			</div>
-			<h1 class="text-2xl font-semibold tracking-tight">{ vm.Meta.Label }</h1>
+		<div class="b2-browse">
+			<h1>{ vm.Meta.Label } <span class="count">{ render.FormatInt(vm.RmetaTotal()) }</span></h1>
 			<form
-				class="bfilters"
+				class="bfilters filters"
 				method="get"
 				action={ templ.SafeURL("/" + vm.Meta.Plural) }
 				hx-get={ "/" + vm.Meta.Plural }
@@ -117,7 +126,7 @@ templ BrowsePage(meta render.PageMeta, vm BrowseViewModel) {
 						@browseFilterField(vm.Meta.Kind, f)
 					}
 					<div class="browse-filter-actions">
-						<button type="submit" class="bf-btn">Filter</button>
+						<button type="submit" class="bf-btn btn">Apply</button>
 						<span id="bf-clear-slot" style="display:contents">
 							if vm.HasFilters {
 								<a class="bf-clear link link-hover" href={ templ.SafeURL("/" + vm.Meta.Plural) }>Clear filters</a>
@@ -137,11 +146,11 @@ templ BrowsePage(meta render.PageMeta, vm BrowseViewModel) {
 				}
 			</form>
 			if len(vm.Notes) > 0 {
-				<details class="bfilter-notes text-xs text-base-content/70">
+				<details class="bfilter-notes text-xs">
 					<summary class="cursor-pointer select-none text-xs">Filter notes</summary>
 					<div class="space-y-1 pt-1">
 						for _, note := range vm.Notes {
-							<p class="rmeta text-xs text-base-content/70">{ note }</p>
+							<p class="rmeta text-xs">{ note }</p>
 						}
 					</div>
 				</details>
@@ -267,13 +276,13 @@ templ browseDiffBadge(item BrowseItem) {
 
 templ browseItemsTable(vm BrowseViewModel) {
 	<div class="browse-table-wrap">
-		<table class="browse-table items-table" data-browse-table="item">
+		<table class="browse-table grid items-table" data-browse-table="item">
 			<thead>
 				<tr>
 					<th scope="col">Item</th>
-					<th scope="col" class="bt-num bt-lvl">iLvl</th>
+					<th scope="col" class="bt-num bt-lvl num">iLvl</th>
 					<th scope="col" class="bt-slot bt-optional">Slot</th>
-					<th scope="col" class="bt-num bt-id bt-optional">ID</th>
+					<th scope="col" class="bt-num bt-id bt-optional num">ID</th>
 				</tr>
 			</thead>
 			<tbody>
@@ -286,9 +295,9 @@ templ browseItemsTable(vm BrowseViewModel) {
 								@browseDiffBadge(item)
 							</span>
 						</td>
-						<td class={ "bt-num bt-lvl tabular-nums " + browseDashClass(item.LevelText) }>{ item.LevelText }</td>
+						<td class={ "bt-num bt-lvl num tabular-nums " + browseDashClass(item.LevelText) }>{ item.LevelText }</td>
 						<td class={ "bt-slot bt-optional bt-muted " + browseDashClass(item.SlotText) }>{ item.SlotText }</td>
-						<td class="bt-num bt-id bt-optional" aria-hidden="true">#{ item.ID }</td>
+						<td class="bt-num bt-id bt-optional num tabular-nums" aria-hidden="true">#{ item.ID }</td>
 					</tr>
 				}
 			</tbody>
@@ -298,14 +307,14 @@ templ browseItemsTable(vm BrowseViewModel) {
 
 templ browseQuestsTable(vm BrowseViewModel) {
 	<div class="browse-table-wrap">
-		<table class="browse-table quests-table" data-browse-table="quest">
+		<table class="browse-table grid quests-table" data-browse-table="quest">
 			<thead>
 				<tr>
 					<th scope="col">Quest</th>
-					<th scope="col" class="bt-num bt-lvl">Lvl</th>
+					<th scope="col" class="bt-num bt-lvl num">Lvl</th>
 					<th scope="col" class="bt-side bt-optional">Side</th>
 					<th scope="col" class="bt-zone">Zone</th>
-					<th scope="col" class="bt-num bt-id bt-optional">ID</th>
+					<th scope="col" class="bt-num bt-id bt-optional num">ID</th>
 				</tr>
 			</thead>
 			<tbody>
@@ -318,10 +327,10 @@ templ browseQuestsTable(vm BrowseViewModel) {
 								@browseDiffBadge(item)
 							</span>
 						</td>
-						<td class={ "bt-num bt-lvl tabular-nums " + browseDashClass(item.LevelText) }>{ item.LevelText }</td>
+						<td class={ "bt-num bt-lvl num tabular-nums " + browseDashClass(item.LevelText) }>{ item.LevelText }</td>
 						<td class={ "bt-side bt-optional bt-muted " + browseDashClass(item.SideText) }>{ item.SideText }</td>
 						<td class={ "bt-zone bt-muted " + browseDashClass(item.ZoneText) }>{ item.ZoneText }</td>
-						<td class="bt-num bt-id bt-optional" aria-hidden="true">#{ item.ID }</td>
+						<td class="bt-num bt-id bt-optional num tabular-nums" aria-hidden="true">#{ item.ID }</td>
 					</tr>
 				}
 			</tbody>
@@ -331,14 +340,14 @@ templ browseQuestsTable(vm BrowseViewModel) {
 
 templ browseNPCsTable(vm BrowseViewModel) {
 	<div class="browse-table-wrap">
-		<table class="browse-table npcs-table" data-browse-table="npc">
+		<table class="browse-table grid npcs-table" data-browse-table="npc">
 			<thead>
 				<tr>
 					<th scope="col">NPC</th>
-					<th scope="col" class="bt-num bt-lvl">Level</th>
+					<th scope="col" class="bt-num bt-lvl num">Level</th>
 					<th scope="col" class="bt-optional">Title</th>
 					<th scope="col" class="bt-zone">Zone</th>
-					<th scope="col" class="bt-num bt-id bt-optional">ID</th>
+					<th scope="col" class="bt-num bt-id bt-optional num">ID</th>
 				</tr>
 			</thead>
 			<tbody>
@@ -351,10 +360,10 @@ templ browseNPCsTable(vm BrowseViewModel) {
 								@browseDiffBadge(item)
 							</span>
 						</td>
-						<td class={ "bt-num bt-lvl bt-muted " + browseDashClass(item.LevelText) }>{ item.LevelText }</td>
+						<td class={ "bt-num bt-lvl num tabular-nums " + browseDashClass(item.LevelText) }>{ item.LevelText }</td>
 						<td class={ "bt-optional bt-muted " + browseDashClass(item.SubnameText) }>{ item.SubnameText }</td>
 						<td class={ "bt-zone bt-muted " + browseDashClass(item.ZoneText) }>{ item.ZoneText }</td>
-						<td class="bt-num bt-id bt-optional" aria-hidden="true">#{ item.ID }</td>
+						<td class="bt-num bt-id bt-optional num tabular-nums" aria-hidden="true">#{ item.ID }</td>
 					</tr>
 				}
 			</tbody>
@@ -364,12 +373,12 @@ templ browseNPCsTable(vm BrowseViewModel) {
 
 templ browseSpellsTable(vm BrowseViewModel) {
 	<div class="browse-table-wrap">
-		<table class="browse-table spells-table" data-browse-table="spell">
+		<table class="browse-table grid spells-table" data-browse-table="spell">
 			<thead>
 				<tr>
 					<th scope="col">Spell</th>
-					<th scope="col" class="bt-num bt-lvl">Level</th>
-					<th scope="col" class="bt-num bt-id">ID</th>
+					<th scope="col" class="bt-num bt-lvl num">Level</th>
+					<th scope="col" class="bt-num bt-id num">ID</th>
 				</tr>
 			</thead>
 			<tbody>
@@ -382,13 +391,74 @@ templ browseSpellsTable(vm BrowseViewModel) {
 								@browseDiffBadge(item)
 							</span>
 						</td>
-						<td class={ "bt-num bt-lvl bt-muted " + browseDashClass(item.LevelText) }>{ item.LevelText }</td>
-						<td class="bt-num bt-id" aria-hidden="true">#{ item.ID }</td>
+						<td class={ "bt-num bt-lvl num tabular-nums " + browseDashClass(item.LevelText) }>{ item.LevelText }</td>
+						<td class="bt-num bt-id num tabular-nums" aria-hidden="true">#{ item.ID }</td>
 					</tr>
 				}
 			</tbody>
 		</table>
 	</div>
+}
+
+templ browseObjectsTable(vm BrowseViewModel) {
+	<div class="browse-table-wrap">
+		<table class="browse-table grid objects-table" data-browse-table="object">
+			<thead>
+				<tr>
+					<th scope="col">Object</th>
+					<th scope="col" class="bt-zone">Zone</th>
+					<th scope="col" class="bt-num bt-id num">ID</th>
+				</tr>
+			</thead>
+			<tbody>
+				for _, item := range vm.Items {
+					<tr class="browse-row" { ItemDiffRowAttrs(vm.Meta.Kind, item.DiffVerdict)... }>
+						<td class="bt-name">
+							<span class="bt-item-line">
+								@BrowseIcon(vm, item)
+								@detailRecordLink(item.Href, item.Name, item.Quality)
+								@browseDiffBadge(item)
+							</span>
+						</td>
+						<td class={ "bt-zone bt-muted " + browseDashClass(item.Detail) }>{ item.Detail }</td>
+						<td class="bt-num bt-id num tabular-nums" aria-hidden="true">#{ item.ID }</td>
+					</tr>
+				}
+			</tbody>
+		</table>
+	</div>
+}
+
+func browseQueryFilterText(vm BrowseViewModel) string {
+	for _, f := range vm.PrimaryFields {
+		for _, c := range f.Controls {
+			if c.Param == "q" {
+				return strings.TrimSpace(c.Value)
+			}
+		}
+	}
+	for _, c := range vm.Controls {
+		if c.Param == "q" {
+			return strings.TrimSpace(c.Value)
+		}
+	}
+	return ""
+}
+
+func browseEmptyIndexChips(kind string) [][2]string {
+	plural := map[string]string{"item": "items", "quest": "quests", "spell": "spells", "npc": "npcs", "object": "objects"}[kind]
+	all := [][2]string{{"Items", "/items"}, {"Quests", "/quests"}, {"Spells", "/spells"}, {"NPCs", "/npcs"}}
+	out := make([][2]string, 0, 3)
+	for _, c := range all {
+		if c[1] == "/"+plural {
+			continue
+		}
+		out = append(out, c)
+		if len(out) == 3 {
+			break
+		}
+	}
+	return out
 }
 
 templ BrowseResultsPartial(vm BrowseViewModel) {
@@ -405,15 +475,28 @@ templ BrowseResults(vm BrowseViewModel) {
 		if vm.DiffPinNote != "" {
 			{{ render.CollectPageProvExtra(ctx, "item-diff-pin-gate", itemDiffNote(vm.DiffPinNote)) }}
 		}
+		if vm.CuratedDefault {
+			<p class="rmeta browse-banner text-xs">
+				Player-facing view (internal and test entries hidden)
+				<span aria-hidden="true">{ " · " }</span>
+				{ vm.CuratedNameCountLabel() }
+				<span aria-hidden="true">{ " · " }</span>
+				<a href={ templ.SafeURL(vm.ShowAllHref) }>Show all { vm.Meta.Plural }</a>
+			</p>
+		}
+		if vm.AllEntries {
+			<p class="rmeta browse-banner text-xs">
+				All entries, including internal and test rows
+				<span aria-hidden="true">{ " · " }</span>
+				<a href={ templ.SafeURL(vm.CuratedHref) }>Back to curated player view</a>
+			</p>
+		}
 		if len(vm.Items) > 0 {
 			<div class="b2-results-head">
-				<p class="rmeta text-xs text-base-content/75">
-					Showing <strong>{ fmt.Sprintf("%d–%d", vm.Start, vm.End) }</strong> of <strong>{ render.FormatInt(vm.RmetaTotal()) }</strong> results
+				<p class="rmeta text-xs">
+					Showing { fmt.Sprintf("%d–%d", vm.Start, vm.End) } of <strong>{ render.FormatInt(vm.RmetaTotal()) }</strong> results
 					if vm.AllEntries {
 						<span> (all entries)</span>
-					}
-					if vm.RmetaTotal() > int64(vm.PageSize) {
-						<span> (capped at { fmt.Sprintf("%d", vm.PageSize) } per page)</span>
 					}
 				</p>
 				if vm.CuratedDefault {
@@ -426,23 +509,13 @@ templ BrowseResults(vm BrowseViewModel) {
 			if vm.CuratedDefault {
 				<details class="b2-scope">
 					<summary>Counts &amp; scope</summary>
-					<p class="rmeta text-xs text-base-content/70">
-						Player-facing view (internal and test entries hidden)
-						<span aria-hidden="true">{ " · " }</span>
-						{ vm.CuratedNameCountLabel() }
-						<span aria-hidden="true">{ " · " }</span>
-						<a class="link link-hover" href={ templ.SafeURL(vm.ShowAllHref) }>Show all { vm.Meta.Plural } ({ render.FormatInt(vm.RawTotal) })</a>
-					</p>
+					<p>Curated player view: { vm.CuratedNameCountLabel() } of { render.FormatInt(vm.RawTotal) } raw entries.</p>
 				</details>
 			}
 			if vm.AllEntries {
 				<details class="b2-scope">
 					<summary>Counts &amp; scope</summary>
-					<p class="rmeta text-xs text-base-content/70">
-						All entries, including internal and test rows
-						<span aria-hidden="true">{ " · " }</span>
-						<a class="link link-hover" href={ templ.SafeURL(vm.CuratedHref) }>Back to curated player view</a>
-					</p>
+					<p>All entries, including internal and test rows.</p>
 				</details>
 			}
 			if vm.Meta.Kind == "item" {
@@ -454,62 +527,48 @@ templ BrowseResults(vm BrowseViewModel) {
 			} else if vm.Meta.Kind == "spell" {
 				@browseSpellsTable(vm)
 			} else {
-				<ul class="results" role="list">
-					for _, item := range vm.Items {
-						<li class="px-4 py-2.5 flex items-center gap-3 hover:bg-base-300/40 transition-colors" { ItemDiffRowAttrs(vm.Meta.Kind, item.DiffVerdict)... }>
-							@BrowseIcon(vm, item)
-							if vm.Meta.Kind != "object" {
-								<span class="badge badge-xs badge-outline font-mono text-xs shrink-0">{ vm.Meta.Upper }</span>
-							}
-							<span class="min-w-0 flex-1 flex flex-wrap items-baseline gap-x-2">
-								@detailRecordLink(item.Href, item.Name, item.Quality)
-								if item.Detail != "" {
-									<span class="bdet text-xs text-base-content/70">{ item.Detail }</span>
-								}
-								if item.DiffBadge != nil {
-									if item.DiffBadge.ShowBadge {
-										<span class={ item.DiffBadge.BadgeClass } title={ item.DiffBadge.Title }>{ item.DiffBadge.Label }</span>
-										if item.DiffBadge.FieldsSummary != "" {
-											<span class="diff-changed-fields text-xs text-base-content/75" title={ item.DiffBadge.FullFields }>{ item.DiffBadge.FieldsSummary }</span>
-										}
-									} else if item.DiffBadge.ShowNoVerdict {
-										<span class="diff-no-verdict text-xs text-base-content/60" title={ item.DiffBadge.Title }>{ item.DiffBadge.NoVerdictText }</span>
-									}
-								}
-							</span>
-							<span class="id font-mono text-xs text-base-content/60 shrink-0 tabular-nums" aria-hidden="true">#{ item.ID }</span>
-						</li>
-					}
-				</ul>
+				@browseObjectsTable(vm)
 			}
 		} else if vm.HasFilters {
-			<p class="rmeta text-xs text-base-content/75"><strong>0</strong> results matching these filters</p>
-			<p class="empty-note text-sm text-base-content/70">
-				if vm.CuratedDefault && vm.RawTotal > 0 {
-					No player-facing { vm.Meta.Plural } match these filters.
-					<a class="link link-primary" href={ templ.SafeURL(vm.ShowAllHref) }>Show all { vm.Meta.Plural } ({ render.FormatInt(vm.RawTotal) })</a>
-					includes internal and test entries.
-					<a class="link link-primary" href={ templ.SafeURL("/" + vm.Meta.Plural) }>Clear the filters</a>
-					to see every { vm.Meta.Kind }.
-				} else {
-					No records match these filters.
-					<a class="link link-primary" href={ templ.SafeURL("/" + vm.Meta.Plural) }>Clear the filters</a>
-					to see every { vm.Meta.Kind }.
-				}
-			</p>
+			{{ qVal := browseQueryFilterText(vm) }}
+			<p class="rmeta text-xs"><strong>0</strong> results matching these filters</p>
+			<div class="browse-empty">
+				<p class="empty-note">
+					if qVal != "" {
+						No { vm.Meta.Plural } match "{ qVal }"
+					} else {
+						No { vm.Meta.Plural } match these filters
+					}
+				</p>
+				<p class="browse-empty-sub">
+					if vm.CuratedDefault && vm.RawTotal > 0 {
+						No player-facing { vm.Meta.Plural } match these filters.
+						<a class="link link-primary" href={ templ.SafeURL(vm.ShowAllHref) }>Show all { vm.Meta.Plural } ({ render.FormatInt(vm.RawTotal) })</a>
+						includes internal and test entries.
+					} else {
+						No records match these filters.
+					}
+				</p>
+				<div class="chips">
+					<a class="chip browse-empty-clear" href={ templ.SafeURL("/" + vm.Meta.Plural) }>Clear filters</a>
+					for _, chip := range browseEmptyIndexChips(vm.Meta.Kind) {
+						<a class="chip" href={ templ.SafeURL(chip[1]) }>{ chip[0] }</a>
+					}
+				</div>
+			</div>
 		} else {
-			<p class="rmeta text-xs text-base-content/75"><strong>0</strong> results</p>
-			<p class="empty-note text-sm text-base-content/70">No records in this index — the export holds none of this kind.</p>
+			<p class="rmeta text-xs"><strong>0</strong> results</p>
+			<p class="empty-note">No records in this index — the export holds none of this kind.</p>
 		}
 		if vm.PrevHref != "" || vm.NextHref != "" {
-			<nav class="pager flex items-center gap-3 text-xs" aria-label="Index pages">
+			<nav class="pager" aria-label="Index pages">
 				if vm.PrevHref != "" {
-					<a class="btn btn-xs btn-outline border-neutral text-xs" rel="prev" href={ templ.SafeURL(vm.PrevHref) }>‹ Previous</a>
+					<a rel="prev" href={ templ.SafeURL(vm.PrevHref) }>‹ Previous</a>
 				}
 				if vm.NextHref != "" {
-					<a class="btn btn-xs btn-outline border-neutral text-xs" rel="next" href={ templ.SafeURL(vm.NextHref) }>Next ›</a>
+					<a rel="next" href={ templ.SafeURL(vm.NextHref) }>Next ›</a>
 				}
-				<span class="pmeta text-base-content/70 font-mono">Page { fmt.Sprintf("%d", vm.Page) }</span>
+				<span class="pmeta">Page { fmt.Sprintf("%d", vm.Page) }</span>
 			</nav>
 		}
 	</div>
