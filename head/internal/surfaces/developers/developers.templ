@@ -11,8 +11,9 @@ templ developersHouseStyle() {
 		.sp .dev-house .breadcrumbs a { color: var(--ink-2); text-decoration: none; }
 		.sp .dev-house .breadcrumbs a:hover { color: var(--gold-2); text-decoration: underline; }
 		.sp .dev-house .dev-badges { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0 0 10px; }
-		.sp .dev-house .cols { margin-top: 4px; }
-		.sp .dev-house .cols > .main { max-width: 76ch; }
+		.sp .dev-house .cols { margin-top: 4px; align-items: stretch; }
+		.sp .dev-house .cols > .main { width: 100%; max-width: 76ch; min-width: 0; }
+		@media (max-width: 1000px) { .sp .dev-house .cols > .main { max-width: 100%; } }
 		.sp .dev-house section { min-width: 0; margin: 0 0 22px; scroll-margin-top: 72px; }
 		.sp .dev-house h2.sec, .sp .dev-house h3 { scroll-margin-top: 72px; }
 		.sp .dev-house h3 { font-family: var(--serif); font-size: 18px; font-weight: 700; line-height: 1.25; color: var(--ink); margin: 0 0 6px; overflow-wrap: break-word; }

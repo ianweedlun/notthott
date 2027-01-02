@@ -30,7 +30,7 @@ func developersHouseStyle() templ.Component {
 		}
 		ctx = templ.InitializeContext(ctx)
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 1, "<style type=\"text/css\">\n\t\t.sp .dev-house { color: var(--ink); min-width: 0; }\n\t\t.sp .dev-house .breadcrumbs { font-family: var(--sans); font-size: 12px; color: var(--ink-2); margin: 0 0 8px; padding: 0; }\n\t\t.sp .dev-house .breadcrumbs a { color: var(--ink-2); text-decoration: none; }\n\t\t.sp .dev-house .breadcrumbs a:hover { color: var(--gold-2); text-decoration: underline; }\n\t\t.sp .dev-house .dev-badges { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0 0 10px; }\n\t\t.sp .dev-house .cols { margin-top: 4px; }\n\t\t.sp .dev-house .cols > .main { max-width: 76ch; }\n\t\t.sp .dev-house section { min-width: 0; margin: 0 0 22px; scroll-margin-top: 72px; }\n\t\t.sp .dev-house h2.sec, .sp .dev-house h3 { scroll-margin-top: 72px; }\n\t\t.sp .dev-house h3 { font-family: var(--serif); font-size: 18px; font-weight: 700; line-height: 1.25; color: var(--ink); margin: 0 0 6px; overflow-wrap: break-word; }\n\t\t.sp .dev-house h3 a { font-family: var(--sans); font-size: 13px; font-weight: 400; }\n\t\t.sp .dev-house p { color: var(--ink); max-width: 68ch; overflow-wrap: break-word; }\n\t\t.sp .dev-house .dev-muted { color: var(--ink-2); }\n\t\t.sp .dev-house .dev-actions { display: flex; flex-wrap: wrap; gap: 10px; margin: 12px 0 14px; }\n\t\t.sp .dev-house .dev-examples { font-family: var(--sans); font-size: 13px; line-height: 1.7; color: var(--ink-2); }\n\t\t.sp .dev-house .dev-tablewrap { overflow-x: auto; max-width: 100%; min-width: 0; border-bottom: 1px solid var(--rule); }\n\t\t.sp .dev-house table.grid { font-size: 14.5px; }\n\t\t.sp .dev-house table.grid td { overflow-wrap: break-word; }\n\t\t.sp .dev-house table.grid td.dev-mono, .sp .dev-house table.grid td.dev-mono a { font-family: var(--mono); font-size: 13px; overflow-wrap: anywhere; word-break: break-word; }\n\t\t.sp .dev-house details { border: 1px solid var(--rule); background-color: #1b1610; background-image: none; border-radius: 3px; padding: 10px 14px; margin: 10px 0 14px; color: var(--ink); font-size: 14px; min-width: 0; box-shadow: none; }\n\t\t.sp .dev-house details > summary { cursor: pointer; font-family: var(--sans); font-size: 14px; font-weight: 600; color: var(--gold-2); line-height: 1.4; }\n\t\t.sp .dev-house details[open] > summary { margin-bottom: 8px; }\n\t\t.sp .dev-house details p, .sp .dev-house details li { color: var(--ink); font-size: 14px; line-height: 1.55; }\n\t\t.sp .dev-house details ul { padding-left: 20px; margin: 8px 0; }\n\t\t.sp .dev-house details li + li { margin-top: 6px; }\n\t\t.sp .dev-house .dev-2col { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; min-width: 0; }\n\t\t@media (max-width: 900px) { .sp .dev-house .dev-2col { grid-template-columns: minmax(0, 1fr); } }\n\t\t.sp .dev-house .dev-cols-item { max-width: 64ch; min-width: 0; }\n\t\t.sp .dev-house .dev-cols-item h4 { font-family: var(--serif); font-size: 16px; font-weight: 700; color: var(--ink); margin: 0 0 6px; }\n\t\t.sp .dev-house code { font-family: var(--mono); font-size: 13px; color: var(--gold-2); overflow-wrap: anywhere; }\n\t\t.sp .dev-house pre { background-color: #191410; color: var(--ink); border: 1px solid var(--rule); border-radius: 3px; padding: 10px 12px; max-width: 100%; overflow-x: auto; font-family: var(--mono); font-size: 12px; line-height: 1.5; }\n\t\t.sp .dev-house pre code { font-size: 12px; color: inherit; background: transparent; }\n\t\t.sp .dev-house .dev-src { border-top: 1px solid var(--rule); padding: 14px 0 12px; min-width: 0; }\n\t\t.sp .dev-house .dev-src p { font-size: 15px; line-height: 1.5; margin: 0 0 8px; }\n\t\t.sp .dev-house .dev-src p:last-child { margin-bottom: 0; }\n\t\t.sp .dev-house .margin a { overflow-wrap: anywhere; }\n\t\t.sp .dev-house .margin .kv span:last-child { font-size: 13px; }\n\t</style>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 1, "<style type=\"text/css\">\n\t\t.sp .dev-house { color: var(--ink); min-width: 0; }\n\t\t.sp .dev-house .breadcrumbs { font-family: var(--sans); font-size: 12px; color: var(--ink-2); margin: 0 0 8px; padding: 0; }\n\t\t.sp .dev-house .breadcrumbs a { color: var(--ink-2); text-decoration: none; }\n\t\t.sp .dev-house .breadcrumbs a:hover { color: var(--gold-2); text-decoration: underline; }\n\t\t.sp .dev-house .dev-badges { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0 0 10px; }\n\t\t.sp .dev-house .cols { margin-top: 4px; align-items: stretch; }\n\t\t.sp .dev-house .cols > .main { width: 100%; max-width: 76ch; min-width: 0; }\n\t\t@media (max-width: 1000px) { .sp .dev-house .cols > .main { max-width: 100%; } }\n\t\t.sp .dev-house section { min-width: 0; margin: 0 0 22px; scroll-margin-top: 72px; }\n\t\t.sp .dev-house h2.sec, .sp .dev-house h3 { scroll-margin-top: 72px; }\n\t\t.sp .dev-house h3 { font-family: var(--serif); font-size: 18px; font-weight: 700; line-height: 1.25; color: var(--ink); margin: 0 0 6px; overflow-wrap: break-word; }\n\t\t.sp .dev-house h3 a { font-family: var(--sans); font-size: 13px; font-weight: 400; }\n\t\t.sp .dev-house p { color: var(--ink); max-width: 68ch; overflow-wrap: break-word; }\n\t\t.sp .dev-house .dev-muted { color: var(--ink-2); }\n\t\t.sp .dev-house .dev-actions { display: flex; flex-wrap: wrap; gap: 10px; margin: 12px 0 14px; }\n\t\t.sp .dev-house .dev-examples { font-family: var(--sans); font-size: 13px; line-height: 1.7; color: var(--ink-2); }\n\t\t.sp .dev-house .dev-tablewrap { overflow-x: auto; max-width: 100%; min-width: 0; border-bottom: 1px solid var(--rule); }\n\t\t.sp .dev-house table.grid { font-size: 14.5px; }\n\t\t.sp .dev-house table.grid td { overflow-wrap: break-word; }\n\t\t.sp .dev-house table.grid td.dev-mono, .sp .dev-house table.grid td.dev-mono a { font-family: var(--mono); font-size: 13px; overflow-wrap: anywhere; word-break: break-word; }\n\t\t.sp .dev-house details { border: 1px solid var(--rule); background-color: #1b1610; background-image: none; border-radius: 3px; padding: 10px 14px; margin: 10px 0 14px; color: var(--ink); font-size: 14px; min-width: 0; box-shadow: none; }\n\t\t.sp .dev-house details > summary { cursor: pointer; font-family: var(--sans); font-size: 14px; font-weight: 600; color: var(--gold-2); line-height: 1.4; }\n\t\t.sp .dev-house details[open] > summary { margin-bottom: 8px; }\n\t\t.sp .dev-house details p, .sp .dev-house details li { color: var(--ink); font-size: 14px; line-height: 1.55; }\n\t\t.sp .dev-house details ul { padding-left: 20px; margin: 8px 0; }\n\t\t.sp .dev-house details li + li { margin-top: 6px; }\n\t\t.sp .dev-house .dev-2col { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; min-width: 0; }\n\t\t@media (max-width: 900px) { .sp .dev-house .dev-2col { grid-template-columns: minmax(0, 1fr); } }\n\t\t.sp .dev-house .dev-cols-item { max-width: 64ch; min-width: 0; }\n\t\t.sp .dev-house .dev-cols-item h4 { font-family: var(--serif); font-size: 16px; font-weight: 700; color: var(--ink); margin: 0 0 6px; }\n\t\t.sp .dev-house code { font-family: var(--mono); font-size: 13px; color: var(--gold-2); overflow-wrap: anywhere; }\n\t\t.sp .dev-house pre { background-color: #191410; color: var(--ink); border: 1px solid var(--rule); border-radius: 3px; padding: 10px 12px; max-width: 100%; overflow-x: auto; font-family: var(--mono); font-size: 12px; line-height: 1.5; }\n\t\t.sp .dev-house pre code { font-size: 12px; color: inherit; background: transparent; }\n\t\t.sp .dev-house .dev-src { border-top: 1px solid var(--rule); padding: 14px 0 12px; min-width: 0; }\n\t\t.sp .dev-house .dev-src p { font-size: 15px; line-height: 1.5; margin: 0 0 8px; }\n\t\t.sp .dev-house .dev-src p:last-child { margin-bottom: 0; }\n\t\t.sp .dev-house .margin a { overflow-wrap: anywhere; }\n\t\t.sp .dev-house .margin .kv span:last-child { font-size: 13px; }\n\t</style>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -83,7 +83,7 @@ func DevelopersPage(meta render.PageMeta) templ.Component {
 				var templ_7745c5c3_Var4 string
 				templ_7745c5c3_Var4, templ_7745c5c3_Err = templ.JoinStringErrs(ep.Path)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/developers/developers.templ`, Line: 103, Col: 91}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/developers/developers.templ`, Line: 104, Col: 91}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var4))
 				if templ_7745c5c3_Err != nil {
@@ -96,7 +96,7 @@ func DevelopersPage(meta render.PageMeta) templ.Component {
 				var templ_7745c5c3_Var5 string
 				templ_7745c5c3_Var5, templ_7745c5c3_Err = templ.JoinStringErrs(ep.Returns)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/developers/developers.templ`, Line: 104, Col: 54}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/developers/developers.templ`, Line: 105, Col: 54}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var5))
 				if templ_7745c5c3_Err != nil {
@@ -109,7 +109,7 @@ func DevelopersPage(meta render.PageMeta) templ.Component {
 				var templ_7745c5c3_Var6 string
 				templ_7745c5c3_Var6, templ_7745c5c3_Err = templruntime.NewAttributeExpression(ep.Example).ResolveURL(ctx)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/developers/developers.templ`, Line: 106, Col: 86}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/developers/developers.templ`, Line: 107, Col: 86}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var6)
 				if templ_7745c5c3_Err != nil {
@@ -122,7 +122,7 @@ func DevelopersPage(meta render.PageMeta) templ.Component {
 				var templ_7745c5c3_Var7 string
 				templ_7745c5c3_Var7, templ_7745c5c3_Err = templ.JoinStringErrs(ep.Example)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/developers/developers.templ`, Line: 106, Col: 101}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/developers/developers.templ`, Line: 107, Col: 101}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var7))
 				if templ_7745c5c3_Err != nil {
@@ -140,7 +140,7 @@ func DevelopersPage(meta render.PageMeta) templ.Component {
 			var templ_7745c5c3_Var8 string
 			templ_7745c5c3_Var8, templ_7745c5c3_Err = templ.JoinStringErrs("{kind}")
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/developers/developers.templ`, Line: 131, Col: 156}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/developers/developers.templ`, Line: 132, Col: 156}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var8))
 			if templ_7745c5c3_Err != nil {
@@ -153,7 +153,7 @@ func DevelopersPage(meta render.PageMeta) templ.Component {
 			var templ_7745c5c3_Var9 string
 			templ_7745c5c3_Var9, templ_7745c5c3_Err = templ.JoinStringErrs("{factionId}")
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/developers/developers.templ`, Line: 131, Col: 185}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/developers/developers.templ`, Line: 132, Col: 185}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var9))
 			if templ_7745c5c3_Err != nil {
@@ -166,7 +166,7 @@ func DevelopersPage(meta render.PageMeta) templ.Component {
 			var templ_7745c5c3_Var10 string
 			templ_7745c5c3_Var10, templ_7745c5c3_Err = templ.JoinStringErrs(buildVersion)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/developers/developers.templ`, Line: 180, Col: 35}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/developers/developers.templ`, Line: 181, Col: 35}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var10))
 			if templ_7745c5c3_Err != nil {
@@ -179,7 +179,7 @@ func DevelopersPage(meta render.PageMeta) templ.Component {
 			var templ_7745c5c3_Var11 string
 			templ_7745c5c3_Var11, templ_7745c5c3_Err = templ.JoinStringErrs(buildVersion)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/developers/developers.templ`, Line: 183, Col: 105}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/developers/developers.templ`, Line: 184, Col: 105}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var11))
 			if templ_7745c5c3_Err != nil {
@@ -192,7 +192,7 @@ func DevelopersPage(meta render.PageMeta) templ.Component {
 			var templ_7745c5c3_Var12 string
 			templ_7745c5c3_Var12, templ_7745c5c3_Err = templ.JoinStringErrs(buildVersion)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/developers/developers.templ`, Line: 199, Col: 74}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/developers/developers.templ`, Line: 200, Col: 74}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var12))
 			if templ_7745c5c3_Err != nil {
@@ -205,7 +205,7 @@ func DevelopersPage(meta render.PageMeta) templ.Component {
 			var templ_7745c5c3_Var13 string
 			templ_7745c5c3_Var13, templ_7745c5c3_Err = templ.JoinStringErrs(cmangosAttributionLine)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/developers/developers.templ`, Line: 220, Col: 66}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/developers/developers.templ`, Line: 221, Col: 66}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var13))
 			if templ_7745c5c3_Err != nil {
@@ -218,7 +218,7 @@ func DevelopersPage(meta render.PageMeta) templ.Component {
 			var templ_7745c5c3_Var14 string
 			templ_7745c5c3_Var14, templ_7745c5c3_Err = templ.JoinStringErrs(cmangosPinnedCommit)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/developers/developers.templ`, Line: 221, Col: 103}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/developers/developers.templ`, Line: 222, Col: 103}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var14))
 			if templ_7745c5c3_Err != nil {
@@ -231,7 +231,7 @@ func DevelopersPage(meta render.PageMeta) templ.Component {
 			var templ_7745c5c3_Var15 string
 			templ_7745c5c3_Var15, templ_7745c5c3_Err = templ.JoinStringErrs(pfQuestMITLicense)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/developers/developers.templ`, Line: 235, Col: 99}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/developers/developers.templ`, Line: 236, Col: 99}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var15))
 			if templ_7745c5c3_Err != nil {
@@ -244,7 +244,7 @@ func DevelopersPage(meta render.PageMeta) templ.Component {
 			var templ_7745c5c3_Var16 string
 			templ_7745c5c3_Var16, templ_7745c5c3_Err = templ.JoinStringErrs(pfQuestPinnedCommit)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/developers/developers.templ`, Line: 236, Col: 103}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/developers/developers.templ`, Line: 237, Col: 103}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var16))
 			if templ_7745c5c3_Err != nil {
@@ -257,7 +257,7 @@ func DevelopersPage(meta render.PageMeta) templ.Component {
 			var templ_7745c5c3_Var17 string
 			templ_7745c5c3_Var17, templ_7745c5c3_Err = templ.JoinStringErrs(whatItDropsLicenseData)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/developers/developers.templ`, Line: 250, Col: 104}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/developers/developers.templ`, Line: 251, Col: 104}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var17))
 			if templ_7745c5c3_Err != nil {
@@ -270,7 +270,7 @@ func DevelopersPage(meta render.PageMeta) templ.Component {
 			var templ_7745c5c3_Var18 string
 			templ_7745c5c3_Var18, templ_7745c5c3_Err = templ.JoinStringErrs(whatItDropsPinnedCommit)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/developers/developers.templ`, Line: 251, Col: 107}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/developers/developers.templ`, Line: 252, Col: 107}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var18))
 			if templ_7745c5c3_Err != nil {
@@ -283,7 +283,7 @@ func DevelopersPage(meta render.PageMeta) templ.Component {
 			var templ_7745c5c3_Var19 string
 			templ_7745c5c3_Var19, templ_7745c5c3_Err = templ.JoinStringErrs(foreverDBCreditBlock)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/developers/developers.templ`, Line: 262, Col: 102}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/developers/developers.templ`, Line: 263, Col: 102}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var19))
 			if templ_7745c5c3_Err != nil {
@@ -296,7 +296,7 @@ func DevelopersPage(meta render.PageMeta) templ.Component {
 			var templ_7745c5c3_Var20 string
 			templ_7745c5c3_Var20, templ_7745c5c3_Err = templ.JoinStringErrs(professionDBMIT)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/developers/developers.templ`, Line: 276, Col: 97}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/developers/developers.templ`, Line: 277, Col: 97}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var20))
 			if templ_7745c5c3_Err != nil {
@@ -309,7 +309,7 @@ func DevelopersPage(meta render.PageMeta) templ.Component {
 			var templ_7745c5c3_Var21 string
 			templ_7745c5c3_Var21, templ_7745c5c3_Err = templ.JoinStringErrs(buildVersion)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/developers/developers.templ`, Line: 292, Col: 59}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/developers/developers.templ`, Line: 293, Col: 59}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var21))
 			if templ_7745c5c3_Err != nil {

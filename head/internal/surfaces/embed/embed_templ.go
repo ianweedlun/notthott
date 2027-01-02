@@ -28,7 +28,7 @@ func embedHouseStyle() templ.Component {
 		}
 		ctx = templ.InitializeContext(ctx)
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 1, "<style type=\"text/css\">\n\t\t.sp .embed-house { color: var(--ink); min-width: 0; }\n\t\t.sp .embed-house .breadcrumbs { font-family: var(--sans); font-size: 12px; color: var(--ink-2); margin: 0 0 8px; padding: 0; }\n\t\t.sp .embed-house .breadcrumbs a { color: var(--ink-2); text-decoration: none; }\n\t\t.sp .embed-house .breadcrumbs a:hover { color: var(--gold-2); text-decoration: underline; }\n\t\t.sp .embed-house .cols { margin-top: 4px; }\n\t\t.sp .embed-house .cols > .main { max-width: 76ch; }\n\t\t.sp .embed-house section { min-width: 0; margin: 0 0 20px; scroll-margin-top: 72px; }\n\t\t.sp .embed-house p { color: var(--ink); max-width: 68ch; overflow-wrap: break-word; }\n\t\t.sp .embed-house .embed-note { color: var(--ink-2); font-size: 15px; line-height: 1.5; }\n\t\t.sp .embed-house .embed-sub { font-size: 14.5px; font-weight: 600; color: var(--gold-2); margin: 12px 0 6px; }\n\t\t.sp .embed-house pre { display: block; background-color: #191410; color: var(--ink); border: 1px solid var(--rule); border-radius: 3px; padding: 12px 14px; margin: 0 0 12px; max-width: 100%; width: 100%; box-sizing: border-box; overflow-x: auto; font-family: var(--mono); font-size: 12.5px; line-height: 1.55; white-space: pre; }\n\t\t.sp .embed-house pre code { font-family: inherit; font-size: inherit; color: inherit; background: transparent; }\n\t\t.sp .embed-house code { font-family: var(--mono); font-size: 13px; color: var(--gold-2); overflow-wrap: anywhere; }\n\t\t.sp .embed-house pre code { overflow-wrap: normal; }\n\t\t.sp .embed-house .embed-tablewrap { overflow-x: auto; max-width: 100%; min-width: 0; border-bottom: 1px solid var(--rule); }\n\t\t.sp .embed-house table.grid { font-size: 14px; }\n\t\t.sp .embed-house table.grid td code { font-size: 12px; color: var(--ink); overflow-wrap: anywhere; }\n\t\t.sp .embed-house ul { padding-left: 22px; margin: 0 0 12px; color: var(--ink); max-width: 68ch; }\n\t\t.sp .embed-house ul li { font-size: 15px; line-height: 1.55; margin-bottom: 6px; }\n\t\t.sp .embed-house .embed-try a { display: inline-block; margin: 2px 10px 2px 0; }\n\t\t.sp .embed-house .margin a { overflow-wrap: anywhere; }\n\t\t.sp .embed-house .margin .kv span:last-child { font-size: 12px; }\n\t</style>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 1, "<style type=\"text/css\">\n\t\t.sp .embed-house { color: var(--ink); min-width: 0; }\n\t\t.sp .embed-house .breadcrumbs { font-family: var(--sans); font-size: 12px; color: var(--ink-2); margin: 0 0 8px; padding: 0; }\n\t\t.sp .embed-house .breadcrumbs a { color: var(--ink-2); text-decoration: none; }\n\t\t.sp .embed-house .breadcrumbs a:hover { color: var(--gold-2); text-decoration: underline; }\n\t\t.sp .embed-house .cols { margin-top: 4px; align-items: stretch; }\n\t\t.sp .embed-house .cols > .main { width: 100%; max-width: 76ch; min-width: 0; }\n\t\t@media (max-width: 1000px) { .sp .embed-house .cols > .main { max-width: 100%; } }\n\t\t.sp .embed-house section { min-width: 0; margin: 0 0 20px; scroll-margin-top: 72px; }\n\t\t.sp .embed-house p { color: var(--ink); max-width: 68ch; overflow-wrap: break-word; }\n\t\t.sp .embed-house .embed-note { color: var(--ink-2); font-size: 15px; line-height: 1.5; }\n\t\t.sp .embed-house .embed-sub { font-size: 14.5px; font-weight: 600; color: var(--gold-2); margin: 12px 0 6px; }\n\t\t.sp .embed-house pre { display: block; background-color: #191410; color: var(--ink); border: 1px solid var(--rule); border-radius: 3px; padding: 12px 14px; margin: 0 0 12px; max-width: 100%; width: 100%; box-sizing: border-box; overflow-x: auto; font-family: var(--mono); font-size: 12.5px; line-height: 1.55; white-space: pre; }\n\t\t.sp .embed-house pre code { font-family: inherit; font-size: inherit; color: inherit; background: transparent; }\n\t\t.sp .embed-house code { font-family: var(--mono); font-size: 13px; color: var(--gold-2); overflow-wrap: anywhere; }\n\t\t.sp .embed-house pre code { overflow-wrap: normal; }\n\t\t.sp .embed-house .embed-tablewrap { overflow-x: auto; max-width: 100%; min-width: 0; border-bottom: 1px solid var(--rule); }\n\t\t.sp .embed-house table.grid { font-size: 14px; }\n\t\t.sp .embed-house table.grid td code { font-size: 12px; color: var(--ink); overflow-wrap: anywhere; }\n\t\t.sp .embed-house ul { padding-left: 22px; margin: 0 0 12px; color: var(--ink); max-width: 68ch; }\n\t\t.sp .embed-house ul li { font-size: 15px; line-height: 1.55; margin-bottom: 6px; }\n\t\t.sp .embed-house .embed-try a { display: inline-block; margin: 2px 10px 2px 0; }\n\t\t.sp .embed-house .margin a { overflow-wrap: anywhere; }\n\t\t.sp .embed-house .margin .kv span:last-child { font-size: 12px; }\n\t</style>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -76,7 +76,7 @@ func EmbedPage(vm EmbedViewModel) templ.Component {
 			var templ_7745c5c3_Var4 string
 			templ_7745c5c3_Var4, templ_7745c5c3_Err = templ.JoinStringErrs("<script src=\"/embed/tooltips.js\" defer></script>")
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/embed/embed.templ`, Line: 58, Col: 65}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/embed/embed.templ`, Line: 59, Col: 65}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var4))
 			if templ_7745c5c3_Err != nil {
@@ -89,7 +89,7 @@ func EmbedPage(vm EmbedViewModel) templ.Component {
 			var templ_7745c5c3_Var5 string
 			templ_7745c5c3_Var5, templ_7745c5c3_Err = templ.JoinStringErrs(vm.ExampleSnippet)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/embed/embed.templ`, Line: 60, Col: 60}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/embed/embed.templ`, Line: 61, Col: 60}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var5))
 			if templ_7745c5c3_Err != nil {
@@ -107,7 +107,7 @@ func EmbedPage(vm EmbedViewModel) templ.Component {
 				var templ_7745c5c3_Var6 string
 				templ_7745c5c3_Var6, templ_7745c5c3_Err = templ.JoinStringErrs(row.Kind)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/embed/embed.templ`, Line: 77, Col: 25}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/embed/embed.templ`, Line: 78, Col: 25}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var6))
 				if templ_7745c5c3_Err != nil {
@@ -120,7 +120,7 @@ func EmbedPage(vm EmbedViewModel) templ.Component {
 				var templ_7745c5c3_Var7 string
 				templ_7745c5c3_Var7, templ_7745c5c3_Err = templ.JoinStringErrs(row.attribute())
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/embed/embed.templ`, Line: 78, Col: 53}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/embed/embed.templ`, Line: 79, Col: 53}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var7))
 				if templ_7745c5c3_Err != nil {
@@ -133,7 +133,7 @@ func EmbedPage(vm EmbedViewModel) templ.Component {
 				var templ_7745c5c3_Var8 string
 				templ_7745c5c3_Var8, templ_7745c5c3_Err = templ.JoinStringErrs(row.Plural)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/embed/embed.templ`, Line: 80, Col: 38}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/embed/embed.templ`, Line: 81, Col: 38}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var8))
 				if templ_7745c5c3_Err != nil {
@@ -146,7 +146,7 @@ func EmbedPage(vm EmbedViewModel) templ.Component {
 				var templ_7745c5c3_Var9 string
 				templ_7745c5c3_Var9, templ_7745c5c3_Err = templ.JoinStringErrs(row.Plural)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/embed/embed.templ`, Line: 81, Col: 31}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/embed/embed.templ`, Line: 82, Col: 31}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var9))
 				if templ_7745c5c3_Err != nil {
@@ -164,7 +164,7 @@ func EmbedPage(vm EmbedViewModel) templ.Component {
 			var templ_7745c5c3_Var10 string
 			templ_7745c5c3_Var10, templ_7745c5c3_Err = templ.JoinStringErrs(vm.Attribution)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/embed/embed.templ`, Line: 103, Col: 28}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/embed/embed.templ`, Line: 104, Col: 28}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var10))
 			if templ_7745c5c3_Err != nil {
@@ -182,7 +182,7 @@ func EmbedPage(vm EmbedViewModel) templ.Component {
 				var templ_7745c5c3_Var11 string
 				templ_7745c5c3_Var11, templ_7745c5c3_Err = templruntime.NewAttributeExpression(templ.URL(row.path())).ResolveURL(ctx)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/embed/embed.templ`, Line: 115, Col: 39}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/embed/embed.templ`, Line: 116, Col: 39}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var11)
 				if templ_7745c5c3_Err != nil {
@@ -195,7 +195,7 @@ func EmbedPage(vm EmbedViewModel) templ.Component {
 				var templ_7745c5c3_Var12 string
 				templ_7745c5c3_Var12, templ_7745c5c3_Err = templruntime.NewAttributeExpression(row.attribute()).Resolve(ctx)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/embed/embed.templ`, Line: 115, Col: 73}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/embed/embed.templ`, Line: 116, Col: 73}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var12)
 				if templ_7745c5c3_Err != nil {
@@ -208,7 +208,7 @@ func EmbedPage(vm EmbedViewModel) templ.Component {
 				var templ_7745c5c3_Var13 string
 				templ_7745c5c3_Var13, templ_7745c5c3_Err = templ.JoinStringErrs(row.Name)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/embed/embed.templ`, Line: 115, Col: 87}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/embed/embed.templ`, Line: 116, Col: 87}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var13))
 				if templ_7745c5c3_Err != nil {
@@ -221,7 +221,7 @@ func EmbedPage(vm EmbedViewModel) templ.Component {
 				var templ_7745c5c3_Var14 string
 				templ_7745c5c3_Var14, templ_7745c5c3_Err = templ.JoinStringErrs(" ")
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/embed/embed.templ`, Line: 115, Col: 99}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/embed/embed.templ`, Line: 116, Col: 99}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var14))
 				if templ_7745c5c3_Err != nil {
@@ -235,7 +235,7 @@ func EmbedPage(vm EmbedViewModel) templ.Component {
 			var templ_7745c5c3_Var15 string
 			templ_7745c5c3_Var15, templ_7745c5c3_Err = templ.JoinStringErrs(len(vm.Kinds))
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/embed/embed.templ`, Line: 132, Col: 60}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/embed/embed.templ`, Line: 133, Col: 60}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var15))
 			if templ_7745c5c3_Err != nil {
@@ -248,7 +248,7 @@ func EmbedPage(vm EmbedViewModel) templ.Component {
 			var templ_7745c5c3_Var16 string
 			templ_7745c5c3_Var16, templ_7745c5c3_Err = templ.JoinStringErrs(vm.BuildVersion)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/embed/embed.templ`, Line: 134, Col: 62}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/embed/embed.templ`, Line: 135, Col: 62}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var16))
 			if templ_7745c5c3_Err != nil {
