@@ -65,6 +65,7 @@ func TestNPCLocationsAnchor(t *testing.T) {
 	for _, kind := range []string{"npc", "object"} {
 		t.Run(kind, func(t *testing.T) {
 			q.rows[kind+"/288"] = []oracle2.FieldRow{{Kind: kind, EntityID: "288", Property: "name", ValueJSON: `"Fixture record"`}}
+			q.stmts = append(q.stmts, qcStmt(kind+"_spawn", "288", "points", `[{"x":25.5,"y":35.25,"map":40}]`, "world:questie"))
 			req := httptest.NewRequest(http.MethodGet, "/"+kind+"s/288", nil)
 			rec := httptest.NewRecorder()
 			router.ServeHTTP(rec, req.WithContext(records.WithQuerier(req.Context(), q)))
@@ -79,6 +80,9 @@ func TestNPCLocationsAnchor(t *testing.T) {
 			if locs.Length() != 1 {
 				t.Fatalf("locations section count = %d, want 1", locs.Length())
 			}
+			if kind == "npc" && locs.Find(`circle[data-pin]`).Length() == 0 {
+				t.Error("expected map pin rendered inside NPC locations section with verified points")
+			}
 			ids := doc.Find(`[id="npc-locations"]`)
 			if kind == "npc" {
 				if ids.Length() != 1 || ids.Get(0) != locs.Get(0) {
@@ -86,6 +90,22 @@ func TestNPCLocationsAnchor(t *testing.T) {
 				}
 			} else if ids.Length() != 0 {
 				t.Error("npc-locations ID leaked onto a non-NPC page")
+			}
+
+			// With 0 verified points (and no vendor/interior rows), Locations omits its section/drawer.
+			q.rows[kind+"/289"] = []oracle2.FieldRow{{Kind: kind, EntityID: "289", Property: "name", ValueJSON: `"Empty record"`}}
+			req0 := httptest.NewRequest(http.MethodGet, "/"+kind+"s/289", nil)
+			rec0 := httptest.NewRecorder()
+			router.ServeHTTP(rec0, req0.WithContext(records.WithQuerier(req0.Context(), q)))
+			if rec0.Code != http.StatusOK {
+				t.Fatalf("0-point record status = %d", rec0.Code)
+			}
+			doc0, err := goquery.NewDocumentFromReader(rec0.Body)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if doc0.Find(`section[data-section="locations"]`).Length() != 0 || doc0.Find(`[id="npc-locations"]`).Length() != 0 {
+				t.Error("0-point record must not render empty Locations section")
 			}
 		})
 	}

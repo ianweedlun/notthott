@@ -179,20 +179,6 @@ func questObjectiveText(fields []DetailField) string {
 	return ""
 }
 
-// uniformLocationLayerString returns the shared spawn layer when every
-// Locations row carries the same layer (so the constant Source layer column can
-// be dropped from the visible table), else "".
-func uniformLocationLayerString(rows []LocationRowVM) string {
-	keys := make([]string, 0, len(rows))
-	for _, r := range rows {
-		keys = append(keys, r.Layer)
-	}
-	if k, ok := uniformSourceKey(keys); ok {
-		return k
-	}
-	return ""
-}
-
 // lootUniformSourceKey returns the shared source key when every Loot row has
 // the same source value, else "".
 func lootUniformSourceKey(rows []NPCLootRowVM) string {

@@ -26,13 +26,14 @@ func TestNPCMapCaptionSingularAndPluralPointGrammar298(t *testing.T) {
 		{
 			name:   "singular",
 			points: `[{"x":33.33,"y":41.42,"map":12}]`,
-			want:   "1 pin for 1 verified zone point here (1 total) · world:questie",
+			want:   "1 pin for 1 verified zone point here (1 total)",
 			notIn:  "1 verified zone points here",
 		},
 		{
 			name:   "plural",
 			points: `[{"x":33.33,"y":41.42,"map":12},{"x":60,"y":70,"map":12}]`,
-			want:   "1 pin for 2 verified zone points here (2 total) · world:questie",
+			want:   "1 pin for 2 verified zone points here (2 total)",
+			notIn:  "world:",
 		},
 	}
 	for _, tc := range cases {

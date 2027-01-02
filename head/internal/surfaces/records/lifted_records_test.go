@@ -240,11 +240,14 @@ func TestLiftedNPCInteriorAbsentKeepsLegacyEmptyState(t *testing.T) {
 	if code != http.StatusOK {
 		t.Fatalf("status = %d, want 200", code)
 	}
-	if doc.Find("#npc-locations").Length() != 1 {
-		t.Errorf("npc-locations element missing without interior_points")
+	if doc.Find("section[data-section=\"locations\"]").Length() != 0 || doc.Find("#npc-locations").Length() != 0 {
+		t.Errorf("empty locations section must not render without verified points, vendor link or interior_points")
 	}
-	if !strings.Contains(body, "No verified world:questie spawn points recorded.") {
-		t.Errorf("legacy empty-state string missing")
+	if strings.Contains(body, "No verified") || strings.Contains(body, "world:questie") || strings.Contains(body, "<summary>Locations</summary>") {
+		t.Errorf("empty locations provenance note/drawer still rendered")
+	}
+	if !strings.Contains(body, "Surface NPC") {
+		t.Errorf("NPC hero/name missing when empty Locations section omitted")
 	}
 	if strings.Contains(body, "Dungeon interiors:") || strings.Contains(body, "data-npc-interior") {
 		t.Errorf("interior markup rendered without interior_points rows")

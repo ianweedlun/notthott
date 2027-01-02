@@ -224,8 +224,8 @@ func TestNPCMapPixelCoordsOnePinAndSchematicFallback(t *testing.T) {
 	if gotYPct := cy / 800.0 * 100; math.Abs(gotYPct-41.42) > 0.01 {
 		t.Errorf("pin cy/ArtH*100 = %.4f, want 41.42 (cy=%.3f)", gotYPct, cy)
 	}
-	if strings.Contains(fig.Text(), "build 1.60.1.71619") == false || !strings.Contains(fig.Text(), "world:questie") {
-		t.Errorf("map caption missing layer/build provenance: %q", fig.Text())
+	if !strings.Contains(fig.Text(), "1 pin for 2 verified zone points here (2 total)") || strings.Contains(fig.Text(), "world:") || strings.Contains(fig.Text(), "build 1.") {
+		t.Errorf("map caption must show clean count note without layer/build provenance: %q", fig.Text())
 	}
 
 	// Schematic fallback ONLY when PNG absent.
@@ -269,10 +269,13 @@ func TestPolestarOnlySpawnRendersHonestUnplottedNote(t *testing.T) {
 		names: map[oracle2.EntityRef]string{{Kind: "npc", ID: "2"}: "Polestar Only"},
 	}
 	body := getDetailHTML(t, newExtraRouter(q), "/npcs/2")
-	if !strings.Contains(body, "No zone-percent spawn points in world:questie; world:polestar yard points unplotted") {
-		t.Fatalf("polestar-only NPC missing honest unplotted note")
-	}
 	doc := semtest.ParseHTML(t, body)
+	if strings.Contains(body, "world:polestar") || strings.Contains(body, "world:questie") || strings.Contains(body, "<summary>Locations</summary>") {
+		t.Errorf("polestar-only NPC page must omit empty Locations drawer and layer provenance")
+	}
+	if got := strings.TrimSpace(doc.Find("h1").First().Text()); got != "Polestar Only" {
+		t.Errorf("NPC hero h1 = %q, want [Polestar Only]", got)
+	}
 	if doc.Find("section[data-section='locations'] circle[data-pin]").Length() != 0 {
 		t.Errorf("polestar yard coordinates must never be plotted as zone percentages")
 	}
@@ -402,7 +405,7 @@ func TestQuestLocationsCrossZoneSameZoneRolesAndRepNames(t *testing.T) {
 		t.Errorf("each map caption must link its own zone [Name]")
 	}
 	// Unplotted NPC noted honestly, never faked as a pin.
-	if !strings.Contains(sec.Text(), "No verified world:questie point for:") || sec.Find("svg a[href='/npcs/999']").Length() != 0 {
+	if !strings.Contains(sec.Text(), "No verified map point for:") || strings.Contains(sec.Text(), "world:questie") || sec.Find("svg a[href='/npcs/999']").Length() != 0 {
 		t.Errorf("unplotted NPC handling incorrect")
 	}
 
