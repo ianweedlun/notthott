@@ -27,6 +27,15 @@ type Pinger interface {
 	Ping(ctx context.Context) error
 }
 
+var notFoundHTMLHandler http.HandlerFunc
+
+// RegisterNotFoundHTMLHandler registers the HTML 404 page handler rendered for
+// browser navigation requests (Accept: text/html). It is a hook so platform
+// does not import render (render -> oracle2 -> platform would cycle).
+func RegisterNotFoundHTMLHandler(h http.HandlerFunc) {
+	notFoundHTMLHandler = h
+}
+
 type poolContextKey struct{}
 
 // WithPool attaches a *pgxpool.Pool to ctx.
@@ -95,6 +104,19 @@ func NewRouterWithPinger(pinger Pinger, mw func(http.Handler) http.Handler, rout
 			r.Method(method, rt.Pattern, rt.Handler)
 		}
 	}
+
+	r.NotFound(func(w http.ResponseWriter, r *http.Request) {
+		p := r.URL.Path
+		if strings.HasPrefix(p, "/api/") || strings.HasPrefix(p, "/static/") || strings.HasPrefix(p, "/icons/") {
+			http.NotFound(w, r)
+			return
+		}
+		if notFoundHTMLHandler != nil && strings.Contains(r.Header.Get("Accept"), "text/html") {
+			notFoundHTMLHandler(w, r)
+			return
+		}
+		http.NotFound(w, r)
+	})
 
 	if len(apiRoutes) > 0 {
 		api := chi.NewRouter()
