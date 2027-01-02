@@ -378,14 +378,13 @@ func TestSpellQuestSliceKindDiffBadgesAndDetailHermetic(t *testing.T) {
 	if !strings.Contains(lvText, "10") || strings.TrimSpace(clText) != "Warrior" {
 		t.Errorf("200 detail Learn level=%q Class=%q", lvText, clText)
 	}
-	if doc116.Find("footer details.prov-drawer").Length() != 1 {
-		t.Errorf("expected exactly one footer provenance drawer")
+	// Clean single-winner UI: no footer provenance drawer or page provenance
+	// footer renders on the detail page.
+	if n := doc116.Find("details.prov-drawer").Length(); n != 0 {
+		t.Errorf("details.prov-drawer count = %d, want 0", n)
 	}
-	fpText := doc116.Find("footer [data-page-prov-footer]").Text()
-	for _, needle := range []string{"client:SpellLevels.SpellLevel", "client:SpellLevels.BaseLevel", "client:SpellLevels.MaxLevel", "client:SpellClassOptions.SpellClassSet", "client:SpellClassOptions.SpellClassMask_0", "1.60.1.71619"} {
-		if !strings.Contains(fpText, needle) {
-			t.Errorf("footer provenance drawer missing %q", needle)
-		}
+	if n := doc116.Find("footer [data-page-prov-footer]").Length(); n != 0 {
+		t.Errorf("footer data-page-prov-footer count = %d, want 0", n)
 	}
 }
 

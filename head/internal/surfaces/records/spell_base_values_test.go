@@ -241,18 +241,27 @@ func TestSpellDetailRouteBaseValuesAndProvenance(t *testing.T) {
 	}
 	body := rec.Body.String()
 	doc := semtest.ParseHTML(t, body)
-	td := doc.Find(`tr[data-field='description'] td`).First().Text()
+	tr := doc.Find(`tr[data-field='description']`)
+	if tr.Length() != 1 {
+		t.Fatalf("tr[data-field='description'] count = %d, want 1", tr.Length())
+	}
+	th := strings.TrimSpace(tr.First().Find("th").First().Text())
+	if th != "Description" {
+		t.Errorf("visible description label = %q, want Description", th)
+	}
+	td := tr.First().Find("td").First().Text()
 	if strings.TrimSpace(td) != "Smite an enemy for 15 Holy damage over [duration]." {
 		t.Errorf("visible description cell = %q", td)
 	}
 	if strings.Contains(td, "$") {
 		t.Errorf("visible description leaked $: %q", td)
 	}
-	provDesc := doc.Find(`footer details.prov-drawer div[data-field='description']`).Text()
-	if !strings.Contains(provDesc, "Base effect value (unscaled)") {
-		t.Errorf("description provenance drawer missing label: %q", provDesc)
+	// Clean single-winner UI: provenance chrome (including the raw template
+	// drawer) is intentionally removed.
+	if n := doc.Find(`details.prov-drawer`).Length(); n != 0 {
+		t.Errorf("details.prov-drawer count = %d, want 0", n)
 	}
-	if !strings.Contains(provDesc, raw) {
-		t.Errorf("description provenance drawer missing verbatim raw template: %q", provDesc)
+	if n := doc.Find(`[data-page-prov-footer]`).Length(); n != 0 {
+		t.Errorf("data-page-prov-footer count = %d, want 0", n)
 	}
 }

@@ -127,13 +127,13 @@ func TestSpellBaseLabelsDetailViewModelAndHTML(t *testing.T) {
 			t.Errorf("row %s rendered empty placeholder for present numeric value: %q", prop, valText)
 		}
 	}
-	drawer116 := strings.Join(strings.Fields(doc.Find(`footer div[data-field="cast_time_ms"]`).Text()), " ")
-	if !strings.Contains(drawer116, "client:SpellCastTimes.Base") || !strings.Contains(drawer116, "raw: 1500") {
-		t.Errorf("cast_time_ms drawer lost raw provenance: %q", drawer116)
+	// Clean single-winner UI: provenance chrome is intentionally removed, so
+	// no per-field provenance drawer or page provenance footer renders.
+	if n := doc.Find(`details.prov-drawer`).Length(); n != 0 {
+		t.Errorf("details.prov-drawer count = %d, want 0", n)
 	}
-	drawerCD := strings.Join(strings.Fields(doc.Find(`footer div[data-field="cooldown_ms"]`).Text()), " ")
-	if !strings.Contains(drawerCD, "client:SpellCooldowns.RecoveryTime") || !strings.Contains(drawerCD, "raw: 0") {
-		t.Errorf("cooldown_ms drawer lost raw provenance: %q", drawerCD)
+	if n := doc.Find(`[data-page-prov-footer]`).Length(); n != 0 {
+		t.Errorf("data-page-prov-footer count = %d, want 0", n)
 	}
 
 	// Parse failure falls back to generic present rendering; non-spell kinds untouched.

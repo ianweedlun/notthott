@@ -420,9 +420,14 @@ func TestQuestLocationsCrossZoneSameZoneRolesAndRepNames(t *testing.T) {
 	if strings.Contains(repCell.Text(), "Faction 72:") || !strings.Contains(repCell.Text(), "+100") {
 		t.Errorf("rep reward cell text = %q", repCell.Text())
 	}
-	// Conflict drawer untouched: raw conflicting value still rendered in drawer.
-	if !strings.Contains(body, "Conflicting statements:") || !strings.Contains(doc.Find("footer div[data-field='reputation_rewards']").Text(), "[[72,50]]") {
-		t.Errorf("reputation_rewards conflict drawer raw values were altered")
+	// Clean single-winner UI: provenance/conflict chrome is intentionally removed.
+	// The raw conflicting reputation_rewards payload no longer renders anywhere
+	// on the page, and no footer provenance drawer is emitted.
+	if strings.Contains(body, "Conflicting statements:") || strings.Contains(doc.Find("footer div[data-field='reputation_rewards']").Text(), "[[72,50]]") {
+		t.Errorf("legendary conflict drawer raw values still rendered on clean page")
+	}
+	if got := doc.Find("footer details.prov-drawer").Length(); got != 0 {
+		t.Errorf("clean UI: footer provenance drawer count = %d, want 0", got)
 	}
 	// Quest description label non-regression.
 	if got := strings.TrimSpace(doc.Find("tr[data-field='description'] th").Text()); got != "Description" {
@@ -499,9 +504,14 @@ func TestSpellDescriptionLabelAndTrainersSection(t *testing.T) {
 	if got := strings.TrimSpace(sec.Find("table.trainers-table tbody tr").Eq(1).Find("td").Eq(2).Text()); got != "20" {
 		t.Errorf("level 20 Level cell = %q, want 20", got)
 	}
-	provText := sec.Text() + " " + doc.Find("footer details.prov-drawer").Text()
-	if !strings.Contains(provText, "world:eglink") || !strings.Contains(provText, "not a client-verified complete class-trainer census") {
-		t.Errorf("trainer provenance drawer missing layer/annotation caveat: %q", provText)
+	// Clean single-winner UI: trainer provenance drawer is intentionally removed.
+	// The visible trainers section carries no raw layer tokens and the footer
+	// emits no provenance drawer.
+	if strings.Contains(sec.Text(), "world:eglink") || strings.Contains(sec.Text(), "annot:") {
+		t.Errorf("visible trainers section leaked provenance tokens: %q", sec.Text())
+	}
+	if got := doc.Find("footer details.prov-drawer").Length(); got != 0 {
+		t.Errorf("clean UI: footer provenance drawer count = %d, want 0", got)
 	}
 
 	// Honest empty state on spell with 0 trainer_service rows (no empty table).
@@ -574,13 +584,18 @@ func TestVendorH1StockTableAndPositionsMatchInput(t *testing.T) {
 			t.Errorf("row %d price cell = %q, missing formatted %s", i, r.Text(), wantTxt)
 		}
 	}
-	// Raw JSON not the presentation in field cells, but preserved in provenance drawer raw:.
+	// Raw JSON not the presentation in field cells. Clean single-winner UI: the
+	// provenance drawer raw JSON payload no longer renders, and no footer drawer
+	// is emitted, while the visible stock table above keeps the real values.
 	stockCellVisible := doc.Find("tr[data-field='stock'] td").First().Find("div").First().Text()
 	if strings.Contains(stockCellVisible, `"item_id"`) {
 		t.Errorf("stock field row still shows raw JSON text: %q", stockCellVisible)
 	}
-	if !strings.Contains(doc.Find("footer div[data-field='stock']").Text(), `"item_id":2129`) {
-		t.Errorf("provenance drawer raw JSON for stock missing")
+	if strings.Contains(doc.Find("footer div[data-field='stock']").Text(), `"item_id":2129`) {
+		t.Errorf("clean UI: provenance drawer raw JSON for stock still rendered")
+	}
+	if got := doc.Find("footer details.prov-drawer").Length(); got != 0 {
+		t.Errorf("clean UI: footer provenance drawer count = %d, want 0", got)
 	}
 	// Positions rendered as plain zone text + plain coords; the summary above
 	// STOCK carries the zone link so the page href multiset stays exact while
@@ -673,16 +688,18 @@ func TestItemSourcesArraysObjectNullChanceCapAndKindLookup(t *testing.T) {
 	if strings.Contains(sec.Find("thead").Text(), "Source layer") {
 		t.Errorf("visible sources table still has a Source layer column")
 	}
-	provAll := doc.Find("footer details.prov-drawer").Text() + " " + sec.Find("details.record-section-prov").Text()
-	for _, b := range []string{"designed", "recorded", "chance"} {
-		if !strings.Contains(provAll, b) {
-			t.Errorf("provenance drawer missing raw basis %s", b)
-		}
+	// Clean single-winner UI: raw basis/layer provenance chrome is intentionally
+	// removed from the page (no footer drawer, no inline section drawer). The
+	// clean Basis column above stays asserted, and raw schema/layer tokens must
+	// never leak into the visible section text.
+	if got := doc.Find("footer details.prov-drawer").Length(); got != 0 {
+		t.Errorf("clean UI: footer provenance drawer count = %d, want 0", got)
 	}
-	for _, l := range []string{"world:polestar", "world:eglink"} {
-		if !strings.Contains(provAll, l) {
-			t.Errorf("provenance drawer missing source layer %s", l)
-		}
+	if got := sec.Find("details.record-section-prov").Length(); got != 0 {
+		t.Errorf("clean UI: inline section provenance drawer count = %d, want 0", got)
+	}
+	if secText := sec.Text(); strings.Contains(secText, "world:polestar") || strings.Contains(secText, "world:eglink") || strings.Contains(secText, "annot:") {
+		t.Errorf("visible sources section leaked raw layer tokens: %q", secText)
 	}
 
 	// Cap 30 with exact Showing X of N.
@@ -690,10 +707,27 @@ func TestItemSourcesArraysObjectNullChanceCapAndKindLookup(t *testing.T) {
 	if got := secCap.Find("tbody tr").Length(); got != 30 || !strings.Contains(secCap.Text(), "Showing 30 of 35") {
 		t.Errorf("cap check: rows=%d captionHas=%v", got, strings.Contains(secCap.Text(), "Showing 30 of 35"))
 	}
-	// Absent item_source -> short honest empty state.
+	// Absent item_source -> clean page renders no sources section/table and no
+	// fabricated source rows; the empty ItemSourcesVM model renders no table.
 	docEmpty := semtest.ParseHTML(t, getDetailHTML(t, h, "/items/3001"))
-	if !strings.Contains(docEmpty.Text(), "No item-source rows recorded") {
-		t.Errorf("absent item_source missing honest empty state")
+	if got := docEmpty.Find("section[data-section='item-sources']").Length(); got != 0 {
+		t.Errorf("absent item_source rendered %d sources sections, want 0", got)
+	}
+	if got := docEmpty.Find("table.sources-table").Length(); got != 0 {
+		t.Errorf("absent item_source rendered %d sources tables, want 0", got)
+	}
+	if got := docEmpty.Find("table.sources-table tbody tr").Length(); got != 0 {
+		t.Errorf("absent item_source rendered %d source rows, want 0", got)
+	}
+	if !strings.Contains(docEmpty.Text(), "No Source Item") {
+		t.Errorf("absent item_source page lost the item name")
+	}
+	var emptyModel strings.Builder
+	if err := records.ItemSourcesSection(records.ItemSourcesVM{}).Render(context.Background(), &emptyModel); err != nil {
+		t.Fatalf("render empty ItemSourcesSection: %v", err)
+	}
+	if emptyHTML := emptyModel.String(); strings.Contains(emptyHTML, "<table") || strings.Contains(emptyHTML, "<section") || strings.Contains(emptyHTML, "0%") {
+		t.Errorf("empty ItemSourcesVM fabricated source chrome: %q", emptyHTML)
 	}
 }
 

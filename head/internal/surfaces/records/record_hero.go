@@ -240,9 +240,6 @@ func itemSourcesSummary(vm DetailViewModel) []SummaryItem {
 	if vm.ItemSources != nil && len(vm.ItemSources.QuestRewards) > 0 {
 		out = append(out, SummaryItem{Label: "Reward from " + pluralCount(len(vm.ItemSources.QuestRewards), "quest", "quests"), Href: "#item-sources"})
 	}
-	if vm.ItemSourceMap != nil && len(vm.ItemSourceMap.Maps) > 0 {
-		out = append(out, SummaryItem{Label: "Source positions map", Href: "#item-source-map"})
-	}
 	return out
 }
 

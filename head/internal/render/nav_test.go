@@ -94,8 +94,8 @@ func TestIntentNavAndFooterContract(t *testing.T) {
 }
 
 // TestDataVersionChromeCopy pins fresh-eyes chrome copy: the top-right build
-// chip and the mobile drawer group read "Data version", the drawer rows use
-// plain "Verified facts" / "Sources shown on each entry" wording, and the
+// chip and the mobile drawer group read "Data version", the drawer rows show
+// clean game build / Verified facts text without provenance captions, and the
 // top-level What's new link still precedes Classes.
 func TestDataVersionChromeCopy(t *testing.T) {
 	var b strings.Builder
@@ -114,12 +114,12 @@ func TestDataVersionChromeCopy(t *testing.T) {
 		t.Errorf("top-right chip summary = %q, want Data version", got)
 	}
 	drawerText := strings.Join(strings.Fields(doc.Find("details.build-drawer").Text()), " ")
-	for _, want := range []string{"Build", "1.60.1.71619", "Verified facts", "893,134", "Sources", "shown on each entry"} {
+	for _, want := range []string{"Build", "1.60.1.71619", "Verified facts", "893,134"} {
 		if !strings.Contains(drawerText, want) {
 			t.Errorf("build drawer missing %q (got %q)", want, drawerText)
 		}
 	}
-	for _, gone := range []string{"shown per record, behind each row", "Statements"} {
+	for _, gone := range []string{"shown per record, behind each row", "Statements", "Sources shown", "shown on each entry", "layer", "world:", "origin"} {
 		if strings.Contains(drawerText, gone) {
 			t.Errorf("build drawer still contains retired copy %q", gone)
 		}
@@ -143,10 +143,18 @@ func TestDataVersionChromeCopy(t *testing.T) {
 		t.Errorf("mobile drawer groups = %v, want a Data version group", groups)
 	}
 	mobileBody := strings.Join(strings.Fields(doc.Find("[data-navdrawer-details]").Text()), " ")
-	for _, want := range []string{"Build", "1.60.1.71619", "Verified facts", "893,134", "Sources", "shown on each entry"} {
+	for _, want := range []string{"Build", "1.60.1.71619", "Verified facts", "893,134"} {
 		if !strings.Contains(mobileBody, want) {
 			t.Errorf("mobile data version body missing %q (got %q)", want, mobileBody)
 		}
+	}
+	for _, gone := range []string{"Sources shown", "shown on each entry", "layer", "world:"} {
+		if strings.Contains(mobileBody, gone) {
+			t.Errorf("mobile data version body still contains provenance copy %q", gone)
+		}
+	}
+	if footerText := doc.Find("footer").Text(); !strings.Contains(footerText, FooterDisclaimer) {
+		t.Errorf("footer missing FooterDisclaimer")
 	}
 
 	// Direct top-level What's new link before Classes must stay.

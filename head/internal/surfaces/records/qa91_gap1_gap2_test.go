@@ -75,12 +75,17 @@ func TestQA91RecordHeroLabelsLayerAndSiteBuildChip(t *testing.T) {
 		chipText := strings.Join(strings.Fields(chip.Text()), " ")
 		for _, want := range []string{
 			"Version:",
-			"layer build 1.60.1.71346",
-			"site build 1.60.1.71619",
+			"Build 1.60.1.71346",
 		} {
 			if !strings.Contains(chipText, want) {
 				t.Errorf("%s hero version chip %q missing %q", path, chipText, want)
 			}
+		}
+		if strings.Contains(strings.ToLower(chipText), "layer build") || strings.Contains(strings.ToLower(chipText), "site build") {
+			t.Errorf("%s hero version chip %q still uses legacy provenance build labels", path, chipText)
+		}
+		if strings.Contains(chipText, "1.60.1.71619") {
+			t.Errorf("%s hero version chip %q should show only the layer build", path, chipText)
 		}
 
 		metaDesc := strings.TrimSpace(doc.Find(`meta[name="description"]`).AttrOr("content", ""))
@@ -88,10 +93,14 @@ func TestQA91RecordHeroLabelsLayerAndSiteBuildChip(t *testing.T) {
 		if metaDesc == "" || metaDesc != ogDesc {
 			t.Errorf("%s meta description %q != og:description %q", path, metaDesc, ogDesc)
 		}
-		for _, want := range []string{"layer build 1.60.1.71346", "site build 1.60.1.71619"} {
-			if !strings.Contains(metaDesc, want) {
-				t.Errorf("%s meta description %q missing labelled build %q", path, metaDesc, want)
-			}
+		if !strings.Contains(metaDesc, "Build 1.60.1.71346") {
+			t.Errorf("%s meta description %q missing clean build suffix", path, metaDesc)
+		}
+		if strings.Contains(strings.ToLower(metaDesc), "layer build") || strings.Contains(strings.ToLower(metaDesc), "site build") {
+			t.Errorf("%s meta description %q still uses legacy provenance build labels", path, metaDesc)
+		}
+		if strings.Contains(metaDesc, "1.60.1.71619") {
+			t.Errorf("%s meta description %q should carry only the layer build", path, metaDesc)
 		}
 	}
 }

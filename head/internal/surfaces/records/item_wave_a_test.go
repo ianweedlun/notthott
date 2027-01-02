@@ -118,11 +118,14 @@ func TestItemWaveASectionsRender(t *testing.T) {
 	outside := waveAOutsideDetails(t, html)
 	for _, banned := range []string{"stat_type_id", "ItemSparse.StatPercentEditor"} {
 		if strings.Contains(outside, banned) {
-			t.Errorf("outside <details> contains %q: %q", banned, outside)
+			t.Errorf("visible stats contain %q: %q", banned, outside)
 		}
-		if !strings.Contains(html, banned) {
-			t.Errorf("provenance drawer missing %q in %q", banned, html)
+		if strings.Contains(html, banned) {
+			t.Errorf("clean stats section still renders raw provenance %q in %q", banned, html)
 		}
+	}
+	if strings.Contains(html, "Stats &amp; provenance") || strings.Contains(html, "Stats & provenance") {
+		t.Errorf("clean stats section still renders provenance summary: %q", html)
 	}
 	for _, want := range []string{"+26 Stamina", "+12 Agility"} {
 		if !strings.Contains(outside, want) {

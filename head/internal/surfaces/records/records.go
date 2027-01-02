@@ -1565,14 +1565,10 @@ func recordVersionLabels(layerBuild, siteBuild string) []string {
 	layerBuild = strings.TrimSpace(layerBuild)
 	siteBuild = strings.TrimSpace(siteBuild)
 	switch {
-	case layerBuild != "" && siteBuild != "" && layerBuild == siteBuild:
-		return []string{"layer build " + layerBuild + " (site build matches)"}
-	case layerBuild != "" && siteBuild != "":
-		return []string{"layer build " + layerBuild, "site build " + siteBuild}
 	case layerBuild != "":
-		return []string{"layer build " + layerBuild}
+		return []string{"Build " + layerBuild}
 	case siteBuild != "":
-		return []string{"site build " + siteBuild}
+		return []string{"Build " + siteBuild}
 	}
 	return nil
 }

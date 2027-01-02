@@ -178,9 +178,13 @@ func TestQuestStepsAndChainHTMLSections(t *testing.T) {
 	if steps.Find(`a[href="/items/777777"]`).Length() != 0 {
 		t.Errorf("unverified item 777777 must not be linked")
 	}
-	provSteps := steps.Text() + " " + doc.Find("footer details.prov-drawer").Text()
-	if !strings.Contains(provSteps, "world:polestar") || !strings.Contains(provSteps, "world:questie") {
-		t.Errorf("steps provenance missing source layers: %q", provSteps)
+	// Clean single-winner UI: provenance chrome is intentionally removed. The
+	// steps section stays free of raw layer tokens and no footer drawer renders.
+	if got := doc.Find("footer details.prov-drawer").Length(); got != 0 {
+		t.Errorf("clean UI: footer provenance drawer count = %d, want 0", got)
+	}
+	if strings.Contains(steps.Text(), "world:polestar") || strings.Contains(steps.Text(), "world:questie") {
+		t.Errorf("visible quest steps leaked raw source layer tokens: %q", steps.Text())
 	}
 
 	chain := doc.Find(`section[data-section="quest-chain"]`)

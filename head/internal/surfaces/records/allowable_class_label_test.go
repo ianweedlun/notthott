@@ -98,11 +98,14 @@ func TestItemAllowableClassDetailViewModelAndHTML(t *testing.T) {
 		if drawer := doc.Find("details #record-fields, details#record-fields").Text(); !strings.Contains(drawer, "client mask") {
 			t.Errorf("item %s: Fields details drawer missing the client mask note", tc.id)
 		}
-		// Provenance drawer keeps raw value and client source untouched.
-		drawerText := strings.Join(strings.Fields(doc.Find("footer div[data-field='allowable_class']").First().Text()), " ")
-		if !strings.Contains(drawerText, "client:ItemSparse.AllowableClass") ||
-			!strings.Contains(drawerText, "raw: "+tc.raw) {
-			t.Errorf("item %s: provenance drawer missing source/raw: %q", tc.id, drawerText)
+		// Provenance chrome is intentionally absent from page HTML; the raw
+		// value and client source remain on the VM's ProvRow (checked above).
+		if n := doc.Find("footer [data-page-prov-footer], footer details.prov-drawer").Length(); n != 0 {
+			t.Errorf("item %s: provenance footer chrome rendered (%d nodes)", tc.id, n)
+		}
+		pageText := doc.Text()
+		if strings.Contains(pageText, "client:ItemSparse.AllowableClass") || strings.Contains(pageText, "raw: "+tc.raw) {
+			t.Errorf("item %s: provenance source/raw leaked into page HTML", tc.id)
 		}
 	}
 }

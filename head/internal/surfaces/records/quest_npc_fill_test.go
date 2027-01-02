@@ -128,20 +128,22 @@ func TestQuestNPCPageFillUnionAndQuietPresentation(t *testing.T) {
 			t.Errorf("visible fields HTML leaked %q outside <details>", leak)
 		}
 	}
-	if !strings.Contains(footerHTML, "<details") || !strings.Contains(footerHTML, oracle2.QuestNPCFillLayer) {
-		t.Errorf("provenance drawer missing annot:foreverfraddons layer: %s", footerHTML)
+	// Clean single-winner UI: the footer provenance drawer renders empty, so
+	// no annot:foreverfraddons layer or attribution chrome reaches the page.
+	if strings.TrimSpace(footerHTML) != "" {
+		t.Errorf("clean UI: PageProvFooter must render empty, got: %s", footerHTML)
 	}
-	// Every forbidden provenance token in the footer must be inside <details>.
+	if strings.Contains(footerHTML, oracle2.QuestNPCFillLayer) || strings.Contains(footerHTML, "annot:") || strings.Contains(footerHTML, "Data from") {
+		t.Errorf("clean UI: footer provenance drawer leaked fill provenance: %s", footerHTML)
+	}
+	// No provenance token may appear in the visible fields HTML either (ignore
+	// content inside any legitimate <details> block).
 	detailsRe := regexp.MustCompile(`(?s)<details\b.*?</details>`)
-	inside := strings.Join(detailsRe.FindAllString(footerHTML, -1), "")
-	outside := detailsRe.ReplaceAllString(footerHTML, "")
-	for _, tok := range []string{"Data from", "CC BY", "annot:"} {
-		if strings.Contains(outside, tok) {
-			t.Errorf("footer leaked %q outside <details>", tok)
+	visibleOutside := detailsRe.ReplaceAllString(bodyHTML, "")
+	for _, tok := range []string{"Data from", "CC BY", "annot:", oracle2.QuestNPCFillLayer} {
+		if strings.Contains(visibleOutside, tok) {
+			t.Errorf("visible fields HTML leaked %q outside <details>", tok)
 		}
-	}
-	if !strings.Contains(inside, "Data from foreverfraddons/forever-db") {
-		t.Errorf("provenance drawer should carry foreverfraddons attribution inside <details>")
 	}
 
 	// Fill-only quest (no base givers/finishers row) synthesizes the view rows.

@@ -1,7 +1,5 @@
 package render
 
-import "fmt"
-
 func buildLabel(build string) string {
 	if build == "" {
 		return "record pages carry the build"
@@ -10,39 +8,6 @@ func buildLabel(build string) string {
 }
 
 templ PageProvFooter() {
-	{{ p := pageProv(ctx) }}
-	if p != nil {
-		{{ if p.err != nil { return p.err } }}
-		if len(p.Items) > 0 {
-			<div class="w-full max-w-3xl mx-auto min-w-0 text-left" style="overflow-wrap:anywhere; min-width:0; max-width:100%">
-				<details class="prov-drawer text-xs">
-					<summary class="cursor-pointer select-none text-xs font-medium">Provenance</summary>
-					<div data-page-prov-footer class="mt-2 text-xs text-left space-y-2">
-						for _, item := range p.Items {
-							if item.Property != "" {
-								<div data-field={ item.Property } class="text-xs">
-									if item.Extra != nil {
-										<div class="text-xs">{ item.ExtraLabel }</div>
-										@item.Extra
-									} else {
-										<div class="text-xs">
-									{ item.Property }
-									if item.FieldRow.StatementCount > 1 {
-										<span class="badge badge-sm badge-warning font-mono text-xs">conflict ({ fmt.Sprintf("%d", item.FieldRow.StatementCount) })</span>
-									}
-								</div>
-										@provenanceRowBody(item.FieldRow, item.Stmts)
-									}
-								</div>
-							} else if item.Extra != nil {
-								@item.Extra
-							}
-						}
-					</div>
-				</details>
-			</div>
-		}
-	}
 }
 
 templ Shell(meta PageMeta) {
@@ -111,10 +76,6 @@ templ Shell(meta PageMeta) {
 									<b>{ FormatInt(meta.StatementCount) }</b>
 								</div>
 							}
-							<div>
-								<span>Sources</span>
-								<b>shown on each entry</b>
-							</div>
 						</div>
 					</details>
 				</div>
@@ -126,6 +87,9 @@ templ Shell(meta PageMeta) {
 				<div class="max-w-4xl w-full space-y-3 text-center">
 					@PageProvFooter()
 					@FooterSurfaces()
+					<p class="text-xs text-base-content/70">
+						<a class="link link-hover" href="/developers">Legal &amp; credits</a>
+					</p>
 					<p class="disclaimer leading-relaxed max-w-prose mx-auto" style="text-wrap:pretty;">{ FooterDisclaimer }</p>
 				</div>
 			</footer>

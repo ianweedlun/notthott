@@ -24,12 +24,6 @@ templ ItemStatsSection(s ItemStatsVM) {
 					<li>{ r.Text }</li>
 				}
 			</ul>
-			if len(s.Provenance) > 0 {
-				<details class="record-section-prov text-xs">
-					<summary>Stats &amp; provenance</summary>
-					@itemStatsProvenance(s)
-				</details>
-			}
 		</section>
 	}
 }

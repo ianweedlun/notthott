@@ -118,13 +118,13 @@ func TestSpell116LearnedFromClientItemAndTrainerLocations(t *testing.T) {
 	if got := strings.TrimSpace(r0.Find("td").Eq(0).Text()); got != "[Archmage Shymm]" {
 		t.Errorf("row0 trainer link = %q, want [Archmage Shymm]", got)
 	}
-	// Per-row synthesis layer/derivation moved from the visible table cell into
-	// the page provenance drawer (still per-row, still in HTML).
-	provText := doc.Find("footer details.prov-drawer").Text()
-	for _, want := range []string{"reference:wowhead-forever", "cross_checked_reference", "EG observed", "22.8%, 14.5%"} {
-		if !strings.Contains(provText, want) {
-			t.Errorf("provenance drawer missing %q: %q", want, provText)
-		}
+	// Clean single-winner UI: provenance chrome is intentionally removed, so
+	// no footer provenance drawer / page provenance footer renders.
+	if n := doc.Find("details.prov-drawer").Length(); n != 0 {
+		t.Errorf("details.prov-drawer count = %d, want 0", n)
+	}
+	if n := doc.Find("[data-page-prov-footer]").Length(); n != 0 {
+		t.Errorf("data-page-prov-footer count = %d, want 0", n)
 	}
 	if z := r0.Find("a[href='/zones/1638']"); z.Length() != 1 || strings.TrimSpace(z.Text()) != "[Orgrimmar]" {
 		t.Errorf("row0 zone link = %d %q, want [Orgrimmar]", z.Length(), z.Text())
@@ -234,8 +234,11 @@ func TestSpellSourceBackedItemTaughtStillRenders(t *testing.T) {
 	if txt := lf.Text(); !strings.Contains(txt, "source-backed client item") {
 		t.Errorf("learned-from block count prose = %q", txt)
 	}
-	provLF := doc.Find("footer details.prov-drawer").Text()
-	if !strings.Contains(provLF, "ItemXItemEffect → ItemEffect TriggerType=6") || !strings.Contains(provLF, "source-backed client item source(s)") {
-		t.Errorf("learned-from provenance drawer = %q", provLF)
+	// Clean single-winner UI: provenance chrome is intentionally removed.
+	if n := doc.Find("details.prov-drawer").Length(); n != 0 {
+		t.Errorf("details.prov-drawer count = %d, want 0", n)
+	}
+	if n := doc.Find("[data-page-prov-footer]").Length(); n != 0 {
+		t.Errorf("data-page-prov-footer count = %d, want 0", n)
 	}
 }

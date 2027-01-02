@@ -115,11 +115,15 @@ func TestLiftedItemSpellEffectsPopulated(t *testing.T) {
 	outside := htmlOutsideDetails(t, body)
 	for _, raw := range []string{"client:item-spell-trigger", "spell_trigger", "client:ItemXItemEffect"} {
 		if strings.Contains(outside, raw) {
-			t.Errorf("raw %q leaked outside <details>", raw)
+			t.Errorf("raw %q leaked outside collapsed details", raw)
+		}
+		// Clean single-winner UI: raw layer tags are not rendered anywhere.
+		if strings.Contains(body, raw) {
+			t.Errorf("raw %q still rendered in page HTML", raw)
 		}
 	}
-	if !strings.Contains(body, "client:item-spell-trigger") {
-		t.Errorf("provenance drawer missing raw layer tag inside <details>")
+	if n := sec.Find("details.prov-drawer, details.record-section-prov").Length(); n != 0 {
+		t.Errorf("item-effects section rendered provenance chrome (%d nodes)", n)
 	}
 }
 

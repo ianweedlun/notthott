@@ -90,16 +90,37 @@ func TestItemSourceMapCaptionZoneScopeLabel298(t *testing.T) {
 		names: map[oracle2.EntityRef]string{{Kind: "zone", ID: "40"}: "Westfall"},
 	}
 
-	doc := semtest.ParseHTML(t, getDetailHTML(t, newExtraRouter(q), "/items/2589"))
-	sec := doc.Find("section[data-section='item-source-map']")
-	want := "Showing 30 of 50 positioned source NPCs in this zone (30 pins) · world:questie"
-	found := false
-	sec.Find("figure.record-map figcaption").Each(func(_ int, s *goquery.Selection) {
-		if strings.Contains(s.Text(), want) {
-			found = true
-		}
-	})
-	if !found {
-		t.Errorf("item source map caption missing %q: %q", want, sec.Find("figure.record-map figcaption").Text())
+	body := getDetailHTML(t, newExtraRouter(q), "/items/2589")
+	doc, err := goquery.NewDocumentFromReader(strings.NewReader(body))
+	if err != nil {
+		t.Fatalf("parse item HTML: %v", err)
+	}
+
+	// Clean single-winner UI: item detail pages no longer render the Source map
+	// section or its pins/captions.
+	if n := doc.Find("section[data-section='item-source-map'], #item-source-map").Length(); n != 0 {
+		t.Errorf("item page must not render source map section (count=%d)", n)
+	}
+	if n := doc.Find("a[href='#item-source-map']").Length(); n != 0 {
+		t.Errorf("item page must not link to #item-source-map (count=%d)", n)
+	}
+	if pageText := doc.Text(); strings.Contains(pageText, "Source map") || strings.Contains(pageText, "positioned source NPCs") {
+		t.Errorf("source-map caption leaked into item page HTML")
+	}
+
+	// The fixture's 50 item-source rows still drive the clean How to obtain
+	// table cap (30 shown) and its count copy.
+	sec := doc.Find("section[data-section='item-sources']")
+	if sec.Length() != 1 {
+		t.Fatalf("missing How to obtain section: %d", sec.Length())
+	}
+	if got := strings.TrimSpace(sec.Find("h2.rec-h2").First().Text()); got != "How to obtain" {
+		t.Errorf("item sources heading = %q, want How to obtain", got)
+	}
+	if got := sec.Find("table.sources-table tbody tr").Length(); got != 30 {
+		t.Fatalf("item source rows = %d, want 30 capped rows", got)
+	}
+	if got := sec.Text(); !strings.Contains(got, "Showing 30 of 50 sources") {
+		t.Errorf("item sources cap copy missing: %q", got)
 	}
 }

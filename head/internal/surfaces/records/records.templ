@@ -557,7 +557,7 @@ templ OutOfRangeResults(km kindMeta, page int, lastPage int, validHref string, h
 
 templ recordVersionChip(layerBuild, siteBuild string) {
 	if parts := recordVersionLabels(layerBuild, siteBuild); len(parts) > 0 {
-		<span class="version-chip inline-block max-w-full whitespace-normal break-words rounded border border-neutral bg-base-200 px-3 py-2 font-mono text-xs text-base-content/70" style="padding:0.25rem 0.75rem;" data-version-chip title="Layer build is the build of the provenance layer that supplies this record's leading fields; site build is the statement-layer build shown in Details.">
+		<span class="version-chip inline-block max-w-full whitespace-normal break-words rounded border border-neutral bg-base-200 px-3 py-2 font-mono text-xs text-base-content/70" style="padding:0.25rem 0.75rem;" data-version-chip title="Game build">
 			<span class="text-base-content/85">Version:</span>
 			for i, part := range parts {
 				if i > 0 {
@@ -755,7 +755,6 @@ body:has(.rec-gen-head-row) footer details td .break-words { overflow-wrap: anyw
 			if vm.Meta.Kind == "spell" && vm.SpellExtra != nil {
 				{{ collectSpellClientProv(ctx, vm.SpellExtra) }}
 			}
-			{{ collectRecordVersionChip(ctx, vm, meta.Build) }}
 			<div class="breadcrumbs text-xs text-base-content/70">
 				<ul>
 					<li><a href="/">Home</a></li>
@@ -821,9 +820,6 @@ body:has(.rec-gen-head-row) footer details td .break-words { overflow-wrap: anyw
 				}
 				if vm.ItemSources != nil {
 					@ItemSourcesSection(*vm.ItemSources)
-				}
-				if vm.ItemSourceMap != nil {
-					@ItemSourceMapSection(*vm.ItemSourceMap)
 				}
 				if vm.Trainers != nil {
 					@SpellTrainersSection(*vm.Trainers)
@@ -912,7 +908,7 @@ templ detailFieldsDrawer(vm DetailViewModel) {
 
 templ vendorFieldsDrawer(vm DetailViewModel) {
 	<details id="record-fields" class="record-fields-drawer rec-drawer">
-		<summary>Data &amp; provenance</summary>
+		<summary>Fields</summary>
 		<div class="rec-drawer-body">
 			@DetailFieldsSection(vm)
 		</div>
@@ -1060,19 +1056,12 @@ func hiddenDetailFields(kind string, fields []DetailField) []DetailField {
 	return h
 }
 
-func collectRecordVersionChip(ctx context.Context, vm DetailViewModel, metaBuild string) {
-	site := versionSiteBuild(metaBuild, vm.SiteBuild)
-	if len(recordVersionLabels(vm.TargetBuild, site)) == 0 {
-		return
-	}
-	render.CollectPageProvExtra(ctx, "record-version-chip", recordVersionChip(vm.TargetBuild, site))
-}
-
 templ DetailFieldsSection(vm DetailViewModel) {
 	<section aria-label="Record fields" class="space-y-2">
 		<h2 class="rec-h3">Fields</h2>
+		@recordVersionChip(vm.TargetBuild, vm.SiteBuild)
 		if vm.Meta.Kind == "item" {
-			<p class="rec-fields-note">Allowed classes is the client class mask (client mask); raw mask values stay in the provenance rows.</p>
+			<p class="rec-fields-note">Allowed classes is the client mask (client mask).</p>
 		}
 		<div class="rec-tbl-wrap">
 			<table class="table table-sm">
@@ -1124,11 +1113,10 @@ templ DetailFieldsSection(vm DetailViewModel) {
 		</div>
 	</section>
 	if len(hiddenDetailFields(vm.Meta.Kind, vm.Fields)) > 0 {
-		if render.HasPageProvCollector(ctx) {
-			{{ render.CollectPageProvExtra(ctx, "record-hidden-fields", recordHiddenFields(hiddenDetailFields(vm.Meta.Kind, vm.Fields))) }}
-		} else {
+		<details class="record-hidden-details">
+			<summary>All fields</summary>
 			@recordHiddenFields(hiddenDetailFields(vm.Meta.Kind, vm.Fields))
-		}
+		</details>
 	}
 }
 
@@ -1283,11 +1271,7 @@ templ ModelViewerSection(m *models.RecordModelView) {
 					} else {
 						<p class="state-title text-xs text-base-content/75">No model in this client export · <a class="link link-primary" href="/models/coverage">Model coverage</a></p>
 					}
-					if render.HasPageProvCollector(ctx) {
-						{{ render.CollectPageProvExtra(ctx, "model-empty-state", ModelEmptyProvenance(m)) }}
-					} else {
-						@ModelEmptyProvenance(m)
-					}
+					@ModelEmptyProvenance(m)
 				</div>
 			</details>
 		</section>

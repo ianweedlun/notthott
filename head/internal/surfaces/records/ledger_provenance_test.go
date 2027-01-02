@@ -200,39 +200,29 @@ func TestLedgerDrawerHandlerOptionalQuerier(t *testing.T) {
 	if got := levelFieldCellText(t, htmlExt); got != baseLevelCell {
 		t.Fatalf("primary level cell changed with Ledger rows: got %q want %q", got, baseLevelCell)
 	}
-	for _, needle := range []string{"layer=community:foreverdb", "source=foreverdb-core"} {
-		if !strings.Contains(htmlExt, needle) {
-			t.Errorf("extended HTML missing %q", needle)
+	// Clean single-winner UI: page HTML no longer renders provenance chrome
+	// (footer extras, per-field drawers, or conflict badges).
+	for _, needle := range []string{"layer=community:foreverdb", "source=foreverdb-core", "conflict (3)"} {
+		if strings.Contains(htmlExt, needle) {
+			t.Errorf("extended HTML still renders removed provenance chrome %q", needle)
 		}
 	}
-	// Extract and report the rendered drawer line snippet for the summary.
-	re := regexp.MustCompile(`<span>\[preferred\]</span> <span>layer=community:foreverdb</span>.*?</div>`)
-	snippet := re.FindString(htmlExt)
-	if snippet == "" {
-		idx := strings.Index(htmlExt, "layer=community:foreverdb")
-		lo := idx - 200
-		if lo < 0 {
-			lo = 0
-		}
-		hi := idx + 500
-		if hi > len(htmlExt) {
-			hi = len(htmlExt)
-		}
-		t.Errorf("snippet missing; context: %s", htmlExt[lo:hi])
-	} else {
-		t.Logf("rendered drawer snippet: %s", snippet)
-	}
-	// questie 45 from Ledger was deduped (only canonical questie row remains).
-	if strings.Count(htmlExt, "layer=world:questie") != strings.Count(htmlBase, "layer=world:questie") {
-		t.Errorf("canonical duplicate questie 45 was not deduplicated")
-	}
-	// conflict (3) badge from canonical field_provenance_mat stays 3.
-	if !strings.Contains(htmlExt, "conflict (3)</span>") {
-		t.Errorf("expected canonical conflict (3) badge retained")
+	if regexp.MustCompile(`<details[^>]*prov-drawer`).MatchString(htmlExt) {
+		t.Errorf("extended HTML unexpectedly rendered a provenance <details> drawer")
 	}
 	// VM primary DetailField texts identical with/without merged stmts.
 	fExt := quest349FixtureBase()
 	mergedStmts := mergeLedgerStatements(fExt.stmts, foreverRows)
+	// questie 45 from Ledger was deduped (only canonical questie row remains).
+	questie45Count := 0
+	for _, st := range mergedStmts {
+		if st.Property == "level" && st.ValueJSON == "45" && st.Layer == "world:questie" {
+			questie45Count++
+		}
+	}
+	if questie45Count != 1 {
+		t.Errorf("merged statements questie level 45 count = %d, want 1 (canonical duplicate deduped)", questie45Count)
+	}
 	vmExt := buildDetailViewModel("quest", "349", fExt.fieldRows, mergedStmts, nil)
 	if vmExt.SummaryLine != vmBase.SummaryLine || vmExt.Name != vmBase.Name {
 		t.Errorf("hero fields changed: %q vs %q", vmExt.SummaryLine, vmBase.SummaryLine)

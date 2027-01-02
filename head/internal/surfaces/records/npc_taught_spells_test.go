@@ -468,20 +468,16 @@ func TestNPCTaughtSpellsFullDetailPageProvenanceDrawer(t *testing.T) {
 	if got := sec.Find(`a[href^="/spells/"]`).Length(); got != vm.NPCTaughtSpells.Total {
 		t.Errorf("full page DOM spell links = %d, want Total %d", got, vm.NPCTaughtSpells.Total)
 	}
-	// Attribution present inside a <details> drawer and never outside <details>.
-	foundInside := false
-	doc.Find("details").Each(func(_ int, d *goquery.Selection) {
-		if strings.Contains(d.Text(), "Test Source Attribution (GPL-3.0)") {
-			foundInside = true
-		}
-	})
-	if !foundInside {
-		t.Error("attribution missing from provenance <details> drawer on full page")
+	// Clean single-winner UI: full DetailPage no longer renders provenance
+	// drawer chrome or attribution text.
+	if got := doc.Find("details.prov-drawer").Length(); got != 0 {
+		t.Errorf("full page rendered %d provenance <details> drawers, want 0", got)
 	}
-	outsideDoc := parseHTMLDoc(t, raw)
-	outsideDoc.Find("details").Remove()
-	if strings.Contains(outsideDoc.Text(), "Test Source Attribution") || strings.Contains(outsideDoc.Text(), "Data from") {
-		t.Error("attribution visible outside <details> on full DetailPage")
+	if got := sec.Find("details.record-section-prov").Length(); got != 0 {
+		t.Errorf("taught-spells section rendered %d inline provenance drawers, want 0", got)
+	}
+	if strings.Contains(raw, "Test Source Attribution") || strings.Contains(raw, "Data from") {
+		t.Error("attribution rendered on full DetailPage despite removed provenance chrome")
 	}
 	// Non-trainer DetailPage (NPCTaughtSpells nil) has no section or heading.
 	vmPlain := buildDetailViewModel("npc", "999", fields, nil, nil)

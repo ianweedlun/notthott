@@ -236,9 +236,6 @@ templ recItemDetail(vm DetailViewModel) {
 		if vm.ItemSources != nil {
 			@ItemSourcesSection(*vm.ItemSources)
 		}
-		if vm.ItemSourceMap != nil {
-			@ItemSourceMapSection(*vm.ItemSourceMap)
-		}
 		if vm.Vendor != nil {
 			@VendorExtrasSections(*vm.Vendor)
 		}
@@ -282,9 +279,6 @@ templ recSpellDetail(vm DetailViewModel) {
 		}
 		if vm.ItemSources != nil {
 			@ItemSourcesSection(*vm.ItemSources)
-		}
-		if vm.ItemSourceMap != nil {
-			@ItemSourceMapSection(*vm.ItemSourceMap)
 		}
 		if vm.Vendor != nil {
 			@VendorExtrasSections(*vm.Vendor)

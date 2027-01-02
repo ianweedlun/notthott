@@ -43,7 +43,7 @@ func TestPageDescriptionKinds(t *testing.T) {
 					{Property: "icon_id", Label: "Icon ID", Status: "present", Text: "135349"},
 				},
 			},
-			contains: []string{"Item level 80", "Legendary (5)", "Main Hand (13)", "layer build 1.60.1.71619"},
+			contains: []string{"Item level 80", "Legendary (5)", "Main Hand (13)", "Build 1.60.1.71619"},
 		},
 		{
 			name: "spell",
@@ -58,7 +58,7 @@ func TestPageDescriptionKinds(t *testing.T) {
 					{Property: "bonuses", Label: "Bonuses", Status: "present", Text: `[{"id":1}]`},
 				},
 			},
-			contains: []string{"25 Mana", "Rank 1", "Notthott WoW: Forever"},
+			contains: []string{"25 Mana", "Rank 1", "Build 1.60.1.71619", "Notthott WoW: Forever"},
 		},
 		{
 			name: "quest",
@@ -74,7 +74,7 @@ func TestPageDescriptionKinds(t *testing.T) {
 					{Property: "givers", Label: "Given by", Status: "present", Text: `[{"id":288,"kind":"npc"}]`},
 				},
 			},
-			contains: []string{"Level 20", "Minimum level 17", "Alliance", "Duskwood"},
+			contains: []string{"Level 20", "Minimum level 17", "Alliance", "Duskwood", "Build 1.60.1.71619"},
 		},
 		{
 			name: "npc",
@@ -86,7 +86,7 @@ func TestPageDescriptionKinds(t *testing.T) {
 					{Property: "zone", Label: "Zone", Status: "present", Text: "", Links: []LinkedEntity{{Href: "/zones/10", Name: "Duskwood"}}},
 				},
 			},
-			contains: []string{"Level 25", "Duskwood"},
+			contains: []string{"Level 25", "Duskwood", "Build 1.60.1.71619"},
 		},
 	}
 
@@ -99,6 +99,9 @@ func TestPageDescriptionKinds(t *testing.T) {
 				if !strings.Contains(got, sub) {
 					t.Errorf("description %q missing %q", got, sub)
 				}
+			}
+			if strings.Contains(strings.ToLower(got), "layer build") || strings.Contains(strings.ToLower(got), "site build") {
+				t.Errorf("description %q uses legacy provenance build labels", got)
 			}
 			if n := len(strings.Split(got, " · ")); n > 6 {
 				t.Errorf("too many segments (%d): %q", n, got)
@@ -151,9 +154,12 @@ func TestPageDescriptionRuneTruncation(t *testing.T) {
 	}
 	got := recordMetaDescription(vm)
 	assertCleanDesc(t, got)
-	suffix := " · layer build 1.60.1.71619 · Notthott WoW: Forever"
+	suffix := " · Build 1.60.1.71619 · Notthott WoW: Forever"
 	if !strings.HasSuffix(got, suffix) {
-		t.Fatalf("description should preserve provenance suffix: %q", got)
+		t.Fatalf("description should preserve clean build suffix: %q", got)
+	}
+	if strings.Contains(strings.ToLower(got), "layer build") || strings.Contains(strings.ToLower(got), "site build") {
+		t.Fatalf("description should not contain legacy provenance build labels: %q", got)
 	}
 	fullBody := strings.Join([]string{
 		vm.Fields[0].Text,

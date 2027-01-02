@@ -55,65 +55,54 @@ func TestItemSourceMapCapsPinsDedupesAndCoords(t *testing.T) {
 
 	body := getDetailHTML(t, newExtraRouter(q), "/items/2589")
 	doc := semtest.ParseHTML(t, body)
-	sec := doc.Find("section[data-section='item-source-map']")
-	if sec.Length() != 1 || !strings.Contains(sec.Text(), "Source map") {
-		t.Fatalf("missing Source map section: %d", sec.Length())
+
+	// Clean single-winner UI: the legacy Source map section is no longer
+	// rendered on item detail pages — no section, no anchor, no pins, no art.
+	if got := doc.Find("section[data-section='item-source-map']").Length(); got != 0 {
+		t.Fatalf("legacy Source map section still rendered: %d", got)
 	}
-	if sec.Find("img[src='/map-art/1436.png']").Length() != 1 {
-		t.Fatalf("expected sidecar art <img src='/map-art/1436.png'>")
+	if got := doc.Find("#item-source-map").Length(); got != 0 {
+		t.Errorf("legacy #item-source-map anchor target count = %d, want 0", got)
 	}
-	circles := sec.Find("circle[data-pin='1']")
-	if circles.Length() != 30 {
-		t.Fatalf("pin count = %d, want 30 (50 distinct positioned source NPCs capped at 30)", circles.Length())
+	if got := doc.Find("a[href='#item-source-map']").Length(); got != 0 {
+		t.Errorf("legacy nav Source map link count = %d, want 0", got)
+	}
+	if got := doc.Find("circle[data-pin='1']").Length(); got != 0 {
+		t.Errorf("item page rendered %d map pins, want 0", got)
+	}
+	if got := doc.Find("img[src='/map-art/1436.png']").Length(); got != 0 {
+		t.Errorf("item page rendered legacy source map art")
+	}
+	if got := doc.Find("footer details.prov-drawer").Length(); got != 0 {
+		t.Errorf("clean UI: footer provenance drawer count = %d, want 0", got)
+	}
+
+	// The clean Sources table stays untouched (30-row cap and dedupe intact).
+	srcSec := doc.Find("section[data-section='item-sources']")
+	trs := srcSec.Find("table.sources-table tbody tr")
+	if srcSec.Length() != 1 || trs.Length() != 30 {
+		t.Fatalf("existing Sources table altered: len=%d rows=%d", srcSec.Length(), trs.Length())
+	}
+	if !strings.Contains(srcSec.Text(), "How to obtain") {
+		t.Errorf("Sources section missing single How to obtain heading: %q", srcSec.Text())
+	}
+	if strings.Contains(srcSec.Text(), "world:") || strings.Contains(srcSec.Text(), "item_source") || strings.Contains(srcSec.Text(), "annot:") {
+		t.Errorf("visible Sources section leaks layer tokens: %q", srcSec.Text())
 	}
 	seenHref := map[string]bool{}
-	seenXY := map[string]bool{}
-	circles.Each(func(_ int, c *goquery.Selection) {
-		href, _ := c.Parent().Attr("href")
-		if !strings.HasPrefix(href, "/npcs/") || href == "/npcs/9999" || href == "/npcs/8888" {
-			t.Errorf("unexpected or non-source pin link %q", href)
+	trs.Each(func(_ int, tr *goquery.Selection) {
+		href, ok := tr.Find("a[href^='/npcs/']").First().Attr("href")
+		if !ok || href == "" {
+			t.Errorf("source row missing /npcs/ link: %q", tr.Text())
+			return
 		}
 		if seenHref[href] {
-			t.Errorf("duplicate NPC pin %s", href)
+			t.Errorf("duplicate source NPC row %s", href)
 		}
 		seenHref[href] = true
-		cx, cy := circleAttr(t, c, "cx"), circleAttr(t, c, "cy")
-		key := fmt.Sprintf("%.2f,%.2f", cx, cy)
-		if seenXY[key] {
-			t.Errorf("duplicate pin position %s", key)
-		}
-		seenXY[key] = true
-		// Reverse the min-X selection: chosen point for NPC i is (i, i%40+0.25)
-		// only when min-X rule picks (i, ...)? For NPC i, first point x=i is smallest.
-		xpct := cx / 2000.0 * 100.0
-		ypct := cy / 1000.0 * 100.0
-		if xpct < 1-0.05 || xpct > 50+0.05 {
-			t.Errorf("xpct %.3f outside expected source range 1..50", xpct)
-		}
-		m := strings.TrimPrefix(href, "/npcs/")
-		idNum, _ := strconv.Atoi(m)
-		wantX, wantY := float64(idNum-5000), float64((idNum-5000)%40)+0.25
-		if math.Abs(xpct-wantX) > 0.05 || math.Abs(ypct-wantY) > 0.05 {
-			t.Errorf("pin %s coords = (%.3f, %.3f), want (%.2f, %.2f) within 0.05", href, xpct, ypct, wantX, wantY)
-		}
 	})
 	if len(seenHref) != 30 {
-		t.Fatalf("unique source NPC links = %d, want 30", len(seenHref))
-	}
-	// The visible caption stays free of layer provenance tokens; the raw
-	// layer sentence and build pin live in the provenance drawer.
-	provAll := sec.Text() + " " + doc.Find("footer details.prov-drawer").Text()
-	if strings.Contains(sec.Find("p").Text(), "world:") || strings.Contains(sec.Find("p").Text(), "item_source") {
-		t.Errorf("visible source-map caption leaks layer tokens: %q", sec.Find("p").Text())
-	}
-	if !strings.Contains(provAll, "world:questie") || !strings.Contains(provAll, "item_source") ||
-		!strings.Contains(sec.Text(), "Drawn 30 of 50 positioned source NPCs") {
-		t.Errorf("caption not truthful about layer/provenance/counts: %q", provAll)
-	}
-	// Existing Sources table untouched (30-row cap still intact).
-	srcSec := doc.Find("section[data-section='item-sources']")
-	if srcSec.Length() != 1 || srcSec.Find("table.sources-table tbody tr").Length() != 30 {
-		t.Errorf("existing Sources table altered: len=%d", srcSec.Length())
+		t.Fatalf("unique source NPC links = %d, want 30 (50 distinct sources capped at 30)", len(seenHref))
 	}
 }
 
@@ -164,34 +153,86 @@ func TestItemSourceMapTwoZonesAndEmptyStates(t *testing.T) {
 	}
 	h := newExtraRouter(q)
 
+	// Clean single-winner UI: item detail pages no longer render the legacy
+	// Source map section (zero zones maps, pins, art) — only the Sources table.
 	body := getDetailHTML(t, h, "/items/9001")
 	doc := semtest.ParseHTML(t, body)
-	sec := doc.Find("section[data-section='item-source-map']")
-	if got := sec.Find("figure.record-map").Length(); got != 2 {
-		t.Fatalf("expected 2 zone maps for 8+6 distinct sources, got %d", got)
+	if got := doc.Find("section[data-section='item-source-map']").Length(); got != 0 {
+		t.Fatalf("legacy Source map section still rendered: %d", got)
 	}
-	if got := sec.Find("circle[data-pin='1']").Length(); got != 14 {
-		t.Fatalf("total circles across 2 maps = %d, want 14 unique NPCs", got)
+	if got := doc.Find("#item-source-map").Length(); got != 0 {
+		t.Errorf("legacy #item-source-map anchor target count = %d, want 0", got)
+	}
+	if got := doc.Find("a[href='#item-source-map']").Length(); got != 0 {
+		t.Errorf("legacy nav Source map link count = %d, want 0", got)
+	}
+	if got := doc.Find("figure.record-map").Length(); got != 0 {
+		t.Errorf("item page rendered %d legacy zone maps, want 0", got)
+	}
+	if got := doc.Find("circle[data-pin='1']").Length(); got != 0 {
+		t.Errorf("item page rendered %d map pins, want 0", got)
+	}
+	if got := doc.Find("img[src^='/map-art/']").Length(); got != 0 {
+		t.Errorf("item page rendered legacy map art")
+	}
+	if got := doc.Find("footer details.prov-drawer").Length(); got != 0 {
+		t.Errorf("clean UI: footer provenance drawer count = %d, want 0", got)
+	}
+	// The clean Sources table still lists every distinct positioned source NPC.
+	srcSec := doc.Find("section[data-section='item-sources']")
+	if got := srcSec.Find("table.sources-table tbody tr").Length(); got != 14 {
+		t.Fatalf("sources table rows = %d, want 14 unique source NPCs", got)
 	}
 
-	oneDoc := semtest.ParseHTML(t, getDetailHTML(t, h, "/items/9002"))
-	oneSec := oneDoc.Find("section[data-section='item-source-map']")
-	if oneSec.Find("circle[data-pin='1']").Length() != 1 || !strings.Contains(oneSec.Text(), "1 pin") || strings.Contains(oneSec.Text(), "1 pins") {
-		t.Errorf("1-source caption grammar wrong or pin missing: %q", oneSec.Text())
+	oneBody := getDetailHTML(t, h, "/items/9002")
+	oneDoc := semtest.ParseHTML(t, oneBody)
+	if got := oneDoc.Find("section[data-section='item-source-map']").Length(); got != 0 {
+		t.Errorf("item 9002 legacy Source map section count = %d, want 0", got)
+	}
+	if got := oneDoc.Find("circle[data-pin='1']").Length(); got != 0 {
+		t.Errorf("item 9002 rendered %d map pins, want 0", got)
+	}
+	oneSec := oneDoc.Find("section[data-section='item-sources']")
+	if got := oneSec.Find("table.sources-table tbody tr").Length(); got != 1 {
+		t.Errorf("item 9002 sources rows = %d, want 1", got)
+	}
+	if oneTxt := oneSec.Text(); !strings.Contains(oneTxt, "1 source") || strings.Contains(oneTxt, "1 sources") || strings.Contains(oneTxt, "1 pins") {
+		t.Errorf("1-source caption grammar wrong: %q", oneTxt)
 	}
 
 	for _, id := range []string{"9003", "2770"} {
-		d := semtest.ParseHTML(t, getDetailHTML(t, h, "/items/"+id))
+		body := getDetailHTML(t, h, "/items/"+id)
+		d := semtest.ParseHTML(t, body)
 		s := d.Find("section[data-section='item-source-map']")
-		if s.Length() != 1 {
-			t.Fatalf("item %s missing Source map honest-empty section", id)
+		if s.Length() != 0 {
+			t.Fatalf("item %s still renders legacy Source map section: %d", id, s.Length())
 		}
-		if s.Find("img").Length() != 0 || s.Find("circle").Length() != 0 || s.Find("img[src^='/map-art/']").Length() != 0 {
-			t.Errorf("item %s 0-positioned section rendered fake map art/pins", id)
+		if d.Find("figure.record-map").Length() != 0 || d.Find("circle[data-pin='1']").Length() != 0 || d.Find("img[src^='/map-art/']").Length() != 0 {
+			t.Errorf("item %s rendered legacy map art/pins", id)
 		}
-		if !strings.Contains(s.Text(), "No verified world:questie source positions") {
-			t.Errorf("item %s missing honest empty note: %q", s.Text(), s.Text())
+		// Provenance-only map caption must not leak into clean page HTML.
+		if strings.Contains(body, "No verified world:questie source positions") || strings.Contains(body, "world:questie") {
+			t.Errorf("item %s leaked provenance-only map caption", id)
 		}
+		if d.Find("footer details.prov-drawer").Length() != 0 {
+			t.Errorf("item %s rendered a footer provenance drawer", id)
+		}
+	}
+	// Item 9003 keeps its single source row; item 2770 (no item_source) keeps an
+	// honest empty state: no sources section/table and no fabricated rows.
+	d9003 := semtest.ParseHTML(t, getDetailHTML(t, h, "/items/9003"))
+	if got := d9003.Find("section[data-section='item-sources'] table.sources-table tbody tr").Length(); got != 1 {
+		t.Errorf("item 9003 sources rows = %d, want 1", got)
+	}
+	d2770 := semtest.ParseHTML(t, getDetailHTML(t, h, "/items/2770"))
+	if got := d2770.Find("section[data-section='item-sources']").Length(); got != 0 {
+		t.Errorf("item 2770 (no item_source) sources section count = %d, want 0", got)
+	}
+	if got := d2770.Find("table.sources-table").Length(); got != 0 {
+		t.Errorf("item 2770 (no item_source) sources table count = %d, want 0", got)
+	}
+	if !strings.Contains(d2770.Text(), "No Source Item") {
+		t.Errorf("item 2770 page lost the item name")
 	}
 }
 

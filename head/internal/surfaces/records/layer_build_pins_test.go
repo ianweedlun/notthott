@@ -66,45 +66,40 @@ func TestItemSourcesShowPerLayerLayerBuilds(t *testing.T) {
 		t.Fatalf("missing item-sources section: %d", src.Length())
 	}
 	srcText := src.Text()
-	// Per-layer build pins now live in the page provenance drawer (footer), not
-	// in the visible section header; assert the pin is present in the drawer.
-	provText := srcText + " " + doc.Find("footer details.prov-drawer").Text()
-	for _, want := range []string{
-		"world:eglink · build " + testEglinkBuild,
-		"world:polestar · build " + testPolestarBuild,
-	} {
-		if !strings.Contains(provText, want) {
-			t.Errorf("Sources provenance missing per-layer pin %q: %q", want, provText)
-		}
-	}
+	// Clean single-winner UI: the Sources section is now "How to obtain" with
+	// no provenance chrome or per-layer build pins anywhere on the page.
 	if strings.Contains(srcText, testSiteBuild) {
 		t.Errorf("Sources header still prints the site build %s: %q", testSiteBuild, srcText)
 	}
+	if got := strings.TrimSpace(src.Find("h2.rec-h2").First().Text()); got != "How to obtain" {
+		t.Errorf("item sources heading = %q, want How to obtain", got)
+	}
+	if got := strings.TrimSpace(src.Find("table.sources-table thead th").First().Text()); got != "Where" {
+		t.Errorf("item sources first column = %q, want Where", got)
+	}
+	if !strings.Contains(srcText, "5001") || !strings.Contains(srcText, "5002") || !strings.Contains(srcText, "10%") {
+		t.Errorf("item sources missing game-data rows: %q", srcText)
+	}
+	if strings.Contains(srcText, "world:eglink") || strings.Contains(srcText, "world:polestar") {
+		t.Errorf("item sources leaked layer provenance tags: %q", srcText)
+	}
+	if n := doc.Find("footer details.prov-drawer, footer [data-page-prov-footer]").Length(); n != 0 {
+		t.Errorf("provenance footer chrome rendered (%d nodes)", n)
+	}
 
-	mp := doc.Find("section[data-section='item-source-map']")
-	if mp.Length() != 1 {
-		t.Fatalf("missing item-source-map section: %d", mp.Length())
+	// Item detail pages no longer render ItemSourceMapSection.
+	mp := doc.Find("section[data-section='item-source-map'], #item-source-map")
+	if mp.Length() != 0 {
+		t.Errorf("item page must not render item-source-map section: %d", mp.Length())
 	}
-	mpText := mp.Text()
-	mpProv := mpText + " " + doc.Find("footer details.prov-drawer").Text()
-	if want := "world:questie · build " + testQuestieBuild; !strings.Contains(mpProv, want) {
-		t.Errorf("Source map provenance missing questie pin %q: %q", want, mpProv)
+	if n := doc.Find("a[href='#item-source-map']").Length(); n != 0 {
+		t.Errorf("item page must not link to #item-source-map: %d", n)
 	}
-	if strings.Contains(mpText, testSiteBuild) {
-		t.Errorf("Source map section still prints the site build %s: %q", testSiteBuild, mpText)
-	}
-	if strings.Contains(mpText, testPolestarBuild) {
-		t.Errorf("Source map section borrowed the world:polestar build %s: %q", testPolestarBuild, mpText)
-	}
-	fig := mp.Find("figure.record-map")
-	if fig.Length() != 1 {
-		t.Fatalf("expected 1 source map figure, got %d", fig.Length())
-	}
-	if want := "build " + testQuestieBuild; !strings.Contains(fig.Text(), want) {
-		t.Errorf("source map figure caption missing %q: %q", want, fig.Text())
-	}
-	if strings.Contains(fig.Text(), testSiteBuild) {
-		t.Errorf("source map figure caption still prints the site build: %q", fig.Text())
+	pageText := doc.Text()
+	for _, b := range []string{testEglinkBuild, testPolestarBuild, testQuestieBuild} {
+		if strings.Contains(pageText, b) {
+			t.Errorf("item page still prints per-layer build pin %s", b)
+		}
 	}
 }
 
@@ -147,12 +142,21 @@ func TestSpellTrainerSectionsUseLayerBuilds(t *testing.T) {
 		t.Fatalf("missing spell-trainers section: %d", tr.Length())
 	}
 	trText := tr.Text()
-	trProv := trText + " " + doc.Find("footer details.prov-drawer").Text()
-	if want := "world:eglink · build " + testEglinkBuild; !strings.Contains(trProv, want) {
-		t.Errorf("trainer list provenance missing world:eglink pin %q: %q", want, trProv)
+	// Clean single-winner UI: provenance chrome is gone, but the trainer list
+	// still carries the real game-data rows.
+	for _, want := range []string{"Kael", "Lumak", "Elwynn Forest", "22.8, 14.5", "60.0, 40.0"} {
+		if !strings.Contains(trText, want) {
+			t.Errorf("trainer list missing %q: %q", want, trText)
+		}
 	}
 	if strings.Contains(trText, testSiteBuild) {
 		t.Errorf("trainer list still prints the site build %s: %q", testSiteBuild, trText)
+	}
+	if strings.Contains(trText, "world:eglink") {
+		t.Errorf("trainer list leaked layer provenance tag: %q", trText)
+	}
+	if n := doc.Find("footer details.prov-drawer, footer [data-page-prov-footer]").Length(); n != 0 {
+		t.Errorf("provenance footer chrome rendered (%d nodes)", n)
 	}
 
 	mp := doc.Find("section[data-section='spell-trainer-map']")
@@ -160,9 +164,10 @@ func TestSpellTrainerSectionsUseLayerBuilds(t *testing.T) {
 		t.Fatalf("missing spell-trainer-map section: %d", mp.Length())
 	}
 	mpText := mp.Text()
-	mpProv := mpText + " " + doc.Find("footer details.prov-drawer").Text()
-	if want := "world:questie · build " + testQuestieBuild; !strings.Contains(mpProv, want) {
-		t.Errorf("Trainer map provenance missing questie pin %q: %q", want, mpProv)
+	// The trainer map itself still renders; its caption keeps the questie
+	// layer/build context directly (not via the removed page provenance footer).
+	if want := "world:questie · build " + testQuestieBuild; !strings.Contains(mpText, want) {
+		t.Errorf("Trainer map caption missing questie pin %q: %q", want, mpText)
 	}
 	if strings.Contains(mpText, testSiteBuild) {
 		t.Errorf("Trainer map section still prints the site build %s: %q", testSiteBuild, mpText)
@@ -215,8 +220,19 @@ func TestVendorExtrasUseEglinkLayerBuild(t *testing.T) {
 	if pos.Length() != 1 {
 		t.Fatalf("missing vendor-positions section: %d", pos.Length())
 	}
-	if want := "world:eglink · build " + testEglinkBuild; !strings.Contains(pos.Text()+" "+doc.Find("footer details.prov-drawer").Text(), want) {
-		t.Errorf("vendor locations provenance missing eglink pin %q: %q", want, pos.Text())
+	posText := pos.Text()
+	// Clean single-winner UI: no provenance drawer/pin, but clean location
+	// data still renders.
+	for _, want := range []string{"Tharynn Bouden", "Elwynn Forest", "47.7, 41.5"} {
+		if !strings.Contains(posText, want) {
+			t.Errorf("vendor locations missing %q: %q", want, posText)
+		}
+	}
+	if strings.Contains(posText, "world:eglink") || strings.Contains(posText, "· build ") {
+		t.Errorf("vendor locations leaked provenance chrome: %q", posText)
+	}
+	if n := doc.Find("footer details.prov-drawer, footer [data-page-prov-footer]").Length(); n != 0 {
+		t.Errorf("provenance footer chrome rendered (%d nodes)", n)
 	}
 	if strings.Contains(doc.Text(), "· build "+testSiteBuild) {
 		t.Errorf("vendor page still prints the site build %s in a section header", testSiteBuild)
