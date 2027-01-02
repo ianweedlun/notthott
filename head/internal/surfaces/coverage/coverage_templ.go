@@ -185,15 +185,14 @@ func CoveragePage(meta render.PageMeta, rep Report) templ.Component {
 				}()
 			}
 			ctx = templ.InitializeContext(ctx)
-			render.CollectPageProvExtra(ctx, "coverage-provenance", coverageProvenanceExtra(rep))
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 11, "<style>\n\t\t\t/* Locked S6 `/coverage` Status-Dot Matrix (owner 2026-12-30). Every rule is\n\t\t\t   scoped to .cov-page so shared chrome and head/static/app.css stay untouched. */\n\t\t\t.cov-page { line-height: 1.5; }\n\t\t\t.cov-page p { text-wrap: pretty; }\n\t\t\t.cov-page a, .cov-page p, .cov-page td, .cov-page th, .cov-page span, .cov-page li, .cov-page summary, .cov-page dt, .cov-page dd { overflow-wrap: break-word; word-break: normal; }\n\t\t\t.cov-page a { color: #d6d9de; text-decoration: none; }\n\t\t\t.cov-page a:hover { color: #5eb98a; text-decoration: underline; text-underline-offset: 2px; }\n\t\t\t.cov-page a:focus-visible, .cov-page summary:focus-visible { outline: 2px solid #5eb98a; outline-offset: 2px; }\n\t\t\t.cov-page .cov-h1 { font-size: 24px; font-weight: 600; letter-spacing: -0.02em; line-height: 1.25; margin: 0 0 6px; color: #e8e9ec; }\n\t\t\t.cov-page .cov-sub { margin: 0; font-size: 16px; line-height: 1.5; color: #d6d9de; max-width: 65ch; }\n\t\t\t.cov-page .cov-sub-note { margin: 2px 0 0; font-size: 12px; line-height: 1.45; color: #9aa0a8; max-width: 65ch; }\n\t\t\t.cov-scroll { max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }\n\t\t\t.cov-table { width: 100%; }\n\t\t\t@media (max-width: 639px) {\n\t\t\t\t.cov-table .cov-col-media, .cov-table .cov-col-opt { display: none; }\n\t\t\t\t.cov-table th, .cov-table td { padding: 4px 4px; }\n\t\t\t}\n\n\t\t\t/* 4 KPI cards: 4 cols desktop, 2 cols <768px. */\n\t\t\t.cov-page .kpi-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin: 10px 0 0; }\n\t\t\t.cov-page .kpi-card { background: #14161a; border: 1px solid #23262c; border-radius: 12px; padding: 14px; min-width: 0; }\n\t\t\t.cov-page a.kpi-card { display: block; }\n\t\t\t.cov-page a.kpi-card:hover { border-color: #3a3f48; }\n\t\t\t.cov-page .kpi-n { font-size: 24px; font-weight: 700; line-height: 1.15; font-variant-numeric: tabular-nums; color: #e8e9ec; }\n\t\t\t.cov-page .cov-kpi.k-ok .kpi-n { color: #5eb98a; }\n\t\t\t.cov-page .cov-kpi.k-miss .kpi-n { color: #e6a35c; }\n\t\t\t.cov-page .cov-kpi.k-pl .kpi-n { color: #8fb3e8; }\n\t\t\t.cov-page .cov-kpi.k-na .kpi-n { color: #9aa0a8; }\n\t\t\t.cov-page .kpi-l { display: flex; align-items: center; gap: 6px; font-size: 13px; line-height: 1.35; color: #b0b6be; margin-top: 6px; }\n\t\t\t.cov-page .kpi-l::before { content: \"\"; display: inline-block; width: 8px; height: 8px; border-radius: 50%; flex: none; }\n\t\t\t.cov-page .k-ok .kpi-l::before { background: #5eb98a; }\n\t\t\t.cov-page .k-miss .kpi-l::before { background: #e6a35c; }\n\t\t\t.cov-page .k-pl .kpi-l::before { background: #8fb3e8; }\n\t\t\t.cov-page .k-na .kpi-l::before { background: #6e7480; }\n\t\t\t.cov-page .kpi-legend { display: flex; flex-wrap: wrap; gap: 8px 20px; margin: 0; padding: 0; list-style: none; font-size: 12px; line-height: 1.45; color: #9aa0a8; }\n\t\t\t.cov-page .kpi-legend li { display: flex; align-items: center; gap: 6px; font-size: 12px; }\n\t\t\t.cov-page .kpi-legend strong { color: #e8e9ec; font-weight: 600; }\n\t\t\t.cov-page .sdot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; flex: none; }\n\t\t\t.cov-page .st-ok { background: #5eb98a; }\n\t\t\t.cov-page .st-missing { background: #e6a35c; }\n\t\t\t.cov-page .st-held_pending_slice { background: #8fb3e8; }\n\t\t\t.cov-page .st-by_design { background: #6e7480; }\n\n\t\t\t/* Feature availability by type — ONE live matrix table (desktop) or\n\t\t\t   per-type <details> accordions (mobile <768px), both from the same rows. */\n\t\t\t.cov-page .sec-card.cov-mx-card { background: #14161a; border: 1px solid #23262c; border-radius: 12px; padding: 14px 16px; min-width: 0; }\n\t\t\t.cov-page .mx-top { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 10px; margin-bottom: 10px; }\n\t\t\t.cov-page .cov-mx-card .mx-top h2 { font-family: inherit; font-size: 18px; font-weight: 600; letter-spacing: -0.01em; line-height: 1.3; margin: 0; color: #e8e9ec; text-transform: none; }\n\t\t\t.cov-page .quiet-top-link { font-size: 12px; color: #9aa0a8; }\n\t\t\t.cov-page .quiet-top-link:hover { color: #5eb98a; text-decoration: underline; text-underline-offset: 2px; }\n\t\t\t.cov-page .cov-mx-wrap { max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }\n\t\t\t.cov-page .cov-mx-wrap table { width: 100%; border-collapse: collapse; font-size: 12px; table-layout: auto; background: transparent; }\n\t\t\t.cov-page .cov-mx-wrap th { font-size: 12px; font-weight: 500; color: #9aa0a8; padding: 8px 5px; border-bottom: 1px solid #2e3239; text-align: center; white-space: normal; line-height: 1.25; background: transparent; }\n\t\t\t.cov-page .cov-mx-wrap th:nth-child(1) { text-align: left; }\n\t\t\t.cov-page .cov-mx-wrap th:nth-child(2) { text-align: right !important; padding-right: 12px; }\n\t\t\t.cov-page .cov-mx-wrap td, .cov-page .cov-mx-wrap tbody th { padding: 8px 5px; border-bottom: 1px solid #23262c; text-align: center; font-size: 12px; line-height: 1.3; background: transparent; }\n\t\t\t.cov-page .cov-mx-wrap tbody th { text-align: left; font-weight: 600; color: #e8e9ec; white-space: nowrap; }\n\t\t\t.cov-page .cov-mx-wrap td:nth-child(2) { text-align: right; font-variant-numeric: tabular-nums; color: #9aa0a8; padding-right: 12px; white-space: nowrap; }\n\t\t\t.cov-page .cov-mx-wrap tbody tr:last-child th, .cov-page .cov-mx-wrap tbody tr:last-child td { border-bottom: 0; }\n\t\t\t.cov-page .cov-mx-wrap td[data-status] { position: relative; vertical-align: middle; }\n\t\t\t.cov-page .cov-mx-wrap td[data-status] > span[aria-hidden=\"true\"] { display: inline-block; width: 11px !important; height: 11px !important; margin: 0 !important; opacity: .95; vertical-align: middle; }\n\t\t\t.cov-page .cov-mx-wrap td[data-status][data-state=\"ok\"] > span[aria-hidden=\"true\"] { background: #5eb98a !important; }\n\t\t\t.cov-page .cov-mx-wrap td[data-status][data-state=\"missing\"] > span[aria-hidden=\"true\"] { background: #e6a35c !important; }\n\t\t\t.cov-page .cov-mx-wrap td[data-status][data-state=\"held_pending_slice\"] > span[aria-hidden=\"true\"] { background: #8fb3e8 !important; }\n\t\t\t.cov-page .cov-mx-wrap td[data-status][data-state=\"by_design\"] > span[aria-hidden=\"true\"] { background: #6e7480 !important; }\n\t\t\t/* Visually clip the status word in matrix cells (kept in DOM/textContent for tests & screen readers). */\n\t\t\t.cov-page .cov-mx-wrap td[data-status] > span:last-child { position: absolute !important; width: 1px !important; height: 1px !important; padding: 0 !important; margin: -1px !important; overflow: hidden !important; clip: rect(0, 0, 0, 0) !important; clip-path: inset(50%) !important; white-space: nowrap !important; border: 0 !important; }\n\t\t\t.cov-page .cov-rec-note { margin: 10px 0 0; font-size: 12px; line-height: 1.45; color: #9aa0a8; }\n\t\t\t.cov-page .cov-rec-note code { font-size: 12px; }\n\t\t\t.cov-page .cov-mob-list { display: none; }\n\t\t\t.cov-page .type-acc { border-bottom: 1px solid #23262c; background: transparent; border-radius: 0; margin: 0; }\n\t\t\t.cov-page .type-acc:last-child { border-bottom: 0; }\n\t\t\t.cov-page .type-acc > summary { list-style: none; display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; padding: 11px 2px; cursor: pointer; min-height: 44px; }\n\t\t\t.cov-page .type-acc > summary::-webkit-details-marker { display: none; }\n\t\t\t.cov-page .ta-name { font-size: 14px; font-weight: 600; color: #e8e9ec; flex: 1; min-width: 0; }\n\t\t\t.cov-page .ta-rec { font-size: 12px; color: #9aa0a8; font-variant-numeric: tabular-nums; }\n\t\t\t.cov-page .ta-pills { display: flex; gap: 6px; flex-wrap: wrap; min-width: 0; }\n\t\t\t.cov-page .cov-pill-ok, .cov-page .cov-pill-miss, .cov-page .cov-pill-pl { font-size: 12px; line-height: 1.4; padding: 2px 8px; border-radius: 999px; border: 1px solid #2e3239; white-space: nowrap; }\n\t\t\t.cov-page .cov-pill-ok { color: #5eb98a; border-color: rgba(94, 185, 138, .35); }\n\t\t\t.cov-page .cov-pill-miss { color: #e6a35c; border-color: rgba(230, 163, 92, .4); }\n\t\t\t.cov-page .cov-pill-pl { color: #8fb3e8; border-color: rgba(143, 179, 232, .35); }\n\t\t\t.cov-page .ta-dl { margin: 0; padding: 4px 2px 12px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }\n\t\t\t.cov-page .fkv-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 12px; min-width: 0; }\n\t\t\t.cov-page .fkv-row dt { color: #b0b6be; font-size: 12px; line-height: 1.4; min-width: 0; }\n\t\t\t.cov-page .fkv-row dd { margin: 0; display: flex; align-items: center; gap: 6px; font-size: 12px; line-height: 1.4; color: #e8e9ec; white-space: nowrap; }\n\n\t\t\t/* Missing / Planned pair. */\n\t\t\t.cov-page .pair-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }\n\t\t\t.cov-page .pair-grid > * { min-width: 0; }\n\t\t\t.cov-page .gap-sec-wrap { min-width: 0; }\n\t\t\t.cov-page .gap-sec-wrap section { background: #14161a; border: 1px solid #23262c; border-radius: 12px; padding: 14px 16px; min-width: 0; }\n\t\t\t.cov-page .gap-sec-wrap h2 { text-transform: none !important; font-family: inherit !important; font-size: 17px !important; font-weight: 600 !important; letter-spacing: 0 !important; line-height: 1.3 !important; margin: 0 0 10px !important; color: #e8e9ec !important; }\n\t\t\t.cov-page .gap-sec-wrap .cov-scroll { border: 0; background: transparent; border-radius: 0; padding: 0; max-width: 100%; overflow-x: auto; }\n\t\t\t.cov-page .gap-sec-wrap table { width: 100%; border-collapse: collapse; font-size: 12px; background: transparent; }\n\t\t\t.cov-page .gap-sec-wrap th { text-align: left; font-size: 12px; color: #9aa0a8; font-weight: 500; padding: 7px 8px 7px 0; border-bottom: 1px solid #2e3239; line-height: 1.3; background: transparent; }\n\t\t\t.cov-page .gap-sec-wrap td { padding: 8px 8px 8px 0; border-bottom: 1px solid #23262c; font-size: 12px; line-height: 1.45; vertical-align: top; overflow-wrap: break-word; word-break: normal; background: transparent; }\n\t\t\t.cov-page .gap-sec-wrap tbody tr:last-child td, .cov-page .gap-sec-wrap tbody tr:last-child th { border-bottom: 0; }\n\t\t\t.cov-page .gap-sec-wrap td details { font-size: 12px; }\n\t\t\t.cov-page .gap-sec-wrap td details, .cov-page .gap-sec-wrap td details * { overflow-wrap: anywhere; }\n\t\t\t.cov-page .gap-sec-wrap td details summary { font-size: 12px; color: #9aa0a8; cursor: pointer; }\n\n\t\t\t/* Bottom <details> drawers. */\n\t\t\t.cov-page .drawers-stack { display: grid; gap: 8px; min-width: 0; }\n\t\t\t.cov-page .drawers-stack details { background: #14161a; border: 1px solid #23262c; border-radius: 10px; font-size: 12px; min-width: 0; overflow: hidden; }\n\t\t\t.cov-page .drawers-stack details > summary { list-style: none; display: flex; align-items: center; gap: 8px; padding: 11px 14px; cursor: pointer; font-size: 13px; font-weight: 500; color: #e8e9ec; min-height: 44px; }\n\t\t\t.cov-page .drawers-stack details > summary::-webkit-details-marker { display: none; }\n\t\t\t.cov-page .drawers-stack details[open] > summary { border-bottom: 1px solid #23262c; }\n\t\t\t.cov-page .drawers-stack details > section { padding: 10px 14px 14px; margin-top: 0 !important; }\n\t\t\t.cov-page .drawers-stack details > section > h2 { font-family: inherit !important; text-transform: none !important; font-size: 13px !important; font-weight: 600 !important; letter-spacing: 0 !important; line-height: 1.3 !important; color: #e8e9ec !important; margin: 0 0 8px !important; }\n\t\t\t.cov-page .drawers-stack .cov-scroll { border: 0; background: transparent; border-radius: 0; padding: 0; max-width: 100%; overflow-x: auto; margin-bottom: 8px; }\n\t\t\t.cov-page .drawers-stack table { width: 100%; border-collapse: collapse; font-size: 12px; background: transparent; }\n\t\t\t.cov-page .drawers-stack th, .cov-page .drawers-stack td { padding: 6px 8px 6px 0; font-size: 12px; line-height: 1.45; border-bottom: 1px solid rgba(35, 38, 44, .7); vertical-align: top; text-align: left; overflow-wrap: anywhere; word-break: normal; white-space: normal; background: transparent; }\n\t\t\t.cov-page .drawers-stack tbody tr:last-child th, .cov-page .drawers-stack tbody tr:last-child td { border-bottom: 0; }\n\t\t\t.cov-page .drawers-stack details, .cov-page .drawers-stack details * { overflow-wrap: anywhere; }\n\t\t\t.cov-page .drawers-stack details > section > p { font-size: 12px; line-height: 1.5; color: #9aa0a8; margin: 8px 0 0; }\n\t\t\t.cov-page .drawers-stack details > section > p a { color: #5eb98a; text-decoration: underline; text-underline-offset: 2px; }\n\n\t\t\t@media (max-width: 1023px) {\n\t\t\t\t.cov-page .pair-grid { grid-template-columns: minmax(0, 1fr); gap: 14px; }\n\t\t\t}\n\t\t\t@media (max-width: 767px) {\n\t\t\t\t.cov-page .cov-h1 { font-size: 22px; }\n\t\t\t\t.cov-page .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }\n\t\t\t\t.cov-page .sec-card.cov-mx-card { padding: 12px; }\n\t\t\t\t.cov-page .cov-mx-wrap { display: none; }\n\t\t\t\t.cov-page .cov-mob-list { display: block; }\n\t\t\t\t.cov-page .gap-sec-wrap section { padding: 12px 10px; }\n\t\t\t\t.cov-page .gap-sec-wrap .cov-scroll { overflow: visible; }\n\t\t\t\t.cov-page .gap-sec-wrap table, .cov-page .drawers-stack table { table-layout: fixed !important; width: 100% !important; min-width: 0 !important; }\n\t\t\t\t.cov-page .gap-sec-wrap .cov-nonok th:nth-child(1) { width: 34%; }\n\t\t\t\t.cov-page .gap-sec-wrap .cov-nonok th:nth-child(2) { width: 22%; }\n\t\t\t\t.cov-page .gap-sec-wrap .cov-nonok th:nth-child(3) { width: 44%; }\n\t\t\t\t.cov-page .gap-sec-wrap th, .cov-page .gap-sec-wrap td { padding-right: 5px; font-size: 12px; overflow-wrap: break-word !important; word-break: normal !important; white-space: normal !important; }\n\t\t\t\t.cov-page .gap-sec-wrap .cov-nonok { table-layout: auto !important; }\n\t\t\t\t.cov-page .gap-sec-wrap .cov-nonok th { width: auto !important; }\n\t\t\t\t.cov-page .gap-sec-wrap .cov-nonok td.cov-ref-cell { white-space: nowrap !important; overflow-wrap: normal !important; word-break: normal !important; }\n\t\t\t\t.cov-page .gap-sec-wrap td details, .cov-page .gap-sec-wrap td details * { overflow-wrap: anywhere !important; }\n\t\t\t\t.cov-page .drawers-stack .cov-scroll { overflow: visible; }\n\t\t\t\t.cov-page .drawers-stack th, .cov-page .drawers-stack td { width: auto !important; max-width: 100% !important; padding-right: 5px; overflow-wrap: anywhere !important; word-break: normal !important; white-space: normal !important; }\n\t\t\t\t.cov-page .drawers-stack details > summary { padding: 11px 10px; }\n\t\t\t\t.cov-page .drawers-stack details > section { padding: 10px 10px 12px; }\n\t\t\t}\n\t\t</style> <div class=\"wrap-wide space-y-6 cov-page\"><div class=\"breadcrumbs text-xs text-base-content/70\"><ul><li><a href=\"/\">Home</a></li><li>Coverage</li></ul></div><div class=\"cov-head\"><h1 class=\"cov-h1 text-2xl font-semibold tracking-tight\">Coverage</h1><p class=\"cov-sub\" style=\"font-size:16px\">What works on this site right now — and what's still missing.</p><p class=\"cov-sub-note\">Counts are measured live from the database.</p></div><div class=\"kpi-grid cov-kpis\" aria-label=\"Coverage summary\"><div class=\"kpi-card cov-kpi k-ok\"><div class=\"kpi-n cov-kpi-value\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 11, "<style>\n\t\t\t/* Locked S6 `/coverage` Status-Dot Matrix (owner 2026-12-30). Every rule is\n\t\t\t   scoped to .cov-page so shared chrome and head/static/app.css stay untouched. */\n\t\t\t.cov-page { line-height: 1.5; }\n\t\t\t.cov-page p { text-wrap: pretty; }\n\t\t\t.cov-page a, .cov-page p, .cov-page td, .cov-page th, .cov-page span, .cov-page li, .cov-page summary, .cov-page dt, .cov-page dd { overflow-wrap: break-word; word-break: normal; }\n\t\t\t.cov-page a { color: #d6d9de; text-decoration: none; }\n\t\t\t.cov-page a:hover { color: #5eb98a; text-decoration: underline; text-underline-offset: 2px; }\n\t\t\t.cov-page a:focus-visible, .cov-page summary:focus-visible { outline: 2px solid #5eb98a; outline-offset: 2px; }\n\t\t\t.cov-page .cov-h1 { font-size: 24px; font-weight: 600; letter-spacing: -0.02em; line-height: 1.25; margin: 0 0 6px; color: #e8e9ec; }\n\t\t\t.cov-page .cov-sub { margin: 0; font-size: 16px; line-height: 1.5; color: #d6d9de; max-width: 65ch; }\n\t\t\t.cov-page .cov-sub-note { margin: 2px 0 0; font-size: 12px; line-height: 1.45; color: #9aa0a8; max-width: 65ch; }\n\t\t\t.cov-scroll { max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }\n\t\t\t.cov-table { width: 100%; }\n\t\t\t@media (max-width: 639px) {\n\t\t\t\t.cov-table .cov-col-media, .cov-table .cov-col-opt { display: none; }\n\t\t\t\t.cov-table th, .cov-table td { padding: 4px 4px; }\n\t\t\t}\n\n\t\t\t/* 4 KPI cards: 4 cols desktop, 2 cols <768px. */\n\t\t\t.cov-page .kpi-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin: 10px 0 0; }\n\t\t\t.cov-page .kpi-card { background: #14161a; border: 1px solid #23262c; border-radius: 12px; padding: 14px; min-width: 0; }\n\t\t\t.cov-page a.kpi-card { display: block; }\n\t\t\t.cov-page a.kpi-card:hover { border-color: #3a3f48; }\n\t\t\t.cov-page .kpi-n { font-size: 24px; font-weight: 700; line-height: 1.15; font-variant-numeric: tabular-nums; color: #e8e9ec; }\n\t\t\t.cov-page .cov-kpi.k-ok .kpi-n { color: #5eb98a; }\n\t\t\t.cov-page .cov-kpi.k-miss .kpi-n { color: #e6a35c; }\n\t\t\t.cov-page .cov-kpi.k-pl .kpi-n { color: #8fb3e8; }\n\t\t\t.cov-page .cov-kpi.k-na .kpi-n { color: #9aa0a8; }\n\t\t\t.cov-page .kpi-l { display: flex; align-items: center; gap: 6px; font-size: 13px; line-height: 1.35; color: #b0b6be; margin-top: 6px; }\n\t\t\t.cov-page .kpi-l::before { content: \"\"; display: inline-block; width: 8px; height: 8px; border-radius: 50%; flex: none; }\n\t\t\t.cov-page .k-ok .kpi-l::before { background: #5eb98a; }\n\t\t\t.cov-page .k-miss .kpi-l::before { background: #e6a35c; }\n\t\t\t.cov-page .k-pl .kpi-l::before { background: #8fb3e8; }\n\t\t\t.cov-page .k-na .kpi-l::before { background: #6e7480; }\n\t\t\t.cov-page .kpi-legend { display: flex; flex-wrap: wrap; gap: 8px 20px; margin: 0; padding: 0; list-style: none; font-size: 12px; line-height: 1.45; color: #9aa0a8; }\n\t\t\t.cov-page .kpi-legend li { display: flex; align-items: center; gap: 6px; font-size: 12px; }\n\t\t\t.cov-page .kpi-legend strong { color: #e8e9ec; font-weight: 600; }\n\t\t\t.cov-page .sdot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; flex: none; }\n\t\t\t.cov-page .st-ok { background: #5eb98a; }\n\t\t\t.cov-page .st-missing { background: #e6a35c; }\n\t\t\t.cov-page .st-held_pending_slice { background: #8fb3e8; }\n\t\t\t.cov-page .st-by_design { background: #6e7480; }\n\n\t\t\t/* Feature availability by type — ONE live matrix table (desktop) or\n\t\t\t   per-type <details> accordions (mobile <768px), both from the same rows. */\n\t\t\t.cov-page .sec-card.cov-mx-card { background: #14161a; border: 1px solid #23262c; border-radius: 12px; padding: 14px 16px; min-width: 0; }\n\t\t\t.cov-page .mx-top { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 10px; margin-bottom: 10px; }\n\t\t\t.cov-page .cov-mx-card .mx-top h2 { font-family: inherit; font-size: 18px; font-weight: 600; letter-spacing: -0.01em; line-height: 1.3; margin: 0; color: #e8e9ec; text-transform: none; }\n\t\t\t.cov-page .quiet-top-link { font-size: 12px; color: #9aa0a8; }\n\t\t\t.cov-page .quiet-top-link:hover { color: #5eb98a; text-decoration: underline; text-underline-offset: 2px; }\n\t\t\t.cov-page .cov-mx-wrap { max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }\n\t\t\t.cov-page .cov-mx-wrap table { width: 100%; border-collapse: collapse; font-size: 12px; table-layout: auto; background: transparent; }\n\t\t\t.cov-page .cov-mx-wrap th { font-size: 12px; font-weight: 500; color: #9aa0a8; padding: 8px 5px; border-bottom: 1px solid #2e3239; text-align: center; white-space: normal; line-height: 1.25; background: transparent; }\n\t\t\t.cov-page .cov-mx-wrap th:nth-child(1) { text-align: left; }\n\t\t\t.cov-page .cov-mx-wrap th:nth-child(2) { text-align: right !important; padding-right: 12px; }\n\t\t\t.cov-page .cov-mx-wrap td, .cov-page .cov-mx-wrap tbody th { padding: 8px 5px; border-bottom: 1px solid #23262c; text-align: center; font-size: 12px; line-height: 1.3; background: transparent; }\n\t\t\t.cov-page .cov-mx-wrap tbody th { text-align: left; font-weight: 600; color: #e8e9ec; white-space: nowrap; }\n\t\t\t.cov-page .cov-mx-wrap td:nth-child(2) { text-align: right; font-variant-numeric: tabular-nums; color: #9aa0a8; padding-right: 12px; white-space: nowrap; }\n\t\t\t.cov-page .cov-mx-wrap tbody tr:last-child th, .cov-page .cov-mx-wrap tbody tr:last-child td { border-bottom: 0; }\n\t\t\t.cov-page .cov-mx-wrap td[data-status] { position: relative; vertical-align: middle; }\n\t\t\t.cov-page .cov-mx-wrap td[data-status] > span[aria-hidden=\"true\"] { display: inline-block; width: 11px !important; height: 11px !important; margin: 0 !important; opacity: .95; vertical-align: middle; }\n\t\t\t.cov-page .cov-mx-wrap td[data-status][data-state=\"ok\"] > span[aria-hidden=\"true\"] { background: #5eb98a !important; }\n\t\t\t.cov-page .cov-mx-wrap td[data-status][data-state=\"missing\"] > span[aria-hidden=\"true\"] { background: #e6a35c !important; }\n\t\t\t.cov-page .cov-mx-wrap td[data-status][data-state=\"held_pending_slice\"] > span[aria-hidden=\"true\"] { background: #8fb3e8 !important; }\n\t\t\t.cov-page .cov-mx-wrap td[data-status][data-state=\"by_design\"] > span[aria-hidden=\"true\"] { background: #6e7480 !important; }\n\t\t\t/* Visually clip the status word in matrix cells (kept in DOM/textContent for tests & screen readers). */\n\t\t\t.cov-page .cov-mx-wrap td[data-status] > span:last-child { position: absolute !important; width: 1px !important; height: 1px !important; padding: 0 !important; margin: -1px !important; overflow: hidden !important; clip: rect(0, 0, 0, 0) !important; clip-path: inset(50%) !important; white-space: nowrap !important; border: 0 !important; }\n\t\t\t.cov-page .cov-rec-note { margin: 10px 0 0; font-size: 12px; line-height: 1.45; color: #9aa0a8; }\n\t\t\t.cov-page .cov-rec-note code { font-size: 12px; }\n\t\t\t.cov-page .cov-mob-list { display: none; }\n\t\t\t.cov-page .type-acc { border-bottom: 1px solid #23262c; background: transparent; border-radius: 0; margin: 0; }\n\t\t\t.cov-page .type-acc:last-child { border-bottom: 0; }\n\t\t\t.cov-page .type-acc > summary { list-style: none; display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; padding: 11px 2px; cursor: pointer; min-height: 44px; }\n\t\t\t.cov-page .type-acc > summary::-webkit-details-marker { display: none; }\n\t\t\t.cov-page .ta-name { font-size: 14px; font-weight: 600; color: #e8e9ec; flex: 1; min-width: 0; }\n\t\t\t.cov-page .ta-rec { font-size: 12px; color: #9aa0a8; font-variant-numeric: tabular-nums; }\n\t\t\t.cov-page .ta-pills { display: flex; gap: 6px; flex-wrap: wrap; min-width: 0; }\n\t\t\t.cov-page .cov-pill-ok, .cov-page .cov-pill-miss, .cov-page .cov-pill-pl { font-size: 12px; line-height: 1.4; padding: 2px 8px; border-radius: 999px; border: 1px solid #2e3239; white-space: nowrap; }\n\t\t\t.cov-page .cov-pill-ok { color: #5eb98a; border-color: rgba(94, 185, 138, .35); }\n\t\t\t.cov-page .cov-pill-miss { color: #e6a35c; border-color: rgba(230, 163, 92, .4); }\n\t\t\t.cov-page .cov-pill-pl { color: #8fb3e8; border-color: rgba(143, 179, 232, .35); }\n\t\t\t.cov-page .ta-dl { margin: 0; padding: 4px 2px 12px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }\n\t\t\t.cov-page .fkv-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 12px; min-width: 0; }\n\t\t\t.cov-page .fkv-row dt { color: #b0b6be; font-size: 12px; line-height: 1.4; min-width: 0; }\n\t\t\t.cov-page .fkv-row dd { margin: 0; display: flex; align-items: center; gap: 6px; font-size: 12px; line-height: 1.4; color: #e8e9ec; white-space: nowrap; }\n\n\t\t\t/* Missing / Planned pair. */\n\t\t\t.cov-page .pair-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }\n\t\t\t.cov-page .pair-grid > * { min-width: 0; }\n\t\t\t.cov-page .gap-sec-wrap { min-width: 0; }\n\t\t\t.cov-page .gap-sec-wrap section { background: #14161a; border: 1px solid #23262c; border-radius: 12px; padding: 14px 16px; min-width: 0; }\n\t\t\t.cov-page .gap-sec-wrap h2 { text-transform: none !important; font-family: inherit !important; font-size: 17px !important; font-weight: 600 !important; letter-spacing: 0 !important; line-height: 1.3 !important; margin: 0 0 10px !important; color: #e8e9ec !important; }\n\t\t\t.cov-page .gap-sec-wrap .cov-scroll { border: 0; background: transparent; border-radius: 0; padding: 0; max-width: 100%; overflow-x: auto; }\n\t\t\t.cov-page .gap-sec-wrap table { width: 100%; border-collapse: collapse; font-size: 12px; background: transparent; }\n\t\t\t.cov-page .gap-sec-wrap th { text-align: left; font-size: 12px; color: #9aa0a8; font-weight: 500; padding: 7px 8px 7px 0; border-bottom: 1px solid #2e3239; line-height: 1.3; background: transparent; }\n\t\t\t.cov-page .gap-sec-wrap td { padding: 8px 8px 8px 0; border-bottom: 1px solid #23262c; font-size: 12px; line-height: 1.45; vertical-align: top; overflow-wrap: break-word; word-break: normal; background: transparent; }\n\t\t\t.cov-page .gap-sec-wrap tbody tr:last-child td, .cov-page .gap-sec-wrap tbody tr:last-child th { border-bottom: 0; }\n\t\t\t.cov-page .gap-sec-wrap td details { font-size: 12px; }\n\t\t\t.cov-page .gap-sec-wrap td details, .cov-page .gap-sec-wrap td details * { overflow-wrap: anywhere; }\n\t\t\t.cov-page .gap-sec-wrap td details summary { font-size: 12px; color: #9aa0a8; cursor: pointer; }\n\n\t\t\t/* Bottom <details> drawers. */\n\t\t\t.cov-page .drawers-stack { display: grid; gap: 8px; min-width: 0; }\n\t\t\t.cov-page .drawers-stack details { background: #14161a; border: 1px solid #23262c; border-radius: 10px; font-size: 12px; min-width: 0; overflow: hidden; }\n\t\t\t.cov-page .drawers-stack details > summary { list-style: none; display: flex; align-items: center; gap: 8px; padding: 11px 14px; cursor: pointer; font-size: 13px; font-weight: 500; color: #e8e9ec; min-height: 44px; }\n\t\t\t.cov-page .drawers-stack details > summary::-webkit-details-marker { display: none; }\n\t\t\t.cov-page .drawers-stack details[open] > summary { border-bottom: 1px solid #23262c; }\n\t\t\t.cov-page .drawers-stack details > section { padding: 10px 14px 14px; margin-top: 0 !important; }\n\t\t\t.cov-page .drawers-stack details > section > h2 { font-family: inherit !important; text-transform: none !important; font-size: 13px !important; font-weight: 600 !important; letter-spacing: 0 !important; line-height: 1.3 !important; color: #e8e9ec !important; margin: 0 0 8px !important; }\n\t\t\t.cov-page .drawers-stack .cov-scroll { border: 0; background: transparent; border-radius: 0; padding: 0; max-width: 100%; overflow-x: auto; margin-bottom: 8px; }\n\t\t\t.cov-page .drawers-stack table { width: 100%; border-collapse: collapse; font-size: 12px; background: transparent; }\n\t\t\t.cov-page .drawers-stack th, .cov-page .drawers-stack td { padding: 6px 8px 6px 0; font-size: 12px; line-height: 1.45; border-bottom: 1px solid rgba(35, 38, 44, .7); vertical-align: top; text-align: left; overflow-wrap: anywhere; word-break: normal; white-space: normal; background: transparent; }\n\t\t\t.cov-page .drawers-stack tbody tr:last-child th, .cov-page .drawers-stack tbody tr:last-child td { border-bottom: 0; }\n\t\t\t.cov-page .drawers-stack details, .cov-page .drawers-stack details * { overflow-wrap: anywhere; }\n\t\t\t.cov-page .drawers-stack details > section > p { font-size: 12px; line-height: 1.5; color: #9aa0a8; margin: 8px 0 0; }\n\t\t\t.cov-page .drawers-stack details > section > p a { color: #5eb98a; text-decoration: underline; text-underline-offset: 2px; }\n\n\t\t\t@media (max-width: 1023px) {\n\t\t\t\t.cov-page .pair-grid { grid-template-columns: minmax(0, 1fr); gap: 14px; }\n\t\t\t}\n\t\t\t@media (max-width: 767px) {\n\t\t\t\t.cov-page .cov-h1 { font-size: 22px; }\n\t\t\t\t.cov-page .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }\n\t\t\t\t.cov-page .sec-card.cov-mx-card { padding: 12px; }\n\t\t\t\t.cov-page .cov-mx-wrap { display: none; }\n\t\t\t\t.cov-page .cov-mob-list { display: block; }\n\t\t\t\t.cov-page .gap-sec-wrap section { padding: 12px 10px; }\n\t\t\t\t.cov-page .gap-sec-wrap .cov-scroll { overflow: visible; }\n\t\t\t\t.cov-page .gap-sec-wrap table, .cov-page .drawers-stack table { table-layout: fixed !important; width: 100% !important; min-width: 0 !important; }\n\t\t\t\t.cov-page .gap-sec-wrap .cov-nonok th:nth-child(1) { width: 34%; }\n\t\t\t\t.cov-page .gap-sec-wrap .cov-nonok th:nth-child(2) { width: 22%; }\n\t\t\t\t.cov-page .gap-sec-wrap .cov-nonok th:nth-child(3) { width: 44%; }\n\t\t\t\t.cov-page .gap-sec-wrap th, .cov-page .gap-sec-wrap td { padding-right: 5px; font-size: 12px; overflow-wrap: break-word !important; word-break: normal !important; white-space: normal !important; }\n\t\t\t\t.cov-page .gap-sec-wrap .cov-nonok { table-layout: auto !important; }\n\t\t\t\t.cov-page .gap-sec-wrap .cov-nonok th { width: auto !important; }\n\t\t\t\t.cov-page .gap-sec-wrap .cov-nonok td.cov-ref-cell { white-space: nowrap !important; overflow-wrap: normal !important; word-break: normal !important; }\n\t\t\t\t.cov-page .gap-sec-wrap td details, .cov-page .gap-sec-wrap td details * { overflow-wrap: anywhere !important; }\n\t\t\t\t.cov-page .drawers-stack .cov-scroll { overflow: visible; }\n\t\t\t\t.cov-page .drawers-stack th, .cov-page .drawers-stack td { width: auto !important; max-width: 100% !important; padding-right: 5px; overflow-wrap: anywhere !important; word-break: normal !important; white-space: normal !important; }\n\t\t\t\t.cov-page .drawers-stack details > summary { padding: 11px 10px; }\n\t\t\t\t.cov-page .drawers-stack details > section { padding: 10px 10px 12px; }\n\t\t\t}\n\t\t\t/* Spellbook Pages (Night) overrides — appended after legacy S6 rules. */\n\t\t\t.sp .cov-house a { color: var(--link); text-decoration: underline; text-decoration-color: rgba(227,199,148,.4); text-underline-offset: 3px; }\n\t\t\t.sp .cov-house a:hover { color: var(--gold-2); text-decoration-color: var(--gold); }\n\t\t\t.sp .cov-house .breadcrumbs { font-family: var(--sans); font-size: 12px; color: var(--ink-2); margin-bottom: 10px; }\n\t\t\t.sp .cov-house .breadcrumbs ul { display: flex; flex-wrap: wrap; gap: 6px; padding: 0; margin: 0; list-style: none; }\n\t\t\t.sp .cov-house .breadcrumbs li { display: flex; align-items: center; gap: 6px; color: var(--ink-2); }\n\t\t\t.sp .cov-house .breadcrumbs li + li::before { content: \"›\"; color: var(--ink-3); }\n\t\t\t.sp .cov-house .breadcrumbs a { color: var(--link); }\n\t\t\t.sp .cov-house .cov-h1 { font-family: var(--serif); font-size: 38px; font-weight: 700; line-height: 1.08; letter-spacing: -.01em; color: var(--ink); margin: 0 0 8px; }\n\t\t\t.sp .cov-house .cov-sub { font-family: var(--serif); font-size: 18px !important; color: var(--ink); max-width: 68ch; }\n\t\t\t.sp .cov-house .cov-sub-note { font-family: var(--sans); font-size: 12.5px; color: var(--ink-2); margin-top: 4px; }\n\t\t\t.sp .cov-house .kpi-grid { gap: 14px; margin-top: 16px; }\n\t\t\t.sp .cov-house .kpi-card { background-color: #1b1610; background-image: none; border: 1px solid var(--rule); border-radius: 3px; padding: 14px 16px; color: var(--ink); text-decoration: none; }\n\t\t\t.sp .cov-house a.kpi-card { display: block; color: var(--ink); text-decoration: none; background-color: #1b1610; }\n\t\t\t.sp .cov-house a.kpi-card:hover { border-color: var(--gold); background-color: #1b1610; text-decoration: none; }\n\t\t\t.sp .cov-house .kpi-n { font-family: var(--mono); font-size: 26px; font-weight: 700; color: var(--ink); }\n\t\t\t.sp .cov-house .cov-kpi.k-ok .kpi-n { color: #8fd6a8; }\n\t\t\t.sp .cov-house .cov-kpi.k-miss .kpi-n { color: #f0b27a; }\n\t\t\t.sp .cov-house .cov-kpi.k-pl .kpi-n { color: #a8c4f0; }\n\t\t\t.sp .cov-house .cov-kpi.k-na .kpi-n { color: var(--ink-2); }\n\t\t\t.sp .cov-house .kpi-l { font-family: var(--sans); font-size: 13px; color: var(--ink-2); }\n\t\t\t.sp .cov-house .kpi-legend { font-family: var(--sans); color: var(--ink-2); margin-top: 12px; font-size: 12px; }\n\t\t\t.sp .cov-house .kpi-legend strong { color: var(--ink); }\n\t\t\t.sp .cov-house .sec-card.cov-mx-card, .sp .cov-house .gap-sec-wrap section { background-color: #1b1610; border: 1px solid var(--rule); border-radius: 3px; padding: 16px 18px; }\n\t\t\t.sp .cov-house .sec-card.cov-mx-card .mx-top h2 { font-family: var(--sans); font-size: 13px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--gold); margin: 0; }\n\t\t\t.sp .cov-house .quiet-top-link { font-family: var(--sans); font-size: 12.5px; color: var(--link); }\n\t\t\t.sp .cov-house .cov-mx-wrap table, .sp .cov-house table.grid { background-color: transparent; background-image: none; }\n\t\t\t.sp .cov-house .cov-mx-wrap table { font-size: 12px; }\n\t\t\t.sp .cov-house .cov-mx-wrap th { font-family: var(--sans); font-size: 12px; font-weight: 600; color: var(--ink-2); border-bottom: 1px solid var(--rule-2); text-transform: none; letter-spacing: 0; padding: 8px 6px; }\n\t\t\t.sp .cov-house .cov-mx-wrap td, .sp .cov-house .cov-mx-wrap tbody th { border-bottom: 1px solid var(--rule); background-color: transparent; padding: 8px 6px; font-size: 12px; }\n\t\t\t.sp .cov-house .cov-mx-wrap tbody th { color: var(--ink); font-family: var(--sans); font-weight: 600; text-transform: none; }\n\t\t\t.sp .cov-house .cov-mx-wrap td:nth-child(2) { color: var(--ink-2); font-family: var(--mono); }\n\t\t\t.sp .cov-house .cov-rec-note { color: var(--ink-2); font-family: var(--sans); font-size: 12px; margin-top: 12px; }\n\t\t\t.sp .cov-house code { font-family: var(--mono); color: var(--ink); font-size: 12px; overflow-wrap: anywhere; }\n\t\t\t.sp .cov-house .gap-sec-wrap section { padding: 14px 16px; }\n\t\t\t.sp .cov-house .gap-sec-wrap h2 { font-family: var(--sans) !important; text-transform: uppercase !important; font-size: 12.5px !important; font-weight: 700 !important; letter-spacing: .1em !important; color: var(--gold) !important; margin: 0 0 10px !important; }\n\t\t\t.sp .cov-house .gap-sec-wrap .cov-scroll, .sp .cov-house .drawers-stack .cov-scroll { border: 0; background: transparent; padding: 0; }\n\t\t\t.sp .cov-house .gap-sec-wrap table, .sp .cov-house .drawers-stack table { background-color: transparent; color: var(--ink); }\n\t\t\t.sp .cov-house .gap-sec-wrap th, .sp .cov-house .drawers-stack th { font-family: var(--sans); color: var(--ink-2); font-weight: 600; border-bottom: 1px solid var(--rule-2); font-size: 12px; text-transform: none; letter-spacing: 0; }\n\t\t\t.sp .cov-house .gap-sec-wrap td, .sp .cov-house .drawers-stack td { color: var(--ink); border-bottom: 1px dotted var(--rule); font-size: 12.5px; }\n\t\t\t.sp .cov-house table.cov-defs tbody th { font-family: var(--sans); font-weight: 600; color: var(--ink); width: 9rem; }\n\t\t\t.sp .cov-house .gap-sec-wrap td.cov-ref-cell { color: var(--ink); font-family: var(--mono); }\n\t\t\t.sp .cov-house .cov-ok { color: #8fd6a8; }\n\t\t\t.sp .cov-house .cov-missing { color: #f0b27a; }\n\t\t\t.sp .cov-house .cov-held { color: #a8c4f0; }\n\t\t\t.sp .cov-house .cov-na-design { color: var(--ink-2); }\n\t\t\t.sp .cov-house .cov-reason-details { background: transparent !important; border: none !important; padding: 0 !important; margin: 0 !important; border-radius: 0 !important; }\n\t\t\t.sp .cov-house .cov-reason-details summary { color: var(--link); font-size: 12px; cursor: pointer; }\n\t\t\t.sp .cov-house .drawers-stack { gap: 10px; }\n\t\t\t.sp .cov-house .drawers-stack > details.cov-drawer { background-color: #1b1610; border: 1px solid var(--rule); border-radius: 3px; font-size: 13px; overflow: hidden; }\n\t\t\t.sp .cov-house .drawers-stack > details.cov-drawer > summary { font-family: var(--sans); font-size: 13px; font-weight: 600; color: var(--ink); min-height: 44px; }\n\t\t\t.sp .cov-house .drawers-stack > details.cov-drawer[open] > summary { border-bottom: 1px solid var(--rule); }\n\t\t\t.sp .cov-house .drawers-stack details > section > p { color: var(--ink-2); font-size: 12.5px; }\n\t\t\t.sp .cov-house .cov-json-link { font-family: var(--sans); font-size: 12.5px; margin-top: 14px; }\n\t\t\t@media (max-width: 767px) {\n\t\t\t\t.sp .cov-house .cov-h1 { font-size: 30px; }\n\t\t\t\t.sp .cov-house .gap-sec-wrap section, .sp .cov-house .sec-card.cov-mx-card { padding: 12px 12px; }\n\t\t\t\t.sp .cov-house .gap-sec-wrap .cov-nonok th, .sp .cov-house .gap-sec-wrap .cov-nonok td { padding-right: 4px !important; font-size: 12px !important; }\n\t\t\t\t.sp .cov-house .gap-sec-wrap .cov-nonok summary { overflow-wrap: break-word !important; }\n\t\t\t}\n\t\t</style> <div class=\"wrap-wide space-y-6 cov-page cov-house\"><div class=\"breadcrumbs\"><ul><li><a href=\"/\">Home</a></li><li>Coverage</li></ul></div><div class=\"cov-head\"><h1 class=\"cov-h1\">Coverage</h1><p class=\"cov-sub\">What works on this site right now — and what's still missing.</p><p class=\"cov-sub-note\">Counts are measured live from the database.</p></div><div class=\"kpi-grid cov-kpis\" aria-label=\"Coverage summary\"><div class=\"kpi-card cov-kpi k-ok\"><div class=\"kpi-n cov-kpi-value\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			var templ_7745c5c3_Var9 string
 			templ_7745c5c3_Var9, templ_7745c5c3_Err = templ.JoinStringErrs(fmt.Sprintf("%d", rep.StateCounts["ok"]))
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/coverage/coverage.templ`, Line: 219, Col: 80}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/coverage/coverage.templ`, Line: 274, Col: 80}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var9))
 			if templ_7745c5c3_Err != nil {
@@ -206,7 +205,7 @@ func CoveragePage(meta render.PageMeta, rep Report) templ.Component {
 			var templ_7745c5c3_Var10 string
 			templ_7745c5c3_Var10, templ_7745c5c3_Err = templ.JoinStringErrs(fmt.Sprintf("%d", rep.StateCounts["missing"]))
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/coverage/coverage.templ`, Line: 223, Col: 85}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/coverage/coverage.templ`, Line: 278, Col: 85}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var10))
 			if templ_7745c5c3_Err != nil {
@@ -219,7 +218,7 @@ func CoveragePage(meta render.PageMeta, rep Report) templ.Component {
 			var templ_7745c5c3_Var11 string
 			templ_7745c5c3_Var11, templ_7745c5c3_Err = templ.JoinStringErrs(fmt.Sprintf("%d", rep.StateCounts["held_pending_slice"]))
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/coverage/coverage.templ`, Line: 227, Col: 96}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/coverage/coverage.templ`, Line: 282, Col: 96}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var11))
 			if templ_7745c5c3_Err != nil {
@@ -232,13 +231,13 @@ func CoveragePage(meta render.PageMeta, rep Report) templ.Component {
 			var templ_7745c5c3_Var12 string
 			templ_7745c5c3_Var12, templ_7745c5c3_Err = templ.JoinStringErrs(fmt.Sprintf("%d", rep.StateCounts["by_design"]))
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/coverage/coverage.templ`, Line: 231, Col: 87}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/coverage/coverage.templ`, Line: 286, Col: 87}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var12))
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 15, "</div><div class=\"kpi-l cov-kpi-label\">Not applicable</div></div></div><ul class=\"kpi-legend cov-legend\" aria-label=\"Status legend\"><li><span class=\"sdot st-ok\" aria-hidden=\"true\"></span><strong>Working</strong> — the feature is live for that type.</li><li><span class=\"sdot st-missing\" aria-hidden=\"true\"></span><strong>Missing</strong> — expected data is missing.</li><li><span class=\"sdot st-held_pending_slice\" aria-hidden=\"true\"></span><strong>Planned</strong> — we have the data, but the page isn't built yet.</li><li><span class=\"sdot st-by_design\" aria-hidden=\"true\"></span><strong>Not applicable</strong> — the feature doesn't apply to that type.</li></ul><section aria-label=\"Feature availability\" class=\"sec-card cov-mx-card\"><div class=\"mx-top\"><h2 class=\"text-xs font-mono uppercase tracking-wider text-base-content/70\">Feature availability by type</h2><a class=\"quiet-top-link\" href=\"/models/coverage\">Model coverage</a></div><div class=\"cov-scroll cov-mx-wrap\"><table class=\"table table-xs cov-table\"><thead><tr class=\"text-base-content/70 border-neutral\"><th>Type</th><th>Records</th>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 15, "</div><div class=\"kpi-l cov-kpi-label\">Not applicable</div></div></div><ul class=\"kpi-legend cov-legend\" aria-label=\"Status legend\"><li><span class=\"sdot st-ok\" aria-hidden=\"true\"></span><strong>Working</strong> — the feature is live for that type.</li><li><span class=\"sdot st-missing\" aria-hidden=\"true\"></span><strong>Missing</strong> — expected data is missing.</li><li><span class=\"sdot st-held_pending_slice\" aria-hidden=\"true\"></span><strong>Planned</strong> — we have the data, but the page isn't built yet.</li><li><span class=\"sdot st-by_design\" aria-hidden=\"true\"></span><strong>Not applicable</strong> — the feature doesn't apply to that type.</li></ul><section aria-label=\"Feature availability\" class=\"sec-card cov-mx-card\"><div class=\"mx-top\"><h2>Feature availability by type</h2><a class=\"quiet-top-link\" href=\"/models/coverage\">Model coverage</a></div><div class=\"cov-scroll cov-mx-wrap\"><table class=\"table table-xs cov-table grid\"><thead><tr><th>Type</th><th>Records</th>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -286,7 +285,7 @@ func CoveragePage(meta render.PageMeta, rep Report) templ.Component {
 				var templ_7745c5c3_Var15 string
 				templ_7745c5c3_Var15, templ_7745c5c3_Err = templ.JoinStringErrs(surfaceLabels[s])
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/coverage/coverage.templ`, Line: 254, Col: 59}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/coverage/coverage.templ`, Line: 309, Col: 59}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var15))
 				if templ_7745c5c3_Err != nil {
@@ -302,40 +301,40 @@ func CoveragePage(meta render.PageMeta, rep Report) templ.Component {
 				return templ_7745c5c3_Err
 			}
 			for _, kind := range kinds {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 21, "<tr class=\"border-neutral\" data-kind=\"")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 21, "<tr data-kind=\"")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 				var templ_7745c5c3_Var16 string
 				templ_7745c5c3_Var16, templ_7745c5c3_Err = templruntime.NewAttributeExpression(kind).Resolve(ctx)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/coverage/coverage.templ`, Line: 260, Col: 51}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/coverage/coverage.templ`, Line: 315, Col: 28}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var16)
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 22, "\" style=\"font-size:12px\"><th class=\"text-xs\">")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 22, "\"><th scope=\"row\">")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 				var templ_7745c5c3_Var17 string
 				templ_7745c5c3_Var17, templ_7745c5c3_Err = templ.JoinStringErrs(kindLabel(kind))
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/coverage/coverage.templ`, Line: 261, Col: 46}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/coverage/coverage.templ`, Line: 316, Col: 42}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var17))
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 23, "</th><td class=\"tabular-nums text-xs\">")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 23, "</th><td>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 				var templ_7745c5c3_Var18 string
 				templ_7745c5c3_Var18, templ_7745c5c3_Err = templ.JoinStringErrs(rep.Counts[kind])
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/coverage/coverage.templ`, Line: 262, Col: 60}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/coverage/coverage.templ`, Line: 317, Col: 31}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var18))
 				if templ_7745c5c3_Err != nil {
@@ -375,7 +374,7 @@ func CoveragePage(meta render.PageMeta, rep Report) templ.Component {
 						var templ_7745c5c3_Var21 string
 						templ_7745c5c3_Var21, templ_7745c5c3_Err = templruntime.NewAttributeExpression(kind + "." + s).Resolve(ctx)
 						if templ_7745c5c3_Err != nil {
-							return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/coverage/coverage.templ`, Line: 264, Col: 68}
+							return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/coverage/coverage.templ`, Line: 319, Col: 68}
 						}
 						_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var21)
 						if templ_7745c5c3_Err != nil {
@@ -388,7 +387,7 @@ func CoveragePage(meta render.PageMeta, rep Report) templ.Component {
 						var templ_7745c5c3_Var22 string
 						templ_7745c5c3_Var22, templ_7745c5c3_Err = templruntime.NewAttributeExpression(rep.Matrix[kind][s].Status).Resolve(ctx)
 						if templ_7745c5c3_Err != nil {
-							return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/coverage/coverage.templ`, Line: 264, Col: 111}
+							return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/coverage/coverage.templ`, Line: 319, Col: 111}
 						}
 						_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var22)
 						if templ_7745c5c3_Err != nil {
@@ -401,7 +400,7 @@ func CoveragePage(meta render.PageMeta, rep Report) templ.Component {
 						var templ_7745c5c3_Var23 string
 						templ_7745c5c3_Var23, templ_7745c5c3_Err = templruntime.NewAttributeExpression(rep.Matrix[kind][s].Disposition).Resolve(ctx)
 						if templ_7745c5c3_Err != nil {
-							return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/coverage/coverage.templ`, Line: 264, Col: 164}
+							return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/coverage/coverage.templ`, Line: 319, Col: 164}
 						}
 						_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var23)
 						if templ_7745c5c3_Err != nil {
@@ -414,7 +413,7 @@ func CoveragePage(meta render.PageMeta, rep Report) templ.Component {
 						var templ_7745c5c3_Var24 string
 						templ_7745c5c3_Var24, templ_7745c5c3_Err = templruntime.NewAttributeExpression(cellState(rep.Matrix[kind][s])).Resolve(ctx)
 						if templ_7745c5c3_Err != nil {
-							return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/coverage/coverage.templ`, Line: 264, Col: 210}
+							return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/coverage/coverage.templ`, Line: 319, Col: 210}
 						}
 						_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var24)
 						if templ_7745c5c3_Err != nil {
@@ -441,7 +440,7 @@ func CoveragePage(meta render.PageMeta, rep Report) templ.Component {
 					var templ_7745c5c3_Var25 string
 					templ_7745c5c3_Var25, templ_7745c5c3_Err = templruntime.SanitizeStyleAttributeValues("display:inline-block;width:6px;height:6px;border-radius:50%;margin-right:5px;vertical-align:middle;background:" + stateDotColor(cellState(rep.Matrix[kind][s])))
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/coverage/coverage.templ`, Line: 265, Col: 204}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/coverage/coverage.templ`, Line: 320, Col: 204}
 					}
 					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var25))
 					if templ_7745c5c3_Err != nil {
@@ -494,7 +493,7 @@ func CoveragePage(meta render.PageMeta, rep Report) templ.Component {
 					var templ_7745c5c3_Var28 string
 					templ_7745c5c3_Var28, templ_7745c5c3_Err = templ.JoinStringErrs(stateLabel[cellState(rep.Matrix[kind][s])])
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/coverage/coverage.templ`, Line: 266, Col: 114}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/coverage/coverage.templ`, Line: 321, Col: 114}
 					}
 					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var28))
 					if templ_7745c5c3_Err != nil {
@@ -522,7 +521,7 @@ func CoveragePage(meta render.PageMeta, rep Report) templ.Component {
 				var templ_7745c5c3_Var29 string
 				templ_7745c5c3_Var29, templ_7745c5c3_Err = templ.JoinStringErrs(row.Label)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/coverage/coverage.templ`, Line: 278, Col: 41}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/coverage/coverage.templ`, Line: 333, Col: 41}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var29))
 				if templ_7745c5c3_Err != nil {
@@ -535,7 +534,7 @@ func CoveragePage(meta render.PageMeta, rep Report) templ.Component {
 				var templ_7745c5c3_Var30 string
 				templ_7745c5c3_Var30, templ_7745c5c3_Err = templ.JoinStringErrs(row.Records)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/coverage/coverage.templ`, Line: 279, Col: 42}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/coverage/coverage.templ`, Line: 334, Col: 42}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var30))
 				if templ_7745c5c3_Err != nil {
@@ -548,7 +547,7 @@ func CoveragePage(meta render.PageMeta, rep Report) templ.Component {
 				var templ_7745c5c3_Var31 string
 				templ_7745c5c3_Var31, templ_7745c5c3_Err = templ.JoinStringErrs(fmt.Sprintf("%d/%d working", row.Working, row.Total))
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/coverage/coverage.templ`, Line: 281, Col: 89}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/coverage/coverage.templ`, Line: 336, Col: 89}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var31))
 				if templ_7745c5c3_Err != nil {
@@ -566,7 +565,7 @@ func CoveragePage(meta render.PageMeta, rep Report) templ.Component {
 					var templ_7745c5c3_Var32 string
 					templ_7745c5c3_Var32, templ_7745c5c3_Err = templ.JoinStringErrs(fmt.Sprintf("%d missing", row.Missing))
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/coverage/coverage.templ`, Line: 283, Col: 78}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/coverage/coverage.templ`, Line: 338, Col: 78}
 					}
 					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var32))
 					if templ_7745c5c3_Err != nil {
@@ -585,7 +584,7 @@ func CoveragePage(meta render.PageMeta, rep Report) templ.Component {
 					var templ_7745c5c3_Var33 string
 					templ_7745c5c3_Var33, templ_7745c5c3_Err = templ.JoinStringErrs(fmt.Sprintf("%d planned", row.Planned))
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/coverage/coverage.templ`, Line: 286, Col: 76}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/coverage/coverage.templ`, Line: 341, Col: 76}
 					}
 					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var33))
 					if templ_7745c5c3_Err != nil {
@@ -608,7 +607,7 @@ func CoveragePage(meta render.PageMeta, rep Report) templ.Component {
 					var templ_7745c5c3_Var34 string
 					templ_7745c5c3_Var34, templ_7745c5c3_Err = templ.JoinStringErrs(f.Label)
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/coverage/coverage.templ`, Line: 293, Col: 23}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/coverage/coverage.templ`, Line: 348, Col: 23}
 					}
 					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var34))
 					if templ_7745c5c3_Err != nil {
@@ -661,7 +660,7 @@ func CoveragePage(meta render.PageMeta, rep Report) templ.Component {
 					var templ_7745c5c3_Var37 string
 					templ_7745c5c3_Var37, templ_7745c5c3_Err = templ.JoinStringErrs(f.Status)
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/coverage/coverage.templ`, Line: 294, Col: 87}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/coverage/coverage.templ`, Line: 349, Col: 87}
 					}
 					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var37))
 					if templ_7745c5c3_Err != nil {
@@ -677,7 +676,7 @@ func CoveragePage(meta render.PageMeta, rep Report) templ.Component {
 					return templ_7745c5c3_Err
 				}
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 55, "</div><p class=\"cov-rec-note\"><code>Records</code> is the number of entries in the database. <code>0</code> means this type is empty, not absent.</p></section><div class=\"pair-grid gap-pair\"><div class=\"gap-sec-wrap\"><section aria-label=\"Missing\" id=\"missing\" class=\"space-y-2\"><h2 class=\"text-xs font-mono uppercase tracking-wider text-base-content/70\">Missing — expected data not available yet</h2>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 55, "</div><p class=\"cov-rec-note\"><code>Records</code> is the number of entries in the database. <code>0</code> means this type is empty, not absent.</p></section><div class=\"pair-grid gap-pair\"><div class=\"gap-sec-wrap\"><section aria-label=\"Missing\" id=\"missing\"><h2>Missing — expected data not available yet</h2>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -685,7 +684,7 @@ func CoveragePage(meta render.PageMeta, rep Report) templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 56, "</section></div><div class=\"gap-sec-wrap\"><section aria-label=\"Planned\" id=\"planned\" class=\"space-y-2\"><h2 class=\"text-xs font-mono uppercase tracking-wider text-base-content/70\">Planned — not shown yet</h2>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 56, "</section></div><div class=\"gap-sec-wrap\"><section aria-label=\"Planned\" id=\"planned\"><h2>Planned — not shown yet</h2>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -693,20 +692,20 @@ func CoveragePage(meta render.PageMeta, rep Report) templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 57, "</section></div></div><div class=\"drawers-stack\"><details class=\"cov-drawer prov-drawer\"><summary class=\"cursor-pointer select-none text-xs font-medium text-base-content/80\">Not applicable — reasons and evidence (")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 57, "</section></div></div><div class=\"drawers-stack\"><details class=\"cov-drawer\"><summary>Not applicable — reasons and evidence (")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			var templ_7745c5c3_Var38 string
 			templ_7745c5c3_Var38, templ_7745c5c3_Err = templ.JoinStringErrs(fmt.Sprintf("%d", rep.StateCounts["by_design"]))
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/coverage/coverage.templ`, Line: 323, Col: 180}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/coverage/coverage.templ`, Line: 378, Col: 104}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var38))
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 58, " cells)</summary><section aria-label=\"By design\" class=\"space-y-2 mt-3\"><h2 class=\"text-xs font-mono uppercase tracking-wider text-base-content/70\">Not applicable (no work planned)</h2>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 58, " cells)</summary><section aria-label=\"By design\"><h2>Not applicable (no work planned)</h2>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -714,32 +713,32 @@ func CoveragePage(meta render.PageMeta, rep Report) templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 59, "</section></details> <details class=\"cov-drawer prov-drawer\"><summary class=\"cursor-pointer select-none text-xs font-medium text-base-content/80\">What each column means — glossary</summary><section aria-label=\"Surface definitions\" class=\"space-y-2 mt-3\"><h2 class=\"text-xs font-mono uppercase tracking-wider text-base-content/70\">What each column means</h2><div class=\"cov-scroll overflow-x-auto rounded-box bg-base-200 border border-neutral\"><table class=\"table table-xs cov-defs max-w-3xl\"><tbody>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 59, "</section></details> <details class=\"cov-drawer\"><summary>What each column means — glossary</summary><section aria-label=\"Surface definitions\"><h2>What each column means</h2><div class=\"cov-scroll\"><table class=\"table table-xs cov-defs grid\"><tbody>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			for _, d := range rep.Definitions {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 60, "<tr class=\"border-neutral align-top\"><th class=\"w-40 text-xs\">")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 60, "<tr><th scope=\"row\">")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 				var templ_7745c5c3_Var39 string
 				templ_7745c5c3_Var39, templ_7745c5c3_Err = templ.JoinStringErrs(d.Key)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/coverage/coverage.templ`, Line: 339, Col: 43}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/coverage/coverage.templ`, Line: 394, Col: 34}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var39))
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 61, "</th><td class=\"text-xs\">")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 61, "</th><td>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 				var templ_7745c5c3_Var40 string
 				templ_7745c5c3_Var40, templ_7745c5c3_Err = templ.JoinStringErrs(d.Value)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/coverage/coverage.templ`, Line: 340, Col: 40}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/coverage/coverage.templ`, Line: 395, Col: 24}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var40))
 				if templ_7745c5c3_Err != nil {
@@ -750,45 +749,45 @@ func CoveragePage(meta render.PageMeta, rep Report) templ.Component {
 					return templ_7745c5c3_Err
 				}
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 63, "</tbody></table></div></section></details> <details class=\"cov-drawer prov-drawer\"><summary class=\"cursor-pointer select-none text-xs font-medium text-base-content/80\">Manifest gaps — counters and registry entries</summary><section aria-label=\"Gaps registry\" class=\"space-y-2 mt-3\"><h2 class=\"text-xs font-mono uppercase tracking-wider text-base-content/70\">Manifest gaps</h2><div class=\"cov-scroll overflow-x-auto rounded-box bg-base-200 border border-neutral\"><table class=\"table table-xs\"><thead><tr class=\"text-base-content/70 border-neutral\"><th>Counter</th><th>Count</th><th>Definition</th></tr></thead> <tbody>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 63, "</tbody></table></div></section></details> <details class=\"cov-drawer\"><summary>Manifest gaps — counters and registry entries</summary><section aria-label=\"Gaps registry\"><h2>Manifest gaps</h2><div class=\"cov-scroll\"><table class=\"table table-xs grid\"><thead><tr><th>Counter</th><th>Count</th><th>Definition</th></tr></thead> <tbody>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			for _, row := range rep.GapCounterRows {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 64, "<tr class=\"border-neutral align-top\"><th class=\"font-mono text-xs\">")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 64, "<tr><th scope=\"row\">")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 				var templ_7745c5c3_Var41 string
 				templ_7745c5c3_Var41, templ_7745c5c3_Err = templ.JoinStringErrs(row.Name)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/coverage/coverage.templ`, Line: 365, Col: 51}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/coverage/coverage.templ`, Line: 420, Col: 37}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var41))
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 65, "</th><td class=\"tabular-nums text-xs\">")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 65, "</th><td>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 				var templ_7745c5c3_Var42 string
 				templ_7745c5c3_Var42, templ_7745c5c3_Err = templ.JoinStringErrs(row.Count)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/coverage/coverage.templ`, Line: 366, Col: 55}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/coverage/coverage.templ`, Line: 421, Col: 26}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var42))
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 66, "</td><td class=\"text-xs\">")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 66, "</td><td>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 				var templ_7745c5c3_Var43 string
 				templ_7745c5c3_Var43, templ_7745c5c3_Err = templ.JoinStringErrs(row.Definition)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/coverage/coverage.templ`, Line: 367, Col: 47}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/coverage/coverage.templ`, Line: 422, Col: 31}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var43))
 				if templ_7745c5c3_Err != nil {
@@ -799,71 +798,71 @@ func CoveragePage(meta render.PageMeta, rep Report) templ.Component {
 					return templ_7745c5c3_Err
 				}
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 68, "</tbody></table></div><div class=\"cov-scroll overflow-x-auto rounded-box bg-base-200 border border-neutral\"><table class=\"table table-xs\"><thead><tr class=\"text-base-content/70 border-neutral\"><th>Gap</th><th>Title</th><th>Layer</th><th>Scope</th><th>Status</th></tr></thead> <tbody>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 68, "</tbody></table></div><div class=\"cov-scroll\"><table class=\"table table-xs grid\"><thead><tr><th>Gap</th><th>Title</th><th>Layer</th><th>Scope</th><th>Status</th></tr></thead> <tbody>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			for _, g := range rep.GapEntries {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 69, "<tr class=\"border-neutral\"><td class=\"font-mono text-xs\">")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 69, "<tr><td>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 				var templ_7745c5c3_Var44 string
 				templ_7745c5c3_Var44, templ_7745c5c3_Err = templ.JoinStringErrs(g.ID)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/coverage/coverage.templ`, Line: 387, Col: 47}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/coverage/coverage.templ`, Line: 442, Col: 21}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var44))
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 70, "</td><td class=\"text-xs\">")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 70, "</td><td>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 				var templ_7745c5c3_Var45 string
 				templ_7745c5c3_Var45, templ_7745c5c3_Err = templ.JoinStringErrs(g.Title)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/coverage/coverage.templ`, Line: 388, Col: 40}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/coverage/coverage.templ`, Line: 443, Col: 24}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var45))
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 71, "</td><td class=\"text-xs\">")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 71, "</td><td>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 				var templ_7745c5c3_Var46 string
 				templ_7745c5c3_Var46, templ_7745c5c3_Err = templ.JoinStringErrs(g.Layer)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/coverage/coverage.templ`, Line: 389, Col: 40}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/coverage/coverage.templ`, Line: 444, Col: 24}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var46))
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 72, "</td><td class=\"text-xs\">")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 72, "</td><td>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 				var templ_7745c5c3_Var47 string
 				templ_7745c5c3_Var47, templ_7745c5c3_Err = templ.JoinStringErrs(g.Scope)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/coverage/coverage.templ`, Line: 390, Col: 40}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/coverage/coverage.templ`, Line: 445, Col: 24}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var47))
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 73, "</td><td class=\"text-xs\">")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 73, "</td><td>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 				var templ_7745c5c3_Var48 string
 				templ_7745c5c3_Var48, templ_7745c5c3_Err = templ.JoinStringErrs(g.Status)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/coverage/coverage.templ`, Line: 391, Col: 41}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/coverage/coverage.templ`, Line: 446, Col: 25}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var48))
 				if templ_7745c5c3_Err != nil {
@@ -874,32 +873,32 @@ func CoveragePage(meta render.PageMeta, rep Report) templ.Component {
 					return templ_7745c5c3_Err
 				}
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 75, "</tbody></table></div></section></details> <details class=\"cov-drawer prov-drawer\"><summary class=\"cursor-pointer select-none text-xs font-medium text-base-content/80\">Serving layers — database and sidecars</summary><section aria-label=\"Serving layers\" class=\"space-y-2 mt-3\"><h2 class=\"text-xs font-mono uppercase tracking-wider text-base-content/70\">Serving layers</h2><div class=\"cov-scroll overflow-x-auto rounded-box bg-base-200 border border-neutral\"><table class=\"table table-xs\"><tbody>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 75, "</tbody></table></div></section></details> <details class=\"cov-drawer\"><summary>Serving layers — database and sidecars</summary><section aria-label=\"Serving layers\"><h2>Serving layers</h2><div class=\"cov-scroll\"><table class=\"table table-xs grid\"><tbody>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			for _, l := range rep.Layers {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 76, "<tr class=\"border-neutral\"><th class=\"font-mono text-xs\">")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 76, "<tr><th scope=\"row\">")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 				var templ_7745c5c3_Var49 string
 				templ_7745c5c3_Var49, templ_7745c5c3_Err = templ.JoinStringErrs(l.Key)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/coverage/coverage.templ`, Line: 409, Col: 48}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/coverage/coverage.templ`, Line: 464, Col: 34}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var49))
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 77, "</th><td class=\"text-xs\">")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 77, "</th><td>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 				var templ_7745c5c3_Var50 string
 				templ_7745c5c3_Var50, templ_7745c5c3_Err = templ.JoinStringErrs(l.Value)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/coverage/coverage.templ`, Line: 410, Col: 40}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/coverage/coverage.templ`, Line: 465, Col: 24}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var50))
 				if templ_7745c5c3_Err != nil {
@@ -910,7 +909,7 @@ func CoveragePage(meta render.PageMeta, rep Report) templ.Component {
 					return templ_7745c5c3_Err
 				}
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 79, "</tbody></table></div><p class=\"text-xs text-base-content/70\">Model-detail counts live on <a class=\"link link-primary\" href=\"/models/coverage\">Model coverage</a>; this page carries counts and states only.</p></section></details></div><p class=\"cov-json-link text-xs text-base-content/60\"><a class=\"link link-hover\" href=\"/api/v1/coverage\">JSON data</a></p></div>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 79, "</tbody></table></div><p>Model-detail counts live on <a href=\"/models/coverage\">Model coverage</a>; this page carries counts and states only.</p></section></details></div><p class=\"cov-json-link\"><a href=\"/api/v1/coverage\">JSON data</a></p></div>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -942,14 +941,14 @@ func nonOKTable(rows []NonOKRow, emptyText string) templ.Component {
 		ctx = templ.InitializeContext(ctx)
 		ctx = templ.ClearChildren(ctx)
 		if len(rows) == 0 {
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 80, "<p class=\"text-xs text-base-content/70\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 80, "<p class=\"text-xs cov-muted-note\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			var templ_7745c5c3_Var52 string
 			templ_7745c5c3_Var52, templ_7745c5c3_Err = templ.JoinStringErrs(emptyText)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/coverage/coverage.templ`, Line: 431, Col: 53}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/coverage/coverage.templ`, Line: 486, Col: 47}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var52))
 			if templ_7745c5c3_Err != nil {
@@ -960,19 +959,19 @@ func nonOKTable(rows []NonOKRow, emptyText string) templ.Component {
 				return templ_7745c5c3_Err
 			}
 		} else {
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 82, "<div class=\"cov-scroll overflow-x-auto rounded-box bg-base-200 border border-neutral\"><table class=\"table table-xs cov-nonok\"><thead><tr class=\"text-base-content/70 border-neutral\"><th>Cell</th><th>State</th><th>Reason / evidence</th></tr></thead> <tbody>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 82, "<div class=\"cov-scroll\"><table class=\"table table-xs cov-nonok grid\"><thead><tr><th>Cell</th><th>State</th><th>Reason / evidence</th></tr></thead> <tbody>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			for _, r := range rows {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 83, "<tr class=\"border-neutral align-top\" style=\"font-size:12px\"><td class=\"cov-ref-cell font-mono text-xs whitespace-nowrap\">")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 83, "<tr><td class=\"cov-ref-cell font-mono text-xs whitespace-nowrap\">")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 				var templ_7745c5c3_Var53 string
 				templ_7745c5c3_Var53, templ_7745c5c3_Err = templ.JoinStringErrs(r.Ref)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/coverage/coverage.templ`, Line: 445, Col: 75}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/coverage/coverage.templ`, Line: 500, Col: 75}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var53))
 				if templ_7745c5c3_Err != nil {
@@ -1025,20 +1024,20 @@ func nonOKTable(rows []NonOKRow, emptyText string) templ.Component {
 				var templ_7745c5c3_Var56 string
 				templ_7745c5c3_Var56, templ_7745c5c3_Err = templ.JoinStringErrs(r.Label)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/coverage/coverage.templ`, Line: 446, Col: 82}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/coverage/coverage.templ`, Line: 501, Col: 82}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var56))
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 88, "</span></td><td class=\"text-xs\"><details class=\"prov-drawer text-xs\"><summary class=\"cursor-pointer select-none text-xs text-base-content/70\">Reason and evidence</summary><div class=\"mt-1\">")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 88, "</span></td><td><details class=\"cov-reason-details\"><summary>Reason and evidence</summary><div>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 				var templ_7745c5c3_Var57 string
 				templ_7745c5c3_Var57, templ_7745c5c3_Err = templ.JoinStringErrs(r.Detail)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/coverage/coverage.templ`, Line: 451, Col: 20}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/coverage/coverage.templ`, Line: 506, Col: 20}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var57))
 				if templ_7745c5c3_Err != nil {
@@ -1049,14 +1048,14 @@ func nonOKTable(rows []NonOKRow, emptyText string) templ.Component {
 					return templ_7745c5c3_Err
 				}
 				if r.Evidence != "" && r.Evidence != r.Detail {
-					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 90, "<span style=\"display:block\" class=\"text-base-content/60\">")
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 90, "<span class=\"cov-ev-block\">")
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
 					var templ_7745c5c3_Var58 string
 					templ_7745c5c3_Var58, templ_7745c5c3_Err = templ.JoinStringErrs(r.Evidence)
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/coverage/coverage.templ`, Line: 453, Col: 80}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/coverage/coverage.templ`, Line: 508, Col: 50}
 					}
 					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var58))
 					if templ_7745c5c3_Err != nil {
@@ -1117,24 +1116,24 @@ func ModelsCoveragePage(meta render.PageMeta, ms models.CoverageSummary) templ.C
 				}()
 			}
 			ctx = templ.InitializeContext(ctx)
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 94, "<div class=\"wrap-wide space-y-4\"><div class=\"breadcrumbs text-xs text-base-content/70\"><ul><li><a href=\"/\">Home</a></li><li><a href=\"/coverage\">Coverage</a></li><li>Model coverage</li></ul></div><h1 class=\"text-2xl font-semibold tracking-tight\">Model coverage</h1>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 94, "<div class=\"wrap-wide cov-house mcov-house\"><style>\n\t\t\t\t.sp .mcov-house .breadcrumbs { font-family: var(--sans); font-size: 12px; color: var(--ink-2); margin-bottom: 10px; }\n\t\t\t\t.sp .mcov-house .breadcrumbs ul { display: flex; flex-wrap: wrap; gap: 6px; padding: 0; margin: 0; list-style: none; }\n\t\t\t\t.sp .mcov-house .breadcrumbs li { display: flex; align-items: center; gap: 6px; color: var(--ink-2); }\n\t\t\t\t.sp .mcov-house .breadcrumbs li + li::before { content: \"›\"; color: var(--ink-3); }\n\t\t\t\t.sp .mcov-house .breadcrumbs a { color: var(--link); }\n\t\t\t\t.sp .mcov-house .lead { font-size: 18px; line-height: 1.5; max-width: 70ch; color: var(--ink); }\n\t\t\t\t.sp .mcov-house .subnote { font-family: var(--sans); font-size: 13px; color: var(--ink-2); max-width: 70ch; }\n\t\t\t\t.sp .mcov-house details { border: 1px solid var(--rule); background-color: #1b1610; border-radius: 3px; padding: 12px 16px; margin-top: 18px; min-width: 0; }\n\t\t\t\t.sp .mcov-house details summary { cursor: pointer; font-family: var(--sans); font-size: 13px; font-weight: 600; color: var(--ink); }\n\t\t\t\t.sp .mcov-house details p { font-size: 14px; line-height: 1.55; color: var(--ink-2); overflow-wrap: break-word; }\n\t\t\t\t.sp .mcov-house a { color: var(--link); }\n\t\t\t\t.sp .mcov-house code { font-family: var(--mono); font-size: 12px; color: var(--ink); overflow-wrap: anywhere; }\n\t\t\t\t.sp .mcov-house .tbl-scroll { overflow-x: auto; max-width: 100%; min-width: 0; margin-top: 10px; }\n\t\t\t\t.sp .mcov-house table.grid { background-color: transparent; }\n\t\t\t\t.sp .mcov-house table.grid th { text-transform: none; letter-spacing: .02em; color: var(--ink-2); }\n\t\t\t\t.sp .mcov-house table.grid tbody th { font-weight: 600; color: var(--ink); }\n\t\t\t</style><div class=\"breadcrumbs text-xs text-base-content/70\"><ul><li><a href=\"/\">Home</a></li><li><a href=\"/coverage\">Coverage</a></li><li>Model coverage</li></ul></div><h1 class=\"text-2xl font-semibold tracking-tight\">Model coverage</h1>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			if !ms.Wired {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 95, "<p class=\"text-sm text-base-content/85 max-w-prose\" style=\"font-size:16px\">The 3D model catalog is not connected to this server yet, so item and NPC model counts are <em>unavailable</em> — not zero.</p><p class=\"text-xs text-base-content/70 max-w-prose\">3D models are client display assets shown here for reference only.</p><details class=\"text-xs text-base-content/75\"><summary class=\"cursor-pointer select-none\">Model export details</summary><div class=\"mt-2 space-y-2\"><p class=\"text-sm text-base-content/80 max-w-prose\">Model counts are not carried in the statement store: the exported 3D model sidecar (<code>--models-dir</code>) is not wired to this head, so item and NPC model counts are <em>unavailable</em> — not zero.</p><div class=\"overflow-x-auto rounded-box bg-base-200 border border-neutral\"><table class=\"table table-sm\"><thead><tr class=\"text-xs text-base-content/70 border-neutral\"><th>Facet</th><th>State</th></tr></thead> <tbody><tr class=\"border-neutral\"><th class=\"text-xs\">Items</th><td class=\"text-xs\">unavailable (model sidecar not wired; <code>media_model</code> is missing for item on <a class=\"link link-primary\" href=\"/coverage\">Coverage</a>)</td></tr><tr class=\"border-neutral\"><th class=\"text-xs\">NPCs</th><td class=\"text-xs\">unavailable (model sidecar not wired; <code>media_model</code> is missing for npc on <a class=\"link link-primary\" href=\"/coverage\">Coverage</a>)</td></tr></tbody></table></div></div></details>")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 95, "<p class=\"lead\">The 3D model catalog is not connected to this server yet, so item and NPC model counts are <em>unavailable</em> — not zero.</p><p class=\"subnote\">3D models are client display assets shown here for reference only.</p><details><summary class=\"cursor-pointer select-none\">Model export details</summary><div class=\"mt-2 space-y-2\"><p class=\"text-sm text-base-content/80 max-w-prose\">Model counts are not carried in the statement store: the exported 3D model sidecar (<code>--models-dir</code>) is not wired to this head, so item and NPC model counts are <em>unavailable</em> — not zero.</p><div class=\"tbl-scroll\"><table class=\"table table-sm grid\"><thead><tr class=\"text-xs text-base-content/70 border-neutral\"><th>Facet</th><th>State</th></tr></thead> <tbody><tr class=\"border-neutral\"><th class=\"text-xs\">Items</th><td class=\"text-xs\">unavailable (model sidecar not wired; <code>media_model</code> is missing for item on <a class=\"link link-primary\" href=\"/coverage\">Coverage</a>)</td></tr><tr class=\"border-neutral\"><th class=\"text-xs\">NPCs</th><td class=\"text-xs\">unavailable (model sidecar not wired; <code>media_model</code> is missing for npc on <a class=\"link link-primary\" href=\"/coverage\">Coverage</a>)</td></tr></tbody></table></div></div></details>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 			} else {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 96, "<p class=\"text-sm text-base-content/85 max-w-prose\" style=\"font-size:16px\"><strong>3D models:</strong> ")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 96, "<p class=\"lead\"><strong>3D models:</strong> ")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 				var templ_7745c5c3_Var61 string
 				templ_7745c5c3_Var61, templ_7745c5c3_Err = templ.JoinStringErrs(render.FormatInt(int64(ms.Exported)))
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/coverage/coverage.templ`, Line: 524, Col: 71}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/coverage/coverage.templ`, Line: 597, Col: 71}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var61))
 				if templ_7745c5c3_Err != nil {
@@ -1147,7 +1146,7 @@ func ModelsCoveragePage(meta render.PageMeta, ms models.CoverageSummary) templ.C
 				var templ_7745c5c3_Var62 string
 				templ_7745c5c3_Var62, templ_7745c5c3_Err = templ.JoinStringErrs(render.FormatInt(int64(ms.Requested)))
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/coverage/coverage.templ`, Line: 524, Col: 116}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/coverage/coverage.templ`, Line: 597, Col: 116}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var62))
 				if templ_7745c5c3_Err != nil {
@@ -1160,7 +1159,7 @@ func ModelsCoveragePage(meta render.PageMeta, ms models.CoverageSummary) templ.C
 				var templ_7745c5c3_Var63 string
 				templ_7745c5c3_Var63, templ_7745c5c3_Err = templ.JoinStringErrs(fmt.Sprintf("%d%%", modelsExportPercent(ms.Exported, ms.Requested)))
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/coverage/coverage.templ`, Line: 524, Col: 198}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/coverage/coverage.templ`, Line: 597, Col: 198}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var63))
 				if templ_7745c5c3_Err != nil {
@@ -1173,20 +1172,20 @@ func ModelsCoveragePage(meta render.PageMeta, ms models.CoverageSummary) templ.C
 				var templ_7745c5c3_Var64 string
 				templ_7745c5c3_Var64, templ_7745c5c3_Err = templ.JoinStringErrs(render.FormatInt(int64(ms.ExportFailed)))
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/coverage/coverage.templ`, Line: 524, Col: 248}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/coverage/coverage.templ`, Line: 597, Col: 248}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var64))
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 100, " models could not be exported.</p><p class=\"text-xs text-base-content/70 max-w-prose\">3D models are client display assets shown here for reference only, from the game data held for this build.</p><details class=\"text-xs text-base-content/75\"><summary class=\"cursor-pointer select-none\">Model export details</summary><div class=\"mt-2 space-y-3\"><p class=\"text-sm text-base-content/80 max-w-prose\">Live manifest-backed 3D model sidecar (<code>--models-dir</code>): <strong>")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 100, " models could not be exported.</p><p class=\"subnote\">3D models are client display assets shown here for reference only, from the game data held for this build.</p><details><summary class=\"cursor-pointer select-none\">Model export details</summary><div class=\"mt-2 space-y-3\"><p class=\"text-sm text-base-content/80 max-w-prose\">Live manifest-backed 3D model sidecar (<code>--models-dir</code>): <strong>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 				var templ_7745c5c3_Var65 string
 				templ_7745c5c3_Var65, templ_7745c5c3_Err = templ.JoinStringErrs(render.FormatInt(int64(ms.Exported)))
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/coverage/coverage.templ`, Line: 534, Col: 53}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/coverage/coverage.templ`, Line: 607, Col: 53}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var65))
 				if templ_7745c5c3_Err != nil {
@@ -1199,7 +1198,7 @@ func ModelsCoveragePage(meta render.PageMeta, ms models.CoverageSummary) templ.C
 				var templ_7745c5c3_Var66 string
 				templ_7745c5c3_Var66, templ_7745c5c3_Err = templ.JoinStringErrs(render.FormatInt(int64(ms.Requested)))
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/coverage/coverage.templ`, Line: 535, Col: 54}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/coverage/coverage.templ`, Line: 608, Col: 54}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var66))
 				if templ_7745c5c3_Err != nil {
@@ -1212,7 +1211,7 @@ func ModelsCoveragePage(meta render.PageMeta, ms models.CoverageSummary) templ.C
 				var templ_7745c5c3_Var67 string
 				templ_7745c5c3_Var67, templ_7745c5c3_Err = templ.JoinStringErrs(render.FormatInt(int64(ms.ExportFailed)))
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/coverage/coverage.templ`, Line: 536, Col: 58}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/coverage/coverage.templ`, Line: 609, Col: 58}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var67))
 				if templ_7745c5c3_Err != nil {
@@ -1225,7 +1224,7 @@ func ModelsCoveragePage(meta render.PageMeta, ms models.CoverageSummary) templ.C
 				var templ_7745c5c3_Var68 string
 				templ_7745c5c3_Var68, templ_7745c5c3_Err = templ.JoinStringErrs(ms.Build)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/coverage/coverage.templ`, Line: 537, Col: 50}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/coverage/coverage.templ`, Line: 610, Col: 50}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var68))
 				if templ_7745c5c3_Err != nil {
@@ -1238,7 +1237,7 @@ func ModelsCoveragePage(meta render.PageMeta, ms models.CoverageSummary) templ.C
 				var templ_7745c5c3_Var69 string
 				templ_7745c5c3_Var69, templ_7745c5c3_Err = templ.JoinStringErrs(ms.Locale)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/coverage/coverage.templ`, Line: 537, Col: 72}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/coverage/coverage.templ`, Line: 610, Col: 72}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var69))
 				if templ_7745c5c3_Err != nil {
@@ -1251,7 +1250,7 @@ func ModelsCoveragePage(meta render.PageMeta, ms models.CoverageSummary) templ.C
 				var templ_7745c5c3_Var70 string
 				templ_7745c5c3_Var70, templ_7745c5c3_Err = templ.JoinStringErrs(ms.Layer)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/coverage/coverage.templ`, Line: 537, Col: 86}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/coverage/coverage.templ`, Line: 610, Col: 86}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var70))
 				if templ_7745c5c3_Err != nil {
@@ -1264,7 +1263,7 @@ func ModelsCoveragePage(meta render.PageMeta, ms models.CoverageSummary) templ.C
 				var templ_7745c5c3_Var71 string
 				templ_7745c5c3_Var71, templ_7745c5c3_Err = templ.JoinStringErrs(ms.BuildKey)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/coverage/coverage.templ`, Line: 537, Col: 113}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/coverage/coverage.templ`, Line: 610, Col: 113}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var71))
 				if templ_7745c5c3_Err != nil {
@@ -1277,7 +1276,7 @@ func ModelsCoveragePage(meta render.PageMeta, ms models.CoverageSummary) templ.C
 				var templ_7745c5c3_Var72 string
 				templ_7745c5c3_Var72, templ_7745c5c3_Err = templ.JoinStringErrs(ms.SourceDB)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/coverage/coverage.templ`, Line: 538, Col: 33}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/coverage/coverage.templ`, Line: 611, Col: 33}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var72))
 				if templ_7745c5c3_Err != nil {
@@ -1295,7 +1294,7 @@ func ModelsCoveragePage(meta render.PageMeta, ms models.CoverageSummary) templ.C
 					var templ_7745c5c3_Var73 string
 					templ_7745c5c3_Var73, templ_7745c5c3_Err = templ.JoinStringErrs(render.FormatInt(int64(ms.ZeroMaterialTotal)))
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/coverage/coverage.templ`, Line: 544, Col: 63}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/coverage/coverage.templ`, Line: 617, Col: 63}
 					}
 					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var73))
 					if templ_7745c5c3_Err != nil {
@@ -1308,7 +1307,7 @@ func ModelsCoveragePage(meta render.PageMeta, ms models.CoverageSummary) templ.C
 					var templ_7745c5c3_Var74 string
 					templ_7745c5c3_Var74, templ_7745c5c3_Err = templ.JoinStringErrs(render.FormatInt(int64(ms.Exported)))
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/coverage/coverage.templ`, Line: 544, Col: 124}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/coverage/coverage.templ`, Line: 617, Col: 124}
 					}
 					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var74))
 					if templ_7745c5c3_Err != nil {
@@ -1321,7 +1320,7 @@ func ModelsCoveragePage(meta render.PageMeta, ms models.CoverageSummary) templ.C
 					var templ_7745c5c3_Var75 string
 					templ_7745c5c3_Var75, templ_7745c5c3_Err = templ.JoinStringErrs(fmt.Sprintf("%.1f%%", float64(ms.ZeroMaterialTotal)*100/float64(ms.Exported)))
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/coverage/coverage.templ`, Line: 545, Col: 110}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/coverage/coverage.templ`, Line: 618, Col: 110}
 					}
 					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var75))
 					if templ_7745c5c3_Err != nil {
@@ -1334,7 +1333,7 @@ func ModelsCoveragePage(meta render.PageMeta, ms models.CoverageSummary) templ.C
 					var templ_7745c5c3_Var76 string
 					templ_7745c5c3_Var76, templ_7745c5c3_Err = templ.JoinStringErrs(render.FormatInt(int64(ms.ZeroMaterialItems)))
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/coverage/coverage.templ`, Line: 546, Col: 55}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/coverage/coverage.templ`, Line: 619, Col: 55}
 					}
 					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var76))
 					if templ_7745c5c3_Err != nil {
@@ -1347,7 +1346,7 @@ func ModelsCoveragePage(meta render.PageMeta, ms models.CoverageSummary) templ.C
 					var templ_7745c5c3_Var77 string
 					templ_7745c5c3_Var77, templ_7745c5c3_Err = templ.JoinStringErrs(render.FormatInt(int64(ms.ZeroMaterialNPCs)))
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/coverage/coverage.templ`, Line: 546, Col: 111}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/coverage/coverage.templ`, Line: 619, Col: 111}
 					}
 					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var77))
 					if templ_7745c5c3_Err != nil {
@@ -1360,7 +1359,7 @@ func ModelsCoveragePage(meta render.PageMeta, ms models.CoverageSummary) templ.C
 					var templ_7745c5c3_Var78 string
 					templ_7745c5c3_Var78, templ_7745c5c3_Err = templ.JoinStringErrs(ms.Build)
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/coverage/coverage.templ`, Line: 549, Col: 112}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/coverage/coverage.templ`, Line: 622, Col: 112}
 					}
 					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var78))
 					if templ_7745c5c3_Err != nil {
@@ -1373,7 +1372,7 @@ func ModelsCoveragePage(meta render.PageMeta, ms models.CoverageSummary) templ.C
 					var templ_7745c5c3_Var79 string
 					templ_7745c5c3_Var79, templ_7745c5c3_Err = templ.JoinStringErrs(ms.BuildKey)
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/coverage/coverage.templ`, Line: 549, Col: 146}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/coverage/coverage.templ`, Line: 622, Col: 146}
 					}
 					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var79))
 					if templ_7745c5c3_Err != nil {
@@ -1391,7 +1390,7 @@ func ModelsCoveragePage(meta render.PageMeta, ms models.CoverageSummary) templ.C
 						var templ_7745c5c3_Var80 string
 						templ_7745c5c3_Var80, templ_7745c5c3_Err = templ.JoinStringErrs(ms.SourceDB)
 						if templ_7745c5c3_Err != nil {
-							return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/coverage/coverage.templ`, Line: 552, Col: 93}
+							return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/coverage/coverage.templ`, Line: 625, Col: 93}
 						}
 						_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var80))
 						if templ_7745c5c3_Err != nil {
@@ -1407,14 +1406,14 @@ func ModelsCoveragePage(meta render.PageMeta, ms models.CoverageSummary) templ.C
 						return templ_7745c5c3_Err
 					}
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 120, "<div class=\"overflow-x-auto rounded-box bg-base-200 border border-neutral\"><table class=\"table table-sm\"><thead><tr class=\"text-xs text-base-content/70 border-neutral\"><th>Facet</th><th>Exported FDIDs (subset)</th><th>Mapped records (manifest)</th><th>Client universe FDIDs</th><th>Install scope</th></tr></thead> <tbody class=\"text-xs\"><tr class=\"border-neutral\"><th>Items</th><td class=\"font-mono tabular-nums\">")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 120, "<div class=\"tbl-scroll\"><table class=\"table table-sm grid\"><thead><tr class=\"text-xs text-base-content/70 border-neutral\"><th>Facet</th><th>Exported FDIDs (subset)</th><th>Mapped records (manifest)</th><th>Client universe FDIDs</th><th>Install scope</th></tr></thead> <tbody class=\"text-xs\"><tr class=\"border-neutral\"><th>Items</th><td class=\"font-mono tabular-nums\">")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 				var templ_7745c5c3_Var81 string
 				templ_7745c5c3_Var81, templ_7745c5c3_Err = templ.JoinStringErrs(render.FormatInt(int64(ms.ItemFDIDsExported)))
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/coverage/coverage.templ`, Line: 572, Col: 92}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/coverage/coverage.templ`, Line: 645, Col: 92}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var81))
 				if templ_7745c5c3_Err != nil {
@@ -1427,7 +1426,7 @@ func ModelsCoveragePage(meta render.PageMeta, ms models.CoverageSummary) templ.C
 				var templ_7745c5c3_Var82 string
 				templ_7745c5c3_Var82, templ_7745c5c3_Err = templ.JoinStringErrs(render.FormatInt(int64(ms.ItemFDIDsRequested)))
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/coverage/coverage.templ`, Line: 572, Col: 145}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/coverage/coverage.templ`, Line: 645, Col: 145}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var82))
 				if templ_7745c5c3_Err != nil {
@@ -1440,7 +1439,7 @@ func ModelsCoveragePage(meta render.PageMeta, ms models.CoverageSummary) templ.C
 				var templ_7745c5c3_Var83 string
 				templ_7745c5c3_Var83, templ_7745c5c3_Err = templ.JoinStringErrs(render.FormatInt(int64(ms.MappedItems)))
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/coverage/coverage.templ`, Line: 573, Col: 86}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/coverage/coverage.templ`, Line: 646, Col: 86}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var83))
 				if templ_7745c5c3_Err != nil {
@@ -1453,7 +1452,7 @@ func ModelsCoveragePage(meta render.PageMeta, ms models.CoverageSummary) templ.C
 				var templ_7745c5c3_Var84 string
 				templ_7745c5c3_Var84, templ_7745c5c3_Err = templ.JoinStringErrs(render.FormatInt(int64(ms.ItemUniverseAllLOD)))
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/coverage/coverage.templ`, Line: 574, Col: 93}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/coverage/coverage.templ`, Line: 647, Col: 93}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var84))
 				if templ_7745c5c3_Err != nil {
@@ -1466,7 +1465,7 @@ func ModelsCoveragePage(meta render.PageMeta, ms models.CoverageSummary) templ.C
 				var templ_7745c5c3_Var85 string
 				templ_7745c5c3_Var85, templ_7745c5c3_Err = templ.JoinStringErrs(render.FormatInt(int64(ms.ItemUniverseLOD0)))
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/coverage/coverage.templ`, Line: 574, Col: 143}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/coverage/coverage.templ`, Line: 647, Col: 143}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var85))
 				if templ_7745c5c3_Err != nil {
@@ -1479,7 +1478,7 @@ func ModelsCoveragePage(meta render.PageMeta, ms models.CoverageSummary) templ.C
 				var templ_7745c5c3_Var86 string
 				templ_7745c5c3_Var86, templ_7745c5c3_Err = templ.JoinStringErrs(render.FormatInt(int64(ms.NPCFDIDsExported)))
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/coverage/coverage.templ`, Line: 579, Col: 91}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/coverage/coverage.templ`, Line: 652, Col: 91}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var86))
 				if templ_7745c5c3_Err != nil {
@@ -1492,7 +1491,7 @@ func ModelsCoveragePage(meta render.PageMeta, ms models.CoverageSummary) templ.C
 				var templ_7745c5c3_Var87 string
 				templ_7745c5c3_Var87, templ_7745c5c3_Err = templ.JoinStringErrs(render.FormatInt(int64(ms.NPCFDIDsRequested)))
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/coverage/coverage.templ`, Line: 579, Col: 143}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/coverage/coverage.templ`, Line: 652, Col: 143}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var87))
 				if templ_7745c5c3_Err != nil {
@@ -1505,7 +1504,7 @@ func ModelsCoveragePage(meta render.PageMeta, ms models.CoverageSummary) templ.C
 				var templ_7745c5c3_Var88 string
 				templ_7745c5c3_Var88, templ_7745c5c3_Err = templ.JoinStringErrs(render.FormatInt(int64(ms.MappedNPCs)))
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/coverage/coverage.templ`, Line: 580, Col: 85}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/coverage/coverage.templ`, Line: 653, Col: 85}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var88))
 				if templ_7745c5c3_Err != nil {
@@ -1518,20 +1517,20 @@ func ModelsCoveragePage(meta render.PageMeta, ms models.CoverageSummary) templ.C
 				var templ_7745c5c3_Var89 string
 				templ_7745c5c3_Var89, templ_7745c5c3_Err = templ.JoinStringErrs(render.FormatInt(int64(ms.NPCUniverse)))
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/coverage/coverage.templ`, Line: 581, Col: 86}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/coverage/coverage.templ`, Line: 654, Col: 86}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var89))
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 129, "</td><td><code>unverified at install scope</code></td></tr></tbody></table></div><div class=\"overflow-x-auto rounded-box bg-base-200 border border-neutral\"><table class=\"table table-sm\"><thead><tr class=\"text-xs text-base-content/70 border-neutral\"><th>Manifest status</th><th>Rows</th><th>Scope</th></tr></thead> <tbody class=\"text-xs\"><tr class=\"border-neutral\"><th><code>exported</code></th><td class=\"font-mono tabular-nums\">")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 129, "</td><td><code>unverified at install scope</code></td></tr></tbody></table></div><div class=\"tbl-scroll\"><table class=\"table table-sm grid\"><thead><tr class=\"text-xs text-base-content/70 border-neutral\"><th>Manifest status</th><th>Rows</th><th>Scope</th></tr></thead> <tbody class=\"text-xs\"><tr class=\"border-neutral\"><th><code>exported</code></th><td class=\"font-mono tabular-nums\">")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 				var templ_7745c5c3_Var90 string
 				templ_7745c5c3_Var90, templ_7745c5c3_Err = templ.JoinStringErrs(render.FormatInt(int64(ms.StatusCounts["exported"])))
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/coverage/coverage.templ`, Line: 597, Col: 155}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/coverage/coverage.templ`, Line: 670, Col: 155}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var90))
 				if templ_7745c5c3_Err != nil {
@@ -1544,7 +1543,7 @@ func ModelsCoveragePage(meta render.PageMeta, ms models.CoverageSummary) templ.C
 				var templ_7745c5c3_Var91 string
 				templ_7745c5c3_Var91, templ_7745c5c3_Err = templ.JoinStringErrs(render.FormatInt(int64(ms.StatusCounts["export-failed"])))
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/coverage/coverage.templ`, Line: 598, Col: 165}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/coverage/coverage.templ`, Line: 671, Col: 165}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var91))
 				if templ_7745c5c3_Err != nil {
@@ -1557,7 +1556,7 @@ func ModelsCoveragePage(meta render.PageMeta, ms models.CoverageSummary) templ.C
 				var templ_7745c5c3_Var92 string
 				templ_7745c5c3_Var92, templ_7745c5c3_Err = templ.JoinStringErrs(render.FormatInt(int64(ms.StatusCounts["no-model-in-export"])))
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/coverage/coverage.templ`, Line: 599, Col: 175}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/coverage/coverage.templ`, Line: 672, Col: 175}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var92))
 				if templ_7745c5c3_Err != nil {
@@ -1570,7 +1569,7 @@ func ModelsCoveragePage(meta render.PageMeta, ms models.CoverageSummary) templ.C
 				var templ_7745c5c3_Var93 string
 				templ_7745c5c3_Var93, templ_7745c5c3_Err = templ.JoinStringErrs(render.FormatInt(int64(ms.StatusCounts["not-in-client-export"])))
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/coverage/coverage.templ`, Line: 600, Col: 179}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/coverage/coverage.templ`, Line: 673, Col: 179}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var93))
 				if templ_7745c5c3_Err != nil {
@@ -1583,7 +1582,7 @@ func ModelsCoveragePage(meta render.PageMeta, ms models.CoverageSummary) templ.C
 				var templ_7745c5c3_Var94 string
 				templ_7745c5c3_Var94, templ_7745c5c3_Err = templ.JoinStringErrs(render.FormatInt(int64(ms.StatusCounts["unstatused"])))
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/coverage/coverage.templ`, Line: 601, Col: 167}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/coverage/coverage.templ`, Line: 674, Col: 167}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var94))
 				if templ_7745c5c3_Err != nil {
