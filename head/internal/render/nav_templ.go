@@ -9,11 +9,11 @@ package render
 import "github.com/a-h/templ"
 import templruntime "github.com/a-h/templ/runtime"
 
-// NavChromeStyle holds layout rules for the intent menus and flat footer.
-// Explicit 12px font sizes are set directly on menu/footer rules so every
-// visible menu/footer label meets the 12px computed floor regardless of
-// daisyUI component defaults. Mobile (<768px) menus expand in normal flow
-// (collapsed <details> by default, zero horizontal overflow).
+// NavChromeStyle holds Spellbook Pages (Night) chrome layout rules for the
+// leather top bar, kept omnibar, intent menus, Data version popover, mobile
+// Menu drawer, and footer section disclosure. Explicit 12px+ font sizes keep
+// every functional label at or above the 12px computed floor. Menus are native
+// closed <details> by default and fit inside narrow viewports without overflow.
 func NavChromeStyle() templ.Component {
 	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
 		templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context
@@ -31,7 +31,7 @@ func NavChromeStyle() templ.Component {
 		}
 		ctx = templ.InitializeContext(ctx)
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 1, "<style type=\"text/css\">\n\t\t/* S1 global chrome (owner-locked Variant C, Azeroth Showcase):\n\t\t   compact pill quick-search, top-level What's new, Classes/Database/\n\t\t   Data & API menus, Data version popover, and a single-row mobile\n\t\t   header with a Menu <details> overlay. Scoped to nav.site-nav /\n\t\t   .nav-* hooks so page content never collides. */\n\t\tnav.site-nav { position: relative; z-index: 50; display: flex; align-items: center; background-color: #14161a; border-bottom: 1px solid #23262c; min-height: 56px; padding: 8px 24px; }\n\t\t.nav-inner { position: relative; display: flex; flex-wrap: nowrap; align-items: center; gap: 16px; width: 100%; max-width: 1160px; margin: 0 auto; }\n\t\t.logo { flex: none; font-size: 18px; font-weight: 700; letter-spacing: -0.02em; color: #e8e9ec; white-space: nowrap; text-decoration: none; }\n\t\t.logo em { font-style: normal; color: #5eb98a; }\n\t\t.navomniwrap { position: relative; display: flex; align-items: center; flex: 0 1 270px; min-width: 140px; max-width: 270px; }\n\t\t.navomniwrap form { display: flex; align-items: center; width: 100%; height: 34px; margin: 0; padding: 0 5px 0 11px; gap: 6px; background-color: #0d0e11; border: 1px solid #2e3239; border-radius: 999px; transition: border-color 150ms; }\n\t\t.navomniwrap form:focus-within { border-color: #5eb98a; }\n\t\t.nav-q { flex: 1 1 auto; min-width: 0; width: 100%; height: 30px; padding: 0; background-color: transparent; border: 0; color: #e8e9ec; font-size: 13px; line-height: 1.3; outline: none; }\n\t\t.nav-q::placeholder { color: #9aa0a8; }\n\t\t.nav-q:focus-visible { outline: none; }\n\t\t.nav-submit { display: inline-flex; align-items: center; justify-content: center; gap: 5px; flex: none; height: auto; min-height: 0; padding: 3px 7px; background-color: transparent; border: 0; border-radius: 999px; color: #5eb98a; cursor: pointer; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 12px; line-height: 1.3; }\n\t\t.nav-submit:hover { background-color: #181a1f; }\n\t\t.nav-submit:focus-visible { outline: 2px solid #5eb98a; outline-offset: 2px; }\n\t\t.nav-submit-ic { display: inline-block; width: 14px; height: 14px; flex: none; }\n\t\t.nav-submit-label { display: inline; font-size: 12px; }\n\t\t.nav-bar-links { display: flex; flex-wrap: nowrap; align-items: center; gap: 4px; margin-left: auto; }\n\t\t.navlink-plain, .navmenu > summary { display: inline-flex; align-items: center; gap: 4px; min-height: 30px; padding: 6px 9px; border-radius: 6px; color: #d6d9de; font-size: 13px; line-height: 1.3; text-decoration: none; white-space: nowrap; }\n\t\t.navlink-plain:hover, .navmenu > summary:hover, .navmenu[open] > summary { background-color: #181a1f; color: #ffffff; }\n\t\t.navmenu { position: relative; }\n\t\t.navmenu > summary { list-style: none; cursor: pointer; user-select: none; }\n\t\t.navmenu > summary::-webkit-details-marker { display: none; }\n\t\t.navlink-plain:focus-visible, .navmenu > summary:focus-visible { outline: 2px solid #5eb98a; outline-offset: 2px; }\n\t\t.navcaret { font-size: 12px; color: #9aa0a8; }\n\t\t.navdrop { position: absolute; left: 0; top: calc(100% + 8px); z-index: 80; display: grid; gap: 2px; width: max-content; max-width: 340px; max-height: 78vh; overflow-y: auto; padding: 6px; background-color: #181a1f; border: 1px solid #2e3239; border-radius: 10px; box-shadow: 0 12px 28px rgba(0,0,0,0.45); }\n\t\t.navdrop-wide { width: max-content; max-width: min(720px, 92vw); }\n\t\t.nav-database .navdrop, .nav-dataapi .navdrop { left: auto; right: 0; }\n\t\t.navclass-row { display: flex; align-items: center; gap: 10px; min-height: 32px; padding: 6px 10px; border-radius: 6px; color: #d6d9de; font-size: 13px; line-height: 1.3; text-decoration: none; }\n\t\t.navclass-row:hover { background-color: #23262c; color: #ffffff; }\n\t\t.navclass-row:focus-visible, .navrow-link:focus-visible { outline: 2px solid #5eb98a; outline-offset: -1px; background-color: #23262c; }\n\t\t.navgrid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2px 14px; }\n\t\t.navrow-link { display: flex; align-items: center; gap: 9px; min-height: 32px; padding: 6px 10px; border-radius: 6px; color: #d6d9de; font-size: 13px; line-height: 1.35; text-decoration: none; white-space: nowrap; overflow-wrap: break-word; word-break: normal; }\n\t\t.navrow-link:hover { background-color: #23262c; color: #ffffff; }\n\t\t.navrow-ic { width: 22px; height: 22px; flex: none; color: #8fb3e8; }\n\t\t.nav-menu-details { display: none; position: static; }\n\t\t.nav-menu-details > summary { display: inline-flex; align-items: center; gap: 4px; min-height: 40px; padding: 6px 11px; list-style: none; cursor: pointer; user-select: none; color: #e8e9ec; font-size: 13px; line-height: 1.3; border: 1px solid #2e3239; border-radius: 8px; }\n\t\t.nav-menu-details > summary::-webkit-details-marker { display: none; }\n\t\t.nav-menu-details > summary:focus-visible { outline: 2px solid #5eb98a; outline-offset: 2px; }\n\t\t.nav-menu-panel { position: absolute; right: 0; left: auto; top: calc(100% + 8px); z-index: 90; display: grid; gap: 4px; width: min(340px, calc(100vw - 24px)); max-height: 75vh; overflow-y: auto; padding: 10px; background-color: #181a1f; border: 1px solid #2e3239; border-radius: 10px; box-shadow: 0 14px 30px rgba(0,0,0,0.5); }\n\t\t.navdrawer-link { display: flex; align-items: center; min-height: 38px; padding: 9px 10px; border-radius: 6px; color: #d6d9de; font-size: 14px; line-height: 1.3; text-decoration: none; overflow-wrap: break-word; word-break: normal; }\n\t\t.navdrawer-link:hover { background-color: #23262c; color: #ffffff; }\n\t\t.navdrawer-link:focus-visible { outline: 2px solid #5eb98a; outline-offset: -2px; background-color: #23262c; }\n\t\t.navdrawer-group { font-size: 12px; font-weight: 600; color: #9aa0a8; padding: 10px 10px 4px; letter-spacing: 0.02em; }\n\t\t.navdrawer-build-body { padding: 2px 10px 8px; display: flex; flex-direction: column; gap: 4px; font-size: 12px; line-height: 1.4; color: #b0b6be; }\n\t\t.navdrawer-build-body div { display: flex; justify-content: space-between; gap: 10px; }\n\t\t.navdrawer-build-body b { color: #e8e9ec; font-weight: 600; text-align: right; }\n\t\t.build-drawer { position: relative; display: block; flex: none; }\n\t\t.build-drawer > summary.build-chip { display: inline-flex; align-items: center; list-style: none; cursor: pointer; user-select: none; padding: 4px 9px; background-color: transparent; border: 1px solid #2e3239; border-radius: 999px; color: #b0b6be; font-size: 12px; line-height: 1.3; white-space: nowrap; }\n\t\t.build-drawer > summary.build-chip::-webkit-details-marker { display: none; }\n\t\t.build-drawer > summary.build-chip:hover { color: #e8e9ec; }\n\t\t.build-drawer > summary.build-chip:focus-visible { outline: 2px solid #5eb98a; outline-offset: 2px; }\n\t\t.drawer-inner { position: absolute; right: 0; top: calc(100% + 8px); z-index: 70; display: flex; flex-direction: column; gap: 6px; width: 270px; padding: 12px; background-color: #181a1f; border: 1px solid #23262c; border-radius: 10px; box-shadow: 0 12px 28px rgba(0,0,0,0.45); color: #b0b6be; font-size: 12px; line-height: 1.45; }\n\t\t.drawer-inner > div { display: flex; justify-content: space-between; gap: 10px; }\n\t\t.drawer-inner span { color: #b0b6be; }\n\t\t.drawer-inner b { color: #e8e9ec; font-weight: 600; text-align: right; }\n\t\t.footer-surfaces-details { display: block; }\n\t\t.footer-surfaces-details > summary { list-style: none; cursor: pointer; user-select: none; font-size: 12px; line-height: 1.4; color: #b0b6be; padding: 4px 8px; min-height: 28px; display: inline-flex; align-items: center; gap: 5px; border-radius: 8px; }\n\t\t.footer-surfaces-details > summary::-webkit-details-marker { display: none; }\n\t\t.footer-surfaces-details > summary:hover { color: #e8e9ec; }\n\t\t.footer-surfaces-details > summary:focus-visible { outline: 2px solid #5eb98a; outline-offset: 2px; }\n\t\t.footer-surfaces-details > summary svg { transition: transform 0.15s ease; }\n\t\t.footer-surfaces-details[open] > summary svg { transform: rotate(180deg); }\n\t\t.footer-surfaces-details > .footer-flat { margin-top: 8px; justify-content: center; }\n\t\t.footer-flat { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 14px; list-style: none; padding: 0; margin: 0; }\n\t\t.footer-flat a { font-size: 12px; line-height: 1.4; color: #b0b6be; display: inline-block; padding: 2px 0; }\n\t\t.footer-flat a:hover { color: #e8e9ec; text-decoration: underline; }\n\t\t@media (max-width: 1023px) {\n\t\t\tnav.site-nav { padding: 6px 16px; }\n\t\t\t.nav-inner { gap: 10px; }\n\t\t\t.nav-bar-links { display: none; }\n\t\t\t.nav-menu-details { display: block; margin-left: auto; }\n\t\t\t.navgrid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }\n\t\t}\n\t\t@media (max-width: 767px) {\n\t\t\tnav.site-nav { padding: 6px 12px; }\n\t\t\t.navomniwrap { flex: 1 1 auto; min-width: 0; max-width: none; }\n\t\t\t.navomniwrap form { padding: 0 3px 0 10px; gap: 4px; }\n\t\t\t.nav-menu-details { margin-left: 0; flex: none; }\n\t\t\t.build-drawer { display: none; }\n\t\t\t.nav-submit { width: 30px; min-width: 30px; height: 30px; min-height: 30px; padding: 0; }\n\t\t\t.nav-submit-label { display: none; }\n\t\t}\n\t</style>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 1, "<style type=\"text/css\">\n\t\tnav.site-nav { position: sticky; top: 0; z-index: 50; display: flex; flex-wrap: nowrap; align-items: center; background-color: #1c130d; border-bottom: 1px solid #4e3b22; height: 58px; min-height: 0; padding: 0 24px; margin: 0; width: 100%; box-sizing: border-box; }\n\t\t.nav-inner { position: relative; display: flex; flex-wrap: nowrap; align-items: center; gap: 14px; width: 100%; max-width: 1280px; margin: 0 auto; padding: 0; min-width: 0; }\n\t\t.logo, .brand { flex: none; display: inline-flex; align-items: baseline; gap: 9px; font-family: \"Source Serif 4\", Georgia, \"Times New Roman\", serif; font-size: 21px; font-weight: 700; line-height: 1.1; letter-spacing: 0.005em; color: #e3c794; white-space: nowrap; text-decoration: none; border: none; padding: 0; }\n\t\t.logo small, .brand small { font-family: system-ui, \"Segoe UI\", Tahoma, sans-serif; font-size: 12px; font-weight: 400; color: #a3927a; letter-spacing: 0.08em; text-transform: uppercase; white-space: nowrap; }\n\t\t.logo:hover, .brand:hover { color: #e3c794; text-decoration: none; }\n\t\t.logo:hover small, .brand:hover small { color: #ead9b8; }\n\t\t.logo:focus-visible, .brand:focus-visible { outline: 2px solid #c9a86a; outline-offset: 4px; border-radius: 2px; }\n\t\t.navomniwrap { position: relative; display: flex; align-items: center; flex: 0 1 480px; min-width: 140px; max-width: 480px; margin-left: 8px; }\n\t\t.navomniwrap form { display: flex; align-items: center; width: 100%; height: 38px; margin: 0; padding: 3px 4px 3px 14px; gap: 6px; box-sizing: border-box; background-color: #2a1d12; border: 1px solid #4e3b22; border-radius: 999px; transition: border-color 150ms; }\n\t\t.navomniwrap form:focus-within { border-color: #c9a86a; box-shadow: 0 0 0 2px rgba(201,168,106,.32); }\n\t\t.nav-q { flex: 1 1 auto; min-width: 0; width: 100%; height: 30px; padding: 0; margin: 0; background-color: transparent; border: 0; box-shadow: none; color: #ead9b8; font-family: system-ui, \"Segoe UI\", Tahoma, sans-serif; font-size: 13px; line-height: 1.3; outline: none; appearance: none; }\n\t\t.nav-q::placeholder { color: #a3927a; opacity: 1; }\n\t\t.nav-q::-webkit-search-cancel-button { -webkit-appearance: none; appearance: none; }\n\t\t.nav-q:focus-visible { outline: none; }\n\t\t.nav-submit { display: inline-flex; align-items: center; justify-content: center; gap: 4px; flex: none; width: auto; height: auto; min-height: 0; padding: 6px 12px; margin: 0; background-color: #a33a22; background-image: none; border: 0; border-radius: 999px; color: #f6e9d4; cursor: pointer; font-family: system-ui, \"Segoe UI\", Tahoma, sans-serif; font-size: 12px; font-weight: 700; line-height: 1.2; letter-spacing: 0.08em; box-shadow: none; --btn-color: #a33a22; --btn-bg: #a33a22; --btn-fg: #f6e9d4; }\n\t\t.nav-submit:hover, .nav-submit.ask, .nav-submit.ask:hover { background-color: #a33a22; background-image: none; color: #f6e9d4; }\n\t\t.nav-submit:hover { box-shadow: inset 0 0 0 2px rgba(246,233,212,.45); }\n\t\t.nav-submit:focus-visible { outline: 2px solid #c9a86a; outline-offset: 2px; }\n\t\t.nav-submit-label { display: inline; font-size: 12px; }\n\t\t.nav-bar-links { display: flex; flex-wrap: nowrap; align-items: center; gap: 6px; margin-left: auto; font-family: system-ui, \"Segoe UI\", Tahoma, sans-serif; font-size: 13px; }\n\t\t.navlink-plain, .navmenu > summary { display: inline-flex; align-items: center; gap: 4px; min-height: 34px; height: 34px; padding: 6px 8px; border-radius: 0; box-sizing: border-box; background-color: transparent; color: #a3927a; font-family: system-ui, \"Segoe UI\", Tahoma, sans-serif; font-size: 13px; font-weight: 500; line-height: 1.3; text-decoration: none; white-space: nowrap; border: none; border-bottom: 2px solid transparent; }\n\t\t.navlink-plain:hover, .navmenu > summary:hover { background-color: transparent; color: #e3c794; }\n\t\t.navlink-plain.on, .navlink-plain[aria-current=\"page\"], .navmenu[open] > summary { color: #ead9b8; border-bottom-color: #c9a86a; background-color: transparent; }\n\t\t.navlink-plain:focus-visible, .navmenu > summary:focus-visible { outline: 2px solid #c9a86a; outline-offset: 2px; color: #e3c794; }\n\t\t.navmenu { position: relative; }\n\t\t.navmenu > summary { list-style: none; cursor: pointer; user-select: none; }\n\t\t.navmenu > summary::-webkit-details-marker { display: none; }\n\t\t.navcaret { font-size: 12px; color: #a3927a; }\n\t\t.navdrop { position: absolute; left: 0; top: calc(100% + 8px); z-index: 80; display: grid; gap: 2px; width: max-content; max-width: 340px; max-height: 78vh; overflow-y: auto; padding: 6px; box-sizing: border-box; background-color: #201a14; border: 1px solid #4e3b22; border-radius: 8px; box-shadow: 0 16px 36px rgba(0,0,0,0.6); color: #ead9b8; }\n\t\t.navdrop-wide { width: max-content; max-width: min(720px, 92vw); }\n\t\t.nav-database .navdrop, .nav-dataapi .navdrop { left: auto; right: 0; }\n\t\t.navclass-row { display: flex; align-items: center; gap: 10px; min-height: 32px; padding: 6px 10px; border-radius: 4px; color: #ead9b8; font-size: 13px; line-height: 1.3; text-decoration: none; }\n\t\t.navclass-row:hover { background-color: #2a2218; color: #e3c794; }\n\t\t.navclass-row:focus-visible, .navrow-link:focus-visible { outline: 2px solid #c9a86a; outline-offset: -2px; background-color: #2a2218; color: #e3c794; }\n\t\t.navgrid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2px 14px; }\n\t\t.navrow-link { display: flex; align-items: center; gap: 9px; min-height: 32px; padding: 6px 10px; border-radius: 4px; color: #ead9b8; font-size: 13px; line-height: 1.35; text-decoration: none; white-space: nowrap; overflow-wrap: break-word; word-break: normal; }\n\t\t.navrow-link:hover { background-color: #2a2218; color: #e3c794; }\n\t\t.navrow-ic { width: 22px; height: 22px; flex: none; color: #c9a86a; }\n\t\t.nav-menu-details { display: none; position: static; }\n\t\t.nav-menu-details > summary { display: inline-flex; align-items: center; gap: 4px; min-height: 36px; height: 36px; padding: 5px 10px; border-radius: 6px; list-style: none; cursor: pointer; user-select: none; color: #ead9b8; background-color: transparent; font-size: 13px; line-height: 1.3; border: 1px solid #4e3b22; }\n\t\t.nav-menu-details > summary:hover { background-color: #241811; color: #e3c794; }\n\t\t.nav-menu-details > summary::-webkit-details-marker { display: none; }\n\t\t.nav-menu-details > summary:focus-visible { outline: 2px solid #c9a86a; outline-offset: 2px; }\n\t\t.nav-menu-panel { position: absolute; right: 0; left: auto; top: calc(100% + 8px); z-index: 90; display: grid; gap: 2px; width: min(340px, calc(100vw - 24px)); max-width: calc(100vw - 24px); max-height: 75vh; overflow-y: auto; overflow-x: hidden; padding: 10px; box-sizing: border-box; background-color: #201a14; border: 1px solid #4e3b22; border-radius: 8px; box-shadow: 0 16px 36px rgba(0,0,0,0.6); }\n\t\t.navdrawer-link { display: flex; align-items: center; min-height: 36px; padding: 8px 10px; border-radius: 4px; color: #ead9b8; font-size: 13px; line-height: 1.3; text-decoration: none; overflow-wrap: break-word; word-break: normal; }\n\t\t.navdrawer-link:hover { background-color: #2a2218; color: #e3c794; }\n\t\t.navdrawer-link:focus-visible { outline: 2px solid #c9a86a; outline-offset: -2px; background-color: #2a2218; }\n\t\t.navdrawer-group { font-size: 12px; font-weight: 700; color: #a3927a; padding: 10px 10px 4px; letter-spacing: 0.08em; text-transform: uppercase; }\n\t\t.navdrawer-build-body { padding: 2px 10px 8px; display: flex; flex-direction: column; gap: 4px; font-size: 12px; line-height: 1.4; color: #a3927a; }\n\t\t.navdrawer-build-body div { display: flex; justify-content: space-between; gap: 10px; }\n\t\t.navdrawer-build-body b { color: #ead9b8; font-weight: 600; text-align: right; }\n\t\t.build-drawer { position: relative; display: block; flex: none; margin: 0; }\n\t\t.build-drawer > summary.build-chip { display: inline-flex; align-items: center; list-style: none; cursor: pointer; user-select: none; margin: 0; padding: 5px 10px; height: auto; min-height: 30px; box-sizing: border-box; background-color: transparent; border: 1px solid #4e3b22; border-radius: 999px; color: #a3927a; font-family: system-ui, \"Segoe UI\", Tahoma, sans-serif; font-size: 12px; line-height: 1.3; white-space: nowrap; }\n\t\t.build-drawer > summary.build-chip::-webkit-details-marker { display: none; }\n\t\t.build-drawer > summary.build-chip:hover { color: #e3c794; background-color: transparent; }\n\t\t.build-drawer > summary.build-chip:focus-visible { outline: 2px solid #c9a86a; outline-offset: 2px; }\n\t\t.drawer-inner { position: absolute; right: 0; top: calc(100% + 8px); z-index: 70; display: flex; flex-direction: column; gap: 6px; width: 270px; padding: 12px; box-sizing: border-box; background-color: #201a14; border: 1px solid #4e3b22; border-radius: 8px; box-shadow: 0 16px 36px rgba(0,0,0,0.6); color: #a3927a; font-size: 12px; line-height: 1.45; }\n\t\t.drawer-inner > div { display: flex; justify-content: space-between; gap: 10px; }\n\t\t.drawer-inner span { color: #a3927a; }\n\t\t.drawer-inner b { color: #ead9b8; font-weight: 600; text-align: right; }\n\t\t.footer-surfaces-details { display: block; }\n\t\t.footer-surfaces-details > summary { list-style: none; cursor: pointer; user-select: none; font-family: system-ui, \"Segoe UI\", Tahoma, sans-serif; font-size: 12px; line-height: 1.4; color: #a3927a; padding: 4px 0; min-height: 28px; display: inline-flex; align-items: center; gap: 5px; border-radius: 4px; }\n\t\t.footer-surfaces-details > summary::-webkit-details-marker { display: none; }\n\t\t.footer-surfaces-details > summary:hover { color: #e3c794; }\n\t\t.footer-surfaces-details > summary:focus-visible { outline: 2px solid #c9a86a; outline-offset: 2px; }\n\t\t.footer-surfaces-details > summary svg { transition: transform 0.15s ease; }\n\t\t.footer-surfaces-details[open] > summary svg { transform: rotate(180deg); }\n\t\t.footer-surfaces-details > .footer-flat { margin-top: 6px; }\n\t\t.footer-flat { display: flex; flex-wrap: wrap; justify-content: flex-start; gap: 4px 14px; list-style: none; padding: 0; margin: 0; }\n\t\t.footer-flat a { font-size: 12px; line-height: 1.4; color: #a3927a; display: inline-block; padding: 2px 0; text-decoration: none; }\n\t\t.footer-flat a:hover { color: #e3c794; text-decoration: underline; }\n\t\t@media (max-width: 1023px) {\n\t\t\t.nav-bar-links { display: none; }\n\t\t\t.nav-menu-details { display: block; margin-left: auto; }\n\t\t\t.navgrid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }\n\t\t}\n\t\t@media (max-width: 1000px) {\n\t\t\tnav.site-nav { padding: 0 16px; height: 58px; }\n\t\t\t.nav-inner { gap: 10px; }\n\t\t\t.logo small, .brand small { display: none; }\n\t\t\t.navomniwrap { flex: 1 1 auto; min-width: 0; max-width: 520px; margin-left: 0; }\n\t\t}\n\t\t@media (max-width: 767px) {\n\t\t\tnav.site-nav { padding: 0 12px; height: 56px; }\n\t\t\t.logo, .brand { font-size: 19px; }\n\t\t\t.navomniwrap { flex: 1 1 auto; min-width: 0; max-width: none; margin-left: 0; }\n\t\t\t.navomniwrap form { padding: 0 4px 0 10px; gap: 4px; height: 36px; }\n\t\t\t.nav-menu-details { margin-left: 0; flex: none; }\n\t\t\t.build-drawer { display: none; }\n\t\t\t.nav-menu-details > summary { padding: 5px 8px; min-height: 34px; height: 34px; font-size: 12px; }\n\t\t\t.nav-submit { width: auto; min-width: 0; height: auto; min-height: 0; padding: 6px 8px; letter-spacing: 0.05em; }\n\t\t\t.nav-submit-label { display: inline; font-size: 12px; }\n\t\t}\n\t</style>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -62,7 +62,7 @@ func navGlyph(name string) templ.Component {
 				return templ_7745c5c3_Err
 			}
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 3, "<svg class=\"navrow-ic\" width=\"22\" height=\"22\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\" focusable=\"false\" style=\"width:22px;height:22px;flex:none;color:#8fb3e8\">")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 3, "<svg class=\"navrow-ic\" width=\"22\" height=\"22\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\" focusable=\"false\" style=\"width:22px;height:22px;flex:none;color:#c9a86a\">")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -216,7 +216,7 @@ func navGlyphRow(links []SurfaceLink) templ.Component {
 				var templ_7745c5c3_Var4 string
 				templ_7745c5c3_Var4, templ_7745c5c3_Err = templruntime.NewAttributeExpression(templ.SafeURL(l.Href)).ResolveURL(ctx)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/render/nav.templ`, Line: 174, Col: 55}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/render/nav.templ`, Line: 181, Col: 55}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var4)
 				if templ_7745c5c3_Err != nil {
@@ -237,7 +237,7 @@ func navGlyphRow(links []SurfaceLink) templ.Component {
 				var templ_7745c5c3_Var5 string
 				templ_7745c5c3_Var5, templ_7745c5c3_Err = templ.JoinStringErrs(l.Label)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/render/nav.templ`, Line: 176, Col: 20}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/render/nav.templ`, Line: 183, Col: 20}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var5))
 				if templ_7745c5c3_Err != nil {
@@ -255,7 +255,7 @@ func navGlyphRow(links []SurfaceLink) templ.Component {
 				var templ_7745c5c3_Var6 string
 				templ_7745c5c3_Var6, templ_7745c5c3_Err = templruntime.NewAttributeExpression(templ.SafeURL(l.Href)).ResolveURL(ctx)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/render/nav.templ`, Line: 179, Col: 55}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/render/nav.templ`, Line: 186, Col: 55}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var6)
 				if templ_7745c5c3_Err != nil {
@@ -276,7 +276,7 @@ func navGlyphRow(links []SurfaceLink) templ.Component {
 				var templ_7745c5c3_Var7 string
 				templ_7745c5c3_Var7, templ_7745c5c3_Err = templ.JoinStringErrs(l.Label)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/render/nav.templ`, Line: 181, Col: 20}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/render/nav.templ`, Line: 188, Col: 20}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var7))
 				if templ_7745c5c3_Err != nil {
@@ -313,7 +313,7 @@ func navCaret() templ.Component {
 		}
 		ctx = templ.InitializeContext(ctx)
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 37, "<svg width=\"10\" height=\"10\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\" focusable=\"false\" style=\"width:10px;height:10px;color:#9aa0a8\"><path d=\"M6 9l6 6 6-6\"></path></svg>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 37, "<svg width=\"10\" height=\"10\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\" focusable=\"false\" style=\"width:10px;height:10px;color:#a3927a\"><path d=\"M6 9l6 6 6-6\"></path></svg>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -345,7 +345,7 @@ func classIcon(c ClassNavItem) templ.Component {
 		var templ_7745c5c3_Var10 string
 		templ_7745c5c3_Var10, templ_7745c5c3_Err = templruntime.NewAttributeExpression(c.Color).Resolve(ctx)
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/render/nav.templ`, Line: 193, Col: 77}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/render/nav.templ`, Line: 200, Col: 77}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var10)
 		if templ_7745c5c3_Err != nil {
@@ -447,7 +447,7 @@ func ClassesMenu() templ.Component {
 			var templ_7745c5c3_Var12 string
 			templ_7745c5c3_Var12, templ_7745c5c3_Err = templruntime.NewAttributeExpression(templ.SafeURL(c.Href)).ResolveURL(ctx)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/render/nav.templ`, Line: 231, Col: 57}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/render/nav.templ`, Line: 238, Col: 57}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var12)
 			if templ_7745c5c3_Err != nil {
@@ -468,7 +468,7 @@ func ClassesMenu() templ.Component {
 			var templ_7745c5c3_Var13 string
 			templ_7745c5c3_Var13, templ_7745c5c3_Err = templ.JoinStringErrs(c.Name)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/render/nav.templ`, Line: 233, Col: 20}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/render/nav.templ`, Line: 240, Col: 20}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var13))
 			if templ_7745c5c3_Err != nil {
@@ -611,7 +611,7 @@ func MobileNavMenu(meta PageMeta) templ.Component {
 		var templ_7745c5c3_Var17 string
 		templ_7745c5c3_Var17, templ_7745c5c3_Err = templ.JoinStringErrs(buildLabel(meta.Build))
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/render/nav.templ`, Line: 278, Col: 32}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/render/nav.templ`, Line: 285, Col: 32}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var17))
 		if templ_7745c5c3_Err != nil {
@@ -629,7 +629,7 @@ func MobileNavMenu(meta PageMeta) templ.Component {
 			var templ_7745c5c3_Var18 string
 			templ_7745c5c3_Var18, templ_7745c5c3_Err = templ.JoinStringErrs(FormatInt(meta.StatementCount))
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/render/nav.templ`, Line: 283, Col: 41}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/render/nav.templ`, Line: 290, Col: 41}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var18))
 			if templ_7745c5c3_Err != nil {
@@ -652,7 +652,7 @@ func MobileNavMenu(meta PageMeta) templ.Component {
 			var templ_7745c5c3_Var19 string
 			templ_7745c5c3_Var19, templ_7745c5c3_Err = templruntime.NewAttributeExpression(templ.SafeURL(c.Href)).ResolveURL(ctx)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/render/nav.templ`, Line: 294, Col: 58}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/render/nav.templ`, Line: 301, Col: 58}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var19)
 			if templ_7745c5c3_Err != nil {
@@ -665,7 +665,7 @@ func MobileNavMenu(meta PageMeta) templ.Component {
 			var templ_7745c5c3_Var20 string
 			templ_7745c5c3_Var20, templ_7745c5c3_Err = templ.JoinStringErrs(c.Name)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/render/nav.templ`, Line: 294, Col: 69}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/render/nav.templ`, Line: 301, Col: 69}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var20))
 			if templ_7745c5c3_Err != nil {
@@ -688,7 +688,7 @@ func MobileNavMenu(meta PageMeta) templ.Component {
 			var templ_7745c5c3_Var21 string
 			templ_7745c5c3_Var21, templ_7745c5c3_Err = templ.JoinStringErrs(g.Title)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/render/nav.templ`, Line: 299, Col: 67}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/render/nav.templ`, Line: 306, Col: 67}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var21))
 			if templ_7745c5c3_Err != nil {
@@ -707,7 +707,7 @@ func MobileNavMenu(meta PageMeta) templ.Component {
 					var templ_7745c5c3_Var22 string
 					templ_7745c5c3_Var22, templ_7745c5c3_Err = templruntime.NewAttributeExpression(templ.SafeURL(l.Href)).ResolveURL(ctx)
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/render/nav.templ`, Line: 302, Col: 61}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/render/nav.templ`, Line: 309, Col: 61}
 					}
 					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var22)
 					if templ_7745c5c3_Err != nil {
@@ -720,7 +720,7 @@ func MobileNavMenu(meta PageMeta) templ.Component {
 					var templ_7745c5c3_Var23 string
 					templ_7745c5c3_Var23, templ_7745c5c3_Err = templ.JoinStringErrs(l.Label)
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/render/nav.templ`, Line: 302, Col: 99}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/render/nav.templ`, Line: 309, Col: 99}
 					}
 					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var23))
 					if templ_7745c5c3_Err != nil {
@@ -738,7 +738,7 @@ func MobileNavMenu(meta PageMeta) templ.Component {
 					var templ_7745c5c3_Var24 string
 					templ_7745c5c3_Var24, templ_7745c5c3_Err = templruntime.NewAttributeExpression(templ.SafeURL(l.Href)).ResolveURL(ctx)
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/render/nav.templ`, Line: 304, Col: 61}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/render/nav.templ`, Line: 311, Col: 61}
 					}
 					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var24)
 					if templ_7745c5c3_Err != nil {
@@ -751,7 +751,7 @@ func MobileNavMenu(meta PageMeta) templ.Component {
 					var templ_7745c5c3_Var25 string
 					templ_7745c5c3_Var25, templ_7745c5c3_Err = templ.JoinStringErrs(l.Label)
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/render/nav.templ`, Line: 304, Col: 73}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/render/nav.templ`, Line: 311, Col: 73}
 					}
 					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var25))
 					if templ_7745c5c3_Err != nil {
@@ -781,7 +781,7 @@ func MobileNavMenu(meta PageMeta) templ.Component {
 				var templ_7745c5c3_Var26 string
 				templ_7745c5c3_Var26, templ_7745c5c3_Err = templruntime.NewAttributeExpression(templ.SafeURL(l.Href)).ResolveURL(ctx)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/render/nav.templ`, Line: 312, Col: 59}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/render/nav.templ`, Line: 319, Col: 59}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var26)
 				if templ_7745c5c3_Err != nil {
@@ -794,7 +794,7 @@ func MobileNavMenu(meta PageMeta) templ.Component {
 				var templ_7745c5c3_Var27 string
 				templ_7745c5c3_Var27, templ_7745c5c3_Err = templ.JoinStringErrs(l.Label)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/render/nav.templ`, Line: 312, Col: 97}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/render/nav.templ`, Line: 319, Col: 97}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var27))
 				if templ_7745c5c3_Err != nil {
@@ -812,7 +812,7 @@ func MobileNavMenu(meta PageMeta) templ.Component {
 				var templ_7745c5c3_Var28 string
 				templ_7745c5c3_Var28, templ_7745c5c3_Err = templruntime.NewAttributeExpression(templ.SafeURL(l.Href)).ResolveURL(ctx)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/render/nav.templ`, Line: 314, Col: 59}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/render/nav.templ`, Line: 321, Col: 59}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var28)
 				if templ_7745c5c3_Err != nil {
@@ -825,7 +825,7 @@ func MobileNavMenu(meta PageMeta) templ.Component {
 				var templ_7745c5c3_Var29 string
 				templ_7745c5c3_Var29, templ_7745c5c3_Err = templ.JoinStringErrs(l.Label)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/render/nav.templ`, Line: 314, Col: 71}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/render/nav.templ`, Line: 321, Col: 71}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var29))
 				if templ_7745c5c3_Err != nil {
@@ -887,7 +887,7 @@ func FooterSurfaces() templ.Component {
 				var templ_7745c5c3_Var31 string
 				templ_7745c5c3_Var31, templ_7745c5c3_Err = templruntime.NewAttributeExpression(templ.SafeURL(l.Href)).ResolveURL(ctx)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/render/nav.templ`, Line: 329, Col: 38}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/render/nav.templ`, Line: 336, Col: 38}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var31)
 				if templ_7745c5c3_Err != nil {
@@ -900,7 +900,7 @@ func FooterSurfaces() templ.Component {
 				var templ_7745c5c3_Var32 string
 				templ_7745c5c3_Var32, templ_7745c5c3_Err = templ.JoinStringErrs(l.Label)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/render/nav.templ`, Line: 329, Col: 76}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/render/nav.templ`, Line: 336, Col: 76}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var32))
 				if templ_7745c5c3_Err != nil {
@@ -918,7 +918,7 @@ func FooterSurfaces() templ.Component {
 				var templ_7745c5c3_Var33 string
 				templ_7745c5c3_Var33, templ_7745c5c3_Err = templruntime.NewAttributeExpression(templ.SafeURL(l.Href)).ResolveURL(ctx)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/render/nav.templ`, Line: 331, Col: 38}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/render/nav.templ`, Line: 338, Col: 38}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var33)
 				if templ_7745c5c3_Err != nil {
@@ -931,7 +931,7 @@ func FooterSurfaces() templ.Component {
 				var templ_7745c5c3_Var34 string
 				templ_7745c5c3_Var34, templ_7745c5c3_Err = templ.JoinStringErrs(l.Label)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/render/nav.templ`, Line: 331, Col: 50}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/render/nav.templ`, Line: 338, Col: 50}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var34))
 				if templ_7745c5c3_Err != nil {
@@ -947,7 +947,20 @@ func FooterSurfaces() templ.Component {
 				return templ_7745c5c3_Err
 			}
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 102, "</ul></details><div class=\"text-xs text-base-content/70\" style=\"font-size:12px\">Computed from game data — nothing made up.</div></div>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 102, "</ul><p class=\"sp-disclaimer\">")
+		if templ_7745c5c3_Err != nil {
+			return templ_7745c5c3_Err
+		}
+		var templ_7745c5c3_Var35 string
+		templ_7745c5c3_Var35, templ_7745c5c3_Err = templ.JoinStringErrs(FooterDisclaimer)
+		if templ_7745c5c3_Err != nil {
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/render/nav.templ`, Line: 343, Col: 46}
+		}
+		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var35))
+		if templ_7745c5c3_Err != nil {
+			return templ_7745c5c3_Err
+		}
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 103, "</p></details><div class=\"footer-trust\" style=\"font-size:12px\">Computed from game data — nothing made up.</div></div>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
