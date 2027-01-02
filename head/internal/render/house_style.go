@@ -99,6 +99,13 @@ a:focus-visible,button:focus-visible,summary:focus-visible,select:focus-visible{
 .sp .grid tbody tr:hover td,.sp table.grid tbody tr:hover td{background-color:rgba(201,168,106,.045)}
 .sp .grid td.num,.sp .grid th.num,.sp table.grid td.num,.sp table.grid th.num{text-align:right;font-family:var(--mono);font-variant-numeric:tabular-nums}
 .sp .grid td.muted,.sp table.grid td.muted{color:var(--ink-2)}
+
+/* Reset legacy Tailwind .grid{display:grid} on house tables (later rule wins cascade) */
+.sp table.grid, .sp .grid:is(table) { display: table; width: 100%; border-collapse: collapse; }
+.sp table.grid > thead { display: table-header-group; }
+.sp table.grid > tbody { display: table-row-group; }
+.sp table.grid tr { display: table-row; }
+.sp table.grid th, .sp table.grid td { display: table-cell; }
 .sp .icon{width:22px;height:22px;border-radius:3px;border:1px solid var(--rule-2);background-color:#221b11;display:inline-block;vertical-align:-4px;margin-right:8px}
 .sp .icon.lg{width:56px;height:56px;border-radius:4px}
 .sp .hero-row{display:flex;gap:16px;align-items:center;flex-wrap:wrap;min-width:0}
