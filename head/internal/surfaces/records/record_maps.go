@@ -776,7 +776,7 @@ func buildNPCOrObjectLocations(
 			if len(byArea[a]) == 1 {
 				pointWord = "point"
 			}
-			m.Note = fmt.Sprintf("1 pin for %d verified zone %s here (%d total) · world:questie", len(byArea[a]), pointWord, total)
+			m.Note = fmt.Sprintf("1 pin for %d verified zone %s here (%d total)", len(byArea[a]), pointWord, total)
 			sec.PrimaryMap = &m
 		} else {
 			sec.OtherZones = append(sec.OtherZones, LinkedEntity{Href: fmt.Sprintf("/zones/%d", a), Name: zi.Name})
@@ -1002,7 +1002,7 @@ func buildQuestLocations(
 		if hasObjectivePin {
 			m.Legend += " · O kill objective"
 		}
-		m.Note = fmt.Sprintf("%s · world:questie", pinCountPhrase(len(m.Pins)))
+		m.Note = pinCountPhrase(len(m.Pins))
 		out.Maps = append(out.Maps, m)
 	}
 
@@ -2295,14 +2295,10 @@ func buildItemSourceMap(
 		return nil, err
 	}
 	npcSet := map[int64]bool{}
-	layerSet := map[string]bool{}
 	var npcIDs []int64
-	addSrc := func(r itemSourceRaw, layer string) {
+	addSrc := func(r itemSourceRaw) {
 		if r.SourceKind != "npc" || r.SourceID <= 0 {
 			return
-		}
-		if layer != "" {
-			layerSet[layer] = true
 		}
 		if !npcSet[r.SourceID] {
 			npcSet[r.SourceID] = true
@@ -2317,15 +2313,15 @@ func buildItemSourceMap(
 		case "designed", "recorded":
 			if arr, ok := decodeJSONArray[itemSourceRaw](st.ValueJSON); ok {
 				for _, r := range arr {
-					addSrc(r, st.Layer)
+					addSrc(r)
 				}
 			}
 		case "chance":
 			if obj, ok := decodeSingleItemSource(st.ValueJSON); ok {
-				addSrc(obj, st.Layer)
+				addSrc(obj)
 			} else if arr, ok := decodeJSONArray[itemSourceRaw](st.ValueJSON); ok {
 				for _, r := range arr {
-					addSrc(r, st.Layer)
+					addSrc(r)
 				}
 			}
 		}
@@ -2333,7 +2329,7 @@ func buildItemSourceMap(
 	sort.Slice(npcIDs, func(i, j int) bool { return npcIDs[i] < npcIDs[j] })
 	vm.TotalSourceNPCs = len(npcIDs)
 	if len(npcIDs) == 0 {
-		vm.Caption = "No verified world:questie source positions to map for this item; no NPC item-source rows recorded."
+		vm.Caption = "No NPC source locations to map for this item yet."
 		return vm, nil
 	}
 	idStrs := make([]string, 0, len(npcIDs))
@@ -2359,7 +2355,7 @@ func buildItemSourceMap(
 	vm.PositionedNPCs = len(positionedSet)
 	areaIDs := rankedAreaIDs(byArea)
 	if len(areaIDs) == 0 {
-		vm.Caption = "No verified world:questie source positions to map for this item; see Sources table below for item-source rows or data absence."
+		vm.Caption = "No mapped locations for this item's NPC sources; see How to obtain below."
 		return vm, nil
 	}
 	loadIDs := areaIDs
@@ -2380,7 +2376,7 @@ func buildItemSourceMap(
 		zi := zinfos[a]
 		m := newRecordMapVM(a, zi.Name, zi.UIMapID, build, nil)
 		buildSourceMapPins(&m, byArea[a], candidates, cap, "#e8c15a", allNames, drawnSet)
-		m.Note = fmt.Sprintf("Showing %d of %d positioned source NPCs in this zone (%s) · world:questie", len(m.Pins), len(byArea[a]), pinCountPhrase(len(m.Pins)))
+		m.Note = fmt.Sprintf("Showing %d of %d positioned NPCs in this zone", len(m.Pins), len(byArea[a]))
 		vm.Maps = append(vm.Maps, m)
 	}
 	area1 := areaIDs[0]
@@ -2405,18 +2401,8 @@ func buildItemSourceMap(
 		}
 	}
 	vm.DrawnNPCs = len(drawnSet)
-	layers := make([]string, 0, len(layerSet))
-	for l := range layerSet {
-		layers = append(layers, l)
-	}
-	sort.Strings(layers)
-	layersTxt := strings.Join(layers, ", ")
-	if layersTxt == "" {
-		layersTxt = "unlabeled item_source rows"
-	}
-	vm.Caption = fmt.Sprintf("Drawn %d of %d positioned source NPCs (%d not drawn on these maps; full list in Sources table).",
+	vm.Caption = fmt.Sprintf("Showing %d of %d positioned NPC sources on these maps (%d not shown on these maps).",
 		vm.DrawnNPCs, vm.PositionedNPCs, vm.PositionedNPCs-vm.DrawnNPCs)
-	vm.CaptionProv = fmt.Sprintf("NPC sources from community item_source layers (%s); positions are world:questie spawn points, not Forever-addon observed drop locations.", layersTxt)
 	return vm, nil
 }
 
@@ -2463,7 +2449,7 @@ func buildSpellTrainerMap(
 	sort.Slice(npcIDs, func(i, j int) bool { return npcIDs[i] < npcIDs[j] })
 	vm.TotalTrainers = len(npcIDs)
 	if len(npcIDs) == 0 {
-		vm.Caption = "No verified world:questie positions for this spell's recorded trainers (no trainer_service rows recorded)."
+		vm.Caption = "No trainer locations recorded for this spell."
 		return vm, nil
 	}
 	idStrs := make([]string, 0, len(npcIDs))
@@ -2489,7 +2475,7 @@ func buildSpellTrainerMap(
 	vm.PositionedCount = len(positionedSet)
 	areaIDs := rankedAreaIDs(byArea)
 	if len(areaIDs) == 0 {
-		vm.Caption = "No verified world:questie positions for this spell's recorded trainers"
+		vm.Caption = "No trainer locations mapped on these maps."
 		return vm, nil
 	}
 	loadIDs := areaIDs
@@ -2506,13 +2492,13 @@ func buildSpellTrainerMap(
 		m := newRecordMapVM(a, zi.Name, zi.UIMapID, build, nil)
 		// One pin per trainer on that zone (50 safety cap).
 		buildSourceMapPins(&m, byArea[a], sortedNPCsOfArea(byArea[a]), 50, "#5eb98a", allNames, drawnSet)
-		m.Note = fmt.Sprintf("%s · world:questie", pinCountPhrase(len(m.Pins)))
+		m.Note = pinCountPhrase(len(m.Pins))
 		vm.Maps = append(vm.Maps, m)
 	}
 	vm.PlottedCount = len(drawnSet)
-	vm.Caption = fmt.Sprintf("%d mapped of %d trainers in world:questie", vm.PlottedCount, vm.TotalTrainers)
+	vm.Caption = fmt.Sprintf("%d of %d trainers mapped on these maps", vm.PlottedCount, vm.TotalTrainers)
 	if rem := vm.TotalTrainers - vm.PlottedCount; rem > 0 {
-		vm.Caption += fmt.Sprintf("; %d trainer(s) lack verified zone-percent points on these maps (Polestar-only or off drawn zones) and are unplotted", rem)
+		vm.Caption += fmt.Sprintf("; %d not shown on these maps", rem)
 	}
 	return vm, nil
 }
