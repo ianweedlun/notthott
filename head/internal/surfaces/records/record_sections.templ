@@ -1475,3 +1475,77 @@ templ NPCProfessionRanksSection(s NPCProfessionRanksVM) {
 		}
 	</section>
 }
+
+templ npcTaughtSpellsProvenance(s NPCTaughtSpellsVM) {
+	<div class="text-xs space-y-1">
+		<div class="font-mono">{ taughtSpellsProvLine(s) }</div>
+		if s.Source != "" {
+			<div class="font-mono">Source: { s.Source }</div>
+		}
+		if s.Attribution != "" {
+			<p class="text-xs text-base-content/70">{ s.Attribution }</p>
+		}
+	</div>
+}
+
+func taughtSpellsProvLine(s NPCTaughtSpellsVM) string {
+	if s.Build != "" && s.LayerText != "" {
+		return s.LayerText + " · build " + s.Build
+	}
+	if s.LayerText != "" {
+		return s.LayerText
+	}
+	if s.Build != "" {
+		return "build " + s.Build
+	}
+	return "PostgreSQL trainer_service.trainers"
+}
+
+templ npcTaughtSpellRows(rows []NPCTaughtSpellRowVM) {
+	<ul class="taught-spells-list list-none m-0 p-0 space-y-1.5 text-sm">
+		for _, r := range rows {
+			<li class="taught-spell-row flex flex-wrap items-center gap-x-2 gap-y-0.5" data-taught-spell-row="1" data-spell-id={ fmt.Sprintf("%d", r.SpellID) }>
+				<div class="ic-cell">
+					if r.IconID > 0 && browseIconAvailable(r.IconID) {
+						<img class="rec-row-ic" src={ fmt.Sprintf("/icons/%d.png", r.IconID) } alt="" width="22" height="22" loading="lazy"/>
+					}
+					<span class="min-w-0">@detailRecordLink(r.Link.Href, r.Link.Name, nil)</span>
+				</div>
+				if meta := taughtSpellMetaText(r); meta != "" {
+					<span class="taught-spell-meta text-xs text-base-content/65 tabular-nums">{ meta }</span>
+				}
+			</li>
+		}
+	</ul>
+}
+
+templ NPCTaughtSpellsSection(s NPCTaughtSpellsVM) {
+	<section id="taught-spells" data-section="taught-spells" aria-label="Spells taught" class="rec-sec sec-card space-y-3">
+		<div class="flex flex-wrap items-baseline justify-between gap-2">
+			<h2 class="rec-h2">Spells taught</h2>
+			<span class="text-xs text-base-content/70">{ pluralCount(s.Total, "spell", "spells") }</span>
+		</div>
+		<div class="rec-tbl-wrap">
+			@npcTaughtSpellRows(taughtSpellsPreviewRows(s))
+			if len(taughtSpellsOverflowRows(s)) > 0 {
+				<details class="record-more-rows text-xs mt-2">
+					<summary>All { s.Total } spells taught</summary>
+					<div class="mt-2">
+						@npcTaughtSpellRows(taughtSpellsOverflowRows(s))
+					</div>
+				</details>
+			}
+		</div>
+		<div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+			<a class="link link-primary" href={ templ.SafeURL(s.TrainerHref) }>Full trainer page</a>
+		</div>
+		if sectionProvenanceInline(ctx) {
+			<details class="record-section-prov text-xs">
+				<summary>Sources &amp; provenance</summary>
+				@npcTaughtSpellsProvenance(s)
+			</details>
+		} else {
+			{{ render.CollectPageProvExtra(ctx, "npc-taught-spells-prov", npcTaughtSpellsProvenance(s)) }}
+		}
+	</section>
+}

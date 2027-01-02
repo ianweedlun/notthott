@@ -428,13 +428,16 @@ templ recNPCDetail(vm DetailViewModel) {
 			}
 		</div>
 	}
-	if vm.NPCServices != nil || vm.NPCProfessionRanks != nil || vm.NPCQuests != nil {
+	if vm.NPCServices != nil || vm.NPCProfessionRanks != nil || vm.NPCQuests != nil || vm.NPCTaughtSpells != nil {
 		<div class="sec-flow rec-extra-flow">
 			if vm.NPCServices != nil {
 				@NPCServicesSection(*vm.NPCServices)
 			}
 			if vm.NPCProfessionRanks != nil {
 				@NPCProfessionRanksSection(*vm.NPCProfessionRanks)
+			}
+			if vm.NPCTaughtSpells != nil && len(vm.NPCTaughtSpells.Entries) > 0 {
+				@NPCTaughtSpellsSection(*vm.NPCTaughtSpells)
 			}
 			if vm.NPCQuests != nil {
 				@W7NPCQuestsSection(*vm.NPCQuests)

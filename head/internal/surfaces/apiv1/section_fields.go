@@ -116,6 +116,7 @@ func attachSectionFields(ctx context.Context, store Store, kind, id string, ownS
 			attachSectionNpcProfessionRanks(ctx, store, id, fields)
 			attachSectionNpcVendorStock(ctx, store, id, fields)
 			attachSectionNpcLoot(ctx, store, id, fields)
+			attachSectionNpcTaughtSpells(ctx, store, id, fields)
 		}
 		if kind == "object" {
 			attachSectionObjectStarterQuests(ctx, store, id, fields)

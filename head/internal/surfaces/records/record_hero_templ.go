@@ -1714,7 +1714,7 @@ func recNPCDetail(vm DetailViewModel) templ.Component {
 				return templ_7745c5c3_Err
 			}
 		}
-		if vm.NPCServices != nil || vm.NPCProfessionRanks != nil || vm.NPCQuests != nil {
+		if vm.NPCServices != nil || vm.NPCProfessionRanks != nil || vm.NPCQuests != nil || vm.NPCTaughtSpells != nil {
 			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 136, "<div class=\"sec-flow rec-extra-flow\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
@@ -1727,6 +1727,12 @@ func recNPCDetail(vm DetailViewModel) templ.Component {
 			}
 			if vm.NPCProfessionRanks != nil {
 				templ_7745c5c3_Err = NPCProfessionRanksSection(*vm.NPCProfessionRanks).Render(ctx, templ_7745c5c3_Buffer)
+				if templ_7745c5c3_Err != nil {
+					return templ_7745c5c3_Err
+				}
+			}
+			if vm.NPCTaughtSpells != nil && len(vm.NPCTaughtSpells.Entries) > 0 {
+				templ_7745c5c3_Err = NPCTaughtSpellsSection(*vm.NPCTaughtSpells).Render(ctx, templ_7745c5c3_Buffer)
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
@@ -1788,7 +1794,7 @@ func recVendorDetail(vm DetailViewModel) templ.Component {
 		var templ_7745c5c3_Var59 string
 		templ_7745c5c3_Var59, templ_7745c5c3_Err = templ.JoinStringErrs(vm.ID)
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/record_hero.templ`, Line: 455, Col: 43}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/record_hero.templ`, Line: 458, Col: 43}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var59))
 		if templ_7745c5c3_Err != nil {
@@ -1801,7 +1807,7 @@ func recVendorDetail(vm DetailViewModel) templ.Component {
 		var templ_7745c5c3_Var60 string
 		templ_7745c5c3_Var60, templ_7745c5c3_Err = templ.JoinStringErrs(heroName(vm))
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/record_hero.templ`, Line: 456, Col: 40}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/records/record_hero.templ`, Line: 459, Col: 40}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var60))
 		if templ_7745c5c3_Err != nil {

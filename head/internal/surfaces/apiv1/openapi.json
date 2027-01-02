@@ -11206,6 +11206,58 @@
                         "type": "string"
                       }
                     }
+                  },
+                  "taught_spells": {
+                    "type": "array",
+                    "description": "Additive NPC Spells taught list from canonical PG trainer_service.trainers winner arrays (deduplicated by spell_id, sorted by (level > 0 ? level : 999999) ascending then spell_id ascending, names resolved from PG spell.name). Each entry always carries the exact four keys spell_id, name, level, cost_copper: name is the PG string or \"\" when absent, level is the required player level (0 when unrecorded/non-positive) and cost_copper is the copper cost (<= 0 when unrecorded). Omitted together with taught_spells_total and taught_spells_provenance when the NPC has no taught spells.",
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "spell_id",
+                        "name",
+                        "level",
+                        "cost_copper"
+                      ],
+                      "properties": {
+                        "spell_id": {
+                          "type": "integer"
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "level": {
+                          "type": "integer",
+                          "description": "Required player level from the PG trainer_service entry; 0 when unrecorded or non-positive."
+                        },
+                        "cost_copper": {
+                          "type": "integer",
+                          "description": "Training cost in copper from PG cost_copper; <= 0 means unrecorded (never free)."
+                        }
+                      }
+                    }
+                  },
+                  "taught_spells_total": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "Deduplicated taught spell count; equals len(taught_spells) and the number of spell links rendered in the HTML #taught-spells section DOM. Present only alongside taught_spells."
+                  },
+                  "taught_spells_provenance": {
+                    "type": "object",
+                    "description": "Provenance for the additive NPC Spells taught block read from the queried trainer_service.trainers PG statement/element provenance (layer, attribution, target_build, source).",
+                    "properties": {
+                      "layer": {
+                        "type": "string"
+                      },
+                      "attribution": {
+                        "type": "string"
+                      },
+                      "target_build": {
+                        "type": "string"
+                      },
+                      "source": {
+                        "type": "string"
+                      }
+                    }
                   }
                 }
               },
