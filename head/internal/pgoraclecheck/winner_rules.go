@@ -77,6 +77,50 @@ func newWinnerCandidate(kind, property, guid, rank, valText, layer string) winne
 	return c
 }
 
+// materializeWinnerValueText mirrors 001's outer post-selection value projection:
+// for property == "name" and a JSON string value, emit to_jsonb(btrim(value_json #>> '{}')).
+// PostgreSQL btrim(text) trims ASCII space (' ') ONLY by default, so use
+// strings.Trim(s, " ") — NEVER strings.TrimSpace, which would also strip tabs,
+// newlines and non-ASCII unicode whitespace unlike PG btrim. All other properties
+// and non-string JSON values (null, numbers, arrays, objects) are returned unchanged.
+func materializeWinnerValueText(property, valText string) string {
+	if property != "name" {
+		return valText
+	}
+	v, ok := decodeWinnerValueJSON(valText)
+	if !ok {
+		return valText
+	}
+	s, ok := v.(string)
+	if !ok {
+		return valText
+	}
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
+	enc.SetEscapeHTML(false)
+	if err := enc.Encode(strings.Trim(s, " ")); err != nil {
+		return valText
+	}
+	return strings.TrimSuffix(buf.String(), "\n")
+}
+
+// winnerMatValueMatches reports whether a materialized value_json::text equals the
+// expected post-winner value. JSON strings compare by decoded string value so
+// jsonb::text escaping/spacing differences never cause false mismatches.
+func winnerMatValueMatches(property, expectedValText, matValText string) bool {
+	if expectedValText == matValText {
+		return true
+	}
+	if property != "name" {
+		return false
+	}
+	ev, eok := decodeWinnerValueJSON(expectedValText)
+	mv, mok := decodeWinnerValueJSON(matValText)
+	es, esok := ev.(string)
+	ms, msok := mv.(string)
+	return eok && mok && esok && msok && es == ms
+}
+
 // winnerCandidateExcluded mirrors 001's negative quest.money source filter:
 // kind='quest' AND property='money' AND JSON number < 0.
 func winnerCandidateExcluded(kind, property, valText string) bool {
