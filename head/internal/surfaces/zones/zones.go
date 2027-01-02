@@ -1183,7 +1183,7 @@ func buildDetailVM(det *oracle2.ZoneDetail, meta oracle2.BuildMeta, npcs, object
 			Text: text, Status: status, HasProv: true, ProvRow: r, Statements: stmtsByProp[r.Property],
 		})
 	}
-	vm.FieldsHeading = "Fields & provenance"
+	vm.FieldsHeading = "Fields"
 	return vm
 }
 

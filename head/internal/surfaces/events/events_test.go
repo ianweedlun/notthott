@@ -465,9 +465,9 @@ func TestDetailRendersAllStatementsAndDecodes(t *testing.T) {
 		"priority":               {"4"},
 		"holiday_name_id":        {"12"},
 		"holiday_description_id": {"11"},
-		"calendar_filter_type":   {"Enum code — raw value in provenance"},
-		"dates":                  {"1 recorded calendar value — raw in provenance"},
-		"texture_file_data_ids":  {"1 texture file ID — raw in provenance"},
+		"calendar_filter_type":   {"Enum code"},
+		"dates":                  {"1 recorded calendar value"},
+		"texture_file_data_ids":  {"1 texture file ID"},
 	}
 	for prop, wants := range checks {
 		val := strings.TrimSpace(doc.Find("tr[data-field='" + prop + "'] td").Eq(1).Text())

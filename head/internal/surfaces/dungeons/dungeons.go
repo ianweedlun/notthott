@@ -637,7 +637,7 @@ func buildDetailVM(rec *oracle2.DungeonRecord, meta oracle2.BuildMeta, stmts []o
 		TargetBuild:    meta.TargetBuild,
 		StatementCount: meta.StatementCount,
 		JSONHref:       "/api/v1/dungeons/" + strconv.FormatInt(rec.ID, 10),
-		FieldsHeading:  "Fields & provenance",
+		FieldsHeading:  "Fields",
 		Entrance:       buildEntranceVM(rec, derivedZoneID, derivedZoneName),
 	}
 	stmtsByProp := make(map[string][]oracle2.StatementRow)

@@ -206,23 +206,9 @@ func TestBrowseRenders41TitlesWithPercentPlaceholder(t *testing.T) {
 	if text := strings.TrimSpace(link2.Text()); text != "[of the Magram]" {
 		t.Errorf("title 1017 link text = %q, want [of the Magram]", text)
 	}
-	// Raw client strings live verbatim inside the closed "Raw game title strings" drawer.
-	var rawDrawer *goquery.Selection
-	doc.Find("details").Each(func(_ int, s *goquery.Selection) {
-		if strings.Contains(s.ChildrenFiltered("summary").Text(), "Raw game title strings") {
-			rawDrawer = s
-		}
-	})
-	if rawDrawer == nil {
-		t.Fatal("Raw game title strings drawer not found")
-	}
-	if rawDrawer.Find("li[data-raw-title-id]").Length() != 41 {
-		t.Errorf("raw title list items = %d, want 41", rawDrawer.Find("li[data-raw-title-id]").Length())
-	}
-	for _, raw := range []string{"Bloodsail Admiral %s", "%s of the Magram", "[DNT] Test %s", "Rank Title 1 %s"} {
-		if !strings.Contains(rawDrawer.Text(), raw) {
-			t.Errorf("raw title drawer missing %q", raw)
-		}
+	// Raw title-string dumps and provenance drawers are removed from the clean UI.
+	if doc.Find("details.prov-drawer").Length() != 0 || doc.Find("li[data-raw-title-id]").Length() != 0 {
+		t.Error("titles browse must not render prov-drawer or raw title dump rows")
 	}
 	// Every row link stays identical (41 links, same sequence) and the raw HTML
 	// keeps the original %s strings only inside <details>.
@@ -236,11 +222,8 @@ func TestBrowseRenders41TitlesWithPercentPlaceholder(t *testing.T) {
 	if got := doc.Find("tr.title-row .how-earn").Length(); got != 0 {
 		t.Errorf("per-row how-to-earn cells = %d, want 0 (stated once in the notes drawer)", got)
 	}
-	if !strings.Contains(body, "How to earn: not recorded") {
-		t.Error("missing honest how-to-earn gap text")
-	}
-	if !strings.Contains(body, "Client build 1.60.1.71619") {
-		t.Error("build string missing from the notes drawer")
+	if !strings.Contains(body, "How-to-earn is not recorded in this build.") {
+		t.Error("missing page-level how-to-earn gap text")
 	}
 	// Clean aligned table: Title | ID headers, 2 cells per row.
 	if got := doc.Find("table thead th").Length(); got != 2 {
@@ -357,15 +340,11 @@ func TestDetailRendersStatementsAndDrawers(t *testing.T) {
 	if val := strings.TrimSpace(flagsRow.Find("td").Eq(1).Text()); val != "Earned/lost chat message suppressed" {
 		t.Errorf("flags value = %q", val)
 	}
-	if !strings.Contains(body, "How to earn") || !strings.Contains(body, "no quest, achievement or unlock column") {
-		t.Error("detail missing honest how-to-earn gap section")
+	if strings.Contains(body, "How to earn — not recorded") || doc.Find("details.prov-drawer").Length() != 0 {
+		t.Error("detail must not render an empty How to earn or prov-drawer drawer")
 	}
-	// The build string stays in raw HTML inside details, never visible outside it.
 	if visible := visibleMainText(t, body); strings.Contains(visible, "1.60.") {
 		t.Errorf("detail visible text contains build string: %q", visible)
-	}
-	if !strings.Contains(body, "Build 1.60.1.71619") {
-		t.Error("detail missing build string inside the how-to-earn details drawer")
 	}
 	if strings.Contains(body, "/quests/") || strings.Contains(body, `data-notthott="quest:`) {
 		t.Error("detail must not fabricate a quest link")

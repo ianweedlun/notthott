@@ -287,20 +287,20 @@ templ BrowsePage(meta render.PageMeta, vm BrowseViewModel) {
 					</div>
 				</section>
 						<div id="ev-drawers">
-							<details class="prov-drawer text-xs rounded-box bg-base-200 border border-neutral p-3" style="overflow-wrap:anywhere">
-								<summary class="cursor-pointer select-none text-xs font-medium text-base-content/80">Schedule notes and provenance</summary>
+							<details class="text-xs rounded-box bg-base-200 border border-neutral p-3" style="overflow-wrap:anywhere">
+								<summary class="cursor-pointer select-none text-xs font-medium text-base-content/80">Schedule notes</summary>
 								<div class="mt-2 space-y-2 text-xs text-base-content/70" style="max-width:75ch">
 									<p>{ fmt.Sprintf("%d world events from the client Holidays table (build %s) · %d without a client name", vm.TotalAll, holidayClientBuild, vm.NameEmpty) }</p>
 									<p>
-										Flags and calendar flags are decoded with the pinned export's WoWDBDefs definition (regionwide, hidden from calendar, Alliance/Horde). Client schedule dates decode client Holidays date fields (source layer client, build 1.60.1.71619; static DBC start dates; year bits = 31 mean every year). Live/current-year server-computed dates and realm calendar offsets are not held; raw date arrays stay in provenance.
+										Flags and calendar flags are decoded from the client Holidays definition (regionwide, hidden from calendar, Alliance/Horde). Schedule dates decode client Holidays date fields (static start dates; year bits = 31 mean every year). Live/current-year server-computed dates and realm calendar offsets are not held.
 									</p>
 									<p>
-										Each row's Flags disclosure decodes the client Holidays.Flags integer: Is regionwide, Don't show in calendar, Don't display end, Don't display banner, Not available client-side. The Schedule column shows the first decoded date and a +N count of further dates; the event page lists every date with its raw value.
+										Each row's Flags disclosure decodes the client Holidays.Flags integer: Is regionwide, Don't show in calendar, Don't display end, Don't display banner, Not available client-side. The Schedule column shows the first decoded date and a +N count of further dates; the event page lists every date.
 									</p>
 								</div>
 							</details>
 							if len(vm.Unlisted) > 0 {
-								<details class="cal-unlisted prov-drawer" style="border-top:1px solid #23262c;padding:8px 0">
+								<details class="cal-unlisted" style="border-top:1px solid #23262c;padding:8px 0">
 									<summary class="cursor-pointer select-none text-xs font-medium text-base-content/80">Unlisted internal calendar records ({ fmt.Sprintf("%d", len(vm.Unlisted)) })</summary>
 									<p class="text-xs text-base-content/70" style="max-width:75ch;margin-top:4px">These client calendar rows carry no event title in the game data, so they are kept out of the calendar grid and listed here for reference.</p>
 									<ul class="mt-2" role="list">
@@ -322,7 +322,7 @@ templ BrowsePage(meta render.PageMeta, vm BrowseViewModel) {
 								</details>
 							}
 							if len(vm.Unscheduled) > 0 {
-								<details class="cal-unscheduled prov-drawer" style="border-top:1px solid #23262c;padding:8px 0">
+								<details class="cal-unscheduled" style="border-top:1px solid #23262c;padding:8px 0">
 									<summary class="cursor-pointer select-none text-xs font-medium text-base-content/80">Events with no known dates ({ fmt.Sprintf("%d", len(vm.Unscheduled)) })</summary>
 									<p class="text-xs text-base-content/70" style="max-width:75ch;margin-top:4px">These events carry no known start date in the game data. They are never placed on a calendar day — nothing is invented.</p>
 									<ul class="mt-2" role="list">
@@ -338,7 +338,7 @@ templ BrowsePage(meta render.PageMeta, vm BrowseViewModel) {
 									</ul>
 								</details>
 							}
-							<details class="cal-all-events prov-drawer" style="border-top:1px solid #23262c;padding:8px 0">
+							<details class="cal-all-events" style="border-top:1px solid #23262c;padding:8px 0">
 								<summary class="cursor-pointer select-none text-xs font-medium text-base-content/80">All world events — list ({ render.FormatInt(vm.Total) })</summary>
 								<div class="overflow-x-auto rounded-box bg-base-200 border border-neutral mt-2" style="padding:4px">
 									<table class="table table-xs event-table w-full">
@@ -463,24 +463,14 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 			</div>
 			<section class="space-y-3" id="client-schedule-dates">
 				<h2 class="text-lg font-semibold">Client schedule dates</h2>
-				<details class="prov-drawer text-xs rounded-box bg-base-200 border border-neutral p-3" style="overflow-wrap:anywhere">
-					<summary class="cursor-pointer select-none text-xs font-medium text-base-content/80">Schedule notes and provenance</summary>
+				<details class="text-xs rounded-box bg-base-200 border border-neutral p-3" style="overflow-wrap:anywhere">
+					<summary class="cursor-pointer select-none text-xs font-medium text-base-content/80">Schedule notes</summary>
 					<p class="mt-2 text-xs text-base-content/70" style="max-width:65ch">
-						{ holidayDateVisibleDisclosure } Source layer client · build { holidayClientBuild }. Decoded values are paired with their raw integers below; packed arrays stay in provenance.
+						{ holidayDateVisibleDisclosure }
 					</p>
 				</details>
 				if vm.SentinelNote != "" {
 					<p class="sentinel-note text-sm text-base-content/80" style="max-width:75ch">{ vm.SentinelNote }</p>
-					if len(vm.ScheduleLines) > 0 {
-						<details class="prov-drawer text-xs rounded-box bg-base-200 border border-neutral p-3" style="overflow-wrap:anywhere">
-							<summary class="cursor-pointer select-none text-xs font-medium text-base-content/80">Raw client schedule values</summary>
-							<ul class="mt-2" role="list">
-								for _, line := range vm.ScheduleLines {
-									<li class="schedule-date-line py-0.5 text-xs tabular-nums break-words">{ line }</li>
-								}
-							</ul>
-						</details>
-					}
 				} else if len(vm.ScheduleLines) > 0 {
 					<ul class="divide-y divide-neutral rounded-box bg-base-200 border border-neutral px-4 py-1" role="list">
 						for _, line := range vm.ScheduleLines {
@@ -492,7 +482,7 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 				}
 			</section>
 			<section class="space-y-3" id="fields">
-				<h2 class="text-lg font-semibold">Fields &amp; provenance</h2>
+				<h2 class="text-lg font-semibold">Fields</h2>
 				if len(vm.Fields) == 0 {
 					<p class="empty-note text-sm text-base-content/70">No statement rows are recorded for this world event in the pinned export.</p>
 				} else {
@@ -507,7 +497,6 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 							</thead>
 							<tbody>
 								for _, f := range vm.Fields {
-									@render.ProvenanceDrawer(f.ProvRow, f.Stmts)
 									<tr data-field={ f.Property }>
 										<td class="font-mono text-xs">{ f.Label }</td>
 										<td class="text-sm">{ f.ValueText }</td>
@@ -517,9 +506,6 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 							</tbody>
 						</table>
 					</div>
-					<p class="text-xs text-base-content/65">
-						Expand a row for details.
-					</p>
 				}
 			</section>
 			<div class="flex flex-wrap items-center gap-3 text-sm">

@@ -127,7 +127,7 @@ templ BrowsePage(meta render.PageMeta, vm BrowseViewModel) {
 						<strong>{ fmt.Sprintf("%d", vm.FoodZeroAll) }</strong> with food mask 0.
 					</p>
 					<p class="pf-measure">
-						Diet labels are the client's pet-food categories for this family's diet setting; the numeric diet setting and its source stay in each card's data notes. A family with no diet setting recorded shows no diet line.
+						Diet labels are the client's pet-food categories for this family's diet setting; the numeric diet setting is listed in each card's data notes. A family with no diet setting recorded shows no diet line.
 					</p>
 					<p class="pf-measure" data-npc-family-note="omitted-no-join">
 						Creatures by family are not linked: NPC records in the served database hold only name, level, zone and subname (no family field). All 27 client families are shown unfiltered, including warlock minion families and Remote Control.
@@ -202,10 +202,7 @@ templ BrowsePage(meta render.PageMeta, vm BrowseViewModel) {
 										<p>Icon: no icon image recorded for this family in the client export.</p>
 									}
 									if card.HasFoodProv {
-										<div class="p5-provrow">
-											<span>Diet mask source</span>
-											@render.ProvenanceDrawer(card.FoodProv, nil)
-										</div>
+										<div class="p5-provrow"><span>Diet mask source</span></div>
 									}
 								</div>
 							</details>
@@ -260,17 +257,16 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 				}
 			</div>
 			<details class="rounded border border-neutral bg-base-200 px-4 py-2" data-data-details="true">
-				<summary class="cursor-pointer text-sm font-semibold">Data details &amp; provenance</summary>
+				<summary class="cursor-pointer text-sm font-semibold">Data details</summary>
 				<div class="space-y-2 mt-3 text-sm text-base-content/85">
-					<p class="pf-measure"><strong>Diet:</strong> { vm.FoodLabel }. Diet labels come from the client's pet-food table; the numeric pet-food mask and its provenance stay in this drawer.</p>
+					<p class="pf-measure"><strong>Diet:</strong> { vm.FoodLabel }. Diet labels come from the client's pet-food table.</p>
 					<p class="pf-measure" data-creatures-by-family="omitted"><strong>Creatures in this family:</strong> not linked — the served NPC records carry name, level, zone and subname only, with no family membership field to join on.</p>
 				</div>
 			</details>
 			<details class="rounded border border-neutral bg-base-200 px-4 py-2">
-				<summary class="cursor-pointer text-lg font-semibold">All statements &amp; provenance</summary>
+				<summary class="cursor-pointer text-lg font-semibold">Fields</summary>
 				<div class="space-y-3 mt-3">
-					<p class="text-xs text-base-content/75">Every row is a held statement for this family entity; expand the provenance column for source column, build and raw value.</p>
-					<section id="fields" class="space-y-3" aria-label="All statements and provenance">
+					<section id="fields" class="space-y-3" aria-label="Pet fields">
 						if len(vm.Fields) == 0 {
 							<p class="text-sm text-base-content/75 italic">No statements are recorded for this family.</p>
 						} else {
@@ -285,7 +281,6 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 									</thead>
 									<tbody>
 										for _, f := range vm.Fields {
-											@render.ProvenanceDrawer(f.ProvRow, f.Stmts)
 											<tr data-field={ f.Property }>
 												<td class="font-medium text-sm">{ f.Label }</td>
 												<td class="text-sm align-top"><span class="pf-val">{ f.ValueText }</span></td>

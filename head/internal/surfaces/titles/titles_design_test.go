@@ -51,7 +51,7 @@ func TestS5VariantBDesignContracts(t *testing.T) {
 	if len(rmetas) < 2 || !strings.HasPrefix(rmetas[0], "Showing 1–41 of 41 results") {
 		t.Errorf("rmeta lines = %v", rmetas)
 	}
-	if rmetas[1] != "How-to-earn is not recorded in this build — see Notes & provenance below." {
+	if rmetas[1] != "How-to-earn is not recorded in this build." {
 		t.Errorf("second rmeta line = %q", rmetas[1])
 	}
 }

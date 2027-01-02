@@ -133,18 +133,18 @@ func TestDungeonDetailFreshEyesDrawers(t *testing.T) {
 	body := newDetailReq(t, "/dungeons/36", q).Body.String()
 	doc := semtest.ParseHTML(t, body)
 
-	// Data & provenance drawer exists, is closed, and holds every tr[data-field].
+	// Clean Fields drawer exists, is closed, and holds every tr[data-field].
 	var drawer *goquery.Selection
 	doc.Find("details").Each(func(_ int, s *goquery.Selection) {
-		if strings.TrimSpace(s.Find("summary").First().Text()) == "Data & provenance" {
+		if strings.TrimSpace(s.Find("summary").First().Text()) == "Fields" {
 			drawer = s
 		}
 	})
 	if drawer == nil {
-		t.Fatal("missing Data & provenance details drawer")
+		t.Fatal("missing Fields details drawer")
 	}
 	if _, hasOpen := drawer.Attr("open"); hasOpen {
-		t.Error("Data & provenance drawer must be closed by default")
+		t.Error("Fields drawer must be closed by default")
 	}
 	rows := doc.Find("tr[data-field]")
 	if rows.Length() != len(rec.Fields) {

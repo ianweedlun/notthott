@@ -209,7 +209,7 @@ func TestPetsDetailJSONLabelsAnd404(t *testing.T) {
 		t.Error("data details drawer must be closed by default")
 	}
 	for _, verbatim := range []string{
-		"Diet labels come from the client's pet-food table; the numeric pet-food mask and its provenance stay in this drawer.",
+		"Diet labels come from the client's pet-food table.",
 		"not linked — the served NPC records carry name, level, zone and subname only, with no family membership field to join on.",
 	} {
 		if !strings.Contains(dbody, verbatim) {

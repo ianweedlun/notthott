@@ -277,12 +277,8 @@ func TestS7BDungeonDetailLockedLayout(t *testing.T) {
 	if n := lootCard.Find("details").Length(); n != 0 {
 		t.Errorf("loot card contains %d nested <details> (drawer must sit outside the card)", n)
 	}
-	lootDrawer := lootSec.Find("details.dg-drawer")
-	if lootDrawer.Length() != 1 {
-		t.Fatalf("loot provenance drawer count = %d, want 1", lootDrawer.Length())
-	}
-	if got := strings.TrimSpace(lootDrawer.Find("summary").First().Text()); got != "Loot source layers & provenance" {
-		t.Errorf("loot drawer summary = %q", got)
+	if n := lootSec.Find("details").Length(); n != 0 {
+		t.Fatalf("loot section provenance drawers = %d, want 0", n)
 	}
 	lootHeads := lootCard.Find("table.dungeons-loot-table thead th")
 	if lootHeads.Length() != 4 {
@@ -311,9 +307,9 @@ func TestS7BDungeonDetailLockedLayout(t *testing.T) {
 		t.Errorf(".drawers-stack count = %d, want 1", stack.Length())
 	}
 	if n := stack.Find("details.dg-drawer > summary").FilterFunction(func(_ int, s *goquery.Selection) bool {
-		return strings.TrimSpace(s.Text()) == "Data & provenance"
+		return strings.TrimSpace(s.Text()) == "Fields"
 	}).Length(); n != 1 {
-		t.Errorf("Data & provenance drawer summary count = %d, want 1", n)
+		t.Errorf("Fields drawer summary count = %d, want 1", n)
 	}
 	stack.Find("details").Each(func(_ int, d *goquery.Selection) {
 		if _, hasOpen := d.Attr("open"); hasOpen {

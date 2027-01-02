@@ -73,25 +73,16 @@ func TestBrowseSearchMatchesCleanedLabelsNotRawPlaceholders(t *testing.T) {
 		t.Errorf("GET /titles?q=%%25&page=2 status = %d, want 404", rec.Code)
 	}
 
-	// Raw "%s" strings stay verbatim inside the closed "Raw game title strings"
-	// drawer of the unfiltered page (rendering path unchanged).
+	// Unfiltered page renders clean labels only (no raw "%s" dump or prov-drawer).
 	rec = doBrowse(t, "/titles", q)
 	doc, err := goquery.NewDocumentFromReader(strings.NewReader(rec.Body.String()))
 	if err != nil {
 		t.Fatal(err)
 	}
-	var rawDrawer *goquery.Selection
-	doc.Find("details").Each(func(_ int, s *goquery.Selection) {
-		if strings.Contains(s.ChildrenFiltered("summary").Text(), "Raw game title strings") {
-			rawDrawer = s
-		}
-	})
-	if rawDrawer == nil {
-		t.Fatal("Raw game title strings drawer not found")
+	if doc.Find("details.prov-drawer").Length() != 0 || doc.Find("[data-raw-title-id]").Length() != 0 {
+		t.Error("unfiltered titles page must not render prov-drawer or raw title dump")
 	}
-	for _, raw := range []string{"%s of the Magram", "Bloodsail Admiral %s"} {
-		if !strings.Contains(rawDrawer.Text(), raw) {
-			t.Errorf("raw title drawer missing %q", raw)
-		}
+	if got := strings.TrimSpace(doc.Find("tr.title-row[data-title-id='1017'] a[href='/titles/1017']").Text()); got != "[of the Magram]" {
+		t.Errorf("title 1017 clean label = %q, want [of the Magram]", got)
 	}
 }
