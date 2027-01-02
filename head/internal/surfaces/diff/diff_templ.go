@@ -46,33 +46,37 @@ func DiffStatePage(meta render.PageMeta, title string, message string) templ.Com
 				}()
 			}
 			ctx = templ.InitializeContext(ctx)
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 1, "<div class=\"wrap-wide space-y-4\"><h1 class=\"text-2xl font-semibold tracking-tight\">")
+			templ_7745c5c3_Err = diffStyle().Render(ctx, templ_7745c5c3_Buffer)
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 1, "<div class=\"wrap-wide diff-sp\"><h1>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			var templ_7745c5c3_Var3 string
 			templ_7745c5c3_Var3, templ_7745c5c3_Err = templ.JoinStringErrs(title)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/diff/diff.templ`, Line: 14, Col: 60}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/diff/diff.templ`, Line: 15, Col: 14}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var3))
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 2, "</h1><p class=\"empty-note text-sm text-base-content/80 max-w-prose\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 2, "</h1><p class=\"meta\">Diff browser</p><hr class=\"rule\"><p class=\"empty-note lead\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			var templ_7745c5c3_Var4 string
 			templ_7745c5c3_Var4, templ_7745c5c3_Err = templ.JoinStringErrs(message)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/diff/diff.templ`, Line: 15, Col: 75}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/diff/diff.templ`, Line: 18, Col: 39}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var4))
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 3, "</p><p class=\"text-sm\"><a class=\"link link-primary\" href=\"/\">Back to home</a></p></div>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 3, "</p><p class=\"diff-back\"><a class=\"btn ghost\" href=\"/\">Back to home</a></p></div>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -115,27 +119,31 @@ func PageNotFoundPage(meta render.PageMeta, label string, page int, lastPage int
 				}()
 			}
 			ctx = templ.InitializeContext(ctx)
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 4, "<div class=\"wrap-wide space-y-4\"><div class=\"breadcrumbs text-xs text-base-content/70\"><ul><li><a href=\"/\">Home</a></li><li><a href=\"/diff\">Diff</a></li><li>")
+			templ_7745c5c3_Err = diffStyle().Render(ctx, templ_7745c5c3_Buffer)
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 4, "<div class=\"wrap-wide diff-sp\"><h1>Page not found</h1><p class=\"meta\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			var templ_7745c5c3_Var7 string
 			templ_7745c5c3_Var7, templ_7745c5c3_Err = templ.JoinStringErrs(label)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/diff/diff.templ`, Line: 28, Col: 16}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/diff/diff.templ`, Line: 29, Col: 26}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var7))
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 5, "</li></ul></div><h1 class=\"text-2xl font-semibold tracking-tight\">Page not found</h1><p class=\"empty-note text-sm text-base-content/80 max-w-prose\">Requested page ")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 5, " · Diff browser</p><hr class=\"rule\"><p class=\"empty-note lead\">Requested page ")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			var templ_7745c5c3_Var8 string
 			templ_7745c5c3_Var8, templ_7745c5c3_Err = templ.JoinStringErrs(fmt.Sprintf("%d", page))
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/diff/diff.templ`, Line: 33, Col: 44}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/diff/diff.templ`, Line: 32, Col: 44}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var8))
 			if templ_7745c5c3_Err != nil {
@@ -148,7 +156,7 @@ func PageNotFoundPage(meta render.PageMeta, label string, page int, lastPage int
 			var templ_7745c5c3_Var9 string
 			templ_7745c5c3_Var9, templ_7745c5c3_Err = templ.JoinStringErrs(fmt.Sprintf("%d", lastPage))
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/diff/diff.templ`, Line: 34, Col: 34}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/diff/diff.templ`, Line: 33, Col: 34}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var9))
 			if templ_7745c5c3_Err != nil {
@@ -161,20 +169,20 @@ func PageNotFoundPage(meta render.PageMeta, label string, page int, lastPage int
 			var templ_7745c5c3_Var10 string
 			templ_7745c5c3_Var10, templ_7745c5c3_Err = templ.JoinStringErrs(strings.ToLower(label))
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/diff/diff.templ`, Line: 34, Col: 69}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/diff/diff.templ`, Line: 33, Col: 69}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var10))
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 8, " diff records with these filters.</p><p class=\"text-sm\"><a class=\"link link-primary\" href=\"")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 8, " diff records with these filters.</p><p class=\"diff-back\"><a class=\"btn\" href=\"")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			var templ_7745c5c3_Var11 string
 			templ_7745c5c3_Var11, templ_7745c5c3_Err = templruntime.NewAttributeExpression(templ.SafeURL(lastHref)).ResolveURL(ctx)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/diff/diff.templ`, Line: 36, Col: 81}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/diff/diff.templ`, Line: 35, Col: 69}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var11)
 			if templ_7745c5c3_Err != nil {
@@ -211,7 +219,7 @@ func diffStyle() templ.Component {
 		}
 		ctx = templ.InitializeContext(ctx)
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 10, "<style type=\"text/css\">\n\t\t/* S8 Variant B Diff browser (locked 2026-12-30) + unchanged contract helpers. */\n\t\t.diff-scope { color: #e8e9ec; }\n\t\t.diff-scope h1 { font-size: 24px; font-weight: 600; letter-spacing: -0.02em; margin: 0 0 6px; color: #e8e9ec; }\n\t\t.diff-scope .rmeta { font-size: 13px; color: #b0b6be; margin: 0; }\n\t\t.diff-scope p.text-xs, .diff-scope span.text-xs, .diff-scope td.text-xs, .diff-scope th.text-xs { font-size: 12px; }\n\t\t.diff-scope .d-head { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; min-width: 0; }\n\t\t.diff-scope .d-intro { display: grid; gap: 4px; }\n\t\t.diff-scope .d-note { font-size: 12px; color: #b0b6be; margin: 0; }\n\t\t.diff-scope .d-note a { color: #5eb98a; text-decoration: underline; }\n\t\t.diff-scope .d-stale { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; background: rgba(201,168,106,.10); border: 1px solid rgba(201,168,106,.35); border-radius: 10px; padding: 10px 12px; font-size: 13px; color: #e8e9ec; margin: 0; }\n\t\t.diff-scope .d-stale .badge { background: rgba(201,168,106,.16); color: #e2c48f; border: 1px solid rgba(201,168,106,.45); font-size: 12px; padding: 2px 9px; border-radius: 999px; }\n\t\t.diff-scope .d-stale-text { font-size: 13px; color: #d6d9de; }\n\n\t\t.d-top-split { display: grid; grid-template-columns: minmax(0,1.2fr) minmax(0,1fr); gap: 18px; align-items: start; min-width: 0; }\n\t\t.diff-scope .d-panel { background: #14161a; border: 1px solid #23262c; border-radius: 12px; padding: 14px 16px; min-width: 0; }\n\t\t.diff-scope .d-h2 { font-size: 16px; font-weight: 600; color: #e8e9ec; margin: 0 0 10px; letter-spacing: -0.01em; }\n\t\t.diff-scope .d-h2 a { color: #e8e9ec; text-decoration: none; }\n\t\t.diff-scope .d-h2 a:hover { color: #fff; text-decoration: underline; }\n\t\t.diff-scope .d-sum-wrap { min-width: 0; }\n\t\t.diff-scope .d-table-wrap { min-width: 0; }\n\n\t\t.diff-scope table.d-kind-sum-tbl { width: 100%; border-collapse: collapse; font-size: 13px; }\n\t\t.diff-scope table.d-kind-sum-tbl th,\n\t\t.diff-scope table.d-kind-sum-tbl td { text-align: left; padding: 6px 8px 6px 0; border-bottom: 1px solid #23262c; vertical-align: middle; }\n\t\t.diff-scope table.d-kind-sum-tbl thead th { font-size: 12px; font-weight: 500; color: #b0b6be; border-bottom: 1px solid #2e3239; white-space: nowrap; }\n\t\t.diff-scope table.d-kind-sum-tbl th.num,\n\t\t.diff-scope table.d-kind-sum-tbl td.num { text-align: right; font-variant-numeric: tabular-nums; padding-right: 8px; padding-left: 4px; }\n\t\t.diff-scope table.d-kind-sum-tbl tbody tr:last-child td { border-bottom: 0; }\n\t\t.diff-scope table.d-kind-sum-tbl tbody td a { color: #5eb98a; text-decoration: none; }\n\t\t.diff-scope table.d-kind-sum-tbl tbody td a:hover { color: #fff; text-decoration: underline; }\n\n\t\t.d-top-split form.bfilters { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 12px; align-items: end; margin: 0; min-width: 0; background: transparent !important; border: 0 !important; padding: 0 !important; box-shadow: none !important; }\n\t\t.diff-scope .d-fg { display: flex; flex-direction: column; gap: 4px; min-width: 0; }\n\t\t.diff-scope .d-fg > span { font-size: 12px; color: #b0b6be; line-height: 1.4; }\n\t\t.diff-scope .d-input { height: 34px; box-sizing: border-box; width: 100%; min-width: 0; background: #0d0e11; border: 1px solid #2e3239; border-radius: 8px; padding: 0 10px; color: #e8e9ec; font-size: 13px; }\n\t\t.diff-scope .d-input:focus-visible { outline: 2px solid #5eb98a; outline-offset: 2px; }\n\t\t.diff-scope .d-actions { display: flex; align-items: center; gap: 12px; min-height: 34px; min-width: 0; }\n\t\t.diff-scope .d-apply { height: 34px; background: #5eb98a; color: #0d0e11; border: 0; font-weight: 600; font-size: 13px; padding: 0 18px; border-radius: 8px; cursor: pointer; }\n\t\t.diff-scope .d-apply:focus-visible { outline: 2px solid #5eb98a; outline-offset: 2px; }\n\t\t.diff-scope .d-clear { font-size: 12px; color: #b0b6be; display: inline-flex; align-items: center; height: 34px; text-decoration: none; }\n\t\t.diff-scope .d-clear:hover { color: #fff; text-decoration: underline; }\n\n\t\t.diff-scope table.d-rec-table { width: 100%; border-collapse: collapse; font-size: 13px; }\n\t\t.diff-scope table.d-rec-table th,\n\t\t.diff-scope table.d-rec-table td { text-align: left; padding: 7px 10px 7px 0; border-bottom: 1px solid #23262c; vertical-align: top; }\n\t\t.diff-scope table.d-rec-table thead th { font-size: 12px; font-weight: 500; color: #b0b6be; border-bottom: 1px solid #2e3239; }\n\t\t.diff-scope table.d-rec-table th:last-child,\n\t\t.diff-scope table.d-rec-table td:last-child { padding-right: 0; }\n\t\t.diff-scope table.d-rec-table tbody tr:last-child td { border-bottom: 0; }\n\t\t.diff-scope table.d-rec-table td:first-child { overflow-wrap: break-word; word-break: normal; }\n\t\t.diff-scope table.d-rec-table a.font-mono,\n\t\t.diff-scope table.d-rec-table a { font-size: 13px; overflow-wrap: break-word; word-break: normal; }\n\t\t.diff-scope a.d-name-link { color: #e8e9ec; font-weight: 500; text-decoration: none; }\n\t\t.diff-scope a.d-name-link:hover { color: #fff; text-decoration: underline; }\n\t\t.diff-scope .diff-id-mute { color: #9aa0a8; font-size: 12px; white-space: nowrap; margin-left: 4px; }\n\t\t.diff-scope td.d-fields { color: #9aa0aa; font-size: 12px; overflow-wrap: break-word; word-break: normal; }\n\t\t.diff-scope .badge { display: inline-block; font-size: 12px; line-height: 1.3; padding: 2px 9px; border-radius: 999px; white-space: nowrap; }\n\t\t.diff-scope .badge-success { background: rgba(94,185,138,.12); color: #5eb98a; border: 1px solid rgba(94,185,138,.3); }\n\t\t.diff-scope .badge-info { background: rgba(143,179,232,.12); color: #8fb3e8; border: 1px solid rgba(143,179,232,.3); }\n\t\t.diff-scope .badge-warning { background: rgba(201,168,106,.12); color: #c9a86a; border: 1px solid rgba(201,168,106,.3); }\n\t\t.diff-scope .badge-error { background: rgba(224,108,117,.12); color: #e06c75; border: 1px solid rgba(224,108,117,.3); }\n\t\t.diff-scope .d-unchanged { color: #9aa0a8; font-size: 12px; }\n\n\t\t.diff-scope details.d-kind-details { margin-top: 4px; }\n\t\t.diff-scope details.d-kind-details > summary.d-kind-sum { cursor: pointer; font-size: 12px; color: #b0b6be; padding: 4px 0; }\n\t\t.diff-scope .d-browse { font-size: 12px; margin: 8px 0 0; }\n\t\t.diff-scope .d-browse a { color: #5eb98a; text-decoration: none; }\n\t\t.diff-scope .d-browse a:hover { color: #fff; text-decoration: underline; }\n\t\t.diff-scope .empty-note { color: #b0b6be; font-size: 13px; }\n\t\t.diff-scope .pager { margin-top: 10px; }\n\n\t\t.drawers-all { display: grid; grid-template-columns: minmax(0,1fr); gap: 10px; min-width: 0; }\n\t\t.drawers-all > * { min-width: 0; }\n\t\t.diff-scope .drawers-all > details { background: #14161a; border: 1px solid #23262c; border-radius: 10px; margin: 0; min-width: 0; max-width: 100%; }\n\t\t.diff-scope .drawers-all > details > summary { list-style: none; display: flex; align-items: center; gap: 8px; padding: 11px 14px; cursor: pointer; font-size: 13px; font-weight: 500; color: #e8e9ec; min-height: 44px; }\n\t\t.diff-scope .drawers-all > details > summary::-webkit-details-marker { display: none; }\n\t\t.diff-scope .drawers-all > details[open] > summary { border-bottom: 1px solid #23262c; }\n\t\t.diff-scope .drawers-all > details > .d-drawer-body { padding: 10px 14px 14px; min-width: 0; display: grid; gap: 8px; }\n\t\t.diff-scope .drawers-all .d-drawer-h3 { font-size: 13px; font-weight: 600; margin: 6px 0 0; color: #e8e9ec; }\n\t\t.diff-scope .drawers-all .d-drawer-tbl { min-width: 0; }\n\t\t.diff-scope .drawers-all .d-drawer-note { font-size: 12px; color: #b0b6be; margin: 0; }\n\t\t.diff-scope .drawers-all .d-drawer-list { padding-left: 18px; margin: 0; font-size: 12px; color: #b0b6be; list-style: disc; }\n\t\t.diff-scope .drawers-all .d-drawer-list li { margin: 3px 0; }\n\n\t\t/* Wider wrapping rules are strictly scoped inside <details> drawers so long\n\t\t   64-hex hashes and SQL tokens never push page scrollWidth past innerWidth. */\n\t\t.diff-scope details,\n\t\t.diff-scope details div,\n\t\t.diff-scope details p,\n\t\t.diff-scope details span,\n\t\t.diff-scope details li,\n\t\t.diff-scope details td,\n\t\t.diff-scope details th { overflow-wrap: anywhere; word-break: break-word; }\n\t\t.diff-scope details .badge { word-break: normal; }\n\t\t.diff-scope details pre { white-space: pre-wrap; overflow-wrap: anywhere; }\n\t\t.diff-scope details table { width: 100%; border-collapse: collapse; font-size: 12px; }\n\t\t.diff-scope details table th,\n\t\t.diff-scope details table td { padding: 6px 8px 6px 0; border-bottom: 1px solid #23262c; text-align: left; vertical-align: top; font-size: 12px; }\n\t\t.diff-scope details table thead th { font-weight: 500; color: #b0b6be; border-bottom: 1px solid #2e3239; }\n\t\t.diff-scope details table td.num { text-align: right; font-variant-numeric: tabular-nums; }\n\t\t.diff-scope details .d-prov-tbl th { width: 34%; font-size: 12px; color: #b0b6be; font-weight: 500; }\n\t\t.diff-scope details .d-prov-tbl td { font-size: 12px; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, \"Liberation Mono\", \"Courier New\", monospace; }\n\t\t.diff-scope details .d-prov-tbl tr:last-child th,\n\t\t.diff-scope details .d-prov-tbl tr:last-child td { border-bottom: 0; }\n\n\t\t@media (max-width: 1023px) {\n\t\t\t.d-top-split { grid-template-columns: minmax(0,1fr); }\n\t\t}\n\t\t@media (max-width: 767px) {\n\t\t\t.d-top-split form.bfilters { grid-template-columns: minmax(0,1fr); }\n\t\t\t.diff-scope .d-panel { padding: 12px; }\n\t\t\t.diff-scope table.d-kind-sum-tbl { table-layout: fixed; width: 100%; }\n\t\t\t.diff-scope table.d-kind-sum-tbl th,\n\t\t\t.diff-scope table.d-kind-sum-tbl td { padding: 6px 4px 6px 0; font-size: 12px; }\n\t\t\t.diff-scope table.d-kind-sum-tbl thead th { white-space: normal; overflow-wrap: break-word; padding-right: 6px; }\n\t\t\t.diff-scope table.d-kind-sum-tbl th:nth-child(5),\n\t\t\t.diff-scope table.d-kind-sum-tbl td:nth-child(5) { display: none; }\n\t\t\t.diff-scope table.d-rec-table { table-layout: fixed; width: 100%; }\n\t\t\t.diff-scope table.d-rec-table th,\n\t\t\t.diff-scope table.d-rec-table td { padding: 6px 6px 6px 0; }\n\t\t\t.diff-scope table.d-rec-table.d-rec-3col th:nth-child(2),\n\t\t\t.diff-scope table.d-rec-table.d-rec-3col td:nth-child(2) { display: none; }\n\t\t\t.diff-scope .drawers-all > details > summary { padding: 10px 12px; }\n\t\t\t.diff-scope .drawers-all > details > .d-drawer-body { padding: 8px 12px 12px; }\n\t\t\t.diff-scope details table { table-layout: fixed; width: 100%; }\n\t\t\t.diff-scope details table th { white-space: normal; }\n\t\t}\n\t</style>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 10, "<style type=\"text/css\">\n\t\t/* Spellbook Pages (Night) Data archetype for /diff, scoped to .diff-sp. */\n\t\t.diff-sp { color: var(--ink); min-width: 0; }\n\t\t.diff-sp .meta { font-size: 13px; color: var(--ink-2); margin: 0; font-family: var(--sans); }\n\t\t.diff-sp .rmeta { font-family: var(--sans); font-size: 13px; color: var(--ink-2); margin: 6px 0 0; }\n\t\t.diff-sp .rmeta strong { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }\n\t\t.diff-sp .lead { font-size: 16px; }\n\t\t.diff-sp .empty-note { color: var(--ink-2); font-size: 14px; margin: 8px 0; }\n\t\t.diff-sp .diff-back { margin: 16px 0 0; }\n\t\t.diff-sp .d-head { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; min-width: 0; }\n\t\t.diff-sp .d-intro { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 8px 0 0; }\n\t\t.diff-sp .d-note { font-size: 13px; color: var(--ink-2); margin: 0; font-family: var(--sans); }\n\t\t.diff-sp .d-note a { color: var(--gold-2); }\n\t\t.diff-sp .d-stale { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; background: var(--note-bg); border: 1px solid var(--note-bd); border-radius: 3px; padding: 10px 12px; font-size: 13px; color: var(--ink); margin: 0 0 14px; }\n\t\t.diff-sp .d-stale .badge { background: transparent; color: var(--note); border: 1px solid var(--note-bd); font-size: 12px; padding: 2px 8px; border-radius: 3px; }\n\t\t.diff-sp .d-stale-text { font-size: 13px; color: var(--ink); }\n\n\t\t.diff-sp .d-top-split { display: grid; grid-template-columns: minmax(0,1.35fr) minmax(0,1fr); gap: 18px; align-items: start; min-width: 0; }\n\t\t.diff-sp .d-panel.card, .diff-sp section.d-panel { background-color: #1b1610; border: 1px solid var(--rule); border-radius: 3px; padding: 14px 16px; min-width: 0; }\n\t\t.diff-sp .d-rec-panel { margin-top: 16px; }\n\t\t.diff-sp .d-h2 { font-family: var(--sans); font-size: 13px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--gold-2); margin: 0 0 10px; }\n\t\t.diff-sp .d-h2 a { color: var(--gold-2); text-decoration: none; }\n\t\t.diff-sp .d-h2 a:hover { text-decoration: underline; }\n\t\t.diff-sp .d-sum-wrap, .diff-sp .d-table-wrap { min-width: 0; overflow-x: auto; }\n\n\t\t.diff-sp table.d-kind-sum-tbl, .diff-sp table.d-rec-table { width: 100%; border-collapse: collapse; font-size: 13.5px; }\n\t\t.diff-sp table.d-kind-sum-tbl th, .diff-sp table.d-kind-sum-tbl td,\n\t\t.diff-sp table.d-rec-table th, .diff-sp table.d-rec-table td { padding: 7px 10px 7px 0; border-bottom: 1px dotted var(--rule); vertical-align: top; text-align: left; }\n\t\t.diff-sp table.d-kind-sum-tbl thead th, .diff-sp table.d-rec-table thead th { font-family: var(--sans); font-size: 12px; font-weight: 700; color: var(--ink-2); border-bottom: 1px solid var(--rule-2); white-space: nowrap; letter-spacing: .04em; text-transform: none; background: transparent; }\n\t\t.diff-sp th.num, .diff-sp td.num { text-align: right; font-variant-numeric: tabular-nums; font-family: var(--mono); }\n\t\t.diff-sp table.d-kind-sum-tbl th.num, .diff-sp table.d-kind-sum-tbl td.num { padding-left: 6px; }\n\t\t.diff-sp table.d-kind-sum-tbl tbody tr:last-child td, .diff-sp table.d-rec-table tbody tr:last-child td { border-bottom: 0; }\n\t\t.diff-sp table.d-kind-sum-tbl tbody td a { color: var(--link); font-weight: 500; }\n\n\t\t.diff-sp form.bfilters.filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; margin: 0; padding: 0; background: transparent; border: 0; min-width: 0; }\n\t\t.diff-sp .d-fg { display: flex; flex-direction: column; gap: 4px; min-width: 0; flex: 1 1 120px; }\n\t\t.diff-sp .d-fg > span { font-family: var(--sans); font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--ink-2); line-height: 1.4; }\n\t\t.diff-sp .d-input { height: 36px; box-sizing: border-box; width: 100%; min-width: 0; background: #241c14; border: 1px solid var(--rule-2); border-radius: 2px; padding: 0 8px; color: var(--ink); font-family: var(--sans); font-size: 13px; }\n\t\t.diff-sp .d-input:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }\n\t\t.diff-sp .d-actions { display: flex; align-items: center; gap: 10px; min-height: 36px; min-width: 0; }\n\t\t.diff-sp .d-apply.btn { height: auto; min-height: 36px; padding: 6px 16px; font-size: 13px; }\n\t\t.diff-sp .d-clear.btn { min-height: 36px; padding: 6px 12px; font-size: 12px; }\n\n\t\t.diff-sp a.d-name-link, .diff-sp table.d-rec-table a { color: var(--link); font-weight: 500; overflow-wrap: break-word; word-break: normal; }\n\t\t.diff-sp a.d-name-link:hover, .diff-sp table.d-rec-table a:hover { color: var(--gold-2); text-decoration: underline; }\n\t\t.diff-sp .diff-id-mute { color: var(--ink-2); font-family: var(--mono); font-size: 12px; white-space: nowrap; margin-left: 6px; font-variant-numeric: tabular-nums; }\n\t\t.diff-sp td.d-fields { color: var(--ink-2); font-size: 12.5px; overflow-wrap: break-word; word-break: normal; }\n\t\t.diff-sp .diff-verdict-badge { display: inline-block; font-family: var(--sans); font-size: 12.5px; line-height: 1.35; color: var(--ink-2); background: transparent; border: 0; padding: 0; border-radius: 0; white-space: normal; }\n\t\t.diff-sp .badge-success, .diff-sp .badge-info, .diff-sp .badge-warning, .diff-sp .badge-error { background: transparent; color: var(--ink-2); border-color: transparent; box-shadow: none; }\n\t\t.diff-sp .d-unchanged { color: var(--ink-2); font-size: 12.5px; }\n\n\t\t.diff-sp .diff-kpis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin: 14px 0 18px; min-width: 0; }\n\t\t.diff-sp .diff-kpi-label { display: block; font-family: var(--sans); font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; color: var(--ox-2); }\n\t\t.diff-sp .diff-kpi-val { display: block; font-family: var(--mono); font-size: 24px; line-height: 1.25; color: var(--ink); font-variant-numeric: tabular-nums; margin: 4px 0 2px; }\n\t\t.diff-sp .diff-kpi-sub { display: block; font-family: var(--sans); font-size: 12px; color: var(--ink-2); }\n\n\t\t.diff-sp details.d-kind-details { margin-top: 4px; }\n\t\t.diff-sp details.d-kind-details > summary.d-kind-sum { cursor: pointer; font-family: var(--sans); font-size: 12.5px; color: var(--ink-2); padding: 4px 0 8px; }\n\t\t.diff-sp .d-browse { font-family: var(--sans); font-size: 12.5px; margin: 8px 0 0; }\n\t\t.diff-sp .pager { margin-top: 12px; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }\n\t\t.diff-sp .pager .pmeta { font-family: var(--mono); font-size: 12px; color: var(--ink-2); }\n\n\t\t.drawers-all { display: grid; grid-template-columns: minmax(0,1fr); gap: 10px; min-width: 0; margin-top: 20px; }\n\t\t.drawers-all > * { min-width: 0; }\n\t\t.diff-sp .drawers-all > details { background: #1b1610; border: 1px solid var(--rule); border-radius: 3px; margin: 0; min-width: 0; max-width: 100%; }\n\t\t.diff-sp .drawers-all > details > summary { cursor: pointer; font-family: var(--sans); font-size: 13px; font-weight: 600; color: var(--ink); padding: 11px 14px; min-height: 40px; box-sizing: border-box; }\n\t\t.diff-sp .drawers-all > details[open] > summary { border-bottom: 1px solid var(--rule); }\n\t\t.diff-sp .drawers-all > details > .d-drawer-body { padding: 10px 14px 14px; min-width: 0; display: grid; gap: 8px; }\n\t\t.diff-sp .d-drawer-h3 { font-family: var(--sans); font-size: 12.5px; font-weight: 700; margin: 6px 0 0; color: var(--gold-2); }\n\t\t.diff-sp .d-drawer-tbl { min-width: 0; overflow-x: auto; }\n\t\t.diff-sp .d-drawer-note { font-size: 12.5px; color: var(--ink-2); margin: 0; overflow-wrap: anywhere; }\n\t\t.diff-sp .d-drawer-list { padding-left: 18px; margin: 0; font-size: 12.5px; color: var(--ink-2); list-style: disc; }\n\t\t.diff-sp .d-drawer-list li { margin: 3px 0; overflow-wrap: anywhere; }\n\t\t.diff-sp details .annot-line { color: var(--ink-2); font-size: 12.5px; overflow-wrap: anywhere; }\n\t\t.diff-sp details .annot-line .badge-warning { background: transparent; color: var(--note); border: 1px solid var(--note-bd); border-radius: 3px; padding: 1px 7px; margin-right: 6px; }\n\t\t.diff-sp details table { width: 100%; border-collapse: collapse; font-size: 12.5px; }\n\t\t.diff-sp details table th, .diff-sp details table td { padding: 6px 8px 6px 0; border-bottom: 1px dotted var(--rule); text-align: left; vertical-align: top; font-size: 12.5px; color: var(--ink); font-weight: 400; }\n\t\t.diff-sp details table thead th { font-weight: 700; color: var(--ink-2); border-bottom: 1px solid var(--rule-2); font-family: var(--sans); }\n\t\t.diff-sp details table td.num { text-align: right; font-variant-numeric: tabular-nums; }\n\t\t.diff-sp details .d-prov-tbl th { width: 34%; font-size: 12px; color: var(--ink-2); font-weight: 500; }\n\t\t.diff-sp details .d-prov-tbl td { font-size: 12px; font-family: var(--mono); overflow-wrap: anywhere; word-break: break-word; }\n\t\t.diff-sp details pre { white-space: pre-wrap; overflow-wrap: anywhere; }\n\t\t.diff-sp details code { overflow-wrap: anywhere; word-break: break-word; }\n\n\t\t@media (max-width: 1023px) {\n\t\t\t.diff-sp .d-top-split { grid-template-columns: minmax(0,1fr); }\n\t\t}\n\t\t@media (max-width: 767px) {\n\t\t\t.diff-sp .diff-kpis { grid-template-columns: minmax(0,1fr); }\n\t\t\t.diff-sp form.bfilters.filters .d-fg { flex: 1 1 100%; }\n\t\t\t.diff-sp .d-panel.card, .diff-sp section.d-panel { padding: 12px; }\n\t\t\t.diff-sp table.d-kind-sum-tbl th, .diff-sp table.d-kind-sum-tbl td,\n\t\t\t.diff-sp table.d-rec-table th, .diff-sp table.d-rec-table td { padding: 6px 6px 6px 0; font-size: 12.5px; }\n\t\t\t.diff-sp table.d-kind-sum-tbl thead th { white-space: normal; overflow-wrap: break-word; }\n\t\t\t.diff-sp .drawers-all > details > summary { padding: 10px 12px; }\n\t\t\t.diff-sp .drawers-all > details > .d-drawer-body { padding: 8px 12px 12px; }\n\t\t\t.diff-sp th.col-unchanged, .diff-sp td.col-unchanged,\n\t\t\t.diff-sp th.col-onlyera, .diff-sp td.col-onlyera,\n\t\t\t.diff-sp th.col-changedfields, .diff-sp td.col-changedfields { display: none; }\n\t\t}\n\t</style>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -236,20 +244,20 @@ func diffIDCell(vm DiffViewModel, row oracle2.DiffEntityRow) templ.Component {
 		}
 		ctx = templ.InitializeContext(ctx)
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 11, "<td>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 11, "<td class=\"d-id-cell\">")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
 		if vm.RowLinked(row) {
 			if vm.RowName(row) != "" {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 12, "<a class=\"link link-hover font-mono text-xs d-name-link\" href=\"")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 12, "<a class=\"font-mono text-xs d-name-link\" href=\"")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 				var templ_7745c5c3_Var14 string
 				templ_7745c5c3_Var14, templ_7745c5c3_Err = templruntime.NewAttributeExpression(templ.SafeURL(entityHref(row.Kind, row.EntityID))).ResolveURL(ctx)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/diff/diff.templ`, Line: 177, Col: 117}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/diff/diff.templ`, Line: 148, Col: 101}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var14)
 				if templ_7745c5c3_Err != nil {
@@ -262,7 +270,7 @@ func diffIDCell(vm DiffViewModel, row oracle2.DiffEntityRow) templ.Component {
 				var templ_7745c5c3_Var15 string
 				templ_7745c5c3_Var15, templ_7745c5c3_Err = templ.JoinStringErrs(vm.RowName(row))
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/diff/diff.templ`, Line: 177, Col: 138}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/diff/diff.templ`, Line: 148, Col: 122}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var15))
 				if templ_7745c5c3_Err != nil {
@@ -275,7 +283,7 @@ func diffIDCell(vm DiffViewModel, row oracle2.DiffEntityRow) templ.Component {
 				var templ_7745c5c3_Var16 string
 				templ_7745c5c3_Var16, templ_7745c5c3_Err = templ.JoinStringErrs(row.EntityID)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/diff/diff.templ`, Line: 177, Col: 188}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/diff/diff.templ`, Line: 148, Col: 172}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var16))
 				if templ_7745c5c3_Err != nil {
@@ -286,14 +294,14 @@ func diffIDCell(vm DiffViewModel, row oracle2.DiffEntityRow) templ.Component {
 					return templ_7745c5c3_Err
 				}
 			} else {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 16, "<a class=\"link link-hover font-mono text-xs\" href=\"")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 16, "<a class=\"font-mono text-xs\" href=\"")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 				var templ_7745c5c3_Var17 string
 				templ_7745c5c3_Var17, templ_7745c5c3_Err = templruntime.NewAttributeExpression(templ.SafeURL(entityHref(row.Kind, row.EntityID))).ResolveURL(ctx)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/diff/diff.templ`, Line: 179, Col: 105}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/diff/diff.templ`, Line: 150, Col: 89}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var17)
 				if templ_7745c5c3_Err != nil {
@@ -306,7 +314,7 @@ func diffIDCell(vm DiffViewModel, row oracle2.DiffEntityRow) templ.Component {
 				var templ_7745c5c3_Var18 string
 				templ_7745c5c3_Var18, templ_7745c5c3_Err = templ.JoinStringErrs(row.EntityID)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/diff/diff.templ`, Line: 179, Col: 122}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/diff/diff.templ`, Line: 150, Col: 106}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var18))
 				if templ_7745c5c3_Err != nil {
@@ -325,7 +333,7 @@ func diffIDCell(vm DiffViewModel, row oracle2.DiffEntityRow) templ.Component {
 			var templ_7745c5c3_Var19 string
 			templ_7745c5c3_Var19, templ_7745c5c3_Err = templ.JoinStringErrs(row.EntityID)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/diff/diff.templ`, Line: 182, Col: 106}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/diff/diff.templ`, Line: 153, Col: 106}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var19))
 			if templ_7745c5c3_Err != nil {
@@ -361,12 +369,12 @@ func diffVerdictCell(vm DiffViewModel, row oracle2.DiffEntityRow) templ.Componen
 		}
 		ctx = templ.InitializeContext(ctx)
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 22, "<td>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 22, "<td class=\"d-verdict\">")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
 		if row.Verdict == "unchanged" {
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 23, "<span class=\"text-base-content/60 text-xs d-unchanged\">unchanged</span>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 23, "<span class=\"d-unchanged\">unchanged</span>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -379,7 +387,7 @@ func diffVerdictCell(vm DiffViewModel, row oracle2.DiffEntityRow) templ.Componen
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				var templ_7745c5c3_Var21 = []any{verdictBadgeClass(row.Verdict)}
+				var templ_7745c5c3_Var21 = []any{verdictBadgeClass(row.Verdict) + " diff-verdict-badge"}
 				templ_7745c5c3_Err = templ.RenderCSSItems(ctx, templ_7745c5c3_ElementWriter, templ_7745c5c3_Var21...)
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
@@ -414,7 +422,7 @@ func diffVerdictCell(vm DiffViewModel, row oracle2.DiffEntityRow) templ.Componen
 			var templ_7745c5c3_Var23 string
 			templ_7745c5c3_Var23, templ_7745c5c3_Err = templ.JoinStringErrs(verdictLabel(row.Verdict, vm.Cross, vm.LiveV, vm.EraV))
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/diff/diff.templ`, Line: 192, Col: 106}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/diff/diff.templ`, Line: 163, Col: 130}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var23))
 			if templ_7745c5c3_Err != nil {
@@ -450,14 +458,14 @@ func diffFieldsCell(row oracle2.DiffEntityRow) templ.Component {
 		}
 		ctx = templ.InitializeContext(ctx)
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 29, "<td class=\"text-xs d-fields\">")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 29, "<td class=\"text-xs d-fields col-changedfields\">")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
 		var templ_7745c5c3_Var25 string
 		templ_7745c5c3_Var25, templ_7745c5c3_Err = templ.JoinStringErrs(changedFieldsText(row.ChangedFields))
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/diff/diff.templ`, Line: 198, Col: 68}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/diff/diff.templ`, Line: 169, Col: 86}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var25))
 		if templ_7745c5c3_Err != nil {
@@ -504,168 +512,169 @@ func DiffPage(vm DiffViewModel) templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 31, "<div class=\"wrap-wide diff-scope space-y-5\"><div class=\"breadcrumbs text-xs text-base-content/70\"><ul><li><a href=\"/\">Home</a></li>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 31, "<div class=\"wrap-wide diff-scope diff-sp\"><div class=\"d-head\"><h1>Diff</h1><p class=\"meta\">Build comparison · New in Forever, changed, only in Classic Era</p>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			if vm.Kind != "" {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 32, "<li><a href=\"/diff\">Diff</a></li><li>")
+			if vm.SummaryLine != "" {
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 32, "<p class=\"rmeta\">")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 				var templ_7745c5c3_Var28 string
-				templ_7745c5c3_Var28, templ_7745c5c3_Err = templ.JoinStringErrs(kindLabel(vm.Kind))
+				templ_7745c5c3_Var28, templ_7745c5c3_Err = templ.JoinStringErrs(vm.SummaryLine)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/diff/diff.templ`, Line: 210, Col: 30}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/diff/diff.templ`, Line: 180, Col: 38}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var28))
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 33, "</li>")
-				if templ_7745c5c3_Err != nil {
-					return templ_7745c5c3_Err
-				}
-			} else {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 34, "<li>Diff</li>")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 33, "</p>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 35, "</ul></div><div class=\"d-head\"><h1>Diff</h1>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 34, "<div class=\"d-intro\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			if vm.SummaryLine != "" {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 36, "<p class=\"rmeta text-sm text-base-content/80\">")
+			if vm.Cross {
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 35, "<p class=\"d-note\">Cross-product comparison: Forever vs Classic Era. Not a like-for-like build delta (pins and caveats in the drawer below).</p>")
+				if templ_7745c5c3_Err != nil {
+					return templ_7745c5c3_Err
+				}
+			}
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 36, "<p class=\"d-note\"><a href=\"/diff?mode=build\">Build changelog (client build-to-build)</a></p></div></div><hr class=\"rule\">")
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			if vm.Stale {
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 37, "<p class=\"d-stale\"><span class=\"badge badge-sm badge-error\">Stale diff pin</span> <span class=\"d-stale-text\">This diff is pinned to live build ")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 				var templ_7745c5c3_Var29 string
-				templ_7745c5c3_Var29, templ_7745c5c3_Err = templ.JoinStringErrs(vm.SummaryLine)
+				templ_7745c5c3_Var29, templ_7745c5c3_Err = templ.JoinStringErrs(vm.LiveV)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/diff/diff.templ`, Line: 219, Col: 67}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/diff/diff.templ`, Line: 193, Col: 76}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var29))
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 37, "</p>")
-				if templ_7745c5c3_Err != nil {
-					return templ_7745c5c3_Err
-				}
-			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 38, "<div class=\"d-intro\">")
-			if templ_7745c5c3_Err != nil {
-				return templ_7745c5c3_Err
-			}
-			if vm.Cross {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 39, "<p class=\"d-note\">Cross-product comparison: Forever vs Classic Era. Not a like-for-like build delta (pins and caveats in the drawer below).</p>")
-				if templ_7745c5c3_Err != nil {
-					return templ_7745c5c3_Err
-				}
-			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 40, "<p class=\"d-note\"><a class=\"link link-primary\" href=\"/diff?mode=build\">Build changelog (client build-to-build)</a></p></div>")
-			if templ_7745c5c3_Err != nil {
-				return templ_7745c5c3_Err
-			}
-			if vm.Stale {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 41, "<p class=\"d-stale\"><span class=\"badge badge-sm badge-error\">Stale diff pin</span> <span class=\"d-stale-text\">This diff is pinned to live build ")
-				if templ_7745c5c3_Err != nil {
-					return templ_7745c5c3_Err
-				}
-				var templ_7745c5c3_Var30 string
-				templ_7745c5c3_Var30, templ_7745c5c3_Err = templ.JoinStringErrs(vm.LiveV)
-				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/diff/diff.templ`, Line: 230, Col: 77}
-				}
-				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var30))
-				if templ_7745c5c3_Err != nil {
-					return templ_7745c5c3_Err
-				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 42, "; this server serves ")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 38, "; this server serves ")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 				if vm.ServedBuild == "" {
-					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 43, "<span>an unknown build</span> ")
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 39, "<span>an unknown build</span> ")
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
 				} else {
-					var templ_7745c5c3_Var31 string
-					templ_7745c5c3_Var31, templ_7745c5c3_Err = templ.JoinStringErrs(vm.ServedBuild)
+					var templ_7745c5c3_Var30 string
+					templ_7745c5c3_Var30, templ_7745c5c3_Err = templ.JoinStringErrs(vm.ServedBuild)
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/diff/diff.templ`, Line: 234, Col: 23}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/diff/diff.templ`, Line: 197, Col: 22}
+					}
+					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var30))
+					if templ_7745c5c3_Err != nil {
+						return templ_7745c5c3_Err
+					}
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 40, " ")
+					if templ_7745c5c3_Err != nil {
+						return templ_7745c5c3_Err
+					}
+				}
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 41, ". The page renders the pinned diff it holds — it does not describe the served build.</span></p>")
+				if templ_7745c5c3_Err != nil {
+					return templ_7745c5c3_Err
+				}
+			}
+			if len(vm.Summary) > 0 {
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 42, "<div class=\"diff-kpis\">")
+				if templ_7745c5c3_Err != nil {
+					return templ_7745c5c3_Err
+				}
+				for _, kpi := range diffKPICards(vm.Summary, vm.Cross) {
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 43, "<div class=\"card diff-kpi\"><span class=\"diff-kpi-label\">")
+					if templ_7745c5c3_Err != nil {
+						return templ_7745c5c3_Err
+					}
+					var templ_7745c5c3_Var31 string
+					templ_7745c5c3_Var31, templ_7745c5c3_Err = templ.JoinStringErrs(kpi.Label)
+					if templ_7745c5c3_Err != nil {
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/diff/diff.templ`, Line: 206, Col: 47}
 					}
 					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var31))
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
-					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 44, " ")
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 44, "</span> <span class=\"diff-kpi-val\">")
+					if templ_7745c5c3_Err != nil {
+						return templ_7745c5c3_Err
+					}
+					var templ_7745c5c3_Var32 string
+					templ_7745c5c3_Var32, templ_7745c5c3_Err = templ.JoinStringErrs(kpi.Count)
+					if templ_7745c5c3_Err != nil {
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/diff/diff.templ`, Line: 207, Col: 45}
+					}
+					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var32))
+					if templ_7745c5c3_Err != nil {
+						return templ_7745c5c3_Err
+					}
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 45, "</span> <span class=\"diff-kpi-sub\">")
+					if templ_7745c5c3_Err != nil {
+						return templ_7745c5c3_Err
+					}
+					var templ_7745c5c3_Var33 string
+					templ_7745c5c3_Var33, templ_7745c5c3_Err = templ.JoinStringErrs(kpi.Sub)
+					if templ_7745c5c3_Err != nil {
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/diff/diff.templ`, Line: 208, Col: 43}
+					}
+					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var33))
+					if templ_7745c5c3_Err != nil {
+						return templ_7745c5c3_Err
+					}
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 46, "</span></div>")
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 45, ". The page renders the pinned diff it holds — it does not describe the served build.</span></p>")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 47, "</div>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 46, "</div><div class=\"d-top-split\"><section class=\"d-panel\"><h2 class=\"d-h2\">Kind summary</h2><div class=\"d-sum-wrap\"><table class=\"table table-sm d-kind-sum-tbl\"><thead><tr><th>Kind</th>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 48, "<div class=\"d-top-split\"><section class=\"d-panel card\"><h2 class=\"d-h2\">Kind summary</h2><div class=\"d-sum-wrap\"><table class=\"table table-sm d-kind-sum-tbl grid\"><thead><tr><th>Kind</th>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			if vm.Cross {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 47, "<th>New in Forever</th><th>Only in Era</th>")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 49, "<th class=\"num\">New in Forever</th><th class=\"num col-onlyera\">Only in Era</th>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 			} else {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 48, "<th>Live only · ")
-				if templ_7745c5c3_Err != nil {
-					return templ_7745c5c3_Err
-				}
-				var templ_7745c5c3_Var32 string
-				templ_7745c5c3_Var32, templ_7745c5c3_Err = templ.JoinStringErrs(vm.LiveV)
-				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/diff/diff.templ`, Line: 252, Col: 37}
-				}
-				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var32))
-				if templ_7745c5c3_Err != nil {
-					return templ_7745c5c3_Err
-				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 49, "</th><th>Other only · ")
-				if templ_7745c5c3_Err != nil {
-					return templ_7745c5c3_Err
-				}
-				var templ_7745c5c3_Var33 string
-				templ_7745c5c3_Var33, templ_7745c5c3_Err = templ.JoinStringErrs(vm.EraV)
-				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/diff/diff.templ`, Line: 253, Col: 37}
-				}
-				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var33))
-				if templ_7745c5c3_Err != nil {
-					return templ_7745c5c3_Err
-				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 50, "</th>")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 50, "<th class=\"num\">Live only</th><th class=\"num col-onlyera\">Other side only</th>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 51, "<th>Changed</th><th>Unchanged</th><th>Total</th></tr></thead> <tbody>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 51, "<th class=\"num\">Changed</th><th class=\"num col-unchanged\">Unchanged</th><th class=\"num\">Total</th></tr></thead> <tbody>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			for _, row := range vm.Summary {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 52, "<tr><td><a class=\"link link-hover\" href=\"")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 52, "<tr><td><a href=\"")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 				var templ_7745c5c3_Var34 string
 				templ_7745c5c3_Var34, templ_7745c5c3_Err = templruntime.NewAttributeExpression(templ.SafeURL("/diff?kind=" + row.Kind)).ResolveURL(ctx)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/diff/diff.templ`, Line: 263, Col: 87}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/diff/diff.templ`, Line: 237, Col: 63}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var34)
 				if templ_7745c5c3_Err != nil {
@@ -678,7 +687,7 @@ func DiffPage(vm DiffViewModel) templ.Component {
 				var templ_7745c5c3_Var35 string
 				templ_7745c5c3_Var35, templ_7745c5c3_Err = templ.JoinStringErrs(kindLabel(row.Kind))
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/diff/diff.templ`, Line: 263, Col: 111}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/diff/diff.templ`, Line: 237, Col: 87}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var35))
 				if templ_7745c5c3_Err != nil {
@@ -691,20 +700,20 @@ func DiffPage(vm DiffViewModel) templ.Component {
 				var templ_7745c5c3_Var36 string
 				templ_7745c5c3_Var36, templ_7745c5c3_Err = templ.JoinStringErrs(render.FormatInt(row.OnlyLive))
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/diff/diff.templ`, Line: 264, Col: 76}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/diff/diff.templ`, Line: 238, Col: 76}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var36))
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 55, "</td><td class=\"num font-mono text-xs\">")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 55, "</td><td class=\"num font-mono text-xs col-onlyera\">")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 				var templ_7745c5c3_Var37 string
 				templ_7745c5c3_Var37, templ_7745c5c3_Err = templ.JoinStringErrs(render.FormatInt(row.OnlyEra))
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/diff/diff.templ`, Line: 265, Col: 75}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/diff/diff.templ`, Line: 239, Col: 87}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var37))
 				if templ_7745c5c3_Err != nil {
@@ -717,20 +726,20 @@ func DiffPage(vm DiffViewModel) templ.Component {
 				var templ_7745c5c3_Var38 string
 				templ_7745c5c3_Var38, templ_7745c5c3_Err = templ.JoinStringErrs(render.FormatInt(row.Changed))
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/diff/diff.templ`, Line: 266, Col: 75}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/diff/diff.templ`, Line: 240, Col: 75}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var38))
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 57, "</td><td class=\"num font-mono text-xs\">")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 57, "</td><td class=\"num font-mono text-xs col-unchanged\">")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 				var templ_7745c5c3_Var39 string
 				templ_7745c5c3_Var39, templ_7745c5c3_Err = templ.JoinStringErrs(render.FormatInt(row.Unchanged))
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/diff/diff.templ`, Line: 267, Col: 77}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/diff/diff.templ`, Line: 241, Col: 91}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var39))
 				if templ_7745c5c3_Err != nil {
@@ -743,7 +752,7 @@ func DiffPage(vm DiffViewModel) templ.Component {
 				var templ_7745c5c3_Var40 string
 				templ_7745c5c3_Var40, templ_7745c5c3_Err = templ.JoinStringErrs(render.FormatInt(row.Total))
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/diff/diff.templ`, Line: 268, Col: 73}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/diff/diff.templ`, Line: 242, Col: 73}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var40))
 				if templ_7745c5c3_Err != nil {
@@ -754,7 +763,7 @@ func DiffPage(vm DiffViewModel) templ.Component {
 					return templ_7745c5c3_Err
 				}
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 60, "</tbody></table></div></section><section class=\"d-panel\"><h2 class=\"d-h2\">Filter comparison</h2><form class=\"bfilters d-form\" method=\"get\" action=\"/diff\"><label class=\"d-fg\"><span>Kind</span> <select name=\"kind\" class=\"d-input\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 60, "</tbody></table></div></section><section class=\"d-panel card\"><h2 class=\"d-h2\">Filter comparison</h2><form class=\"bfilters filters d-form\" method=\"get\" action=\"/diff\"><label class=\"d-fg\"><span>Kind</span> <select name=\"kind\" class=\"d-input\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -766,7 +775,7 @@ func DiffPage(vm DiffViewModel) templ.Component {
 				var templ_7745c5c3_Var41 string
 				templ_7745c5c3_Var41, templ_7745c5c3_Err = templruntime.NewAttributeExpression(opt.Value).Resolve(ctx)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/diff/diff.templ`, Line: 282, Col: 34}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/diff/diff.templ`, Line: 256, Col: 34}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var41)
 				if templ_7745c5c3_Err != nil {
@@ -789,7 +798,7 @@ func DiffPage(vm DiffViewModel) templ.Component {
 				var templ_7745c5c3_Var42 string
 				templ_7745c5c3_Var42, templ_7745c5c3_Err = templ.JoinStringErrs(opt.Label)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/diff/diff.templ`, Line: 282, Col: 75}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/diff/diff.templ`, Line: 256, Col: 75}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var42))
 				if templ_7745c5c3_Err != nil {
@@ -812,7 +821,7 @@ func DiffPage(vm DiffViewModel) templ.Component {
 				var templ_7745c5c3_Var43 string
 				templ_7745c5c3_Var43, templ_7745c5c3_Err = templruntime.NewAttributeExpression(opt.Value).Resolve(ctx)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/diff/diff.templ`, Line: 290, Col: 34}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/diff/diff.templ`, Line: 264, Col: 34}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var43)
 				if templ_7745c5c3_Err != nil {
@@ -835,7 +844,7 @@ func DiffPage(vm DiffViewModel) templ.Component {
 				var templ_7745c5c3_Var44 string
 				templ_7745c5c3_Var44, templ_7745c5c3_Err = templ.JoinStringErrs(opt.Label)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/diff/diff.templ`, Line: 290, Col: 75}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/diff/diff.templ`, Line: 264, Col: 75}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var44))
 				if templ_7745c5c3_Err != nil {
@@ -853,18 +862,18 @@ func DiffPage(vm DiffViewModel) templ.Component {
 			var templ_7745c5c3_Var45 string
 			templ_7745c5c3_Var45, templ_7745c5c3_Err = templruntime.NewAttributeExpression(vm.EntityID).Resolve(ctx)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/diff/diff.templ`, Line: 296, Col: 74}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/diff/diff.templ`, Line: 270, Col: 74}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var45)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 73, "\" placeholder=\"e.g. 40\" class=\"d-input\"></label><div class=\"d-actions\"><button type=\"submit\" class=\"bf-btn d-apply\">Apply</button> <a class=\"bf-clear d-clear\" href=\"/diff\">Clear</a></div></form></section></div>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 73, "\" placeholder=\"e.g. 40\" class=\"d-input\"></label><div class=\"d-actions\"><button type=\"submit\" class=\"bf-btn btn d-apply\">Apply</button> <a class=\"bf-clear btn ghost d-clear\" href=\"/diff\">Clear</a></div></form></section></div>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			if vm.KindView || vm.EntityID != "" {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 74, "<section class=\"d-panel d-rec-panel\">")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 74, "<section class=\"d-panel card d-rec-panel\">")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
@@ -876,7 +885,7 @@ func DiffPage(vm DiffViewModel) templ.Component {
 					var templ_7745c5c3_Var46 string
 					templ_7745c5c3_Var46, templ_7745c5c3_Err = templ.JoinStringErrs(vm.EntityID)
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/diff/diff.templ`, Line: 309, Col: 46}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/diff/diff.templ`, Line: 283, Col: 46}
 					}
 					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var46))
 					if templ_7745c5c3_Err != nil {
@@ -894,7 +903,7 @@ func DiffPage(vm DiffViewModel) templ.Component {
 					var templ_7745c5c3_Var47 string
 					templ_7745c5c3_Var47, templ_7745c5c3_Err = templ.JoinStringErrs(kindLabel(vm.Kind))
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/diff/diff.templ`, Line: 311, Col: 43}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/diff/diff.templ`, Line: 285, Col: 43}
 					}
 					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var47))
 					if templ_7745c5c3_Err != nil {
@@ -906,14 +915,14 @@ func DiffPage(vm DiffViewModel) templ.Component {
 					}
 				}
 				if len(vm.Records) > 0 {
-					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 79, "<p class=\"rmeta text-xs text-base-content/75\">Showing <strong>")
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 79, "<p class=\"rmeta\">Showing <strong>")
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
 					var templ_7745c5c3_Var48 string
 					templ_7745c5c3_Var48, templ_7745c5c3_Err = templ.JoinStringErrs(render.FormatInt(int64(vm.RecordStart)))
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/diff/diff.templ`, Line: 315, Col: 64}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/diff/diff.templ`, Line: 289, Col: 64}
 					}
 					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var48))
 					if templ_7745c5c3_Err != nil {
@@ -926,7 +935,7 @@ func DiffPage(vm DiffViewModel) templ.Component {
 					var templ_7745c5c3_Var49 string
 					templ_7745c5c3_Var49, templ_7745c5c3_Err = templ.JoinStringErrs(render.FormatInt(int64(vm.RecordEnd)))
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/diff/diff.templ`, Line: 315, Col: 108}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/diff/diff.templ`, Line: 289, Col: 108}
 					}
 					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var49))
 					if templ_7745c5c3_Err != nil {
@@ -939,7 +948,7 @@ func DiffPage(vm DiffViewModel) templ.Component {
 					var templ_7745c5c3_Var50 string
 					templ_7745c5c3_Var50, templ_7745c5c3_Err = templ.JoinStringErrs(render.FormatInt(int64(vm.Total)))
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/diff/diff.templ`, Line: 316, Col: 53}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/diff/diff.templ`, Line: 290, Col: 53}
 					}
 					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var50))
 					if templ_7745c5c3_Err != nil {
@@ -953,7 +962,7 @@ func DiffPage(vm DiffViewModel) templ.Component {
 						var templ_7745c5c3_Var51 string
 						templ_7745c5c3_Var51, templ_7745c5c3_Err = templ.JoinStringErrs(" " + strings.ToLower(kindLabel(vm.Kind)))
 						if templ_7745c5c3_Err != nil {
-							return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/diff/diff.templ`, Line: 318, Col: 51}
+							return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/diff/diff.templ`, Line: 292, Col: 51}
 						}
 						_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var51))
 						if templ_7745c5c3_Err != nil {
@@ -963,7 +972,7 @@ func DiffPage(vm DiffViewModel) templ.Component {
 						var templ_7745c5c3_Var52 string
 						templ_7745c5c3_Var52, templ_7745c5c3_Err = templ.JoinStringErrs(" matching records")
 						if templ_7745c5c3_Err != nil {
-							return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/diff/diff.templ`, Line: 320, Col: 29}
+							return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/diff/diff.templ`, Line: 294, Col: 29}
 						}
 						_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var52))
 						if templ_7745c5c3_Err != nil {
@@ -975,7 +984,7 @@ func DiffPage(vm DiffViewModel) templ.Component {
 						return templ_7745c5c3_Err
 					}
 				} else {
-					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 84, "<p class=\"rmeta text-xs text-base-content/75\"><strong>0</strong> records</p>")
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 84, "<p class=\"rmeta\"><strong>0</strong> records</p>")
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
@@ -993,7 +1002,7 @@ func DiffPage(vm DiffViewModel) templ.Component {
 						if templ_7745c5c3_Err != nil {
 							return templ_7745c5c3_Err
 						}
-						var templ_7745c5c3_Var53 = []any{recTableClass(vm.Kind == "")}
+						var templ_7745c5c3_Var53 = []any{recTableClass(vm.Kind == "") + " grid"}
 						templ_7745c5c3_Err = templ.RenderCSSItems(ctx, templ_7745c5c3_ElementWriter, templ_7745c5c3_Var53...)
 						if templ_7745c5c3_Err != nil {
 							return templ_7745c5c3_Err
@@ -1031,7 +1040,7 @@ func DiffPage(vm DiffViewModel) templ.Component {
 							return templ_7745c5c3_Err
 						}
 					}
-					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 90, "<th>Entity ID</th><th>Verdict</th><th>Changed fields</th></tr></thead> <tbody>")
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 90, "<th>Entity ID</th><th>Verdict</th><th class=\"col-changedfields\">Changed fields</th></tr></thead> <tbody>")
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
@@ -1048,7 +1057,7 @@ func DiffPage(vm DiffViewModel) templ.Component {
 							var templ_7745c5c3_Var55 string
 							templ_7745c5c3_Var55, templ_7745c5c3_Err = templ.JoinStringErrs(kindLabel(row.Kind))
 							if templ_7745c5c3_Err != nil {
-								return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/diff/diff.templ`, Line: 343, Col: 53}
+								return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/diff/diff.templ`, Line: 317, Col: 53}
 							}
 							_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var55))
 							if templ_7745c5c3_Err != nil {
@@ -1081,14 +1090,14 @@ func DiffPage(vm DiffViewModel) templ.Component {
 						return templ_7745c5c3_Err
 					}
 				} else if vm.EntityID != "" {
-					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 96, "<p class=\"empty-note text-sm text-base-content/70\">No entity with ID ")
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 96, "<p class=\"empty-note\">No entity with ID ")
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
 					var templ_7745c5c3_Var56 string
 					templ_7745c5c3_Var56, templ_7745c5c3_Err = templ.JoinStringErrs(vm.EntityID)
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/diff/diff.templ`, Line: 354, Col: 88}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/diff/diff.templ`, Line: 328, Col: 59}
 					}
 					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var56))
 					if templ_7745c5c3_Err != nil {
@@ -1099,25 +1108,25 @@ func DiffPage(vm DiffViewModel) templ.Component {
 						return templ_7745c5c3_Err
 					}
 				} else {
-					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 98, "<p class=\"empty-note text-sm text-base-content/70\">No entities compared for this kind with these filters.</p>")
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 98, "<p class=\"empty-note\">No entities compared for this kind with these filters.</p>")
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
 				}
 				if vm.PrevHref != "" || vm.NextHref != "" || vm.Total > 0 {
-					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 99, "<nav class=\"pager flex items-center gap-3 text-xs\" aria-label=\"Diff pages\">")
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 99, "<nav class=\"pager\" aria-label=\"Diff pages\">")
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
 					if vm.PrevHref != "" {
-						templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 100, "<a class=\"btn btn-xs btn-outline border-neutral text-xs\" rel=\"prev\" href=\"")
+						templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 100, "<a class=\"btn ghost\" rel=\"prev\" href=\"")
 						if templ_7745c5c3_Err != nil {
 							return templ_7745c5c3_Err
 						}
 						var templ_7745c5c3_Var57 string
 						templ_7745c5c3_Var57, templ_7745c5c3_Err = templruntime.NewAttributeExpression(templ.SafeURL(vm.PrevHref)).ResolveURL(ctx)
 						if templ_7745c5c3_Err != nil {
-							return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/diff/diff.templ`, Line: 361, Col: 109}
+							return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/diff/diff.templ`, Line: 335, Col: 73}
 						}
 						_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var57)
 						if templ_7745c5c3_Err != nil {
@@ -1129,14 +1138,14 @@ func DiffPage(vm DiffViewModel) templ.Component {
 						}
 					}
 					if vm.NextHref != "" {
-						templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 102, "<a class=\"btn btn-xs btn-outline border-neutral text-xs\" rel=\"next\" href=\"")
+						templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 102, "<a class=\"btn ghost\" rel=\"next\" href=\"")
 						if templ_7745c5c3_Err != nil {
 							return templ_7745c5c3_Err
 						}
 						var templ_7745c5c3_Var58 string
 						templ_7745c5c3_Var58, templ_7745c5c3_Err = templruntime.NewAttributeExpression(templ.SafeURL(vm.NextHref)).ResolveURL(ctx)
 						if templ_7745c5c3_Err != nil {
-							return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/diff/diff.templ`, Line: 364, Col: 109}
+							return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/diff/diff.templ`, Line: 338, Col: 73}
 						}
 						_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var58)
 						if templ_7745c5c3_Err != nil {
@@ -1147,14 +1156,14 @@ func DiffPage(vm DiffViewModel) templ.Component {
 							return templ_7745c5c3_Err
 						}
 					}
-					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 104, "<span class=\"pmeta text-base-content/70 font-mono\">Page ")
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 104, "<span class=\"pmeta\">Page ")
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
 					var templ_7745c5c3_Var59 string
 					templ_7745c5c3_Var59, templ_7745c5c3_Err = templ.JoinStringErrs(fmt.Sprintf("%d", vm.Page))
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/diff/diff.templ`, Line: 366, Col: 91}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/diff/diff.templ`, Line: 340, Col: 60}
 					}
 					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var59))
 					if templ_7745c5c3_Err != nil {
@@ -1167,7 +1176,7 @@ func DiffPage(vm DiffViewModel) templ.Component {
 					var templ_7745c5c3_Var60 string
 					templ_7745c5c3_Var60, templ_7745c5c3_Err = templ.JoinStringErrs(fmt.Sprintf("%d", vm.LastPage))
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/diff/diff.templ`, Line: 366, Col: 129}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/diff/diff.templ`, Line: 340, Col: 98}
 					}
 					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var60))
 					if templ_7745c5c3_Err != nil {
@@ -1184,14 +1193,14 @@ func DiffPage(vm DiffViewModel) templ.Component {
 				}
 			} else {
 				for _, sec := range vm.RecordSections {
-					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 108, "<section class=\"d-panel d-rec-panel\"><h2 class=\"d-h2\"><a class=\"link link-hover\" href=\"")
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 108, "<section class=\"d-panel card d-rec-panel\"><h2 class=\"d-h2\"><a href=\"")
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
 					var templ_7745c5c3_Var61 string
 					templ_7745c5c3_Var61, templ_7745c5c3_Err = templruntime.NewAttributeExpression(templ.SafeURL(sec.Href)).ResolveURL(ctx)
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/diff/diff.templ`, Line: 373, Col: 80}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/diff/diff.templ`, Line: 347, Col: 56}
 					}
 					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var61)
 					if templ_7745c5c3_Err != nil {
@@ -1204,7 +1213,7 @@ func DiffPage(vm DiffViewModel) templ.Component {
 					var templ_7745c5c3_Var62 string
 					templ_7745c5c3_Var62, templ_7745c5c3_Err = templ.JoinStringErrs(sec.Label)
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/diff/diff.templ`, Line: 373, Col: 94}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/diff/diff.templ`, Line: 347, Col: 70}
 					}
 					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var62))
 					if templ_7745c5c3_Err != nil {
@@ -1222,7 +1231,7 @@ func DiffPage(vm DiffViewModel) templ.Component {
 						var templ_7745c5c3_Var63 string
 						templ_7745c5c3_Var63, templ_7745c5c3_Err = templ.JoinStringErrs(fmt.Sprintf("%d", len(sec.Rows)))
 						if templ_7745c5c3_Err != nil {
-							return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/diff/diff.templ`, Line: 377, Col: 59}
+							return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/diff/diff.templ`, Line: 351, Col: 59}
 						}
 						_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var63))
 						if templ_7745c5c3_Err != nil {
@@ -1235,13 +1244,13 @@ func DiffPage(vm DiffViewModel) templ.Component {
 						var templ_7745c5c3_Var64 string
 						templ_7745c5c3_Var64, templ_7745c5c3_Err = templ.JoinStringErrs(render.FormatInt(int64(sec.Total)))
 						if templ_7745c5c3_Err != nil {
-							return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/diff/diff.templ`, Line: 377, Col: 118}
+							return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/diff/diff.templ`, Line: 351, Col: 118}
 						}
 						_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var64))
 						if templ_7745c5c3_Err != nil {
 							return templ_7745c5c3_Err
 						}
-						templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 113, "</strong></summary><div class=\"d-table-wrap\"><table class=\"table table-sm d-rec-table d-rec-3col\"><thead><tr><th>Entity ID</th><th>Verdict</th><th>Changed fields</th></tr></thead> <tbody>")
+						templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 113, "</strong></summary><div class=\"d-table-wrap\"><table class=\"table table-sm d-rec-table d-rec-3col grid\"><thead><tr><th>Entity ID</th><th>Verdict</th><th class=\"col-changedfields\">Changed fields</th></tr></thead> <tbody>")
 						if templ_7745c5c3_Err != nil {
 							return templ_7745c5c3_Err
 						}
@@ -1272,14 +1281,14 @@ func DiffPage(vm DiffViewModel) templ.Component {
 							return templ_7745c5c3_Err
 						}
 						if sec.Browse != "" {
-							templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 117, "<p class=\"d-browse\"><a class=\"link link-primary\" href=\"")
+							templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 117, "<p class=\"d-browse\"><a href=\"")
 							if templ_7745c5c3_Err != nil {
 								return templ_7745c5c3_Err
 							}
 							var templ_7745c5c3_Var65 string
 							templ_7745c5c3_Var65, templ_7745c5c3_Err = templruntime.NewAttributeExpression(templ.SafeURL(sec.Browse)).ResolveURL(ctx)
 							if templ_7745c5c3_Err != nil {
-								return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/diff/diff.templ`, Line: 401, Col: 89}
+								return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/diff/diff.templ`, Line: 375, Col: 63}
 							}
 							_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var65)
 							if templ_7745c5c3_Err != nil {
@@ -1292,7 +1301,7 @@ func DiffPage(vm DiffViewModel) templ.Component {
 							var templ_7745c5c3_Var66 string
 							templ_7745c5c3_Var66, templ_7745c5c3_Err = templ.JoinStringErrs(render.FormatInt(int64(sec.Total)))
 							if templ_7745c5c3_Err != nil {
-								return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/diff/diff.templ`, Line: 401, Col: 139}
+								return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/diff/diff.templ`, Line: 375, Col: 113}
 							}
 							_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var66))
 							if templ_7745c5c3_Err != nil {
@@ -1304,7 +1313,7 @@ func DiffPage(vm DiffViewModel) templ.Component {
 							}
 						}
 					} else {
-						templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 120, "<p class=\"empty-note text-sm text-base-content/70\">No entities compared for this kind with these filters.</p>")
+						templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 120, "<p class=\"empty-note\">No entities compared for this kind with these filters.</p>")
 						if templ_7745c5c3_Err != nil {
 							return templ_7745c5c3_Err
 						}
@@ -1315,14 +1324,14 @@ func DiffPage(vm DiffViewModel) templ.Component {
 					}
 				}
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 122, "<div class=\"drawers-all\"><details class=\"text-sm\"><summary class=\"cursor-pointer text-base-content/85 font-semibold\">Builds &amp; branch caveats</summary><div class=\"d-drawer-body\"><p class=\"rmeta text-xs text-base-content/80\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 122, "<div class=\"drawers-all\"><details class=\"text-sm\"><summary>Builds &amp; branch caveats</summary><div class=\"d-drawer-body\"><p class=\"rmeta\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			var templ_7745c5c3_Var67 string
 			templ_7745c5c3_Var67, templ_7745c5c3_Err = templ.JoinStringErrs(vm.PinLine)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/diff/diff.templ`, Line: 414, Col: 64}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/diff/diff.templ`, Line: 388, Col: 35}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var67))
 			if templ_7745c5c3_Err != nil {
@@ -1333,14 +1342,14 @@ func DiffPage(vm DiffViewModel) templ.Component {
 				return templ_7745c5c3_Err
 			}
 			if vm.Cross {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 124, "<p class=\"annot-line text-xs text-base-content/80\"><span class=\"badge badge-sm badge-warning\">Different product/branch</span> <span class=\"text-base-content/70\">")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 124, "<p class=\"annot-line\"><span class=\"badge badge-sm badge-warning\">Different product/branch</span> <span>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 				var templ_7745c5c3_Var68 string
 				templ_7745c5c3_Var68, templ_7745c5c3_Err = templ.JoinStringErrs(vm.Live.Product)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/diff/diff.templ`, Line: 419, Col: 26}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/diff/diff.templ`, Line: 393, Col: 26}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var68))
 				if templ_7745c5c3_Err != nil {
@@ -1353,7 +1362,7 @@ func DiffPage(vm DiffViewModel) templ.Component {
 				var templ_7745c5c3_Var69 string
 				templ_7745c5c3_Var69, templ_7745c5c3_Err = templ.JoinStringErrs(vm.LiveV)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/diff/diff.templ`, Line: 419, Col: 39}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/diff/diff.templ`, Line: 393, Col: 39}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var69))
 				if templ_7745c5c3_Err != nil {
@@ -1366,7 +1375,7 @@ func DiffPage(vm DiffViewModel) templ.Component {
 				var templ_7745c5c3_Var70 string
 				templ_7745c5c3_Var70, templ_7745c5c3_Err = templ.JoinStringErrs(vm.Era.Product)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/diff/diff.templ`, Line: 419, Col: 61}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/diff/diff.templ`, Line: 393, Col: 61}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var70))
 				if templ_7745c5c3_Err != nil {
@@ -1379,7 +1388,7 @@ func DiffPage(vm DiffViewModel) templ.Component {
 				var templ_7745c5c3_Var71 string
 				templ_7745c5c3_Var71, templ_7745c5c3_Err = templ.JoinStringErrs(vm.EraV)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/diff/diff.templ`, Line: 419, Col: 73}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/diff/diff.templ`, Line: 393, Col: 73}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var71))
 				if templ_7745c5c3_Err != nil {
@@ -1390,7 +1399,7 @@ func DiffPage(vm DiffViewModel) templ.Component {
 					return templ_7745c5c3_Err
 				}
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 129, "</div></details> <details class=\"text-sm\"><summary class=\"cursor-pointer text-base-content/85 font-semibold\">Field-change breakdown</summary><div class=\"d-drawer-body\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 129, "</div></details> <details class=\"text-sm\"><summary>Field-change breakdown</summary><div class=\"d-drawer-body\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -1402,7 +1411,7 @@ func DiffPage(vm DiffViewModel) templ.Component {
 				var templ_7745c5c3_Var72 string
 				templ_7745c5c3_Var72, templ_7745c5c3_Err = templ.JoinStringErrs(group.Label)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/diff/diff.templ`, Line: 431, Col: 44}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/diff/diff.templ`, Line: 405, Col: 44}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var72))
 				if templ_7745c5c3_Err != nil {
@@ -1420,7 +1429,7 @@ func DiffPage(vm DiffViewModel) templ.Component {
 					var templ_7745c5c3_Var73 string
 					templ_7745c5c3_Var73, templ_7745c5c3_Err = templ.JoinStringErrs(row.Field)
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/diff/diff.templ`, Line: 443, Col: 53}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/diff/diff.templ`, Line: 417, Col: 53}
 					}
 					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var73))
 					if templ_7745c5c3_Err != nil {
@@ -1433,7 +1442,7 @@ func DiffPage(vm DiffViewModel) templ.Component {
 					var templ_7745c5c3_Var74 string
 					templ_7745c5c3_Var74, templ_7745c5c3_Err = templ.JoinStringErrs(breakdownText(row))
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/diff/diff.templ`, Line: 444, Col: 52}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/diff/diff.templ`, Line: 418, Col: 52}
 					}
 					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var74))
 					if templ_7745c5c3_Err != nil {
@@ -1449,14 +1458,14 @@ func DiffPage(vm DiffViewModel) templ.Component {
 					return templ_7745c5c3_Err
 				}
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 136, "</div></details> <details class=\"text-sm\"><summary class=\"cursor-pointer text-base-content/85 font-semibold\">Table census</summary><div class=\"d-drawer-body\"><p class=\"d-drawer-note\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 136, "</div></details> <details class=\"text-sm\"><summary>Table census</summary><div class=\"d-drawer-body\"><p class=\"d-drawer-note\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			var templ_7745c5c3_Var75 string
 			templ_7745c5c3_Var75, templ_7745c5c3_Err = templ.JoinStringErrs(vm.CensusSummary)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/diff/diff.templ`, Line: 457, Col: 49}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/diff/diff.templ`, Line: 431, Col: 49}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var75))
 			if templ_7745c5c3_Err != nil {
@@ -1469,7 +1478,7 @@ func DiffPage(vm DiffViewModel) templ.Component {
 			var templ_7745c5c3_Var76 string
 			templ_7745c5c3_Var76, templ_7745c5c3_Err = templ.JoinStringErrs(fmt.Sprintf("%d", len(vm.Census.Skipped)))
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/diff/diff.templ`, Line: 458, Col: 83}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/diff/diff.templ`, Line: 432, Col: 83}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var76))
 			if templ_7745c5c3_Err != nil {
@@ -1482,7 +1491,7 @@ func DiffPage(vm DiffViewModel) templ.Component {
 			var templ_7745c5c3_Var77 string
 			templ_7745c5c3_Var77, templ_7745c5c3_Err = templ.JoinStringErrs(vm.SkippedNames)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/diff/diff.templ`, Line: 458, Col: 105}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/diff/diff.templ`, Line: 432, Col: 105}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var77))
 			if templ_7745c5c3_Err != nil {
@@ -1505,7 +1514,7 @@ func DiffPage(vm DiffViewModel) templ.Component {
 					var templ_7745c5c3_Var78 string
 					templ_7745c5c3_Var78, templ_7745c5c3_Err = templ.JoinStringErrs(sk.Table)
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/diff/diff.templ`, Line: 462, Col: 23}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/diff/diff.templ`, Line: 436, Col: 23}
 					}
 					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var78))
 					if templ_7745c5c3_Err != nil {
@@ -1518,7 +1527,7 @@ func DiffPage(vm DiffViewModel) templ.Component {
 					var templ_7745c5c3_Var79 string
 					templ_7745c5c3_Var79, templ_7745c5c3_Err = templ.JoinStringErrs(sk.Reason)
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/diff/diff.templ`, Line: 462, Col: 41}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/diff/diff.templ`, Line: 436, Col: 41}
 					}
 					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var79))
 					if templ_7745c5c3_Err != nil {
@@ -1535,7 +1544,7 @@ func DiffPage(vm DiffViewModel) templ.Component {
 				}
 			}
 			if len(vm.Census.TopDeltas) > 0 {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 145, "<div class=\"d-drawer-tbl\"><table class=\"table table-sm\"><thead><tr><th>Table (top deltas)</th><th>Both</th><th>Changed</th><th>Live only</th><th>Other only</th></tr></thead> <tbody>")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 145, "<div class=\"d-drawer-tbl\"><table class=\"table table-sm\"><thead><tr><th>Table (top deltas)</th><th class=\"num\">Both</th><th class=\"num\">Changed</th><th class=\"num\">Live only</th><th class=\"num\">Other only</th></tr></thead> <tbody>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
@@ -1547,7 +1556,7 @@ func DiffPage(vm DiffViewModel) templ.Component {
 					var templ_7745c5c3_Var80 string
 					templ_7745c5c3_Var80, templ_7745c5c3_Err = templ.JoinStringErrs(d.Table)
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/diff/diff.templ`, Line: 481, Col: 43}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/diff/diff.templ`, Line: 455, Col: 43}
 					}
 					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var80))
 					if templ_7745c5c3_Err != nil {
@@ -1560,7 +1569,7 @@ func DiffPage(vm DiffViewModel) templ.Component {
 					var templ_7745c5c3_Var81 string
 					templ_7745c5c3_Var81, templ_7745c5c3_Err = templ.JoinStringErrs(render.FormatInt(d.Both))
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/diff/diff.templ`, Line: 482, Col: 64}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/diff/diff.templ`, Line: 456, Col: 64}
 					}
 					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var81))
 					if templ_7745c5c3_Err != nil {
@@ -1573,7 +1582,7 @@ func DiffPage(vm DiffViewModel) templ.Component {
 					var templ_7745c5c3_Var82 string
 					templ_7745c5c3_Var82, templ_7745c5c3_Err = templ.JoinStringErrs(render.FormatInt(d.Changed))
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/diff/diff.templ`, Line: 483, Col: 67}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/diff/diff.templ`, Line: 457, Col: 67}
 					}
 					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var82))
 					if templ_7745c5c3_Err != nil {
@@ -1586,7 +1595,7 @@ func DiffPage(vm DiffViewModel) templ.Component {
 					var templ_7745c5c3_Var83 string
 					templ_7745c5c3_Var83, templ_7745c5c3_Err = templ.JoinStringErrs(render.FormatInt(d.OnlyLive))
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/diff/diff.templ`, Line: 484, Col: 68}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/diff/diff.templ`, Line: 458, Col: 68}
 					}
 					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var83))
 					if templ_7745c5c3_Err != nil {
@@ -1599,7 +1608,7 @@ func DiffPage(vm DiffViewModel) templ.Component {
 					var templ_7745c5c3_Var84 string
 					templ_7745c5c3_Var84, templ_7745c5c3_Err = templ.JoinStringErrs(render.FormatInt(d.OnlyEra))
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/diff/diff.templ`, Line: 485, Col: 67}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/diff/diff.templ`, Line: 459, Col: 67}
 					}
 					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var84))
 					if templ_7745c5c3_Err != nil {
@@ -1615,7 +1624,7 @@ func DiffPage(vm DiffViewModel) templ.Component {
 					return templ_7745c5c3_Err
 				}
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 153, "</div></details> <details class=\"text-sm\"><summary class=\"cursor-pointer text-base-content/85 font-semibold\">Where this came from</summary><div class=\"d-drawer-body\"><div class=\"d-drawer-tbl\"><table class=\"table table-sm d-prov-tbl\"><tbody>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 153, "</div></details> <details class=\"text-sm\"><summary>Where this came from</summary><div class=\"d-drawer-body\"><div class=\"d-drawer-tbl\"><table class=\"table table-sm d-prov-tbl\"><tbody>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -1627,7 +1636,7 @@ func DiffPage(vm DiffViewModel) templ.Component {
 				var templ_7745c5c3_Var85 string
 				templ_7745c5c3_Var85, templ_7745c5c3_Err = templ.JoinStringErrs(row.Label)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/diff/diff.templ`, Line: 503, Col: 26}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/diff/diff.templ`, Line: 477, Col: 26}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var85))
 				if templ_7745c5c3_Err != nil {
@@ -1640,7 +1649,7 @@ func DiffPage(vm DiffViewModel) templ.Component {
 				var templ_7745c5c3_Var86 string
 				templ_7745c5c3_Var86, templ_7745c5c3_Err = templ.JoinStringErrs(row.Value)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/diff/diff.templ`, Line: 504, Col: 26}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/diff/diff.templ`, Line: 478, Col: 26}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var86))
 				if templ_7745c5c3_Err != nil {
@@ -1663,7 +1672,7 @@ func DiffPage(vm DiffViewModel) templ.Component {
 				var templ_7745c5c3_Var87 string
 				templ_7745c5c3_Var87, templ_7745c5c3_Err = templ.JoinStringErrs(c)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/diff/diff.templ`, Line: 513, Col: 15}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/diff/diff.templ`, Line: 487, Col: 15}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var87))
 				if templ_7745c5c3_Err != nil {

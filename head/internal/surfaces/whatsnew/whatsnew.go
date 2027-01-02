@@ -679,7 +679,7 @@ func handleWhatsNew(w http.ResponseWriter, r *http.Request) {
 	}
 
 	meta := render.PageMeta{
-		Title:          "What's new in Forever",
+		Title:          "What's new",
 		Description:    "Compare the game data tables between Forever and Classic Era: new, changed and Classic Era-only counts, with examples and links to the diff browser.",
 		Build:          servedBuild,
 		StatementCount: buildMeta.StatementCount,

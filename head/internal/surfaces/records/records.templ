@@ -129,7 +129,7 @@ templ BrowsePage(meta render.PageMeta, vm BrowseViewModel) {
 						<button type="submit" class="bf-btn btn">Apply</button>
 						<span id="bf-clear-slot" style="display:contents">
 							if vm.HasFilters {
-								<a class="bf-clear link link-hover" href={ templ.SafeURL("/" + vm.Meta.Plural) }>Clear filters</a>
+								<a class="bf-clear link link-hover" href={ templ.SafeURL("/" + vm.Meta.Plural) } hx-get={ templ.SafeURL("/" + vm.Meta.Plural) } hx-target="#browse-results" hx-swap="outerHTML" hx-push-url="true">Clear filters</a>
 							}
 						</span>
 					</div>
@@ -465,7 +465,7 @@ templ BrowseResultsPartial(vm BrowseViewModel) {
 	@BrowseResults(vm)
 	<span id="bf-clear-slot" hx-swap-oob="innerHTML" style="display:none">
 		if vm.HasFilters {
-			<a class="bf-clear link link-hover" href={ templ.SafeURL("/" + vm.Meta.Plural) }>Clear filters</a>
+			<a class="bf-clear link link-hover" href={ templ.SafeURL("/" + vm.Meta.Plural) } hx-get={ templ.SafeURL("/" + vm.Meta.Plural) } hx-target="#browse-results" hx-swap="outerHTML" hx-push-url="true">Clear filters</a>
 		}
 	</span>
 }

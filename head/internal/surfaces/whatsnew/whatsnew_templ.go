@@ -32,7 +32,7 @@ func WhatsNewStyles() templ.Component {
 		}
 		ctx = templ.InitializeContext(ctx)
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 1, "<style>\n\t\t/* Locked S8 B (owner 2026-12-30): Dashboard Workspace layout on /whats-new.\n\t\t   Every rule is scoped to .wn-page so shared chrome and head/static/app.css stay untouched. */\n\t\t.wn-page { line-height: 1.5; }\n\t\t.wn-page a, .wn-page p, .wn-page td, .wn-page th, .wn-page span, .wn-page li, .wn-page label, .wn-page summary { overflow-wrap: break-word; word-break: normal; }\n\t\t.wn-page details, .wn-page details * { overflow-wrap: anywhere; word-break: break-word; }\n\t\t.wn-page a { color: #d6d9de; text-decoration: none; }\n\t\t.wn-page a:hover { color: #5eb98a; text-decoration: underline; text-underline-offset: 2px; }\n\t\t.wn-page a.link-primary { color: #5eb98a; }\n\t\t.wn-page a.link-primary:hover { color: #8fd3ae; }\n\t\t.wn-page a.link-hover { color: #b0b6be; }\n\t\t.wn-page a.link-hover:hover { color: #e8e9ec; }\n\t\t.wn-page-stack { display: flex; flex-direction: column; gap: 20px; min-width: 0; }\n\t\t.wn-page-stack > * { min-width: 0; }\n\t\t.wn-head { display: flex; flex-direction: column; gap: 8px; min-width: 0; }\n\t\t.wn-h1 { font-size: 24px; line-height: 1.25; font-weight: 600; letter-spacing: -0.02em; margin: 0; color: #e8e9ec; }\n\t\t.wn-sub { margin: 0; font-size: 14px; line-height: 1.5; color: #b0b6be; max-width: 70ch; }\n\t\t.wn-stale { margin: 0; font-size: 12px; line-height: 1.45; color: #e6a35c; }\n\t\t.wn-anchor-nav { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; font-size: 12px; }\n\t\t.wn-anchor-nav a { font-size: 12px; color: #b0b6be; }\n\t\t.wn-anchor-nav a:hover { color: #5eb98a; }\n\t\t.wn-kpis { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; min-width: 0; }\n\t\t.wn-page a.wn-kpi { display: block; background: #14161a; border: 1px solid #23262c; border-radius: 12px; padding: 12px 14px; min-width: 0; color: #e8e9ec; text-decoration: none; }\n\t\t.wn-page a.wn-kpi:hover { border-color: #5eb98a; text-decoration: none; color: #e8e9ec; }\n\t\t.wn-kpi-k { display: block; font-size: 12px; line-height: 1.3; color: #b0b6be; }\n\t\t.wn-kpi-v { display: block; font-size: 20px; line-height: 1.2; font-weight: 600; color: #e8e9ec; font-variant-numeric: tabular-nums; margin-top: 2px; }\n\t\t.wn-kpi-s { display: block; font-size: 12px; line-height: 1.3; color: #9aa0a8; margin-top: 2px; }\n\t\t@media (max-width: 1023px) { .wn-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); } }\n\t\t@media (max-width: 767px) { .wn-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; } }\n\t\t.wn-page form.wn-bfilters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; margin: 0; padding: 12px 14px; background: #14161a; border: 1px solid #23262c; border-radius: 12px; min-width: 0; }\n\t\t.wn-page form.wn-bfilters label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: #b0b6be; min-width: 150px; flex: 0 1 210px; margin: 0; }\n\t\t.wn-page form.wn-bfilters label > span { font-size: 12px; line-height: 1.3; color: #b0b6be; }\n\t\t.wn-page form.wn-bfilters select { width: 100%; min-width: 0; max-width: 100%; height: 34px; margin: 0; padding: 0 10px; background-color: #0d0e11; border: 1px solid #2e3239; border-radius: 8px; color: #e8e9ec; font-size: 13px; line-height: 1.2; }\n\t\t.wn-page form.wn-bfilters select:focus-visible { outline: 2px solid #5eb98a; outline-offset: 1px; }\n\t\t.wn-page form.wn-bfilters button[type=\"submit\"] { height: 34px; margin: 0; padding: 0 16px; background-color: #5eb98a; border: 0; border-radius: 8px; color: #0d0e11; font-size: 13px; font-weight: 600; line-height: 1; cursor: pointer; }\n\t\t.wn-page form.wn-bfilters button[type=\"submit\"]:focus-visible { outline: 2px solid #e8e9ec; outline-offset: 2px; }\n\t\t.wn-page form.wn-bfilters a.bf-clear { display: inline-flex; align-items: center; height: 34px; font-size: 12px; color: #9aa0a8; text-decoration: underline; text-underline-offset: 3px; white-space: nowrap; }\n\t\t@media (max-width: 767px) {\n\t\t\t.wn-page form.wn-bfilters label { flex: 1 1 100%; min-width: 0; }\n\t\t\t.wn-page form.wn-bfilters button[type=\"submit\"] { width: 100%; }\n\t\t}\n\t\t.wn-pair-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; align-items: start; min-width: 0; }\n\t\t.wn-pair-grid > * { min-width: 0; }\n\t\t@media (max-width: 1023px) { .wn-pair-grid { grid-template-columns: minmax(0, 1fr); gap: 16px; } }\n\t\t.wn-col { display: flex; flex-direction: column; gap: 12px; min-width: 0; background: transparent; border: 0; padding: 0; margin: 0; }\n\t\t#new-finds, #changed, #kind-coverage, #build-changelog, #buffs-nerfs { scroll-margin-top: 16px; }\n\t\t.wn-sec-head { display: flex; flex-direction: column; gap: 4px; min-width: 0; }\n\t\t.wn-sec-h2 { font-size: 18px; line-height: 1.3; font-weight: 600; letter-spacing: -0.01em; margin: 0; color: #e8e9ec; }\n\t\t.wn-sec-note { margin: 0; font-size: 12px; line-height: 1.45; color: #9aa0a8; }\n\t\t.wn-kind-block { min-width: 0; }\n\t\t.wn-kind-block[data-section=\"new\"] { background: #14161a; border: 1px solid #23262c; border-radius: 12px; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }\n\t\t.wn-kind-block[data-section=\"changed\"] { display: flex; flex-direction: column; gap: 8px; background: transparent; border: 0; padding: 0; margin: 0; }\n\t\t@media (max-width: 639px) { .wn-kind-block[data-section=\"new\"] { padding: 14px 12px; } }\n\t\t.wn-kind-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; min-width: 0; }\n\t\t.wn-page .wn-kind-block h3 { font-size: 14px; line-height: 1.35; font-weight: 600; margin: 0; color: #e8e9ec; }\n\t\t.wn-page .wn-kind-block h3 .wn-kind-total { font-size: 12px; font-weight: 400; font-family: ui-monospace, Menlo, Monaco, Consolas, monospace; color: #b0b6be; }\n\t\t.wn-kind-links { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; font-size: 12px; }\n\t\t.wn-kind-links a { font-size: 12px; }\n\t\t.wn-new-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0 20px; list-style: none; padding: 0; margin: 0; min-width: 0; }\n\t\t@media (min-width: 1280px) { .wn-pair-grid .wn-new-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }\n\t\t.wn-entity { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; padding: 7px 0; border-bottom: 1px solid #23262c; font-size: 13px; line-height: 1.4; }\n\t\t.wn-entity:last-child { border-bottom: 0; }\n\t\t.wn-entity a { font-size: 13px; font-weight: 500; overflow-wrap: break-word; word-break: normal; }\n\t\t.wn-page .wn-entity .wn-id { font-family: ui-monospace, Menlo, Monaco, Consolas, monospace; font-size: 12px; color: #9aa0a8; margin-left: auto; flex: none; }\n\t\t.wn-page .wn-entity .wn-unnamed { font-size: 12px; color: #b0b6be; }\n\t\t.wn-page .wn-entity .wn-row-diff { font-size: 12px; color: #9aa0a8; margin-left: auto; }\n\t\t.wn-icon-img, .wn-icon-ph { width: 22px; height: 22px; border-radius: 4px; flex: none; display: inline-flex; align-items: center; justify-content: center; overflow: hidden; }\n\t\t.wn-icon-img { border: 1px solid #3a3f4a; background: #181a1f; }\n\t\t.wn-icon-ph { border: 1px dashed #5b6270; background: #181a1f; color: #9aa1ac; font-size: 12px; }\n\t\t.wn-icon-img img { width: 100%; height: 100%; object-fit: cover; border-radius: 3px; display: block; }\n\t\tdetails.wn-changed-details { background: #14161a; border: 1px solid #23262c; border-radius: 12px; padding: 0; margin: 0; font-size: 13px; }\n\t\tdetails.wn-changed-details > summary { color: #e5e7eb; border: 0; border-radius: 12px; padding: 12px 14px; font-size: 14px; font-weight: 600; cursor: pointer; }\n\t\tdetails.wn-changed-details[open] > summary { border-bottom: 1px solid #23262c; border-radius: 12px 12px 0 0; }\n\t\tdetails.wn-changed-details > summary .wn-changed-label { color: #e5e7eb; font-weight: 600; font-size: 14px; }\n\t\tdetails.wn-changed-details > summary .wn-changed-count { color: #b0b6be; font-family: ui-monospace, Menlo, Monaco, Consolas, monospace; font-size: 12px; font-weight: 400; }\n\t\t.wn-changed-body { padding: 10px 14px 14px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }\n\t\t.wn-changed-list { list-style: none; padding: 0; margin: 0; min-width: 0; }\n\t\t.wn-page .wn-changed-row .wn-diff-link { margin-left: auto; font-size: 12px; white-space: nowrap; color: #b0b6be; font-family: ui-monospace, Menlo, Monaco, Consolas, monospace; }\n\t\t.wn-page .wn-changed-row .wn-diff-link:hover { color: #5eb98a; }\n\t\t.wn-empty { margin: 0; font-size: 12px; line-height: 1.45; color: #9aa0a8; }\n\t\tdetails.wn-prov { margin: 0; padding: 8px 0 0; border: 0; border-top: 1px solid #23262c; border-radius: 0; background: transparent; font-size: 12px; color: #b0b6be; }\n\t\t.wn-page details.wn-prov > summary { font-size: 12px; line-height: 1.4; font-weight: 600; color: #b0b6be; cursor: pointer; }\n\t\t.wn-page details.wn-prov > summary:hover { color: #e8e9ec; }\n\t\t.wn-prov-body { margin-top: 6px; display: grid; gap: 4px; min-width: 0; font-family: ui-monospace, Menlo, Monaco, Consolas, monospace; font-size: 12px; line-height: 1.5; color: #9aa0a8; }\n\t\t.wn-cov { display: flex; flex-direction: column; gap: 10px; min-width: 0; background: #14161a; border: 1px solid #23262c; border-radius: 12px; padding: 18px 20px; }\n\t\t@media (max-width: 639px) { .wn-cov { padding: 14px 12px; } }\n\t\t.wn-table-wrap { min-width: 0; }\n\t\ttable.wn-summary-table { width: 100%; border-collapse: collapse; table-layout: auto; background: transparent; font-size: 13px; }\n\t\ttable.wn-summary-table th { padding: 8px 10px 8px 0; border-bottom: 1px solid #2e3239; background: transparent; font-size: 12px; font-weight: 500; line-height: 1.3; color: #b0b6be; text-align: left; white-space: nowrap; }\n\t\ttable.wn-summary-table td { padding: 9px 10px 9px 0; border-bottom: 1px solid #23262c; background: transparent; font-size: 13px; line-height: 1.45; color: #e8e9ec; text-align: left; vertical-align: middle; overflow-wrap: break-word; word-break: normal; }\n\t\ttable.wn-summary-table th:last-child, table.wn-summary-table td:last-child { padding-right: 0; }\n\t\ttable.wn-summary-table tbody tr:last-child td { border-bottom: 0; }\n\t\ttable.wn-summary-table th.wn-num, table.wn-summary-table td.wn-num { text-align: right !important; font-variant-numeric: tabular-nums; }\n\t\ttable.wn-summary-table a { font-size: 13px; font-weight: 500; color: #e8e9ec; }\n\t\ttable.wn-summary-table a:hover { color: #5eb98a; }\n\t\t@media (max-width: 767px) {\n\t\t\ttable.wn-summary-table { table-layout: fixed; width: 100%; }\n\t\t\ttable.wn-summary-table th { white-space: normal; font-size: 12px; line-height: 1.25; padding-right: 6px; }\n\t\t\ttable.wn-summary-table td { font-size: 12px; padding-right: 6px; }\n\t\t}\n\t\t.wn-legend { margin: 0; font-size: 12px; line-height: 1.5; color: #9aa0a8; max-width: 58ch; }\n\t\t.wn-two-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; min-width: 0; }\n\t\t.wn-two-grid > * { min-width: 0; }\n\t\t@media (max-width: 1023px) { .wn-two-grid { grid-template-columns: minmax(0, 1fr); } }\n\t\t.wn-card { background: #14161a; border: 1px solid #23262c; border-radius: 12px; padding: 12px 16px; min-width: 0; }\n\t\t.wn-page .wn-card details > summary { font-size: 14px; font-weight: 600; color: #e8e9ec; cursor: pointer; }\n\t\t.wn-page .wn-card details > summary span { font-size: 14px; font-weight: 600; }\n\t\t.wn-sub-list { list-style: none; padding: 0; margin: 10px 0 0; display: grid; gap: 6px; font-size: 13px; }\n\t\t.wn-sub-list a { font-size: 13px; }\n\t\t.wn-muted { font-size: 12px; line-height: 1.5; color: #9aa0a8; margin-top: 8px; }\n\t\t.wn-measure { max-width: 68ch; }\n\t</style>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 1, "<style>\n\t\t/* Spellbook Pages (Night) Data archetype on /whats-new, scoped to .wn-page. */\n\t\t.wn-page { line-height: 1.5; color: var(--ink); min-width: 0; }\n\t\t.wn-page a, .wn-page p, .wn-page td, .wn-page th, .wn-page span, .wn-page li, .wn-page label, .wn-page summary { overflow-wrap: break-word; word-break: normal; }\n\t\t.wn-page details, .wn-page details * { overflow-wrap: anywhere; word-break: break-word; }\n\t\t.wn-page a { color: var(--link); text-decoration: underline; text-decoration-color: rgba(227,199,148,.4); text-underline-offset: 3px; }\n\t\t.wn-page a:hover { color: var(--gold-2); text-decoration-color: var(--gold); }\n\t\t.wn-page-stack { display: flex; flex-direction: column; gap: 18px; min-width: 0; }\n\t\t.wn-page-stack > * { min-width: 0; }\n\t\t.wn-head { display: flex; flex-direction: column; gap: 6px; min-width: 0; }\n\t\t.wn-h1 { margin: 0; color: var(--ink); }\n\t\t.wn-sub { margin: 2px 0 0; font-size: 17px; line-height: 1.5; color: var(--ink); max-width: 72ch; }\n\t\t.wn-meta { font-family: var(--sans); font-size: 13px; color: var(--ink-2); margin: 0; }\n\t\t.wn-stale { margin: 6px 0 0; font-family: var(--sans); font-size: 13px; line-height: 1.45; color: var(--note); background: var(--note-bg); border: 1px solid var(--note-bd); border-radius: 3px; padding: 8px 10px; }\n\t\t.wn-kpis { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; min-width: 0; }\n\t\t.wn-page a.wn-kpi { display: block; background-color: #1b1610; border: 1px solid var(--rule); border-radius: 3px; padding: 12px 14px; min-width: 0; color: var(--ink); text-decoration: none; }\n\t\t.wn-page a.wn-kpi:hover { border-color: var(--rule-2); background-color: #1b1610; text-decoration: none; color: var(--ink); }\n\t\t.wn-kpi-k { display: block; font-family: var(--sans); font-size: 12px; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; line-height: 1.3; color: var(--ox-2); }\n\t\t.wn-kpi-v { display: block; font-family: var(--mono); font-size: 22px; line-height: 1.25; font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; margin-top: 6px; }\n\t\t.wn-kpi-s { display: block; font-family: var(--sans); font-size: 12px; line-height: 1.3; color: var(--ink-2); margin-top: 3px; }\n\t\t@media (max-width: 1023px) { .wn-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); } }\n\t\t@media (max-width: 767px) { .wn-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; } }\n\t\t.wn-page form.wn-bfilters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; margin: 0; padding: 12px 14px; background: #1b1610; border: 1px solid var(--rule); border-radius: 3px; min-width: 0; }\n\t\t.wn-page form.wn-bfilters label { display: flex; flex-direction: column; gap: 4px; font-family: var(--sans); font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--ink-2); min-width: 160px; flex: 0 1 220px; margin: 0; }\n\t\t.wn-page form.wn-bfilters label > span { font-size: 12px; line-height: 1.3; color: var(--ink-2); }\n\t\t.wn-page form.wn-bfilters select { width: 100%; min-width: 0; max-width: 100%; height: 36px; margin: 0; padding: 0 10px; background-color: #241c14; border: 1px solid var(--rule-2); border-radius: 2px; color: var(--ink); font-family: var(--sans); font-size: 13px; line-height: 1.2; box-shadow: none; }\n\t\t.wn-page form.wn-bfilters select:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }\n\t\t.wn-page form.wn-bfilters button[type=\"submit\"] { height: auto; min-height: 36px; margin: 0; padding: 6px 16px; background-color: var(--ox); border: 1px solid #5c1f12; border-radius: 3px; color: #f6e9d4; font-family: var(--sans); font-size: 13px; font-weight: 700; cursor: pointer; box-shadow: none; }\n\t\t.wn-page form.wn-bfilters button[type=\"submit\"]:hover { background-color: var(--ox); border-color: var(--gold); color: #f6e9d4; }\n\t\t.wn-page form.wn-bfilters button[type=\"submit\"]:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }\n\t\t.wn-page form.wn-bfilters a.bf-clear { display: inline-flex; align-items: center; min-height: 36px; font-family: var(--sans); font-size: 12.5px; color: var(--ink-2); white-space: nowrap; }\n\t\t@media (max-width: 767px) {\n\t\t\t.wn-page form.wn-bfilters label { flex: 1 1 100%; min-width: 0; }\n\t\t\t.wn-page form.wn-bfilters button[type=\"submit\"] { width: 100%; }\n\t\t}\n\t\t.wn-pair-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 22px; align-items: start; min-width: 0; }\n\t\t.wn-pair-grid > * { min-width: 0; }\n\t\t@media (max-width: 1023px) { .wn-pair-grid { grid-template-columns: minmax(0, 1fr); gap: 18px; } }\n\t\t.wn-col { display: flex; flex-direction: column; gap: 12px; min-width: 0; background: transparent; border: 0; padding: 0; margin: 0; }\n\t\t#new-finds, #changed, #kind-coverage, #build-changelog, #buffs-nerfs { scroll-margin-top: 16px; }\n\t\t.wn-sec-head { display: flex; flex-direction: column; gap: 2px; min-width: 0; }\n\t\t.wn-sec-h2 { font-family: var(--sans); font-size: 13px; line-height: 1.35; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; margin: 4px 0 0; color: var(--gold); }\n\t\t.wn-sec-note { margin: 0; font-family: var(--sans); font-size: 12.5px; line-height: 1.45; color: var(--ink-2); }\n\t\t.wn-kind-block { min-width: 0; }\n\t\t.wn-kind-block[data-section=\"new\"] { background: #1b1610; border: 1px solid var(--rule); border-radius: 3px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; }\n\t\t.wn-kind-block[data-section=\"changed\"] { display: flex; flex-direction: column; gap: 8px; background: transparent; border: 0; padding: 0; margin: 0; }\n\t\t@media (max-width: 639px) { .wn-kind-block[data-section=\"new\"] { padding: 12px; } }\n\t\t.wn-kind-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; min-width: 0; }\n\t\t.wn-page .wn-kind-block h3 { font-family: var(--serif); font-size: 17px; line-height: 1.35; font-weight: 700; margin: 0; color: var(--ink); }\n\t\t.wn-page .wn-kind-block h3 .wn-kind-total { font-size: 12px; font-weight: 400; font-family: var(--mono); color: var(--ink-2); }\n\t\t.wn-kind-links { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; font-family: var(--sans); font-size: 12px; }\n\t\t.wn-kind-links a { font-family: var(--sans); font-size: 12px; }\n\t\t.wn-new-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0 20px; list-style: none; padding: 0; margin: 0; min-width: 0; }\n\t\t@media (min-width: 1280px) { .wn-pair-grid .wn-new-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }\n\t\t.wn-entity { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; padding: 6px 0; border-bottom: 1px dotted var(--rule); font-size: 13.5px; line-height: 1.4; }\n\t\t.wn-entity:last-child { border-bottom: 0; }\n\t\t.wn-entity a { font-size: 13.5px; font-weight: 500; overflow-wrap: break-word; word-break: normal; }\n\t\t.wn-page .wn-entity .wn-id { font-family: var(--mono); font-size: 12px; color: var(--ink-2); margin-left: auto; flex: none; font-variant-numeric: tabular-nums; }\n\t\t.wn-page .wn-entity .wn-unnamed { font-family: var(--sans); font-size: 12px; color: var(--ink-2); }\n\t\t.wn-page .wn-entity .wn-row-diff { font-family: var(--sans); font-size: 12px; color: var(--ink-2); margin-left: auto; }\n\t\t.wn-icon-img, .wn-icon-ph { width: 22px; height: 22px; border-radius: 3px; flex: none; display: inline-flex; align-items: center; justify-content: center; overflow: hidden; }\n\t\t.wn-icon-img { border: 1px solid var(--rule-2); background: #241c14; }\n\t\t.wn-icon-ph { border: 1px dashed var(--rule-2); background: transparent; color: var(--ink-2); font-family: var(--sans); font-size: 11px; }\n\n\t\tdetails.wn-changed-details { background: #1b1610; border: 1px solid var(--rule); border-radius: 3px; padding: 0; margin: 0; font-size: 13px; }\n\t\tdetails.wn-changed-details > summary { color: #e5e7eb; border: 0; border-radius: 3px; padding: 11px 14px; font-size: 14px; font-weight: 600; cursor: pointer; }\n\t\tdetails.wn-changed-details[open] > summary { border-bottom: 1px solid var(--rule); border-radius: 3px 3px 0 0; }\n\t\tdetails.wn-changed-details > summary .wn-changed-label { color: #e5e7eb; font-weight: 600; font-size: 14px; }\n\t\tdetails.wn-changed-details > summary .wn-changed-count { color: #b0b6be; font-family: ui-monospace, Menlo, Monaco, Consolas, monospace; font-size: 12px; font-weight: 400; }\n\t\t/* House overrides below sit later in cascade with higher specificity than the base rules. */\n\t\t.wn-page details.wn-changed-details > summary { color: var(--ink); }\n\t\t.wn-page details.wn-changed-details > summary .wn-changed-label { color: var(--ink); font-family: var(--serif); font-weight: 700; }\n\t\t.wn-page details.wn-changed-details > summary .wn-changed-count { color: var(--ink-2); }\n\t\t.wn-changed-body { padding: 8px 14px 12px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }\n\t\t.wn-changed-list { list-style: none; padding: 0; margin: 0; min-width: 0; }\n\t\t.wn-page .wn-changed-row .wn-diff-link { margin-left: auto; font-family: var(--mono); font-size: 12px; white-space: nowrap; color: var(--ink-2); }\n\t\t.wn-page .wn-changed-row .wn-diff-link:hover { color: var(--gold-2); }\n\t\t.wn-empty { margin: 0; font-family: var(--sans); font-size: 12.5px; line-height: 1.45; color: var(--ink-2); }\n\n\t\t.wn-cov { display: flex; flex-direction: column; gap: 10px; min-width: 0; background: #1b1610; border: 1px solid var(--rule); border-radius: 3px; padding: 16px 18px; }\n\t\t@media (max-width: 639px) { .wn-cov { padding: 12px; } }\n\t\t.wn-table-wrap { min-width: 0; overflow-x: auto; }\n\t\ttable.wn-summary-table { width: 100%; border-collapse: collapse; table-layout: auto; background: transparent; font-size: 13.5px; }\n\t\ttable.wn-summary-table th { padding: 8px 10px 8px 0; border-bottom: 1px solid var(--rule-2); background: transparent; font-family: var(--sans); font-size: 12px; font-weight: 700; line-height: 1.3; color: var(--ink-2); text-align: left; white-space: nowrap; text-transform: none; letter-spacing: 0; }\n\t\ttable.wn-summary-table td { padding: 8px 10px 8px 0; border-bottom: 1px dotted var(--rule); background: transparent; font-size: 13.5px; line-height: 1.45; color: var(--ink); text-align: left; vertical-align: middle; overflow-wrap: break-word; word-break: normal; }\n\t\ttable.wn-summary-table th:last-child, table.wn-summary-table td:last-child { padding-right: 0; }\n\t\ttable.wn-summary-table tbody tr:last-child td { border-bottom: 0; }\n\t\ttable.wn-summary-table th.wn-num, table.wn-summary-table td.wn-num { text-align: right !important; font-variant-numeric: tabular-nums; }\n\t\ttable.wn-summary-table td.wn-num { font-family: var(--mono); font-size: 13px; color: var(--ink); }\n\t\ttable.wn-summary-table a { font-size: 13.5px; font-weight: 500; color: var(--link); }\n\t\ttable.wn-summary-table a:hover { color: var(--gold-2); }\n\t\t@media (max-width: 767px) {\n\t\t\ttable.wn-summary-table { table-layout: auto; width: 100%; }\n\t\t\ttable.wn-summary-table th { white-space: normal; font-size: 12px; line-height: 1.25; padding-right: 6px; }\n\t\t\ttable.wn-summary-table td { font-size: 12.5px; padding-right: 6px; }\n\t\t}\n\t\t.wn-legend { margin: 2px 0 0; font-family: var(--sans); font-size: 12.5px; line-height: 1.55; color: var(--ink-2); max-width: 74ch; }\n\t\t.wn-two-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; min-width: 0; }\n\t\t.wn-two-grid > * { min-width: 0; }\n\t\t@media (max-width: 1023px) { .wn-two-grid { grid-template-columns: minmax(0, 1fr); } }\n\t\t.wn-card { background: #1b1610; border: 1px solid var(--rule); border-radius: 3px; padding: 12px 16px; min-width: 0; }\n\t\t.wn-page .wn-card details > summary { font-family: var(--sans); font-size: 13px; font-weight: 700; color: var(--ink-2); cursor: pointer; }\n\t\t.wn-page .wn-card details > summary span { font-size: 13px; font-weight: 700; color: var(--ink); }\n\t\t.wn-sub-list { list-style: none; padding: 0; margin: 10px 0 0; display: grid; gap: 6px; font-size: 13px; }\n\t\t.wn-sub-list a { font-family: var(--sans); font-size: 13px; }\n\t\t.wn-muted { font-family: var(--sans); font-size: 12.5px; line-height: 1.5; color: var(--ink-2); margin-top: 8px; }\n\t\t.wn-measure { max-width: 68ch; }\n\t</style>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -80,26 +80,26 @@ func StatePage(meta render.PageMeta, title string, message string) templ.Compone
 			var templ_7745c5c3_Var4 string
 			templ_7745c5c3_Var4, templ_7745c5c3_Err = templ.JoinStringErrs(title)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/whatsnew/whatsnew.templ`, Line: 128, Col: 28}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/whatsnew/whatsnew.templ`, Line: 124, Col: 28}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var4))
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 3, "</h1><p class=\"wn-sub empty-note\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 3, "</h1><hr class=\"rule\"><p class=\"wn-sub empty-note\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			var templ_7745c5c3_Var5 string
 			templ_7745c5c3_Var5, templ_7745c5c3_Err = templ.JoinStringErrs(message)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/whatsnew/whatsnew.templ`, Line: 129, Col: 41}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/whatsnew/whatsnew.templ`, Line: 126, Col: 41}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var5))
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 4, "</p><p class=\"wn-kind-links\"><a class=\"link link-primary\" href=\"/diff\">Open the diff browser</a> <a class=\"link link-primary\" href=\"/\">Back to home</a></p></div>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 4, "</p><p class=\"wn-kind-links\"><a href=\"/diff\">Open the diff browser</a> <a href=\"/\">Back to home</a></p></div>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -138,7 +138,7 @@ func iconSlot(row EntityVM) templ.Component {
 			var templ_7745c5c3_Var7 string
 			templ_7745c5c3_Var7, templ_7745c5c3_Err = templruntime.NewAttributeExpression(fmt.Sprintf("%d", row.IconID)).Resolve(ctx)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/whatsnew/whatsnew.templ`, Line: 140, Col: 96}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/whatsnew/whatsnew.templ`, Line: 137, Col: 96}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var7)
 			if templ_7745c5c3_Err != nil {
@@ -151,7 +151,7 @@ func iconSlot(row EntityVM) templ.Component {
 			var templ_7745c5c3_Var8 string
 			templ_7745c5c3_Var8, templ_7745c5c3_Err = templruntime.NewAttributeExpression(row.IconSrc).ResolveURL(ctx)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/whatsnew/whatsnew.templ`, Line: 141, Col: 25}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/whatsnew/whatsnew.templ`, Line: 138, Col: 25}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var8)
 			if templ_7745c5c3_Err != nil {
@@ -171,7 +171,7 @@ func iconSlot(row EntityVM) templ.Component {
 	})
 }
 
-func provDrawer(summaryLabel string, lines []string) templ.Component {
+func kindNewBlock(sec KindSectionVM) templ.Component {
 	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
 		templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context
 		if templ_7745c5c3_CtxErr := ctx.Err(); templ_7745c5c3_CtxErr != nil {
@@ -188,226 +188,165 @@ func provDrawer(summaryLabel string, lines []string) templ.Component {
 		}
 		ctx = templ.InitializeContext(ctx)
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 9, "<details class=\"wn-prov\"><summary>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 9, "<div class=\"wn-kind-block\" data-section=\"new\" data-kind=\"")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
 		var templ_7745c5c3_Var10 string
-		templ_7745c5c3_Var10, templ_7745c5c3_Err = templ.JoinStringErrs(summaryLabel)
+		templ_7745c5c3_Var10, templ_7745c5c3_Err = templruntime.NewAttributeExpression(sec.Kind).Resolve(ctx)
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/whatsnew/whatsnew.templ`, Line: 150, Col: 25}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/whatsnew/whatsnew.templ`, Line: 146, Col: 67}
 		}
-		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var10))
-		if templ_7745c5c3_Err != nil {
-			return templ_7745c5c3_Err
-		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 10, "</summary><div class=\"wn-prov-body\">")
+		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var10)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		for _, line := range lines {
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 11, "<div>")
-			if templ_7745c5c3_Err != nil {
-				return templ_7745c5c3_Err
-			}
-			var templ_7745c5c3_Var11 string
-			templ_7745c5c3_Var11, templ_7745c5c3_Err = templ.JoinStringErrs(line)
-			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/whatsnew/whatsnew.templ`, Line: 153, Col: 15}
-			}
-			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var11))
-			if templ_7745c5c3_Err != nil {
-				return templ_7745c5c3_Err
-			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 12, "</div>")
-			if templ_7745c5c3_Err != nil {
-				return templ_7745c5c3_Err
-			}
-		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 13, "</div></details>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 10, "\"><div class=\"wn-kind-head\"><h3>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		return nil
-	})
-}
-
-func kindNewBlock(sec KindSectionVM, vm ViewModel) templ.Component {
-	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
-		templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context
-		if templ_7745c5c3_CtxErr := ctx.Err(); templ_7745c5c3_CtxErr != nil {
-			return templ_7745c5c3_CtxErr
+		var templ_7745c5c3_Var11 string
+		templ_7745c5c3_Var11, templ_7745c5c3_Err = templ.JoinStringErrs(sec.Label)
+		if templ_7745c5c3_Err != nil {
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/whatsnew/whatsnew.templ`, Line: 149, Col: 15}
 		}
-		templ_7745c5c3_Buffer, templ_7745c5c3_IsBuffer := templruntime.GetBuffer(templ_7745c5c3_W)
-		if !templ_7745c5c3_IsBuffer {
-			defer func() {
-				templ_7745c5c3_BufErr := templruntime.ReleaseBuffer(templ_7745c5c3_Buffer)
-				if templ_7745c5c3_Err == nil {
-					templ_7745c5c3_Err = templ_7745c5c3_BufErr
-				}
-			}()
+		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var11))
+		if templ_7745c5c3_Err != nil {
+			return templ_7745c5c3_Err
 		}
-		ctx = templ.InitializeContext(ctx)
-		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 14, "<div class=\"wn-kind-block\" data-section=\"new\" data-kind=\"")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 11, " <span class=\"wn-kind-total\" data-kind-total=\"")
+		if templ_7745c5c3_Err != nil {
+			return templ_7745c5c3_Err
+		}
+		var templ_7745c5c3_Var12 string
+		templ_7745c5c3_Var12, templ_7745c5c3_Err = templruntime.NewAttributeExpression(fmt.Sprintf("%d", sec.Total)).Resolve(ctx)
+		if templ_7745c5c3_Err != nil {
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/whatsnew/whatsnew.templ`, Line: 149, Col: 92}
+		}
+		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var12)
+		if templ_7745c5c3_Err != nil {
+			return templ_7745c5c3_Err
+		}
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 12, "\">(")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
 		var templ_7745c5c3_Var13 string
-		templ_7745c5c3_Var13, templ_7745c5c3_Err = templruntime.NewAttributeExpression(sec.Kind).Resolve(ctx)
+		templ_7745c5c3_Var13, templ_7745c5c3_Err = templ.JoinStringErrs(sec.TotalF)
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/whatsnew/whatsnew.templ`, Line: 160, Col: 67}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/whatsnew/whatsnew.templ`, Line: 149, Col: 108}
 		}
-		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var13)
+		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var13))
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 15, "\"><div class=\"flex flex-wrap items-baseline justify-between gap-2 wn-kind-head\"><h3 class=\"text-base font-semibold\">")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 13, " new)</span></h3><div class=\"wn-kind-links\"><a href=\"")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
 		var templ_7745c5c3_Var14 string
-		templ_7745c5c3_Var14, templ_7745c5c3_Err = templ.JoinStringErrs(sec.Label)
+		templ_7745c5c3_Var14, templ_7745c5c3_Err = templruntime.NewAttributeExpression(templ.SafeURL(sec.DiffBrowseHref)).ResolveURL(ctx)
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/whatsnew/whatsnew.templ`, Line: 163, Col: 15}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/whatsnew/whatsnew.templ`, Line: 152, Col: 47}
 		}
-		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var14))
+		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var14)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 16, " <span class=\"text-xs font-mono font-normal text-base-content/75 wn-kind-total\" data-kind-total=\"")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 14, "\">Open kind diff</a> <a href=\"")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
 		var templ_7745c5c3_Var15 string
-		templ_7745c5c3_Var15, templ_7745c5c3_Err = templruntime.NewAttributeExpression(fmt.Sprintf("%d", sec.Total)).Resolve(ctx)
+		templ_7745c5c3_Var15, templ_7745c5c3_Err = templruntime.NewAttributeExpression(templ.SafeURL(sec.APIMoreHref)).ResolveURL(ctx)
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/whatsnew/whatsnew.templ`, Line: 163, Col: 143}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/whatsnew/whatsnew.templ`, Line: 153, Col: 44}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var15)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 17, "\">(")
-		if templ_7745c5c3_Err != nil {
-			return templ_7745c5c3_Err
-		}
-		var templ_7745c5c3_Var16 string
-		templ_7745c5c3_Var16, templ_7745c5c3_Err = templ.JoinStringErrs(sec.TotalF)
-		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/whatsnew/whatsnew.templ`, Line: 163, Col: 159}
-		}
-		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var16))
-		if templ_7745c5c3_Err != nil {
-			return templ_7745c5c3_Err
-		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 18, " new)</span></h3><div class=\"flex flex-wrap gap-3 text-xs wn-kind-links\"><a class=\"link link-primary\" href=\"")
-		if templ_7745c5c3_Err != nil {
-			return templ_7745c5c3_Err
-		}
-		var templ_7745c5c3_Var17 string
-		templ_7745c5c3_Var17, templ_7745c5c3_Err = templruntime.NewAttributeExpression(templ.SafeURL(sec.DiffBrowseHref)).ResolveURL(ctx)
-		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/whatsnew/whatsnew.templ`, Line: 166, Col: 73}
-		}
-		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var17)
-		if templ_7745c5c3_Err != nil {
-			return templ_7745c5c3_Err
-		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 19, "\">Open kind diff</a> <a class=\"link link-hover text-base-content/75\" href=\"")
-		if templ_7745c5c3_Err != nil {
-			return templ_7745c5c3_Err
-		}
-		var templ_7745c5c3_Var18 string
-		templ_7745c5c3_Var18, templ_7745c5c3_Err = templruntime.NewAttributeExpression(templ.SafeURL(sec.APIMoreHref)).ResolveURL(ctx)
-		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/whatsnew/whatsnew.templ`, Line: 167, Col: 89}
-		}
-		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var18)
-		if templ_7745c5c3_Err != nil {
-			return templ_7745c5c3_Err
-		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 20, "\">JSON</a></div></div>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 15, "\">JSON</a></div></div>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
 		if sec.HasEmpty {
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 21, "<p class=\"wn-empty text-sm text-base-content/80\" data-empty-kind=\"")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 16, "<p class=\"wn-empty\" data-empty-kind=\"")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			var templ_7745c5c3_Var19 string
-			templ_7745c5c3_Var19, templ_7745c5c3_Err = templruntime.NewAttributeExpression(sec.Kind).Resolve(ctx)
+			var templ_7745c5c3_Var16 string
+			templ_7745c5c3_Var16, templ_7745c5c3_Err = templruntime.NewAttributeExpression(sec.Kind).Resolve(ctx)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/whatsnew/whatsnew.templ`, Line: 171, Col: 78}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/whatsnew/whatsnew.templ`, Line: 157, Col: 49}
 			}
-			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var19)
-			if templ_7745c5c3_Err != nil {
-				return templ_7745c5c3_Err
-			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 22, "\">")
+			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var16)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			var templ_7745c5c3_Var20 string
-			templ_7745c5c3_Var20, templ_7745c5c3_Err = templ.JoinStringErrs(sec.EmptyText)
-			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/whatsnew/whatsnew.templ`, Line: 171, Col: 96}
-			}
-			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var20))
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 17, "\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 23, "</p>")
+			var templ_7745c5c3_Var17 string
+			templ_7745c5c3_Var17, templ_7745c5c3_Err = templ.JoinStringErrs(sec.EmptyText)
+			if templ_7745c5c3_Err != nil {
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/whatsnew/whatsnew.templ`, Line: 157, Col: 67}
+			}
+			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var17))
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 18, "</p>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 		} else {
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 24, "<ul class=\"wn-new-grid\" role=\"list\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 19, "<ul class=\"wn-new-grid\" role=\"list\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			for _, row := range sec.Rows {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 25, "<li class=\"wn-entity wn-new-row\" data-kind=\"")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 20, "<li class=\"wn-entity wn-new-row\" data-kind=\"")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				var templ_7745c5c3_Var21 string
-				templ_7745c5c3_Var21, templ_7745c5c3_Err = templruntime.NewAttributeExpression(row.Kind).Resolve(ctx)
+				var templ_7745c5c3_Var18 string
+				templ_7745c5c3_Var18, templ_7745c5c3_Err = templruntime.NewAttributeExpression(row.Kind).Resolve(ctx)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/whatsnew/whatsnew.templ`, Line: 175, Col: 58}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/whatsnew/whatsnew.templ`, Line: 161, Col: 58}
 				}
-				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var21)
-				if templ_7745c5c3_Err != nil {
-					return templ_7745c5c3_Err
-				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 26, "\" data-entity-id=\"")
+				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var18)
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				var templ_7745c5c3_Var22 string
-				templ_7745c5c3_Var22, templ_7745c5c3_Err = templruntime.NewAttributeExpression(row.ID).Resolve(ctx)
-				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/whatsnew/whatsnew.templ`, Line: 175, Col: 84}
-				}
-				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var22)
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 21, "\" data-entity-id=\"")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 27, "\" data-verdict=\"")
+				var templ_7745c5c3_Var19 string
+				templ_7745c5c3_Var19, templ_7745c5c3_Err = templruntime.NewAttributeExpression(row.ID).Resolve(ctx)
+				if templ_7745c5c3_Err != nil {
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/whatsnew/whatsnew.templ`, Line: 161, Col: 84}
+				}
+				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var19)
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				var templ_7745c5c3_Var23 string
-				templ_7745c5c3_Var23, templ_7745c5c3_Err = templruntime.NewAttributeExpression(row.Verdict).Resolve(ctx)
-				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/whatsnew/whatsnew.templ`, Line: 175, Col: 113}
-				}
-				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var23)
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 22, "\" data-verdict=\"")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 28, "\">")
+				var templ_7745c5c3_Var20 string
+				templ_7745c5c3_Var20, templ_7745c5c3_Err = templruntime.NewAttributeExpression(row.Verdict).Resolve(ctx)
+				if templ_7745c5c3_Err != nil {
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/whatsnew/whatsnew.templ`, Line: 161, Col: 113}
+				}
+				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var20)
+				if templ_7745c5c3_Err != nil {
+					return templ_7745c5c3_Err
+				}
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 23, "\">")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
@@ -420,76 +359,66 @@ func kindNewBlock(sec KindSectionVM, vm ViewModel) templ.Component {
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
-					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 29, "<span class=\"wn-id font-mono text-xs text-base-content/60 shrink-0\">")
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 24, "<span class=\"wn-id\">")
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
-					var templ_7745c5c3_Var24 string
-					templ_7745c5c3_Var24, templ_7745c5c3_Err = templ.JoinStringErrs("#" + row.ID)
+					var templ_7745c5c3_Var21 string
+					templ_7745c5c3_Var21, templ_7745c5c3_Err = templ.JoinStringErrs("#" + row.ID)
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/whatsnew/whatsnew.templ`, Line: 179, Col: 89}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/whatsnew/whatsnew.templ`, Line: 165, Col: 41}
 					}
-					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var24))
+					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var21))
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
-					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 30, "</span>")
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 25, "</span>")
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
 				} else {
-					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 31, "<span class=\"wn-unnamed text-xs text-base-content/80\">")
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 26, "<span class=\"wn-unnamed\">")
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
-					var templ_7745c5c3_Var25 string
-					templ_7745c5c3_Var25, templ_7745c5c3_Err = templ.JoinStringErrs("#" + row.ID)
+					var templ_7745c5c3_Var22 string
+					templ_7745c5c3_Var22, templ_7745c5c3_Err = templ.JoinStringErrs("#" + row.ID)
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/whatsnew/whatsnew.templ`, Line: 181, Col: 75}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/whatsnew/whatsnew.templ`, Line: 167, Col: 46}
 					}
-					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var25))
-					if templ_7745c5c3_Err != nil {
-						return templ_7745c5c3_Err
-					}
-					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 32, " — Unnamed record</span> <a class=\"wn-row-diff text-xs link link-hover text-base-content/70 shrink-0\" href=\"")
+					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var22))
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
-					var templ_7745c5c3_Var26 string
-					templ_7745c5c3_Var26, templ_7745c5c3_Err = templruntime.NewAttributeExpression(templ.SafeURL(row.DiffHref)).ResolveURL(ctx)
-					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/whatsnew/whatsnew.templ`, Line: 182, Col: 118}
-					}
-					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var26)
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 27, " — Unnamed record</span> <a class=\"wn-row-diff\" href=\"")
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
-					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 33, "\">Diff row</a>")
+					var templ_7745c5c3_Var23 string
+					templ_7745c5c3_Var23, templ_7745c5c3_Err = templruntime.NewAttributeExpression(templ.SafeURL(row.DiffHref)).ResolveURL(ctx)
+					if templ_7745c5c3_Err != nil {
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/whatsnew/whatsnew.templ`, Line: 168, Col: 64}
+					}
+					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var23)
+					if templ_7745c5c3_Err != nil {
+						return templ_7745c5c3_Err
+					}
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 28, "\">Diff row</a>")
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 34, "</li>")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 29, "</li>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 35, "</ul>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 30, "</ul>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 		}
-		templ_7745c5c3_Err = provDrawer("SQL & pins", []string{
-			"Diff layer: " + vm.DiffID + " · Forever " + vm.LiveV + " vs Era " + vm.EraV + " · names/icons: served DB " + vm.ServedBuildLabel,
-			sec.SQLSummary,
-			sec.SQLSample,
-			"Sample entity IDs (" + fmt.Sprintf("%d", sec.SampleCount) + "): " + sec.IDsPreview,
-			fmt.Sprintf("Names resolved: %d/%d · sidecar icon images: %d/%d (remaining rows render honest placeholder tiles, never broken images)", sec.NamesResolved, sec.SampleCount, sec.IconsResolved, sec.SampleCount),
-		}).Render(ctx, templ_7745c5c3_Buffer)
-		if templ_7745c5c3_Err != nil {
-			return templ_7745c5c3_Err
-		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 36, "</div>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 31, "</div>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -497,7 +426,7 @@ func kindNewBlock(sec KindSectionVM, vm ViewModel) templ.Component {
 	})
 }
 
-func kindChangedBlock(sec KindSectionVM, vm ViewModel) templ.Component {
+func kindChangedBlock(sec KindSectionVM) templ.Component {
 	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
 		templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context
 		if templ_7745c5c3_CtxErr := ctx.Err(); templ_7745c5c3_CtxErr != nil {
@@ -514,165 +443,165 @@ func kindChangedBlock(sec KindSectionVM, vm ViewModel) templ.Component {
 		}
 		ctx = templ.InitializeContext(ctx)
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 37, "<div class=\"wn-kind-block\" data-section=\"changed\" data-kind=\"")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 32, "<div class=\"wn-kind-block\" data-section=\"changed\" data-kind=\"")
+		if templ_7745c5c3_Err != nil {
+			return templ_7745c5c3_Err
+		}
+		var templ_7745c5c3_Var25 string
+		templ_7745c5c3_Var25, templ_7745c5c3_Err = templruntime.NewAttributeExpression(sec.Kind).Resolve(ctx)
+		if templ_7745c5c3_Err != nil {
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/whatsnew/whatsnew.templ`, Line: 178, Col: 71}
+		}
+		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var25)
+		if templ_7745c5c3_Err != nil {
+			return templ_7745c5c3_Err
+		}
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 33, "\"><details class=\"wn-changed-details\"><summary><span class=\"wn-changed-label\">")
+		if templ_7745c5c3_Err != nil {
+			return templ_7745c5c3_Err
+		}
+		var templ_7745c5c3_Var26 string
+		templ_7745c5c3_Var26, templ_7745c5c3_Err = templ.JoinStringErrs(sec.Label)
+		if templ_7745c5c3_Err != nil {
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/whatsnew/whatsnew.templ`, Line: 181, Col: 46}
+		}
+		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var26))
+		if templ_7745c5c3_Err != nil {
+			return templ_7745c5c3_Err
+		}
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 34, "</span> <span class=\"wn-changed-count\" data-kind-changed=\"")
+		if templ_7745c5c3_Err != nil {
+			return templ_7745c5c3_Err
+		}
+		var templ_7745c5c3_Var27 string
+		templ_7745c5c3_Var27, templ_7745c5c3_Err = templruntime.NewAttributeExpression(fmt.Sprintf("%d", sec.Total)).Resolve(ctx)
+		if templ_7745c5c3_Err != nil {
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/whatsnew/whatsnew.templ`, Line: 181, Col: 135}
+		}
+		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var27)
+		if templ_7745c5c3_Err != nil {
+			return templ_7745c5c3_Err
+		}
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 35, "\">(")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
 		var templ_7745c5c3_Var28 string
-		templ_7745c5c3_Var28, templ_7745c5c3_Err = templruntime.NewAttributeExpression(sec.Kind).Resolve(ctx)
+		templ_7745c5c3_Var28, templ_7745c5c3_Err = templ.JoinStringErrs(sec.TotalF)
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/whatsnew/whatsnew.templ`, Line: 199, Col: 71}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/whatsnew/whatsnew.templ`, Line: 181, Col: 151}
 		}
-		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var28)
+		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var28))
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 38, "\"><details class=\"wn-prov wn-changed-details\"><summary class=\"cursor-pointer\"><span class=\"text-base font-semibold wn-changed-label\">")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 36, " changed)</span></summary><div class=\"wn-changed-body\"><div class=\"wn-kind-links\"><a href=\"")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
 		var templ_7745c5c3_Var29 string
-		templ_7745c5c3_Var29, templ_7745c5c3_Err = templ.JoinStringErrs(sec.Label)
+		templ_7745c5c3_Var29, templ_7745c5c3_Err = templruntime.NewAttributeExpression(templ.SafeURL(sec.DiffBrowseHref)).ResolveURL(ctx)
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/whatsnew/whatsnew.templ`, Line: 202, Col: 70}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/whatsnew/whatsnew.templ`, Line: 185, Col: 48}
 		}
-		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var29))
+		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var29)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 39, "</span> <span class=\"text-xs font-mono font-normal wn-changed-count\" data-kind-changed=\"")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 37, "\">Open kind diff</a> <a href=\"")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
 		var templ_7745c5c3_Var30 string
-		templ_7745c5c3_Var30, templ_7745c5c3_Err = templruntime.NewAttributeExpression(fmt.Sprintf("%d", sec.Total)).Resolve(ctx)
+		templ_7745c5c3_Var30, templ_7745c5c3_Err = templruntime.NewAttributeExpression(templ.SafeURL(sec.APIMoreHref)).ResolveURL(ctx)
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/whatsnew/whatsnew.templ`, Line: 203, Col: 113}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/whatsnew/whatsnew.templ`, Line: 186, Col: 45}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var30)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 40, "\">(")
-		if templ_7745c5c3_Err != nil {
-			return templ_7745c5c3_Err
-		}
-		var templ_7745c5c3_Var31 string
-		templ_7745c5c3_Var31, templ_7745c5c3_Err = templ.JoinStringErrs(sec.TotalF)
-		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/whatsnew/whatsnew.templ`, Line: 203, Col: 129}
-		}
-		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var31))
-		if templ_7745c5c3_Err != nil {
-			return templ_7745c5c3_Err
-		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 41, " changed)</span></summary><div class=\"wn-changed-body\"><div class=\"flex flex-wrap gap-3 text-xs wn-kind-links\"><a class=\"link link-primary\" href=\"")
-		if templ_7745c5c3_Err != nil {
-			return templ_7745c5c3_Err
-		}
-		var templ_7745c5c3_Var32 string
-		templ_7745c5c3_Var32, templ_7745c5c3_Err = templruntime.NewAttributeExpression(templ.SafeURL(sec.DiffBrowseHref)).ResolveURL(ctx)
-		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/whatsnew/whatsnew.templ`, Line: 207, Col: 74}
-		}
-		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var32)
-		if templ_7745c5c3_Err != nil {
-			return templ_7745c5c3_Err
-		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 42, "\">Open kind diff</a> <a class=\"link link-hover text-base-content/75\" href=\"")
-		if templ_7745c5c3_Err != nil {
-			return templ_7745c5c3_Err
-		}
-		var templ_7745c5c3_Var33 string
-		templ_7745c5c3_Var33, templ_7745c5c3_Err = templruntime.NewAttributeExpression(templ.SafeURL(sec.APIMoreHref)).ResolveURL(ctx)
-		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/whatsnew/whatsnew.templ`, Line: 208, Col: 90}
-		}
-		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var33)
-		if templ_7745c5c3_Err != nil {
-			return templ_7745c5c3_Err
-		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 43, "\">JSON</a></div>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 38, "\">JSON</a></div>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
 		if sec.HasEmpty {
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 44, "<p class=\"wn-empty text-sm text-base-content/80\" data-empty-kind=\"")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 39, "<p class=\"wn-empty\" data-empty-kind=\"")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			var templ_7745c5c3_Var34 string
-			templ_7745c5c3_Var34, templ_7745c5c3_Err = templruntime.NewAttributeExpression(sec.Kind).Resolve(ctx)
+			var templ_7745c5c3_Var31 string
+			templ_7745c5c3_Var31, templ_7745c5c3_Err = templruntime.NewAttributeExpression(sec.Kind).Resolve(ctx)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/whatsnew/whatsnew.templ`, Line: 211, Col: 80}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/whatsnew/whatsnew.templ`, Line: 189, Col: 51}
 			}
-			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var34)
-			if templ_7745c5c3_Err != nil {
-				return templ_7745c5c3_Err
-			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 45, "\">")
+			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var31)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			var templ_7745c5c3_Var35 string
-			templ_7745c5c3_Var35, templ_7745c5c3_Err = templ.JoinStringErrs(sec.EmptyText)
-			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/whatsnew/whatsnew.templ`, Line: 211, Col: 98}
-			}
-			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var35))
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 40, "\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 46, "</p>")
+			var templ_7745c5c3_Var32 string
+			templ_7745c5c3_Var32, templ_7745c5c3_Err = templ.JoinStringErrs(sec.EmptyText)
+			if templ_7745c5c3_Err != nil {
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/whatsnew/whatsnew.templ`, Line: 189, Col: 69}
+			}
+			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var32))
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 41, "</p>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 		} else {
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 47, "<ul class=\"wn-changed-list\" role=\"list\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 42, "<ul class=\"wn-changed-list\" role=\"list\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			for _, row := range sec.Rows {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 48, "<li class=\"wn-entity wn-changed-row\" data-kind=\"")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 43, "<li class=\"wn-entity wn-changed-row\" data-kind=\"")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				var templ_7745c5c3_Var36 string
-				templ_7745c5c3_Var36, templ_7745c5c3_Err = templruntime.NewAttributeExpression(row.Kind).Resolve(ctx)
+				var templ_7745c5c3_Var33 string
+				templ_7745c5c3_Var33, templ_7745c5c3_Err = templruntime.NewAttributeExpression(row.Kind).Resolve(ctx)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/whatsnew/whatsnew.templ`, Line: 215, Col: 64}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/whatsnew/whatsnew.templ`, Line: 193, Col: 64}
 				}
-				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var36)
-				if templ_7745c5c3_Err != nil {
-					return templ_7745c5c3_Err
-				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 49, "\" data-entity-id=\"")
+				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var33)
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				var templ_7745c5c3_Var37 string
-				templ_7745c5c3_Var37, templ_7745c5c3_Err = templruntime.NewAttributeExpression(row.ID).Resolve(ctx)
-				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/whatsnew/whatsnew.templ`, Line: 215, Col: 90}
-				}
-				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var37)
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 44, "\" data-entity-id=\"")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 50, "\" data-verdict=\"")
+				var templ_7745c5c3_Var34 string
+				templ_7745c5c3_Var34, templ_7745c5c3_Err = templruntime.NewAttributeExpression(row.ID).Resolve(ctx)
+				if templ_7745c5c3_Err != nil {
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/whatsnew/whatsnew.templ`, Line: 193, Col: 90}
+				}
+				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var34)
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				var templ_7745c5c3_Var38 string
-				templ_7745c5c3_Var38, templ_7745c5c3_Err = templruntime.NewAttributeExpression(row.Verdict).Resolve(ctx)
-				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/whatsnew/whatsnew.templ`, Line: 215, Col: 119}
-				}
-				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var38)
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 45, "\" data-verdict=\"")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 51, "\">")
+				var templ_7745c5c3_Var35 string
+				templ_7745c5c3_Var35, templ_7745c5c3_Err = templruntime.NewAttributeExpression(row.Verdict).Resolve(ctx)
+				if templ_7745c5c3_Err != nil {
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/whatsnew/whatsnew.templ`, Line: 193, Col: 119}
+				}
+				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var35)
+				if templ_7745c5c3_Err != nil {
+					return templ_7745c5c3_Err
+				}
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 46, "\">")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
@@ -686,100 +615,87 @@ func kindChangedBlock(sec KindSectionVM, vm ViewModel) templ.Component {
 						return templ_7745c5c3_Err
 					}
 				} else {
-					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 52, "<span class=\"wn-unnamed text-xs text-base-content/80\">")
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 47, "<span class=\"wn-unnamed\">")
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
-					var templ_7745c5c3_Var39 string
-					templ_7745c5c3_Var39, templ_7745c5c3_Err = templ.JoinStringErrs("#" + row.ID)
+					var templ_7745c5c3_Var36 string
+					templ_7745c5c3_Var36, templ_7745c5c3_Err = templ.JoinStringErrs("#" + row.ID)
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/whatsnew/whatsnew.templ`, Line: 220, Col: 77}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/whatsnew/whatsnew.templ`, Line: 198, Col: 48}
 					}
-					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var39))
+					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var36))
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
-					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 53, " — Unnamed record</span> ")
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 48, " — Unnamed record</span> ")
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 54, "<a class=\"wn-diff-link text-xs link link-hover text-base-content/85 font-mono\" data-diff-kind=\"")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 49, "<a class=\"wn-diff-link\" data-diff-kind=\"")
+				if templ_7745c5c3_Err != nil {
+					return templ_7745c5c3_Err
+				}
+				var templ_7745c5c3_Var37 string
+				templ_7745c5c3_Var37, templ_7745c5c3_Err = templruntime.NewAttributeExpression(row.Kind).Resolve(ctx)
+				if templ_7745c5c3_Err != nil {
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/whatsnew/whatsnew.templ`, Line: 200, Col: 57}
+				}
+				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var37)
+				if templ_7745c5c3_Err != nil {
+					return templ_7745c5c3_Err
+				}
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 50, "\" data-diff-id=\"")
+				if templ_7745c5c3_Err != nil {
+					return templ_7745c5c3_Err
+				}
+				var templ_7745c5c3_Var38 string
+				templ_7745c5c3_Var38, templ_7745c5c3_Err = templruntime.NewAttributeExpression(row.ID).Resolve(ctx)
+				if templ_7745c5c3_Err != nil {
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/whatsnew/whatsnew.templ`, Line: 200, Col: 81}
+				}
+				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var38)
+				if templ_7745c5c3_Err != nil {
+					return templ_7745c5c3_Err
+				}
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 51, "\" href=\"")
+				if templ_7745c5c3_Err != nil {
+					return templ_7745c5c3_Err
+				}
+				var templ_7745c5c3_Var39 string
+				templ_7745c5c3_Var39, templ_7745c5c3_Err = templruntime.NewAttributeExpression(templ.SafeURL(row.DiffHref)).ResolveURL(ctx)
+				if templ_7745c5c3_Err != nil {
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/whatsnew/whatsnew.templ`, Line: 200, Col: 118}
+				}
+				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var39)
+				if templ_7745c5c3_Err != nil {
+					return templ_7745c5c3_Err
+				}
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 52, "\" title=\"")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 				var templ_7745c5c3_Var40 string
-				templ_7745c5c3_Var40, templ_7745c5c3_Err = templruntime.NewAttributeExpression(row.Kind).Resolve(ctx)
+				templ_7745c5c3_Var40, templ_7745c5c3_Err = templruntime.NewAttributeExpression(fmt.Sprintf("%d fields changed", row.ChangedCount)).Resolve(ctx)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/whatsnew/whatsnew.templ`, Line: 222, Col: 112}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/whatsnew/whatsnew.templ`, Line: 200, Col: 179}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var40)
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 55, "\" data-diff-id=\"")
-				if templ_7745c5c3_Err != nil {
-					return templ_7745c5c3_Err
-				}
-				var templ_7745c5c3_Var41 string
-				templ_7745c5c3_Var41, templ_7745c5c3_Err = templruntime.NewAttributeExpression(row.ID).Resolve(ctx)
-				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/whatsnew/whatsnew.templ`, Line: 222, Col: 136}
-				}
-				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var41)
-				if templ_7745c5c3_Err != nil {
-					return templ_7745c5c3_Err
-				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 56, "\" href=\"")
-				if templ_7745c5c3_Err != nil {
-					return templ_7745c5c3_Err
-				}
-				var templ_7745c5c3_Var42 string
-				templ_7745c5c3_Var42, templ_7745c5c3_Err = templruntime.NewAttributeExpression(templ.SafeURL(row.DiffHref)).ResolveURL(ctx)
-				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/whatsnew/whatsnew.templ`, Line: 222, Col: 173}
-				}
-				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var42)
-				if templ_7745c5c3_Err != nil {
-					return templ_7745c5c3_Err
-				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 57, "\" title=\"")
-				if templ_7745c5c3_Err != nil {
-					return templ_7745c5c3_Err
-				}
-				var templ_7745c5c3_Var43 string
-				templ_7745c5c3_Var43, templ_7745c5c3_Err = templruntime.NewAttributeExpression(fmt.Sprintf("%d fields changed", row.ChangedCount)).Resolve(ctx)
-				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/whatsnew/whatsnew.templ`, Line: 222, Col: 234}
-				}
-				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var43)
-				if templ_7745c5c3_Err != nil {
-					return templ_7745c5c3_Err
-				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 58, "\">Inspect diff</a></li>")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 53, "\">Inspect diff</a></li>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 59, "</ul>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 54, "</ul>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 60, "</div></details>")
-		if templ_7745c5c3_Err != nil {
-			return templ_7745c5c3_Err
-		}
-		templ_7745c5c3_Err = provDrawer("SQL & pins", []string{
-			"Diff layer: " + vm.DiffID + " · deterministic rowid order · served DB " + vm.ServedBuildLabel,
-			sec.SQLSummary,
-			sec.SQLSample,
-			"Sample entity IDs (" + fmt.Sprintf("%d", sec.SampleCount) + "): " + sec.IDsPreview,
-		}).Render(ctx, templ_7745c5c3_Buffer)
-		if templ_7745c5c3_Err != nil {
-			return templ_7745c5c3_Err
-		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 61, "</div>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 55, "</div></details></div>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -804,7 +720,7 @@ func Page(meta render.PageMeta, vm ViewModel) templ.Component {
 		}
 		ctx = templ.InitializeContext(ctx)
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Var45 := templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
+		templ_7745c5c3_Var42 := templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
 			templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context
 			templ_7745c5c3_Buffer, templ_7745c5c3_IsBuffer := templruntime.GetBuffer(templ_7745c5c3_W)
 			if !templ_7745c5c3_IsBuffer {
@@ -820,260 +736,338 @@ func Page(meta render.PageMeta, vm ViewModel) templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 62, "<div class=\"wn-page\" data-whats-new=\"1\" data-diff-id=\"")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 56, "<div class=\"wn-page\" data-whats-new=\"1\" data-diff-id=\"")
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			var templ_7745c5c3_Var43 string
+			templ_7745c5c3_Var43, templ_7745c5c3_Err = templruntime.NewAttributeExpression(vm.DiffID).Resolve(ctx)
+			if templ_7745c5c3_Err != nil {
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/whatsnew/whatsnew.templ`, Line: 213, Col: 66}
+			}
+			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var43)
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 57, "\" data-policy=\"")
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			var templ_7745c5c3_Var44 string
+			templ_7745c5c3_Var44, templ_7745c5c3_Err = templruntime.NewAttributeExpression(vm.Policy).Resolve(ctx)
+			if templ_7745c5c3_Err != nil {
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/whatsnew/whatsnew.templ`, Line: 213, Col: 92}
+			}
+			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var44)
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 58, "\" data-kind-filter=\"")
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			var templ_7745c5c3_Var45 string
+			templ_7745c5c3_Var45, templ_7745c5c3_Err = templruntime.NewAttributeExpression(vm.KindFilter).Resolve(ctx)
+			if templ_7745c5c3_Err != nil {
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/whatsnew/whatsnew.templ`, Line: 213, Col: 127}
+			}
+			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var45)
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 59, "\" data-all-counts-match=\"")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			var templ_7745c5c3_Var46 string
-			templ_7745c5c3_Var46, templ_7745c5c3_Err = templruntime.NewAttributeExpression(vm.DiffID).Resolve(ctx)
+			templ_7745c5c3_Var46, templ_7745c5c3_Err = templruntime.NewAttributeExpression(fmt.Sprintf("%t", vm.AllCountsMatch)).Resolve(ctx)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/whatsnew/whatsnew.templ`, Line: 241, Col: 66}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/whatsnew/whatsnew.templ`, Line: 213, Col: 190}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var46)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 63, "\" data-policy=\"")
-			if templ_7745c5c3_Err != nil {
-				return templ_7745c5c3_Err
-			}
-			var templ_7745c5c3_Var47 string
-			templ_7745c5c3_Var47, templ_7745c5c3_Err = templruntime.NewAttributeExpression(vm.Policy).Resolve(ctx)
-			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/whatsnew/whatsnew.templ`, Line: 241, Col: 92}
-			}
-			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var47)
-			if templ_7745c5c3_Err != nil {
-				return templ_7745c5c3_Err
-			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 64, "\" data-kind-filter=\"")
-			if templ_7745c5c3_Err != nil {
-				return templ_7745c5c3_Err
-			}
-			var templ_7745c5c3_Var48 string
-			templ_7745c5c3_Var48, templ_7745c5c3_Err = templruntime.NewAttributeExpression(vm.KindFilter).Resolve(ctx)
-			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/whatsnew/whatsnew.templ`, Line: 241, Col: 127}
-			}
-			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var48)
-			if templ_7745c5c3_Err != nil {
-				return templ_7745c5c3_Err
-			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 65, "\" data-all-counts-match=\"")
-			if templ_7745c5c3_Err != nil {
-				return templ_7745c5c3_Err
-			}
-			var templ_7745c5c3_Var49 string
-			templ_7745c5c3_Var49, templ_7745c5c3_Err = templruntime.NewAttributeExpression(fmt.Sprintf("%t", vm.AllCountsMatch)).Resolve(ctx)
-			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/whatsnew/whatsnew.templ`, Line: 241, Col: 190}
-			}
-			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var49)
-			if templ_7745c5c3_Err != nil {
-				return templ_7745c5c3_Err
-			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 66, "\"><div class=\"wn-page-stack\"><div class=\"breadcrumbs text-xs text-base-content/70\"><ul><li><a href=\"/\">Home</a></li><li>What's new</li></ul></div><header class=\"wn-head\"><h1 class=\"wn-h1\">What's new in Forever</h1><p class=\"wn-sub\">This compares the game data tables between Forever and Classic Era — it is not a gameplay patch-notes list.</p><nav class=\"wn-anchor-nav\" aria-label=\"What's new sections\"><a href=\"#new-finds\">New finds</a> <a href=\"#changed\">Changed</a> <a href=\"#kind-coverage\">Kind coverage</a> <a href=\"#build-changelog\">Build changelog</a> <a href=\"#buffs-nerfs\">Latest buffs and nerfs</a></nav>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 60, "\"><div class=\"wn-page-stack\"><header class=\"wn-head\"><h1 class=\"wn-h1\">What's new</h1><p class=\"wn-meta\">Forever vs Classic Era</p><p class=\"lead wn-sub\">This compares the game data tables between Forever and Classic Era — it is not a gameplay patch-notes list.</p>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			if vm.Stale {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 67, "<p class=\"wn-stale\">Note: this comparison was measured on an older game build than the one currently served; the counts describe the saved comparison file, not the newer build.</p>")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 61, "<p class=\"wn-stale\">Note: this comparison was measured on an older game build than the one currently served; the counts describe the saved comparison file, not the newer build.</p>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 68, "</header><div class=\"wn-kpis\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 62, "</header><hr class=\"rule\"><div class=\"wn-kpis\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			for _, kpi := range vm.KPIs {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 69, "<a class=\"wn-kpi\" href=\"")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 63, "<a class=\"wn-kpi card\" href=\"")
+				if templ_7745c5c3_Err != nil {
+					return templ_7745c5c3_Err
+				}
+				var templ_7745c5c3_Var47 string
+				templ_7745c5c3_Var47, templ_7745c5c3_Err = templruntime.NewAttributeExpression(templ.SafeURL(kpi.Href)).ResolveURL(ctx)
+				if templ_7745c5c3_Err != nil {
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/whatsnew/whatsnew.templ`, Line: 229, Col: 59}
+				}
+				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var47)
+				if templ_7745c5c3_Err != nil {
+					return templ_7745c5c3_Err
+				}
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 64, "\" data-kpi-kind=\"")
+				if templ_7745c5c3_Err != nil {
+					return templ_7745c5c3_Err
+				}
+				var templ_7745c5c3_Var48 string
+				templ_7745c5c3_Var48, templ_7745c5c3_Err = templruntime.NewAttributeExpression(kpi.Kind).Resolve(ctx)
+				if templ_7745c5c3_Err != nil {
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/whatsnew/whatsnew.templ`, Line: 229, Col: 86}
+				}
+				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var48)
+				if templ_7745c5c3_Err != nil {
+					return templ_7745c5c3_Err
+				}
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 65, "\"><span class=\"wn-kpi-k\">")
+				if templ_7745c5c3_Err != nil {
+					return templ_7745c5c3_Err
+				}
+				var templ_7745c5c3_Var49 string
+				templ_7745c5c3_Var49, templ_7745c5c3_Err = templ.JoinStringErrs(kpi.Label)
+				if templ_7745c5c3_Err != nil {
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/whatsnew/whatsnew.templ`, Line: 230, Col: 41}
+				}
+				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var49))
+				if templ_7745c5c3_Err != nil {
+					return templ_7745c5c3_Err
+				}
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 66, "</span> <span class=\"wn-kpi-v\">")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 				var templ_7745c5c3_Var50 string
-				templ_7745c5c3_Var50, templ_7745c5c3_Err = templruntime.NewAttributeExpression(templ.SafeURL(kpi.Href)).ResolveURL(ctx)
+				templ_7745c5c3_Var50, templ_7745c5c3_Err = templ.JoinStringErrs(kpi.CountF)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/whatsnew/whatsnew.templ`, Line: 269, Col: 54}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/whatsnew/whatsnew.templ`, Line: 231, Col: 42}
 				}
-				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var50)
+				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var50))
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 70, "\" data-kpi-kind=\"")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 67, "</span> <span class=\"wn-kpi-s\">new in Forever</span></a>")
+				if templ_7745c5c3_Err != nil {
+					return templ_7745c5c3_Err
+				}
+			}
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 68, "</div><form class=\"bfilters wn-bfilters filters\" method=\"get\" action=\"/whats-new\"><label><span>Record kind</span> <select name=\"kind\">")
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			for _, opt := range vm.FilterOptions {
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 69, "<option value=\"")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 				var templ_7745c5c3_Var51 string
-				templ_7745c5c3_Var51, templ_7745c5c3_Err = templruntime.NewAttributeExpression(kpi.Kind).Resolve(ctx)
+				templ_7745c5c3_Var51, templ_7745c5c3_Err = templruntime.NewAttributeExpression(opt.Value).Resolve(ctx)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/whatsnew/whatsnew.templ`, Line: 269, Col: 81}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/whatsnew/whatsnew.templ`, Line: 242, Col: 33}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var51)
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 71, "\"><span class=\"wn-kpi-k\">")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 70, "\"")
+				if templ_7745c5c3_Err != nil {
+					return templ_7745c5c3_Err
+				}
+				if opt.Selected {
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 71, " selected")
+					if templ_7745c5c3_Err != nil {
+						return templ_7745c5c3_Err
+					}
+				}
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 72, ">")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 				var templ_7745c5c3_Var52 string
-				templ_7745c5c3_Var52, templ_7745c5c3_Err = templ.JoinStringErrs(kpi.Label)
+				templ_7745c5c3_Var52, templ_7745c5c3_Err = templ.JoinStringErrs(opt.Label)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/whatsnew/whatsnew.templ`, Line: 270, Col: 41}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/whatsnew/whatsnew.templ`, Line: 242, Col: 74}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var52))
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 72, "</span> <span class=\"wn-kpi-v\">")
-				if templ_7745c5c3_Err != nil {
-					return templ_7745c5c3_Err
-				}
-				var templ_7745c5c3_Var53 string
-				templ_7745c5c3_Var53, templ_7745c5c3_Err = templ.JoinStringErrs(kpi.CountF)
-				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/whatsnew/whatsnew.templ`, Line: 271, Col: 42}
-				}
-				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var53))
-				if templ_7745c5c3_Err != nil {
-					return templ_7745c5c3_Err
-				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 73, "</span> <span class=\"wn-kpi-s\">new in Forever</span></a>")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 73, "</option>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 74, "</div><form class=\"bfilters wn-bfilters\" method=\"get\" action=\"/whats-new\"><label class=\"flex flex-col gap-1 text-xs text-base-content/70\"><span>Record kind</span> <select name=\"kind\" class=\"select select-xs select-bordered bg-base-100 border-neutral text-base-content text-xs\">")
-			if templ_7745c5c3_Err != nil {
-				return templ_7745c5c3_Err
-			}
-			for _, opt := range vm.FilterOptions {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 75, "<option value=\"")
-				if templ_7745c5c3_Err != nil {
-					return templ_7745c5c3_Err
-				}
-				var templ_7745c5c3_Var54 string
-				templ_7745c5c3_Var54, templ_7745c5c3_Err = templruntime.NewAttributeExpression(opt.Value).Resolve(ctx)
-				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/whatsnew/whatsnew.templ`, Line: 282, Col: 33}
-				}
-				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var54)
-				if templ_7745c5c3_Err != nil {
-					return templ_7745c5c3_Err
-				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 76, "\"")
-				if templ_7745c5c3_Err != nil {
-					return templ_7745c5c3_Err
-				}
-				if opt.Selected {
-					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 77, " selected")
-					if templ_7745c5c3_Err != nil {
-						return templ_7745c5c3_Err
-					}
-				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 78, ">")
-				if templ_7745c5c3_Err != nil {
-					return templ_7745c5c3_Err
-				}
-				var templ_7745c5c3_Var55 string
-				templ_7745c5c3_Var55, templ_7745c5c3_Err = templ.JoinStringErrs(opt.Label)
-				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/whatsnew/whatsnew.templ`, Line: 282, Col: 74}
-				}
-				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var55))
-				if templ_7745c5c3_Err != nil {
-					return templ_7745c5c3_Err
-				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 79, "</option>")
-				if templ_7745c5c3_Err != nil {
-					return templ_7745c5c3_Err
-				}
-			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 80, "</select></label> <button type=\"submit\" class=\"bf-btn btn btn-xs btn-primary text-xs\">Filter</button> ")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 74, "</select></label> <button type=\"submit\" class=\"bf-btn btn\">Filter</button> ")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			if vm.IsFiltered {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 81, "<a class=\"bf-clear link link-hover text-xs text-base-content/70 pb-1\" href=\"/whats-new\">Clear filter</a>")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 75, "<a class=\"bf-clear\" href=\"/whats-new\">Clear filter</a>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 82, "</form><div class=\"wn-pair-grid\"><section id=\"new-finds\" class=\"wn-col\" aria-labelledby=\"new-finds-h\"><div class=\"wn-sec-head\"><h2 id=\"new-finds-h\" class=\"wn-sec-h2\">New finds</h2><p class=\"wn-sec-note\">First ")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 76, "</form><div class=\"wn-pair-grid\"><section id=\"new-finds\" class=\"wn-col\" aria-labelledby=\"new-finds-h\"><div class=\"wn-sec-head\"><h2 id=\"new-finds-h\" class=\"wn-sec-h2\">New finds</h2><p class=\"wn-sec-note\">Up to ")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			var templ_7745c5c3_Var56 string
-			templ_7745c5c3_Var56, templ_7745c5c3_Err = templ.JoinStringErrs(fmt.Sprintf("%d", NewSampleSize))
+			var templ_7745c5c3_Var53 string
+			templ_7745c5c3_Var53, templ_7745c5c3_Err = templ.JoinStringErrs(fmt.Sprintf("%d", NewSampleSize))
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/whatsnew/whatsnew.templ`, Line: 296, Col: 70}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/whatsnew/whatsnew.templ`, Line: 256, Col: 70}
 			}
-			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var56))
+			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var53))
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 83, " new per kind; names open the live record.</p></div>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 77, " new per kind.</p></div>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			for _, sec := range vm.NewSections {
-				templ_7745c5c3_Err = kindNewBlock(sec, vm).Render(ctx, templ_7745c5c3_Buffer)
+				templ_7745c5c3_Err = kindNewBlock(sec).Render(ctx, templ_7745c5c3_Buffer)
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 84, "</section><section id=\"changed\" class=\"wn-col\" aria-labelledby=\"changed-h\"><div class=\"wn-sec-head\"><h2 id=\"changed-h\" class=\"wn-sec-h2\">Changed</h2><p class=\"wn-sec-note\">Sample of up to ")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 78, "</section><section id=\"changed\" class=\"wn-col\" aria-labelledby=\"changed-h\"><div class=\"wn-sec-head\"><h2 id=\"changed-h\" class=\"wn-sec-h2\">Changed</h2><p class=\"wn-sec-note\">Up to ")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			var templ_7745c5c3_Var57 string
-			templ_7745c5c3_Var57, templ_7745c5c3_Err = templ.JoinStringErrs(fmt.Sprintf("%d", ChangedSampleSize))
+			var templ_7745c5c3_Var54 string
+			templ_7745c5c3_Var54, templ_7745c5c3_Err = templ.JoinStringErrs(fmt.Sprintf("%d", ChangedSampleSize))
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/whatsnew/whatsnew.templ`, Line: 306, Col: 84}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/whatsnew/whatsnew.templ`, Line: 266, Col: 74}
 			}
-			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var57))
+			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var54))
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 85, " changed rows per kind; each row opens its side-by-side comparison.</p></div>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 79, " changed rows per kind.</p></div>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			for _, sec := range vm.ChangedSections {
-				templ_7745c5c3_Err = kindChangedBlock(sec, vm).Render(ctx, templ_7745c5c3_Buffer)
+				templ_7745c5c3_Err = kindChangedBlock(sec).Render(ctx, templ_7745c5c3_Buffer)
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 86, "</section></div><section id=\"kind-coverage\" class=\"wn-cov\" aria-labelledby=\"kind-coverage-h\"><h2 id=\"kind-coverage-h\" class=\"wn-sec-h2\">Kind coverage</h2><div class=\"wn-table-wrap\"><table class=\"table table-sm w-full wn-summary-table\"><thead><tr><th class=\"text-xs\">Kind</th><th class=\"text-xs wn-num\">New in Forever</th><th class=\"text-xs wn-num\">Changed vs Classic Era</th><th class=\"text-xs wn-num\">Only in Classic Era tables</th></tr></thead> <tbody>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 80, "</section></div><section id=\"kind-coverage\" class=\"wn-cov card\" aria-labelledby=\"kind-coverage-h\"><h2 id=\"kind-coverage-h\" class=\"wn-sec-h2\">Kind coverage</h2><div class=\"wn-table-wrap\"><table class=\"table table-sm w-full wn-summary-table grid\"><thead><tr><th class=\"text-xs\">Kind</th><th class=\"text-xs wn-num num\">New in Forever</th><th class=\"text-xs wn-num num\">Changed vs Classic Era</th><th class=\"text-xs wn-num num\">Only in Classic Era tables</th></tr></thead> <tbody>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			for _, row := range vm.Counts {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 87, "<tr data-coverage-kind=\"")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 81, "<tr data-coverage-kind=\"")
+				if templ_7745c5c3_Err != nil {
+					return templ_7745c5c3_Err
+				}
+				var templ_7745c5c3_Var55 string
+				templ_7745c5c3_Var55, templ_7745c5c3_Err = templruntime.NewAttributeExpression(row.Kind).Resolve(ctx)
+				if templ_7745c5c3_Err != nil {
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/whatsnew/whatsnew.templ`, Line: 288, Col: 42}
+				}
+				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var55)
+				if templ_7745c5c3_Err != nil {
+					return templ_7745c5c3_Err
+				}
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 82, "\"><td class=\"text-xs font-medium\"><a href=\"")
+				if templ_7745c5c3_Err != nil {
+					return templ_7745c5c3_Err
+				}
+				var templ_7745c5c3_Var56 string
+				templ_7745c5c3_Var56, templ_7745c5c3_Err = templruntime.NewAttributeExpression(templ.SafeURL("/diff?kind=" + row.Kind)).ResolveURL(ctx)
+				if templ_7745c5c3_Err != nil {
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/whatsnew/whatsnew.templ`, Line: 289, Col: 91}
+				}
+				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var56)
+				if templ_7745c5c3_Err != nil {
+					return templ_7745c5c3_Err
+				}
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 83, "\">")
+				if templ_7745c5c3_Err != nil {
+					return templ_7745c5c3_Err
+				}
+				var templ_7745c5c3_Var57 string
+				templ_7745c5c3_Var57, templ_7745c5c3_Err = templ.JoinStringErrs(row.Label)
+				if templ_7745c5c3_Err != nil {
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/whatsnew/whatsnew.templ`, Line: 289, Col: 105}
+				}
+				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var57))
+				if templ_7745c5c3_Err != nil {
+					return templ_7745c5c3_Err
+				}
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 84, "</a></td><td class=\"text-xs wn-num num font-mono\" data-cell-verdict=\"only_live\" data-cell-count=\"")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 				var templ_7745c5c3_Var58 string
-				templ_7745c5c3_Var58, templ_7745c5c3_Err = templruntime.NewAttributeExpression(row.Kind).Resolve(ctx)
+				templ_7745c5c3_Var58, templ_7745c5c3_Err = templruntime.NewAttributeExpression(fmt.Sprintf("%d", row.OnlyLive)).Resolve(ctx)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/whatsnew/whatsnew.templ`, Line: 328, Col: 42}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/whatsnew/whatsnew.templ`, Line: 290, Col: 130}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var58)
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 88, "\"><td class=\"text-xs font-medium\"><a class=\"link link-hover\" href=\"")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 85, "\">")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 				var templ_7745c5c3_Var59 string
-				templ_7745c5c3_Var59, templ_7745c5c3_Err = templruntime.NewAttributeExpression(templ.SafeURL("/diff?kind=" + row.Kind)).ResolveURL(ctx)
+				templ_7745c5c3_Var59, templ_7745c5c3_Err = templ.JoinStringErrs(render.FormatInt(row.OnlyLive))
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/whatsnew/whatsnew.templ`, Line: 329, Col: 115}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/whatsnew/whatsnew.templ`, Line: 290, Col: 165}
 				}
-				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var59)
+				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var59))
+				if templ_7745c5c3_Err != nil {
+					return templ_7745c5c3_Err
+				}
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 86, "</td><td class=\"text-xs wn-num num font-mono\" data-cell-verdict=\"changed\" data-cell-count=\"")
+				if templ_7745c5c3_Err != nil {
+					return templ_7745c5c3_Err
+				}
+				var templ_7745c5c3_Var60 string
+				templ_7745c5c3_Var60, templ_7745c5c3_Err = templruntime.NewAttributeExpression(fmt.Sprintf("%d", row.Changed)).Resolve(ctx)
+				if templ_7745c5c3_Err != nil {
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/whatsnew/whatsnew.templ`, Line: 291, Col: 127}
+				}
+				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var60)
+				if templ_7745c5c3_Err != nil {
+					return templ_7745c5c3_Err
+				}
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 87, "\">")
+				if templ_7745c5c3_Err != nil {
+					return templ_7745c5c3_Err
+				}
+				var templ_7745c5c3_Var61 string
+				templ_7745c5c3_Var61, templ_7745c5c3_Err = templ.JoinStringErrs(render.FormatInt(row.Changed))
+				if templ_7745c5c3_Err != nil {
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/whatsnew/whatsnew.templ`, Line: 291, Col: 161}
+				}
+				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var61))
+				if templ_7745c5c3_Err != nil {
+					return templ_7745c5c3_Err
+				}
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 88, "</td><td class=\"text-xs wn-num num font-mono\" data-cell-verdict=\"only_era\" data-cell-count=\"")
+				if templ_7745c5c3_Err != nil {
+					return templ_7745c5c3_Err
+				}
+				var templ_7745c5c3_Var62 string
+				templ_7745c5c3_Var62, templ_7745c5c3_Err = templruntime.NewAttributeExpression(fmt.Sprintf("%d", row.OnlyEra)).Resolve(ctx)
+				if templ_7745c5c3_Err != nil {
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/whatsnew/whatsnew.templ`, Line: 292, Col: 128}
+				}
+				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var62)
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
@@ -1081,131 +1075,27 @@ func Page(meta render.PageMeta, vm ViewModel) templ.Component {
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				var templ_7745c5c3_Var60 string
-				templ_7745c5c3_Var60, templ_7745c5c3_Err = templ.JoinStringErrs(row.Label)
-				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/whatsnew/whatsnew.templ`, Line: 329, Col: 129}
-				}
-				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var60))
-				if templ_7745c5c3_Err != nil {
-					return templ_7745c5c3_Err
-				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 90, "</a></td><td class=\"text-xs wn-num font-mono\" data-cell-verdict=\"only_live\" data-cell-count=\"")
-				if templ_7745c5c3_Err != nil {
-					return templ_7745c5c3_Err
-				}
-				var templ_7745c5c3_Var61 string
-				templ_7745c5c3_Var61, templ_7745c5c3_Err = templruntime.NewAttributeExpression(fmt.Sprintf("%d", row.OnlyLive)).Resolve(ctx)
-				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/whatsnew/whatsnew.templ`, Line: 330, Col: 126}
-				}
-				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var61)
-				if templ_7745c5c3_Err != nil {
-					return templ_7745c5c3_Err
-				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 91, "\">")
-				if templ_7745c5c3_Err != nil {
-					return templ_7745c5c3_Err
-				}
-				var templ_7745c5c3_Var62 string
-				templ_7745c5c3_Var62, templ_7745c5c3_Err = templ.JoinStringErrs(render.FormatInt(row.OnlyLive))
-				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/whatsnew/whatsnew.templ`, Line: 330, Col: 161}
-				}
-				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var62))
-				if templ_7745c5c3_Err != nil {
-					return templ_7745c5c3_Err
-				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 92, "</td><td class=\"text-xs wn-num font-mono\" data-cell-verdict=\"changed\" data-cell-count=\"")
-				if templ_7745c5c3_Err != nil {
-					return templ_7745c5c3_Err
-				}
 				var templ_7745c5c3_Var63 string
-				templ_7745c5c3_Var63, templ_7745c5c3_Err = templruntime.NewAttributeExpression(fmt.Sprintf("%d", row.Changed)).Resolve(ctx)
+				templ_7745c5c3_Var63, templ_7745c5c3_Err = templ.JoinStringErrs(render.FormatInt(row.OnlyEra))
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/whatsnew/whatsnew.templ`, Line: 331, Col: 123}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/whatsnew/whatsnew.templ`, Line: 292, Col: 162}
 				}
-				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var63)
-				if templ_7745c5c3_Err != nil {
-					return templ_7745c5c3_Err
-				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 93, "\">")
+				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var63))
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				var templ_7745c5c3_Var64 string
-				templ_7745c5c3_Var64, templ_7745c5c3_Err = templ.JoinStringErrs(render.FormatInt(row.Changed))
-				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/whatsnew/whatsnew.templ`, Line: 331, Col: 157}
-				}
-				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var64))
-				if templ_7745c5c3_Err != nil {
-					return templ_7745c5c3_Err
-				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 94, "</td><td class=\"text-xs wn-num font-mono text-base-content/60\" data-cell-verdict=\"only_era\" data-cell-count=\"")
-				if templ_7745c5c3_Err != nil {
-					return templ_7745c5c3_Err
-				}
-				var templ_7745c5c3_Var65 string
-				templ_7745c5c3_Var65, templ_7745c5c3_Err = templruntime.NewAttributeExpression(fmt.Sprintf("%d", row.OnlyEra)).Resolve(ctx)
-				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/whatsnew/whatsnew.templ`, Line: 332, Col: 145}
-				}
-				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var65)
-				if templ_7745c5c3_Err != nil {
-					return templ_7745c5c3_Err
-				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 95, "\">")
-				if templ_7745c5c3_Err != nil {
-					return templ_7745c5c3_Err
-				}
-				var templ_7745c5c3_Var66 string
-				templ_7745c5c3_Var66, templ_7745c5c3_Err = templ.JoinStringErrs(render.FormatInt(row.OnlyEra))
-				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/whatsnew/whatsnew.templ`, Line: 332, Col: 179}
-				}
-				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var66))
-				if templ_7745c5c3_Err != nil {
-					return templ_7745c5c3_Err
-				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 96, "</td></tr>")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 90, "</td></tr>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 97, "</tbody></table></div><p class=\"wn-legend\">New in Forever = in Forever's tables but not Classic Era's · Changed = same ID with different values · Only in Classic Era = in Classic Era's tables but not Forever's. Some Classic Era-only records are unused data; others still exist in Forever, so these are not confirmed removals.</p>")
-			if templ_7745c5c3_Err != nil {
-				return templ_7745c5c3_Err
-			}
-			templ_7745c5c3_Err = provDrawer("Headline SQL & build provenance", []string{
-				"Artifact: " + vm.DiffID + " (schema " + vm.SchemaVersion + ", tool " + vm.ToolVersion + ", sha256 " + vm.DiffSHA + ")",
-				"Policy: " + vm.Policy + " · locale " + vm.Locale + " · verdict labels: only_live = new in Forever, only_era (Classic Era-only) = IDs in Classic Era tables not found in Forever tables, changed = same ID with field differences",
-				"Forever pin: " + vm.LiveV + " · product " + vm.Live.Product + " · build_key " + vm.LiveBuildKey + " · locale " + dashIfEmpty(vm.Live.Locale) + " · " + vm.LiveHotfix,
-				"Era pin: " + vm.EraV + " · product " + vm.Era.Product + " · build_key " + vm.EraBuildKey + " · locale " + dashIfEmpty(vm.Era.Locale) + " · " + vm.EraHotfix,
-				"The held diff covers " + fmt.Sprintf("%d", len(vm.ArtifactKinds)) + " kinds: " + vm.ArtifactKindsCSV + " (entity verdicts, not single-table DBC row deltas).",
-				"SQL (item only_live): " + vm.Headlines[0].SQL,
-				"SQL (item only_era): " + vm.Headlines[1].SQL,
-				"SQL (item changed): " + vm.Headlines[2].SQL,
-				fmt.Sprintf("Served DB build: %s · diff summary counts equal diff_entity count(*) cross-check: %t", vm.ServedBuildLabel, vm.AllCountsMatch),
-			}).Render(ctx, templ_7745c5c3_Buffer)
-			if templ_7745c5c3_Err != nil {
-				return templ_7745c5c3_Err
-			}
-			templ_7745c5c3_Err = provDrawer("Kind coverage SQL & provenance", []string{
-				"SQL: SELECT kind, verdict, count FROM diff_kind_summary ORDER BY kind, verdict",
-				"Cross-check SQL per cell: SELECT count(*) FROM diff_entity WHERE kind = '<kind>' AND verdict = '<verdict>'",
-				"Unchanged rows are identical on both builds by client-content hash and are not listed as new finds.",
-			}).Render(ctx, templ_7745c5c3_Buffer)
-			if templ_7745c5c3_Err != nil {
-				return templ_7745c5c3_Err
-			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 98, "</section><div class=\"wn-two-grid\"><section id=\"build-changelog\" class=\"wn-card\" aria-labelledby=\"build-changelog-h\"><details><summary class=\"cursor-pointer text-base font-semibold\"><span id=\"build-changelog-h\">Build changelog</span></summary><p class=\"wn-muted wn-measure\" style=\"margin-top:6px\">Compare numbers between specific game builds in the diff browser.</p><ul class=\"wn-sub-list\" style=\"margin-top:8px\"><li><a class=\"link link-primary\" href=\"/diff?mode=build\">Build changelog</a></li><li><a class=\"link link-primary\" href=\"/diff\">Diff browser</a></li><li><a class=\"link link-primary font-mono\" href=\"/api/v1/diff\">GET /api/v1/diff</a></li><li><a class=\"link link-primary font-mono\" href=\"/api/v1/diff/item?verdict=only_live&amp;page_size=6\">GET /api/v1/diff/item</a></li><li><a class=\"link link-primary font-mono\" href=\"/api/v1/diff/spell?verdict=changed&amp;page_size=4\">GET /api/v1/diff/spell</a></li></ul></details></section><section id=\"buffs-nerfs\" class=\"wn-card\" aria-labelledby=\"buffs-nerfs-h\"><details><summary class=\"cursor-pointer text-base font-semibold\"><span id=\"buffs-nerfs-h\">Latest buffs and nerfs</span></summary><p class=\"wn-muted wn-measure\" style=\"margin-top:6px\">We don't publish editorial buff/nerf rankings. You can see every changed spell's before-and-after values in the diff browser.</p><ul class=\"wn-sub-list\" style=\"margin-top:8px\"><li><a class=\"link link-primary\" href=\"/diff?kind=spell&amp;verdict=changed\">Changed spells in the diff browser</a></li><li><a class=\"link link-primary font-mono\" href=\"/api/v1/diff/spell?verdict=changed\">GET /api/v1/diff/spell?verdict=changed</a></li></ul></details></section></div></div></div>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 91, "</tbody></table></div><p class=\"wn-legend\">New in Forever = in Forever's tables but not Classic Era's · Changed = same ID with different values · Only in Classic Era = in Classic Era's tables but not Forever's. Classic Era-only records are not confirmed removals.</p></section><div class=\"wn-two-grid\"><section id=\"build-changelog\" class=\"wn-card card\" aria-labelledby=\"build-changelog-h\"><details><summary><span id=\"build-changelog-h\">Build changelog</span></summary><p class=\"wn-muted wn-measure\" style=\"margin-top:6px\">Compare numbers between specific game builds in the diff browser.</p><ul class=\"wn-sub-list\" style=\"margin-top:8px\"><li><a href=\"/diff?mode=build\">Build changelog</a></li><li><a href=\"/diff\">Diff browser</a></li><li><a class=\"font-mono\" href=\"/api/v1/diff\">GET /api/v1/diff</a></li><li><a class=\"font-mono\" href=\"/api/v1/diff/item?verdict=only_live&amp;page_size=6\">GET /api/v1/diff/item</a></li><li><a class=\"font-mono\" href=\"/api/v1/diff/spell?verdict=changed&amp;page_size=4\">GET /api/v1/diff/spell</a></li></ul></details></section><section id=\"buffs-nerfs\" class=\"wn-card card\" aria-labelledby=\"buffs-nerfs-h\"><details><summary><span id=\"buffs-nerfs-h\">Latest buffs and nerfs</span></summary><p class=\"wn-muted wn-measure\" style=\"margin-top:6px\">We don't publish editorial buff/nerf rankings. You can see every changed spell's before-and-after values in the diff browser.</p><ul class=\"wn-sub-list\" style=\"margin-top:8px\"><li><a href=\"/diff?kind=spell&amp;verdict=changed\">Changed spells in the diff browser</a></li><li><a class=\"font-mono\" href=\"/api/v1/diff/spell?verdict=changed\">GET /api/v1/diff/spell?verdict=changed</a></li></ul></details></section></div></div></div>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			return nil
 		})
-		templ_7745c5c3_Err = render.Shell(meta).Render(templ.WithChildren(ctx, templ_7745c5c3_Var45), templ_7745c5c3_Buffer)
+		templ_7745c5c3_Err = render.Shell(meta).Render(templ.WithChildren(ctx, templ_7745c5c3_Var42), templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}

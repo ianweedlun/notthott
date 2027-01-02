@@ -10,173 +10,144 @@ import (
 
 templ DiffStatePage(meta render.PageMeta, title string, message string) {
 	@render.Shell(meta) {
-		<div class="wrap-wide space-y-4">
-			<h1 class="text-2xl font-semibold tracking-tight">{ title }</h1>
-			<p class="empty-note text-sm text-base-content/80 max-w-prose">{ message }</p>
-			<p class="text-sm"><a class="link link-primary" href="/">Back to home</a></p>
+		@diffStyle()
+		<div class="wrap-wide diff-sp">
+			<h1>{ title }</h1>
+			<p class="meta">Diff browser</p>
+			<hr class="rule"/>
+			<p class="empty-note lead">{ message }</p>
+			<p class="diff-back"><a class="btn ghost" href="/">Back to home</a></p>
 		</div>
 	}
 }
 
 templ PageNotFoundPage(meta render.PageMeta, label string, page int, lastPage int, lastHref string) {
 	@render.Shell(meta) {
-		<div class="wrap-wide space-y-4">
-			<div class="breadcrumbs text-xs text-base-content/70">
-				<ul>
-					<li><a href="/">Home</a></li>
-					<li><a href="/diff">Diff</a></li>
-					<li>{ label }</li>
-				</ul>
-			</div>
-			<h1 class="text-2xl font-semibold tracking-tight">Page not found</h1>
-			<p class="empty-note text-sm text-base-content/80 max-w-prose">
+		@diffStyle()
+		<div class="wrap-wide diff-sp">
+			<h1>Page not found</h1>
+			<p class="meta">{ label } · Diff browser</p>
+			<hr class="rule"/>
+			<p class="empty-note lead">
 				Requested page { fmt.Sprintf("%d", page) } is beyond the last page
 				({ fmt.Sprintf("%d", lastPage) }) of the { strings.ToLower(label) } diff records with these filters.
 			</p>
-			<p class="text-sm"><a class="link link-primary" href={ templ.SafeURL(lastHref) }>Go to the last page</a></p>
+			<p class="diff-back"><a class="btn" href={ templ.SafeURL(lastHref) }>Go to the last page</a></p>
 		</div>
 	}
 }
 
 templ diffStyle() {
 	<style type="text/css">
-		/* S8 Variant B Diff browser (locked 2026-12-30) + unchanged contract helpers. */
-		.diff-scope { color: #e8e9ec; }
-		.diff-scope h1 { font-size: 24px; font-weight: 600; letter-spacing: -0.02em; margin: 0 0 6px; color: #e8e9ec; }
-		.diff-scope .rmeta { font-size: 13px; color: #b0b6be; margin: 0; }
-		.diff-scope p.text-xs, .diff-scope span.text-xs, .diff-scope td.text-xs, .diff-scope th.text-xs { font-size: 12px; }
-		.diff-scope .d-head { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; min-width: 0; }
-		.diff-scope .d-intro { display: grid; gap: 4px; }
-		.diff-scope .d-note { font-size: 12px; color: #b0b6be; margin: 0; }
-		.diff-scope .d-note a { color: #5eb98a; text-decoration: underline; }
-		.diff-scope .d-stale { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; background: rgba(201,168,106,.10); border: 1px solid rgba(201,168,106,.35); border-radius: 10px; padding: 10px 12px; font-size: 13px; color: #e8e9ec; margin: 0; }
-		.diff-scope .d-stale .badge { background: rgba(201,168,106,.16); color: #e2c48f; border: 1px solid rgba(201,168,106,.45); font-size: 12px; padding: 2px 9px; border-radius: 999px; }
-		.diff-scope .d-stale-text { font-size: 13px; color: #d6d9de; }
+		/* Spellbook Pages (Night) Data archetype for /diff, scoped to .diff-sp. */
+		.diff-sp { color: var(--ink); min-width: 0; }
+		.diff-sp .meta { font-size: 13px; color: var(--ink-2); margin: 0; font-family: var(--sans); }
+		.diff-sp .rmeta { font-family: var(--sans); font-size: 13px; color: var(--ink-2); margin: 6px 0 0; }
+		.diff-sp .rmeta strong { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
+		.diff-sp .lead { font-size: 16px; }
+		.diff-sp .empty-note { color: var(--ink-2); font-size: 14px; margin: 8px 0; }
+		.diff-sp .diff-back { margin: 16px 0 0; }
+		.diff-sp .d-head { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; min-width: 0; }
+		.diff-sp .d-intro { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 8px 0 0; }
+		.diff-sp .d-note { font-size: 13px; color: var(--ink-2); margin: 0; font-family: var(--sans); }
+		.diff-sp .d-note a { color: var(--gold-2); }
+		.diff-sp .d-stale { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; background: var(--note-bg); border: 1px solid var(--note-bd); border-radius: 3px; padding: 10px 12px; font-size: 13px; color: var(--ink); margin: 0 0 14px; }
+		.diff-sp .d-stale .badge { background: transparent; color: var(--note); border: 1px solid var(--note-bd); font-size: 12px; padding: 2px 8px; border-radius: 3px; }
+		.diff-sp .d-stale-text { font-size: 13px; color: var(--ink); }
 
-		.d-top-split { display: grid; grid-template-columns: minmax(0,1.2fr) minmax(0,1fr); gap: 18px; align-items: start; min-width: 0; }
-		.diff-scope .d-panel { background: #14161a; border: 1px solid #23262c; border-radius: 12px; padding: 14px 16px; min-width: 0; }
-		.diff-scope .d-h2 { font-size: 16px; font-weight: 600; color: #e8e9ec; margin: 0 0 10px; letter-spacing: -0.01em; }
-		.diff-scope .d-h2 a { color: #e8e9ec; text-decoration: none; }
-		.diff-scope .d-h2 a:hover { color: #fff; text-decoration: underline; }
-		.diff-scope .d-sum-wrap { min-width: 0; }
-		.diff-scope .d-table-wrap { min-width: 0; }
+		.diff-sp .d-top-split { display: grid; grid-template-columns: minmax(0,1.35fr) minmax(0,1fr); gap: 18px; align-items: start; min-width: 0; }
+		.diff-sp .d-panel.card, .diff-sp section.d-panel { background-color: #1b1610; border: 1px solid var(--rule); border-radius: 3px; padding: 14px 16px; min-width: 0; }
+		.diff-sp .d-rec-panel { margin-top: 16px; }
+		.diff-sp .d-h2 { font-family: var(--sans); font-size: 13px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--gold-2); margin: 0 0 10px; }
+		.diff-sp .d-h2 a { color: var(--gold-2); text-decoration: none; }
+		.diff-sp .d-h2 a:hover { text-decoration: underline; }
+		.diff-sp .d-sum-wrap, .diff-sp .d-table-wrap { min-width: 0; overflow-x: auto; }
 
-		.diff-scope table.d-kind-sum-tbl { width: 100%; border-collapse: collapse; font-size: 13px; }
-		.diff-scope table.d-kind-sum-tbl th,
-		.diff-scope table.d-kind-sum-tbl td { text-align: left; padding: 6px 8px 6px 0; border-bottom: 1px solid #23262c; vertical-align: middle; }
-		.diff-scope table.d-kind-sum-tbl thead th { font-size: 12px; font-weight: 500; color: #b0b6be; border-bottom: 1px solid #2e3239; white-space: nowrap; }
-		.diff-scope table.d-kind-sum-tbl th.num,
-		.diff-scope table.d-kind-sum-tbl td.num { text-align: right; font-variant-numeric: tabular-nums; padding-right: 8px; padding-left: 4px; }
-		.diff-scope table.d-kind-sum-tbl tbody tr:last-child td { border-bottom: 0; }
-		.diff-scope table.d-kind-sum-tbl tbody td a { color: #5eb98a; text-decoration: none; }
-		.diff-scope table.d-kind-sum-tbl tbody td a:hover { color: #fff; text-decoration: underline; }
+		.diff-sp table.d-kind-sum-tbl, .diff-sp table.d-rec-table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+		.diff-sp table.d-kind-sum-tbl th, .diff-sp table.d-kind-sum-tbl td,
+		.diff-sp table.d-rec-table th, .diff-sp table.d-rec-table td { padding: 7px 10px 7px 0; border-bottom: 1px dotted var(--rule); vertical-align: top; text-align: left; }
+		.diff-sp table.d-kind-sum-tbl thead th, .diff-sp table.d-rec-table thead th { font-family: var(--sans); font-size: 12px; font-weight: 700; color: var(--ink-2); border-bottom: 1px solid var(--rule-2); white-space: nowrap; letter-spacing: .04em; text-transform: none; background: transparent; }
+		.diff-sp th.num, .diff-sp td.num { text-align: right; font-variant-numeric: tabular-nums; font-family: var(--mono); }
+		.diff-sp table.d-kind-sum-tbl th.num, .diff-sp table.d-kind-sum-tbl td.num { padding-left: 6px; }
+		.diff-sp table.d-kind-sum-tbl tbody tr:last-child td, .diff-sp table.d-rec-table tbody tr:last-child td { border-bottom: 0; }
+		.diff-sp table.d-kind-sum-tbl tbody td a { color: var(--link); font-weight: 500; }
 
-		.d-top-split form.bfilters { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 12px; align-items: end; margin: 0; min-width: 0; background: transparent !important; border: 0 !important; padding: 0 !important; box-shadow: none !important; }
-		.diff-scope .d-fg { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-		.diff-scope .d-fg > span { font-size: 12px; color: #b0b6be; line-height: 1.4; }
-		.diff-scope .d-input { height: 34px; box-sizing: border-box; width: 100%; min-width: 0; background: #0d0e11; border: 1px solid #2e3239; border-radius: 8px; padding: 0 10px; color: #e8e9ec; font-size: 13px; }
-		.diff-scope .d-input:focus-visible { outline: 2px solid #5eb98a; outline-offset: 2px; }
-		.diff-scope .d-actions { display: flex; align-items: center; gap: 12px; min-height: 34px; min-width: 0; }
-		.diff-scope .d-apply { height: 34px; background: #5eb98a; color: #0d0e11; border: 0; font-weight: 600; font-size: 13px; padding: 0 18px; border-radius: 8px; cursor: pointer; }
-		.diff-scope .d-apply:focus-visible { outline: 2px solid #5eb98a; outline-offset: 2px; }
-		.diff-scope .d-clear { font-size: 12px; color: #b0b6be; display: inline-flex; align-items: center; height: 34px; text-decoration: none; }
-		.diff-scope .d-clear:hover { color: #fff; text-decoration: underline; }
+		.diff-sp form.bfilters.filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; margin: 0; padding: 0; background: transparent; border: 0; min-width: 0; }
+		.diff-sp .d-fg { display: flex; flex-direction: column; gap: 4px; min-width: 0; flex: 1 1 120px; }
+		.diff-sp .d-fg > span { font-family: var(--sans); font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--ink-2); line-height: 1.4; }
+		.diff-sp .d-input { height: 36px; box-sizing: border-box; width: 100%; min-width: 0; background: #241c14; border: 1px solid var(--rule-2); border-radius: 2px; padding: 0 8px; color: var(--ink); font-family: var(--sans); font-size: 13px; }
+		.diff-sp .d-input:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+		.diff-sp .d-actions { display: flex; align-items: center; gap: 10px; min-height: 36px; min-width: 0; }
+		.diff-sp .d-apply.btn { height: auto; min-height: 36px; padding: 6px 16px; font-size: 13px; }
+		.diff-sp .d-clear.btn { min-height: 36px; padding: 6px 12px; font-size: 12px; }
 
-		.diff-scope table.d-rec-table { width: 100%; border-collapse: collapse; font-size: 13px; }
-		.diff-scope table.d-rec-table th,
-		.diff-scope table.d-rec-table td { text-align: left; padding: 7px 10px 7px 0; border-bottom: 1px solid #23262c; vertical-align: top; }
-		.diff-scope table.d-rec-table thead th { font-size: 12px; font-weight: 500; color: #b0b6be; border-bottom: 1px solid #2e3239; }
-		.diff-scope table.d-rec-table th:last-child,
-		.diff-scope table.d-rec-table td:last-child { padding-right: 0; }
-		.diff-scope table.d-rec-table tbody tr:last-child td { border-bottom: 0; }
-		.diff-scope table.d-rec-table td:first-child { overflow-wrap: break-word; word-break: normal; }
-		.diff-scope table.d-rec-table a.font-mono,
-		.diff-scope table.d-rec-table a { font-size: 13px; overflow-wrap: break-word; word-break: normal; }
-		.diff-scope a.d-name-link { color: #e8e9ec; font-weight: 500; text-decoration: none; }
-		.diff-scope a.d-name-link:hover { color: #fff; text-decoration: underline; }
-		.diff-scope .diff-id-mute { color: #9aa0a8; font-size: 12px; white-space: nowrap; margin-left: 4px; }
-		.diff-scope td.d-fields { color: #9aa0aa; font-size: 12px; overflow-wrap: break-word; word-break: normal; }
-		.diff-scope .badge { display: inline-block; font-size: 12px; line-height: 1.3; padding: 2px 9px; border-radius: 999px; white-space: nowrap; }
-		.diff-scope .badge-success { background: rgba(94,185,138,.12); color: #5eb98a; border: 1px solid rgba(94,185,138,.3); }
-		.diff-scope .badge-info { background: rgba(143,179,232,.12); color: #8fb3e8; border: 1px solid rgba(143,179,232,.3); }
-		.diff-scope .badge-warning { background: rgba(201,168,106,.12); color: #c9a86a; border: 1px solid rgba(201,168,106,.3); }
-		.diff-scope .badge-error { background: rgba(224,108,117,.12); color: #e06c75; border: 1px solid rgba(224,108,117,.3); }
-		.diff-scope .d-unchanged { color: #9aa0a8; font-size: 12px; }
+		.diff-sp a.d-name-link, .diff-sp table.d-rec-table a { color: var(--link); font-weight: 500; overflow-wrap: break-word; word-break: normal; }
+		.diff-sp a.d-name-link:hover, .diff-sp table.d-rec-table a:hover { color: var(--gold-2); text-decoration: underline; }
+		.diff-sp .diff-id-mute { color: var(--ink-2); font-family: var(--mono); font-size: 12px; white-space: nowrap; margin-left: 6px; font-variant-numeric: tabular-nums; }
+		.diff-sp td.d-fields { color: var(--ink-2); font-size: 12.5px; overflow-wrap: break-word; word-break: normal; }
+		.diff-sp .diff-verdict-badge { display: inline-block; font-family: var(--sans); font-size: 12.5px; line-height: 1.35; color: var(--ink-2); background: transparent; border: 0; padding: 0; border-radius: 0; white-space: normal; }
+		.diff-sp .badge-success, .diff-sp .badge-info, .diff-sp .badge-warning, .diff-sp .badge-error { background: transparent; color: var(--ink-2); border-color: transparent; box-shadow: none; }
+		.diff-sp .d-unchanged { color: var(--ink-2); font-size: 12.5px; }
 
-		.diff-scope details.d-kind-details { margin-top: 4px; }
-		.diff-scope details.d-kind-details > summary.d-kind-sum { cursor: pointer; font-size: 12px; color: #b0b6be; padding: 4px 0; }
-		.diff-scope .d-browse { font-size: 12px; margin: 8px 0 0; }
-		.diff-scope .d-browse a { color: #5eb98a; text-decoration: none; }
-		.diff-scope .d-browse a:hover { color: #fff; text-decoration: underline; }
-		.diff-scope .empty-note { color: #b0b6be; font-size: 13px; }
-		.diff-scope .pager { margin-top: 10px; }
+		.diff-sp .diff-kpis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin: 14px 0 18px; min-width: 0; }
+		.diff-sp .diff-kpi-label { display: block; font-family: var(--sans); font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; color: var(--ox-2); }
+		.diff-sp .diff-kpi-val { display: block; font-family: var(--mono); font-size: 24px; line-height: 1.25; color: var(--ink); font-variant-numeric: tabular-nums; margin: 4px 0 2px; }
+		.diff-sp .diff-kpi-sub { display: block; font-family: var(--sans); font-size: 12px; color: var(--ink-2); }
 
-		.drawers-all { display: grid; grid-template-columns: minmax(0,1fr); gap: 10px; min-width: 0; }
+		.diff-sp details.d-kind-details { margin-top: 4px; }
+		.diff-sp details.d-kind-details > summary.d-kind-sum { cursor: pointer; font-family: var(--sans); font-size: 12.5px; color: var(--ink-2); padding: 4px 0 8px; }
+		.diff-sp .d-browse { font-family: var(--sans); font-size: 12.5px; margin: 8px 0 0; }
+		.diff-sp .pager { margin-top: 12px; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+		.diff-sp .pager .pmeta { font-family: var(--mono); font-size: 12px; color: var(--ink-2); }
+
+		.drawers-all { display: grid; grid-template-columns: minmax(0,1fr); gap: 10px; min-width: 0; margin-top: 20px; }
 		.drawers-all > * { min-width: 0; }
-		.diff-scope .drawers-all > details { background: #14161a; border: 1px solid #23262c; border-radius: 10px; margin: 0; min-width: 0; max-width: 100%; }
-		.diff-scope .drawers-all > details > summary { list-style: none; display: flex; align-items: center; gap: 8px; padding: 11px 14px; cursor: pointer; font-size: 13px; font-weight: 500; color: #e8e9ec; min-height: 44px; }
-		.diff-scope .drawers-all > details > summary::-webkit-details-marker { display: none; }
-		.diff-scope .drawers-all > details[open] > summary { border-bottom: 1px solid #23262c; }
-		.diff-scope .drawers-all > details > .d-drawer-body { padding: 10px 14px 14px; min-width: 0; display: grid; gap: 8px; }
-		.diff-scope .drawers-all .d-drawer-h3 { font-size: 13px; font-weight: 600; margin: 6px 0 0; color: #e8e9ec; }
-		.diff-scope .drawers-all .d-drawer-tbl { min-width: 0; }
-		.diff-scope .drawers-all .d-drawer-note { font-size: 12px; color: #b0b6be; margin: 0; }
-		.diff-scope .drawers-all .d-drawer-list { padding-left: 18px; margin: 0; font-size: 12px; color: #b0b6be; list-style: disc; }
-		.diff-scope .drawers-all .d-drawer-list li { margin: 3px 0; }
-
-		/* Wider wrapping rules are strictly scoped inside <details> drawers so long
-		   64-hex hashes and SQL tokens never push page scrollWidth past innerWidth. */
-		.diff-scope details,
-		.diff-scope details div,
-		.diff-scope details p,
-		.diff-scope details span,
-		.diff-scope details li,
-		.diff-scope details td,
-		.diff-scope details th { overflow-wrap: anywhere; word-break: break-word; }
-		.diff-scope details .badge { word-break: normal; }
-		.diff-scope details pre { white-space: pre-wrap; overflow-wrap: anywhere; }
-		.diff-scope details table { width: 100%; border-collapse: collapse; font-size: 12px; }
-		.diff-scope details table th,
-		.diff-scope details table td { padding: 6px 8px 6px 0; border-bottom: 1px solid #23262c; text-align: left; vertical-align: top; font-size: 12px; }
-		.diff-scope details table thead th { font-weight: 500; color: #b0b6be; border-bottom: 1px solid #2e3239; }
-		.diff-scope details table td.num { text-align: right; font-variant-numeric: tabular-nums; }
-		.diff-scope details .d-prov-tbl th { width: 34%; font-size: 12px; color: #b0b6be; font-weight: 500; }
-		.diff-scope details .d-prov-tbl td { font-size: 12px; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace; }
-		.diff-scope details .d-prov-tbl tr:last-child th,
-		.diff-scope details .d-prov-tbl tr:last-child td { border-bottom: 0; }
+		.diff-sp .drawers-all > details { background: #1b1610; border: 1px solid var(--rule); border-radius: 3px; margin: 0; min-width: 0; max-width: 100%; }
+		.diff-sp .drawers-all > details > summary { cursor: pointer; font-family: var(--sans); font-size: 13px; font-weight: 600; color: var(--ink); padding: 11px 14px; min-height: 40px; box-sizing: border-box; }
+		.diff-sp .drawers-all > details[open] > summary { border-bottom: 1px solid var(--rule); }
+		.diff-sp .drawers-all > details > .d-drawer-body { padding: 10px 14px 14px; min-width: 0; display: grid; gap: 8px; }
+		.diff-sp .d-drawer-h3 { font-family: var(--sans); font-size: 12.5px; font-weight: 700; margin: 6px 0 0; color: var(--gold-2); }
+		.diff-sp .d-drawer-tbl { min-width: 0; overflow-x: auto; }
+		.diff-sp .d-drawer-note { font-size: 12.5px; color: var(--ink-2); margin: 0; overflow-wrap: anywhere; }
+		.diff-sp .d-drawer-list { padding-left: 18px; margin: 0; font-size: 12.5px; color: var(--ink-2); list-style: disc; }
+		.diff-sp .d-drawer-list li { margin: 3px 0; overflow-wrap: anywhere; }
+		.diff-sp details .annot-line { color: var(--ink-2); font-size: 12.5px; overflow-wrap: anywhere; }
+		.diff-sp details .annot-line .badge-warning { background: transparent; color: var(--note); border: 1px solid var(--note-bd); border-radius: 3px; padding: 1px 7px; margin-right: 6px; }
+		.diff-sp details table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+		.diff-sp details table th, .diff-sp details table td { padding: 6px 8px 6px 0; border-bottom: 1px dotted var(--rule); text-align: left; vertical-align: top; font-size: 12.5px; color: var(--ink); font-weight: 400; }
+		.diff-sp details table thead th { font-weight: 700; color: var(--ink-2); border-bottom: 1px solid var(--rule-2); font-family: var(--sans); }
+		.diff-sp details table td.num { text-align: right; font-variant-numeric: tabular-nums; }
+		.diff-sp details .d-prov-tbl th { width: 34%; font-size: 12px; color: var(--ink-2); font-weight: 500; }
+		.diff-sp details .d-prov-tbl td { font-size: 12px; font-family: var(--mono); overflow-wrap: anywhere; word-break: break-word; }
+		.diff-sp details pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+		.diff-sp details code { overflow-wrap: anywhere; word-break: break-word; }
 
 		@media (max-width: 1023px) {
-			.d-top-split { grid-template-columns: minmax(0,1fr); }
+			.diff-sp .d-top-split { grid-template-columns: minmax(0,1fr); }
 		}
 		@media (max-width: 767px) {
-			.d-top-split form.bfilters { grid-template-columns: minmax(0,1fr); }
-			.diff-scope .d-panel { padding: 12px; }
-			.diff-scope table.d-kind-sum-tbl { table-layout: fixed; width: 100%; }
-			.diff-scope table.d-kind-sum-tbl th,
-			.diff-scope table.d-kind-sum-tbl td { padding: 6px 4px 6px 0; font-size: 12px; }
-			.diff-scope table.d-kind-sum-tbl thead th { white-space: normal; overflow-wrap: break-word; padding-right: 6px; }
-			.diff-scope table.d-kind-sum-tbl th:nth-child(5),
-			.diff-scope table.d-kind-sum-tbl td:nth-child(5) { display: none; }
-			.diff-scope table.d-rec-table { table-layout: fixed; width: 100%; }
-			.diff-scope table.d-rec-table th,
-			.diff-scope table.d-rec-table td { padding: 6px 6px 6px 0; }
-			.diff-scope table.d-rec-table.d-rec-3col th:nth-child(2),
-			.diff-scope table.d-rec-table.d-rec-3col td:nth-child(2) { display: none; }
-			.diff-scope .drawers-all > details > summary { padding: 10px 12px; }
-			.diff-scope .drawers-all > details > .d-drawer-body { padding: 8px 12px 12px; }
-			.diff-scope details table { table-layout: fixed; width: 100%; }
-			.diff-scope details table th { white-space: normal; }
+			.diff-sp .diff-kpis { grid-template-columns: minmax(0,1fr); }
+			.diff-sp form.bfilters.filters .d-fg { flex: 1 1 100%; }
+			.diff-sp .d-panel.card, .diff-sp section.d-panel { padding: 12px; }
+			.diff-sp table.d-kind-sum-tbl th, .diff-sp table.d-kind-sum-tbl td,
+			.diff-sp table.d-rec-table th, .diff-sp table.d-rec-table td { padding: 6px 6px 6px 0; font-size: 12.5px; }
+			.diff-sp table.d-kind-sum-tbl thead th { white-space: normal; overflow-wrap: break-word; }
+			.diff-sp .drawers-all > details > summary { padding: 10px 12px; }
+			.diff-sp .drawers-all > details > .d-drawer-body { padding: 8px 12px 12px; }
+			.diff-sp th.col-unchanged, .diff-sp td.col-unchanged,
+			.diff-sp th.col-onlyera, .diff-sp td.col-onlyera,
+			.diff-sp th.col-changedfields, .diff-sp td.col-changedfields { display: none; }
 		}
 	</style>
 }
 
 templ diffIDCell(vm DiffViewModel, row oracle2.DiffEntityRow) {
-	<td>
+	<td class="d-id-cell">
 		if vm.RowLinked(row) {
 			if vm.RowName(row) != "" {
-				<a class="link link-hover font-mono text-xs d-name-link" href={ templ.SafeURL(entityHref(row.Kind, row.EntityID)) }>[{ vm.RowName(row) }]</a><span class="diff-id-mute"> #{ row.EntityID }</span>
+				<a class="font-mono text-xs d-name-link" href={ templ.SafeURL(entityHref(row.Kind, row.EntityID)) }>[{ vm.RowName(row) }]</a><span class="diff-id-mute"> #{ row.EntityID }</span>
 			} else {
-				<a class="link link-hover font-mono text-xs" href={ templ.SafeURL(entityHref(row.Kind, row.EntityID)) }>{ row.EntityID }</a>
+				<a class="font-mono text-xs" href={ templ.SafeURL(entityHref(row.Kind, row.EntityID)) }>{ row.EntityID }</a>
 			}
 		} else {
 			<span class="font-mono text-xs" title="Not in the served record data — no record page">{ row.EntityID }</span>
@@ -185,86 +156,89 @@ templ diffIDCell(vm DiffViewModel, row oracle2.DiffEntityRow) {
 }
 
 templ diffVerdictCell(vm DiffViewModel, row oracle2.DiffEntityRow) {
-	<td>
+	<td class="d-verdict">
 		if row.Verdict == "unchanged" {
-			<span class="text-base-content/60 text-xs d-unchanged">unchanged</span>
+			<span class="d-unchanged">unchanged</span>
 		} else {
-			<span class={ verdictBadgeClass(row.Verdict) }>{ verdictLabel(row.Verdict, vm.Cross, vm.LiveV, vm.EraV) }</span>
+			<span class={ verdictBadgeClass(row.Verdict) + " diff-verdict-badge" }>{ verdictLabel(row.Verdict, vm.Cross, vm.LiveV, vm.EraV) }</span>
 		}
 	</td>
 }
 
 templ diffFieldsCell(row oracle2.DiffEntityRow) {
-	<td class="text-xs d-fields">{ changedFieldsText(row.ChangedFields) }</td>
+	<td class="text-xs d-fields col-changedfields">{ changedFieldsText(row.ChangedFields) }</td>
 }
 
 templ DiffPage(vm DiffViewModel) {
 	@render.Shell(vm.Meta) {
 		@diffStyle()
-		<div class="wrap-wide diff-scope space-y-5">
-			<div class="breadcrumbs text-xs text-base-content/70">
-				<ul>
-					<li><a href="/">Home</a></li>
-					if vm.Kind != "" {
-						<li><a href="/diff">Diff</a></li>
-						<li>{ kindLabel(vm.Kind) }</li>
-					} else {
-						<li>Diff</li>
-					}
-				</ul>
-			</div>
+		<div class="wrap-wide diff-scope diff-sp">
 			<div class="d-head">
 				<h1>Diff</h1>
+				<p class="meta">Build comparison · New in Forever, changed, only in Classic Era</p>
 				if vm.SummaryLine != "" {
-					<p class="rmeta text-sm text-base-content/80">{ vm.SummaryLine }</p>
+					<p class="rmeta">{ vm.SummaryLine }</p>
 				}
 				<div class="d-intro">
 					if vm.Cross {
 						<p class="d-note">Cross-product comparison: Forever vs Classic Era. Not a like-for-like build delta (pins and caveats in the drawer below).</p>
 					}
-					<p class="d-note"><a class="link link-primary" href="/diff?mode=build">Build changelog (client build-to-build)</a></p>
+					<p class="d-note"><a href="/diff?mode=build">Build changelog (client build-to-build)</a></p>
 				</div>
-				if vm.Stale {
-					<p class="d-stale">
-						<span class="badge badge-sm badge-error">Stale diff pin</span>
-						<span class="d-stale-text">This diff is pinned to live build { vm.LiveV }; this server serves
-						if vm.ServedBuild == "" {
-							<span>an unknown build</span>
-						} else {
-							{ vm.ServedBuild }
-						}. The page renders the pinned diff it holds — it does not describe the served build.</span>
-					</p>
-				}
 			</div>
+			<hr class="rule"/>
+			if vm.Stale {
+				<p class="d-stale">
+					<span class="badge badge-sm badge-error">Stale diff pin</span>
+					<span class="d-stale-text">This diff is pinned to live build { vm.LiveV }; this server serves
+					if vm.ServedBuild == "" {
+						<span>an unknown build</span>
+					} else {
+						{ vm.ServedBuild }
+					}. The page renders the pinned diff it holds — it does not describe the served build.</span>
+				</p>
+			}
+
+			if len(vm.Summary) > 0 {
+				<div class="diff-kpis">
+					for _, kpi := range diffKPICards(vm.Summary, vm.Cross) {
+						<div class="card diff-kpi">
+							<span class="diff-kpi-label">{ kpi.Label }</span>
+							<span class="diff-kpi-val">{ kpi.Count }</span>
+							<span class="diff-kpi-sub">{ kpi.Sub }</span>
+						</div>
+					}
+				</div>
+			}
 
 			<div class="d-top-split">
-				<section class="d-panel">
+				<section class="d-panel card">
 					<h2 class="d-h2">Kind summary</h2>
 					<div class="d-sum-wrap">
-						<table class="table table-sm d-kind-sum-tbl">
+						<table class="table table-sm d-kind-sum-tbl grid">
 							<thead>
 								<tr>
 									<th>Kind</th>
 									if vm.Cross {
-										<th>New in Forever</th>
-										<th>Only in Era</th>
+										<th class="num">New in Forever</th>
+										<th class="num col-onlyera">Only in Era</th>
 									} else {
-										<th>Live only · { vm.LiveV }</th>
-										<th>Other only · { vm.EraV }</th>
+										<th class="num">Live only</th>
+										<th class="num col-onlyera">Other side only</th>
 									}
-									<th>Changed</th>
-									<th>Unchanged</th>
-									<th>Total</th>
+									<th class="num">Changed</th>
+									<th class="num col-unchanged">Unchanged</th>
+									<th class="num">Total</th>
 								</tr>
 							</thead>
 							<tbody>
 								for _, row := range vm.Summary {
 									<tr>
-										<td><a class="link link-hover" href={ templ.SafeURL("/diff?kind=" + row.Kind) }>{ kindLabel(row.Kind) }</a></td>
+										<td><a href={ templ.SafeURL("/diff?kind=" + row.Kind) }>{ kindLabel(row.Kind) }</a></td>
 										<td class="num font-mono text-xs">{ render.FormatInt(row.OnlyLive) }</td>
-										<td class="num font-mono text-xs">{ render.FormatInt(row.OnlyEra) }</td>
+										<td class="num font-mono text-xs col-onlyera">{ render.FormatInt(row.OnlyEra) }</td>
 										<td class="num font-mono text-xs">{ render.FormatInt(row.Changed) }</td>
-										<td class="num font-mono text-xs">{ render.FormatInt(row.Unchanged) }</td>
+										<td class="num font-mono text-xs col-unchanged">{ render.FormatInt(row.Unchanged) }</td>
 										<td class="num font-mono text-xs">{ render.FormatInt(row.Total) }</td>
 									</tr>
 								}
@@ -272,9 +246,9 @@ templ DiffPage(vm DiffViewModel) {
 						</table>
 					</div>
 				</section>
-				<section class="d-panel">
+				<section class="d-panel card">
 					<h2 class="d-h2">Filter comparison</h2>
-					<form class="bfilters d-form" method="get" action="/diff">
+					<form class="bfilters filters d-form" method="get" action="/diff">
 						<label class="d-fg">
 							<span>Kind</span>
 							<select name="kind" class="d-input">
@@ -296,22 +270,22 @@ templ DiffPage(vm DiffViewModel) {
 							<input type="number" min="1" step="1" name="id" value={ vm.EntityID } placeholder="e.g. 40" class="d-input"/>
 						</label>
 						<div class="d-actions">
-							<button type="submit" class="bf-btn d-apply">Apply</button>
-							<a class="bf-clear d-clear" href="/diff">Clear</a>
+							<button type="submit" class="bf-btn btn d-apply">Apply</button>
+							<a class="bf-clear btn ghost d-clear" href="/diff">Clear</a>
 						</div>
 					</form>
 				</section>
 			</div>
 
 			if vm.KindView || vm.EntityID != "" {
-				<section class="d-panel d-rec-panel">
+				<section class="d-panel card d-rec-panel">
 					if vm.EntityID != "" && vm.Kind == "" {
 						<h2 class="d-h2">Entity ID { vm.EntityID } lookup</h2>
 					} else {
 						<h2 class="d-h2">{ kindLabel(vm.Kind) } records</h2>
 					}
 					if len(vm.Records) > 0 {
-						<p class="rmeta text-xs text-base-content/75">
+						<p class="rmeta">
 							Showing <strong>{ render.FormatInt(int64(vm.RecordStart)) }–{ render.FormatInt(int64(vm.RecordEnd)) }</strong>
 							of <strong>{ render.FormatInt(int64(vm.Total)) }</strong>
 							if vm.Kind != "" {
@@ -321,11 +295,11 @@ templ DiffPage(vm DiffViewModel) {
 							}
 						</p>
 					} else {
-						<p class="rmeta text-xs text-base-content/75"><strong>0</strong> records</p>
+						<p class="rmeta"><strong>0</strong> records</p>
 					}
 					if len(vm.Records) > 0 {
 						<div class="d-table-wrap">
-							<table class={ recTableClass(vm.Kind == "") }>
+							<table class={ recTableClass(vm.Kind == "") + " grid" }>
 								<thead>
 									<tr>
 										if vm.Kind == "" {
@@ -333,7 +307,7 @@ templ DiffPage(vm DiffViewModel) {
 										}
 										<th>Entity ID</th>
 										<th>Verdict</th>
-										<th>Changed fields</th>
+										<th class="col-changedfields">Changed fields</th>
 									</tr>
 								</thead>
 								<tbody>
@@ -351,38 +325,38 @@ templ DiffPage(vm DiffViewModel) {
 							</table>
 						</div>
 					} else if vm.EntityID != "" {
-						<p class="empty-note text-sm text-base-content/70">No entity with ID { vm.EntityID } matches these filters.</p>
+						<p class="empty-note">No entity with ID { vm.EntityID } matches these filters.</p>
 					} else {
-						<p class="empty-note text-sm text-base-content/70">No entities compared for this kind with these filters.</p>
+						<p class="empty-note">No entities compared for this kind with these filters.</p>
 					}
 					if vm.PrevHref != "" || vm.NextHref != "" || vm.Total > 0 {
-						<nav class="pager flex items-center gap-3 text-xs" aria-label="Diff pages">
+						<nav class="pager" aria-label="Diff pages">
 							if vm.PrevHref != "" {
-								<a class="btn btn-xs btn-outline border-neutral text-xs" rel="prev" href={ templ.SafeURL(vm.PrevHref) }>‹ Previous</a>
+								<a class="btn ghost" rel="prev" href={ templ.SafeURL(vm.PrevHref) }>‹ Previous</a>
 							}
 							if vm.NextHref != "" {
-								<a class="btn btn-xs btn-outline border-neutral text-xs" rel="next" href={ templ.SafeURL(vm.NextHref) }>Next ›</a>
+								<a class="btn ghost" rel="next" href={ templ.SafeURL(vm.NextHref) }>Next ›</a>
 							}
-							<span class="pmeta text-base-content/70 font-mono">Page { fmt.Sprintf("%d", vm.Page) } of { fmt.Sprintf("%d", vm.LastPage) }</span>
+							<span class="pmeta">Page { fmt.Sprintf("%d", vm.Page) } of { fmt.Sprintf("%d", vm.LastPage) }</span>
 						</nav>
 					}
 				</section>
 			} else {
 				for _, sec := range vm.RecordSections {
-					<section class="d-panel d-rec-panel">
-						<h2 class="d-h2"><a class="link link-hover" href={ templ.SafeURL(sec.Href) }>{ sec.Label }</a></h2>
+					<section class="d-panel card d-rec-panel">
+						<h2 class="d-h2"><a href={ templ.SafeURL(sec.Href) }>{ sec.Label }</a></h2>
 						if len(sec.Rows) > 0 {
 							<details class="d-kind-details">
 								<summary class="d-kind-sum">
 									Showing <strong>{ fmt.Sprintf("%d", len(sec.Rows)) }</strong> of <strong>{ render.FormatInt(int64(sec.Total)) }</strong>
 								</summary>
 								<div class="d-table-wrap">
-									<table class="table table-sm d-rec-table d-rec-3col">
+									<table class="table table-sm d-rec-table d-rec-3col grid">
 										<thead>
 											<tr>
 												<th>Entity ID</th>
 												<th>Verdict</th>
-												<th>Changed fields</th>
+												<th class="col-changedfields">Changed fields</th>
 											</tr>
 										</thead>
 										<tbody>
@@ -398,10 +372,10 @@ templ DiffPage(vm DiffViewModel) {
 								</div>
 							</details>
 							if sec.Browse != "" {
-								<p class="d-browse"><a class="link link-primary" href={ templ.SafeURL(sec.Browse) }>Browse all { render.FormatInt(int64(sec.Total)) } →</a></p>
+								<p class="d-browse"><a href={ templ.SafeURL(sec.Browse) }>Browse all { render.FormatInt(int64(sec.Total)) } →</a></p>
 							}
 						} else {
-							<p class="empty-note text-sm text-base-content/70">No entities compared for this kind with these filters.</p>
+							<p class="empty-note">No entities compared for this kind with these filters.</p>
 						}
 					</section>
 				}
@@ -409,13 +383,13 @@ templ DiffPage(vm DiffViewModel) {
 
 			<div class="drawers-all">
 				<details class="text-sm">
-					<summary class="cursor-pointer text-base-content/85 font-semibold">Builds &amp; branch caveats</summary>
+					<summary>Builds &amp; branch caveats</summary>
 					<div class="d-drawer-body">
-						<p class="rmeta text-xs text-base-content/80">{ vm.PinLine }</p>
+						<p class="rmeta">{ vm.PinLine }</p>
 						if vm.Cross {
-							<p class="annot-line text-xs text-base-content/80">
+							<p class="annot-line">
 								<span class="badge badge-sm badge-warning">Different product/branch</span>
-								<span class="text-base-content/70">
+								<span>
 									{ vm.Live.Product } { vm.LiveV } vs { vm.Era.Product } { vm.EraV } — this is not a like-for-like build delta;
 									the hotfix-boundary and column-intersection caveats ride along with every value below.
 								</span>
@@ -425,7 +399,7 @@ templ DiffPage(vm DiffViewModel) {
 				</details>
 
 				<details class="text-sm">
-					<summary class="cursor-pointer text-base-content/85 font-semibold">Field-change breakdown</summary>
+					<summary>Field-change breakdown</summary>
 					<div class="d-drawer-body">
 						for _, group := range vm.Breakdown {
 							<h3 class="d-drawer-h3">{ group.Label }</h3>
@@ -452,7 +426,7 @@ templ DiffPage(vm DiffViewModel) {
 				</details>
 
 				<details class="text-sm">
-					<summary class="cursor-pointer text-base-content/85 font-semibold">Table census</summary>
+					<summary>Table census</summary>
 					<div class="d-drawer-body">
 						<p class="d-drawer-note">{ vm.CensusSummary }</p>
 						<p class="d-drawer-note">Skipped ({ fmt.Sprintf("%d", len(vm.Census.Skipped)) }): { vm.SkippedNames }</p>
@@ -469,10 +443,10 @@ templ DiffPage(vm DiffViewModel) {
 									<thead>
 										<tr>
 											<th>Table (top deltas)</th>
-											<th>Both</th>
-											<th>Changed</th>
-											<th>Live only</th>
-											<th>Other only</th>
+											<th class="num">Both</th>
+											<th class="num">Changed</th>
+											<th class="num">Live only</th>
+											<th class="num">Other only</th>
 										</tr>
 									</thead>
 									<tbody>
@@ -493,7 +467,7 @@ templ DiffPage(vm DiffViewModel) {
 				</details>
 
 				<details class="text-sm">
-					<summary class="cursor-pointer text-base-content/85 font-semibold">Where this came from</summary>
+					<summary>Where this came from</summary>
 					<div class="d-drawer-body">
 						<div class="d-drawer-tbl">
 							<table class="table table-sm d-prov-tbl">
