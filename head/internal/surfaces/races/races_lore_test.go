@@ -54,8 +54,8 @@ func TestBrowseLoreConsolidatedAndCalmHeader(t *testing.T) {
 	if lore.Find(`[data-field="lore_description"]`).Length() != 2 {
 		t.Errorf("lore provenance rows = %d, want 2", lore.Find(`[data-field="lore_description"]`).Length())
 	}
-	if !strings.Contains(lore.Text(), "client:ChrRaces.lore_description") && !strings.Contains(body, "client:ChrRaces.lore_description") {
-		t.Errorf("lore provenance source missing")
+	if strings.Contains(lore.Text(), "layer:") || strings.Contains(lore.Text(), "source:") || strings.Contains(lore.Text(), "rank:") {
+		t.Errorf("lore drawer still renders provenance layer/source/rank labels")
 	}
 
 	// Footer page-prov drawer no longer collected from card lore (details <= 7).
