@@ -36,7 +36,12 @@ func TestModelsCoverageExportDetailsDrawer(t *testing.T) {
 	}
 	unwiredRaw := recUnwired.Body.String()
 	unwiredDoc := semtest.ParseHTML(t, unwiredRaw)
-	unwiredVisible := visibleText(unwiredDoc)
+	if unwiredDoc.Find("nav.site-nav").Length() != 1 || unwiredDoc.Find("footer").Length() < 1 {
+		t.Fatalf("unwired shell chrome missing nav.site-nav or footer")
+	}
+	unwiredClone := goquery.CloneDocument(unwiredDoc)
+	unwiredClone.Find("details, script, style, nav.site-nav, footer").Remove()
+	unwiredVisible := strings.Join(strings.Fields(unwiredClone.Text()), " ")
 	if !strings.Contains(unwiredVisible, "unavailable — not zero") {
 		t.Errorf("unwired visible lead missing calm unavailable wording: %q", unwiredVisible)
 	}
@@ -118,7 +123,12 @@ func TestModelsCoverageExportDetailsDrawer(t *testing.T) {
 	}
 
 	// Visible text (everything outside every <details>) is the calm summary.
-	visible := visibleText(doc)
+	if doc.Find("nav.site-nav").Length() != 1 || doc.Find("footer").Length() < 1 {
+		t.Fatalf("wired shell chrome missing nav.site-nav or footer")
+	}
+	wiredClone := goquery.CloneDocument(doc)
+	wiredClone.Find("details, script, style, nav.site-nav, footer").Remove()
+	visible := strings.Join(strings.Fields(wiredClone.Text()), " ")
 	if !strings.Contains(visible, "3D models:") ||
 		!strings.Contains(visible, "1,473 of 1,500 exported (98%)") ||
 		!strings.Contains(visible, "27 models could not be exported") {
