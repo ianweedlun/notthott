@@ -159,7 +159,7 @@ templ BuildDiffPage(vm buildDiffVM) {
 							</p>
 						</section>
 						if len(vm.UnchangedTables) > 0 {
-							<details class="bd-pins">
+							<details class="bd-fold">
 								<summary class="cursor-pointer text-sm font-medium">Unchanged comparable tables ({ strconv.Itoa(len(vm.UnchangedTables)) } with zero changes)</summary>
 								<p class="text-xs text-base-content/70 py-2">Sorted by table name ascending; every row below has 0 added, 0 removed and 0 modified.</p>
 								@buildDiffAllTablesTable(vm, vm.UnchangedTables)
@@ -167,7 +167,7 @@ templ BuildDiffPage(vm buildDiffVM) {
 						}
 					}
 					if len(vm.SkippedTables) > 0 {
-						<details class="bd-pins">
+						<details class="bd-fold">
 							<summary class="cursor-pointer">{ strconv.Itoa(vm.SkippedCount) } skipped tables (not compared row-by-row)</summary>
 							<ul class="list-disc pl-5 pt-1 space-y-0.5 font-mono">
 								for _, sk := range vm.SkippedTables {
@@ -378,8 +378,8 @@ templ buildDiffStyle() {
 		.bd-sp caption { caption-side: top; text-align: left; font-family: var(--sans); font-size: 12px; color: var(--ink-2); padding: 0 0 8px; }
 		.bd-sp .bd-table { min-width: 0; }
 		@media (max-width: 767px) { .bd-sp table.bd-table thead th { white-space: normal; overflow-wrap: break-word; } .bd-sp table.bd-table th, .bd-sp table.bd-table td { padding-right: 6px; font-size: 12px; } }
-		.bd-sp details.bd-pins { border: 1px solid var(--rule); background: #1b1610; border-radius: 3px; padding: 10px 14px; margin: 12px 0; font-family: var(--sans); font-size: 13px; }
-		.bd-sp details.bd-pins > summary { cursor: pointer; color: var(--ink-2); font-weight: 600; font-size: 13px; }
+		.bd-sp details.bd-fold { border: 1px solid var(--rule); background: #1b1610; border-radius: 3px; padding: 10px 14px; margin: 12px 0; font-family: var(--sans); font-size: 13px; }
+		.bd-sp details.bd-fold > summary { cursor: pointer; color: var(--ink-2); font-weight: 600; font-size: 13px; }
 		.bd-sp .bd-mono-list { font-family: var(--mono); font-size: 12px; color: var(--ink); padding-left: 20px; line-height: 1.5; }
 		.bd-sp .bd-pager { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 12px; }
 		.bd-sp .bd-pg-btn { font-size: 12.5px; min-height: 34px; padding: 5px 12px; }
