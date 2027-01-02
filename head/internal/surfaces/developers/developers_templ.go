@@ -169,14 +169,14 @@ func DevelopersPage(meta render.PageMeta) templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 12, " and imported by a reproducible pipeline — used here for item effect spell links and pet food labels. Game names and text remain Blizzard Entertainment's and are not covered by upstream data licenses.</p></div><div class=\"space-y-2 rounded-box bg-base-200 border border-neutral px-4 py-3\"><h3 class=\"text-sm font-semibold text-base-content\">CMaNGOS classic-db · GPL-3.0 · <a class=\"link link-primary\" href=\"https://github.com/cmangos/classic-db\" rel=\"noopener noreferrer\">github.com/cmangos/classic-db</a></h3><p class=\"text-sm text-base-content/80\" style=\"max-width:68ch\">Interior NPC spawn positions for dungeon floors, from CMaNGOS classic-db under GPL-3.0.</p><details class=\"text-sm text-base-content/80 rounded-box bg-base-200 border border-neutral px-4 py-2\"><summary class=\"cursor-pointer\">Pinned commit and attribution</summary><p class=\"mt-2\" style=\"max-width:68ch; overflow-wrap:anywhere\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 12, " and imported by a reproducible pipeline — used here for item effect spell links and pet food labels. Game names and text remain Blizzard Entertainment's and are not covered by upstream data licenses.</p></div><div class=\"space-y-2 rounded-box bg-base-200 border border-neutral px-4 py-3\"><h3 class=\"text-sm font-semibold text-base-content\">Source Serif 4 — SIL Open Font License 1.1</h3><p class=\"text-sm text-base-content/80\" style=\"max-width:68ch\">Self-hosted Source Serif 4 typeface (latin subset) distributed under the <a class=\"link link-primary\" href=\"/static/fonts/OFL-source-serif-4.txt\">SIL Open Font License 1.1</a> (bundled license text).</p></div><div class=\"space-y-2 rounded-box bg-base-200 border border-neutral px-4 py-3\"><h3 class=\"text-sm font-semibold text-base-content\">CMaNGOS classic-db · GPL-3.0 · <a class=\"link link-primary\" href=\"https://github.com/cmangos/classic-db\" rel=\"noopener noreferrer\">github.com/cmangos/classic-db</a></h3><p class=\"text-sm text-base-content/80\" style=\"max-width:68ch\">Interior NPC spawn positions for dungeon floors, from CMaNGOS classic-db under GPL-3.0.</p><details class=\"text-sm text-base-content/80 rounded-box bg-base-200 border border-neutral px-4 py-2\"><summary class=\"cursor-pointer\">Pinned commit and attribution</summary><p class=\"mt-2\" style=\"max-width:68ch; overflow-wrap:anywhere\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			var templ_7745c5c3_Var12 string
 			templ_7745c5c3_Var12, templ_7745c5c3_Err = templ.JoinStringErrs(cmangosAttributionLine)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/developers/developers.templ`, Line: 160, Col: 93}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/developers/developers.templ`, Line: 167, Col: 93}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var12))
 			if templ_7745c5c3_Err != nil {
@@ -189,7 +189,7 @@ func DevelopersPage(meta render.PageMeta) templ.Component {
 			var templ_7745c5c3_Var13 string
 			templ_7745c5c3_Var13, templ_7745c5c3_Err = templ.JoinStringErrs(cmangosPinnedCommit)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/developers/developers.templ`, Line: 161, Col: 99}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/developers/developers.templ`, Line: 168, Col: 99}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var13))
 			if templ_7745c5c3_Err != nil {
@@ -202,7 +202,7 @@ func DevelopersPage(meta render.PageMeta) templ.Component {
 			var templ_7745c5c3_Var14 string
 			templ_7745c5c3_Var14, templ_7745c5c3_Err = templ.JoinStringErrs(pfQuestMITLicense)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/developers/developers.templ`, Line: 175, Col: 110}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/developers/developers.templ`, Line: 182, Col: 110}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var14))
 			if templ_7745c5c3_Err != nil {
@@ -215,7 +215,7 @@ func DevelopersPage(meta render.PageMeta) templ.Component {
 			var templ_7745c5c3_Var15 string
 			templ_7745c5c3_Var15, templ_7745c5c3_Err = templ.JoinStringErrs(pfQuestPinnedCommit)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/developers/developers.templ`, Line: 176, Col: 99}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/developers/developers.templ`, Line: 183, Col: 99}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var15))
 			if templ_7745c5c3_Err != nil {
@@ -228,7 +228,7 @@ func DevelopersPage(meta render.PageMeta) templ.Component {
 			var templ_7745c5c3_Var16 string
 			templ_7745c5c3_Var16, templ_7745c5c3_Err = templ.JoinStringErrs(whatItDropsLicenseData)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/developers/developers.templ`, Line: 190, Col: 115}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/developers/developers.templ`, Line: 197, Col: 115}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var16))
 			if templ_7745c5c3_Err != nil {
@@ -241,7 +241,7 @@ func DevelopersPage(meta render.PageMeta) templ.Component {
 			var templ_7745c5c3_Var17 string
 			templ_7745c5c3_Var17, templ_7745c5c3_Err = templ.JoinStringErrs(whatItDropsPinnedCommit)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/developers/developers.templ`, Line: 191, Col: 103}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/developers/developers.templ`, Line: 198, Col: 103}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var17))
 			if templ_7745c5c3_Err != nil {
@@ -254,7 +254,7 @@ func DevelopersPage(meta render.PageMeta) templ.Component {
 			var templ_7745c5c3_Var18 string
 			templ_7745c5c3_Var18, templ_7745c5c3_Err = templ.JoinStringErrs(foreverDBCreditBlock)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/developers/developers.templ`, Line: 202, Col: 113}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/developers/developers.templ`, Line: 209, Col: 113}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var18))
 			if templ_7745c5c3_Err != nil {
@@ -267,7 +267,7 @@ func DevelopersPage(meta render.PageMeta) templ.Component {
 			var templ_7745c5c3_Var19 string
 			templ_7745c5c3_Var19, templ_7745c5c3_Err = templ.JoinStringErrs(professionDBMIT)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/developers/developers.templ`, Line: 216, Col: 108}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/developers/developers.templ`, Line: 223, Col: 108}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var19))
 			if templ_7745c5c3_Err != nil {
