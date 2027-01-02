@@ -169,7 +169,6 @@ templ recItemDiffNotes(vm DetailViewModel) {
 			<p class="diff-no-verdict text-xs text-base-content/70" title={ vm.ItemDiffBadge.Title }>{ vm.ItemDiffBadge.NoVerdictText }</p>
 		}
 	}
-	@diffRawFieldsDrawer(vm.ItemDiffBadge)
 }
 
 templ recDiffNotes(vm DetailViewModel) {
@@ -184,7 +183,6 @@ templ recDiffNotes(vm DetailViewModel) {
 			}
 		</div>
 	}
-	@diffRawFieldsDrawer(vm.ItemDiffBadge)
 }
 
 templ recItemDetail(vm DetailViewModel) {
@@ -328,7 +326,7 @@ templ recQuestDetail(vm DetailViewModel) {
 				</section>
 			}
 		</div>
-		if vm.QuestLocations != nil {
+		if vm.QuestLocations != nil && len(vm.QuestLocations.Maps) > 0 {
 			@QuestLocationsSection(*vm.QuestLocations)
 		}
 		<div class="pair-grid">
@@ -401,9 +399,9 @@ templ recNPCDetail(vm DetailViewModel) {
 			@RecMetaStrip(vm)
 		</div>
 	</div>
-	if vm.Locations != nil || vm.NPCLoot != nil || vm.NPCVendorStock != nil {
+	if (vm.Locations != nil && locationsSectionHasContent(*vm.Locations)) || vm.NPCLoot != nil || vm.NPCVendorStock != nil {
 		<div class={ "rec-split-a map-split-a" + recNPCSplitClass(vm) }>
-			if vm.Locations != nil {
+			if vm.Locations != nil && locationsSectionHasContent(*vm.Locations) {
 				@LocationsSection(*vm.Locations)
 			}
 			if vm.NPCLoot != nil || vm.NPCVendorStock != nil {

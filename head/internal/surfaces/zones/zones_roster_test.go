@@ -123,8 +123,8 @@ func TestZoneDetailRosterClosedSummariesCountsAndLinks(t *testing.T) {
 		if summaryText := sel.Find("summary").First().Text(); summaryText != entry.wantSum {
 			t.Errorf("summary text = %q, want exact %q", summaryText, entry.wantSum)
 		}
-		if !strings.Contains(sel.Text(), "world:questie") || !strings.Contains(sel.Text(), "1.60.1.69893") {
-			t.Errorf("%s roster missing world:questie + build label", name)
+		if strings.Contains(sel.Text(), "world:") {
+			t.Errorf("%s roster must not show source layer tags: %q", name, sel.Text())
 		}
 		links := sel.Find(entry.wantLink)
 		if links.Length() != entry.wantN {
@@ -219,8 +219,8 @@ func TestZoneDetailDerivedDungeonsOnlyWhenClientListEmpty(t *testing.T) {
 		if links.Length() != 1 || strings.TrimSpace(links.First().Text()) != "[Deadmines]" {
 			t.Fatalf("derived [Deadmines] dungeon links = %d, want 1 unique [Deadmines]", links.Length())
 		}
-		if !strings.Contains(sec.Text(), "(entrance on this map, derived)") || !strings.Contains(sec.Text(), "annot:cjber") {
-			t.Error("derived dungeon entry missing derived label or annot:cjber provenance")
+		if !strings.Contains(sec.Text(), "(entrance on this map, derived)") || strings.Contains(sec.Text(), "annot:cjber") {
+			t.Error("derived dungeon entry must keep derived label without annot:cjber tag")
 		}
 		if sec.Find(`a[href="/vendors/55"]`).Length() != 0 {
 			t.Error("non-dungeon pin rendered as derived dungeon")

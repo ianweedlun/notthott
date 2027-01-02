@@ -334,7 +334,7 @@ func recordSubnavLabel(kind, id string) string {
 // recNPCSplitClass marks the NPC/vendor split as single-column when only one
 // of Location / Loot-Sells is present.
 func recNPCSplitClass(vm DetailViewModel) string {
-	hasLoc := vm.Locations != nil
+	hasLoc := vm.Locations != nil && locationsSectionHasContent(*vm.Locations)
 	hasMain := vm.NPCLoot != nil || vm.NPCVendorStock != nil
 	if !(hasLoc && hasMain) {
 		return " rec-split-single"
@@ -357,23 +357,4 @@ func bareTrainerCoords(raw string) string {
 	out := strings.ReplaceAll(raw, "%", "")
 	out = strings.Join(strings.Fields(out), " ")
 	return out
-}
-
-// locationNoteText builds the plain-language Location source details sentence.
-func locationNoteText(sec LocationsSectionVM) string {
-	layer := "held layer"
-	if k := uniformLocationLayerString(sec.Rows); k != "" {
-		layer = k
-	}
-	b := strings.TrimSpace(sec.Build)
-	out := "Source layer " + layer
-	if b != "" {
-		out += ", build " + b
-	}
-	n := len(sec.Rows)
-	noun := "position"
-	if n != 1 {
-		noun = "positions"
-	}
-	return fmt.Sprintf("%s. %d recorded %s.", out, n, noun)
 }

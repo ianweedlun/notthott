@@ -77,18 +77,8 @@ templ RecordMapFigure(m RecordMapVM) {
 }
 
 templ recordMapCaptionNote(m RecordMapVM) {
-	{{ human, prov := recordMapCaptionParts(m) }}
-	if prov != "" && human != "" {
-		<details class="record-map-prov text-xs">
-			<summary class="cursor-pointer select-none">{ human }</summary>
-			<span class="font-mono text-xs text-base-content/60">{ "· " + prov }</span>
-		</details>
-	} else if prov != "" {
-		<details class="record-map-prov text-xs">
-			<summary class="cursor-pointer select-none">Sources</summary>
-			<span class="font-mono text-xs text-base-content/60">{ prov }</span>
-		</details>
-	} else if human != "" {
+	{{ human, _ := splitRecordMapNote(m.Note) }}
+	if human != "" {
 		<span>{ human }</span>
 	}
 }
@@ -97,164 +87,90 @@ func sectionProvenanceInline(ctx context.Context) bool {
 	return !render.HasPageProvCollector(ctx)
 }
 
-templ locationsProvenance(sec LocationsSectionVM) {
-	<div class="text-xs space-y-1">
-		if sec.Build != "" {
-			<div class="font-mono">world:questie · build { sec.Build }</div>
-		}
-		if layer := uniformLocationLayerString(sec.Rows); layer != "" {
-			<div class="font-mono">Spawn points layer: { layer }</div>
-		}
-	</div>
-}
-
 templ LocationsSection(sec LocationsSectionVM) {
-	if len(sec.Rows) == 0 && sec.VendorLink == nil {
-		<section data-section="locations" aria-label="Locations" class="rec-sec sec-card rec-loc-card rec-loc-empty text-xs text-base-content/70" if sec.Kind == "npc" {
+	if locationsSectionHasContent(sec) {
+		<section data-section="locations" aria-label="Locations" class="rec-sec sec-card rec-loc-card space-y-3" if sec.Kind == "npc" {
 			id="npc-locations"
 		}>
-			<h2 class="rec-h2">Location</h2>
-			<details class="text-xs">
-				<summary>Locations</summary>
-				if sec.HasPolestar {
-					<p>No zone-percent spawn points in world:questie; world:polestar yard points unplotted</p>
+			<div class="flex flex-wrap items-baseline justify-between gap-2">
+				if sec.Kind == "npc" {
+					<h2 class="rec-h2">Location</h2>
 				} else {
-					<p>No verified world:questie spawn points recorded.</p>
+					<h2 class="rec-h2">Locations</h2>
 				}
-			</details>
-			@npcInteriorBlock(sec)
-			if sec.Build != "" {
-				if sectionProvenanceInline(ctx) {
-					<details class="record-section-prov text-xs">
-						<summary>Sources &amp; provenance</summary>
-						@locationsProvenance(sec)
-					</details>
-				} else {
-					{{ render.CollectPageProvExtra(ctx, "locations-prov", locationsProvenance(sec)) }}
-				}
-			}
-		</section>
-	} else {
-	<section data-section="locations" aria-label="Locations" class="rec-sec sec-card rec-loc-card space-y-3" if sec.Kind == "npc" {
-		id="npc-locations"
-	}>
-		<div class="flex flex-wrap items-baseline justify-between gap-2">
-			if sec.Kind == "npc" {
-				<h2 class="rec-h2">Location</h2>
-			} else {
-				<h2 class="rec-h2">Locations</h2>
-			}
-		</div>
-		if sec.VendorLink != nil {
-			<p class="text-xs text-base-content/85">
-				<span>Vendor page:</span>
-				@detailRecordLink(sec.VendorLink.Href, sec.VendorLink.Name, sec.VendorLink.Quality)
-			</p>
-		}
-		if len(sec.Rows) > 0 {
-			<div class="rec-tbl-wrap">
-				<table class="locations-table table table-sm">
-					<thead>
-						<tr class="text-xs text-base-content/70 border-neutral">
-							<th>Zone</th>
-							<th>Coords</th>
-							if uniformLocationLayerString(sec.Rows) == "" {
-								<th>Source layer</th>
-							}
-						</tr>
-					</thead>
-					<tbody>
-						for _, r := range sec.Rows {
-							<tr class="border-neutral align-top">
-								<td>@detailRecordLink(r.ZoneHref, r.ZoneName, nil)</td>
-								<td class="num-c rec-coord-bare">{ r.XPct }, { r.YPct }</td>
-								if uniformLocationLayerString(sec.Rows) == "" {
-									<td class="font-mono text-xs">{ r.Layer }</td>
-								}
-							</tr>
-						}
-					</tbody>
-				</table>
 			</div>
-			if sec.TotalPoints > len(sec.Rows) {
-				<p class="text-xs text-base-content/70">Showing { fmt.Sprintf("%d", len(sec.Rows)) } of { fmt.Sprintf("%d", sec.TotalPoints) }</p>
-			}
-			if sec.PrimaryMap != nil {
-				@RecordMapFigure(*sec.PrimaryMap)
-			}
-			if len(sec.OtherZones) > 0 {
-				<p class="text-xs text-base-content/75 flex flex-wrap items-baseline gap-x-2">
-					<span>Also in:</span>
-					for _, oz := range sec.OtherZones {
-						@detailRecordLink(oz.Href, oz.Name, oz.Quality)
-					}
+			if sec.VendorLink != nil {
+				<p class="text-xs text-base-content/85">
+					<span>Vendor page:</span>
+					@detailRecordLink(sec.VendorLink.Href, sec.VendorLink.Name, sec.VendorLink.Quality)
 				</p>
 			}
-			<details class="rec-loc-note text-xs">
-				<summary>Location source details</summary>
-				<p>Raw X % and Y % coordinate columns normalized to bare coords for reading. { locationNoteText(sec) }</p>
-			</details>
-		}
-		@npcInteriorBlock(sec)
-		if sec.Build != "" {
-			if sectionProvenanceInline(ctx) {
-				<details class="record-section-prov text-xs">
-					<summary>Sources &amp; provenance</summary>
-					@locationsProvenance(sec)
-				</details>
-			} else {
-				{{ render.CollectPageProvExtra(ctx, "locations-prov", locationsProvenance(sec)) }}
+			if len(sec.Rows) > 0 {
+				<div class="rec-tbl-wrap">
+					<table class="locations-table table table-sm">
+						<thead>
+							<tr class="text-xs text-base-content/70 border-neutral">
+								<th>Zone</th>
+								<th>Coords</th>
+							</tr>
+						</thead>
+						<tbody>
+							for _, r := range sec.Rows {
+								<tr class="border-neutral align-top">
+									<td>@detailRecordLink(r.ZoneHref, r.ZoneName, nil)</td>
+									<td class="num-c rec-coord-bare">{ r.XPct }, { r.YPct }</td>
+								</tr>
+							}
+						</tbody>
+					</table>
+				</div>
+				if sec.TotalPoints > len(sec.Rows) {
+					<p class="text-xs text-base-content/70">Showing { fmt.Sprintf("%d", len(sec.Rows)) } of { fmt.Sprintf("%d", sec.TotalPoints) }</p>
+				}
+				if sec.PrimaryMap != nil {
+					@RecordMapFigure(*sec.PrimaryMap)
+				}
+				if len(sec.OtherZones) > 0 {
+					<p class="text-xs text-base-content/75 flex flex-wrap items-baseline gap-x-2">
+						<span>Also in:</span>
+						for _, oz := range sec.OtherZones {
+							@detailRecordLink(oz.Href, oz.Name, oz.Quality)
+						}
+					</p>
+				}
 			}
-		}
-	</section>
+			@npcInteriorBlock(sec)
+		</section>
 	}
 }
 
-templ questLocationsProvenance(q QuestLocationsVM) {
-	<div class="text-xs space-y-1">
-		if q.Build != "" {
-			<div class="font-mono">world:questie · build { q.Build }</div>
-		}
-	</div>
-}
-
 templ QuestLocationsSection(q QuestLocationsVM) {
-	<section id="quest-locations" data-section="quest-locations" aria-label="Quest locations" class="rec-sec sec-card space-y-3">
-		<div class="flex flex-wrap items-baseline justify-between gap-2">
-			<h2 class="rec-h2">Quest locations</h2>
-		</div>
-		if len(q.Maps) > 0 {
+	if len(q.Maps) > 0 {
+		<section id="quest-locations" data-section="quest-locations" aria-label="Quest locations" class="rec-sec sec-card space-y-3">
+			<div class="flex flex-wrap items-baseline justify-between gap-2">
+				<h2 class="rec-h2">Quest locations</h2>
+			</div>
 			<div class="space-y-4">
 				for _, m := range q.Maps {
 					@RecordMapFigure(m)
 				}
 			</div>
-		}
-		if q.MoreZones > 0 {
-			<p class="text-xs text-base-content/70">Showing { fmt.Sprintf("%d", len(q.Maps)) } of { fmt.Sprintf("%d", len(q.Maps)+q.MoreZones) } zone maps</p>
-		}
-		if len(q.Unplotted) > 0 {
-			<p class="text-xs text-base-content/75 flex flex-wrap items-baseline gap-x-2">
-				<span>No verified world:questie point for:</span>
-				for i, u := range q.Unplotted {
-					if i > 0 {
-						{ " " }
-					}
-					@detailRecordLink(u.Href, u.Name, u.Quality)
-				}
-			</p>
-		}
-		if q.Build != "" {
-			if sectionProvenanceInline(ctx) {
-				<details class="record-section-prov text-xs">
-					<summary>Sources &amp; provenance</summary>
-					@questLocationsProvenance(q)
-				</details>
-			} else {
-				{{ render.CollectPageProvExtra(ctx, "quest-locations-prov", questLocationsProvenance(q)) }}
+			if q.MoreZones > 0 {
+				<p class="text-xs text-base-content/70">Showing { fmt.Sprintf("%d", len(q.Maps)) } of { fmt.Sprintf("%d", len(q.Maps)+q.MoreZones) } zone maps</p>
 			}
-		}
-	</section>
+			if len(q.Unplotted) > 0 {
+				<p class="text-xs text-base-content/75 flex flex-wrap items-baseline gap-x-2">
+					<span>No verified map point for:</span>
+					for i, u := range q.Unplotted {
+						if i > 0 {
+							{ " " }
+						}
+						@detailRecordLink(u.Href, u.Name, u.Quality)
+					}
+				</p>
+			}
+		</section>
+	}
 }
 
 templ vendorExtrasProvenance(v VendorExtrasVM) {
@@ -608,7 +524,10 @@ templ ItemCraftedBySection(s ItemCraftedByVM) {
 			<p class="text-xs text-base-content/75">No crafting recipe recorded</p>
 		} else {
 			for _, r := range s.Recipes {
-				<div class="crafted-by-recipe space-y-2" data-craft-recipe="1">
+				<div class="crafted-by-recipe space-y-2" data-craft-recipe="1" if sectionProvenanceInline(ctx) {
+					data-skill-level-source={ r.LearnableSkillSource }
+					data-skill-threshold-source={ r.SkillThresholdSource }
+				}>
 					<p class="text-sm">
 						@detailRecordLink(r.RecipeSpell.Href, r.RecipeSpell.Name, r.RecipeSpell.Quality)
 						{ " " }
@@ -624,17 +543,6 @@ templ ItemCraftedBySection(s ItemCraftedByVM) {
 							<span> yellow { fmt.Sprintf("%d", r.YellowSkill) }</span>
 							<span> · grey { fmt.Sprintf("%d", r.GreySkill) }</span>
 						</p>
-						if r.LearnableSkillSource != "" || r.SkillThresholdSource != "" {
-							<details class="record-inline-prov text-xs text-base-content/65">
-								<summary>Sources</summary>
-								if r.LearnableSkillSource != "" {
-									<span class="font-mono">skill level source: { r.LearnableSkillSource }</span>
-								}
-								if r.SkillThresholdSource != "" {
-									<span class="font-mono"> · { r.SkillThresholdSource }</span>
-								}
-							</details>
-						}
 					</div>
 					if len(r.TrainerNPCs) > 0 {
 						<p class="text-xs text-base-content/80">
@@ -817,7 +725,7 @@ templ spellTrainersProvenance(t SpellTrainersVM) {
 			if t.LayerBuildsText != "" {
 				<span class="font-mono text-xs">{ t.LayerBuildsText }</span>
 			}
-			<span>synthesized trainer services (oracle:synth-trainer; per-row derivation + source layers; annot:foreverfraddons — Data from foreverfraddons/forever-db (GPL-3.0; CC BY-SA 4.0 parts) / world:eglink — Data from Efficient Games (https://efficient.games), licensed under CC BY 4.0; not a client-verified complete class-trainer census). Cost key: copper. Zone/coords only when held (world:questie spawn points); — means not held.</span>
+			<span>synthesized trainer services (oracle:synth-trainer; per-row derivation + source layers; annot:foreverfraddons — Data from foreverfraddons/forever-db (GPL-3.0; CC BY-SA 4.0 parts) / world:eglink — Data from Efficient Games (https://efficient.games), licensed under CC BY 4.0; not a client-verified complete class-trainer census). Cost key: copper. Zone/coords only when held (verified map coordinates); — means not held.</span>
 		</p>
 		<ul class="space-y-0.5">
 			for _, r := range t.Rows {
@@ -1002,33 +910,11 @@ templ SpellRecipeBooksSection(t SpellTrainersVM) {
 	}
 }
 
-templ sourceMapProvenance(s ItemSourceMapVM) {
-	<div class="text-xs space-y-1">
-		if s.CaptionProv != "" {
-			<p class="text-xs text-base-content/70">{ s.CaptionProv }</p>
-		}
-		if s.Build != "" {
-			<div class="font-mono">world:questie · build { s.Build }</div>
-		}
-	</div>
-}
-
-templ itemSourceMapEmpty(s ItemSourceMapVM) {
-	<details class="text-xs text-base-content/70">
-		<summary>Source map</summary>
-		<p>{ s.Caption }</p>
-	</details>
-}
-
 templ ItemSourceMapSection(s ItemSourceMapVM) {
-	if len(s.Maps) == 0 {
-		<section data-section="item-source-map" aria-labelledby="item-source-map-heading" class="text-xs text-base-content/70">
-			@itemSourceMapEmpty(s)
-		</section>
-	} else {
+	if len(s.Maps) > 0 {
 		<section id="item-source-map" data-section="item-source-map" aria-labelledby="item-source-map-heading" class="rec-sec sec-card space-y-3">
 			<div class="flex flex-wrap items-baseline justify-between gap-2">
-				<h2 id="item-source-map-heading" class="rec-h2">Source map</h2>
+				<h2 id="item-source-map-heading" class="rec-h2">NPC locations</h2>
 			</div>
 			<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,18rem),1fr));gap:1rem;">
 				for _, m := range s.Maps {
@@ -1036,41 +922,12 @@ templ ItemSourceMapSection(s ItemSourceMapVM) {
 				}
 			</div>
 			<p class="text-xs text-base-content/70">{ s.Caption }</p>
-			if s.Build != "" {
-				if sectionProvenanceInline(ctx) {
-					<details class="record-section-prov text-xs">
-						<summary>Sources &amp; provenance</summary>
-						@sourceMapProvenance(s)
-					</details>
-				} else {
-					{{ render.CollectPageProvExtra(ctx, "item-source-map-prov", sourceMapProvenance(s)) }}
-				}
-			}
 		</section>
 	}
 }
 
-templ spellTrainerMapProvenance(s SpellTrainerMapVM) {
-	<div class="text-xs space-y-1">
-		if s.Build != "" {
-			<div class="font-mono">world:questie · build { s.Build }</div>
-		}
-	</div>
-}
-
-templ spellTrainerMapEmpty(s SpellTrainerMapVM) {
-	<details class="text-xs text-base-content/70">
-		<summary>Trainer map</summary>
-		<p>{ s.Caption }</p>
-	</details>
-}
-
 templ SpellTrainerMapSection(s SpellTrainerMapVM) {
-	if len(s.Maps) == 0 {
-		<section data-section="spell-trainer-map" aria-labelledby="spell-trainer-map-heading" class="text-xs text-base-content/70">
-			@spellTrainerMapEmpty(s)
-		</section>
-	} else {
+	if len(s.Maps) > 0 {
 		<section id="spell-trainer-map" data-section="spell-trainer-map" aria-labelledby="spell-trainer-map-heading" class="rec-sec sec-card space-y-3">
 			<div class="flex flex-wrap items-baseline justify-between gap-2">
 				<h2 id="spell-trainer-map-heading" class="rec-h2">Trainer locations</h2>
@@ -1081,23 +938,7 @@ templ SpellTrainerMapSection(s SpellTrainerMapVM) {
 				}
 			</div>
 			if s.Caption != "" {
-				{{ head, tail := splitTrainerMapCaption(s.Caption) }}
-				<details class="record-map-caption text-xs text-base-content/75">
-					<summary class="cursor-pointer select-none text-xs">{ head }</summary>
-					if tail != "" {
-						<p class="text-xs text-base-content/75 pt-1">{ tail }</p>
-					}
-				</details>
-			}
-			if s.Build != "" {
-				if sectionProvenanceInline(ctx) {
-					<details class="record-section-prov text-xs">
-						<summary>Sources &amp; provenance</summary>
-						@spellTrainerMapProvenance(s)
-					</details>
-				} else {
-					{{ render.CollectPageProvExtra(ctx, "spell-trainer-map-prov", spellTrainerMapProvenance(s)) }}
-				}
+				<p class="text-xs text-base-content/70">{ s.Caption }</p>
 			}
 		</section>
 	}

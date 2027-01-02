@@ -152,15 +152,15 @@ func TestScheduleHTMLRenderOutsideProvenanceDrawer(t *testing.T) {
 	if ddoc.Find("details #client-schedule-dates").Length() != 0 {
 		t.Errorf("schedule section must not be nested inside a details drawer")
 	}
-	prov := ddoc.Find("#client-schedule-dates details.prov-drawer")
-	if prov.Length() != 1 {
-		t.Fatalf("schedule provenance drawer count = %d, want 1", prov.Length())
+	if n := ddoc.Find("#client-schedule-dates details.prov-drawer").Length(); n != 0 {
+		t.Fatalf("schedule prov-drawer count = %d, want 0", n)
 	}
-	if prov.AttrOr("open", "") != "" {
-		t.Errorf("schedule provenance drawer must be closed by default")
+	prov := ddoc.Find("#client-schedule-dates details")
+	if prov.Length() != 1 || prov.AttrOr("open", "") != "" {
+		t.Fatalf("schedule notes drawer count/open = %d/%q, want 1 closed drawer", prov.Length(), prov.AttrOr("open", ""))
 	}
 	ptxt := prov.Text()
-	for _, want := range []string{"1.60.1.71619", "every year", "not held", "client"} {
+	for _, want := range []string{"every year", "not held", "Schedule notes"} {
 		if !strings.Contains(ptxt, want) {
 			t.Errorf("schedule provenance drawer missing %q", want)
 		}

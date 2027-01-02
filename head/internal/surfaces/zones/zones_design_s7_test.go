@@ -239,12 +239,12 @@ func TestZoneDetailS7BMapExplorerContract(t *testing.T) {
 	if n := chk[0].Find(`a[href^="/quests/"]`).Length(); n != 14 {
 		t.Errorf("checklist quest links = %d, want 14", n)
 	}
-	fdraw := zoneS7FindDetails(doc, "Fields & provenance")
+	fdraw := zoneS7FindDetails(doc, "Fields")
 	if len(fdraw) != 1 {
-		t.Fatalf("Fields & provenance details count = %d, want 1", len(fdraw))
+		t.Fatalf("Fields details count = %d, want 1", len(fdraw))
 	}
 	if _, hasOpen := fdraw[0].Attr("open"); hasOpen {
-		t.Error("Fields & provenance drawer must be closed by default")
+		t.Error("Fields drawer must be closed by default")
 	}
 	allFields := doc.Find("tr[data-field]").Length()
 	inDrawer := fdraw[0].Find("tr[data-field]").Length()
@@ -292,7 +292,7 @@ func TestZoneDetailS7BOmitsEmptyDungeonsCard(t *testing.T) {
 		t.Error("empty right column should collapse map-split-b to one column")
 	}
 	// Drawers still render honest zero-count summaries.
-	for _, sum := range []string{"Zone quest checklist", "NPCs in this zone (0)", "Objects in this zone (0)", "Fields & provenance"} {
+	for _, sum := range []string{"Zone quest checklist", "NPCs in this zone (0)", "Objects in this zone (0)", "Fields"} {
 		if len(zoneS7FindDetails(doc, sum)) != 1 {
 			t.Errorf("missing %q drawer on empty zone", sum)
 		}

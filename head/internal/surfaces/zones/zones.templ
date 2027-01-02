@@ -360,10 +360,6 @@ templ zoneRareSection(vm DetailViewModel) {
 	if vm.RareOverlayOn {
 		<section data-section="zone-rare-pins" class="space-y-2" aria-label="Listed rare NPCs on this zone">
 			<h2 class="text-xs font-mono uppercase tracking-wider text-base-content/70">Listed rare NPCs ({ fmt.Sprintf("%d", len(vm.RarePins)) })</h2>
-			<details class="prov-drawer text-xs">
-				<summary class="cursor-pointer font-medium text-base-content/70">Rare pin source</summary>
-				<p class="mt-1 rmeta text-xs text-base-content/75" style="text-wrap: pretty;">{ vm.RareLayerNote }</p>
-			</details>
 			if len(vm.RarePins) > 0 {
 				<ul class="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-xs">
 					for _, p := range vm.RarePins {
@@ -382,10 +378,6 @@ templ zoneServiceSection(vm DetailViewModel) {
 	if vm.MapLayers == "services" {
 		<section data-section="zone-service-pins" class="space-y-2" aria-label="Service NPCs on this zone">
 			<h2 class="text-xs font-mono uppercase tracking-wider text-base-content/70">Service NPCs</h2>
-			<details class="prov-drawer text-xs">
-				<summary class="cursor-pointer font-medium text-base-content/70">Service pin source</summary>
-				<p class="mt-1 rmeta text-xs text-base-content/75" style="text-wrap: pretty;">{ vm.ServiceProvText }</p>
-			</details>
 			if len(vm.ServicePins) > 0 {
 				<p class="text-xs text-base-content/75">
 					{ fmt.Sprintf("Showing %d of %d service NPCs with verified positions on this zone (1 point per NPC)", len(vm.ServicePins), vm.ServiceTotal) }
@@ -415,11 +407,6 @@ templ zoneServiceSection(vm DetailViewModel) {
 						</tbody>
 					</table>
 				</div>
-			} else {
-				<details class="prov-drawer text-xs">
-					<summary class="cursor-pointer font-medium text-base-content/70">Service pin source</summary>
-					<p class="mt-1 empty-note text-xs text-base-content/70">0 service NPCs with world:questie positions on this zone</p>
-				</details>
 			}
 		</section>
 	}
@@ -539,17 +526,6 @@ templ zoneMapToolbar(vm DetailViewModel) {
 
 templ zoneSpawnDrawers(vm DetailViewModel) {
 	if vm.SpawnLayerEnabled {
-		if vm.SpawnLayerCaption != "" {
-			<details class="prov-drawer zn-drawer">
-				<summary>Map layers &amp; pins</summary>
-				<div class="zn-drawer-body">
-					<p class="rmeta zn-drawer-note" style="text-wrap: pretty;">{ vm.SpawnLayerCaption }</p>
-					if vm.PinNote != "" {
-						<p class="rmeta zn-drawer-note" style="text-wrap: pretty;">{ vm.PinNote }</p>
-					}
-				</div>
-			</details>
-		}
 		if vm.MapLayers != "services" {
 			<section data-section="zone-spawn-pins" class="zn-spawn-drawer" aria-label="Plotted zone spawn pins">
 				<details class="zn-drawer">
@@ -644,15 +620,6 @@ templ ZoneMap(vm DetailViewModel) {
 			@zonePinNotices(vm)
 			<figcaption class="text-xs text-base-content/70 space-y-1">
 				<div>Map: { vm.Name }</div>
-				<details class="prov-drawer text-xs">
-					<summary class="cursor-pointer font-medium text-base-content/70">Map art provenance</summary>
-					<p class="mt-1">
-						Map art: { vm.Name } — client sidecar (display-only)
-						if vm.TargetBuild != "" {
-							<span> · build { vm.TargetBuild }</span>
-						}
-					</p>
-				</details>
 			</figcaption>
 		</figure>
 	} else {
@@ -724,10 +691,6 @@ templ zoneDungeonsCard(vm DetailViewModel) {
 							<li>
 								@render.RecordLink(d.Href, d.Name, nil)
 								<span class="zn-meta-inline">(entrance on this map, derived)</span>
-								<details class="prov-drawer zn-inline-prov">
-									<summary>Derived entrance source</summary>
-									<p class="mt-1 font-mono">annot:cjber</p>
-								</details>
 							</li>
 						}
 					</ul>
@@ -767,9 +730,8 @@ templ zoneNPCDrawer(vm DetailViewModel) {
 		<summary>NPCs in this zone ({ fmt.Sprintf("%d", len(vm.NPCs)) })</summary>
 		<div class="zn-drawer-body">
 			if len(vm.NPCs) == 0 {
-				<p class="empty-note zn-drawer-note">No NPCs recorded in this zone — no NPC zone statements in { vm.RosterSource }.</p>
+				<p class="empty-note zn-drawer-note">No NPCs recorded in this zone.</p>
 			} else {
-				<p class="zn-roster-source">Source: { vm.RosterSource }</p>
 				<ul class="zn-roster" aria-label="NPC roster">
 					for _, n := range vm.NPCs {
 						<li>
@@ -790,9 +752,8 @@ templ zoneObjectsDrawer(vm DetailViewModel) {
 		<summary>Objects in this zone ({ fmt.Sprintf("%d", len(vm.Objects)) })</summary>
 		<div class="zn-drawer-body">
 			if len(vm.Objects) == 0 {
-				<p class="empty-note zn-drawer-note">No objects recorded in this zone — no object zone statements in { vm.RosterSource }.</p>
+				<p class="empty-note zn-drawer-note">No objects recorded in this zone.</p>
 			} else {
-				<p class="zn-roster-source">Source: { vm.RosterSource }</p>
 				<ul class="zn-roster" aria-label="Object roster">
 					for _, o := range vm.Objects {
 						<li>
@@ -809,21 +770,9 @@ templ zoneObjectsDrawer(vm DetailViewModel) {
 }
 
 templ zoneFieldsDrawer(vm DetailViewModel) {
-	<details class="prov-drawer zn-drawer">
-		<summary>Fields &amp; provenance</summary>
-		<div class="zn-drawer-body zn-prov-body">
-			if vm.TargetBuild != "" {
-				<p>Build { vm.TargetBuild }</p>
-			}
-			if vm.State != "" {
-				<p>state { vm.State }</p>
-			}
-			if vm.UIMapText != "" {
-				<p>{ vm.UIMapText }</p>
-			}
-			if vm.LevelNote != "" {
-				<p>Level: { vm.LevelText } ({ vm.LevelNote })</p>
-			}
+	<details class="zn-drawer">
+		<summary>Fields</summary>
+		<div class="zn-drawer-body">
 			<section aria-label="Record fields" class="zn-fields">
 				<div class="zn-tablewrap">
 					<table class="table table-sm zn-table zn-fields-table">
@@ -835,9 +784,6 @@ templ zoneFieldsDrawer(vm DetailViewModel) {
 						</thead>
 						<tbody>
 							for _, f := range vm.Fields {
-								if f.HasProv {
-									@render.ProvenanceDrawer(f.ProvRow, f.Statements)
-								}
 								<tr class="border-neutral align-top" data-field={ f.Property }>
 									<th class="font-medium text-xs text-base-content/80">{ f.Label }</th>
 									<td class="text-sm">
@@ -995,12 +941,6 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 							}
 						</div>
 						@zoneMapToolbar(vm)
-						if vm.PinNote != "" && !vm.SpawnLayerEnabled {
-							<details class="prov-drawer zn-inline-prov">
-								<summary>Map pin source</summary>
-								<p class="rmeta zn-drawer-note" style="text-wrap: pretty;">{ vm.PinNote }</p>
-							</details>
-						}
 					</section>
 				</div>
 				if zoneHasRightColumn(vm) {

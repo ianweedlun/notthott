@@ -24,7 +24,7 @@ func detailSectionAnchors(vm DetailViewModel) []DetailAnchor {
 		if vm.QuestRewards != nil {
 			add("#quest-rewards", "Rewards")
 		}
-		if vm.QuestLocations != nil {
+		if vm.QuestLocations != nil && len(vm.QuestLocations.Maps) > 0 {
 			add("#quest-locations", "Quest locations")
 		}
 		if vm.QuestSteps != nil {
@@ -76,6 +76,12 @@ func detailSectionAnchors(vm DetailViewModel) []DetailAnchor {
 		return nil
 	}
 	return out
+}
+
+// locationsSectionHasContent reports whether LocationsSection renders its
+// <section> (and any npc #npc-locations anchor) for this view model.
+func locationsSectionHasContent(sec LocationsSectionVM) bool {
+	return len(sec.Rows) > 0 || sec.VendorLink != nil || len(sec.InteriorLinks) > 0
 }
 
 // questEndpointFields returns the visible Given by / Finished by field rows

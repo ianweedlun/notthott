@@ -115,31 +115,7 @@ templ BrowsePage(meta render.PageMeta, vm BrowseViewModel) {
 						}
 					</tbody>
 				</table>
-				<p class="rmeta ti-gap">How-to-earn is not recorded in this build — see Notes &amp; provenance below.</p>
-				<details class="ti-drawer prov-drawer">
-					<summary>Notes &amp; provenance</summary>
-					<div>
-						<p class="rmeta">
-							Display names drop the game's "%s" character-name token — no character name is invented. The original strings are listed under "Raw game title strings". How-to-earn is not recorded: CharTitles in this build holds no quest or unlock column, so no quest link can be shown. Client build 1.60.1.71619.
-						</p>
-						<p class="rmeta">
-							How to earn: not recorded for every title on this page (CharTitles holds no quest or unlock column in this build).
-						</p>
-					</div>
-				</details>
-				<details class="ti-drawer prov-drawer">
-					<summary>Raw game title strings</summary>
-					<div>
-						<p class="rmeta">
-							The game data stores a "%s" token where the character name goes. The labels above drop that token; the original strings are kept here unchanged.
-						</p>
-						<ul>
-							for _, item := range vm.Items {
-								<li data-raw-title-id={ item.ID }>{ item.Name }</li>
-							}
-						</ul>
-					</div>
-				</details>
+				<p class="rmeta ti-gap">How-to-earn is not recorded in this build.</p>
 			} else if vm.HasFilters {
 				<div class="ti-empty">
 					<p class="rmeta"><strong>0</strong> results matching these filters</p>
@@ -195,14 +171,8 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 					}
 				</p>
 			</div>
-			<details class="prov-drawer text-xs">
-				<summary class="cursor-pointer select-none text-sm font-medium">How to earn — not recorded</summary>
-				<div class="mt-2">
-					<p class="text-sm text-base-content/75">{ vm.HowToEarnGap }</p>
-				</div>
-			</details>
 			<section class="space-y-3" id="fields">
-				<h2 class="text-lg font-semibold">Fields &amp; provenance</h2>
+				<h2 class="text-lg font-semibold">Fields</h2>
 				if len(vm.Fields) == 0 {
 					<p class="empty-note text-sm text-base-content/70">No statement rows are recorded for this title in the pinned export.</p>
 				} else {
@@ -217,7 +187,6 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 							</thead>
 							<tbody>
 								for _, f := range vm.Fields {
-									@render.ProvenanceDrawer(f.ProvRow, f.Stmts)
 									<tr data-field={ f.Property }>
 										<td class="font-mono text-xs">{ f.Label }</td>
 										<td class="text-sm">
@@ -233,9 +202,6 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 							</tbody>
 						</table>
 					</div>
-					<p class="text-xs text-base-content/65">
-						Expand a row for details.
-					</p>
 				}
 			</section>
 			<div class="flex flex-wrap items-center gap-3 text-sm">

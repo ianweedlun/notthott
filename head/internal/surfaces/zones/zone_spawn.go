@@ -179,54 +179,44 @@ func zoneSpawnLayerLabel(items ...[]zoneSpawnItem) string {
 	return zoneSpawnDataLayer
 }
 
-// zoneSpawnPinNote builds the map pin provenance sentence for loaded spawn data.
-func zoneSpawnPinNote(mode, layer string, zoneID int64, npcTotal, objTotal int) string {
+// zoneSpawnPinNote builds the clean map pin note for loaded spawn data (no layer names).
+func zoneSpawnPinNote(mode, _ string, zoneID int64, npcTotal, objTotal int) string {
 	switch mode {
 	case zoneSpawnModeNone:
-		return fmt.Sprintf("Dungeon/vendor pins on zone %d only (map_layers=none turns off community spawn layers).", zoneID)
+		return fmt.Sprintf("Dungeon entrance and vendor pins on zone %d only (spawn pins turned off).", zoneID)
 	case zoneSpawnModeObj:
-		if objTotal == 0 {
-			return fmt.Sprintf("Dungeon/vendor pins plus 0 objects with %s spawn points in held layers on zone %d.", layer, zoneID)
-		}
-		return fmt.Sprintf("Dungeon/vendor pins plus %s object spawn layer on zone %d; positions from held community/questie layer (not client DB2 pins).", layer, zoneID)
+		return fmt.Sprintf("Dungeon entrance and vendor pins plus %d known object spawn locations on zone %d.", objTotal, zoneID)
 	case zoneSpawnModeBoth:
-		if npcTotal == 0 && objTotal == 0 {
-			return fmt.Sprintf("Dungeon/vendor pins plus 0 NPCs with %s spawn points in held layers and 0 object spawn records on zone %d.", layer, zoneID)
-		}
-		return fmt.Sprintf("Dungeon/vendor pins plus %s NPC and object spawn layers on zone %d; positions from held community/questie layer (not client DB2 pins).", layer, zoneID)
+		return fmt.Sprintf("Dungeon entrance and vendor pins plus %d known NPC and object spawn records on zone %d.", npcTotal+objTotal, zoneID)
 	default: // npc
-		if npcTotal == 0 {
-			return fmt.Sprintf("Dungeon/vendor pins plus 0 NPCs with %s spawn points in held layers on zone %d.", layer, zoneID)
-		}
-		return fmt.Sprintf("Dungeon/vendor pins plus %s NPC spawn layer on zone %d; positions from held community/questie layer (not client DB2 pins).", layer, zoneID)
+		return fmt.Sprintf("Dungeon entrance and vendor pins plus %d known NPC spawn records on zone %d.", npcTotal, zoneID)
 	}
 }
 
-// zoneSpawnMapCaption builds the caption directly beneath the map. When
-// map_layers=none it reports the dungeon/vendor pin count from basePinCount.
-func zoneSpawnMapCaption(mode, layer string, basePinCount int, npcDrawn, npcTotal, npcPoints, objDrawn, objTotal, objPoints int) string {
+// zoneSpawnMapCaption builds the caption directly beneath the map in clean game language.
+func zoneSpawnMapCaption(mode, _ string, basePinCount int, npcDrawn, npcTotal, npcPoints, objDrawn, objTotal, objPoints int) string {
 	switch mode {
 	case zoneSpawnModeNone:
-		return fmt.Sprintf("Map layers: spawn layers off — showing %d dungeon/vendor pins only", basePinCount)
+		return fmt.Sprintf("Map: spawn layers off — showing %d dungeon/vendor pins only", basePinCount)
 	case zoneSpawnModeObj:
-		return fmt.Sprintf("Map layers: object spawns — %d of %d distinct objects drawn (%s; 1 representative point per object; %d total point spawns in held layer)", objDrawn, objTotal, layer, objPoints)
+		return fmt.Sprintf("Object spawns — %d of %d distinct objects drawn (1 representative point per object; %d spawn locations total)", objDrawn, objTotal, objPoints)
 	case zoneSpawnModeBoth:
-		return fmt.Sprintf("Map layers: NPC and object spawns — %d of %d distinct NPCs and %d of %d distinct objects drawn (%s; 1 representative point per record; %d NPC and %d object point spawns in held layer)", npcDrawn, npcTotal, objDrawn, objTotal, layer, npcPoints, objPoints)
+		return fmt.Sprintf("NPC and object spawns — %d of %d distinct NPCs and %d of %d distinct objects drawn (1 representative point per record; %d NPC and %d object spawn locations)", npcDrawn, npcTotal, objDrawn, objTotal, npcPoints, objPoints)
 	default:
-		return fmt.Sprintf("Map layers: NPC spawns — %d of %d distinct NPCs drawn (%s; 1 representative point per NPC; %d total point spawns in held layer)", npcDrawn, npcTotal, layer, npcPoints)
+		return fmt.Sprintf("NPC spawns — %d of %d distinct NPCs drawn (1 representative point per NPC; %d spawn locations total)", npcDrawn, npcTotal, npcPoints)
 	}
 }
 
 // zoneSpawnTableSummary builds the <summary> count caption for the companion
 // table. The first integer after "Showing" is always the plotted row count.
-func zoneSpawnTableSummary(mode, layer string, npcDrawn, npcTotal, objDrawn, objTotal int) string {
+func zoneSpawnTableSummary(mode, _ string, npcDrawn, npcTotal, objDrawn, objTotal int) string {
 	switch mode {
 	case zoneSpawnModeObj:
-		return fmt.Sprintf("Showing %d of %d distinct object records with %s spawn points on this zone (1 representative point per record)", objDrawn, objTotal, layer)
+		return fmt.Sprintf("Showing %d of %d distinct object records with spawn points on this zone (1 representative point per record)", objDrawn, objTotal)
 	case zoneSpawnModeBoth:
-		return fmt.Sprintf("Showing %d of %d distinct NPC and object records with %s spawn points on this zone (1 representative point per record)", npcDrawn+objDrawn, npcTotal+objTotal, layer)
+		return fmt.Sprintf("Showing %d of %d distinct NPC and object records with spawn points on this zone (1 representative point per record)", npcDrawn+objDrawn, npcTotal+objTotal)
 	default:
-		return fmt.Sprintf("Showing %d of %d distinct NPC records with %s spawn points on this zone (1 representative point per record)", npcDrawn, npcTotal, layer)
+		return fmt.Sprintf("Showing %d of %d distinct NPC records with spawn points on this zone (1 representative point per record)", npcDrawn, npcTotal)
 	}
 }
 

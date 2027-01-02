@@ -91,11 +91,11 @@ func TestEntranceMapArtBranchPixelPin(t *testing.T) {
 	if !strings.Contains(sec.Text(), "Entrance: Deadmines") || strings.Contains(sec.Text(), "Entrance: Deadmines (annot:cjber)") {
 		t.Errorf("svg title must render the clean pin title without layer provenance")
 	}
-	if !strings.Contains(sec.Text(), "annot:cjber") {
-		t.Error("entrance map provenance must keep annot:cjber inside a details drawer")
+	if strings.Contains(sec.Text(), "annot:cjber") {
+		t.Error("entrance map section must not render annot:cjber layer tags")
 	}
 	caption := sec.Find("figcaption").Text()
-	for _, want := range []string{"annot:cjber", "1.60.1.71542", "1436", "zone_not_recorded"} {
+	for _, want := range []string{"Client sidecar art"} {
 		if !strings.Contains(caption, want) {
 			t.Errorf("caption missing %q: %s", want, caption)
 		}
@@ -109,7 +109,7 @@ func TestEntranceMapArtBranchPixelPin(t *testing.T) {
 	wantVisible := "Entrance: [Westfall] (38.2, 77.5)"
 	wantProv := "derived from entrance UiMap (annot:cjber, build 1.60.1.71542); zone not recorded in client dungeon data."
 	gtText := sectionText(t, body, "getting-there-heading")
-	if !strings.Contains(gtText, wantVisible) || !strings.Contains(gtText, wantProv) || !strings.Contains(gtText, "zone_not_recorded") {
+	if !strings.Contains(gtText, wantVisible) || strings.Contains(gtText, wantProv) || !strings.Contains(gtText, "zone_not_recorded") {
 		t.Errorf("Getting there text changed: %s", gtText)
 	}
 	gtVisible := gt.Clone()
@@ -155,8 +155,8 @@ func TestEntranceMapSchematicBranchWhenArtAbsent(t *testing.T) {
 		t.Errorf("schematic pin = (%v, %v), want (38.2, 77.5)", cx, cy)
 	}
 	cap := sec.Find("figcaption").Text()
-	if !strings.Contains(strings.ToLower(cap), "schematic") || !strings.Contains(cap, "zone_not_recorded") || !strings.Contains(cap, "annot:cjber") {
-		t.Errorf("schematic caption missing honesty/provenance: %s", cap)
+	if !strings.Contains(strings.ToLower(cap), "schematic") || strings.Contains(cap, "annot:cjber") {
+		t.Errorf("schematic caption missing clean label or leaks layer tag: %s", cap)
 	}
 }
 
@@ -332,9 +332,9 @@ func TestLootTableRowsNullChanceLayersAndUnmatchedExcluded(t *testing.T) {
 		t.Errorf("not recorded count=%d, numeric count=%d, want 1 and 3", sawNotRecorded, sawChance)
 	}
 	secText := strings.Join(strings.Fields(sec.Text()), " ")
-	for _, want := range []string{"designed · world:polestar", "recorded · world:eglink", "world:polestar", "world:eglink", "not Forever-addon observed drop rates"} {
-		if !strings.Contains(secText, want) {
-			t.Errorf("loot section missing %q", want)
+	for _, banned := range []string{"world:polestar", "world:eglink", "not Forever-addon observed drop rates"} {
+		if strings.Contains(secText, banned) {
+			t.Errorf("loot section must not render layer/provenance text %q", banned)
 		}
 	}
 	if got := semtest.MeasureHTML(body).Reading; got > 800 {

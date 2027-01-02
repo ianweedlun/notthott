@@ -479,12 +479,9 @@ table.dungeons-fields-table th, table.dungeons-fields-table td { overflow-wrap: 
 							} else {
 								<p class="dg-g-line">{ vm.Entrance.PlainText }</p>
 							}
-							if vm.Entrance.ProvNote != "" || vm.Entrance.UIMapText != "" || vm.Entrance.GapToken != "" {
-								<details class="prov-drawer">
-									<summary>Entrance source</summary>
-									if vm.Entrance.ProvNote != "" {
-										<p>{ vm.Entrance.ProvNote }</p>
-									}
+							if vm.Entrance.UIMapText != "" || vm.Entrance.GapToken != "" {
+								<details class="text-xs">
+									<summary>Entrance details</summary>
 									if vm.Entrance.UIMapText != "" {
 										<p>{ vm.Entrance.UIMapText }</p>
 									}
@@ -506,20 +503,7 @@ table.dungeons-fields-table th, table.dungeons-fields-table td { overflow-wrap: 
 												<circle cx={ vm.EntranceMap.CX } cy={ vm.EntranceMap.CY } r={ vm.EntranceMap.PinR } fill="#5eb98a" fill-opacity="0.35" stroke="#5eb98a" stroke-width="3"/>
 											</svg>
 										</div>
-										<figcaption class="dg-map-figcap">
-											<details class="prov-drawer">
-												<summary>Map source</summary>
-												<p>
-													{ vm.EntranceMap.CaptionPrefix } · UiMap { fmt.Sprint(vm.EntranceMap.UIMap) } · { vm.EntranceMap.Layer }
-													if vm.EntranceMap.Build != "" {
-														<span> · build { vm.EntranceMap.Build }</span>
-													}
-													if vm.EntranceMap.ZoneGap {
-														<span> · derived entrance source (gaps: zone_not_recorded)</span>
-													}
-												</p>
-											</details>
-										</figcaption>
+										<figcaption class="dg-map-figcap">{ vm.EntranceMap.CaptionPrefix }</figcaption>
 									</figure>
 								} else {
 									<figure class="dg-map-figure">
@@ -529,20 +513,7 @@ table.dungeons-fields-table th, table.dungeons-fields-table td { overflow-wrap: 
 												<circle cx={ vm.EntranceMap.CX } cy={ vm.EntranceMap.CY } r={ vm.EntranceMap.PinR } fill="#5eb98a" fill-opacity="0.35" stroke="#5eb98a" stroke-width="0.6"/>
 											</svg>
 										</div>
-										<figcaption class="dg-map-figcap">
-											<details class="prov-drawer">
-												<summary>Map source</summary>
-												<p>
-													{ vm.EntranceMap.CaptionPrefix } · UiMap { fmt.Sprint(vm.EntranceMap.UIMap) } · { vm.EntranceMap.Layer }
-													if vm.EntranceMap.Build != "" {
-														<span> · build { vm.EntranceMap.Build }</span>
-													}
-													if vm.EntranceMap.ZoneGap {
-														<span> · derived entrance source (gaps: zone_not_recorded)</span>
-													}
-												</p>
-											</details>
-										</figcaption>
+										<figcaption class="dg-map-figcap">{ vm.EntranceMap.CaptionPrefix }</figcaption>
 									</figure>
 								}
 							} else {
@@ -590,7 +561,7 @@ table.dungeons-fields-table th, table.dungeons-fields-table td { overflow-wrap: 
 									}
 								</tbody>
 							</table>
-							<details class="prov-drawer">
+							<details class="text-xs">
 								<summary>Boss matching notes</summary>
 								<p>Matched boss links use derived_name_match (exact-name match against world NPC names, not an identity claim); unmatched encounters have no NPC link and show — (no exact-name NPC match).</p>
 							</details>
@@ -655,14 +626,6 @@ table.dungeons-fields-table th, table.dungeons-fields-table td { overflow-wrap: 
 					if vm.FloorMap.ZoneHref != "" {
 						<p class="dg-floor-zone-row"><a class="dg-floor-zone-link" href={ templ.SafeURL(vm.FloorMap.ZoneHref) }>Open zone overview</a></p>
 					}
-					<details class="prov-drawer dg-drawer">
-						<summary>Where this map and these positions came from</summary>
-						<div class="dg-drawer-body">
-							<p class="dg-drawer-p">NPC positions: world:cmangos (world:cmangos creature_1_12_1), source commit c68b2b7a3a97381fc28310549fcd1949fffc32a9, license GPL-3.0 (CMaNGOS classic-db).</p>
-							<p class="dg-drawer-p">Map art: client:CASC WorldMap BLP, build 1.60.1.71619.</p>
-							<p class="dg-drawer-p">Map bounds: pfQuest (MIT).</p>
-						</div>
-					</details>
 				</section>
 			}
 
@@ -726,33 +689,13 @@ table.dungeons-fields-table th, table.dungeons-fields-table td { overflow-wrap: 
 						</div>
 					}
 				</div>
-				if len(vm.LootRows) > 0 {
-					<details class="prov-drawer dg-drawer">
-						<summary>Loot source layers &amp; provenance</summary>
-						<div class="dg-drawer-body">
-							<p class="dg-drawer-p">Loot and item sources (community layers)</p>
-							<p class="dg-drawer-p">Community item-source records (world:polestar, world:eglink, annot:dondata-quest-rates, annot:whatitdrops, community:foreverdb), not Forever-addon observed drop rates and not client-confirmed Forever loot.</p>
-							<p class="dg-drawer-p">Row Source values: Game data drop table, Recorded drop table, or Drop table (the repeated visible Source column is hidden and its raw basis/layer per row is listed below). When a measured drop rate is held for the same boss and item, it is shown instead of the game-data chance.</p>
-							for _, b := range lootBasisCounts(vm.LootRows) {
-								<p class="dg-drawer-mono">{ b }</p>
-							}
-						</div>
-					</details>
-				}
 			</section>
 
 			<div class="drawers-stack">
-				<details class="prov-drawer dg-drawer">
-					<summary>Data &amp; provenance</summary>
+				<details class="dg-drawer">
+					<summary>Fields</summary>
 					<div class="dg-drawer-body space-y-2">
-						if vm.TargetBuild != "" {
-							<p class="dg-drawer-p">Build { vm.TargetBuild }</p>
-						}
-						if vm.StatementCount > 0 {
-							<p class="dg-drawer-p">Statements: { fmt.Sprint(vm.StatementCount) }</p>
-						}
 						<section class="space-y-2" id="fields">
-							<h2 class="text-sm font-semibold">{ vm.FieldsHeading }</h2>
 							if len(vm.Fields) == 0 {
 								<p class="empty-note text-sm text-base-content/70">No field statements are recorded for this dungeon.</p>
 							} else {
@@ -767,9 +710,6 @@ table.dungeons-fields-table th, table.dungeons-fields-table td { overflow-wrap: 
 										</thead>
 										<tbody>
 											for _, f := range vm.Fields {
-												if f.HasProv {
-													@render.ProvenanceDrawer(f.ProvRow, f.Stmts)
-												}
 												<tr data-field={ f.Property }>
 													<td class="font-mono">{ f.Label }</td>
 													<td>{ f.Text }</td>
@@ -780,9 +720,6 @@ table.dungeons-fields-table th, table.dungeons-fields-table td { overflow-wrap: 
 										</tbody>
 									</table>
 								</div>
-								<p class="text-xs text-base-content/65">
-								Expand a row for details.
-								</p>
 							}
 						</section>
 					</div>

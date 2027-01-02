@@ -164,26 +164,20 @@ func TestSpellTrainerSectionsUseLayerBuilds(t *testing.T) {
 		t.Fatalf("missing spell-trainer-map section: %d", mp.Length())
 	}
 	mpText := mp.Text()
-	// The trainer map itself still renders; its caption keeps the questie
-	// layer/build context directly (not via the removed page provenance footer).
-	if want := "world:questie · build " + testQuestieBuild; !strings.Contains(mpText, want) {
-		t.Errorf("Trainer map caption missing questie pin %q: %q", want, mpText)
+	// Clean single-winner UI: the trainer map keeps its map pins, zone links and
+	// clean count caption, with zero layer/build provenance strings.
+	if !strings.Contains(mpText, "2 of 2 trainers mapped on these maps") {
+		t.Errorf("Trainer map caption missing clean trainer count caption: %q", mpText)
 	}
-	if strings.Contains(mpText, testSiteBuild) {
-		t.Errorf("Trainer map section still prints the site build %s: %q", testSiteBuild, mpText)
-	}
-	if strings.Contains(mpText, testPolestarBuild) {
-		t.Errorf("Trainer map section borrowed the world:polestar build %s: %q", testPolestarBuild, mpText)
+	if strings.Contains(mpText, "world:") || strings.Contains(mpText, testQuestieBuild) || strings.Contains(mpText, testPolestarBuild) || strings.Contains(mpText, testSiteBuild) {
+		t.Errorf("Trainer map section leaked layer/build provenance: %q", mpText)
 	}
 	fig := mp.Find("figure.record-map")
 	if fig.Length() != 1 {
 		t.Fatalf("expected 1 trainer map figure, got %d", fig.Length())
 	}
-	if want := "build " + testQuestieBuild; !strings.Contains(fig.Text(), want) {
-		t.Errorf("trainer map figure caption missing %q: %q", want, fig.Text())
-	}
-	if strings.Contains(fig.Text(), testSiteBuild) {
-		t.Errorf("trainer map figure caption still prints the site build: %q", fig.Text())
+	if !strings.Contains(fig.Text(), "2 pins") || strings.Contains(fig.Text(), "world:") || strings.Contains(fig.Text(), testQuestieBuild) || strings.Contains(fig.Text(), testSiteBuild) {
+		t.Errorf("trainer map figure caption must show clean pin count without layer/build pins: %q", fig.Text())
 	}
 }
 

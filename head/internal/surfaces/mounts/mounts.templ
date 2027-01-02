@@ -80,7 +80,7 @@ templ BrowsePage(meta render.PageMeta, vm BrowseViewModel) {
 				<summary>About speed and source data</summary>
 				<div>
 					<p>
-						Speed is derived from the mount type through the client capability chain (build 1.60.1.71619) and is not a stored statement; expand a mount for its statement rows and provenance drawers.
+						Speed is derived from the mount type through the client capability chain (build 1.60.1.71619) and is not a stored statement; expand a mount for its field values.
 						{ fmt.Sprintf("%d", vm.SpeedCount) } of { fmt.Sprintf("%d", vm.TotalAll) } mounts resolve a derived speed; { fmt.Sprintf("%d", vm.NameEmptyCount) } hold no client name.
 					</p>
 					<p>
@@ -254,10 +254,10 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 				</div>
 			</div>
 			<details class="rounded-box bg-base-200 border border-neutral px-4 py-2">
-				<summary class="cursor-pointer text-lg font-semibold">Fields &amp; provenance</summary>
+				<summary class="cursor-pointer text-lg font-semibold">Fields</summary>
 				<div class="space-y-3 mt-3">
 					<p class="rmeta text-xs text-base-content/70">
-						Speed is derived from the mount type (client 1.60.1.71619): mount type { vm.MountTypeID } → capability → speed aura (60% or 100%). It is not a stored statement and the raw statements stay below.
+						Speed is derived from the mount type (client 1.60.1.71619): mount type { vm.MountTypeID } → capability → speed aura (60% or 100%).
 					</p>
 					<section class="space-y-3" id="fields">
 						if len(vm.Fields) == 0 {
@@ -274,7 +274,6 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 									</thead>
 									<tbody>
 										for _, f := range vm.Fields {
-											@render.ProvenanceDrawer(f.ProvRow, f.Stmts)
 											<tr data-field={ f.Property }>
 												<td class="font-mono text-xs">{ f.Label }</td>
 												<td class="text-sm">
@@ -294,9 +293,6 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 									</tbody>
 								</table>
 							</div>
-							<p class="text-xs text-base-content/65">
-								Expand a row for details.
-							</p>
 						}
 					</section>
 				</div>

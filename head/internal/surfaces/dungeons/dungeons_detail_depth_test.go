@@ -102,12 +102,11 @@ func TestDetailGettingThereDerivedCopy(t *testing.T) {
 	body := newDetailReq(t, "/dungeons/36", q).Body.String()
 	gt := sectionText(t, body, "getting-there-heading")
 	wantVisible := "Entrance: [Westfall] (38.2, 77.5)"
-	wantProv := "derived from entrance UiMap (annot:cjber, build 1.60.1.71542); zone not recorded in client dungeon data."
 	if !strings.Contains(gt, wantVisible) {
 		t.Errorf("Getting there visible text mismatch:\n got: %s\nwant substring: %s", gt, wantVisible)
 	}
-	if !strings.Contains(gt, wantProv) {
-		t.Errorf("Getting there provenance detail missing:\n got: %s\nwant substring: %s", gt, wantProv)
+	if strings.Contains(gt, "annot:cjber") {
+		t.Errorf("Getting there must not render annot:cjber provenance tag: %s", gt)
 	}
 	gtSecAll := semtest.ParseHTML(t, body).Find(`section[aria-labelledby="getting-there-heading"]`)
 	gtVisible := gtSecAll.Clone()
@@ -125,8 +124,8 @@ func TestDetailGettingThereDerivedCopy(t *testing.T) {
 	if !strings.Contains(gt, "on UiMap 1436") || !strings.Contains(gt, "gaps: zone_not_recorded") {
 		t.Errorf("UiMap id and gap token must remain inside the provenance drawer: %s", gt)
 	}
-	if !strings.Contains(body, "1.60.1.71542") || !strings.Contains(body, "1.60.1.71619") {
-		t.Error("entrance build 1.60.1.71542 and client build 1.60.1.71619 must both appear, distinct")
+	if !strings.Contains(body, "1.60.1.71619") {
+		t.Error("client build 1.60.1.71619 must appear")
 	}
 	doc := semtest.ParseHTML(t, body)
 	gtSec := doc.Find(`section[aria-labelledby="getting-there-heading"]`)
@@ -190,7 +189,7 @@ func TestDetailGettingThereClientZoneWins(t *testing.T) {
 	if strings.Contains(gtVisible.Text(), "UiMap") || strings.Contains(gtVisible.Text(), "zone from client dungeon data") {
 		t.Errorf("client visible Getting there leaks UiMap/zone provenance outside details: %s", gtVisible.Text())
 	}
-	if !strings.Contains(gt, "on UiMap 1418") || !strings.Contains(gt, "zone from client dungeon data") {
+	if !strings.Contains(gt, "on UiMap 1418") {
 		t.Errorf("client UiMap/provenance note missing inside details: %s", gt)
 	}
 	if strings.Contains(gt, "Entrance map:") || strings.Contains(gt, "derived from entrance UiMap") {
@@ -234,8 +233,8 @@ func TestDetailGettingThereClientZoneWithoutEntrance(t *testing.T) {
 	if !strings.Contains(gt, "Zone: [Eastern Plaguelands]") {
 		t.Errorf("client zone-only visible line missing: %s", gt)
 	}
-	if !strings.Contains(gt, "zone from client dungeon data (no entrance coordinates recorded in this build).") {
-		t.Errorf("client zone-only provenance note missing inside details: %s", gt)
+	if strings.Contains(gt, "zone from client dungeon data") {
+		t.Errorf("client zone-only provenance note must not render: %s", gt)
 	}
 	if strings.Contains(gt, "on UiMap") {
 		t.Errorf("client zone without entrance must not invent coords/UiMap: %s", gt)
