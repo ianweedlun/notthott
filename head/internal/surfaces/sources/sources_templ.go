@@ -32,7 +32,7 @@ func sourcesStyle() templ.Component {
 		}
 		ctx = templ.InitializeContext(ctx)
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 1, "<style type=\"text/css\">\n\t\t.src-wrap { color: #e8e9ec; min-width: 0; }\n\t\t.src-head h1 { font-size: 24px; font-weight: 600; letter-spacing: -0.02em; margin: 0 0 6px; color: #e8e9ec; overflow-wrap: break-word; word-break: normal; }\n\t\t.src-sub { font-size: 14px; color: #b0b6be; margin: 0; overflow-wrap: break-word; word-break: normal; }\n\t\t.src-empty { background: #14161a; border: 1px solid #23262c; border-radius: 12px; padding: 16px; font-size: 14px; color: #e8e9ec; overflow-wrap: break-word; word-break: normal; }\n\t\t.src-empty p { margin: 0 0 8px; }\n\t\t.src-empty p:last-child { margin-bottom: 0; color: #b0b6be; }\n\t\t.src-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }\n\t\t@media (min-width: 800px) { .src-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }\n\t\t.src-card { background: #14161a; border: 1px solid #23262c; border-radius: 10px; padding: 12px; min-width: 0; display: flex; flex-direction: column; gap: 8px; }\n\t\t.src-name { font-size: 15px; font-weight: 600; color: #e8e9ec; margin: 0; overflow-wrap: break-word; word-break: normal; }\n\t\t.src-pillrow { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; min-width: 0; }\n\t\t.src-pill { display: inline-block; font-size: 12px; line-height: 1.4; color: #5eb98a; border: 1px solid #2e3239; border-radius: 999px; padding: 2px 8px; overflow-wrap: break-word; word-break: normal; }\n\t\t.src-stat-pill { color: #b0b6be; }\n\t\t.src-credit { font-size: 13px; color: #b0b6be; margin: 0; overflow-wrap: break-word; word-break: normal; }\n\t\t.src-repo { font-size: 12px; color: #8fb3e8; overflow-wrap: anywhere; word-break: break-word; }\n\t\t.src-repo:hover { color: #fff; text-decoration: underline; }\n\t\t.src-details { border-top: 1px solid #23262c; padding-top: 8px; min-width: 0; }\n\t\t.src-details > summary { cursor: pointer; font-size: 12px; color: #b0b6be; }\n\t\t.src-detailsbody { margin-top: 6px; font-size: 12px; line-height: 1.55; min-width: 0; }\n\t\t.src-detailsbody pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; margin: 0 0 8px; }\n\t\t.src-detailsbody p { margin: 0 0 8px; overflow-wrap: anywhere; word-break: normal; }\n\t\t.src-detailsbody p:last-child { margin-bottom: 0; }\n\t\t.src-section h2 { font-size: 16px; font-weight: 600; color: #e8e9ec; margin: 0 0 8px; overflow-wrap: break-word; word-break: normal; }\n\t\t.src-statgrid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }\n\t\t@media (min-width: 700px) { .src-statgrid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }\n\t\t.src-stat { background: #14161a; border: 1px solid #23262c; border-radius: 10px; padding: 12px; min-width: 0; }\n\t\t.src-statval { font-size: 20px; font-weight: 700; color: #5eb98a; font-variant-numeric: tabular-nums; margin: 0 0 2px; overflow-wrap: break-word; }\n\t\t.src-statlbl { font-size: 13px; color: #b0b6be; margin: 0; overflow-wrap: break-word; word-break: normal; }\n\t\t.src-tablewrap { overflow-x: auto; max-width: 100%; min-width: 0; background: #14161a; border: 1px solid #23262c; border-radius: 10px; }\n\t\t.src-table { width: 100%; border-collapse: collapse; font-size: 13px; }\n\t\t.src-table th { text-align: left; font-size: 12px; color: #9aa0a8; padding: 8px 10px; border-bottom: 1px solid #23262c; }\n\t\t.src-table td { padding: 8px 10px; border-bottom: 1px solid #23262c; color: #e8e9ec; vertical-align: top; overflow-wrap: break-word; word-break: normal; }\n\t\t.src-table tr:last-child td { border-bottom: 0; }\n\t\t.src-table a { color: #8fb3e8; }\n\t\t.src-confline { font-size: 14px; color: #b0b6be; margin: 0 0 10px; overflow-wrap: break-word; word-break: normal; }\n\t\t.src-confline strong { color: #e8e9ec; }\n\t\t.src-rowdetails > summary { cursor: pointer; font-size: 12px; color: #b0b6be; }\n\t\t.src-rowdetails pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; margin: 6px 0 0; }\n\t\t.src-raw { margin-top: 10px; }\n\t\t.src-raw > summary { cursor: pointer; font-size: 12px; color: #b0b6be; }\n\t\t.src-rawbody { margin-top: 6px; font-size: 12px; color: #b0b6be; }\n\t\t.src-rawbody pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; margin: 0; }\n\t</style>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 1, "<style type=\"text/css\">\n\t\t.sp .src-house.src-wrap { color: var(--ink); font-family: var(--serif); font-size: 16px; min-width: 0; }\n\t\t.sp .src-house .breadcrumbs { font-family: var(--sans); font-size: 12px; color: var(--ink-2); margin: 0 0 8px; padding: 0; }\n\t\t.sp .src-house .breadcrumbs a { color: var(--ink-2); text-decoration: none; }\n\t\t.sp .src-house .breadcrumbs a:hover { color: var(--gold-2); text-decoration: underline; }\n\t\t.sp .src-house .src-head h1 { font-family: var(--serif); font-size: 38px; font-weight: 700; line-height: 1.08; letter-spacing: -0.01em; margin: 6px 0 8px; color: var(--ink); overflow-wrap: break-word; word-break: normal; }\n\t\t@media (max-width: 1000px) { .sp .src-house .src-head h1 { font-size: 30px; } }\n\t\t.sp .src-house .src-sub { font-size: 16px; line-height: 1.5; color: var(--ink-2); margin: 0 0 6px; max-width: 68ch; overflow-wrap: break-word; word-break: normal; }\n\t\t.sp .src-house .src-empty { background: #1b1610; border: 1px solid var(--rule); border-radius: 3px; padding: 16px 18px; font-size: 15px; color: var(--ink); overflow-wrap: break-word; word-break: normal; }\n\t\t.sp .src-house .src-empty p { margin: 0 0 8px; }\n\t\t.sp .src-house .src-empty p:last-child { margin-bottom: 0; color: var(--ink-2); }\n\t\t.sp .src-house .src-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }\n\t\t@media (min-width: 900px) { .sp .src-house .src-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }\n\t\t.sp .src-house .src-card { background: #1b1610; border: 1px solid var(--rule); border-radius: 3px; padding: 14px 16px; min-width: 0; display: flex; flex-direction: column; gap: 8px; }\n\t\t.sp .src-house .src-name { font-family: var(--serif); font-size: 18px; font-weight: 700; line-height: 1.25; color: var(--ink); margin: 0; overflow-wrap: break-word; word-break: normal; }\n\t\t.sp .src-house .src-pillrow { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; min-width: 0; }\n\t\t.sp .src-house .src-pill { display: inline-block; font-family: var(--sans); font-size: 12px; line-height: 1.4; color: var(--gold-2); background: #221a12; border: 1px solid var(--rule-2); border-radius: 999px; padding: 2px 9px; overflow-wrap: break-word; word-break: normal; }\n\t\t.sp .src-house .src-stat-pill { color: var(--ink-2); }\n\t\t.sp .src-house .src-credit { font-size: 14.5px; line-height: 1.45; color: var(--ink); margin: 0; max-width: 68ch; overflow-wrap: break-word; word-break: normal; }\n\t\t.sp .src-house .src-repo { font-family: var(--mono); font-size: 12px; color: var(--link); overflow-wrap: anywhere; word-break: break-word; }\n\t\t.sp .src-house .src-repo:hover { color: var(--gold-2); text-decoration: underline; }\n\t\t.sp .src-house .src-details { border-top: 1px solid var(--rule); padding-top: 8px; min-width: 0; }\n\t\t.sp .src-house .src-details > summary { cursor: pointer; font-family: var(--sans); font-size: 12px; color: var(--ink-2); }\n\t\t.sp .src-house .src-detailsbody { margin-top: 8px; font-size: 13px; line-height: 1.55; min-width: 0; color: var(--ink); }\n\t\t.sp .src-house .src-detailsbody p { margin: 0 0 8px; font-size: 13px; overflow-wrap: anywhere; word-break: normal; }\n\t\t.sp .src-house .src-detailsbody p:last-child { margin-bottom: 0; }\n\t\t.sp .src-house .src-detailsbody pre, .sp .src-house .src-rowdetails pre, .sp .src-house .src-rawbody pre { white-space: pre-wrap; overflow-wrap: anywhere; overflow-x: auto; max-width: 100%; font-family: var(--mono); font-size: 12px; line-height: 1.5; color: var(--ink); background: #191410; border: 1px solid var(--rule); border-radius: 3px; padding: 8px 10px; margin: 0 0 8px; }\n\t\t.sp .src-house .src-section { margin-top: 8px; }\n\t\t.sp .src-house .src-section h2 { font-family: var(--serif); font-size: 22px; font-weight: 700; color: var(--ink); margin: 12px 0 10px; overflow-wrap: break-word; word-break: normal; }\n\t\t.sp .src-house .src-statgrid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }\n\t\t@media (min-width: 700px) { .sp .src-house .src-statgrid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }\n\t\t.sp .src-house .src-stat { background: #1b1610; border: 1px solid var(--rule); border-radius: 3px; padding: 12px 14px; min-width: 0; }\n\t\t.sp .src-house .src-statval { font-family: var(--serif); font-size: 24px; font-weight: 700; color: var(--gold); font-variant-numeric: tabular-nums; margin: 0 0 2px; overflow-wrap: break-word; }\n\t\t.sp .src-house .src-statlbl { font-size: 13px; color: var(--ink-2); margin: 0; overflow-wrap: break-word; word-break: normal; }\n\t\t.sp .src-house .src-tablewrap { overflow-x: auto; max-width: 100%; min-width: 0; background: transparent; border: 1px solid var(--rule); border-radius: 3px; }\n\t\t.sp .src-house .src-table, .sp .src-house table.src-table { display: table; width: 100%; border-collapse: collapse; font-size: 14.5px; color: var(--ink); background-color: transparent; background-image: none; }\n\t\t.sp .src-house .src-table > thead { display: table-header-group; }\n\t\t.sp .src-house .src-table > tbody { display: table-row-group; }\n\t\t.sp .src-house .src-table tr { display: table-row; }\n\t\t.sp .src-house .src-table th, .sp .src-house .src-table td { display: table-cell; }\n\t\t.sp .src-house .src-table th { text-align: left; font-family: var(--sans); font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-2); padding: 9px 12px; border: none; border-bottom: 1px solid var(--rule-2); background-color: transparent; }\n\t\t.sp .src-house .src-table td { padding: 9px 12px; border: none; border-bottom: 1px dotted var(--rule); color: var(--ink); vertical-align: top; overflow-wrap: break-word; word-break: normal; background-color: transparent; }\n\t\t.sp .src-house .src-table tr:last-child td { border-bottom: 0; }\n\t\t.sp .src-house .src-table a { color: var(--link); text-decoration: underline; }\n\t\t.sp .src-house .src-table code { font-family: var(--mono); font-size: 13px; color: var(--ink); }\n\t\t.sp .src-house .src-confline { font-size: 14px; line-height: 1.5; color: var(--ink-2); margin: 0 0 10px; max-width: 68ch; overflow-wrap: break-word; word-break: normal; }\n\t\t.sp .src-house .src-table td .src-confline { margin: 0 0 8px; font-size: 14px; }\n\t\t.sp .src-house .src-confline strong { color: var(--ink); }\n\t\t.sp .src-house .src-rowdetails { min-width: 0; }\n\t\t.sp .src-house .src-rowdetails > summary { cursor: pointer; font-family: var(--sans); font-size: 12px; color: var(--gold-2); }\n\t\t.sp .src-house .src-rowdetails pre { margin: 8px 0 0; }\n\t\t.sp .src-house .src-raw { margin-top: 10px; }\n\t\t.sp .src-house .src-raw > summary { cursor: pointer; font-family: var(--sans); font-size: 13px; color: var(--ink-2); }\n\t\t.sp .src-house .src-rawbody { margin-top: 8px; font-size: 12px; color: var(--ink-2); }\n\t\t.sp .src-house .src-rawbody pre { margin: 0; }\n\t</style>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -73,7 +73,7 @@ func SourcesPage(meta render.PageMeta, vm PageVM) templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 2, "<div class=\"space-y-5 src-wrap\" data-surface=\"sources\"><div class=\"breadcrumbs text-xs text-base-content/70\"><ul><li><a href=\"/\">Home</a></li><li>Sources &amp; provenance</li></ul></div><header class=\"src-head\"><h1>Sources &amp; provenance</h1><p class=\"src-sub\">Every upstream source behind Notthott's facts, with its license, pinned version, and coverage.</p></header>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 2, "<div class=\"space-y-5 src-wrap src-house\" data-surface=\"sources\"><div class=\"breadcrumbs text-xs text-base-content/70\"><ul><li><a href=\"/\">Home</a></li><li>Sources &amp; provenance</li></ul></div><header class=\"src-head\"><h1>Sources &amp; provenance</h1><p class=\"src-sub\">Every upstream source behind Notthott's facts, with its license, pinned version, and coverage.</p></header>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -95,7 +95,7 @@ func SourcesPage(meta render.PageMeta, vm PageVM) templ.Component {
 					var templ_7745c5c3_Var4 string
 					templ_7745c5c3_Var4, templ_7745c5c3_Err = templ.JoinStringErrs(src.Name)
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/sources/sources.templ`, Line: 80, Col: 39}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/sources/sources.templ`, Line: 92, Col: 39}
 					}
 					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var4))
 					if templ_7745c5c3_Err != nil {
@@ -108,7 +108,7 @@ func SourcesPage(meta render.PageMeta, vm PageVM) templ.Component {
 					var templ_7745c5c3_Var5 string
 					templ_7745c5c3_Var5, templ_7745c5c3_Err = templ.JoinStringErrs(src.License)
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/sources/sources.templ`, Line: 82, Col: 45}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/sources/sources.templ`, Line: 94, Col: 45}
 					}
 					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var5))
 					if templ_7745c5c3_Err != nil {
@@ -121,7 +121,7 @@ func SourcesPage(meta render.PageMeta, vm PageVM) templ.Component {
 					var templ_7745c5c3_Var6 string
 					templ_7745c5c3_Var6, templ_7745c5c3_Err = templ.JoinStringErrs(pluralCount(src.FileCount, "pinned file", "pinned files"))
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/sources/sources.templ`, Line: 83, Col: 105}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/sources/sources.templ`, Line: 95, Col: 105}
 					}
 					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var6))
 					if templ_7745c5c3_Err != nil {
@@ -134,7 +134,7 @@ func SourcesPage(meta render.PageMeta, vm PageVM) templ.Component {
 					var templ_7745c5c3_Var7 string
 					templ_7745c5c3_Var7, templ_7745c5c3_Err = templ.JoinStringErrs(pluralCount(int(src.RecordCount), "record archived", "records archived"))
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/sources/sources.templ`, Line: 84, Col: 120}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/sources/sources.templ`, Line: 96, Col: 120}
 					}
 					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var7))
 					if templ_7745c5c3_Err != nil {
@@ -147,7 +147,7 @@ func SourcesPage(meta render.PageMeta, vm PageVM) templ.Component {
 					var templ_7745c5c3_Var8 string
 					templ_7745c5c3_Var8, templ_7745c5c3_Err = templ.JoinStringErrs(src.CreditSummary)
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/sources/sources.templ`, Line: 86, Col: 49}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/sources/sources.templ`, Line: 98, Col: 49}
 					}
 					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var8))
 					if templ_7745c5c3_Err != nil {
@@ -165,7 +165,7 @@ func SourcesPage(meta render.PageMeta, vm PageVM) templ.Component {
 						var templ_7745c5c3_Var9 string
 						templ_7745c5c3_Var9, templ_7745c5c3_Err = templruntime.NewAttributeExpression(templ.SafeURL(src.RepoURL)).ResolveURL(ctx)
 						if templ_7745c5c3_Err != nil {
-							return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/sources/sources.templ`, Line: 88, Col: 62}
+							return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/sources/sources.templ`, Line: 100, Col: 62}
 						}
 						_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var9)
 						if templ_7745c5c3_Err != nil {
@@ -178,7 +178,7 @@ func SourcesPage(meta render.PageMeta, vm PageVM) templ.Component {
 						var templ_7745c5c3_Var10 string
 						templ_7745c5c3_Var10, templ_7745c5c3_Err = templ.JoinStringErrs(src.RepoURL)
 						if templ_7745c5c3_Err != nil {
-							return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/sources/sources.templ`, Line: 88, Col: 104}
+							return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/sources/sources.templ`, Line: 100, Col: 104}
 						}
 						_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var10))
 						if templ_7745c5c3_Err != nil {
@@ -196,7 +196,7 @@ func SourcesPage(meta render.PageMeta, vm PageVM) templ.Component {
 					var templ_7745c5c3_Var11 string
 					templ_7745c5c3_Var11, templ_7745c5c3_Err = templ.JoinStringErrs(src.OriginKey)
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/sources/sources.templ`, Line: 93, Col: 57}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/sources/sources.templ`, Line: 105, Col: 57}
 					}
 					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var11))
 					if templ_7745c5c3_Err != nil {
@@ -209,7 +209,7 @@ func SourcesPage(meta render.PageMeta, vm PageVM) templ.Component {
 					var templ_7745c5c3_Var12 string
 					templ_7745c5c3_Var12, templ_7745c5c3_Err = templ.JoinStringErrs(src.OriginFamily)
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/sources/sources.templ`, Line: 93, Col: 114}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/sources/sources.templ`, Line: 105, Col: 114}
 					}
 					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var12))
 					if templ_7745c5c3_Err != nil {
@@ -227,7 +227,7 @@ func SourcesPage(meta render.PageMeta, vm PageVM) templ.Component {
 						var templ_7745c5c3_Var13 string
 						templ_7745c5c3_Var13, templ_7745c5c3_Err = templ.JoinStringErrs(src.TrustTier)
 						if templ_7745c5c3_Err != nil {
-							return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/sources/sources.templ`, Line: 95, Col: 58}
+							return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/sources/sources.templ`, Line: 107, Col: 58}
 						}
 						_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var13))
 						if templ_7745c5c3_Err != nil {
@@ -246,7 +246,7 @@ func SourcesPage(meta render.PageMeta, vm PageVM) templ.Component {
 						var templ_7745c5c3_Var14 string
 						templ_7745c5c3_Var14, templ_7745c5c3_Err = templ.JoinStringErrs(src.AttributionText)
 						if templ_7745c5c3_Err != nil {
-							return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/sources/sources.templ`, Line: 98, Col: 37}
+							return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/sources/sources.templ`, Line: 110, Col: 37}
 						}
 						_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var14))
 						if templ_7745c5c3_Err != nil {
@@ -265,7 +265,7 @@ func SourcesPage(meta render.PageMeta, vm PageVM) templ.Component {
 						var templ_7745c5c3_Var15 string
 						templ_7745c5c3_Var15, templ_7745c5c3_Err = templ.JoinStringErrs(src.Notes)
 						if templ_7745c5c3_Err != nil {
-							return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/sources/sources.templ`, Line: 101, Col: 25}
+							return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/sources/sources.templ`, Line: 113, Col: 25}
 						}
 						_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var15))
 						if templ_7745c5c3_Err != nil {
@@ -290,7 +290,7 @@ func SourcesPage(meta render.PageMeta, vm PageVM) templ.Component {
 							var templ_7745c5c3_Var16 string
 							templ_7745c5c3_Var16, templ_7745c5c3_Err = templ.JoinStringErrs(snap.FilePath)
 							if templ_7745c5c3_Err != nil {
-								return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/sources/sources.templ`, Line: 108, Col: 28}
+								return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/sources/sources.templ`, Line: 120, Col: 28}
 							}
 							_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var16))
 							if templ_7745c5c3_Err != nil {
@@ -308,7 +308,7 @@ func SourcesPage(meta render.PageMeta, vm PageVM) templ.Component {
 								var templ_7745c5c3_Var17 string
 								templ_7745c5c3_Var17, templ_7745c5c3_Err = templ.JoinStringErrs(snap.SourceCommit)
 								if templ_7745c5c3_Err != nil {
-									return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/sources/sources.templ`, Line: 110, Col: 46}
+									return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/sources/sources.templ`, Line: 122, Col: 46}
 								}
 								_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var17))
 								if templ_7745c5c3_Err != nil {
@@ -327,7 +327,7 @@ func SourcesPage(meta render.PageMeta, vm PageVM) templ.Component {
 								var templ_7745c5c3_Var18 string
 								templ_7745c5c3_Var18, templ_7745c5c3_Err = templ.JoinStringErrs(snap.ClientBuild)
 								if templ_7745c5c3_Err != nil {
-									return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/sources/sources.templ`, Line: 113, Col: 51}
+									return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/sources/sources.templ`, Line: 125, Col: 51}
 								}
 								_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var18))
 								if templ_7745c5c3_Err != nil {
@@ -345,7 +345,7 @@ func SourcesPage(meta render.PageMeta, vm PageVM) templ.Component {
 							var templ_7745c5c3_Var19 string
 							templ_7745c5c3_Var19, templ_7745c5c3_Err = templ.JoinStringErrs(snap.FileSHA256)
 							if templ_7745c5c3_Err != nil {
-								return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/sources/sources.templ`, Line: 115, Col: 43}
+								return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/sources/sources.templ`, Line: 127, Col: 43}
 							}
 							_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var19))
 							if templ_7745c5c3_Err != nil {
@@ -358,7 +358,7 @@ func SourcesPage(meta render.PageMeta, vm PageVM) templ.Component {
 							var templ_7745c5c3_Var20 string
 							templ_7745c5c3_Var20, templ_7745c5c3_Err = templ.JoinStringErrs(fmt.Sprintf("%d records", snap.RowCount))
 							if templ_7745c5c3_Err != nil {
-								return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/sources/sources.templ`, Line: 116, Col: 61}
+								return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/sources/sources.templ`, Line: 128, Col: 61}
 							}
 							_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var20))
 							if templ_7745c5c3_Err != nil {
@@ -392,7 +392,7 @@ func SourcesPage(meta render.PageMeta, vm PageVM) templ.Component {
 						var templ_7745c5c3_Var21 string
 						templ_7745c5c3_Var21, templ_7745c5c3_Err = templ.JoinStringErrs(fmt.Sprintf("%d", st.Value))
 						if templ_7745c5c3_Err != nil {
-							return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/sources/sources.templ`, Line: 132, Col: 61}
+							return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/sources/sources.templ`, Line: 144, Col: 61}
 						}
 						_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var21))
 						if templ_7745c5c3_Err != nil {
@@ -405,7 +405,7 @@ func SourcesPage(meta render.PageMeta, vm PageVM) templ.Component {
 						var templ_7745c5c3_Var22 string
 						templ_7745c5c3_Var22, templ_7745c5c3_Err = templ.JoinStringErrs(st.Label)
 						if templ_7745c5c3_Err != nil {
-							return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/sources/sources.templ`, Line: 133, Col: 42}
+							return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/sources/sources.templ`, Line: 145, Col: 42}
 						}
 						_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var22))
 						if templ_7745c5c3_Err != nil {
@@ -429,7 +429,7 @@ func SourcesPage(meta render.PageMeta, vm PageVM) templ.Component {
 							var templ_7745c5c3_Var23 string
 							templ_7745c5c3_Var23, templ_7745c5c3_Err = templ.JoinStringErrs(fmt.Sprintf("%s: %d\n", raw.Metric, raw.Value))
 							if templ_7745c5c3_Err != nil {
-								return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/sources/sources.templ`, Line: 143, Col: 58}
+								return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/sources/sources.templ`, Line: 155, Col: 58}
 							}
 							_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var23))
 							if templ_7745c5c3_Err != nil {
@@ -454,7 +454,7 @@ func SourcesPage(meta render.PageMeta, vm PageVM) templ.Component {
 						var templ_7745c5c3_Var24 string
 						templ_7745c5c3_Var24, templ_7745c5c3_Err = templ.JoinStringErrs(fmt.Sprintf("%s: %d\n", raw.Metric, raw.Value))
 						if templ_7745c5c3_Err != nil {
-							return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/sources/sources.templ`, Line: 157, Col: 58}
+							return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/sources/sources.templ`, Line: 169, Col: 58}
 						}
 						_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var24))
 						if templ_7745c5c3_Err != nil {
@@ -483,7 +483,7 @@ func SourcesPage(meta render.PageMeta, vm PageVM) templ.Component {
 					var templ_7745c5c3_Var25 string
 					templ_7745c5c3_Var25, templ_7745c5c3_Err = templ.JoinStringErrs(fmt.Sprintf("%d", vm.ConflictCount))
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/sources/sources.templ`, Line: 169, Col: 119}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/sources/sources.templ`, Line: 181, Col: 119}
 					}
 					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var25))
 					if templ_7745c5c3_Err != nil {
@@ -501,7 +501,7 @@ func SourcesPage(meta render.PageMeta, vm PageVM) templ.Component {
 						var templ_7745c5c3_Var26 string
 						templ_7745c5c3_Var26, templ_7745c5c3_Err = templ.JoinStringErrs(conflictCaption(len(vm.Conflicts), vm.ConflictCount))
 						if templ_7745c5c3_Err != nil {
-							return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/sources/sources.templ`, Line: 171, Col: 85}
+							return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/sources/sources.templ`, Line: 183, Col: 85}
 						}
 						_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var26))
 						if templ_7745c5c3_Err != nil {
@@ -524,7 +524,7 @@ func SourcesPage(meta render.PageMeta, vm PageVM) templ.Component {
 								var templ_7745c5c3_Var27 string
 								templ_7745c5c3_Var27, templ_7745c5c3_Err = templruntime.NewAttributeExpression(templ.SafeURL(c.RecordHref)).ResolveURL(ctx)
 								if templ_7745c5c3_Err != nil {
-									return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/sources/sources.templ`, Line: 186, Col: 51}
+									return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/sources/sources.templ`, Line: 198, Col: 51}
 								}
 								_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var27)
 								if templ_7745c5c3_Err != nil {
@@ -537,7 +537,7 @@ func SourcesPage(meta render.PageMeta, vm PageVM) templ.Component {
 								var templ_7745c5c3_Var28 string
 								templ_7745c5c3_Var28, templ_7745c5c3_Err = templ.JoinStringErrs(c.RecordName)
 								if templ_7745c5c3_Err != nil {
-									return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/sources/sources.templ`, Line: 186, Col: 69}
+									return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/sources/sources.templ`, Line: 198, Col: 69}
 								}
 								_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var28))
 								if templ_7745c5c3_Err != nil {
@@ -550,7 +550,7 @@ func SourcesPage(meta render.PageMeta, vm PageVM) templ.Component {
 								var templ_7745c5c3_Var29 string
 								templ_7745c5c3_Var29, templ_7745c5c3_Err = templ.JoinStringErrs(c.RecordText)
 								if templ_7745c5c3_Err != nil {
-									return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/sources/sources.templ`, Line: 186, Col: 92}
+									return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/sources/sources.templ`, Line: 198, Col: 92}
 								}
 								_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var29))
 								if templ_7745c5c3_Err != nil {
@@ -564,7 +564,7 @@ func SourcesPage(meta render.PageMeta, vm PageVM) templ.Component {
 								var templ_7745c5c3_Var30 string
 								templ_7745c5c3_Var30, templ_7745c5c3_Err = templruntime.NewAttributeExpression(templ.SafeURL(c.RecordHref)).ResolveURL(ctx)
 								if templ_7745c5c3_Err != nil {
-									return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/sources/sources.templ`, Line: 188, Col: 51}
+									return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/sources/sources.templ`, Line: 200, Col: 51}
 								}
 								_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var30)
 								if templ_7745c5c3_Err != nil {
@@ -577,7 +577,7 @@ func SourcesPage(meta render.PageMeta, vm PageVM) templ.Component {
 								var templ_7745c5c3_Var31 string
 								templ_7745c5c3_Var31, templ_7745c5c3_Err = templ.JoinStringErrs(c.RecordText)
 								if templ_7745c5c3_Err != nil {
-									return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/sources/sources.templ`, Line: 188, Col: 69}
+									return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/sources/sources.templ`, Line: 200, Col: 69}
 								}
 								_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var31))
 								if templ_7745c5c3_Err != nil {
@@ -595,7 +595,7 @@ func SourcesPage(meta render.PageMeta, vm PageVM) templ.Component {
 								var templ_7745c5c3_Var32 string
 								templ_7745c5c3_Var32, templ_7745c5c3_Err = templ.JoinStringErrs(c.RecordText)
 								if templ_7745c5c3_Err != nil {
-									return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/sources/sources.templ`, Line: 190, Col: 34}
+									return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/sources/sources.templ`, Line: 202, Col: 34}
 								}
 								_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var32))
 								if templ_7745c5c3_Err != nil {
@@ -613,7 +613,7 @@ func SourcesPage(meta render.PageMeta, vm PageVM) templ.Component {
 							var templ_7745c5c3_Var33 string
 							templ_7745c5c3_Var33, templ_7745c5c3_Err = templ.JoinStringErrs(c.Field)
 							if templ_7745c5c3_Err != nil {
-								return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/sources/sources.templ`, Line: 193, Col: 25}
+								return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/sources/sources.templ`, Line: 205, Col: 25}
 							}
 							_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var33))
 							if templ_7745c5c3_Err != nil {
@@ -626,7 +626,7 @@ func SourcesPage(meta render.PageMeta, vm PageVM) templ.Component {
 							var templ_7745c5c3_Var34 string
 							templ_7745c5c3_Var34, templ_7745c5c3_Err = templ.JoinStringErrs(c.SummaryText)
 							if templ_7745c5c3_Err != nil {
-								return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/sources/sources.templ`, Line: 195, Col: 52}
+								return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/sources/sources.templ`, Line: 207, Col: 52}
 							}
 							_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var34))
 							if templ_7745c5c3_Err != nil {
@@ -639,7 +639,7 @@ func SourcesPage(meta render.PageMeta, vm PageVM) templ.Component {
 							var templ_7745c5c3_Var35 string
 							templ_7745c5c3_Var35, templ_7745c5c3_Err = templ.JoinStringErrs(c.DetailText)
 							if templ_7745c5c3_Err != nil {
-								return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/sources/sources.templ`, Line: 198, Col: 33}
+								return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/sources/sources.templ`, Line: 210, Col: 33}
 							}
 							_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var35))
 							if templ_7745c5c3_Err != nil {
@@ -667,7 +667,7 @@ func SourcesPage(meta render.PageMeta, vm PageVM) templ.Component {
 						var templ_7745c5c3_Var36 string
 						templ_7745c5c3_Var36, templ_7745c5c3_Err = templ.JoinStringErrs(formatCount(int64(vm.RateConflictCount)))
 						if templ_7745c5c3_Err != nil {
-							return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/sources/sources.templ`, Line: 208, Col: 164}
+							return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/sources/sources.templ`, Line: 220, Col: 164}
 						}
 						_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var36))
 						if templ_7745c5c3_Err != nil {

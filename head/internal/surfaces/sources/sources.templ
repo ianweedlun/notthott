@@ -8,55 +8,67 @@ import (
 
 templ sourcesStyle() {
 	<style type="text/css">
-		.src-wrap { color: #e8e9ec; min-width: 0; }
-		.src-head h1 { font-size: 24px; font-weight: 600; letter-spacing: -0.02em; margin: 0 0 6px; color: #e8e9ec; overflow-wrap: break-word; word-break: normal; }
-		.src-sub { font-size: 14px; color: #b0b6be; margin: 0; overflow-wrap: break-word; word-break: normal; }
-		.src-empty { background: #14161a; border: 1px solid #23262c; border-radius: 12px; padding: 16px; font-size: 14px; color: #e8e9ec; overflow-wrap: break-word; word-break: normal; }
-		.src-empty p { margin: 0 0 8px; }
-		.src-empty p:last-child { margin-bottom: 0; color: #b0b6be; }
-		.src-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
-		@media (min-width: 800px) { .src-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-		.src-card { background: #14161a; border: 1px solid #23262c; border-radius: 10px; padding: 12px; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
-		.src-name { font-size: 15px; font-weight: 600; color: #e8e9ec; margin: 0; overflow-wrap: break-word; word-break: normal; }
-		.src-pillrow { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; min-width: 0; }
-		.src-pill { display: inline-block; font-size: 12px; line-height: 1.4; color: #5eb98a; border: 1px solid #2e3239; border-radius: 999px; padding: 2px 8px; overflow-wrap: break-word; word-break: normal; }
-		.src-stat-pill { color: #b0b6be; }
-		.src-credit { font-size: 13px; color: #b0b6be; margin: 0; overflow-wrap: break-word; word-break: normal; }
-		.src-repo { font-size: 12px; color: #8fb3e8; overflow-wrap: anywhere; word-break: break-word; }
-		.src-repo:hover { color: #fff; text-decoration: underline; }
-		.src-details { border-top: 1px solid #23262c; padding-top: 8px; min-width: 0; }
-		.src-details > summary { cursor: pointer; font-size: 12px; color: #b0b6be; }
-		.src-detailsbody { margin-top: 6px; font-size: 12px; line-height: 1.55; min-width: 0; }
-		.src-detailsbody pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; margin: 0 0 8px; }
-		.src-detailsbody p { margin: 0 0 8px; overflow-wrap: anywhere; word-break: normal; }
-		.src-detailsbody p:last-child { margin-bottom: 0; }
-		.src-section h2 { font-size: 16px; font-weight: 600; color: #e8e9ec; margin: 0 0 8px; overflow-wrap: break-word; word-break: normal; }
-		.src-statgrid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
-		@media (min-width: 700px) { .src-statgrid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
-		.src-stat { background: #14161a; border: 1px solid #23262c; border-radius: 10px; padding: 12px; min-width: 0; }
-		.src-statval { font-size: 20px; font-weight: 700; color: #5eb98a; font-variant-numeric: tabular-nums; margin: 0 0 2px; overflow-wrap: break-word; }
-		.src-statlbl { font-size: 13px; color: #b0b6be; margin: 0; overflow-wrap: break-word; word-break: normal; }
-		.src-tablewrap { overflow-x: auto; max-width: 100%; min-width: 0; background: #14161a; border: 1px solid #23262c; border-radius: 10px; }
-		.src-table { width: 100%; border-collapse: collapse; font-size: 13px; }
-		.src-table th { text-align: left; font-size: 12px; color: #9aa0a8; padding: 8px 10px; border-bottom: 1px solid #23262c; }
-		.src-table td { padding: 8px 10px; border-bottom: 1px solid #23262c; color: #e8e9ec; vertical-align: top; overflow-wrap: break-word; word-break: normal; }
-		.src-table tr:last-child td { border-bottom: 0; }
-		.src-table a { color: #8fb3e8; }
-		.src-confline { font-size: 14px; color: #b0b6be; margin: 0 0 10px; overflow-wrap: break-word; word-break: normal; }
-		.src-confline strong { color: #e8e9ec; }
-		.src-rowdetails > summary { cursor: pointer; font-size: 12px; color: #b0b6be; }
-		.src-rowdetails pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; margin: 6px 0 0; }
-		.src-raw { margin-top: 10px; }
-		.src-raw > summary { cursor: pointer; font-size: 12px; color: #b0b6be; }
-		.src-rawbody { margin-top: 6px; font-size: 12px; color: #b0b6be; }
-		.src-rawbody pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; margin: 0; }
+		.sp .src-house.src-wrap { color: var(--ink); font-family: var(--serif); font-size: 16px; min-width: 0; }
+		.sp .src-house .breadcrumbs { font-family: var(--sans); font-size: 12px; color: var(--ink-2); margin: 0 0 8px; padding: 0; }
+		.sp .src-house .breadcrumbs a { color: var(--ink-2); text-decoration: none; }
+		.sp .src-house .breadcrumbs a:hover { color: var(--gold-2); text-decoration: underline; }
+		.sp .src-house .src-head h1 { font-family: var(--serif); font-size: 38px; font-weight: 700; line-height: 1.08; letter-spacing: -0.01em; margin: 6px 0 8px; color: var(--ink); overflow-wrap: break-word; word-break: normal; }
+		@media (max-width: 1000px) { .sp .src-house .src-head h1 { font-size: 30px; } }
+		.sp .src-house .src-sub { font-size: 16px; line-height: 1.5; color: var(--ink-2); margin: 0 0 6px; max-width: 68ch; overflow-wrap: break-word; word-break: normal; }
+		.sp .src-house .src-empty { background: #1b1610; border: 1px solid var(--rule); border-radius: 3px; padding: 16px 18px; font-size: 15px; color: var(--ink); overflow-wrap: break-word; word-break: normal; }
+		.sp .src-house .src-empty p { margin: 0 0 8px; }
+		.sp .src-house .src-empty p:last-child { margin-bottom: 0; color: var(--ink-2); }
+		.sp .src-house .src-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+		@media (min-width: 900px) { .sp .src-house .src-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+		.sp .src-house .src-card { background: #1b1610; border: 1px solid var(--rule); border-radius: 3px; padding: 14px 16px; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+		.sp .src-house .src-name { font-family: var(--serif); font-size: 18px; font-weight: 700; line-height: 1.25; color: var(--ink); margin: 0; overflow-wrap: break-word; word-break: normal; }
+		.sp .src-house .src-pillrow { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; min-width: 0; }
+		.sp .src-house .src-pill { display: inline-block; font-family: var(--sans); font-size: 12px; line-height: 1.4; color: var(--gold-2); background: #221a12; border: 1px solid var(--rule-2); border-radius: 999px; padding: 2px 9px; overflow-wrap: break-word; word-break: normal; }
+		.sp .src-house .src-stat-pill { color: var(--ink-2); }
+		.sp .src-house .src-credit { font-size: 14.5px; line-height: 1.45; color: var(--ink); margin: 0; max-width: 68ch; overflow-wrap: break-word; word-break: normal; }
+		.sp .src-house .src-repo { font-family: var(--mono); font-size: 12px; color: var(--link); overflow-wrap: anywhere; word-break: break-word; }
+		.sp .src-house .src-repo:hover { color: var(--gold-2); text-decoration: underline; }
+		.sp .src-house .src-details { border-top: 1px solid var(--rule); padding-top: 8px; min-width: 0; }
+		.sp .src-house .src-details > summary { cursor: pointer; font-family: var(--sans); font-size: 12px; color: var(--ink-2); }
+		.sp .src-house .src-detailsbody { margin-top: 8px; font-size: 13px; line-height: 1.55; min-width: 0; color: var(--ink); }
+		.sp .src-house .src-detailsbody p { margin: 0 0 8px; font-size: 13px; overflow-wrap: anywhere; word-break: normal; }
+		.sp .src-house .src-detailsbody p:last-child { margin-bottom: 0; }
+		.sp .src-house .src-detailsbody pre, .sp .src-house .src-rowdetails pre, .sp .src-house .src-rawbody pre { white-space: pre-wrap; overflow-wrap: anywhere; overflow-x: auto; max-width: 100%; font-family: var(--mono); font-size: 12px; line-height: 1.5; color: var(--ink); background: #191410; border: 1px solid var(--rule); border-radius: 3px; padding: 8px 10px; margin: 0 0 8px; }
+		.sp .src-house .src-section { margin-top: 8px; }
+		.sp .src-house .src-section h2 { font-family: var(--serif); font-size: 22px; font-weight: 700; color: var(--ink); margin: 12px 0 10px; overflow-wrap: break-word; word-break: normal; }
+		.sp .src-house .src-statgrid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+		@media (min-width: 700px) { .sp .src-house .src-statgrid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+		.sp .src-house .src-stat { background: #1b1610; border: 1px solid var(--rule); border-radius: 3px; padding: 12px 14px; min-width: 0; }
+		.sp .src-house .src-statval { font-family: var(--serif); font-size: 24px; font-weight: 700; color: var(--gold); font-variant-numeric: tabular-nums; margin: 0 0 2px; overflow-wrap: break-word; }
+		.sp .src-house .src-statlbl { font-size: 13px; color: var(--ink-2); margin: 0; overflow-wrap: break-word; word-break: normal; }
+		.sp .src-house .src-tablewrap { overflow-x: auto; max-width: 100%; min-width: 0; background: transparent; border: 1px solid var(--rule); border-radius: 3px; }
+		.sp .src-house .src-table, .sp .src-house table.src-table { display: table; width: 100%; border-collapse: collapse; font-size: 14.5px; color: var(--ink); background-color: transparent; background-image: none; }
+		.sp .src-house .src-table > thead { display: table-header-group; }
+		.sp .src-house .src-table > tbody { display: table-row-group; }
+		.sp .src-house .src-table tr { display: table-row; }
+		.sp .src-house .src-table th, .sp .src-house .src-table td { display: table-cell; }
+		.sp .src-house .src-table th { text-align: left; font-family: var(--sans); font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-2); padding: 9px 12px; border: none; border-bottom: 1px solid var(--rule-2); background-color: transparent; }
+		.sp .src-house .src-table td { padding: 9px 12px; border: none; border-bottom: 1px dotted var(--rule); color: var(--ink); vertical-align: top; overflow-wrap: break-word; word-break: normal; background-color: transparent; }
+		.sp .src-house .src-table tr:last-child td { border-bottom: 0; }
+		.sp .src-house .src-table a { color: var(--link); text-decoration: underline; }
+		.sp .src-house .src-table code { font-family: var(--mono); font-size: 13px; color: var(--ink); }
+		.sp .src-house .src-confline { font-size: 14px; line-height: 1.5; color: var(--ink-2); margin: 0 0 10px; max-width: 68ch; overflow-wrap: break-word; word-break: normal; }
+		.sp .src-house .src-table td .src-confline { margin: 0 0 8px; font-size: 14px; }
+		.sp .src-house .src-confline strong { color: var(--ink); }
+		.sp .src-house .src-rowdetails { min-width: 0; }
+		.sp .src-house .src-rowdetails > summary { cursor: pointer; font-family: var(--sans); font-size: 12px; color: var(--gold-2); }
+		.sp .src-house .src-rowdetails pre { margin: 8px 0 0; }
+		.sp .src-house .src-raw { margin-top: 10px; }
+		.sp .src-house .src-raw > summary { cursor: pointer; font-family: var(--sans); font-size: 13px; color: var(--ink-2); }
+		.sp .src-house .src-rawbody { margin-top: 8px; font-size: 12px; color: var(--ink-2); }
+		.sp .src-house .src-rawbody pre { margin: 0; }
 	</style>
 }
 
 templ SourcesPage(meta render.PageMeta, vm PageVM) {
 	@render.Shell(meta) {
 		@sourcesStyle()
-		<div class="space-y-5 src-wrap" data-surface="sources">
+		<div class="space-y-5 src-wrap src-house" data-surface="sources">
 			<div class="breadcrumbs text-xs text-base-content/70">
 				<ul>
 					<li><a href="/">Home</a></li>
