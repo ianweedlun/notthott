@@ -251,39 +251,39 @@ func TestTrainersInPlaceHTMLDisclosureDrawerAndLinks(t *testing.T) {
 		t.Fatalf("status = %d, want 200 (body %.400s)", code, body)
 	}
 	for _, want := range []string{
-		"oracle-v1.4-2026-12-23", "world:polestar", "1.60.1.71619",
-		"298 zoned / 118 zone 0 / 86 NULL", "299/118/85", "14-id divergence",
+		"1.60.1.71619", "298 zoned / 118 zone 0 / 86 NULL", "299/118/85", "14-id divergence",
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("page missing %q", want)
 		}
 	}
-	// Exactly one collapsed provenance drawer in the footer, and no drawer in
-	// the page content (site chrome nav/build drawers are outside <main>).
-	if got := countOccurrences(body, `class="prov-drawer"`); got != 1 {
-		t.Errorf("prov-drawer count = %d, want 1", got)
+	// Full clean UI: provenance drawers and layer/source strings are removed
+	// from page HTML; game rows, links and divergence counts remain.
+	if got := countOccurrences(body, `class="prov-drawer"`); got != 0 {
+		t.Errorf("prov-drawer count = %d, want 0", got)
 	}
 	main := mainRegion(body)
 	mainDetails := regexp.MustCompile(`(?s)<details[^>]*>`).FindAllString(main, -1)
-	if len(mainDetails) != 1 {
-		t.Errorf("page content has %d <details> elements, want 1 (only the footer provenance drawer)", len(mainDetails))
+	if len(mainDetails) != 0 {
+		t.Errorf("page content has %d <details> elements, want 0 (clean game UI)", len(mainDetails))
 	}
-	if !strings.HasPrefix(mainDetails[0], `<details class="prov-drawer"`) {
-		t.Errorf("the only <details> in the page is not the provenance drawer: %s", mainDetails[0])
+	if strings.Contains(main, `<details class="prov-drawer`) {
+		t.Errorf("main content still renders a provenance drawer")
 	}
 	footer := footerRegion(body)
-	if got := countOccurrences(footer, `class="prov-drawer"`); got != 1 {
-		t.Errorf("footer prov-drawer count = %d, want 1", got)
+	if got := countOccurrences(footer, `class="prov-drawer"`); got != 0 {
+		t.Errorf("footer prov-drawer count = %d, want 0", got)
 	}
-	if !strings.Contains(footer, "Source ledger") {
-		t.Errorf("footer drawer missing the source ledger")
+	if strings.Contains(footer, "Source ledger") {
+		t.Errorf("footer still renders Source ledger provenance")
 	}
-	drawerOpen := regexp.MustCompile(`<details class="prov-drawer"[^>]*\bopen\b`).FindString(body)
-	if drawerOpen != "" {
-		t.Errorf("provenance drawer must be closed by default, found: %s", drawerOpen)
+	if strings.Contains(body, `id="prov-drawer"`) {
+		t.Errorf("page still renders #prov-drawer")
 	}
-	if !strings.Contains(body, `id="prov-drawer"`) {
-		t.Errorf("page footer is missing #prov-drawer")
+	for _, provTag := range []string{"world:", "annot:", "Data from"} {
+		if strings.Contains(body, provTag) {
+			t.Errorf("page still renders provenance tag %q", provTag)
+		}
 	}
 	// Every record link is a bracketed [Name] link to /npcs/<id>.
 	ids := inPlaceHTMLIDs(t, body)

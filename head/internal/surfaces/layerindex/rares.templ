@@ -9,28 +9,20 @@ import (
 templ RareIndexPage(vm RareIndexVM) {
 	@render.Shell(vm.Meta) {
 		@layerIndexStyle()
-		<div class="wrap-detail space-y-4">
-			<nav class="breadcrumbs text-xs text-base-content/70" aria-label="Breadcrumb">
-				<ul>
-					<li><a href="/">Home</a></li>
-					<li>Rares</li>
-				</ul>
-			</nav>
+		<div class="li-surface li-browse">
 			if vm.Unavailable {
-				<h1 class="text-2xl font-semibold tracking-tight">Rares</h1>
-				<div class="missing-note">
+				<h1>Rares</h1>
+				<div class="li-missing missing-note">
 					<p>Rare listings are temporarily unavailable. Please try again later.</p>
 				</div>
 			} else {
 				<div class="idx-wrap">
 					<div class="idx-head">
-						<div>
-							<h1>Rares</h1>
-							<p class="sources-lead idx-sub">{ vm.Lead }</p>
-						</div>
+						<h1>Rares</h1>
+						<p class="sources-lead lead">{ vm.Lead }</p>
 					</div>
 					<form
-						class="bfilters bfilters-clean"
+						class="bfilters bfilters-clean filters"
 						method="get"
 						action="/rares"
 						hx-get="/rares"
@@ -67,7 +59,7 @@ templ RareIndexPage(vm RareIndexVM) {
 					</form>
 					<details class="scope-det">
 						<summary>Counts &amp; scope</summary>
-						<p>Listed rare creatures from held records, with static spawn locations from client data. “Spawn points” counts the recorded coordinates per rare, and live spawn status is not tracked. Level and zone come from held NPC records.</p>
+						<p>Listed rare creatures with static spawn locations from client data. “Spawn points” counts the recorded coordinates per rare, and live spawn status is not tracked. Level and zone come from NPC records.</p>
 					</details>
 					@RareBrowseResults(vm)
 				</div>
@@ -90,10 +82,10 @@ templ RareBrowseResultsFragment(vm RareIndexVM) {
 }
 
 templ RareBrowseResults(vm RareIndexVM) {
-	<div id="browse-results" class="space-y-4">
+	<div id="browse-results" class="li-results">
 		if len(vm.Rows) > 0 {
 			<div class="sources-tablewrap" style="overflow-x:auto; max-width:100%;">
-				<table class="sources-table rare-index-table li-table res-t" data-rare-index>
+				<table class="sources-table rare-index-table li-table res-t grid" data-rare-index>
 					<thead>
 						<tr>
 							<th class="li-name">Name</th>
@@ -114,128 +106,114 @@ templ RareBrowseResults(vm RareIndexVM) {
 					</tbody>
 				</table>
 			</div>
-			<p class="rmeta rmeta-line" data-rare-total={ fmt.Sprintf("%d", vm.Total) }>
+			<p class="rmeta" data-rare-total={ fmt.Sprintf("%d", vm.Total) }>
 				Showing <strong>{ render.FormatInt(vm.Start) }</strong>–<strong>{ render.FormatInt(vm.End) }</strong> of <strong>{ render.FormatInt(vm.Total) }</strong> results
 			</p>
-			<nav class="pager flex flex-wrap items-center gap-3 text-xs" aria-label="Rare pages">
-				if vm.PrevHref != "" {
-					<a class="btn btn-sm btn-outline border-neutral text-xs" rel="prev" href={ templ.SafeURL(vm.PrevHref) }>‹ Previous</a>
+			<div class="pfoot">
+				<span>Page { fmt.Sprintf("%d", vm.Page) } of { fmt.Sprintf("%d", vm.LastPage) }</span>
+				if vm.PrevHref != "" || vm.NextHref != "" {
+					<nav class="pager" aria-label="Rare pages">
+						if vm.PrevHref != "" {
+							<a rel="prev" href={ templ.SafeURL(vm.PrevHref) }>‹ Previous</a>
+						}
+						if vm.NextHref != "" {
+							<a rel="next" href={ templ.SafeURL(vm.NextHref) }>Next ›</a>
+						}
+					</nav>
 				}
-				if vm.NextHref != "" {
-					<a class="btn btn-sm btn-outline border-neutral text-xs" rel="next" href={ templ.SafeURL(vm.NextHref) }>Next ›</a>
-				}
-				<span class="text-xs text-base-content/70">Page { fmt.Sprintf("%d", vm.Page) } of { fmt.Sprintf("%d", vm.LastPage) }</span>
-			</nav>
+			</div>
 		} else if vm.HasFilters {
-			<p class="empty-note text-sm text-base-content/70">No listed rares match these filters.</p>
+			<div class="li-empty">
+				<p class="empty-note">No listed rares match these filters.</p>
+				<a class="btn ghost" href="/rares">Clear filters</a>
+			</div>
 		} else {
-			<p class="empty-note text-sm text-base-content/70">No listed rares are recorded.</p>
+			<p class="empty-note li-empty">No listed rares are recorded.</p>
 		}
 	</div>
 }
 
 templ RareDetailPage(vm RareDetailVM) {
 	@render.Shell(vm.Meta) {
-		<div class="wrap-detail space-y-6">
-			<div class="breadcrumbs text-xs text-base-content/70">
-				<ul>
-					<li><a href="/">Home</a></li>
-					<li><a href="/rares">Rares</a></li>
-					<li>{ vm.Name }</li>
-				</ul>
+		@layerIndexStyle()
+		<div class="li-surface li-detail rare-detail">
+			<h1>{ vm.Name }</h1>
+			<div class="krow">Rare · #{ fmt.Sprintf("%d", vm.ID) }</div>
+			<p class="lead">Static spawn locations from client data; live spawn status is not shown.</p>
+			<div class="meta li-links">
+				<a class="link link-hover" href="/rares">Back to rares</a>
+				<a class="link link-hover" href={ templ.SafeURL(vm.NPCHref) }>NPC record #{ fmt.Sprintf("%d", vm.ID) }</a>
+				<a class="link link-hover" href={ templ.SafeURL(vm.JSONHref) }>JSON</a>
 			</div>
-			<div class="space-y-2">
-				<h1 class="text-2xl font-semibold tracking-tight">{ vm.Name }</h1>
-				<p class="text-xs text-base-content/70">Rare #{ fmt.Sprintf("%d", vm.ID) }</p>
-				<p class="text-sm text-base-content/80">Static spawn locations from client data; live spawn status is not shown.</p>
-			</div>
+			<div class="rule"></div>
 
-			<div class="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs">
-				<a class="link link-hover text-xs" href="/rares">Back to rares</a>
-				<a class="link link-hover text-xs" href={ templ.SafeURL(vm.NPCHref) }>NPC record #{ fmt.Sprintf("%d", vm.ID) }</a>
-				<a class="link link-hover text-xs" href={ templ.SafeURL(vm.JSONHref) }>JSON</a>
-			</div>
-
-			<section class="space-y-3" id="fields">
-				<h2 class="text-lg font-semibold">Details</h2>
-				<div class="overflow-x-auto">
-					<table class="table table-zebra w-full text-sm rare-fields-table">
-						<tbody>
-							<tr data-field="level"><th class="text-left font-medium w-40">Level</th><td>{ vm.LevelText }</td></tr>
-							<tr data-field="zone">
-								<th class="text-left font-medium w-40">Zone</th>
-								<td>
-									if vm.ZoneHref != "" {
-										<a class="link link-hover" data-zone-link href={ vm.ZoneHref }>{ "[" + vm.ZoneText + "]" }</a>
-									} else {
-										{ vm.ZoneText }
-									}
-								</td>
-							</tr>
-							if vm.HasSubtitle {
-								<tr data-field="subname"><th class="text-left font-medium w-40">Subtitle</th><td>{ vm.Subtitle }</td></tr>
-							}
-						</tbody>
-					</table>
+			<div class="cols">
+				<div class="main">
+					<section class="li-sec" id="spawns">
+						<h2 class="sec">Spawn locations</h2>
+						if vm.HasPoints {
+							<p class="meta">{ fmt.Sprintf("%d", vm.PointCount) } recorded locations</p>
+							<div class="sources-tablewrap" style="overflow-x: auto; max-width: 100%;">
+								<table class="sources-table rare-points-table grid" data-rare-points>
+									<thead>
+										<tr>
+											<th class="num">#</th>
+											<th class="num">X (%)</th>
+											<th class="num">Y (%)</th>
+											<th class="num">Z</th>
+											<th>Area</th>
+										</tr>
+									</thead>
+									<tbody>
+										for _, p := range vm.Points {
+											<tr class="rare-point-row" data-point-row={ fmt.Sprintf("%d", p.Row) }>
+												<td class="num">{ fmt.Sprintf("%d", p.Row) }</td>
+												<td class="num">{ p.X }</td>
+												<td class="num">{ p.Y }</td>
+												<td class="num">{ p.Z }</td>
+												<td>
+													if p.AreaZoneName != "" && p.Area != "" && p.Area != "0" {
+														<a class="link link-hover" data-area-zone-link href={ "/zones/" + p.Area }>{ "[" + p.AreaZoneName + "]" }</a>
+													} else {
+														{ p.Area }
+													}
+												</td>
+											</tr>
+										}
+									</tbody>
+								</table>
+							</div>
+						} else {
+							<div class="note li-empty-note rare-spawn-empty" data-rare-empty-spawn>
+								No spawn points recorded in held data
+							</div>
+						}
+					</section>
 				</div>
-			</section>
-
-			<section class="space-y-3" id="spawns">
-				<h2 class="text-lg font-semibold">Spawn locations</h2>
-				if vm.HasPoints {
-					<p class="text-xs text-base-content/70">{ fmt.Sprintf("%d", vm.PointCount) } recorded locations</p>
-					<div class="sources-tablewrap" style="overflow-x:auto; max-width:100%;">
-						<table class="sources-table rare-points-table" data-rare-points>
-							<thead>
-								<tr>
-									<th>#</th>
-									<th>X (%)</th>
-									<th>Y (%)</th>
-									<th>Z</th>
-									<th>Area</th>
-								</tr>
-							</thead>
+				<div class="margin">
+					<section id="fields">
+						<p class="lbl">Quick facts</p>
+						<table class="rare-fields-table">
 							<tbody>
-								for _, p := range vm.Points {
-									<tr class="rare-point-row" data-point-row={ fmt.Sprintf("%d", p.Row) }>
-										<td>{ fmt.Sprintf("%d", p.Row) }</td>
-										<td>{ p.X }</td>
-										<td>{ p.Y }</td>
-										<td>{ p.Z }</td>
-										<td>
-											if p.AreaZoneName != "" && p.Area != "" && p.Area != "0" {
-												<a class="link link-hover" data-area-zone-link href={ "/zones/" + p.Area }>{ "[" + p.AreaZoneName + "]" }</a>
-											} else {
-												{ p.Area }
-											}
-										</td>
-									</tr>
+								<tr data-field="level"><th>Level</th><td>{ vm.LevelText }</td></tr>
+								<tr data-field="zone">
+									<th>Zone</th>
+									<td>
+										if vm.ZoneHref != "" {
+											<a class="link link-hover" data-zone-link href={ vm.ZoneHref }>{ "[" + vm.ZoneText + "]" }</a>
+										} else {
+											{ vm.ZoneText }
+										}
+									</td>
+								</tr>
+								if vm.HasSubtitle {
+									<tr data-field="subname"><th>Subtitle</th><td>{ vm.Subtitle }</td></tr>
 								}
 							</tbody>
 						</table>
-					</div>
-					if vm.HasSpawnProv {
-						<div class="space-y-1">
-							<span class="text-xs text-base-content/70">Spawn source</span>
-							@render.ProvenanceDrawer(vm.SpawnProv, nil)
-						</div>
-					}
-				} else {
-					<div class="missing-note rare-spawn-empty" data-rare-empty-spawn>
-						<p>No spawn points recorded in held data</p>
-					</div>
-				}
-			</section>
-
-			<section class="space-y-3" id="provenance">
-				<h2 class="text-lg font-semibold">Source</h2>
-				if vm.HasStatusProv {
-					<div class="space-y-1">
-						<span class="text-xs text-base-content/70">Listing</span>
-						@render.ProvenanceDrawer(vm.StatusProv, nil)
-					</div>
-				}
-			</section>
+					</section>
+				</div>
+			</div>
 		</div>
 	}
 }

@@ -80,6 +80,7 @@ func NewRouterWithPinger(pinger Pinger, mw func(http.Handler) http.Handler, rout
 	r := chi.NewRouter()
 	r.Use(middleware.RequestID)
 	r.Use(middleware.Recoverer)
+	r.Use(htmxCacheHeaders)
 	if mw != nil {
 		r.Use(mw)
 	}
