@@ -40,27 +40,27 @@ func StatePage(vm StateViewModel) templ.Component {
 				}()
 			}
 			ctx = templ.InitializeContext(ctx)
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 1, "<div class=\"wrap-wide space-y-4\"><h1 class=\"text-2xl font-semibold tracking-tight\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 1, "<div class=\"wrap-wide rel-house rel-state\"><h1>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			var templ_7745c5c3_Var3 string
 			templ_7745c5c3_Var3, templ_7745c5c3_Err = templ.JoinStringErrs(vm.Title)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/releases/releases.templ`, Line: 8, Col: 63}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/releases/releases.templ`, Line: 8, Col: 17}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var3))
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 2, "</h1><p class=\"empty-note text-sm text-base-content/80 max-w-prose\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 2, "</h1><p class=\"lead empty-note\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			var templ_7745c5c3_Var4 string
 			templ_7745c5c3_Var4, templ_7745c5c3_Err = templ.JoinStringErrs(vm.Message)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/releases/releases.templ`, Line: 9, Col: 78}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/releases/releases.templ`, Line: 9, Col: 42}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var4))
 			if templ_7745c5c3_Err != nil {
@@ -71,14 +71,14 @@ func StatePage(vm StateViewModel) templ.Component {
 				return templ_7745c5c3_Err
 			}
 			if vm.BackHref != "" {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 4, "<p class=\"text-sm\"><a class=\"link link-primary\" href=\"")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 4, "<p class=\"rel-back\"><a class=\"btn ghost\" href=\"")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 				var templ_7745c5c3_Var5 string
 				templ_7745c5c3_Var5, templ_7745c5c3_Err = templruntime.NewAttributeExpression(templ.SafeURL(vm.BackHref)).ResolveURL(ctx)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/releases/releases.templ`, Line: 11, Col: 85}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/releases/releases.templ`, Line: 11, Col: 78}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var5)
 				if templ_7745c5c3_Err != nil {
@@ -91,7 +91,7 @@ func StatePage(vm StateViewModel) templ.Component {
 				var templ_7745c5c3_Var6 string
 				templ_7745c5c3_Var6, templ_7745c5c3_Err = templ.JoinStringErrs(vm.BackLabel)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/releases/releases.templ`, Line: 11, Col: 102}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/releases/releases.templ`, Line: 11, Col: 95}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var6))
 				if templ_7745c5c3_Err != nil {
@@ -134,19 +134,19 @@ func servedValue(cell *ServedCell) templ.Component {
 		ctx = templ.InitializeContext(ctx)
 		ctx = templ.ClearChildren(ctx)
 		if cell == nil || !cell.IsCurrent {
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 8, "<span class=\"text-base-content/60\" data-status=\"not_current\">not checked — not the current release</span>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 8, "<span class=\"rel-muted\" data-status=\"not_current\">not checked — not the current release</span>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 		} else if cell.IsMatch {
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 9, "<span data-status=\"")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 9, "<span class=\"rel-status-ok\" data-status=\"")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			var templ_7745c5c3_Var8 string
 			templ_7745c5c3_Var8, templ_7745c5c3_Err = templruntime.NewAttributeExpression(cell.Status).Resolve(ctx)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/releases/releases.templ`, Line: 21, Col: 33}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/releases/releases.templ`, Line: 21, Col: 55}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var8)
 			if templ_7745c5c3_Err != nil {
@@ -170,14 +170,14 @@ func servedValue(cell *ServedCell) templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 12, "\"><span class=\"badge badge-xs badge-error text-xs\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 12, "\"><span class=\"rel-pill rel-pill-bad\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			var templ_7745c5c3_Var10 string
 			templ_7745c5c3_Var10, templ_7745c5c3_Err = templ.JoinStringErrs(cell.Status)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/releases/releases.templ`, Line: 23, Col: 98}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/releases/releases.templ`, Line: 23, Col: 85}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var10))
 			if templ_7745c5c3_Err != nil {
@@ -190,7 +190,7 @@ func servedValue(cell *ServedCell) templ.Component {
 			var templ_7745c5c3_Var11 string
 			templ_7745c5c3_Var11, templ_7745c5c3_Err = templ.JoinStringErrs(cell.Detail)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/releases/releases.templ`, Line: 23, Col: 125}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/releases/releases.templ`, Line: 23, Col: 112}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var11))
 			if templ_7745c5c3_Err != nil {
@@ -201,14 +201,14 @@ func servedValue(cell *ServedCell) templ.Component {
 				return templ_7745c5c3_Err
 			}
 		} else if cell.IsNotRecorded {
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 15, "<span class=\"badge badge-xs badge-warning text-xs\" data-status=\"")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 15, "<span class=\"rel-pill rel-pill-warn\" data-status=\"")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			var templ_7745c5c3_Var12 string
 			templ_7745c5c3_Var12, templ_7745c5c3_Err = templruntime.NewAttributeExpression(cell.Status).Resolve(ctx)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/releases/releases.templ`, Line: 25, Col: 78}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/releases/releases.templ`, Line: 25, Col: 64}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var12)
 			if templ_7745c5c3_Err != nil {
@@ -219,14 +219,14 @@ func servedValue(cell *ServedCell) templ.Component {
 				return templ_7745c5c3_Err
 			}
 		} else if cell.IsNotChecked {
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 17, "<span class=\"text-base-content/60\" data-status=\"")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 17, "<span class=\"rel-muted\" data-status=\"")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			var templ_7745c5c3_Var13 string
 			templ_7745c5c3_Var13, templ_7745c5c3_Err = templruntime.NewAttributeExpression(cell.Status).Resolve(ctx)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/releases/releases.templ`, Line: 27, Col: 62}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/releases/releases.templ`, Line: 27, Col: 51}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var13)
 			if templ_7745c5c3_Err != nil {
@@ -250,14 +250,14 @@ func servedValue(cell *ServedCell) templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 20, "\"><span class=\"badge badge-xs badge-warning text-xs\">unverified</span> — ")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 20, "\"><span class=\"rel-pill rel-pill-warn\">unverified</span> — ")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			var templ_7745c5c3_Var15 string
 			templ_7745c5c3_Var15, templ_7745c5c3_Err = templ.JoinStringErrs(cell.Detail)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/releases/releases.templ`, Line: 29, Col: 122}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/releases/releases.templ`, Line: 29, Col: 108}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var15))
 			if templ_7745c5c3_Err != nil {
@@ -268,14 +268,14 @@ func servedValue(cell *ServedCell) templ.Component {
 				return templ_7745c5c3_Err
 			}
 		} else {
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 22, "<span class=\"text-base-content/60\" data-status=\"")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 22, "<span class=\"rel-muted\" data-status=\"")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			var templ_7745c5c3_Var16 string
 			templ_7745c5c3_Var16, templ_7745c5c3_Err = templruntime.NewAttributeExpression(cell.Status).Resolve(ctx)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/releases/releases.templ`, Line: 31, Col: 62}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/releases/releases.templ`, Line: 31, Col: 51}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var16)
 			if templ_7745c5c3_Err != nil {
@@ -307,19 +307,19 @@ func detailRows(rows []DetailRow) templ.Component {
 		}
 		ctx = templ.InitializeContext(ctx)
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 24, "<table class=\"table table-sm rel-pin-table\"><tbody>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 24, "<table class=\"table table-sm rel-pin-table grid\"><tbody>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
 		for _, row := range rows {
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 25, "<tr><th class=\"text-xs text-base-content/70 w-48 align-top\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 25, "<tr><th scope=\"row\" class=\"rel-pin-label\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			var templ_7745c5c3_Var18 string
 			templ_7745c5c3_Var18, templ_7745c5c3_Err = templ.JoinStringErrs(row.Label)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/releases/releases.templ`, Line: 40, Col: 72}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/releases/releases.templ`, Line: 40, Col: 54}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var18))
 			if templ_7745c5c3_Err != nil {
@@ -330,7 +330,7 @@ func detailRows(rows []DetailRow) templ.Component {
 				return templ_7745c5c3_Err
 			}
 			if row.Served != nil {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 27, "<td class=\"text-xs\">")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 27, "<td class=\"rel-pin-served\">")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
@@ -343,24 +343,24 @@ func detailRows(rows []DetailRow) templ.Component {
 					return templ_7745c5c3_Err
 				}
 			} else if row.NotRecord {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 29, "<td class=\"text-xs\"><span class=\"badge badge-xs badge-warning text-xs\">not recorded</span></td>")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 29, "<td class=\"rel-pin-served\"><span class=\"rel-pill rel-pill-warn\">not recorded</span></td>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 			} else if row.IsCode || row.IsHashValue() {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 30, "<td class=\"text-xs rel-pin-hash\">")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 30, "<td class=\"rel-pin-hash\">")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 				if row.IsCode {
-					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 31, "<code class=\"font-mono break-all\">")
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 31, "<code class=\"font-mono\">")
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
 					var templ_7745c5c3_Var19 string
 					templ_7745c5c3_Var19, templ_7745c5c3_Err = templ.JoinStringErrs(row.Value)
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/releases/releases.templ`, Line: 52, Col: 53}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/releases/releases.templ`, Line: 52, Col: 43}
 					}
 					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var19))
 					if templ_7745c5c3_Err != nil {
@@ -386,7 +386,7 @@ func detailRows(rows []DetailRow) templ.Component {
 					return templ_7745c5c3_Err
 				}
 			} else {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 34, "<td class=\"text-xs\">")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 34, "<td>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
@@ -434,7 +434,7 @@ func DataReleasesStyles() templ.Component {
 		}
 		ctx = templ.InitializeContext(ctx)
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 38, "<style>\n\t\t/* S8 B — Data Releases dashboard workspace (owner-locked 2026-12-30).\n\t\t   Scoped rel-* classes only; static/app.css is untouched. */\n\t\t.rel-page { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; min-width: 0; }\n\t\t.rel-page > * { min-width: 0; }\n\t\t.rel-title-row { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; }\n\t\t.rel-title-row h1 { margin: 0; }\n\t\t.rel-cookbook-link { display: inline-block; padding: 6px 12px; background: #14161a; border: 1px solid #2e3239; border-radius: 8px; color: #e8e9ec; font-size: 13px; line-height: 1.3; text-decoration: none; overflow-wrap: break-word; word-break: normal; }\n\t\t.rel-cookbook-link:hover { border-color: #5eb98a; color: #ffffff; }\n\t\t.rel-cookbook-link:focus-visible { outline: 2px solid #5eb98a; outline-offset: 2px; }\n\t\t.rel-meta { margin: 0; font-size: 13px; line-height: 1.5; color: #b0b6be; max-width: 70ch; }\n\t\t.rel-banner { margin: 0; font-size: 13px; line-height: 1.5; color: #b0b6be; }\n\t\t.rel-c-split { display: grid; grid-template-columns: 270px minmax(0, 1fr); gap: 18px; align-items: start; min-width: 0; }\n\t\t.rel-c-split > * { min-width: 0; }\n\t\t.rel-side-card { background: #14161a; border: 1px solid #23262c; border-radius: 12px; padding: 16px; min-width: 0; }\n\t\t.rel-side-label { font-size: 12px; line-height: 1.4; color: #b0b6be; }\n\t\t.rel-side-ver { margin-top: 4px; font-size: 20px; font-weight: 700; line-height: 1.25; color: #5eb98a; font-variant-numeric: tabular-nums; overflow-wrap: break-word; word-break: normal; }\n\t\t.rel-side-empty { color: #9aa0a8; font-weight: 500; }\n\t\t.rel-side-note { margin: 8px 0 0; font-size: 12px; line-height: 1.45; color: #b0b6be; }\n\t\t.rel-panel { background: #14161a; border: 1px solid #23262c; border-radius: 12px; padding: 14px; min-width: 0; }\n\t\t.rel-tbl-wrap { min-width: 0; max-width: 100%; overflow: visible; }\n\t\t.rel-tbl-wrap table { width: 100%; margin: 0; border-collapse: collapse; border-spacing: 0; table-layout: auto; background: transparent; color: #e8e9ec; font-size: 13px; }\n\t\t.rel-tbl-wrap th { padding: 8px 10px 8px 0; border: 0; border-bottom: 1px solid #2e3239; background: transparent; color: #b0b6be; font-size: 12px; font-weight: 500; line-height: 1.4; text-align: left; white-space: nowrap; }\n\t\t.rel-tbl-wrap td { padding: 8px 10px 8px 0; border: 0; border-bottom: 1px solid #23262c; background: transparent; color: #e8e9ec; font-size: 13px; line-height: 1.45; vertical-align: top; text-align: left; overflow-wrap: break-word; word-break: normal; }\n\t\t.rel-tbl-wrap tbody tr:last-child td { border-bottom: 0; }\n\t\t.rel-tbl-wrap th:last-child, .rel-tbl-wrap td:last-child { padding-right: 0; }\n\t\t.rel-tbl-wrap a { color: #d6d9de; text-decoration: none; }\n\t\t.rel-tbl-wrap a:hover { color: #ffffff; text-decoration: underline; text-underline-offset: 3px; }\n\t\t.rel-tbl-wrap a:focus-visible { outline: 2px solid #5eb98a; outline-offset: 2px; border-radius: 4px; }\n\t\t.rel-tbl-wrap .rel-date { font-variant-numeric: tabular-nums; white-space: nowrap; }\n\t\t.rel-tbl-wrap .badge { font-size: 12px; }\n\t\t.rel-tbl-wrap details { margin: 0; }\n\t\t.rel-tbl-wrap details > summary { display: inline-block; padding: 2px 6px; background: #1a1d22; border: 1px solid #23262c; border-radius: 5px; color: #b0b6be; font-size: 12px; line-height: 1.4; }\n\t\t.rel-tbl-wrap details[open] > summary { display: block; margin-bottom: 6px; }\n\t\t.rel-tbl-wrap details div { overflow-wrap: anywhere; word-break: break-word; }\n\t\t.rel-tbl-wrap details pre { white-space: pre-wrap; }\n\t\t.rel-drawers { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; max-width: 100%; }\n\t\t.rel-drawers > * { min-width: 0; max-width: 100%; }\n\t\t.rel-drawers details > summary { cursor: pointer; }\n\t\t.rel-drawers details p { overflow-wrap: anywhere; }\n\t\t@media (max-width: 1023px) {\n\t\t\t.rel-c-split { grid-template-columns: minmax(0, 1fr); }\n\t\t}\n\t\t@media (max-width: 767px) {\n\t\t\t.rel-panel { padding: 10px; }\n\t\t\t.rel-tbl-wrap table { table-layout: fixed; width: 100%; }\n\t\t\t.rel-tbl-wrap th, .rel-tbl-wrap td { padding: 8px 6px 8px 0; font-size: 12px; }\n\t\t\t.rel-tbl-wrap th { white-space: normal; }\n\t\t\t.rel-tbl-wrap th:nth-child(1) { width: 23%; }\n\t\t\t.rel-tbl-wrap th:nth-child(2) { width: 33%; }\n\t\t\t.rel-tbl-wrap th:nth-child(4) { width: 22%; }\n\t\t\t.rel-tbl-wrap th:nth-child(5) { width: 22%; }\n\t\t\t.rel-tbl-wrap th:nth-child(1), .rel-tbl-wrap td:nth-child(1) { padding-right: 0; }\n\t\t\t.rel-tbl-wrap th:nth-child(2), .rel-tbl-wrap td:nth-child(2) { padding-left: 4px; }\n\t\t\t.rel-tbl-wrap .col-layers { display: none; }\n\t\t\t.rel-tbl-wrap td:first-child a { font-family: var(--font-sans); }\n\t\t\t.rel-tbl-wrap .rel-date { white-space: normal; }\n\t\t}\n\t</style>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 38, "<style>\n\t\t/* Spellbook Pages (Night) — scoped to .rel-house on /data-releases. */\n\t\t.sp .rel-house.rel-page { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; min-width: 0; }\n\t\t.sp .rel-house.rel-page > * { min-width: 0; }\n\t\t.sp .rel-house .breadcrumbs { font-family: var(--sans); font-size: 12px; color: var(--ink-2); margin-bottom: 10px; }\n\t\t.sp .rel-house .breadcrumbs ul { display: flex; flex-wrap: wrap; gap: 6px; padding: 0; margin: 0; list-style: none; }\n\t\t.sp .rel-house .breadcrumbs li { display: flex; align-items: center; gap: 6px; color: var(--ink-2); }\n\t\t.sp .rel-house .breadcrumbs li + li::before { content: \"›\"; color: var(--ink-3); }\n\t\t.sp .rel-house .breadcrumbs a { color: var(--link); }\n\t\t.sp .rel-house .rel-title-row { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; min-width: 0; }\n\t\t.sp .rel-house .rel-title-row h1 { margin: 0; }\n\t\t.sp .rel-house .rel-cookbook-link { display: inline-block; font-family: var(--sans); font-size: 13px; font-weight: 700; line-height: 1.35; padding: 8px 14px; background-color: transparent; color: var(--ink); border: 1px solid var(--rule-2); border-radius: 3px; text-decoration: none; overflow-wrap: break-word; }\n\t\t.sp .rel-house .rel-cookbook-link:hover { color: var(--gold-2); border-color: var(--gold); background-color: var(--leather-2); text-decoration: none; }\n\t\t.sp .rel-house .rel-meta { margin: 0; font-family: var(--sans); font-size: 13px; line-height: 1.5; color: var(--ink-2); max-width: 70ch; overflow-wrap: break-word; }\n\t\t.sp .rel-house .rel-banner { margin: 0; font-family: var(--sans); font-size: 13px; line-height: 1.5; color: var(--note); background-color: var(--note-bg); border: 1px solid var(--note-bd); padding: 8px 12px; border-radius: 2px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }\n\t\t.sp .rel-house .rel-c-split { display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: 20px; align-items: start; min-width: 0; }\n\t\t.sp .rel-house .rel-c-split > * { min-width: 0; }\n\t\t.sp .rel-house .rel-side-card { background-color: #1b1610; border: 1px solid var(--rule); border-radius: 3px; padding: 16px; min-width: 0; }\n\t\t.sp .rel-house .rel-side-label { font-family: var(--sans); font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-2); line-height: 1.4; }\n\t\t.sp .rel-house .rel-side-ver { margin-top: 6px; font-family: var(--mono); font-size: 22px; font-weight: 700; line-height: 1.25; color: var(--gold-2); font-variant-numeric: tabular-nums; overflow-wrap: break-word; word-break: normal; }\n\t\t.sp .rel-house .rel-side-empty { color: var(--ink-2); font-weight: 500; }\n\t\t.sp .rel-house .rel-side-note { margin: 8px 0 0; font-family: var(--sans); font-size: 12px; line-height: 1.45; color: var(--ink-2); }\n\t\t.sp .rel-house .rel-panel { background-color: transparent; border: none; padding: 0; min-width: 0; }\n\t\t.sp .rel-house .rel-tbl-wrap { min-width: 0; max-width: 100%; overflow: visible; }\n\t\t.sp .rel-house .rel-tbl-wrap table { width: 100%; margin: 0; }\n\t\t.sp .rel-house .rel-tbl-wrap th { white-space: normal; }\n\t\t.sp .rel-house .rel-tbl-wrap td { overflow-wrap: break-word; word-break: normal; }\n\t\t.sp .rel-house .rel-tbl-wrap .rel-date { font-family: var(--mono); font-variant-numeric: tabular-nums; color: var(--ink-2); font-size: 12.5px; }\n\t\t.sp .rel-house .rel-tbl-wrap details { margin: 0; }\n\t\t.sp .rel-house .rel-tbl-wrap details > summary { display: inline-block; padding: 2px 8px; background-color: #221a12; border: 1px solid var(--rule-2); border-radius: 3px; color: var(--link); font-family: var(--sans); font-size: 12px; line-height: 1.4; cursor: pointer; }\n\t\t.sp .rel-house .rel-tbl-wrap details[open] > summary { display: block; margin-bottom: 6px; }\n\t\t.sp .rel-house .rel-tbl-wrap details div { overflow-wrap: anywhere; word-break: break-word; font-size: 12px; color: var(--ink-2); }\n\t\t.sp .rel-house .rel-drawers { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; max-width: 100%; }\n\t\t.sp .rel-house .rel-drawers details, .sp .rel-house .rel-detail details { border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); padding: 10px 0; min-width: 0; }\n\t\t.sp .rel-house details > summary { cursor: pointer; color: var(--ink); font-family: var(--sans); font-size: 13px; }\n\t\t.sp .rel-house details > summary:hover { color: var(--gold-2); }\n\t\t.sp .rel-house .rel-notes-body { font-size: 14px; line-height: 1.55; color: var(--ink-2); max-width: 72ch; overflow-wrap: anywhere; }\n\t\t.sp .rel-house .rel-notes-body p { margin: 8px 0 0; font-size: 14px; color: var(--ink-2); }\n\t\t.sp .rel-house .rel-back { margin-top: 16px; }\n\t\t@media (max-width: 1023px) {\n\t\t\t.sp .rel-house .rel-c-split { grid-template-columns: minmax(0, 1fr); }\n\t\t}\n\t\t@media (max-width: 767px) {\n\t\t\t.sp .rel-house .rel-tbl-wrap table { table-layout: fixed; width: 100%; }\n\t\t\t.sp .rel-house .rel-tbl-wrap th, .sp .rel-house .rel-tbl-wrap td { padding: 7px 6px 7px 0; font-size: 12px; }\n\t\t\t.sp .rel-house .rel-tbl-wrap th:nth-child(1) { width: 23%; }\n\t\t\t.sp .rel-house .rel-tbl-wrap th:nth-child(2) { width: 33%; }\n\t\t\t.sp .rel-house .rel-tbl-wrap th:nth-child(4) { width: 22%; }\n\t\t\t.sp .rel-house .rel-tbl-wrap th:nth-child(5) { width: 22%; }\n\t\t\t.sp .rel-house .rel-tbl-wrap th:nth-child(1), .sp .rel-house .rel-tbl-wrap td:nth-child(1) { padding-right: 0; }\n\t\t\t.sp .rel-house .rel-tbl-wrap th:nth-child(2), .sp .rel-house .rel-tbl-wrap td:nth-child(2) { padding-left: 0; }\n\t\t\t.sp .rel-house .rel-tbl-wrap .col-layers { display: none; }\n\t\t\t.sp .rel-house .rel-tbl-wrap td:first-child a { font-family: var(--mono); font-size: 12px; }\n\t\t\t.sp .rel-house .rel-tbl-wrap .rel-date { white-space: normal; overflow-wrap: break-word; }\n\t\t}\n\t</style>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -459,7 +459,7 @@ func DataReleaseDetailStyles() templ.Component {
 		}
 		ctx = templ.InitializeContext(ctx)
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 39, "<style>\n\t\t/* Mobile fit for the /data-releases/<id> detail pin tables. Scoped to\n\t\t   .rel-detail so shared static/app.css stays untouched. Hex commit/digest\n\t\t   cells (.rel-pin-hash) may break anywhere; ordinary labels and artifact\n\t\t   names keep normal word wrapping. */\n\t\t.rel-detail .rel-pin-table { width: 100%; table-layout: auto; }\n\t\t.rel-detail .rel-pin-table td.rel-pin-hash,\n\t\t.rel-detail .rel-pin-table td.rel-pin-hash code { overflow-wrap: anywhere; word-break: break-word; }\n\t\t@media (max-width: 767px) {\n\t\t\t.rel-detail .rel-pin-table { width: 100%; table-layout: fixed; }\n\t\t\t.rel-detail .rel-pin-table th,\n\t\t\t.rel-detail .rel-pin-table td { padding: 6px 8px 6px 0; font-size: 12px; }\n\t\t\t.rel-detail .rel-pin-table th:first-child,\n\t\t\t.rel-detail .rel-pin-table td:first-child { width: 38%; }\n\t\t\t.rel-detail .rel-pin-table th:first-child { padding-right: 10px; }\n\t\t\t.rel-detail .rel-pin-table th { white-space: normal; }\n\t\t\t.rel-detail .rel-pin-table th:last-child,\n\t\t\t.rel-detail .rel-pin-table td:last-child { padding-right: 0; }\n\t\t}\n\t</style>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 39, "<style>\n\t\t/* Spellbook Pages (Night) — mobile fit and hash wrap for /data-releases/<id>.\n\t\t   Scoped to .rel-detail / .rel-house; static/app.css is untouched. */\n\t\t.rel-detail .rel-pin-table { width: 100%; table-layout: auto; }\n\t\t.rel-detail .rel-pin-table td.rel-pin-hash,\n\t\t.rel-detail .rel-pin-table td.rel-pin-hash code { overflow-wrap: anywhere; word-break: break-word; }\n\t\t.sp .rel-house .rel-detail-lead, .sp .rel-house .rel-meta-line { margin: 0; font-family: var(--sans); font-size: 13px; line-height: 1.5; color: var(--ink-2); overflow-wrap: break-word; }\n\t\t.sp .rel-house .rel-status-line { margin: 6px 0 0; font-family: var(--sans); font-size: 13px; color: var(--ink-2); display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }\n\t\t.sp .rel-house .rel-section { margin-top: 22px; min-width: 0; }\n\t\t.sp .rel-house .rel-section h2, .sp .rel-house .rel-layer-block h3 { font-family: var(--sans); font-size: 13px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--gold); margin: 0 0 10px; }\n\t\t.sp .rel-house .rel-pin-card { border: 1px solid var(--rule); background-color: #1b1610; border-radius: 3px; padding: 4px 14px; min-width: 0; }\n\t\t.sp .rel-house .rel-pin-table th.rel-pin-label { font-family: var(--sans); font-size: 12px; font-weight: 600; text-transform: none; letter-spacing: 0; color: var(--ink-2); width: 32%; padding-right: 14px; }\n\t\t.sp .rel-house .rel-pin-table td { font-size: 13.5px; color: var(--ink); }\n\t\t.sp .rel-house .rel-pin-table td.rel-pin-hash, .sp .rel-house .rel-pin-table td.rel-pin-hash code { font-family: var(--mono); font-size: 12.5px; color: var(--ink); overflow-wrap: anywhere; word-break: break-word; }\n\t\t.sp .rel-house .rel-muted { color: var(--ink-2); font-size: 12.5px; }\n\t\t.sp .rel-house .rel-status-ok { color: var(--gold-2); font-size: 13px; }\n\t\t.sp .rel-house .rel-pill { display: inline-block; font-family: var(--sans); font-size: 12px; font-weight: 600; line-height: 1.35; padding: 2px 7px; border-radius: 3px; border: 1px solid var(--rule-2); background-color: #221a12; color: var(--ink); white-space: nowrap; }\n\t\t.sp .rel-house .rel-pill-warn { color: var(--note); border-color: var(--note-bd); background-color: var(--note-bg); }\n\t\t.sp .rel-house .rel-pill-bad { color: #f0b4a4; border-color: var(--ox); background-color: #2a1510; }\n\t\t.sp .rel-house .rel-layer-list { display: grid; gap: 12px; min-width: 0; }\n\t\t.sp .rel-house .rel-layer-block { border: 1px solid var(--rule); border-radius: 3px; background-color: #1b1610; padding: 0 14px; min-width: 0; }\n\t\t.sp .rel-house .rel-layer-block > summary { padding: 11px 0; font-family: var(--mono); font-size: 13px; font-weight: 600; color: var(--ink); }\n\t\t.sp .rel-house .rel-layer-block .rel-pin-card { border: none; border-top: 1px solid var(--rule); border-radius: 0; background: transparent; padding: 4px 0; }\n\t\t.sp .rel-house .rel-detail .rel-notes-drawer { border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); padding: 10px 0; margin-top: 24px; }\n\t\t.sp .rel-house code { font-family: var(--mono); overflow-wrap: anywhere; }\n\t\t@media (max-width: 767px) {\n\t\t\t.rel-detail .rel-pin-table { width: 100%; table-layout: fixed; }\n\t\t\t.sp .rel-house .rel-pin-table th.rel-pin-label, .sp .rel-house .rel-pin-table td { font-size: 12px; padding: 6px 6px 6px 0; }\n\t\t\t.sp .rel-house .rel-pin-table th:first-child, .sp .rel-house .rel-pin-table td:first-child { width: 36%; }\n\t\t\t.sp .rel-house .rel-pin-table th.rel-pin-label { width: 36%; padding-right: 8px; white-space: normal; }\n\t\t\t.sp .rel-house .rel-pin-table td.rel-pin-hash, .sp .rel-house .rel-pin-table td.rel-pin-hash code { overflow-wrap: anywhere; word-break: break-word; }\n\t\t\t.sp .rel-house .rel-pin-table td:last-child { padding-right: 0; }\n\t\t}\n\t</style>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -500,14 +500,14 @@ func DataReleasesPage(vm DataReleasesViewModel) templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 40, "<div class=\"wrap-wide rel-page\"><div class=\"breadcrumbs text-xs text-base-content/70\"><ul><li><a href=\"/\">Home</a></li><li>Data releases</li></ul></div><div class=\"rel-title-row\"><h1 class=\"text-2xl font-semibold tracking-tight\">Data releases</h1><a class=\"rel-cookbook-link\" href=\"")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 40, "<div class=\"wrap-wide rel-page rel-house\"><div class=\"breadcrumbs\"><ul><li><a href=\"/\">Home</a></li><li>Data releases</li></ul></div><div class=\"rel-title-row\"><h1>Data releases</h1><a class=\"rel-cookbook-link\" href=\"")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			var templ_7745c5c3_Var26 string
 			templ_7745c5c3_Var26, templ_7745c5c3_Err = templruntime.NewAttributeExpression(templ.SafeURL(vm.CookbookHref)).ResolveURL(ctx)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/releases/releases.templ`, Line: 165, Col: 70}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/releases/releases.templ`, Line: 176, Col: 70}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var26)
 			if templ_7745c5c3_Err != nil {
@@ -519,14 +519,14 @@ func DataReleasesPage(vm DataReleasesViewModel) templ.Component {
 			}
 			if vm.Banner.Show {
 				if vm.Banner.Mismatch {
-					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 42, "<p class=\"annot-line rel-banner\"><span class=\"badge badge-sm badge-error\">Release pins do not match served data</span> <span class=\"text-base-content/70\">")
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 42, "<p class=\"annot-line rel-banner\"><span class=\"rel-pill rel-pill-bad\">Release pins do not match served data</span> <span>")
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
 					var templ_7745c5c3_Var27 string
 					templ_7745c5c3_Var27, templ_7745c5c3_Err = templ.JoinStringErrs(vm.Banner.Text)
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/releases/releases.templ`, Line: 175, Col: 57}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/releases/releases.templ`, Line: 186, Col: 28}
 					}
 					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var27))
 					if templ_7745c5c3_Err != nil {
@@ -537,14 +537,14 @@ func DataReleasesPage(vm DataReleasesViewModel) templ.Component {
 						return templ_7745c5c3_Err
 					}
 				} else {
-					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 44, "<p class=\"annot-line rel-banner\"><span class=\"text-base-content/70\">")
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 44, "<p class=\"annot-line rel-banner\"><span>")
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
 					var templ_7745c5c3_Var28 string
 					templ_7745c5c3_Var28, templ_7745c5c3_Err = templ.JoinStringErrs(vm.Banner.Text)
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/releases/releases.templ`, Line: 179, Col: 57}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/releases/releases.templ`, Line: 190, Col: 28}
 					}
 					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var28))
 					if templ_7745c5c3_Err != nil {
@@ -564,7 +564,7 @@ func DataReleasesPage(vm DataReleasesViewModel) templ.Component {
 				var templ_7745c5c3_Var29 string
 				templ_7745c5c3_Var29, templ_7745c5c3_Err = templ.JoinStringErrs(vm.LatestRelease)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/releases/releases.templ`, Line: 188, Col: 25}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/releases/releases.templ`, Line: 199, Col: 25}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var29))
 				if templ_7745c5c3_Err != nil {
@@ -576,19 +576,19 @@ func DataReleasesPage(vm DataReleasesViewModel) templ.Component {
 					return templ_7745c5c3_Err
 				}
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 48, "</div><p class=\"rel-side-note\">Latest pinned input release in this list.</p></aside><section class=\"panel rel-panel\" id=\"rel-host\" aria-label=\"Data releases\"><div class=\"rel-tbl-wrap\"><table class=\"table table-sm\"><thead><tr><th>Release</th><th>Date</th><th class=\"col-layers\">Layers</th><th>Diff</th><th>Pins</th></tr></thead> <tbody>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 48, "</div><p class=\"rel-side-note\">Latest pinned input release in this list.</p></aside><section class=\"panel rel-panel\" id=\"rel-host\" aria-label=\"Data releases\"><div class=\"rel-tbl-wrap\"><table class=\"table table-sm grid rel-index-table\"><thead><tr><th>Release</th><th>Date</th><th class=\"col-layers\">Layers</th><th>Diff</th><th>Pins</th></tr></thead> <tbody>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			for _, row := range vm.Rows {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 49, "<tr><td><a class=\"link link-hover font-mono text-xs\" href=\"")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 49, "<tr><td><a class=\"font-mono\" href=\"")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 				var templ_7745c5c3_Var30 string
 				templ_7745c5c3_Var30, templ_7745c5c3_Err = templruntime.NewAttributeExpression(templ.SafeURL(row.Href)).ResolveURL(ctx)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/releases/releases.templ`, Line: 211, Col: 86}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/releases/releases.templ`, Line: 222, Col: 62}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var30)
 				if templ_7745c5c3_Err != nil {
@@ -601,13 +601,13 @@ func DataReleasesPage(vm DataReleasesViewModel) templ.Component {
 				var templ_7745c5c3_Var31 string
 				templ_7745c5c3_Var31, templ_7745c5c3_Err = templ.JoinStringErrs(row.ID)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/releases/releases.templ`, Line: 211, Col: 97}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/releases/releases.templ`, Line: 222, Col: 73}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var31))
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 51, "</a></td><td class=\"text-xs rel-date\">")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 51, "</a></td><td class=\"rel-date\">")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
@@ -619,7 +619,7 @@ func DataReleasesPage(vm DataReleasesViewModel) templ.Component {
 					var templ_7745c5c3_Var32 string
 					templ_7745c5c3_Var32, templ_7745c5c3_Err = templruntime.NewAttributeExpression(row.CreatedAt).Resolve(ctx)
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/releases/releases.templ`, Line: 215, Col: 42}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/releases/releases.templ`, Line: 226, Col: 42}
 					}
 					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var32)
 					if templ_7745c5c3_Err != nil {
@@ -632,7 +632,7 @@ func DataReleasesPage(vm DataReleasesViewModel) templ.Component {
 					var templ_7745c5c3_Var33 string
 					templ_7745c5c3_Var33, templ_7745c5c3_Err = templruntime.NewAttributeExpression(row.CreatedAt).Resolve(ctx)
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/releases/releases.templ`, Line: 215, Col: 66}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/releases/releases.templ`, Line: 226, Col: 66}
 					}
 					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var33)
 					if templ_7745c5c3_Err != nil {
@@ -645,7 +645,7 @@ func DataReleasesPage(vm DataReleasesViewModel) templ.Component {
 					var templ_7745c5c3_Var34 string
 					templ_7745c5c3_Var34, templ_7745c5c3_Err = templ.JoinStringErrs(formatReleaseDate(row.CreatedAt))
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/releases/releases.templ`, Line: 215, Col: 103}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/releases/releases.templ`, Line: 226, Col: 103}
 					}
 					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var34))
 					if templ_7745c5c3_Err != nil {
@@ -656,47 +656,47 @@ func DataReleasesPage(vm DataReleasesViewModel) templ.Component {
 						return templ_7745c5c3_Err
 					}
 				} else {
-					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 56, "<span class=\"text-base-content/60\">—</span>")
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 56, "<span class=\"rel-muted\">—</span>")
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 57, "</td><td class=\"text-xs col-layers\">")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 57, "</td><td class=\"col-layers\">")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 				var templ_7745c5c3_Var35 string
 				templ_7745c5c3_Var35, templ_7745c5c3_Err = templ.JoinStringErrs(row.LayerCount)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/releases/releases.templ`, Line: 220, Col: 57}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/releases/releases.templ`, Line: 231, Col: 49}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var35))
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 58, "</td><td class=\"text-xs\">")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 58, "</td><td>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 				if row.HasDiff {
-					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 59, "<span class=\"text-base-content/75\">recorded</span>")
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 59, "<span class=\"rel-muted\">recorded</span>")
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
 				} else {
-					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 60, "<span class=\"badge badge-xs badge-warning text-xs\">not recorded</span>")
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 60, "<span class=\"rel-pill rel-pill-warn\">not recorded</span>")
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 61, "</td><td class=\"text-xs\"><details><summary class=\"cursor-pointer text-xs text-base-content/70\">Pins</summary><div class=\"mt-1 space-y-0.5 font-mono text-xs text-base-content/75 break-all\"><div>Live build: ")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 61, "</td><td><details><summary>Pins</summary><div><div>Live build: ")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 				var templ_7745c5c3_Var36 string
 				templ_7745c5c3_Var36, templ_7745c5c3_Err = templ.JoinStringErrs(row.Version)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/releases/releases.templ`, Line: 232, Col: 43}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/releases/releases.templ`, Line: 243, Col: 43}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var36))
 				if templ_7745c5c3_Err != nil {
@@ -709,7 +709,7 @@ func DataReleasesPage(vm DataReleasesViewModel) templ.Component {
 				var templ_7745c5c3_Var37 string
 				templ_7745c5c3_Var37, templ_7745c5c3_Err = templ.JoinStringErrs(row.Product)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/releases/releases.templ`, Line: 233, Col: 40}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/releases/releases.templ`, Line: 244, Col: 40}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var37))
 				if templ_7745c5c3_Err != nil {
@@ -722,7 +722,7 @@ func DataReleasesPage(vm DataReleasesViewModel) templ.Component {
 				var templ_7745c5c3_Var38 string
 				templ_7745c5c3_Var38, templ_7745c5c3_Err = templ.JoinStringErrs(row.LayerNames)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/releases/releases.templ`, Line: 234, Col: 42}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/releases/releases.templ`, Line: 245, Col: 42}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var38))
 				if templ_7745c5c3_Err != nil {
@@ -740,7 +740,7 @@ func DataReleasesPage(vm DataReleasesViewModel) templ.Component {
 					var templ_7745c5c3_Var39 string
 					templ_7745c5c3_Var39, templ_7745c5c3_Err = templ.JoinStringErrs(row.DiffID)
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/releases/releases.templ`, Line: 236, Col: 37}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/releases/releases.templ`, Line: 247, Col: 37}
 					}
 					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var39))
 					if templ_7745c5c3_Err != nil {
@@ -756,7 +756,7 @@ func DataReleasesPage(vm DataReleasesViewModel) templ.Component {
 					return templ_7745c5c3_Err
 				}
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 68, "</tbody></table></div></section></div><div class=\"rel-drawers\"><details class=\"text-sm\"><summary class=\"cursor-pointer text-base-content/85 font-semibold\">Where this came from</summary><p class=\"text-xs text-base-content/75 mt-2 max-w-prose\">Every value on this page comes from the private release metadata index attached to this server (one source: the same record backs the manifest release block and this page). No release id is ever fabricated.</p></details></div></div>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 68, "</tbody></table></div></section></div><div class=\"rel-drawers\"><details><summary>Where this came from</summary><div class=\"rel-notes-body\"><p>Every value on this page comes from the private release metadata index attached to this server (one source: the same record backs the manifest release block and this page). No release id is ever fabricated.</p></div></details></div></div>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -803,40 +803,40 @@ func DataReleaseDetailPage(vm DataReleaseDetailViewModel) templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 69, "<div class=\"wrap-wide rel-detail space-y-5\"><div class=\"breadcrumbs text-xs text-base-content/70\"><ul><li><a href=\"/\">Home</a></li><li><a href=\"/data-releases\">Data releases</a></li><li>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 69, "<div class=\"wrap-wide rel-detail rel-house\"><div class=\"breadcrumbs\"><ul><li><a href=\"/\">Home</a></li><li><a href=\"/data-releases\">Data releases</a></li><li>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			var templ_7745c5c3_Var42 string
 			templ_7745c5c3_Var42, templ_7745c5c3_Err = templ.JoinStringErrs(vm.Rel.ID)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/releases/releases.templ`, Line: 269, Col: 20}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/releases/releases.templ`, Line: 282, Col: 20}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var42))
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 70, "</li></ul></div><h1 class=\"text-2xl font-semibold tracking-tight\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 70, "</li></ul></div><h1>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			var templ_7745c5c3_Var43 string
 			templ_7745c5c3_Var43, templ_7745c5c3_Err = templ.JoinStringErrs(vm.Rel.ID)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/releases/releases.templ`, Line: 272, Col: 64}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/releases/releases.templ`, Line: 285, Col: 18}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var43))
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 71, "</h1><p class=\"rmeta text-xs text-base-content/75\">Created ")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 71, "</h1><p class=\"meta rel-meta-line\">Created ")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			var templ_7745c5c3_Var44 string
 			templ_7745c5c3_Var44, templ_7745c5c3_Err = templ.JoinStringErrs(vm.Rel.CreatedAt)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/releases/releases.templ`, Line: 274, Col: 30}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/releases/releases.templ`, Line: 287, Col: 30}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var44))
 			if templ_7745c5c3_Err != nil {
@@ -849,7 +849,7 @@ func DataReleaseDetailPage(vm DataReleaseDetailViewModel) templ.Component {
 			var templ_7745c5c3_Var45 string
 			templ_7745c5c3_Var45, templ_7745c5c3_Err = templ.JoinStringErrs(vm.RepinTrigger)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/releases/releases.templ`, Line: 274, Col: 69}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/releases/releases.templ`, Line: 287, Col: 69}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var45))
 			if templ_7745c5c3_Err != nil {
@@ -862,25 +862,25 @@ func DataReleaseDetailPage(vm DataReleaseDetailViewModel) templ.Component {
 			var templ_7745c5c3_Var46 string
 			templ_7745c5c3_Var46, templ_7745c5c3_Err = templ.JoinStringErrs(vm.Policy)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/releases/releases.templ`, Line: 274, Col: 94}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/releases/releases.templ`, Line: 287, Col: 94}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var46))
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 74, "</p><p class=\"annot-line text-xs text-base-content/80\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 74, "</p><p class=\"annot-line rel-status-line\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			if vm.StatusBadge == "bad" {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 75, "<span class=\"badge badge-xs badge-error text-xs\">Release pins do not match served data</span> <span class=\"text-base-content/70\">")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 75, "<span class=\"rel-pill rel-pill-bad\">Release pins do not match served data</span> <span>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 				var templ_7745c5c3_Var47 string
 				templ_7745c5c3_Var47, templ_7745c5c3_Err = templ.JoinStringErrs(vm.StatusLine)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/releases/releases.templ`, Line: 279, Col: 55}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/releases/releases.templ`, Line: 292, Col: 26}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var47))
 				if templ_7745c5c3_Err != nil {
@@ -891,14 +891,14 @@ func DataReleaseDetailPage(vm DataReleaseDetailViewModel) templ.Component {
 					return templ_7745c5c3_Err
 				}
 			} else {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 77, "<span class=\"text-base-content/70\">")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 77, "<span>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 				var templ_7745c5c3_Var48 string
 				templ_7745c5c3_Var48, templ_7745c5c3_Err = templ.JoinStringErrs(vm.StatusLine)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/releases/releases.templ`, Line: 281, Col: 55}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/releases/releases.templ`, Line: 294, Col: 26}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var48))
 				if templ_7745c5c3_Err != nil {
@@ -909,7 +909,7 @@ func DataReleaseDetailPage(vm DataReleaseDetailViewModel) templ.Component {
 					return templ_7745c5c3_Err
 				}
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 79, "</p><section class=\"space-y-2\"><h2 class=\"text-lg font-semibold\">Build pin</h2><div class=\"bg-base-200 border border-neutral rounded-box px-2\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 79, "</p><section class=\"rel-section\"><h2>Build pin</h2><div class=\"rel-pin-card\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -917,31 +917,35 @@ func DataReleaseDetailPage(vm DataReleaseDetailViewModel) templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 80, "</div></section><section class=\"space-y-2\"><h2 class=\"text-lg font-semibold\">Layer pins</h2>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 80, "</div></section><section class=\"rel-section\"><h2>Layer pins</h2>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			if !vm.HasLayers {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 81, "<p class=\"empty-note text-sm text-base-content/70\">No layer pins recorded. <span class=\"badge badge-xs badge-warning text-xs\">not recorded</span></p>")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 81, "<p class=\"rel-muted empty-note\">No layer pins recorded. <span class=\"rel-pill rel-pill-warn\">not recorded</span></p>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 			} else {
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 82, "<div class=\"rel-layer-list\">")
+				if templ_7745c5c3_Err != nil {
+					return templ_7745c5c3_Err
+				}
 				for _, layer := range vm.Layers {
-					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 82, "<div class=\"space-y-1\"><h3 class=\"text-sm font-semibold font-mono\">")
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 83, "<details class=\"rel-layer-block\"><summary>")
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
 					var templ_7745c5c3_Var49 string
 					templ_7745c5c3_Var49, templ_7745c5c3_Err = templ.JoinStringErrs(layer.Title)
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/releases/releases.templ`, Line: 301, Col: 64}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/releases/releases.templ`, Line: 315, Col: 30}
 					}
 					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var49))
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
-					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 83, "</h3><div class=\"bg-base-200 border border-neutral rounded-box px-2\">")
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 84, "</summary><div class=\"rel-pin-card\">")
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
@@ -949,23 +953,27 @@ func DataReleaseDetailPage(vm DataReleaseDetailViewModel) templ.Component {
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
-					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 84, "</div></div>")
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 85, "</div></details>")
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
 				}
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 86, "</div>")
+				if templ_7745c5c3_Err != nil {
+					return templ_7745c5c3_Err
+				}
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 85, "</section><section class=\"space-y-2\"><h2 class=\"text-lg font-semibold\">Diff artifact</h2>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 87, "</section><section class=\"rel-section\"><h2>Diff artifact</h2>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			if !vm.HasDiff {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 86, "<p class=\"empty-note text-sm text-base-content/70\">This release carries no diff artifact. <span class=\"badge badge-xs badge-warning text-xs\">not recorded</span></p>")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 88, "<p class=\"rel-muted empty-note\">This release carries no diff artifact. <span class=\"rel-pill rel-pill-warn\">not recorded</span></p>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 			} else {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 87, "<div class=\"bg-base-200 border border-neutral rounded-box px-2\">")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 89, "<div class=\"rel-pin-card\">")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
@@ -973,35 +981,75 @@ func DataReleaseDetailPage(vm DataReleaseDetailViewModel) templ.Component {
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 88, "</div>")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 90, "</div>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 89, "</section><details class=\"text-sm\"><summary class=\"cursor-pointer text-base-content/85 font-semibold\">Where this came from</summary><div class=\"text-xs text-base-content/75 mt-2 space-y-2 max-w-prose\"><p>This page renders the private release metadata record verbatim — the same record backs the manifest release block. Missing optional values render as 'not recorded' (amber), distinct from 'not applicable'.</p><p>Matches served compares each pin against what this Go head serves: the served build version and client build_key come from the PostgreSQL statement store and the pinned release index; each layer pin is verified by streaming sha256 against its pinned artifact file on disk (files missing from disk render not checked, never a fabricated match); the diff pin is compared by sha256 against the attached held diff artifact.</p>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 91, "</section>")
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			{
+				templ_7745c5c3_ElementWriter := templ_7745c5c3_Buffer
+				templ_7745c5c3_Buffer := templ.GetBuffer()
+				var templ_7745c5c3_ElementScripts []templ.ComponentScript
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 92, "<details class=\"")
+				if templ_7745c5c3_Err != nil {
+					return templ_7745c5c3_Err
+				}
+				var templ_7745c5c3_Var50 = []any{"rel-notes-drawer", templ.KV("release-notes-details", vm.Notes != "")}
+				templ_7745c5c3_Err = templ.RenderCSSItems(ctx, templ_7745c5c3_ElementWriter, templ_7745c5c3_Var50...)
+				if templ_7745c5c3_Err != nil {
+					return templ_7745c5c3_Err
+				}
+				var templ_7745c5c3_Var51 string
+				templ_7745c5c3_Var51, templ_7745c5c3_Err = templruntime.NewAttributeExpression(templ.CSSClasses(templ_7745c5c3_Var50).String()).Resolve(ctx)
+				if templ_7745c5c3_Err != nil {
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/releases/releases.templ`, Line: 1, Col: 0}
+				}
+				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var51)
+				if templ_7745c5c3_Err != nil {
+					return templ_7745c5c3_Err
+				}
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 93, "\"")
+				if templ_7745c5c3_Err != nil {
+					return templ_7745c5c3_Err
+				}
+				templ_7745c5c3_Err = templ.RenderScriptItems(ctx, templ_7745c5c3_ElementWriter, templ_7745c5c3_ElementScripts...)
+				if templ_7745c5c3_Err != nil {
+					return templ_7745c5c3_Err
+				}
+				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteTo(templ_7745c5c3_ElementWriter)
+				if templ_7745c5c3_Err != nil {
+					return templ_7745c5c3_Err
+				}
+				templ.ReleaseBuffer(templ_7745c5c3_Buffer)
+			}
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 94, "><summary>Where this came from</summary><div class=\"rel-notes-body\"><p>This page renders the private release metadata record verbatim — the same record backs the manifest release block. Missing optional values render as 'not recorded' (amber), distinct from 'not applicable'.</p><p>Matches served compares each pin against what this Go head serves: the served build version and client build_key come from the PostgreSQL statement store and the pinned release index; each layer pin is verified by streaming sha256 against its pinned artifact file on disk (files missing from disk render not checked, never a fabricated match); the diff pin is compared by sha256 against the attached held diff artifact.</p>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			if vm.Notes != "" {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 90, "<p class=\"text-xs text-base-content/80\" style=\"overflow-wrap:anywhere;word-break:break-word;margin:0;\">Notes: ")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 95, "<p>Notes: ")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				var templ_7745c5c3_Var50 string
-				templ_7745c5c3_Var50, templ_7745c5c3_Err = templ.JoinStringErrs(vm.Notes)
+				var templ_7745c5c3_Var52 string
+				templ_7745c5c3_Var52, templ_7745c5c3_Err = templ.JoinStringErrs(vm.Notes)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/releases/releases.templ`, Line: 338, Col: 126}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/releases/releases.templ`, Line: 353, Col: 26}
 				}
-				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var50))
+				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var52))
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 91, "</p>")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 96, "</p>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 92, "</div></details></div>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 97, "</div></details></div>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -1032,7 +1080,7 @@ func CookbookPage(vm CookbookViewModel) templ.Component {
 		}
 		ctx = templ.InitializeContext(ctx)
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Var52 := templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
+		templ_7745c5c3_Var54 := templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
 			templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context
 			templ_7745c5c3_Buffer, templ_7745c5c3_IsBuffer := templruntime.GetBuffer(templ_7745c5c3_W)
 			if !templ_7745c5c3_IsBuffer {
@@ -1044,369 +1092,379 @@ func CookbookPage(vm CookbookViewModel) templ.Component {
 				}()
 			}
 			ctx = templ.InitializeContext(ctx)
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 93, "<div class=\"wrap-wide space-y-5\"><div class=\"breadcrumbs text-xs text-base-content/70\"><ul><li><a href=\"/\">Home</a></li><li><a href=\"/data-releases\">Data releases</a></li><li>Cookbook</li></ul></div><h1 class=\"text-2xl font-semibold tracking-tight\">Data-release cookbook</h1><p class=\"rmeta text-sm text-base-content/80 max-w-prose\">Reproducible build pipeline from pinned raw sources to PostgreSQL statements and deterministic content-hash verification.</p>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 98, "<style>\n\t\t\t.sp .rel-cookhouse .breadcrumbs { font-family: var(--sans); font-size: 12px; color: var(--ink-2); margin-bottom: 10px; }\n\t\t\t.sp .rel-cookhouse .breadcrumbs ul { display: flex; flex-wrap: wrap; gap: 6px; padding: 0; margin: 0; list-style: none; }\n\t\t\t.sp .rel-cookhouse .breadcrumbs li { display: flex; align-items: center; gap: 6px; color: var(--ink-2); }\n\t\t\t.sp .rel-cookhouse .breadcrumbs li + li::before { content: \"›\"; color: var(--ink-3); }\n\t\t\t.sp .rel-cookhouse .rel-cook-cols { display: flex; gap: 40px; align-items: flex-start; margin-top: 14px; min-width: 0; }\n\t\t\t.sp .rel-cookhouse .rel-cook-main { flex: 1 1 auto; min-width: 0; max-width: 68ch; }\n\t\t\t.sp .rel-cookhouse .rel-cook-margin { flex: 0 1 250px; min-width: 0; border-left: 1px solid var(--rule); padding-left: 24px; }\n\t\t\t.sp .rel-cookhouse .rel-cook-margin .kv a { color: var(--link); font-family: var(--sans); font-size: 13px; }\n\t\t\t.sp .rel-cookhouse .rel-cook-sec { margin-top: 22px; min-width: 0; }\n\t\t\t.sp .rel-cookhouse .rel-cook-sec h2 { font-family: var(--sans); font-size: 13px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--gold); margin: 0 0 10px; overflow-wrap: break-word; }\n\t\t\t.sp .rel-cookhouse .rel-cook-card { border: 1px solid var(--rule); background-color: #1b1610; border-radius: 3px; padding: 14px 16px; min-width: 0; }\n\t\t\t.sp .rel-cookhouse .rel-kvline { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 10px; font-size: 14px; padding: 3px 0; min-width: 0; }\n\t\t\t.sp .rel-cookhouse .rel-kvline .lbl-k { font-family: var(--sans); font-size: 12px; color: var(--ink-2); }\n\t\t\t.sp .rel-cookhouse code { font-family: var(--mono); font-size: 12.5px; color: var(--ink); overflow-wrap: anywhere; word-break: break-word; }\n\t\t\t.sp .rel-cookhouse .rel-pill { display: inline-block; font-family: var(--sans); font-size: 12px; font-weight: 600; line-height: 1.35; padding: 2px 8px; border-radius: 3px; border: 1px solid var(--rule-2); background-color: #221a12; color: var(--ink); }\n\t\t\t.sp .rel-cookhouse .rel-pill-ok { color: var(--gold-2); border-color: var(--rule-2); }\n\t\t\t.sp .rel-cookhouse .rel-pill-warn { color: var(--note); border-color: var(--note-bd); background-color: var(--note-bg); }\n\t\t\t.sp .rel-cookhouse .rel-steps { margin: 0; padding-left: 22px; font-size: 15px; line-height: 1.55; color: var(--ink); }\n\t\t\t.sp .rel-cookhouse .rel-steps li { margin-bottom: 14px; padding-left: 4px; overflow-wrap: break-word; }\n\t\t\t.sp .rel-cookhouse .rel-steps li > span { color: var(--ink-2); }\n\t\t\t.sp .rel-cookhouse pre { overflow-x: auto; max-width: 100%; margin: 8px 0 6px; padding: 10px 12px; background-color: #16110c; border: 1px solid var(--rule-2); border-radius: 3px; font-family: var(--mono); font-size: 12.5px; line-height: 1.5; color: var(--ink); white-space: pre; }\n\t\t\t.sp .rel-cookhouse pre code { white-space: pre; overflow-wrap: normal; word-break: normal; font-size: 12.5px; }\n\t\t\t.sp .rel-cookhouse .rel-layers-wrap { max-width: 100%; min-width: 0; }\n\t\t\t.sp .rel-cookhouse .rel-layers-wrap table { width: 100%; table-layout: fixed; }\n\t\t\t.sp .rel-cookhouse .rel-layers-wrap th, .sp .rel-cookhouse .rel-layers-wrap td { overflow-wrap: anywhere; word-break: break-word; font-size: 12px; padding-right: 6px; }\n\t\t\t.sp .rel-cookhouse details { border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); padding: 10px 0; margin-top: 18px; }\n\t\t\t.sp .rel-cookhouse details summary { cursor: pointer; font-family: var(--sans); font-size: 13px; color: var(--ink); }\n\t\t\t@media (max-width: 1000px) {\n\t\t\t\t.sp .rel-cookhouse .rel-cook-cols { flex-direction: column; gap: 18px; }\n\t\t\t\t.sp .rel-cookhouse .rel-cook-main { max-width: 68ch; width: 100%; }\n\t\t\t\t.sp .rel-cookhouse .rel-cook-margin { flex: 1 1 auto; width: 100%; border-left: none; border-top: 1px solid var(--rule); padding-left: 0; padding-top: 12px; }\n\t\t\t}\n\t\t</style> <div class=\"wrap-wide rel-cookhouse rel-house\"><div class=\"breadcrumbs\"><ul><li><a href=\"/\">Home</a></li><li><a href=\"/data-releases\">Data releases</a></li><li>Cookbook</li></ul></div><h1>Data-release cookbook</h1><p class=\"lead\">Reproducible build pipeline from pinned raw sources to PostgreSQL statements and deterministic content-hash verification.</p>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			if vm.Notice != "" {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 94, "<p class=\"annot-line text-sm text-base-content/80\"><span class=\"badge badge-sm badge-warning\">Honest state</span> <span class=\"text-base-content/70\">")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 99, "<p class=\"rel-banner\"><span class=\"rel-pill rel-pill-warn\">Honest state</span> <span>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				var templ_7745c5c3_Var53 string
-				templ_7745c5c3_Var53, templ_7745c5c3_Err = templ.JoinStringErrs(vm.Notice)
+				var templ_7745c5c3_Var55 string
+				templ_7745c5c3_Var55, templ_7745c5c3_Err = templ.JoinStringErrs(vm.Notice)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/releases/releases.templ`, Line: 363, Col: 51}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/releases/releases.templ`, Line: 412, Col: 22}
 				}
-				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var53))
-				if templ_7745c5c3_Err != nil {
-					return templ_7745c5c3_Err
-				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 95, "</span></p>")
+				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var55))
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 100, "</span></p>")
+				if templ_7745c5c3_Err != nil {
+					return templ_7745c5c3_Err
+				}
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 96, "<section class=\"card bg-base-200 border border-neutral\"><div class=\"card-body p-4 sm:p-5 space-y-2\"><h2 class=\"card-title text-base\">Live database verification</h2><div class=\"grid gap-1 text-xs font-mono\"><div><span class=\"text-base-content/60\">Target build:</span> <strong>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 101, "<div class=\"rel-cook-cols\"><div class=\"rel-cook-main\"><section class=\"rel-cook-sec\" id=\"rel-cook-verify\" style=\"margin-top:0\"><h2>Live database verification</h2><div class=\"rel-cook-card\"><div class=\"rel-kvline\"><span class=\"lbl-k\">Target build:</span> <strong>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			var templ_7745c5c3_Var54 string
-			templ_7745c5c3_Var54, templ_7745c5c3_Err = templ.JoinStringErrs(vm.ServedBuild)
+			var templ_7745c5c3_Var56 string
+			templ_7745c5c3_Var56, templ_7745c5c3_Err = templ.JoinStringErrs(vm.ServedBuild)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/releases/releases.templ`, Line: 371, Col: 91}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/releases/releases.templ`, Line: 421, Col: 96}
 			}
-			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var54))
-			if templ_7745c5c3_Err != nil {
-				return templ_7745c5c3_Err
-			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 97, "</strong></div><div><span class=\"text-base-content/60\">Statements in served store:</span> <strong>")
+			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var56))
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			var templ_7745c5c3_Var55 string
-			templ_7745c5c3_Var55, templ_7745c5c3_Err = templ.JoinStringErrs(vm.Statements)
-			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/releases/releases.templ`, Line: 372, Col: 104}
-			}
-			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var55))
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 102, "</strong></div><div class=\"rel-kvline\"><span class=\"lbl-k\">Statements in served store:</span> <strong>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 98, "</strong></div>")
+			var templ_7745c5c3_Var57 string
+			templ_7745c5c3_Var57, templ_7745c5c3_Err = templ.JoinStringErrs(vm.Statements)
+			if templ_7745c5c3_Err != nil {
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/releases/releases.templ`, Line: 422, Col: 109}
+			}
+			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var57))
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 103, "</strong></div>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			if vm.HasBaseline {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 99, "<div><span class=\"text-base-content/60\">Canonical reprohash pin:</span> <code class=\"break-all\">")
-				if templ_7745c5c3_Err != nil {
-					return templ_7745c5c3_Err
-				}
-				var templ_7745c5c3_Var56 string
-				templ_7745c5c3_Var56, templ_7745c5c3_Err = templ.JoinStringErrs(vm.Baseline)
-				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/releases/releases.templ`, Line: 374, Col: 116}
-				}
-				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var56))
-				if templ_7745c5c3_Err != nil {
-					return templ_7745c5c3_Err
-				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 100, "</code></div>")
-				if templ_7745c5c3_Err != nil {
-					return templ_7745c5c3_Err
-				}
-			} else {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 101, "<div><span class=\"text-base-content/60\">Canonical reprohash pin:</span> <span class=\"text-base-content/75\">Canonical pin unavailable for comparison</span></div>")
-				if templ_7745c5c3_Err != nil {
-					return templ_7745c5c3_Err
-				}
-			}
-			if vm.HasRepro {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 102, "<div class=\"flex flex-wrap items-center gap-2\"><span><span class=\"text-base-content/60\">Live reprohash:</span> <code class=\"break-all\">")
-				if templ_7745c5c3_Err != nil {
-					return templ_7745c5c3_Err
-				}
-				var templ_7745c5c3_Var57 string
-				templ_7745c5c3_Var57, templ_7745c5c3_Err = templ.JoinStringErrs(vm.ReproHash)
-				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/releases/releases.templ`, Line: 380, Col: 110}
-				}
-				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var57))
-				if templ_7745c5c3_Err != nil {
-					return templ_7745c5c3_Err
-				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 103, "</code></span> ")
-				if templ_7745c5c3_Err != nil {
-					return templ_7745c5c3_Err
-				}
-				if !vm.HasBaseline {
-					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 104, "<span class=\"badge badge-sm badge-ghost text-xs\">canonical pin unavailable</span>")
-					if templ_7745c5c3_Err != nil {
-						return templ_7745c5c3_Err
-					}
-				} else if vm.BaselineMatch {
-					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 105, "<span class=\"badge badge-sm badge-success text-xs\">matches canonical reprohash pin</span>")
-					if templ_7745c5c3_Err != nil {
-						return templ_7745c5c3_Err
-					}
-				} else {
-					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 106, "<span class=\"badge badge-sm badge-warning text-xs\">differs from canonical reprohash pin</span>")
-					if templ_7745c5c3_Err != nil {
-						return templ_7745c5c3_Err
-					}
-				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 107, "</div><div><span class=\"text-base-content/60\">Live counts:</span> ")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 104, "<div class=\"rel-kvline\"><span class=\"lbl-k\">Canonical reprohash pin:</span> <code>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 				var templ_7745c5c3_Var58 string
-				templ_7745c5c3_Var58, templ_7745c5c3_Err = templ.JoinStringErrs(vm.ReproCounts)
+				templ_7745c5c3_Var58, templ_7745c5c3_Err = templ.JoinStringErrs(vm.Baseline)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/releases/releases.templ`, Line: 389, Col: 83}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/releases/releases.templ`, Line: 424, Col: 103}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var58))
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 108, "</div>")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 105, "</code></div>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 			} else {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 109, "<div class=\"text-base-content/60\">Live reprohash: unavailable (no database attached)</div>")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 106, "<div class=\"rel-kvline\"><span class=\"lbl-k\">Canonical reprohash pin:</span> <span>Canonical pin unavailable for comparison</span></div>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 110, "</div><details class=\"text-xs pt-1\"><summary class=\"cursor-pointer text-base-content/75\">Historical pre-Batch-1 D3 baseline (superseded reference)</summary><p class=\"font-mono text-xs text-base-content/75 mt-1 break-all\">Superseded pre-Batch-1 D3 cookbook baseline: <code>")
-			if templ_7745c5c3_Err != nil {
-				return templ_7745c5c3_Err
-			}
-			var templ_7745c5c3_Var59 string
-			templ_7745c5c3_Var59, templ_7745c5c3_Err = templ.JoinStringErrs(vm.HistoricalD3Baseline)
-			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/releases/releases.templ`, Line: 397, Col: 83}
-			}
-			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var59))
-			if templ_7745c5c3_Err != nil {
-				return templ_7745c5c3_Err
-			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 111, "</code></p></details></div></section><section class=\"space-y-2\"><h2 class=\"text-lg font-semibold\">Pinned recipes</h2><ol class=\"list-decimal pl-5 text-sm space-y-2\">")
-			if templ_7745c5c3_Err != nil {
-				return templ_7745c5c3_Err
-			}
-			for _, step := range vm.Steps {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 112, "<li><strong>")
+			if vm.HasRepro {
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 107, "<div class=\"rel-kvline\"><span><span class=\"lbl-k\">Live reprohash:</span> <code>")
+				if templ_7745c5c3_Err != nil {
+					return templ_7745c5c3_Err
+				}
+				var templ_7745c5c3_Var59 string
+				templ_7745c5c3_Var59, templ_7745c5c3_Err = templ.JoinStringErrs(vm.ReproHash)
+				if templ_7745c5c3_Err != nil {
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/releases/releases.templ`, Line: 430, Col: 78}
+				}
+				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var59))
+				if templ_7745c5c3_Err != nil {
+					return templ_7745c5c3_Err
+				}
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 108, "</code></span> ")
+				if templ_7745c5c3_Err != nil {
+					return templ_7745c5c3_Err
+				}
+				if !vm.HasBaseline {
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 109, "<span class=\"rel-pill\">canonical pin unavailable</span>")
+					if templ_7745c5c3_Err != nil {
+						return templ_7745c5c3_Err
+					}
+				} else if vm.BaselineMatch {
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 110, "<span class=\"rel-pill rel-pill-ok\">matches canonical reprohash pin</span>")
+					if templ_7745c5c3_Err != nil {
+						return templ_7745c5c3_Err
+					}
+				} else {
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 111, "<span class=\"rel-pill rel-pill-warn\">differs from canonical reprohash pin</span>")
+					if templ_7745c5c3_Err != nil {
+						return templ_7745c5c3_Err
+					}
+				}
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 112, "</div><div class=\"rel-kvline\"><span class=\"lbl-k\">Live counts:</span> ")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 				var templ_7745c5c3_Var60 string
-				templ_7745c5c3_Var60, templ_7745c5c3_Err = templ.JoinStringErrs(step.Title)
+				templ_7745c5c3_Var60, templ_7745c5c3_Err = templ.JoinStringErrs(vm.ReproCounts)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/releases/releases.templ`, Line: 408, Col: 27}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/releases/releases.templ`, Line: 439, Col: 88}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var60))
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 113, "</strong> <span class=\"text-base-content/75\">— ")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 113, "</div>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				var templ_7745c5c3_Var61 string
-				templ_7745c5c3_Var61, templ_7745c5c3_Err = templ.JoinStringErrs(step.Detail)
-				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/releases/releases.templ`, Line: 409, Col: 59}
-				}
-				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var61))
+			} else {
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 114, "<div class=\"rel-kvline rel-muted\">Live reprohash: unavailable (no database attached)</div>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 114, "</span> ")
+			}
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 115, "</div><details><summary>Historical pre-Batch-1 D3 baseline (superseded reference)</summary><p class=\"rel-notes-p\"><code>Superseded pre-Batch-1 D3 cookbook baseline: ")
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			var templ_7745c5c3_Var61 string
+			templ_7745c5c3_Var61, templ_7745c5c3_Err = templ.JoinStringErrs(vm.HistoricalD3Baseline)
+			if templ_7745c5c3_Err != nil {
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/releases/releases.templ`, Line: 446, Col: 106}
+			}
+			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var61))
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 116, "</code></p></details></section><section class=\"rel-cook-sec\" id=\"rel-cook-recipes\"><h2>Pinned recipes</h2><ol class=\"rel-steps\">")
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			for _, step := range vm.Steps {
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 117, "<li><strong>")
+				if templ_7745c5c3_Err != nil {
+					return templ_7745c5c3_Err
+				}
+				var templ_7745c5c3_Var62 string
+				templ_7745c5c3_Var62, templ_7745c5c3_Err = templ.JoinStringErrs(step.Title)
+				if templ_7745c5c3_Err != nil {
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/releases/releases.templ`, Line: 455, Col: 29}
+				}
+				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var62))
+				if templ_7745c5c3_Err != nil {
+					return templ_7745c5c3_Err
+				}
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 118, "</strong> <span>— ")
+				if templ_7745c5c3_Err != nil {
+					return templ_7745c5c3_Err
+				}
+				var templ_7745c5c3_Var63 string
+				templ_7745c5c3_Var63, templ_7745c5c3_Err = templ.JoinStringErrs(step.Detail)
+				if templ_7745c5c3_Err != nil {
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/releases/releases.templ`, Line: 456, Col: 33}
+				}
+				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var63))
+				if templ_7745c5c3_Err != nil {
+					return templ_7745c5c3_Err
+				}
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 119, "</span> ")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 				if step.Command != "" {
-					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 115, "<pre class=\"overflow-x-auto bg-base-300 border border-neutral rounded-box p-2 text-xs font-mono mt-1\"><code>")
-					if templ_7745c5c3_Err != nil {
-						return templ_7745c5c3_Err
-					}
-					var templ_7745c5c3_Var62 string
-					templ_7745c5c3_Var62, templ_7745c5c3_Err = templ.JoinStringErrs(step.Command)
-					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/releases/releases.templ`, Line: 411, Col: 130}
-					}
-					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var62))
-					if templ_7745c5c3_Err != nil {
-						return templ_7745c5c3_Err
-					}
-					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 116, "</code></pre>")
-					if templ_7745c5c3_Err != nil {
-						return templ_7745c5c3_Err
-					}
-				}
-				if step.LinkHref != "" {
-					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 117, "<a class=\"link link-primary text-xs\" href=\"")
-					if templ_7745c5c3_Err != nil {
-						return templ_7745c5c3_Err
-					}
-					var templ_7745c5c3_Var63 string
-					templ_7745c5c3_Var63, templ_7745c5c3_Err = templruntime.NewAttributeExpression(templ.SafeURL(step.LinkHref)).ResolveURL(ctx)
-					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/releases/releases.templ`, Line: 414, Col: 80}
-					}
-					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var63)
-					if templ_7745c5c3_Err != nil {
-						return templ_7745c5c3_Err
-					}
-					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 118, "\">")
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 120, "<pre><code>")
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
 					var templ_7745c5c3_Var64 string
-					templ_7745c5c3_Var64, templ_7745c5c3_Err = templ.JoinStringErrs(step.LinkText)
+					templ_7745c5c3_Var64, templ_7745c5c3_Err = templ.JoinStringErrs(step.Command)
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/releases/releases.templ`, Line: 414, Col: 98}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/releases/releases.templ`, Line: 458, Col: 35}
 					}
 					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var64))
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
-					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 119, "</a>")
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 121, "</code></pre>")
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 120, "</li>")
-				if templ_7745c5c3_Err != nil {
-					return templ_7745c5c3_Err
-				}
-			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 121, "</ol></section>")
-			if templ_7745c5c3_Err != nil {
-				return templ_7745c5c3_Err
-			}
-			if vm.HasRelease {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 122, "<section class=\"space-y-2\"><h2 class=\"text-lg font-semibold\">Pinned source layers — ")
-				if templ_7745c5c3_Err != nil {
-					return templ_7745c5c3_Err
-				}
-				var templ_7745c5c3_Var65 string
-				templ_7745c5c3_Var65, templ_7745c5c3_Err = templ.JoinStringErrs(vm.CurrentID)
-				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/releases/releases.templ`, Line: 423, Col: 78}
-				}
-				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var65))
-				if templ_7745c5c3_Err != nil {
-					return templ_7745c5c3_Err
-				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 123, "</h2><div class=\"overflow-x-auto bg-base-200 border border-neutral rounded-box\"><table class=\"table table-sm\"><thead><tr><th>Layer</th><th>Artifact</th><th>Commit / release</th><th>Target build</th><th>sha256</th></tr></thead> <tbody>")
-				if templ_7745c5c3_Err != nil {
-					return templ_7745c5c3_Err
-				}
-				for _, layer := range vm.Layers {
-					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 124, "<tr><td class=\"font-mono text-xs\">")
+				if step.LinkHref != "" {
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 122, "<a href=\"")
+					if templ_7745c5c3_Err != nil {
+						return templ_7745c5c3_Err
+					}
+					var templ_7745c5c3_Var65 string
+					templ_7745c5c3_Var65, templ_7745c5c3_Err = templruntime.NewAttributeExpression(templ.SafeURL(step.LinkHref)).ResolveURL(ctx)
+					if templ_7745c5c3_Err != nil {
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/releases/releases.templ`, Line: 461, Col: 48}
+					}
+					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var65)
+					if templ_7745c5c3_Err != nil {
+						return templ_7745c5c3_Err
+					}
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 123, "\">")
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
 					var templ_7745c5c3_Var66 string
-					templ_7745c5c3_Var66, templ_7745c5c3_Err = templ.JoinStringErrs(layer.Layer)
+					templ_7745c5c3_Var66, templ_7745c5c3_Err = templ.JoinStringErrs(step.LinkText)
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/releases/releases.templ`, Line: 438, Col: 53}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/releases/releases.templ`, Line: 461, Col: 66}
 					}
 					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var66))
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
-					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 125, "</td><td class=\"font-mono text-xs\"><a class=\"link link-hover\" href=\"")
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 124, "</a>")
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
-					var templ_7745c5c3_Var67 string
-					templ_7745c5c3_Var67, templ_7745c5c3_Err = templruntime.NewAttributeExpression(templ.SafeURL(layer.Href)).ResolveURL(ctx)
-					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/releases/releases.templ`, Line: 440, Col: 70}
-					}
-					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var67)
-					if templ_7745c5c3_Err != nil {
-						return templ_7745c5c3_Err
-					}
-					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 126, "\">")
+				}
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 125, "</li>")
+				if templ_7745c5c3_Err != nil {
+					return templ_7745c5c3_Err
+				}
+			}
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 126, "</ol></section>")
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			if vm.HasRelease {
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 127, "<section class=\"rel-cook-sec\" id=\"rel-cook-layers\"><h2>Pinned source layers — ")
+				if templ_7745c5c3_Err != nil {
+					return templ_7745c5c3_Err
+				}
+				var templ_7745c5c3_Var67 string
+				templ_7745c5c3_Var67, templ_7745c5c3_Err = templ.JoinStringErrs(vm.CurrentID)
+				if templ_7745c5c3_Err != nil {
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/releases/releases.templ`, Line: 470, Col: 50}
+				}
+				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var67))
+				if templ_7745c5c3_Err != nil {
+					return templ_7745c5c3_Err
+				}
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 128, "</h2><div class=\"rel-layers-wrap\"><table class=\"table table-sm grid\"><thead><tr><th>Layer</th><th>Artifact</th><th>Commit / release</th><th>Target build</th><th>sha256</th></tr></thead> <tbody>")
+				if templ_7745c5c3_Err != nil {
+					return templ_7745c5c3_Err
+				}
+				for _, layer := range vm.Layers {
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 129, "<tr><td>")
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
 					var templ_7745c5c3_Var68 string
-					templ_7745c5c3_Var68, templ_7745c5c3_Err = templ.JoinStringErrs(layer.Artifact)
+					templ_7745c5c3_Var68, templ_7745c5c3_Err = templ.JoinStringErrs(layer.Layer)
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/releases/releases.templ`, Line: 440, Col: 89}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/releases/releases.templ`, Line: 485, Col: 29}
 					}
 					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var68))
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
-					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 127, "</a></td><td class=\"font-mono text-xs\">")
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 130, "</td><td><a href=\"")
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
-					if layer.Pin != "" {
-						var templ_7745c5c3_Var69 string
-						templ_7745c5c3_Var69, templ_7745c5c3_Err = templ.JoinStringErrs(layer.Pin)
-						if templ_7745c5c3_Err != nil {
-							return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/releases/releases.templ`, Line: 444, Col: 23}
-						}
-						_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var69))
-						if templ_7745c5c3_Err != nil {
-							return templ_7745c5c3_Err
-						}
-					} else {
-						templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 128, "<span class=\"badge badge-sm badge-warning text-xs\">not recorded</span>")
-						if templ_7745c5c3_Err != nil {
-							return templ_7745c5c3_Err
-						}
+					var templ_7745c5c3_Var69 string
+					templ_7745c5c3_Var69, templ_7745c5c3_Err = templruntime.NewAttributeExpression(templ.SafeURL(layer.Href)).ResolveURL(ctx)
+					if templ_7745c5c3_Err != nil {
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/releases/releases.templ`, Line: 487, Col: 48}
 					}
-					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 129, "</td><td class=\"font-mono text-xs\">")
+					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var69)
+					if templ_7745c5c3_Err != nil {
+						return templ_7745c5c3_Err
+					}
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 131, "\">")
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
 					var templ_7745c5c3_Var70 string
-					templ_7745c5c3_Var70, templ_7745c5c3_Err = templ.JoinStringErrs(layer.TargetBuild)
+					templ_7745c5c3_Var70, templ_7745c5c3_Err = templ.JoinStringErrs(layer.Artifact)
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/releases/releases.templ`, Line: 449, Col: 59}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/releases/releases.templ`, Line: 487, Col: 67}
 					}
 					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var70))
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
-					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 130, "</td><td class=\"font-mono text-xs break-all\">")
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 132, "</a></td><td>")
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
-					var templ_7745c5c3_Var71 string
-					templ_7745c5c3_Var71, templ_7745c5c3_Err = templ.JoinStringErrs(layer.SHA256)
-					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/releases/releases.templ`, Line: 450, Col: 64}
+					if layer.Pin != "" {
+						var templ_7745c5c3_Var71 string
+						templ_7745c5c3_Var71, templ_7745c5c3_Err = templ.JoinStringErrs(layer.Pin)
+						if templ_7745c5c3_Err != nil {
+							return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/releases/releases.templ`, Line: 491, Col: 25}
+						}
+						_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var71))
+						if templ_7745c5c3_Err != nil {
+							return templ_7745c5c3_Err
+						}
+					} else {
+						templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 133, "<span class=\"rel-pill rel-pill-warn\">not recorded</span>")
+						if templ_7745c5c3_Err != nil {
+							return templ_7745c5c3_Err
+						}
 					}
-					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var71))
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 134, "</td><td>")
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
-					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 131, "</td></tr>")
+					var templ_7745c5c3_Var72 string
+					templ_7745c5c3_Var72, templ_7745c5c3_Err = templ.JoinStringErrs(layer.TargetBuild)
+					if templ_7745c5c3_Err != nil {
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/releases/releases.templ`, Line: 496, Col: 35}
+					}
+					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var72))
+					if templ_7745c5c3_Err != nil {
+						return templ_7745c5c3_Err
+					}
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 135, "</td><td>")
+					if templ_7745c5c3_Err != nil {
+						return templ_7745c5c3_Err
+					}
+					var templ_7745c5c3_Var73 string
+					templ_7745c5c3_Var73, templ_7745c5c3_Err = templ.JoinStringErrs(layer.SHA256)
+					if templ_7745c5c3_Err != nil {
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/releases/releases.templ`, Line: 497, Col: 30}
+					}
+					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var73))
+					if templ_7745c5c3_Err != nil {
+						return templ_7745c5c3_Err
+					}
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 136, "</td></tr>")
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 132, "</tbody></table></div></section>")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 137, "</tbody></table></div></section>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 133, "<details class=\"text-sm\"><summary class=\"cursor-pointer text-base-content/85 font-semibold\">Where this came from</summary><p class=\"text-xs text-base-content/75 mt-2 max-w-prose\">Recipes mirror the Go cookbook in <code>head/internal/pipeline/oracle</code>; the live verification values come from the PostgreSQL statement store; pinned layer rows come from the attached release metadata index. The diff pages read the held diff artifact read-only as a pinned display layer — no diff is recomputed from PostgreSQL. <a class=\"link link-primary\" href=\"/diff\">Open /diff</a>.</p></details></div>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 138, "</div><aside class=\"rel-cook-margin\" aria-label=\"On this page\"><p class=\"lbl\">On this page</p><div class=\"kv\"><span>1</span><span><a href=\"#rel-cook-verify\">Live verification</a></span></div><div class=\"kv\"><span>2</span><span><a href=\"#rel-cook-recipes\">Pinned recipes</a></span></div>")
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			if vm.HasRelease {
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 139, "<div class=\"kv\"><span>3</span><span><a href=\"#rel-cook-layers\">Source layers</a></span></div>")
+				if templ_7745c5c3_Err != nil {
+					return templ_7745c5c3_Err
+				}
+			}
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 140, "</aside></div><details><summary>Where this came from</summary><p class=\"rel-notes-body\">Recipes mirror the Go cookbook in <code>head/internal/pipeline/oracle</code>; the live verification values come from the PostgreSQL statement store; pinned layer rows come from the attached release metadata index. The diff pages read the held diff artifact read-only as a pinned display layer — no diff is recomputed from PostgreSQL. <a href=\"/diff\">Open /diff</a>.</p></details></div>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			return nil
 		})
-		templ_7745c5c3_Err = render.Shell(vm.Meta).Render(templ.WithChildren(ctx, templ_7745c5c3_Var52), templ_7745c5c3_Buffer)
+		templ_7745c5c3_Err = render.Shell(vm.Meta).Render(templ.WithChildren(ctx, templ_7745c5c3_Var54), templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}

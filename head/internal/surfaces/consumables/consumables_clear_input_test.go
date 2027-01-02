@@ -121,7 +121,7 @@ func TestBrowseClearFiltersSlotAndOOB(t *testing.T) {
 	if oob.Find(`a.bf-clear[href="/consumables"]`).Length() != 1 {
 		t.Error("HX partial OOB slot missing Clear filters anchor")
 	}
-	if !strings.Contains(body, `<a class="bf-clear link link-hover text-xs text-base-content/70 pb-1" href="/consumables">Clear filters</a>`) {
+	if !strings.Contains(body, `<a class="bf-clear link link-hover text-xs text-base-content/70 pb-1" href="/consumables" hx-get="/consumables" hx-target="#browse-results" hx-swap="outerHTML" hx-push-url="true">Clear filters</a>`) {
 		t.Error("HX partial raw body missing server-rendered Clear filters markup")
 	}
 

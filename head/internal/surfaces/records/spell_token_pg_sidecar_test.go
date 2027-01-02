@@ -66,7 +66,7 @@ func TestSpellTokenPGSidecar(t *testing.T) {
 		if len(in.Effects) == 0 {
 			t.Fatalf("spell %d: SpellTokenInputForID returned no effects", sid)
 		}
-		erows, err := pool.Query(ctx, `SELECT effect_index, base_points, variance, scaling_class FROM public.pg_spell_effect_base WHERE origin_key = $1 AND spell_id = $2 ORDER BY id`, spellTokenOriginKey, sid)
+		erows, err := pool.Query(ctx, `SELECT effect_index, base_points, variance, scaling_class, effect_aura_period_ms FROM public.pg_spell_effect_base WHERE origin_key = $1 AND spell_id = $2 ORDER BY id`, spellTokenOriginKey, sid)
 		if err != nil {
 			t.Fatalf("spell %d: effects query: %v", sid, err)
 		}
@@ -75,11 +75,12 @@ func TestSpellTokenPGSidecar(t *testing.T) {
 			base     *float64
 			variance *float64
 			scaling  int64
+			period   int64
 		}
 		var wants []wantRow
 		for erows.Next() {
 			var w wantRow
-			if err := erows.Scan(&w.idx, &w.base, &w.variance, &w.scaling); err != nil {
+			if err := erows.Scan(&w.idx, &w.base, &w.variance, &w.scaling, &w.period); err != nil {
 				erows.Close()
 				t.Fatalf("spell %d: scan effect: %v", sid, err)
 			}
@@ -113,6 +114,9 @@ func TestSpellTokenPGSidecar(t *testing.T) {
 			}
 			if got.Variance != wantVar || got.HasVariance != wantHasVar {
 				t.Errorf("spell %d effect %d: Variance=%v HasVariance=%v want %v/%v", sid, i, got.Variance, got.HasVariance, wantVar, wantHasVar)
+			}
+			if got.AuraPeriodMS != w.period {
+				t.Errorf("spell %d effect %d: AuraPeriodMS=%d want %d", sid, i, got.AuraPeriodMS, w.period)
 			}
 		}
 		viaPool := SpellTokenInputForPool(ctx, pool, idStr)

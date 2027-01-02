@@ -4,11 +4,11 @@ import "github.com/ianweedlun/notthott/head/internal/render"
 
 templ StatePage(vm StateViewModel) {
 	@render.Shell(vm.Meta) {
-		<div class="wrap-wide space-y-4">
-			<h1 class="text-2xl font-semibold tracking-tight">{ vm.Title }</h1>
-			<p class="empty-note text-sm text-base-content/80 max-w-prose">{ vm.Message }</p>
+		<div class="wrap-wide rel-house rel-state">
+			<h1>{ vm.Title }</h1>
+			<p class="lead empty-note">{ vm.Message }</p>
 			if vm.BackHref != "" {
-				<p class="text-sm"><a class="link link-primary" href={ templ.SafeURL(vm.BackHref) }>{ vm.BackLabel }</a></p>
+				<p class="rel-back"><a class="btn ghost" href={ templ.SafeURL(vm.BackHref) }>{ vm.BackLabel }</a></p>
 			}
 		</div>
 	}
@@ -16,46 +16,46 @@ templ StatePage(vm StateViewModel) {
 
 templ servedValue(cell *ServedCell) {
 	if cell == nil || !cell.IsCurrent {
-		<span class="text-base-content/60" data-status="not_current">not checked — not the current release</span>
+		<span class="rel-muted" data-status="not_current">not checked — not the current release</span>
 	} else if cell.IsMatch {
-		<span data-status={ cell.Status }>match</span>
+		<span class="rel-status-ok" data-status={ cell.Status }>match</span>
 	} else if cell.IsMismatch {
-		<span data-status={ cell.Status }><span class="badge badge-xs badge-error text-xs">{ cell.Status }</span> — { cell.Detail }</span>
+		<span data-status={ cell.Status }><span class="rel-pill rel-pill-bad">{ cell.Status }</span> — { cell.Detail }</span>
 	} else if cell.IsNotRecorded {
-		<span class="badge badge-xs badge-warning text-xs" data-status={ cell.Status }>not recorded</span>
+		<span class="rel-pill rel-pill-warn" data-status={ cell.Status }>not recorded</span>
 	} else if cell.IsNotChecked {
-		<span class="text-base-content/60" data-status={ cell.Status }>not checked — artifact file not present on server</span>
+		<span class="rel-muted" data-status={ cell.Status }>not checked — artifact file not present on server</span>
 	} else if cell.IsUnverified {
-		<span data-status={ cell.Status }><span class="badge badge-xs badge-warning text-xs">unverified</span> — { cell.Detail }</span>
+		<span data-status={ cell.Status }><span class="rel-pill rel-pill-warn">unverified</span> — { cell.Detail }</span>
 	} else {
-		<span class="text-base-content/60" data-status={ cell.Status }>not checked</span>
+		<span class="rel-muted" data-status={ cell.Status }>not checked</span>
 	}
 }
 
 templ detailRows(rows []DetailRow) {
-	<table class="table table-sm rel-pin-table">
+	<table class="table table-sm rel-pin-table grid">
 		<tbody>
 			for _, row := range rows {
 				<tr>
-					<th class="text-xs text-base-content/70 w-48 align-top">{ row.Label }</th>
+					<th scope="row" class="rel-pin-label">{ row.Label }</th>
 					if row.Served != nil {
-						<td class="text-xs">
+						<td class="rel-pin-served">
 							@servedValue(row.Served)
 						</td>
 					} else if row.NotRecord {
-						<td class="text-xs">
-							<span class="badge badge-xs badge-warning text-xs">not recorded</span>
+						<td class="rel-pin-served">
+							<span class="rel-pill rel-pill-warn">not recorded</span>
 						</td>
 					} else if row.IsCode || row.IsHashValue() {
-						<td class="text-xs rel-pin-hash">
+						<td class="rel-pin-hash">
 							if row.IsCode {
-								<code class="font-mono break-all">{ row.Value }</code>
+								<code class="font-mono">{ row.Value }</code>
 							} else {
 								{ row.Value }
 							}
 						</td>
 					} else {
-						<td class="text-xs">
+						<td>
 							{ row.Value }
 						</td>
 					}
@@ -67,85 +67,96 @@ templ detailRows(rows []DetailRow) {
 
 templ DataReleasesStyles() {
 	<style>
-		/* S8 B — Data Releases dashboard workspace (owner-locked 2026-12-30).
-		   Scoped rel-* classes only; static/app.css is untouched. */
-		.rel-page { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; min-width: 0; }
-		.rel-page > * { min-width: 0; }
-		.rel-title-row { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; }
-		.rel-title-row h1 { margin: 0; }
-		.rel-cookbook-link { display: inline-block; padding: 6px 12px; background: #14161a; border: 1px solid #2e3239; border-radius: 8px; color: #e8e9ec; font-size: 13px; line-height: 1.3; text-decoration: none; overflow-wrap: break-word; word-break: normal; }
-		.rel-cookbook-link:hover { border-color: #5eb98a; color: #ffffff; }
-		.rel-cookbook-link:focus-visible { outline: 2px solid #5eb98a; outline-offset: 2px; }
-		.rel-meta { margin: 0; font-size: 13px; line-height: 1.5; color: #b0b6be; max-width: 70ch; }
-		.rel-banner { margin: 0; font-size: 13px; line-height: 1.5; color: #b0b6be; }
-		.rel-c-split { display: grid; grid-template-columns: 270px minmax(0, 1fr); gap: 18px; align-items: start; min-width: 0; }
-		.rel-c-split > * { min-width: 0; }
-		.rel-side-card { background: #14161a; border: 1px solid #23262c; border-radius: 12px; padding: 16px; min-width: 0; }
-		.rel-side-label { font-size: 12px; line-height: 1.4; color: #b0b6be; }
-		.rel-side-ver { margin-top: 4px; font-size: 20px; font-weight: 700; line-height: 1.25; color: #5eb98a; font-variant-numeric: tabular-nums; overflow-wrap: break-word; word-break: normal; }
-		.rel-side-empty { color: #9aa0a8; font-weight: 500; }
-		.rel-side-note { margin: 8px 0 0; font-size: 12px; line-height: 1.45; color: #b0b6be; }
-		.rel-panel { background: #14161a; border: 1px solid #23262c; border-radius: 12px; padding: 14px; min-width: 0; }
-		.rel-tbl-wrap { min-width: 0; max-width: 100%; overflow: visible; }
-		.rel-tbl-wrap table { width: 100%; margin: 0; border-collapse: collapse; border-spacing: 0; table-layout: auto; background: transparent; color: #e8e9ec; font-size: 13px; }
-		.rel-tbl-wrap th { padding: 8px 10px 8px 0; border: 0; border-bottom: 1px solid #2e3239; background: transparent; color: #b0b6be; font-size: 12px; font-weight: 500; line-height: 1.4; text-align: left; white-space: nowrap; }
-		.rel-tbl-wrap td { padding: 8px 10px 8px 0; border: 0; border-bottom: 1px solid #23262c; background: transparent; color: #e8e9ec; font-size: 13px; line-height: 1.45; vertical-align: top; text-align: left; overflow-wrap: break-word; word-break: normal; }
-		.rel-tbl-wrap tbody tr:last-child td { border-bottom: 0; }
-		.rel-tbl-wrap th:last-child, .rel-tbl-wrap td:last-child { padding-right: 0; }
-		.rel-tbl-wrap a { color: #d6d9de; text-decoration: none; }
-		.rel-tbl-wrap a:hover { color: #ffffff; text-decoration: underline; text-underline-offset: 3px; }
-		.rel-tbl-wrap a:focus-visible { outline: 2px solid #5eb98a; outline-offset: 2px; border-radius: 4px; }
-		.rel-tbl-wrap .rel-date { font-variant-numeric: tabular-nums; white-space: nowrap; }
-		.rel-tbl-wrap .badge { font-size: 12px; }
-		.rel-tbl-wrap details { margin: 0; }
-		.rel-tbl-wrap details > summary { display: inline-block; padding: 2px 6px; background: #1a1d22; border: 1px solid #23262c; border-radius: 5px; color: #b0b6be; font-size: 12px; line-height: 1.4; }
-		.rel-tbl-wrap details[open] > summary { display: block; margin-bottom: 6px; }
-		.rel-tbl-wrap details div { overflow-wrap: anywhere; word-break: break-word; }
-		.rel-tbl-wrap details pre { white-space: pre-wrap; }
-		.rel-drawers { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; max-width: 100%; }
-		.rel-drawers > * { min-width: 0; max-width: 100%; }
-		.rel-drawers details > summary { cursor: pointer; }
-		.rel-drawers details p { overflow-wrap: anywhere; }
+		/* Spellbook Pages (Night) — scoped to .rel-house on /data-releases. */
+		.sp .rel-house.rel-page { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; min-width: 0; }
+		.sp .rel-house.rel-page > * { min-width: 0; }
+		.sp .rel-house .breadcrumbs { font-family: var(--sans); font-size: 12px; color: var(--ink-2); margin-bottom: 10px; }
+		.sp .rel-house .breadcrumbs ul { display: flex; flex-wrap: wrap; gap: 6px; padding: 0; margin: 0; list-style: none; }
+		.sp .rel-house .breadcrumbs li { display: flex; align-items: center; gap: 6px; color: var(--ink-2); }
+		.sp .rel-house .breadcrumbs li + li::before { content: "›"; color: var(--ink-3); }
+		.sp .rel-house .breadcrumbs a { color: var(--link); }
+		.sp .rel-house .rel-title-row { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; min-width: 0; }
+		.sp .rel-house .rel-title-row h1 { margin: 0; }
+		.sp .rel-house .rel-cookbook-link { display: inline-block; font-family: var(--sans); font-size: 13px; font-weight: 700; line-height: 1.35; padding: 8px 14px; background-color: transparent; color: var(--ink); border: 1px solid var(--rule-2); border-radius: 3px; text-decoration: none; overflow-wrap: break-word; }
+		.sp .rel-house .rel-cookbook-link:hover { color: var(--gold-2); border-color: var(--gold); background-color: var(--leather-2); text-decoration: none; }
+		.sp .rel-house .rel-meta { margin: 0; font-family: var(--sans); font-size: 13px; line-height: 1.5; color: var(--ink-2); max-width: 70ch; overflow-wrap: break-word; }
+		.sp .rel-house .rel-banner { margin: 0; font-family: var(--sans); font-size: 13px; line-height: 1.5; color: var(--note); background-color: var(--note-bg); border: 1px solid var(--note-bd); padding: 8px 12px; border-radius: 2px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+		.sp .rel-house .rel-c-split { display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: 20px; align-items: start; min-width: 0; }
+		.sp .rel-house .rel-c-split > * { min-width: 0; }
+		.sp .rel-house .rel-side-card { background-color: #1b1610; border: 1px solid var(--rule); border-radius: 3px; padding: 16px; min-width: 0; }
+		.sp .rel-house .rel-side-label { font-family: var(--sans); font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-2); line-height: 1.4; }
+		.sp .rel-house .rel-side-ver { margin-top: 6px; font-family: var(--mono); font-size: 22px; font-weight: 700; line-height: 1.25; color: var(--gold-2); font-variant-numeric: tabular-nums; overflow-wrap: break-word; word-break: normal; }
+		.sp .rel-house .rel-side-empty { color: var(--ink-2); font-weight: 500; }
+		.sp .rel-house .rel-side-note { margin: 8px 0 0; font-family: var(--sans); font-size: 12px; line-height: 1.45; color: var(--ink-2); }
+		.sp .rel-house .rel-panel { background-color: transparent; border: none; padding: 0; min-width: 0; }
+		.sp .rel-house .rel-tbl-wrap { min-width: 0; max-width: 100%; overflow: visible; }
+		.sp .rel-house .rel-tbl-wrap table { width: 100%; margin: 0; }
+		.sp .rel-house .rel-tbl-wrap th { white-space: normal; }
+		.sp .rel-house .rel-tbl-wrap td { overflow-wrap: break-word; word-break: normal; }
+		.sp .rel-house .rel-tbl-wrap .rel-date { font-family: var(--mono); font-variant-numeric: tabular-nums; color: var(--ink-2); font-size: 12.5px; }
+		.sp .rel-house .rel-tbl-wrap details { margin: 0; }
+		.sp .rel-house .rel-tbl-wrap details > summary { display: inline-block; padding: 2px 8px; background-color: #221a12; border: 1px solid var(--rule-2); border-radius: 3px; color: var(--link); font-family: var(--sans); font-size: 12px; line-height: 1.4; cursor: pointer; }
+		.sp .rel-house .rel-tbl-wrap details[open] > summary { display: block; margin-bottom: 6px; }
+		.sp .rel-house .rel-tbl-wrap details div { overflow-wrap: anywhere; word-break: break-word; font-size: 12px; color: var(--ink-2); }
+		.sp .rel-house .rel-drawers { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; max-width: 100%; }
+		.sp .rel-house .rel-drawers details, .sp .rel-house .rel-detail details { border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); padding: 10px 0; min-width: 0; }
+		.sp .rel-house details > summary { cursor: pointer; color: var(--ink); font-family: var(--sans); font-size: 13px; }
+		.sp .rel-house details > summary:hover { color: var(--gold-2); }
+		.sp .rel-house .rel-notes-body { font-size: 14px; line-height: 1.55; color: var(--ink-2); max-width: 72ch; overflow-wrap: anywhere; }
+		.sp .rel-house .rel-notes-body p { margin: 8px 0 0; font-size: 14px; color: var(--ink-2); }
+		.sp .rel-house .rel-back { margin-top: 16px; }
 		@media (max-width: 1023px) {
-			.rel-c-split { grid-template-columns: minmax(0, 1fr); }
+			.sp .rel-house .rel-c-split { grid-template-columns: minmax(0, 1fr); }
 		}
 		@media (max-width: 767px) {
-			.rel-panel { padding: 10px; }
-			.rel-tbl-wrap table { table-layout: fixed; width: 100%; }
-			.rel-tbl-wrap th, .rel-tbl-wrap td { padding: 8px 6px 8px 0; font-size: 12px; }
-			.rel-tbl-wrap th { white-space: normal; }
-			.rel-tbl-wrap th:nth-child(1) { width: 23%; }
-			.rel-tbl-wrap th:nth-child(2) { width: 33%; }
-			.rel-tbl-wrap th:nth-child(4) { width: 22%; }
-			.rel-tbl-wrap th:nth-child(5) { width: 22%; }
-			.rel-tbl-wrap th:nth-child(1), .rel-tbl-wrap td:nth-child(1) { padding-right: 0; }
-			.rel-tbl-wrap th:nth-child(2), .rel-tbl-wrap td:nth-child(2) { padding-left: 4px; }
-			.rel-tbl-wrap .col-layers { display: none; }
-			.rel-tbl-wrap td:first-child a { font-family: var(--font-sans); }
-			.rel-tbl-wrap .rel-date { white-space: normal; }
+			.sp .rel-house .rel-tbl-wrap table { table-layout: fixed; width: 100%; }
+			.sp .rel-house .rel-tbl-wrap th, .sp .rel-house .rel-tbl-wrap td { padding: 7px 6px 7px 0; font-size: 12px; }
+			.sp .rel-house .rel-tbl-wrap th:nth-child(1) { width: 23%; }
+			.sp .rel-house .rel-tbl-wrap th:nth-child(2) { width: 33%; }
+			.sp .rel-house .rel-tbl-wrap th:nth-child(4) { width: 22%; }
+			.sp .rel-house .rel-tbl-wrap th:nth-child(5) { width: 22%; }
+			.sp .rel-house .rel-tbl-wrap th:nth-child(1), .sp .rel-house .rel-tbl-wrap td:nth-child(1) { padding-right: 0; }
+			.sp .rel-house .rel-tbl-wrap th:nth-child(2), .sp .rel-house .rel-tbl-wrap td:nth-child(2) { padding-left: 0; }
+			.sp .rel-house .rel-tbl-wrap .col-layers { display: none; }
+			.sp .rel-house .rel-tbl-wrap td:first-child a { font-family: var(--mono); font-size: 12px; }
+			.sp .rel-house .rel-tbl-wrap .rel-date { white-space: normal; overflow-wrap: break-word; }
 		}
 	</style>
 }
 
 templ DataReleaseDetailStyles() {
 	<style>
-		/* Mobile fit for the /data-releases/<id> detail pin tables. Scoped to
-		   .rel-detail so shared static/app.css stays untouched. Hex commit/digest
-		   cells (.rel-pin-hash) may break anywhere; ordinary labels and artifact
-		   names keep normal word wrapping. */
+		/* Spellbook Pages (Night) — mobile fit and hash wrap for /data-releases/<id>.
+		   Scoped to .rel-detail / .rel-house; static/app.css is untouched. */
 		.rel-detail .rel-pin-table { width: 100%; table-layout: auto; }
 		.rel-detail .rel-pin-table td.rel-pin-hash,
 		.rel-detail .rel-pin-table td.rel-pin-hash code { overflow-wrap: anywhere; word-break: break-word; }
+		.sp .rel-house .rel-detail-lead, .sp .rel-house .rel-meta-line { margin: 0; font-family: var(--sans); font-size: 13px; line-height: 1.5; color: var(--ink-2); overflow-wrap: break-word; }
+		.sp .rel-house .rel-status-line { margin: 6px 0 0; font-family: var(--sans); font-size: 13px; color: var(--ink-2); display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+		.sp .rel-house .rel-section { margin-top: 22px; min-width: 0; }
+		.sp .rel-house .rel-section h2, .sp .rel-house .rel-layer-block h3 { font-family: var(--sans); font-size: 13px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--gold); margin: 0 0 10px; }
+		.sp .rel-house .rel-pin-card { border: 1px solid var(--rule); background-color: #1b1610; border-radius: 3px; padding: 4px 14px; min-width: 0; }
+		.sp .rel-house .rel-pin-table th.rel-pin-label { font-family: var(--sans); font-size: 12px; font-weight: 600; text-transform: none; letter-spacing: 0; color: var(--ink-2); width: 32%; padding-right: 14px; }
+		.sp .rel-house .rel-pin-table td { font-size: 13.5px; color: var(--ink); }
+		.sp .rel-house .rel-pin-table td.rel-pin-hash, .sp .rel-house .rel-pin-table td.rel-pin-hash code { font-family: var(--mono); font-size: 12.5px; color: var(--ink); overflow-wrap: anywhere; word-break: break-word; }
+		.sp .rel-house .rel-muted { color: var(--ink-2); font-size: 12.5px; }
+		.sp .rel-house .rel-status-ok { color: var(--gold-2); font-size: 13px; }
+		.sp .rel-house .rel-pill { display: inline-block; font-family: var(--sans); font-size: 12px; font-weight: 600; line-height: 1.35; padding: 2px 7px; border-radius: 3px; border: 1px solid var(--rule-2); background-color: #221a12; color: var(--ink); white-space: nowrap; }
+		.sp .rel-house .rel-pill-warn { color: var(--note); border-color: var(--note-bd); background-color: var(--note-bg); }
+		.sp .rel-house .rel-pill-bad { color: #f0b4a4; border-color: var(--ox); background-color: #2a1510; }
+		.sp .rel-house .rel-layer-list { display: grid; gap: 12px; min-width: 0; }
+		.sp .rel-house .rel-layer-block { border: 1px solid var(--rule); border-radius: 3px; background-color: #1b1610; padding: 0 14px; min-width: 0; }
+		.sp .rel-house .rel-layer-block > summary { padding: 11px 0; font-family: var(--mono); font-size: 13px; font-weight: 600; color: var(--ink); }
+		.sp .rel-house .rel-layer-block .rel-pin-card { border: none; border-top: 1px solid var(--rule); border-radius: 0; background: transparent; padding: 4px 0; }
+		.sp .rel-house .rel-detail .rel-notes-drawer { border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); padding: 10px 0; margin-top: 24px; }
+		.sp .rel-house code { font-family: var(--mono); overflow-wrap: anywhere; }
 		@media (max-width: 767px) {
 			.rel-detail .rel-pin-table { width: 100%; table-layout: fixed; }
-			.rel-detail .rel-pin-table th,
-			.rel-detail .rel-pin-table td { padding: 6px 8px 6px 0; font-size: 12px; }
-			.rel-detail .rel-pin-table th:first-child,
-			.rel-detail .rel-pin-table td:first-child { width: 38%; }
-			.rel-detail .rel-pin-table th:first-child { padding-right: 10px; }
-			.rel-detail .rel-pin-table th { white-space: normal; }
-			.rel-detail .rel-pin-table th:last-child,
-			.rel-detail .rel-pin-table td:last-child { padding-right: 0; }
+			.sp .rel-house .rel-pin-table th.rel-pin-label, .sp .rel-house .rel-pin-table td { font-size: 12px; padding: 6px 6px 6px 0; }
+			.sp .rel-house .rel-pin-table th:first-child, .sp .rel-house .rel-pin-table td:first-child { width: 36%; }
+			.sp .rel-house .rel-pin-table th.rel-pin-label { width: 36%; padding-right: 8px; white-space: normal; }
+			.sp .rel-house .rel-pin-table td.rel-pin-hash, .sp .rel-house .rel-pin-table td.rel-pin-hash code { overflow-wrap: anywhere; word-break: break-word; }
+			.sp .rel-house .rel-pin-table td:last-child { padding-right: 0; }
 		}
 	</style>
 }
@@ -153,15 +164,15 @@ templ DataReleaseDetailStyles() {
 templ DataReleasesPage(vm DataReleasesViewModel) {
 	@render.Shell(vm.Meta) {
 		@DataReleasesStyles()
-		<div class="wrap-wide rel-page">
-			<div class="breadcrumbs text-xs text-base-content/70">
+		<div class="wrap-wide rel-page rel-house">
+			<div class="breadcrumbs">
 				<ul>
 					<li><a href="/">Home</a></li>
 					<li>Data releases</li>
 				</ul>
 			</div>
 			<div class="rel-title-row">
-				<h1 class="text-2xl font-semibold tracking-tight">Data releases</h1>
+				<h1>Data releases</h1>
 				<a class="rel-cookbook-link" href={ templ.SafeURL(vm.CookbookHref) }>Data-release cookbook</a>
 			</div>
 			<p class="rmeta rel-meta">
@@ -171,12 +182,12 @@ templ DataReleasesPage(vm DataReleasesViewModel) {
 			if vm.Banner.Show {
 				if vm.Banner.Mismatch {
 					<p class="annot-line rel-banner">
-						<span class="badge badge-sm badge-error">Release pins do not match served data</span>
-						<span class="text-base-content/70">{ vm.Banner.Text }</span>
+						<span class="rel-pill rel-pill-bad">Release pins do not match served data</span>
+						<span>{ vm.Banner.Text }</span>
 					</p>
 				} else {
 					<p class="annot-line rel-banner">
-						<span class="text-base-content/70">{ vm.Banner.Text }</span>
+						<span>{ vm.Banner.Text }</span>
 					</p>
 				}
 			}
@@ -194,7 +205,7 @@ templ DataReleasesPage(vm DataReleasesViewModel) {
 				</aside>
 				<section class="panel rel-panel" id="rel-host" aria-label="Data releases">
 					<div class="rel-tbl-wrap">
-						<table class="table table-sm">
+						<table class="table table-sm grid rel-index-table">
 							<thead>
 								<tr>
 									<th>Release</th>
@@ -208,27 +219,27 @@ templ DataReleasesPage(vm DataReleasesViewModel) {
 								for _, row := range vm.Rows {
 									<tr>
 										<td>
-											<a class="link link-hover font-mono text-xs" href={ templ.SafeURL(row.Href) }>{ row.ID }</a>
+											<a class="font-mono" href={ templ.SafeURL(row.Href) }>{ row.ID }</a>
 										</td>
-										<td class="text-xs rel-date">
+										<td class="rel-date">
 											if row.CreatedAt != "" {
 												<time datetime={ row.CreatedAt } title={ row.CreatedAt }>{ formatReleaseDate(row.CreatedAt) }</time>
 											} else {
-												<span class="text-base-content/60">—</span>
+												<span class="rel-muted">—</span>
 											}
 										</td>
-										<td class="text-xs col-layers">{ row.LayerCount }</td>
-										<td class="text-xs">
+										<td class="col-layers">{ row.LayerCount }</td>
+										<td>
 											if row.HasDiff {
-												<span class="text-base-content/75">recorded</span>
+												<span class="rel-muted">recorded</span>
 											} else {
-												<span class="badge badge-xs badge-warning text-xs">not recorded</span>
+												<span class="rel-pill rel-pill-warn">not recorded</span>
 											}
 										</td>
-										<td class="text-xs">
+										<td>
 											<details>
-												<summary class="cursor-pointer text-xs text-base-content/70">Pins</summary>
-												<div class="mt-1 space-y-0.5 font-mono text-xs text-base-content/75 break-all">
+												<summary>Pins</summary>
+												<div>
 													<div>Live build: { row.Version }</div>
 													<div>Product: { row.Product }</div>
 													<div>Layers: { row.LayerNames }</div>
@@ -246,12 +257,14 @@ templ DataReleasesPage(vm DataReleasesViewModel) {
 				</section>
 			</div>
 			<div class="rel-drawers">
-				<details class="text-sm">
-					<summary class="cursor-pointer text-base-content/85 font-semibold">Where this came from</summary>
-					<p class="text-xs text-base-content/75 mt-2 max-w-prose">
-						Every value on this page comes from the private release metadata index attached to this server
-						(one source: the same record backs the manifest release block and this page). No release id is ever fabricated.
-					</p>
+				<details>
+					<summary>Where this came from</summary>
+					<div class="rel-notes-body">
+						<p>
+							Every value on this page comes from the private release metadata index attached to this server
+							(one source: the same record backs the manifest release block and this page). No release id is ever fabricated.
+						</p>
+					</div>
 				</details>
 			</div>
 		</div>
@@ -261,68 +274,70 @@ templ DataReleasesPage(vm DataReleasesViewModel) {
 templ DataReleaseDetailPage(vm DataReleaseDetailViewModel) {
 	@render.Shell(vm.Meta) {
 		@DataReleaseDetailStyles()
-		<div class="wrap-wide rel-detail space-y-5">
-			<div class="breadcrumbs text-xs text-base-content/70">
+		<div class="wrap-wide rel-detail rel-house">
+			<div class="breadcrumbs">
 				<ul>
 					<li><a href="/">Home</a></li>
 					<li><a href="/data-releases">Data releases</a></li>
 					<li>{ vm.Rel.ID }</li>
 				</ul>
 			</div>
-			<h1 class="text-2xl font-semibold tracking-tight">{ vm.Rel.ID }</h1>
-			<p class="rmeta text-xs text-base-content/75">
+			<h1>{ vm.Rel.ID }</h1>
+			<p class="meta rel-meta-line">
 				Created { vm.Rel.CreatedAt } · re-pin trigger: { vm.RepinTrigger } · policy: { vm.Policy }
 			</p>
-			<p class="annot-line text-xs text-base-content/80">
+			<p class="annot-line rel-status-line">
 				if vm.StatusBadge == "bad" {
-					<span class="badge badge-xs badge-error text-xs">Release pins do not match served data</span>
-					<span class="text-base-content/70">{ vm.StatusLine }</span>
+					<span class="rel-pill rel-pill-bad">Release pins do not match served data</span>
+					<span>{ vm.StatusLine }</span>
 				} else {
-					<span class="text-base-content/70">{ vm.StatusLine }</span>
+					<span>{ vm.StatusLine }</span>
 				}
 			</p>
 
-			<section class="space-y-2">
-				<h2 class="text-lg font-semibold">Build pin</h2>
-				<div class="bg-base-200 border border-neutral rounded-box px-2">
+			<section class="rel-section">
+				<h2>Build pin</h2>
+				<div class="rel-pin-card">
 					@detailRows(vm.BuildRows)
 				</div>
 			</section>
 
-			<section class="space-y-2">
-				<h2 class="text-lg font-semibold">Layer pins</h2>
+			<section class="rel-section">
+				<h2>Layer pins</h2>
 				if !vm.HasLayers {
-					<p class="empty-note text-sm text-base-content/70">
-						No layer pins recorded. <span class="badge badge-xs badge-warning text-xs">not recorded</span>
+					<p class="rel-muted empty-note">
+						No layer pins recorded. <span class="rel-pill rel-pill-warn">not recorded</span>
 					</p>
 				} else {
-					for _, layer := range vm.Layers {
-						<div class="space-y-1">
-							<h3 class="text-sm font-semibold font-mono">{ layer.Title }</h3>
-							<div class="bg-base-200 border border-neutral rounded-box px-2">
-								@detailRows(layer.Rows)
-							</div>
-						</div>
-					}
+					<div class="rel-layer-list">
+						for _, layer := range vm.Layers {
+							<details class="rel-layer-block">
+								<summary>{ layer.Title }</summary>
+								<div class="rel-pin-card">
+									@detailRows(layer.Rows)
+								</div>
+							</details>
+						}
+					</div>
 				}
 			</section>
 
-			<section class="space-y-2">
-				<h2 class="text-lg font-semibold">Diff artifact</h2>
+			<section class="rel-section">
+				<h2>Diff artifact</h2>
 				if !vm.HasDiff {
-					<p class="empty-note text-sm text-base-content/70">
-						This release carries no diff artifact. <span class="badge badge-xs badge-warning text-xs">not recorded</span>
+					<p class="rel-muted empty-note">
+						This release carries no diff artifact. <span class="rel-pill rel-pill-warn">not recorded</span>
 					</p>
 				} else {
-					<div class="bg-base-200 border border-neutral rounded-box px-2">
+					<div class="rel-pin-card">
 						@detailRows(vm.DiffRows)
 					</div>
 				}
 			</section>
 
-			<details class="text-sm">
-				<summary class="cursor-pointer text-base-content/85 font-semibold">Where this came from</summary>
-				<div class="text-xs text-base-content/75 mt-2 space-y-2 max-w-prose">
+			<details class={ "rel-notes-drawer", templ.KV("release-notes-details", vm.Notes != "") }>
+				<summary>Where this came from</summary>
+				<div class="rel-notes-body">
 					<p>
 						This page renders the private release metadata record verbatim — the same record backs the manifest
 						release block. Missing optional values render as 'not recorded' (amber), distinct from 'not applicable'.
@@ -335,7 +350,7 @@ templ DataReleaseDetailPage(vm DataReleaseDetailViewModel) {
 						the attached held diff artifact.
 					</p>
 					if vm.Notes != "" {
-						<p class="text-xs text-base-content/80" style="overflow-wrap:anywhere;word-break:break-word;margin:0;">Notes: { vm.Notes }</p>
+						<p>Notes: { vm.Notes }</p>
 					}
 				</div>
 			</details>
@@ -345,124 +360,166 @@ templ DataReleaseDetailPage(vm DataReleaseDetailViewModel) {
 
 templ CookbookPage(vm CookbookViewModel) {
 	@render.Shell(vm.Meta) {
-		<div class="wrap-wide space-y-5">
-			<div class="breadcrumbs text-xs text-base-content/70">
+		<style>
+			.sp .rel-cookhouse .breadcrumbs { font-family: var(--sans); font-size: 12px; color: var(--ink-2); margin-bottom: 10px; }
+			.sp .rel-cookhouse .breadcrumbs ul { display: flex; flex-wrap: wrap; gap: 6px; padding: 0; margin: 0; list-style: none; }
+			.sp .rel-cookhouse .breadcrumbs li { display: flex; align-items: center; gap: 6px; color: var(--ink-2); }
+			.sp .rel-cookhouse .breadcrumbs li + li::before { content: "›"; color: var(--ink-3); }
+			.sp .rel-cookhouse .rel-cook-cols { display: flex; gap: 40px; align-items: flex-start; margin-top: 14px; min-width: 0; }
+			.sp .rel-cookhouse .rel-cook-main { flex: 1 1 auto; min-width: 0; max-width: 68ch; }
+			.sp .rel-cookhouse .rel-cook-margin { flex: 0 1 250px; min-width: 0; border-left: 1px solid var(--rule); padding-left: 24px; }
+			.sp .rel-cookhouse .rel-cook-margin .kv a { color: var(--link); font-family: var(--sans); font-size: 13px; }
+			.sp .rel-cookhouse .rel-cook-sec { margin-top: 22px; min-width: 0; }
+			.sp .rel-cookhouse .rel-cook-sec h2 { font-family: var(--sans); font-size: 13px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--gold); margin: 0 0 10px; overflow-wrap: break-word; }
+			.sp .rel-cookhouse .rel-cook-card { border: 1px solid var(--rule); background-color: #1b1610; border-radius: 3px; padding: 14px 16px; min-width: 0; }
+			.sp .rel-cookhouse .rel-kvline { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 10px; font-size: 14px; padding: 3px 0; min-width: 0; }
+			.sp .rel-cookhouse .rel-kvline .lbl-k { font-family: var(--sans); font-size: 12px; color: var(--ink-2); }
+			.sp .rel-cookhouse code { font-family: var(--mono); font-size: 12.5px; color: var(--ink); overflow-wrap: anywhere; word-break: break-word; }
+			.sp .rel-cookhouse .rel-pill { display: inline-block; font-family: var(--sans); font-size: 12px; font-weight: 600; line-height: 1.35; padding: 2px 8px; border-radius: 3px; border: 1px solid var(--rule-2); background-color: #221a12; color: var(--ink); }
+			.sp .rel-cookhouse .rel-pill-ok { color: var(--gold-2); border-color: var(--rule-2); }
+			.sp .rel-cookhouse .rel-pill-warn { color: var(--note); border-color: var(--note-bd); background-color: var(--note-bg); }
+			.sp .rel-cookhouse .rel-steps { margin: 0; padding-left: 22px; font-size: 15px; line-height: 1.55; color: var(--ink); }
+			.sp .rel-cookhouse .rel-steps li { margin-bottom: 14px; padding-left: 4px; overflow-wrap: break-word; }
+			.sp .rel-cookhouse .rel-steps li > span { color: var(--ink-2); }
+			.sp .rel-cookhouse pre { overflow-x: auto; max-width: 100%; margin: 8px 0 6px; padding: 10px 12px; background-color: #16110c; border: 1px solid var(--rule-2); border-radius: 3px; font-family: var(--mono); font-size: 12.5px; line-height: 1.5; color: var(--ink); white-space: pre; }
+			.sp .rel-cookhouse pre code { white-space: pre; overflow-wrap: normal; word-break: normal; font-size: 12.5px; }
+			.sp .rel-cookhouse .rel-layers-wrap { max-width: 100%; min-width: 0; }
+			.sp .rel-cookhouse .rel-layers-wrap table { width: 100%; table-layout: fixed; }
+			.sp .rel-cookhouse .rel-layers-wrap th, .sp .rel-cookhouse .rel-layers-wrap td { overflow-wrap: anywhere; word-break: break-word; font-size: 12px; padding-right: 6px; }
+			.sp .rel-cookhouse details { border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); padding: 10px 0; margin-top: 18px; }
+			.sp .rel-cookhouse details summary { cursor: pointer; font-family: var(--sans); font-size: 13px; color: var(--ink); }
+			@media (max-width: 1000px) {
+				.sp .rel-cookhouse .rel-cook-cols { flex-direction: column; gap: 18px; }
+				.sp .rel-cookhouse .rel-cook-main { max-width: 68ch; width: 100%; }
+				.sp .rel-cookhouse .rel-cook-margin { flex: 1 1 auto; width: 100%; border-left: none; border-top: 1px solid var(--rule); padding-left: 0; padding-top: 12px; }
+			}
+		</style>
+		<div class="wrap-wide rel-cookhouse rel-house">
+			<div class="breadcrumbs">
 				<ul>
 					<li><a href="/">Home</a></li>
 					<li><a href="/data-releases">Data releases</a></li>
 					<li>Cookbook</li>
 				</ul>
 			</div>
-			<h1 class="text-2xl font-semibold tracking-tight">Data-release cookbook</h1>
-			<p class="rmeta text-sm text-base-content/80 max-w-prose">
+			<h1>Data-release cookbook</h1>
+			<p class="lead">
 				Reproducible build pipeline from pinned raw sources to PostgreSQL statements and deterministic content-hash verification.
 			</p>
 			if vm.Notice != "" {
-				<p class="annot-line text-sm text-base-content/80">
-					<span class="badge badge-sm badge-warning">Honest state</span>
-					<span class="text-base-content/70">{ vm.Notice }</span>
+				<p class="rel-banner">
+					<span class="rel-pill rel-pill-warn">Honest state</span>
+					<span>{ vm.Notice }</span>
 				</p>
 			}
 
-			<section class="card bg-base-200 border border-neutral">
-				<div class="card-body p-4 sm:p-5 space-y-2">
-					<h2 class="card-title text-base">Live database verification</h2>
-					<div class="grid gap-1 text-xs font-mono">
-						<div><span class="text-base-content/60">Target build:</span> <strong>{ vm.ServedBuild }</strong></div>
-						<div><span class="text-base-content/60">Statements in served store:</span> <strong>{ vm.Statements }</strong></div>
-						if vm.HasBaseline {
-							<div><span class="text-base-content/60">Canonical reprohash pin:</span> <code class="break-all">{ vm.Baseline }</code></div>
-						} else {
-							<div><span class="text-base-content/60">Canonical reprohash pin:</span> <span class="text-base-content/75">Canonical pin unavailable for comparison</span></div>
-						}
-						if vm.HasRepro {
-							<div class="flex flex-wrap items-center gap-2">
-								<span><span class="text-base-content/60">Live reprohash:</span> <code class="break-all">{ vm.ReproHash }</code></span>
-								if !vm.HasBaseline {
-									<span class="badge badge-sm badge-ghost text-xs">canonical pin unavailable</span>
-								} else if vm.BaselineMatch {
-									<span class="badge badge-sm badge-success text-xs">matches canonical reprohash pin</span>
-								} else {
-									<span class="badge badge-sm badge-warning text-xs">differs from canonical reprohash pin</span>
-								}
+			<div class="rel-cook-cols">
+				<div class="rel-cook-main">
+					<section class="rel-cook-sec" id="rel-cook-verify" style="margin-top:0">
+						<h2>Live database verification</h2>
+						<div class="rel-cook-card">
+							<div class="rel-kvline"><span class="lbl-k">Target build:</span> <strong>{ vm.ServedBuild }</strong></div>
+							<div class="rel-kvline"><span class="lbl-k">Statements in served store:</span> <strong>{ vm.Statements }</strong></div>
+							if vm.HasBaseline {
+								<div class="rel-kvline"><span class="lbl-k">Canonical reprohash pin:</span> <code>{ vm.Baseline }</code></div>
+							} else {
+								<div class="rel-kvline"><span class="lbl-k">Canonical reprohash pin:</span> <span>Canonical pin unavailable for comparison</span></div>
+							}
+							if vm.HasRepro {
+								<div class="rel-kvline">
+									<span><span class="lbl-k">Live reprohash:</span> <code>{ vm.ReproHash }</code></span>
+									if !vm.HasBaseline {
+										<span class="rel-pill">canonical pin unavailable</span>
+									} else if vm.BaselineMatch {
+										<span class="rel-pill rel-pill-ok">matches canonical reprohash pin</span>
+									} else {
+										<span class="rel-pill rel-pill-warn">differs from canonical reprohash pin</span>
+									}
+								</div>
+								<div class="rel-kvline"><span class="lbl-k">Live counts:</span> { vm.ReproCounts }</div>
+							} else {
+								<div class="rel-kvline rel-muted">Live reprohash: unavailable (no database attached)</div>
+							}
+						</div>
+						<details>
+							<summary>Historical pre-Batch-1 D3 baseline (superseded reference)</summary>
+							<p class="rel-notes-p"><code>Superseded pre-Batch-1 D3 cookbook baseline: { vm.HistoricalD3Baseline }</code></p>
+						</details>
+					</section>
+
+					<section class="rel-cook-sec" id="rel-cook-recipes">
+						<h2>Pinned recipes</h2>
+						<ol class="rel-steps">
+							for _, step := range vm.Steps {
+								<li>
+									<strong>{ step.Title }</strong>
+									<span> — { step.Detail }</span>
+									if step.Command != "" {
+										<pre><code>{ step.Command }</code></pre>
+									}
+									if step.LinkHref != "" {
+										<a href={ templ.SafeURL(step.LinkHref) }>{ step.LinkText }</a>
+									}
+								</li>
+							}
+						</ol>
+					</section>
+
+					if vm.HasRelease {
+						<section class="rel-cook-sec" id="rel-cook-layers">
+							<h2>Pinned source layers — { vm.CurrentID }</h2>
+							<div class="rel-layers-wrap">
+								<table class="table table-sm grid">
+									<thead>
+										<tr>
+											<th>Layer</th>
+											<th>Artifact</th>
+											<th>Commit / release</th>
+											<th>Target build</th>
+											<th>sha256</th>
+										</tr>
+									</thead>
+									<tbody>
+										for _, layer := range vm.Layers {
+											<tr>
+												<td>{ layer.Layer }</td>
+												<td>
+													<a href={ templ.SafeURL(layer.Href) }>{ layer.Artifact }</a>
+												</td>
+												<td>
+													if layer.Pin != "" {
+														{ layer.Pin }
+													} else {
+														<span class="rel-pill rel-pill-warn">not recorded</span>
+													}
+												</td>
+												<td>{ layer.TargetBuild }</td>
+												<td>{ layer.SHA256 }</td>
+											</tr>
+										}
+									</tbody>
+								</table>
 							</div>
-							<div><span class="text-base-content/60">Live counts:</span> { vm.ReproCounts }</div>
-						} else {
-							<div class="text-base-content/60">Live reprohash: unavailable (no database attached)</div>
-						}
-					</div>
-					<details class="text-xs pt-1">
-						<summary class="cursor-pointer text-base-content/75">Historical pre-Batch-1 D3 baseline (superseded reference)</summary>
-						<p class="font-mono text-xs text-base-content/75 mt-1 break-all">
-							Superseded pre-Batch-1 D3 cookbook baseline: <code>{ vm.HistoricalD3Baseline }</code>
-						</p>
-					</details>
-				</div>
-			</section>
-
-			<section class="space-y-2">
-				<h2 class="text-lg font-semibold">Pinned recipes</h2>
-				<ol class="list-decimal pl-5 text-sm space-y-2">
-					for _, step := range vm.Steps {
-						<li>
-							<strong>{ step.Title }</strong>
-							<span class="text-base-content/75">— { step.Detail }</span>
-							if step.Command != "" {
-								<pre class="overflow-x-auto bg-base-300 border border-neutral rounded-box p-2 text-xs font-mono mt-1"><code>{ step.Command }</code></pre>
-							}
-							if step.LinkHref != "" {
-								<a class="link link-primary text-xs" href={ templ.SafeURL(step.LinkHref) }>{ step.LinkText }</a>
-							}
-						</li>
+						</section>
 					}
-				</ol>
-			</section>
+				</div>
+				<aside class="rel-cook-margin" aria-label="On this page">
+					<p class="lbl">On this page</p>
+					<div class="kv"><span>1</span><span><a href="#rel-cook-verify">Live verification</a></span></div>
+					<div class="kv"><span>2</span><span><a href="#rel-cook-recipes">Pinned recipes</a></span></div>
+					if vm.HasRelease {
+						<div class="kv"><span>3</span><span><a href="#rel-cook-layers">Source layers</a></span></div>
+					}
+				</aside>
+			</div>
 
-			if vm.HasRelease {
-				<section class="space-y-2">
-					<h2 class="text-lg font-semibold">Pinned source layers — { vm.CurrentID }</h2>
-					<div class="overflow-x-auto bg-base-200 border border-neutral rounded-box">
-						<table class="table table-sm">
-							<thead>
-								<tr>
-									<th>Layer</th>
-									<th>Artifact</th>
-									<th>Commit / release</th>
-									<th>Target build</th>
-									<th>sha256</th>
-								</tr>
-							</thead>
-							<tbody>
-								for _, layer := range vm.Layers {
-									<tr>
-										<td class="font-mono text-xs">{ layer.Layer }</td>
-										<td class="font-mono text-xs">
-											<a class="link link-hover" href={ templ.SafeURL(layer.Href) }>{ layer.Artifact }</a>
-										</td>
-										<td class="font-mono text-xs">
-											if layer.Pin != "" {
-												{ layer.Pin }
-											} else {
-												<span class="badge badge-sm badge-warning text-xs">not recorded</span>
-											}
-										</td>
-										<td class="font-mono text-xs">{ layer.TargetBuild }</td>
-										<td class="font-mono text-xs break-all">{ layer.SHA256 }</td>
-									</tr>
-								}
-							</tbody>
-						</table>
-					</div>
-				</section>
-			}
-
-			<details class="text-sm">
-				<summary class="cursor-pointer text-base-content/85 font-semibold">Where this came from</summary>
-				<p class="text-xs text-base-content/75 mt-2 max-w-prose">
+			<details>
+				<summary>Where this came from</summary>
+				<p class="rel-notes-body">
 					Recipes mirror the Go cookbook in <code>head/internal/pipeline/oracle</code>; the live verification values come from the
 					PostgreSQL statement store; pinned layer rows come from the attached release metadata index. The diff pages
 					read the held diff artifact read-only as a pinned display layer — no diff is recomputed from PostgreSQL.
-					<a class="link link-primary" href="/diff">Open /diff</a>.
+					<a href="/diff">Open /diff</a>.
 				</p>
 			</details>
 		</div>
