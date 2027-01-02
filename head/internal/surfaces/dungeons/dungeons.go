@@ -3,6 +3,7 @@ package dungeons
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math"
 	"net/http"
@@ -13,6 +14,7 @@ import (
 	"github.com/ianweedlun/notthott/head/internal/oracle2"
 	"github.com/ianweedlun/notthott/head/internal/platform"
 	"github.com/ianweedlun/notthott/head/internal/render"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -142,11 +144,11 @@ type EncounterVM struct {
 
 // EntranceVM models the "Getting there" block without inventing coordinates or
 // blending client zone statements with derived entrance-map labels. The visible
-// line stays player-clean ("Entrance: Westfall (38.2, 77.5)"); UiMap IDs, gap
-// tokens and layer/build provenance are kept in UIMapText/GapToken/ProvNote and
-// rendered only inside the closed provenance drawer.
+// line stays player-clean ("Entrance: Westfall (38.2, 77.5)"); UiMap IDs and gap
+// tokens are kept in UIMapText/GapToken and rendered only inside the closed
+// details drawer. ProvNote is not rendered on the page.
 type EntranceVM struct {
-	Kind      string // "client" | "client_zone_only" | "derived" | "coords_only" | "none"
+	Kind      string // "client" | "client_zone_only" | "derived" | "derived_zone" | "coords_only" | "none"
 	HasLink   bool
 	ZoneHref  string
 	ZoneName  string
@@ -547,11 +549,33 @@ func handleDetail(w http.ResponseWriter, r *http.Request) {
 	}
 	var derivedZoneID int64
 	var derivedZoneName string
-	if (rec.ZoneID == nil || rec.ZoneName == "") && rec.Entrance != nil {
-		derivedZoneID, derivedZoneName, err = q.ZoneByUIMap(r.Context(), rec.Entrance.UIMap)
-		if err != nil {
-			http.Error(w, "database error: "+err.Error(), http.StatusInternalServerError)
-			return
+	if rec.ZoneID == nil || rec.ZoneName == "" {
+		if rec.Entrance != nil {
+			id, name, zerr := q.ZoneByUIMap(r.Context(), rec.Entrance.UIMap)
+			if zerr != nil {
+				if !errors.Is(zerr, pgx.ErrNoRows) {
+					http.Error(w, "database error: "+zerr.Error(), http.StatusInternalServerError)
+					return
+				}
+			} else {
+				derivedZoneID, derivedZoneName = id, name
+			}
+		}
+		if derivedZoneID == 0 || derivedZoneName == "" {
+			for _, uim := range rec.DungeonZones {
+				id, name, zerr := q.ZoneByUIMap(r.Context(), uim)
+				if zerr != nil {
+					if errors.Is(zerr, pgx.ErrNoRows) {
+						continue
+					}
+					http.Error(w, "database error: "+zerr.Error(), http.StatusInternalServerError)
+					return
+				}
+				if id > 0 && name != "" {
+					derivedZoneID, derivedZoneName = id, name
+					break
+				}
+			}
 		}
 	}
 	vm := buildDetailVM(rec, meta, stmts, derivedZoneID, derivedZoneName)
@@ -581,17 +605,7 @@ func formatMapPercent(frac float64) string {
 }
 
 func buildEntranceVM(rec *oracle2.DungeonRecord, derivedZoneID int64, derivedZoneName string) EntranceVM {
-	layer := "annot:cjber"
-	var build string
-	for _, f := range rec.Fields {
-		if f.Property == "entrance" {
-			if f.Layer != "" {
-				layer = f.Layer
-			}
-			build = f.TargetBuild
-		}
-	}
-	derivedNote := fmt.Sprintf("derived from entrance UiMap (%s, build %s); zone not recorded in client dungeon data.", layer, build)
+	derivedNote := "Zone mapped from entrance map location"
 	if rec.ZoneID != nil && rec.ZoneName != "" {
 		zhref := "/zones/" + strconv.FormatInt(*rec.ZoneID, 10)
 		if rec.Entrance != nil {
@@ -622,7 +636,14 @@ func buildEntranceVM(rec *oracle2.DungeonRecord, derivedZoneID int64, derivedZon
 		}
 		return EntranceVM{
 			Kind: "coords_only", PlainText: "Entrance: " + coords,
-			ProvNote: derivedNote, UIMapText: uiMapText, GapToken: "gaps: zone_not_recorded",
+			UIMapText: uiMapText, GapToken: "gaps: zone_not_recorded",
+		}
+	}
+	if derivedZoneID > 0 && derivedZoneName != "" {
+		return EntranceVM{
+			Kind: "derived_zone", HasLink: true,
+			ZoneHref: "/zones/" + strconv.FormatInt(derivedZoneID, 10), ZoneName: derivedZoneName,
+			Prefix: "Zone: ",
 		}
 	}
 	return EntranceVM{Kind: "none", PlainText: "No entrance or zone recorded in this build.", GapToken: "gaps: zone_not_recorded"}

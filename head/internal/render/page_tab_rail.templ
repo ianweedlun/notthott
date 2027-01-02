@@ -1,0 +1,29 @@
+package render
+
+// PageTabRail renders the house section tab rail for archetype waves to mount
+// inside the .sp sheet (or inside a page's section layout). Labels wrap inside
+// auto-width tabs (min-width 96px, max-width 150px); below 1000px the rail is a
+// horizontal wrapping row. Shell does not mount tabs on pages in wave 1.
+templ PageTabRail(tabs []PageTab) {
+	if len(tabs) > 0 {
+		<nav class="tabrail sp-tabrail" aria-label="Page sections">
+			for _, t := range tabs {
+				if t.Active {
+					<a class="tab on" href={ templ.SafeURL(t.Href) } aria-current="page">
+						<span>{ t.Label }</span>
+						if t.Sub != "" {
+							<small>{ t.Sub }</small>
+						}
+					</a>
+				} else {
+					<a class="tab" href={ templ.SafeURL(t.Href) }>
+						<span>{ t.Label }</span>
+						if t.Sub != "" {
+							<small>{ t.Sub }</small>
+						}
+					</a>
+				}
+			}
+		</nav>
+	}
+}

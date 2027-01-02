@@ -1,97 +1,104 @@
 package render
 
-// NavChromeStyle holds layout rules for the intent menus and flat footer.
-// Explicit 12px font sizes are set directly on menu/footer rules so every
-// visible menu/footer label meets the 12px computed floor regardless of
-// daisyUI component defaults. Mobile (<768px) menus expand in normal flow
-// (collapsed <details> by default, zero horizontal overflow).
+// NavChromeStyle holds Spellbook Pages (Night) chrome layout rules for the
+// leather top bar, kept omnibar, intent menus, Data version popover, mobile
+// Menu drawer, and footer section disclosure. Explicit 12px+ font sizes keep
+// every functional label at or above the 12px computed floor. Menus are native
+// closed <details> by default and fit inside narrow viewports without overflow.
 templ NavChromeStyle() {
 	<style type="text/css">
-		/* S1 global chrome (owner-locked Variant C, Azeroth Showcase):
-		   compact pill quick-search, top-level What's new, Classes/Database/
-		   Data & API menus, Data version popover, and a single-row mobile
-		   header with a Menu <details> overlay. Scoped to nav.site-nav /
-		   .nav-* hooks so page content never collides. */
-		nav.site-nav { position: relative; z-index: 50; display: flex; align-items: center; background-color: #14161a; border-bottom: 1px solid #23262c; min-height: 56px; padding: 8px 24px; }
-		.nav-inner { position: relative; display: flex; flex-wrap: nowrap; align-items: center; gap: 16px; width: 100%; max-width: 1160px; margin: 0 auto; }
-		.logo { flex: none; font-size: 18px; font-weight: 700; letter-spacing: -0.02em; color: #e8e9ec; white-space: nowrap; text-decoration: none; }
-		.logo em { font-style: normal; color: #5eb98a; }
-		.navomniwrap { position: relative; display: flex; align-items: center; flex: 0 1 270px; min-width: 140px; max-width: 270px; }
-		.navomniwrap form { display: flex; align-items: center; width: 100%; height: 34px; margin: 0; padding: 0 5px 0 11px; gap: 6px; background-color: #0d0e11; border: 1px solid #2e3239; border-radius: 999px; transition: border-color 150ms; }
-		.navomniwrap form:focus-within { border-color: #5eb98a; }
-		.nav-q { flex: 1 1 auto; min-width: 0; width: 100%; height: 30px; padding: 0; background-color: transparent; border: 0; color: #e8e9ec; font-size: 13px; line-height: 1.3; outline: none; }
-		.nav-q::placeholder { color: #9aa0a8; }
+		nav.site-nav { position: sticky; top: 0; z-index: 50; display: flex; flex-wrap: nowrap; align-items: center; background-color: #1c130d; border-bottom: 1px solid #4e3b22; height: 58px; min-height: 0; padding: 0 24px; margin: 0; width: 100%; box-sizing: border-box; }
+		.nav-inner { position: relative; display: flex; flex-wrap: nowrap; align-items: center; gap: 14px; width: 100%; max-width: 1280px; margin: 0 auto; padding: 0; min-width: 0; }
+		.logo, .brand { flex: none; display: inline-flex; align-items: baseline; gap: 9px; font-family: "Source Serif 4", Georgia, "Times New Roman", serif; font-size: 21px; font-weight: 700; line-height: 1.1; letter-spacing: 0.005em; color: #e3c794; white-space: nowrap; text-decoration: none; border: none; padding: 0; }
+		.logo small, .brand small { font-family: system-ui, "Segoe UI", Tahoma, sans-serif; font-size: 12px; font-weight: 400; color: #a3927a; letter-spacing: 0.08em; text-transform: uppercase; white-space: nowrap; }
+		.logo:hover, .brand:hover { color: #e3c794; text-decoration: none; }
+		.logo:hover small, .brand:hover small { color: #ead9b8; }
+		.logo:focus-visible, .brand:focus-visible { outline: 2px solid #c9a86a; outline-offset: 4px; border-radius: 2px; }
+		.navomniwrap { position: relative; display: flex; align-items: center; flex: 0 1 480px; min-width: 140px; max-width: 480px; margin-left: 8px; }
+		.navomniwrap form { display: flex; align-items: center; width: 100%; height: 38px; margin: 0; padding: 3px 4px 3px 14px; gap: 6px; box-sizing: border-box; background-color: #2a1d12; border: 1px solid #4e3b22; border-radius: 999px; transition: border-color 150ms; }
+		.navomniwrap form:focus-within { border-color: #c9a86a; box-shadow: 0 0 0 2px rgba(201,168,106,.32); }
+		.nav-q { flex: 1 1 auto; min-width: 0; width: 100%; height: 30px; padding: 0; margin: 0; background-color: transparent; border: 0; box-shadow: none; color: #ead9b8; font-family: system-ui, "Segoe UI", Tahoma, sans-serif; font-size: 13px; line-height: 1.3; outline: none; appearance: none; }
+		.nav-q::placeholder { color: #a3927a; opacity: 1; }
+		.nav-q::-webkit-search-cancel-button { -webkit-appearance: none; appearance: none; }
 		.nav-q:focus-visible { outline: none; }
-		.nav-submit { display: inline-flex; align-items: center; justify-content: center; gap: 5px; flex: none; height: auto; min-height: 0; padding: 3px 7px; background-color: transparent; border: 0; border-radius: 999px; color: #5eb98a; cursor: pointer; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 12px; line-height: 1.3; }
-		.nav-submit:hover { background-color: #181a1f; }
-		.nav-submit:focus-visible { outline: 2px solid #5eb98a; outline-offset: 2px; }
-		.nav-submit-ic { display: inline-block; width: 14px; height: 14px; flex: none; }
+		.nav-submit { display: inline-flex; align-items: center; justify-content: center; gap: 4px; flex: none; width: auto; height: auto; min-height: 0; padding: 6px 12px; margin: 0; background-color: #a33a22; background-image: none; border: 0; border-radius: 999px; color: #f6e9d4; cursor: pointer; font-family: system-ui, "Segoe UI", Tahoma, sans-serif; font-size: 12px; font-weight: 700; line-height: 1.2; letter-spacing: 0.08em; box-shadow: none; --btn-color: #a33a22; --btn-bg: #a33a22; --btn-fg: #f6e9d4; }
+		.nav-submit:hover, .nav-submit.ask, .nav-submit.ask:hover { background-color: #a33a22; background-image: none; color: #f6e9d4; }
+		.nav-submit:hover { box-shadow: inset 0 0 0 2px rgba(246,233,212,.45); }
+		.nav-submit:focus-visible { outline: 2px solid #c9a86a; outline-offset: 2px; }
 		.nav-submit-label { display: inline; font-size: 12px; }
-		.nav-bar-links { display: flex; flex-wrap: nowrap; align-items: center; gap: 4px; margin-left: auto; }
-		.navlink-plain, .navmenu > summary { display: inline-flex; align-items: center; gap: 4px; min-height: 30px; padding: 6px 9px; border-radius: 6px; color: #d6d9de; font-size: 13px; line-height: 1.3; text-decoration: none; white-space: nowrap; }
-		.navlink-plain:hover, .navmenu > summary:hover, .navmenu[open] > summary { background-color: #181a1f; color: #ffffff; }
+		.nav-bar-links { display: flex; flex-wrap: nowrap; align-items: center; gap: 6px; margin-left: auto; font-family: system-ui, "Segoe UI", Tahoma, sans-serif; font-size: 13px; }
+		.navlink-plain, .navmenu > summary { display: inline-flex; align-items: center; gap: 4px; min-height: 34px; height: 34px; padding: 6px 8px; border-radius: 0; box-sizing: border-box; background-color: transparent; color: #a3927a; font-family: system-ui, "Segoe UI", Tahoma, sans-serif; font-size: 13px; font-weight: 500; line-height: 1.3; text-decoration: none; white-space: nowrap; border: none; border-bottom: 2px solid transparent; }
+		.navlink-plain:hover, .navmenu > summary:hover { background-color: transparent; color: #e3c794; }
+		.navlink-plain.on, .navlink-plain[aria-current="page"], .navmenu[open] > summary { color: #ead9b8; border-bottom-color: #c9a86a; background-color: transparent; }
+		.navlink-plain:focus-visible, .navmenu > summary:focus-visible { outline: 2px solid #c9a86a; outline-offset: 2px; color: #e3c794; }
 		.navmenu { position: relative; }
 		.navmenu > summary { list-style: none; cursor: pointer; user-select: none; }
 		.navmenu > summary::-webkit-details-marker { display: none; }
-		.navlink-plain:focus-visible, .navmenu > summary:focus-visible { outline: 2px solid #5eb98a; outline-offset: 2px; }
-		.navcaret { font-size: 12px; color: #9aa0a8; }
-		.navdrop { position: absolute; left: 0; top: calc(100% + 8px); z-index: 80; display: grid; gap: 2px; width: max-content; max-width: 340px; max-height: 78vh; overflow-y: auto; padding: 6px; background-color: #181a1f; border: 1px solid #2e3239; border-radius: 10px; box-shadow: 0 12px 28px rgba(0,0,0,0.45); }
+		.navcaret { font-size: 12px; color: #a3927a; }
+		.navdrop { position: absolute; left: 0; top: calc(100% + 8px); z-index: 80; display: grid; gap: 2px; width: max-content; max-width: 340px; max-height: 78vh; overflow-y: auto; padding: 6px; box-sizing: border-box; background-color: #201a14; border: 1px solid #4e3b22; border-radius: 8px; box-shadow: 0 16px 36px rgba(0,0,0,0.6); color: #ead9b8; }
 		.navdrop-wide { width: max-content; max-width: min(720px, 92vw); }
 		.nav-database .navdrop, .nav-dataapi .navdrop { left: auto; right: 0; }
-		.navclass-row { display: flex; align-items: center; gap: 10px; min-height: 32px; padding: 6px 10px; border-radius: 6px; color: #d6d9de; font-size: 13px; line-height: 1.3; text-decoration: none; }
-		.navclass-row:hover { background-color: #23262c; color: #ffffff; }
-		.navclass-row:focus-visible, .navrow-link:focus-visible { outline: 2px solid #5eb98a; outline-offset: -1px; background-color: #23262c; }
+		.navclass-row { display: flex; align-items: center; gap: 10px; min-height: 32px; padding: 6px 10px; border-radius: 4px; color: #ead9b8; font-size: 13px; line-height: 1.3; text-decoration: none; }
+		.navclass-row:hover { background-color: #2a2218; color: #e3c794; }
+		.navclass-row:focus-visible, .navrow-link:focus-visible { outline: 2px solid #c9a86a; outline-offset: -2px; background-color: #2a2218; color: #e3c794; }
 		.navgrid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2px 14px; }
-		.navrow-link { display: flex; align-items: center; gap: 9px; min-height: 32px; padding: 6px 10px; border-radius: 6px; color: #d6d9de; font-size: 13px; line-height: 1.35; text-decoration: none; white-space: nowrap; overflow-wrap: break-word; word-break: normal; }
-		.navrow-link:hover { background-color: #23262c; color: #ffffff; }
-		.navrow-ic { width: 22px; height: 22px; flex: none; color: #8fb3e8; }
+		.navrow-link { display: flex; align-items: center; gap: 9px; min-height: 32px; padding: 6px 10px; border-radius: 4px; color: #ead9b8; font-size: 13px; line-height: 1.35; text-decoration: none; white-space: nowrap; overflow-wrap: break-word; word-break: normal; }
+		.navrow-link:hover { background-color: #2a2218; color: #e3c794; }
+		.navrow-ic { width: 22px; height: 22px; flex: none; color: #c9a86a; }
 		.nav-menu-details { display: none; position: static; }
-		.nav-menu-details > summary { display: inline-flex; align-items: center; gap: 4px; min-height: 40px; padding: 6px 11px; list-style: none; cursor: pointer; user-select: none; color: #e8e9ec; font-size: 13px; line-height: 1.3; border: 1px solid #2e3239; border-radius: 8px; }
+		.nav-menu-details > summary { display: inline-flex; align-items: center; gap: 4px; min-height: 36px; height: 36px; padding: 5px 10px; border-radius: 6px; list-style: none; cursor: pointer; user-select: none; color: #ead9b8; background-color: transparent; font-size: 13px; line-height: 1.3; border: 1px solid #4e3b22; }
+		.nav-menu-details > summary:hover { background-color: #241811; color: #e3c794; }
 		.nav-menu-details > summary::-webkit-details-marker { display: none; }
-		.nav-menu-details > summary:focus-visible { outline: 2px solid #5eb98a; outline-offset: 2px; }
-		.nav-menu-panel { position: absolute; right: 0; left: auto; top: calc(100% + 8px); z-index: 90; display: grid; gap: 4px; width: min(340px, calc(100vw - 24px)); max-height: 75vh; overflow-y: auto; padding: 10px; background-color: #181a1f; border: 1px solid #2e3239; border-radius: 10px; box-shadow: 0 14px 30px rgba(0,0,0,0.5); }
-		.navdrawer-link { display: flex; align-items: center; min-height: 38px; padding: 9px 10px; border-radius: 6px; color: #d6d9de; font-size: 14px; line-height: 1.3; text-decoration: none; overflow-wrap: break-word; word-break: normal; }
-		.navdrawer-link:hover { background-color: #23262c; color: #ffffff; }
-		.navdrawer-link:focus-visible { outline: 2px solid #5eb98a; outline-offset: -2px; background-color: #23262c; }
-		.navdrawer-group { font-size: 12px; font-weight: 600; color: #9aa0a8; padding: 10px 10px 4px; letter-spacing: 0.02em; }
-		.navdrawer-build-body { padding: 2px 10px 8px; display: flex; flex-direction: column; gap: 4px; font-size: 12px; line-height: 1.4; color: #b0b6be; }
+		.nav-menu-details > summary:focus-visible { outline: 2px solid #c9a86a; outline-offset: 2px; }
+		.nav-menu-panel { position: absolute; right: 0; left: auto; top: calc(100% + 8px); z-index: 90; display: grid; gap: 2px; width: min(340px, calc(100vw - 24px)); max-width: calc(100vw - 24px); max-height: 75vh; overflow-y: auto; overflow-x: hidden; padding: 10px; box-sizing: border-box; background-color: #201a14; border: 1px solid #4e3b22; border-radius: 8px; box-shadow: 0 16px 36px rgba(0,0,0,0.6); }
+		.navdrawer-link { display: flex; align-items: center; min-height: 36px; padding: 8px 10px; border-radius: 4px; color: #ead9b8; font-size: 13px; line-height: 1.3; text-decoration: none; overflow-wrap: break-word; word-break: normal; }
+		.navdrawer-link:hover { background-color: #2a2218; color: #e3c794; }
+		.navdrawer-link:focus-visible { outline: 2px solid #c9a86a; outline-offset: -2px; background-color: #2a2218; }
+		.navdrawer-group { font-size: 12px; font-weight: 700; color: #a3927a; padding: 10px 10px 4px; letter-spacing: 0.08em; text-transform: uppercase; }
+		.navdrawer-build-body { padding: 2px 10px 8px; display: flex; flex-direction: column; gap: 4px; font-size: 12px; line-height: 1.4; color: #a3927a; }
 		.navdrawer-build-body div { display: flex; justify-content: space-between; gap: 10px; }
-		.navdrawer-build-body b { color: #e8e9ec; font-weight: 600; text-align: right; }
-		.build-drawer { position: relative; display: block; flex: none; }
-		.build-drawer > summary.build-chip { display: inline-flex; align-items: center; list-style: none; cursor: pointer; user-select: none; padding: 4px 9px; background-color: transparent; border: 1px solid #2e3239; border-radius: 999px; color: #b0b6be; font-size: 12px; line-height: 1.3; white-space: nowrap; }
+		.navdrawer-build-body b { color: #ead9b8; font-weight: 600; text-align: right; }
+		.build-drawer { position: relative; display: block; flex: none; margin: 0; }
+		.build-drawer > summary.build-chip { display: inline-flex; align-items: center; list-style: none; cursor: pointer; user-select: none; margin: 0; padding: 5px 10px; height: auto; min-height: 30px; box-sizing: border-box; background-color: transparent; border: 1px solid #4e3b22; border-radius: 999px; color: #a3927a; font-family: system-ui, "Segoe UI", Tahoma, sans-serif; font-size: 12px; line-height: 1.3; white-space: nowrap; }
 		.build-drawer > summary.build-chip::-webkit-details-marker { display: none; }
-		.build-drawer > summary.build-chip:hover { color: #e8e9ec; }
-		.build-drawer > summary.build-chip:focus-visible { outline: 2px solid #5eb98a; outline-offset: 2px; }
-		.drawer-inner { position: absolute; right: 0; top: calc(100% + 8px); z-index: 70; display: flex; flex-direction: column; gap: 6px; width: 270px; padding: 12px; background-color: #181a1f; border: 1px solid #23262c; border-radius: 10px; box-shadow: 0 12px 28px rgba(0,0,0,0.45); color: #b0b6be; font-size: 12px; line-height: 1.45; }
+		.build-drawer > summary.build-chip:hover { color: #e3c794; background-color: transparent; }
+		.build-drawer > summary.build-chip:focus-visible { outline: 2px solid #c9a86a; outline-offset: 2px; }
+		.drawer-inner { position: absolute; right: 0; top: calc(100% + 8px); z-index: 70; display: flex; flex-direction: column; gap: 6px; width: 270px; padding: 12px; box-sizing: border-box; background-color: #201a14; border: 1px solid #4e3b22; border-radius: 8px; box-shadow: 0 16px 36px rgba(0,0,0,0.6); color: #a3927a; font-size: 12px; line-height: 1.45; }
 		.drawer-inner > div { display: flex; justify-content: space-between; gap: 10px; }
-		.drawer-inner span { color: #b0b6be; }
-		.drawer-inner b { color: #e8e9ec; font-weight: 600; text-align: right; }
+		.drawer-inner span { color: #a3927a; }
+		.drawer-inner b { color: #ead9b8; font-weight: 600; text-align: right; }
 		.footer-surfaces-details { display: block; }
-		.footer-surfaces-details > summary { list-style: none; cursor: pointer; user-select: none; font-size: 12px; line-height: 1.4; color: #b0b6be; padding: 4px 8px; min-height: 28px; display: inline-flex; align-items: center; gap: 5px; border-radius: 8px; }
+		.footer-surfaces-details > summary { list-style: none; cursor: pointer; user-select: none; font-family: system-ui, "Segoe UI", Tahoma, sans-serif; font-size: 12px; line-height: 1.4; color: #a3927a; padding: 4px 0; min-height: 28px; display: inline-flex; align-items: center; gap: 5px; border-radius: 4px; }
 		.footer-surfaces-details > summary::-webkit-details-marker { display: none; }
-		.footer-surfaces-details > summary:hover { color: #e8e9ec; }
-		.footer-surfaces-details > summary:focus-visible { outline: 2px solid #5eb98a; outline-offset: 2px; }
+		.footer-surfaces-details > summary:hover { color: #e3c794; }
+		.footer-surfaces-details > summary:focus-visible { outline: 2px solid #c9a86a; outline-offset: 2px; }
 		.footer-surfaces-details > summary svg { transition: transform 0.15s ease; }
 		.footer-surfaces-details[open] > summary svg { transform: rotate(180deg); }
-		.footer-surfaces-details > .footer-flat { margin-top: 8px; justify-content: center; }
-		.footer-flat { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 14px; list-style: none; padding: 0; margin: 0; }
-		.footer-flat a { font-size: 12px; line-height: 1.4; color: #b0b6be; display: inline-block; padding: 2px 0; }
-		.footer-flat a:hover { color: #e8e9ec; text-decoration: underline; }
+		.footer-surfaces-details > .footer-flat { margin-top: 6px; }
+		.footer-flat { display: flex; flex-wrap: wrap; justify-content: flex-start; gap: 4px 14px; list-style: none; padding: 0; margin: 0; }
+		.footer-flat a { font-size: 12px; line-height: 1.4; color: #a3927a; display: inline-block; padding: 2px 0; text-decoration: none; }
+		.footer-flat a:hover { color: #e3c794; text-decoration: underline; }
 		@media (max-width: 1023px) {
-			nav.site-nav { padding: 6px 16px; }
-			.nav-inner { gap: 10px; }
 			.nav-bar-links { display: none; }
 			.nav-menu-details { display: block; margin-left: auto; }
 			.navgrid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 		}
+		@media (max-width: 1000px) {
+			nav.site-nav { padding: 0 16px; height: 58px; }
+			.nav-inner { gap: 10px; }
+			.logo small, .brand small { display: none; }
+			.navomniwrap { flex: 1 1 auto; min-width: 0; max-width: 520px; margin-left: 0; }
+		}
 		@media (max-width: 767px) {
-			nav.site-nav { padding: 6px 12px; }
-			.navomniwrap { flex: 1 1 auto; min-width: 0; max-width: none; }
-			.navomniwrap form { padding: 0 3px 0 10px; gap: 4px; }
+			nav.site-nav { padding: 0 12px; height: 56px; }
+			.logo, .brand { font-size: 19px; }
+			.navomniwrap { flex: 1 1 auto; min-width: 0; max-width: none; margin-left: 0; }
+			.navomniwrap form { padding: 0 4px 0 10px; gap: 4px; height: 36px; }
 			.nav-menu-details { margin-left: 0; flex: none; }
 			.build-drawer { display: none; }
-			.nav-submit { width: 30px; min-width: 30px; height: 30px; min-height: 30px; padding: 0; }
-			.nav-submit-label { display: none; }
+			.nav-menu-details > summary { padding: 5px 8px; min-height: 34px; height: 34px; font-size: 12px; }
+			.nav-submit { width: auto; min-width: 0; height: auto; min-height: 0; padding: 6px 8px; letter-spacing: 0.05em; }
+			.nav-submit-label { display: inline; font-size: 12px; }
 		}
 	</style>
 }
@@ -100,7 +107,7 @@ templ navGlyph(name string) {
 	if name == "" {
 		name = "book"
 	}
-	<svg class="navrow-ic" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false" style="width:22px;height:22px;flex:none;color:#8fb3e8">
+	<svg class="navrow-ic" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false" style="width:22px;height:22px;flex:none;color:#c9a86a">
 		switch name {
 			case "sword":
 				<path d="M14.5 3.5l6 0 0 6-10 10-4-4z"></path>
@@ -186,7 +193,7 @@ templ navGlyphRow(links []SurfaceLink) {
 }
 
 templ navCaret() {
-	<svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false" style="width:10px;height:10px;color:#9aa0a8"><path d="M6 9l6 6 6-6"/></svg>
+	<svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false" style="width:10px;height:10px;color:#a3927a"><path d="M6 9l6 6 6-6"/></svg>
 }
 
 templ classIcon(c ClassNavItem) {
@@ -333,7 +340,8 @@ templ FooterSurfaces() {
 					</li>
 				}
 			</ul>
+			<p class="sp-disclaimer">{ FooterDisclaimer }</p>
 		</details>
-		<div class="text-xs text-base-content/70" style="font-size:12px">Computed from game data — nothing made up.</div>
+		<div class="footer-trust" style="font-size:12px">Computed from game data — nothing made up.</div>
 	</div>
 }

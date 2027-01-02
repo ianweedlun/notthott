@@ -27,75 +27,77 @@ templ Shell(meta PageMeta) {
 			<link rel="icon" href="/favicon.ico" sizes="any"/>
 			<link rel="icon" href="/static/favicon.svg" type="image/svg+xml"/>
 			@NavChromeStyle()
+			@HouseStyle()
 			<script src="/static/htmx.min.js" defer></script>
 		</head>
-		<body class="min-h-screen flex flex-col bg-base-100 text-base-content antialiased">
+		<body class="min-h-screen flex flex-col antialiased">
+			<a class="sp-skip" href="#main-content">Skip to content</a>
 			<nav class="navbar site-nav" aria-label="Primary">
-				<div class="nav-inner max-w-6xl w-full mx-auto flex items-center">
-					<a class="logo" href="/">Notth<em>ott</em></a>
-					<div class="navomniwrap relative flex items-center min-w-0" style="position:relative" data-omni>
-						<form method="get" action="/search">
-							<input
-								class="nav-q"
-								type="search"
-								name="q"
-								placeholder="Search"
-								autocomplete="off"
-								spellcheck="false"
-								aria-label="Search, or ask"
-								role="combobox"
-								aria-haspopup="listbox"
-								aria-autocomplete="list"
-								aria-controls="nav-omni-listbox"
-								aria-expanded="false"
-							/>
-							<button type="submit" class="mode-pill nav-submit font-mono text-xs" aria-label="Search">
-								<svg class="nav-submit-ic" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.5-3.5"></path></svg>
-								<span class="nav-submit-label">SEARCH</span>
-							</button>
-						</form>
-						<div id="nav-omni-listbox" class="omnidrop" role="listbox" style="display:none;position:absolute;top:calc(100% + 8px);left:0;right:0;width:100%;max-height:70vh;overflow-y:auto;z-index:100;background-color:#181a1f;border:1px solid #2e3239;border-radius:12px;box-shadow:0 16px 36px rgba(0,0,0,0.55);color:#e8e9ec;"></div>
-					</div>
-					<div class="nav-bar-links navlinks text-xs">
-						<a class="navlink-plain" href="/whats-new">What's new</a>
-						@ClassesMenu()
-						@DatabaseMenu()
-						@DataAPIMenu()
-					</div>
-					@MobileNavMenu(meta)
-					<details class="build-drawer">
-						<summary class="build-chip font-mono text-xs">Data version</summary>
-						<div class="drawer-inner text-xs">
-							<div>
-								<span>Build</span>
-								<b>{ buildLabel(meta.Build) }</b>
-							</div>
-							if meta.StatementCount > 0 {
-								<div>
-									<span>Verified facts</span>
-									<b>{ FormatInt(meta.StatementCount) }</b>
-								</div>
-							}
+				<div class="nav-inner">
+						<a class="logo brand" href="/">Notthott<small>WoW Forever { chromeBuild(meta.Build) }</small></a>
+						<div class="navomniwrap relative flex items-center min-w-0" style="position:relative" data-omni>
+							<form method="get" action="/search">
+								<input
+									class="nav-q"
+									type="search"
+									name="q"
+									placeholder="Search"
+									autocomplete="off"
+									spellcheck="false"
+									aria-label="Search, or ask"
+									role="combobox"
+									aria-haspopup="listbox"
+									aria-autocomplete="list"
+									aria-controls="nav-omni-listbox"
+									aria-expanded="false"
+								/>
+								<button type="submit" class="mode-pill nav-submit font-mono text-xs" aria-label="Search">
+									<span class="nav-submit-label">SEARCH</span>
+								</button>
+							</form>
+							<div id="nav-omni-listbox" class="omnidrop" role="listbox" style="display:none;position:absolute;top:calc(100% + 8px);left:0;right:0;width:100%;max-height:70vh;overflow-y:auto;z-index:100;background-color:#181a1f;border:1px solid #2e3239;border-radius:12px;box-shadow:0 16px 36px rgba(0,0,0,0.55);color:#e8e9ec;"></div>
 						</div>
-					</details>
-				</div>
+						<div class="nav-bar-links navlinks text-xs">
+							if meta.Title == "What's new" {
+								<a class="navlink-plain on" href="/whats-new" aria-current="page">What's new</a>
+							} else {
+								<a class="navlink-plain" href="/whats-new">What's new</a>
+							}
+							@ClassesMenu()
+							@DatabaseMenu()
+							@DataAPIMenu()
+						</div>
+						@MobileNavMenu(meta)
+						<details class="build-drawer">
+							<summary class="build-chip font-mono text-xs">Data version</summary>
+							<div class="drawer-inner text-xs">
+								<div>
+									<span>Build</span>
+									<b>{ buildLabel(meta.Build) }</b>
+								</div>
+								if meta.StatementCount > 0 {
+									<div>
+										<span>Verified facts</span>
+										<b>{ FormatInt(meta.StatementCount) }</b>
+									</div>
+								}
+							</div>
+						</details>
+					</div>
 			</nav>
-			<main class="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 py-8">
-				{ children... }
-			</main>
-			<footer class="footer footer-center border-t border-neutral mt-14 py-6 px-4 text-xs text-base-content/70">
-				<div class="max-w-4xl w-full space-y-3 text-center">
-					@PageProvFooter()
-					@FooterSurfaces()
-					<p class="text-xs text-base-content/70">
-						<a class="link link-hover" href="/developers">Legal &amp; credits</a>
-					</p>
-					<p class="disclaimer leading-relaxed max-w-prose mx-auto" style="text-wrap:pretty;">{ FooterDisclaimer }</p>
-				</div>
+			<div class="sp">
+				<main id="main-content" class="sp-main" tabindex="-1">
+					{ children... }
+				</main>
+			</div>
+			<footer class="foot sp-foot">
+				<p class="sp-footline">Notthott · WoW Forever { chromeBuild(meta.Build) } · <a href="/developers">Legal &amp; credits</a> · <a href="/developers">Data &amp; API</a></p>
+				@PageProvFooter()
+				@FooterSurfaces()
 			</footer>
 			<script>
 			(function () {
-			  var QUALITY = {0:'#9d9d9d',1:'#ffffff',2:'#1eff00',3:'#3d8fe8',4:'#b06ae8',5:'#ff8000'};
+			  var QUALITY = {0:'#9d9d9d',1:'#ffffff',2:'#1eff00',3:'#4a9eff',4:'#b06ae8',5:'#ff8000'};
 			  function isQuestion(q) {
 			    return /\?\s*$/.test(q)
 			      || /^\s*(what|who|does|is|how|where|when|which|compare)\b/i.test(q)
@@ -109,10 +111,10 @@ templ Shell(meta PageMeta) {
 			  }
 			  function iconTile(iconId) {
 			    var tile = el('span', 'omni-ic');
-			    tile.style.cssText = 'position:relative;display:inline-flex;width:20px;height:20px;border-radius:4px;overflow:hidden;flex:none;background:#23262c;border:1px solid #2e3239;align-items:center;justify-content:center;';
+			    tile.style.cssText = 'position:relative;display:inline-flex;width:20px;height:20px;border-radius:3px;overflow:hidden;flex:none;background:#2a2218;border:1px solid #4e3b22;align-items:center;justify-content:center;';
 			    tile.setAttribute('aria-hidden', 'true');
 			    var ph = el('span', 'noicon', '?');
-			    ph.style.cssText = 'font-size:12px;line-height:1;color:#9aa0a8;';
+			    ph.style.cssText = 'font-size:12px;line-height:1;color:#a3927a;';
 			    tile.appendChild(ph);
 			    if (iconId) {
 			      var im = document.createElement('img');
@@ -163,8 +165,8 @@ templ Shell(meta PageMeta) {
 			        var on = j === activeIdx;
 			        o.classList.toggle('active', on);
 			        o.setAttribute('aria-selected', on ? 'true' : 'false');
-			        o.style.background = on ? '#23262c' : '';
-			        o.style.outline = on ? '2px solid #5eb98a' : '';
+			        o.style.background = on ? '#2a2218' : '';
+			        o.style.outline = on ? '2px solid #c9a86a' : '';
 			        o.style.outlineOffset = on ? '-2px' : '';
 			      });
 			      input.setAttribute('aria-activedescendant', opts[activeIdx].id);
@@ -194,21 +196,21 @@ templ Shell(meta PageMeta) {
 			        ar.setAttribute('role', 'option');
 			        ar.setAttribute('aria-selected', 'false');
 			        ar.href = '/ask?q=' + encodeURIComponent(q);
-			        ar.style.cssText = 'display:flex;align-items:center;gap:12px;padding:11px 14px;text-decoration:none;color:#e8e9ec;border-bottom:1px solid #23262c;cursor:pointer;';
+			        ar.style.cssText = 'display:flex;align-items:center;gap:12px;padding:11px 14px;text-decoration:none;color:#ead9b8;border-bottom:1px solid #3a2e1e;cursor:pointer;';
 			        var tag = el('span', 'tag', 'Ask');
-			        tag.style.cssText = 'font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#5eb98a;border:1px solid rgba(94,185,138,.4);border-radius:5px;padding:2px 7px;flex:none;';
+			        tag.style.cssText = 'font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#d37258;border:1px solid rgba(211,114,88,.45);border-radius:4px;padding:2px 7px;flex:none;';
 			        ar.appendChild(tag);
 			        var qt = el('span', 'q', '\u201C' + q + '\u201D');
 			        qt.style.cssText = 'flex:1;min-width:0;overflow-wrap:anywhere;font-size:13.5px;';
 			        ar.appendChild(qt);
 			        var goSpan = el('span', 'go', 'answer \u21B5');
-			        goSpan.style.cssText = 'margin-left:auto;color:#5eb98a;font-size:12px;flex:none;';
+			        goSpan.style.cssText = 'margin-left:auto;color:#e3c794;font-size:12px;flex:none;';
 			        ar.appendChild(goSpan);
 			        drop.appendChild(ar);
 			      }
 			      if (!results.length) {
 			        var empty = el('div', 'empty-row', 'No matches in this build.');
-			        empty.style.cssText = 'padding:12px 14px;font-size:13px;color:#9aa0a8;';
+			        empty.style.cssText = 'padding:12px 14px;font-size:13px;color:#a3927a;';
 			        drop.appendChild(empty);
 			      }
 			      results.slice(0, 8).forEach(function (r) {
@@ -216,11 +218,11 @@ templ Shell(meta PageMeta) {
 			        a.setAttribute('role', 'option');
 			        a.setAttribute('aria-selected', 'false');
 			        a.href = r.path || ('/search?q=' + encodeURIComponent(q));
-			        a.style.cssText = 'display:flex;align-items:center;gap:10px;padding:10px 14px;color:#e8e9ec;text-decoration:none;border-bottom:1px solid #23262c;cursor:pointer;min-height:24px;';
+			        a.style.cssText = 'display:flex;align-items:center;gap:10px;padding:10px 14px;color:#ead9b8;text-decoration:none;border-bottom:1px solid #3a2e1e;cursor:pointer;min-height:24px;';
 			        a.appendChild(iconTile(r.icon_id));
 			        if (r.kind) {
 			          var kind = el('span', 'kind', r.kind);
-			          kind.style.cssText = 'font-family:monospace;font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:#9aa0a8;flex:none;';
+			          kind.style.cssText = 'font-family:monospace;font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:#a3927a;flex:none;';
 			          a.appendChild(kind);
 			        }
 			        var name = el('span', 'n', r.name || ('#' + r.id));
@@ -230,13 +232,13 @@ templ Shell(meta PageMeta) {
 			        a.appendChild(name);
 			        var idSpan = el('span', 'id', '#' + r.id);
 			        idSpan.setAttribute('aria-hidden', 'true');
-			        idSpan.style.cssText = 'font-family:monospace;font-size:12px;color:#9aa0a8;flex:none;margin-left:auto;';
+			        idSpan.style.cssText = 'font-family:monospace;font-size:12px;color:#a3927a;flex:none;margin-left:auto;';
 			        a.appendChild(idSpan);
 			        drop.appendChild(a);
 			      });
 			      var va = el('a', 'viewall', 'View all search results \u2192');
 			      va.href = '/search?q=' + encodeURIComponent(q);
-			      va.style.cssText = 'display:block;text-align:center;padding:10px;font-size:12.5px;font-weight:600;color:#5eb98a;text-decoration:none;background:#181a1f;';
+			      va.style.cssText = 'display:block;text-align:center;padding:10px;font-size:12.5px;font-weight:600;color:#e3c794;text-decoration:none;background:#201a14;';
 			      drop.appendChild(va);
 			      options().forEach(function (o, i) { o.id = drop.id + '-opt-' + i; });
 			      clearActive();
