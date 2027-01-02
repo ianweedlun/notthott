@@ -3,19 +3,17 @@ package records
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	"github.com/ianweedlun/notthott/head/internal/render"
 	"github.com/ianweedlun/notthott/head/internal/surfaces/models"
 )
 
 func heroName(vm DetailViewModel) string {
-	if vm.Name != "" {
+	if strings.TrimSpace(vm.Name) != "" {
 		return vm.Name
 	}
-	if vm.NameStatus == "empty" {
-		return "empty — present, no text"
-	}
-	return fmt.Sprintf("%s #%s", vm.Meta.Upper, vm.ID)
+	return recordKindFallbackLabel(vm.Meta.Kind, vm.Meta, vm.ID)
 }
 
 templ BrowsePage(meta render.PageMeta, vm BrowseViewModel) {
@@ -1043,9 +1041,9 @@ func collectSpellClientProv(ctx context.Context, ex *SpellClientExtra) {
 templ detailRecordLink(href string, name string, qualityID *int) {
 	if spec := dataNotthottForHref(href); spec != "" {
 		if qualityID != nil {
-			<a class="link link-hover font-medium" style={ fmt.Sprintf("color: %s;", render.QualityColor(*qualityID)) } href={ templ.SafeURL(href) } data-notthott={ spec }>{ render.BracketName(recordDisplayName(name)) }</a>
+			<a class="link link-hover font-medium" style={ fmt.Sprintf("color: %s;", render.QualityColor(*qualityID)) } href={ templ.SafeURL(href) } data-notthott={ spec }>{ render.BracketName(recordLinkDisplayName(href, name)) }</a>
 		} else {
-			<a class="link link-hover font-medium text-base-content" href={ templ.SafeURL(href) } data-notthott={ spec }>{ render.BracketName(recordDisplayName(name)) }</a>
+			<a class="link link-hover font-medium text-base-content" href={ templ.SafeURL(href) } data-notthott={ spec }>{ render.BracketName(recordLinkDisplayName(href, name)) }</a>
 		}
 	} else {
 		@render.RecordLink(href, name, qualityID)

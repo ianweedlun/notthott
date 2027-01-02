@@ -1867,8 +1867,8 @@ func buildDetailViewModel(kind, id string, fieldRows []oracle2.FieldRow, stmts [
 				for _, el := range arr {
 					eid := strconv.FormatInt(el.ID, 10)
 					nm := names[oracle2.EntityRef{Kind: el.Kind, ID: eid}]
-					if nm == "" {
-						nm = fmt.Sprintf("%s %s", strings.ToUpper(el.Kind), eid)
+					if strings.TrimSpace(nm) == "" {
+						nm = recordKindFallbackLabel(el.Kind, kindMetas[el.Kind], eid)
 					}
 					links = append(links, LinkedEntity{
 						Href: entityHref(el.Kind, eid),
@@ -2359,6 +2359,46 @@ func recordDisplayName(name string) string {
 		return "(name not available)"
 	}
 	return name
+}
+
+// recordKindFallbackLabel renders a clean human singular label for unnamed
+// records (e.g. "Object #524050", "NPC #89") — never all-caps "OBJECT #".
+func recordKindFallbackLabel(kind string, km kindMeta, id string) string {
+	label := ""
+	switch kind {
+	case "npc":
+		label = "NPC"
+	case "item", "spell", "quest", "object", "vendor", "mount", "holiday":
+		label = strings.ToUpper(kind[:1]) + kind[1:]
+	default:
+		if km.Label != "" {
+			label = strings.TrimSuffix(km.Label, "s")
+		} else if kind != "" {
+			label = strings.ToUpper(kind[:1]) + kind[1:]
+		}
+	}
+	if label == "" {
+		label = "Record"
+	}
+	return fmt.Sprintf("%s #%s", label, id)
+}
+
+// recordLinkDisplayName supplies a non-blank link label only when name is blank;
+// non-blank link names are returned byte-for-byte unchanged ([Name] format).
+func recordLinkDisplayName(href, name string) string {
+	if strings.TrimSpace(name) != "" {
+		return name
+	}
+	prefixes := []struct{ prefix, kind string }{
+		{"/items/", "item"}, {"/spells/", "spell"}, {"/quests/", "quest"},
+		{"/npcs/", "npc"}, {"/objects/", "object"}, {"/vendors/", "vendor"},
+	}
+	for _, p := range prefixes {
+		if rest, ok := strings.CutPrefix(href, p.prefix); ok && rest != "" && !strings.Contains(rest, "/") {
+			return recordKindFallbackLabel(p.kind, kindMetas[p.kind], rest)
+		}
+	}
+	return recordDisplayName(name)
 }
 
 func dataNotthottForHref(href string) string {

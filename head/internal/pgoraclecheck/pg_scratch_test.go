@@ -270,6 +270,14 @@ func TestScratchCleanPassesStrictAndMatchesOracleReproHash(t *testing.T) {
 // TestScratchDefectNegativeControls seeds each defect in isolation and proves
 // baseline exits 0 reporting exact counts while --strict exits non-zero.
 func TestScratchDefectNegativeControls(t *testing.T) {
+	// Non-circularity notes:
+	//   - domain checks read v_field_provenance (mat); materializer preference tests
+	//     verify rebuild behavior separately from direct-row detector tests below.
+	//   - negative money is filtered by the 001 materializer, so we verify BOTH that
+	//     rebuild omits negative money AND that a direct bad mat row is still caught.
+	//   - blank_name_preference seeds the blank winner ONLY in mat (rebuild=false)
+	//     while public.statements retains the non-blank alternative, so the EXISTS
+	//     detector is tested independently of 001's preference rule.
 	cases := []struct {
 		name    string
 		checkID string
@@ -278,20 +286,40 @@ func TestScratchDefectNegativeControls(t *testing.T) {
 		mutate  []string
 	}{
 		{
-			name: "min_level_gt_level", checkID: "domain_min_level_lte_level", wantN: 1, rebuild: true,
-			mutate: []string{`UPDATE public.statements SET value_json = '20' WHERE guid = 'quest:5001:min_level:1'`},
+			name: "level_out_of_bounds_300", checkID: "domain_quest_levels_bounds", wantN: 1, rebuild: true,
+			mutate: []string{`UPDATE public.statements SET value_json = '300' WHERE guid = 'quest:5001:level:1'`},
 		},
 		{
-			name: "negative_money", checkID: "domain_nonnegative_money", wantN: 1, rebuild: true,
-			mutate: []string{`UPDATE public.statements SET value_json = '-300' WHERE guid = 'quest:5001:money:1'`},
+			name: "level_out_of_bounds_negative", checkID: "domain_quest_levels_bounds", wantN: 1, rebuild: true,
+			mutate: []string{`UPDATE public.statements SET value_json = '-1' WHERE guid = 'quest:5001:level:1'`},
 		},
 		{
+			name: "min_level_out_of_bounds_999", checkID: "domain_quest_levels_bounds", wantN: 1, rebuild: true,
+			mutate: []string{`UPDATE public.statements SET value_json = '999' WHERE guid = 'quest:5001:min_level:1'`},
+		},
+		{
+			name: "level_non_numeric_string_abc", checkID: "domain_quest_levels_bounds", wantN: 1, rebuild: true,
+			mutate: []string{`UPDATE public.statements SET value_json = '"abc"' WHERE guid = 'quest:5001:level:1'`},
+		},
+		{
+			name: "min_level_non_numeric_array", checkID: "domain_quest_levels_bounds", wantN: 1, rebuild: true,
+			mutate: []string{`UPDATE public.statements SET value_json = '[]' WHERE guid = 'quest:5001:min_level:1'`},
+		},
+		{
+			name: "negative_money_direct_mat_row", checkID: "domain_nonnegative_money", wantN: 1, rebuild: false,
+			mutate: []string{`UPDATE public.field_provenance_mat SET value_json = '-300' WHERE kind = 'quest' AND entity_id = '5001' AND property = 'money'`},
+		},
+		{
+			// Residual invalid data: sole candidate is inverted, so materializer
+			// yields [51,50] and the domain_level_range_ordered gate must fire.
 			name: "inverted_npc_level", checkID: "domain_level_range_ordered", wantN: 1, rebuild: true,
 			mutate: []string{`UPDATE public.statements SET value_json = '[51,50]' WHERE guid = 'npc:42:level:1'`},
 		},
 		{
-			name: "blank_name", checkID: "domain_nonblank_names", wantN: 1, rebuild: true,
-			mutate: []string{`UPDATE public.statements SET value_json = '"  "' WHERE guid = 'npc:42:name:1'`},
+			// Detector negative control: blank winner forced into mat directly;
+			// non-blank '"Boar"' candidate remains in public.statements.
+			name: "blank_name_preference_detector", checkID: "domain_blank_name_preference", wantN: 1, rebuild: false,
+			mutate: []string{`UPDATE public.field_provenance_mat SET value_json = '"  "' WHERE kind = 'npc' AND entity_id = '42' AND property = 'name'`},
 		},
 		{
 			name: "orphan_giver_npc", checkID: "ref_integrity_entity_links", wantN: 1, rebuild: true,
@@ -306,8 +334,16 @@ func TestScratchDefectNegativeControls(t *testing.T) {
 			mutate: []string{`UPDATE public.source_snapshots SET row_count = 99 WHERE snapshot_id = 101`},
 		},
 		{
+			// Post-PG-B 003 view DDL has HAVING ... AND count(DISTINCT r.origin_family) > 1,
+			// so an up-to-date view structurally emits 0 single-family rows. This
+			// negative control recreates the pre-PG-B wide view (same column signature)
+			// in this throwaway scratch DB to simulate stale/regressed view DDL and
+			// prove the tripwire still fires with wantN=1.
 			name: "single_family_conflict", checkID: "conflict_view_single_family", wantN: 1, rebuild: false,
-			mutate: []string{`INSERT INTO public.statement_assertions (kind, entity_id, property, value_json, origin_key, snapshot_id, layer) VALUES ('npc', '42', 'health', '200', 'origin-b', 102, 'layer:b')`},
+			mutate: []string{
+				`CREATE OR REPLACE VIEW public.v_fact_conflicts AS SELECT a.kind, a.entity_id, a.property, count(DISTINCT a.value_hash) AS distinct_values, count(DISTINCT r.origin_family) AS independent_families FROM public.statement_assertions a JOIN public.source_registry r ON r.origin_key = a.origin_key WHERE a.rank <> 'deprecated' AND a.property NOT IN ('drop_rate', 'chance') GROUP BY a.kind, a.entity_id, a.property HAVING count(DISTINCT a.value_hash) > 1`,
+				`INSERT INTO public.statement_assertions (kind, entity_id, property, value_json, origin_key, snapshot_id, layer) VALUES ('npc', '42', 'health', '200', 'origin-b', 102, 'layer:b')`,
+			},
 		},
 	}
 	for _, tc := range cases {
@@ -346,6 +382,89 @@ func TestScratchDefectNegativeControls(t *testing.T) {
 			}
 		})
 	}
+
+	// Materializer negative control (a): negative quest.money is excluded from
+	// mat winners on rebuild (quest 5001 then has NO money winner row).
+	t.Run("negative_money_materializer_excludes_and_detector_catches_row", func(t *testing.T) {
+		pool, _, _, _ := newScratchFixture(t)
+		ctx := context.Background()
+		if _, err := pool.Exec(ctx, `UPDATE public.statements SET value_json = '-300' WHERE guid = 'quest:5001:money:1'`); err != nil {
+			t.Fatal(err)
+		}
+		rebuildMat(t, pool)
+		var matMoneyRows int64
+		if err := pool.QueryRow(ctx, `SELECT count(*) FROM public.field_provenance_mat WHERE kind = 'quest' AND entity_id = '5001' AND property = 'money'`).Scan(&matMoneyRows); err != nil {
+			t.Fatal(err)
+		}
+		if matMoneyRows != 0 {
+			t.Fatalf("materializer kept %d negative money winner rows, want 0", matMoneyRows)
+		}
+		pin := scratchPin(t, pool)
+		repCleanMat := runOpts(t, pool, pin, true)
+		if c := findCheck(t, repCleanMat, "domain_nonnegative_money"); c.OffendingCount != 0 || repCleanMat.Summary.ExitCode != 0 {
+			t.Fatalf("rebuilt mat with negative money excluded failed: offending=%d exit=%d", c.OffendingCount, repCleanMat.Summary.ExitCode)
+		}
+
+		// (b) If a negative row IS present in v_field_provenance (mat), the check fires.
+		if _, err := pool.Exec(ctx, `INSERT INTO public.field_provenance_mat (kind, entity_id, property, value_json, rank, layer, statement_count) VALUES ('quest', '5001', 'money', '-300', 'normal', 'world:eglink', 1)`); err != nil {
+			t.Fatal(err)
+		}
+		baseRep := runOpts(t, pool, pin, false)
+		if c := findCheck(t, baseRep, "domain_nonnegative_money"); c.OffendingCount < 1 || c.Status != StatusDefect {
+			t.Fatalf("direct negative money mat row not detected: offending=%d status=%s", c.OffendingCount, c.Status)
+		}
+		if baseRep.Summary.ExitCode != 0 || ExitCode(baseRep.Checks, false) != 0 {
+			t.Fatalf("baseline must exit 0 on negative money DEFECT, got %d", baseRep.Summary.ExitCode)
+		}
+		strictRep := runOpts(t, pool, pin, true)
+		if strictRep.Summary.ExitCode == 0 || ExitCode(strictRep.Checks, true) == 0 {
+			t.Fatal("strict must exit non-zero on direct negative money mat row")
+		}
+	})
+
+	// Materializer preference negative control: non-blank name candidate with a
+	// lexicographically LARGER guid wins over a blank string on rebuild, and the
+	// blank-name-preference check then passes while strict still exits 0.
+	t.Run("materializer_nonblank_beats_blank_guid_and_independent_levels_info", func(t *testing.T) {
+		pool, _, _, _ := newScratchFixture(t)
+		ctx := context.Background()
+		stmts := []string{
+			// Give npc 42 a blank winner candidate under the smallest guid and a
+			// non-blank candidate under a lexicographically LARGER guid: only the
+			// non-blank preference weight can make the non-blank candidate win.
+			`UPDATE public.statements SET guid = 'npc:42:name:0-blank', value_json = '"   "' WHERE guid = 'npc:42:name:1'`,
+			`INSERT INTO public.statements (guid, kind, entity_id, property, value_json, rank, layer, source) VALUES ('npc:42:name:zzzz-real', 'npc', '42', 'name', '"Real Boar"', 'normal', 'world:other', 'test')`,
+			// Independent DB2 fields: min_level 20 > level 12 (both in 0..255) -> info only, never gated.
+			`UPDATE public.statements SET value_json = '20' WHERE guid = 'quest:5001:min_level:1'`,
+		}
+		for _, q := range stmts {
+			if _, err := pool.Exec(ctx, q); err != nil {
+				t.Fatal(err)
+			}
+		}
+		rebuildMat(t, pool)
+		var winner string
+		if err := pool.QueryRow(ctx, `SELECT value_json #>> '{}' FROM public.field_provenance_mat WHERE kind = 'npc' AND entity_id = '42' AND property = 'name'`).Scan(&winner); err != nil {
+			t.Fatal(err)
+		}
+		if winner != "Real Boar" {
+			t.Fatalf("non-blank candidate did not beat blank guid on rebuild: winner=%q", winner)
+		}
+		rep := runOpts(t, pool, scratchPin(t, pool), true)
+		if c := findCheck(t, rep, "domain_blank_name_preference"); c.OffendingCount != 0 {
+			t.Fatalf("blank_name_preference offending=%d want 0 after non-blank winner", c.OffendingCount)
+		}
+		bc := findCheck(t, rep, "domain_quest_levels_bounds")
+		if bc.OffendingCount != 0 || bc.Status != StatusPass {
+			t.Fatalf("min_level 20 > level 12 must NOT fail bounds gate: %+v", bc)
+		}
+		if info, ok := bc.Metrics["min_level_gt_quest_level_info"].(int64); !ok || info != 1 {
+			t.Fatalf("min_level_gt_quest_level_info = %v (%T), want int64(1)", bc.Metrics["min_level_gt_quest_level_info"], bc.Metrics["min_level_gt_quest_level_info"])
+		}
+		if rep.Summary.ExitCode != 0 {
+			t.Fatalf("strict must exit 0 when only min_level > level info > 0: summary=%+v", rep.Summary)
+		}
+	})
 }
 
 // TestScratchKindAwareJoinNegativeControl: target id exists in public.entities
