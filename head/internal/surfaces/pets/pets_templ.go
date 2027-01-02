@@ -32,7 +32,7 @@ func surfaceStyle() templ.Component {
 		}
 		ctx = templ.InitializeContext(ctx)
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 1, "<style type=\"text/css\">\n\t\t.pf-grid { display: grid; grid-template-columns: 1fr; gap: 12px; }\n\t\t@media (min-width: 640px) { .pf-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }\n\t\t@media (min-width: 1120px) { .pf-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }\n\t\t.pf-tile-lg { width: 48px; height: 48px; }\n\t\t.pf-measure { max-width: 65ch; text-wrap: pretty; }\n\t\t.pf-val { display: inline-block; max-width: 56ch; }\n\t\t.pf-dietline { font-size: 14px; color: #b0b6be; margin: 0; overflow-wrap: break-word; word-break: normal; }\n\t\t.pf-dietline .pf-dietlbl { color: #e8e9ec; font-weight: 600; }\n\t</style>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 1, "<style type=\"text/css\">\n\t\t.pf-detail { color: var(--ink); font-family: var(--serif); min-width: 0; }\n\t\t.pf-icon { display: inline-flex; align-items: center; justify-content: center; border-radius: 4px; overflow: hidden; flex: none; box-sizing: border-box; background-color: #221b11; border: 1px solid var(--rule-2); }\n\t\t.pf-tile-lg { width: 48px; height: 48px; }\n\t\t.pf-tile-sm { width: 28px; height: 28px; }\n\t\t.pf-icon-img { width: 100%; height: 100%; object-fit: cover; display: block; }\n\t\t.pf-measure { max-width: 65ch; text-wrap: pretty; }\n\t\t.pf-val { display: inline-block; max-width: 100%; overflow-wrap: anywhere; }\n\t\t.pf-detail .pf-hero { display: flex; align-items: flex-start; gap: 14px; min-width: 0; }\n\t\t.pf-detail .pf-headtext { min-width: 0; flex: 1 1 auto; }\n\t\t.pf-detail .pf-headtext h1 { margin-top: 0; }\n\t\t.pf-detail .pf-dietline { font-size: 16px; color: var(--ink); margin: 0 0 10px; overflow-wrap: break-word; }\n\t\t.pf-detail .pf-dietline .pf-dietlbl { color: var(--ink-2); font-weight: 600; margin-right: 6px; }\n\t\t.pf-detail .pf-gapnote { color: var(--ink-2); font-size: 15px; margin: 0 0 12px; }\n\t\t.pf-detail .pf-iconnote { color: var(--ink-2); font-size: 13px; font-family: var(--sans); margin: 0 0 12px; }\n\t\t.pf-detail .pf-data-details,\n\t\t.pf-detail .pf-fields-details { border: 1px solid var(--rule); border-radius: 3px; background-color: #1b1610; padding: 10px 14px; margin-top: 14px; min-width: 0; }\n\t\t.pf-detail .pf-data-details > summary,\n\t\t.pf-detail .pf-fields-details > summary { cursor: pointer; font-family: var(--sans); font-size: 13px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--gold); }\n\t\t.pf-detail .pf-details-body { margin-top: 10px; font-size: 14.5px; color: var(--ink); line-height: 1.5; }\n\t\t.pf-detail .pf-details-body p { margin: 0 0 8px; }\n\t\t.pf-detail table.pf-fields-table { margin-top: 10px; }\n\t\t.pf-detail .pf-fields-table td { overflow-wrap: anywhere; word-break: break-word; }\n\t\t.pf-detail table.pf-fields-table th:first-child, .pf-detail table.pf-fields-table td:first-child { width: 28%; }\n\t\t.pf-detail table.pf-fields-table td:first-child { color: var(--ink-2); }\n\t\t.pf-detail .margin .lbl { margin-bottom: 10px; }\n\t\t.pf-detail .pfoot span { display: inline-flex; gap: 12px; align-items: center; }\n\t</style>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -66,7 +66,7 @@ func familyIcon(iconID int64, ok bool, name string, large bool) templ.Component 
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				var templ_7745c5c3_Var3 = []any{"inline-flex items-center justify-center rounded border border-neutral bg-base-300 overflow-hidden shrink-0", templ.KV("pf-tile-lg", large), templ.KV("w-6 h-6", !large)}
+				var templ_7745c5c3_Var3 = []any{"pf-icon", templ.KV("pf-tile-lg", large), templ.KV("pf-tile-sm", !large)}
 				templ_7745c5c3_Err = templ.RenderCSSItems(ctx, templ_7745c5c3_ElementWriter, templ_7745c5c3_Var3...)
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
@@ -101,7 +101,7 @@ func familyIcon(iconID int64, ok bool, name string, large bool) templ.Component 
 			var templ_7745c5c3_Var5 string
 			templ_7745c5c3_Var5, templ_7745c5c3_Err = templruntime.NewAttributeExpression(fmt.Sprintf("/icons/%d.png", iconID)).ResolveURL(ctx)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/pets/pets.templ`, Line: 25, Col: 50}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/pets/pets.templ`, Line: 43, Col: 50}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var5)
 			if templ_7745c5c3_Err != nil {
@@ -114,13 +114,13 @@ func familyIcon(iconID int64, ok bool, name string, large bool) templ.Component 
 			var templ_7745c5c3_Var6 string
 			templ_7745c5c3_Var6, templ_7745c5c3_Err = templruntime.NewAttributeExpression(name).Resolve(ctx)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/pets/pets.templ`, Line: 25, Col: 63}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/pets/pets.templ`, Line: 43, Col: 63}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var6)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 6, "\" loading=\"lazy\" class=\"w-full h-full object-cover\"></span>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 6, "\" loading=\"lazy\" class=\"pf-icon-img\"></span>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -133,7 +133,7 @@ func familyIcon(iconID int64, ok bool, name string, large bool) templ.Component 
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				var templ_7745c5c3_Var7 = []any{"inline-flex items-center justify-center rounded border border-neutral bg-base-300 overflow-hidden shrink-0", templ.KV("pf-tile-lg", large), templ.KV("w-6 h-6", !large)}
+				var templ_7745c5c3_Var7 = []any{"pf-icon", templ.KV("pf-tile-lg", large), templ.KV("pf-tile-sm", !large)}
 				templ_7745c5c3_Err = templ.RenderCSSItems(ctx, templ_7745c5c3_ElementWriter, templ_7745c5c3_Var7...)
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
@@ -187,7 +187,7 @@ func p5BrowseStyle() templ.Component {
 		}
 		ctx = templ.InitializeContext(ctx)
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 10, "<style type=\"text/css\">\n\t\t.p5-browse { color: #e8e9ec; }\n\t\t.p5-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 12px; }\n\t\t.p5-head h1 { font-size: 24px; font-weight: 600; letter-spacing: -0.02em; margin: 0 0 6px; color: #e8e9ec; overflow-wrap: break-word; word-break: normal; }\n\t\t.p5-sub { font-size: 14px; color: #b0b6be; margin: 0; }\n\t\t.p5-toplink { font-size: 13px; color: #b0b6be; text-decoration: none; white-space: nowrap; padding-top: 5px; }\n\t\t.p5-toplink:hover { color: #fff; text-decoration: underline; }\n\t\t.p5-scope { background: #14161a; border: 1px solid #23262c; border-radius: 10px; padding: 10px 14px; font-size: 12px; color: #b0b6be; }\n\t\t.p5-scope > summary { cursor: pointer; font-size: 12px; color: #b0b6be; }\n\t\t.p5-scope .pf-measure { font-size: 12px; color: #b0b6be; margin: 6px 0 0; line-height: 1.55; overflow-wrap: anywhere; word-break: normal; }\n\t\t.p5-filters { background: #14161a; border: 1px solid #23262c; border-radius: 12px; padding: 12px 14px; display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; min-width: 0; margin: 0; }\n\t\t.p5-fg { display: flex; flex-direction: column; gap: 4px; min-width: 0; flex: 0 1 230px; }\n\t\t.p5-fg.p5-grow { flex: 1 1 240px; }\n\t\t.p5-fg > span { font-size: 12px; color: #b0b6be; line-height: 1.4; }\n\t\t.p5-filters input { height: 34px; box-sizing: border-box; background: #0d0e11; border: 1px solid #2e3239; border-radius: 8px; padding: 0 10px; color: #e8e9ec; font-size: 13px; width: 100%; min-width: 0; }\n\t\t.p5-filters input:focus-visible,\n\t\t.p5-btn:focus-visible,\n\t\t.p5-clear:focus-visible,\n\t\t.p5-diet > summary:focus-visible,\n\t\t.p5-diet select:focus-visible { outline: 2px solid #5eb98a; outline-offset: 2px; }\n\t\t.p5-btn { background: #5eb98a; color: #0d0e11; border: 0; font-weight: 600; font-size: 13px; height: 34px; padding: 0 18px; border-radius: 8px; cursor: pointer; }\n\t\t.p5-clear { font-size: 12px; color: #b0b6be; display: inline-flex; align-items: center; height: 34px; text-decoration: none; }\n\t\t.p5-clear:hover { color: #fff; text-decoration: underline; }\n\t\t.p5-diet { min-width: 0; }\n\t\t.p5-diet > summary { list-style: none; height: 34px; box-sizing: border-box; display: flex; align-items: center; justify-content: space-between; gap: 8px; background: #0d0e11; border: 1px solid #2e3239; border-radius: 8px; padding: 0 10px; color: #e8e9ec; font-size: 13px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }\n\t\t.p5-diet > summary::-webkit-details-marker { display: none; }\n\t\t.p5-diet > summary::after { content: \"▾\"; color: #b0b6be; font-size: 12px; line-height: 1; flex: none; }\n\t\t.p5-diet[open] > summary::after { content: \"▴\"; }\n\t\t.p5-dbody { margin-top: 6px; min-width: 0; }\n\t\t.p5-dbody select { height: 34px; box-sizing: border-box; background: #0d0e11; border: 1px solid #2e3239; border-radius: 8px; padding: 0 10px; color: #e8e9ec; font-size: 13px; width: 100%; min-width: 0; max-width: 100%; }\n\t\t.p5-show { font-size: 13px; color: #b0b6be; margin: 0; }\n\t\t.p5-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }\n\t\t.p5-card { background: #14161a; border: 1px solid #23262c; border-radius: 10px; padding: 12px; min-width: 0; display: flex; flex-direction: column; gap: 8px; }\n\t\t.p5-cardrow { display: flex; align-items: center; gap: 12px; min-width: 0; }\n\t\t.p5-ic { width: 44px; height: 44px; border-radius: 6px; overflow: hidden; flex: none; display: block; background: #181a1f; box-sizing: border-box; }\n\t\t.p5-icimg { width: 44px; height: 44px; box-sizing: border-box; object-fit: cover; display: block; border: 1px solid #2e3239; border-radius: 6px; }\n\t\t.p5-mono { width: 44px; height: 44px; border-radius: 8px; background: #1c2026; border: 1px solid #2e3239; color: #b0b6be; font-size: 18px; font-weight: 700; display: flex; align-items: center; justify-content: center; flex: none; line-height: 1; box-sizing: border-box; }\n\t\t.p5-cinfo { min-width: 0; flex: 1 1 auto; }\n\t\t.p5-name { display: inline-block; color: #e8e9ec; font-weight: 600; font-size: 14px; text-decoration: none; overflow-wrap: break-word; word-break: normal; line-height: 1.35; }\n\t\t.p5-name:hover { color: #fff; text-decoration: underline; }\n\t\t.p5-meta { font-size: 12px; color: #9aa0a8; margin-top: 2px; font-variant-numeric: tabular-nums; }\n\t\t.p5-foodpill { display: inline-block; margin-top: 4px; font-size: 12px; line-height: 1.4; color: #9fd3b4; border: 1px solid #2e3239; border-radius: 999px; padding: 2px 8px; overflow-wrap: break-word; word-break: normal; }\n\t\t.p5-notes { font-size: 12px; color: #b0b6be; border-top: 1px solid #23262c; padding-top: 8px; margin-top: 2px; }\n\t\t.p5-notes > summary { cursor: pointer; font-size: 12px; color: #b0b6be; }\n\t\t.p5-notesbody { margin-top: 6px; font-size: 12px; line-height: 1.55; overflow-wrap: anywhere; word-break: normal; }\n\t\t.p5-notesbody p { margin: 0 0 4px; font-size: 12px; overflow-wrap: anywhere; word-break: normal; }\n\t\t.p5-notesbody p:last-child { margin-bottom: 0; }\n\t\t.p5-provrow { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; color: #9aa0a8; }\n\t\t.p5-empty { background: #14161a; border: 1px solid #23262c; border-radius: 12px; padding: 14px; font-size: 14px; color: #e8e9ec; }\n\t\t.p5-empty p { margin: 0 0 6px; font-size: 14px; }\n\t\t.p5-empty a { color: #5eb98a; text-decoration: underline; }\n\t\t@media (max-width: 767px) {\n\t\t\t.p5-fg, .p5-fg.p5-grow { flex: 1 1 100%; }\n\t\t\t.p5-grid { grid-template-columns: minmax(0, 1fr); }\n\t\t}\n\t</style>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 10, "<style type=\"text/css\">\n\t\t.p5-browse { color: var(--ink); font-family: var(--serif); min-width: 0; }\n\t\t.p5-browse .p5-head { min-width: 0; }\n\t\t.p5-browse .p5-head h1 { margin-top: 0; }\n\t\t.p5-browse .p5-sub { margin: 0; font-size: 13px; }\n\t\t.p5-browse .p5-scope { background: transparent; border: 1px solid var(--rule); border-radius: 3px; padding: 10px 14px; margin: 14px 0; font-size: 13px; color: var(--ink-2); }\n\t\t.p5-browse .p5-scope > summary { cursor: pointer; font-family: var(--sans); font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-2); }\n\t\t.p5-browse .p5-scope .pf-measure { font-size: 13px; color: var(--ink-2); margin: 8px 0 0; line-height: 1.55; max-width: none; overflow-wrap: anywhere; word-break: normal; }\n\t\t.p5-browse form.bfilters.p5-filters { margin: 14px 0; }\n\t\t.p5-browse .p5-fg { display: flex; flex-direction: column; gap: 4px; min-width: 0; flex: 0 1 240px; }\n\t\t.p5-browse .p5-fg.p5-grow { flex: 1 1 240px; }\n\t\t.p5-browse .p5-fg > span,\n\t\t.p5-browse .p5-fglbl { font-family: var(--sans); font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; color: var(--ink-2); line-height: 1.4; }\n\t\t.p5-browse .p5-filters input { width: 100%; box-sizing: border-box; }\n\t\t.p5-browse .p5-filters .p5-btn { align-self: flex-end; }\n\t\t.p5-browse .p5-filters .p5-clear { align-self: flex-end; display: inline-flex; align-items: center; min-height: 40px; box-sizing: border-box; }\n\t\t.p5-browse .p5-foodfg { justify-content: flex-start; }\n\t\t.p5-browse .p5-diet { min-width: 0; position: relative; }\n\t\t.p5-browse .p5-diet > summary { list-style: none; box-sizing: border-box; min-height: 36px; display: flex; align-items: center; justify-content: space-between; gap: 8px; background: #241c14; border: 1px solid var(--rule-2); border-radius: 2px; padding: 6px 8px; color: var(--ink); font-family: var(--sans); font-size: 13px; text-transform: none; letter-spacing: normal; font-weight: 400; cursor: pointer; max-width: 100%; }\n\t\t.p5-browse .p5-diet > summary::-webkit-details-marker { display: none; }\n\t\t.p5-browse .p5-diet > summary::after { content: \"▾\"; color: var(--ink-2); font-size: 12px; line-height: 1; flex: none; }\n\t\t.p5-browse .p5-diet[open] > summary::after { content: \"▴\"; }\n\t\t.p5-browse .p5-dbody { margin-top: 6px; min-width: 0; }\n\t\t.p5-browse .p5-dbody select { box-sizing: border-box; background: #241c14; border: 1px solid var(--rule-2); border-radius: 2px; padding: 6px 8px; color: var(--ink); font-size: 13px; width: 100%; min-width: 0; max-width: 100%; }\n\t\t.p5-browse .p5-show { font-family: var(--sans); font-size: 13px; color: var(--ink-2); margin: 10px 0 12px; }\n\t\t.p5-browse .p5-show strong { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }\n\t\t.p5-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 14px; }\n\t\t.p5-browse .p5-card { min-width: 0; display: flex; flex-direction: column; gap: 10px; }\n\t\t.p5-browse .p5-cardrow { display: flex; align-items: center; gap: 12px; min-width: 0; }\n\t\t.p5-browse .p5-ic { width: 44px; height: 44px; border-radius: 4px; overflow: hidden; flex: none; display: block; background: #221b11; box-sizing: border-box; border: 1px solid var(--rule-2); }\n\t\t.p5-browse .p5-icimg { width: 44px; height: 44px; box-sizing: border-box; object-fit: cover; display: block; }\n\t\t.p5-browse .p5-mono { width: 44px; height: 44px; border-radius: 4px; background: #221b11; border: 1px solid var(--rule-2); color: var(--ink-2); font-family: var(--serif); font-size: 19px; font-weight: 700; display: flex; align-items: center; justify-content: center; flex: none; line-height: 1; box-sizing: border-box; }\n\t\t.p5-browse .p5-cinfo { min-width: 0; flex: 1 1 auto; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }\n\t\t.p5-browse .p5-name { display: inline-block; color: var(--link); font-family: var(--serif); font-weight: 600; font-size: 16px; overflow-wrap: break-word; word-break: normal; line-height: 1.35; }\n\t\t.p5-browse .p5-name:hover { color: var(--gold-2); text-decoration: underline; }\n\t\t.p5-browse .p5-meta { font-family: var(--sans); font-size: 12px; color: var(--ink-2); font-variant-numeric: tabular-nums; }\n\t\t.p5-browse .p5-foodpill { display: inline-block; font-family: var(--sans); font-size: 12px; line-height: 1.4; color: var(--ink); border: 1px solid var(--rule-2); border-radius: 999px; padding: 3px 10px; overflow-wrap: break-word; word-break: normal; }\n\t\t.p5-browse .p5-notes { border-top: 1px solid var(--rule); padding-top: 8px; font-size: 13px; color: var(--ink-2); margin-top: auto; }\n\t\t.p5-browse .p5-notes > summary { cursor: pointer; font-family: var(--sans); font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-2); }\n\t\t.p5-browse .p5-notesbody { margin-top: 8px; font-size: 13px; line-height: 1.55; overflow-wrap: anywhere; word-break: normal; }\n\t\t.p5-browse .p5-notesbody p { margin: 0 0 5px; font-size: 13px; color: var(--ink-2); overflow-wrap: anywhere; word-break: normal; }\n\t\t.p5-browse .p5-notesbody p:last-child { margin-bottom: 0; }\n\t\t.p5-browse .p5-foodnote { font-family: var(--sans); font-size: 12px; color: var(--ink-2); }\n\t\t.p5-browse .p5-empty { margin-top: 12px; }\n\t\t.p5-browse .p5-empty p { margin: 0 0 8px; font-size: 14.5px; color: var(--ink); }\n\t\t.p5-browse .p5-empty p:last-child { margin-bottom: 0; }\n\t\t.p5-browse .pfoot { margin-top: 22px; }\n\t\t@media (max-width: 767px) {\n\t\t\t.p5-browse .p5-fg, .p5-browse .p5-fg.p5-grow { flex: 1 1 100%; }\n\t\t\t.p5-grid { grid-template-columns: minmax(0, 1fr); }\n\t\t}\n\t</style>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -220,7 +220,7 @@ func cardIcon(iconID int64, ok bool, name string, mono string) templ.Component {
 			var templ_7745c5c3_Var11 string
 			templ_7745c5c3_Var11, templ_7745c5c3_Err = templruntime.NewAttributeExpression(fmt.Sprintf("/icons/%d.png", iconID)).ResolveURL(ctx)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/pets/pets.templ`, Line: 94, Col: 50}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/pets/pets.templ`, Line: 108, Col: 50}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var11)
 			if templ_7745c5c3_Err != nil {
@@ -233,7 +233,7 @@ func cardIcon(iconID int64, ok bool, name string, mono string) templ.Component {
 			var templ_7745c5c3_Var12 string
 			templ_7745c5c3_Var12, templ_7745c5c3_Err = templruntime.NewAttributeExpression(name).Resolve(ctx)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/pets/pets.templ`, Line: 94, Col: 63}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/pets/pets.templ`, Line: 108, Col: 63}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var12)
 			if templ_7745c5c3_Err != nil {
@@ -251,7 +251,7 @@ func cardIcon(iconID int64, ok bool, name string, mono string) templ.Component {
 			var templ_7745c5c3_Var13 string
 			templ_7745c5c3_Var13, templ_7745c5c3_Err = templ.JoinStringErrs(mono)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/pets/pets.templ`, Line: 97, Col: 79}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/pets/pets.templ`, Line: 111, Col: 79}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var13))
 			if templ_7745c5c3_Err != nil {
@@ -299,27 +299,27 @@ func BrowsePage(meta render.PageMeta, vm BrowseViewModel) templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 16, "<div class=\"space-y-5 p5-browse\" data-surface=\"pets\"><div class=\"breadcrumbs text-xs text-base-content/70\"><ul><li><a href=\"/\">Home</a></li><li>Hunter pet families</li></ul></div><div class=\"p5-head\"><div><h1>Hunter pet families</h1><p class=\"p5-sub\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 16, "<div class=\"p5-browse\" data-surface=\"pets\"><div class=\"p5-head\"><h1>Hunter pet families</h1><p class=\"p5-sub meta count\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			var templ_7745c5c3_Var16 string
-			templ_7745c5c3_Var16, templ_7745c5c3_Err = templ.JoinStringErrs(fmt.Sprintf("%d", vm.TotalAll))
+			templ_7745c5c3_Var16, templ_7745c5c3_Err = templ.JoinStringErrs(fmt.Sprintf("%d hunter pet families from the game client.", vm.TotalAll))
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/pets/pets.templ`, Line: 115, Col: 38}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/pets/pets.templ`, Line: 121, Col: 107}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var16))
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 17, " hunter pet families from the game client.</p></div><a class=\"p5-toplink\" href=\"/races\">Pet classes &amp; races</a></div><details class=\"p5-scope\"><summary>How pet families are counted</summary><div><p class=\"pf-measure\"><strong>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 17, "</p></div><details class=\"p5-scope\"><summary>How pet families are counted</summary><div><p class=\"pf-measure\"><strong>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			var templ_7745c5c3_Var17 string
 			templ_7745c5c3_Var17, templ_7745c5c3_Err = templ.JoinStringErrs(fmt.Sprintf("%d", vm.TotalAll))
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/pets/pets.templ`, Line: 124, Col: 46}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/pets/pets.templ`, Line: 127, Col: 46}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var17))
 			if templ_7745c5c3_Err != nil {
@@ -332,7 +332,7 @@ func BrowsePage(meta render.PageMeta, vm BrowseViewModel) templ.Component {
 			var templ_7745c5c3_Var18 string
 			templ_7745c5c3_Var18, templ_7745c5c3_Err = templ.JoinStringErrs(fmt.Sprintf("%d", vm.IconCountAll))
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/pets/pets.templ`, Line: 125, Col: 50}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/pets/pets.templ`, Line: 128, Col: 50}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var18))
 			if templ_7745c5c3_Err != nil {
@@ -345,7 +345,7 @@ func BrowsePage(meta render.PageMeta, vm BrowseViewModel) templ.Component {
 			var templ_7745c5c3_Var19 string
 			templ_7745c5c3_Var19, templ_7745c5c3_Err = templ.JoinStringErrs(fmt.Sprintf("%d", vm.FoodNonzeroAll))
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/pets/pets.templ`, Line: 126, Col: 52}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/pets/pets.templ`, Line: 129, Col: 52}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var19))
 			if templ_7745c5c3_Err != nil {
@@ -358,26 +358,26 @@ func BrowsePage(meta render.PageMeta, vm BrowseViewModel) templ.Component {
 			var templ_7745c5c3_Var20 string
 			templ_7745c5c3_Var20, templ_7745c5c3_Err = templ.JoinStringErrs(fmt.Sprintf("%d", vm.FoodZeroAll))
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/pets/pets.templ`, Line: 127, Col: 49}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/pets/pets.templ`, Line: 130, Col: 49}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var20))
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 21, "</strong> with food mask 0.</p><p class=\"pf-measure\">Diet labels are the client's pet-food categories for this family's diet setting; the numeric diet setting is listed in each card's data notes. A family with no diet setting recorded shows no diet line.</p><p class=\"pf-measure\" data-npc-family-note=\"omitted-no-join\">Creatures by family are not linked: NPC records in the served database hold only name, level, zone and subname (no family field). All 27 client families are shown unfiltered, including warlock minion families and Remote Control.</p></div></details><form class=\"bfilters p5-filters\" method=\"get\" action=\"/pets\"><label class=\"p5-fg p5-grow\"><span>Family name</span> <input type=\"text\" name=\"q\" placeholder=\"Wolf, Cat…\" value=\"")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 21, "</strong> with food mask 0.</p><p class=\"pf-measure\">Diet labels are the client's pet-food categories for this family's diet setting; the numeric diet setting is listed in each card's data notes. A family with no diet setting recorded shows no diet line.</p><p class=\"pf-measure\" data-npc-family-note=\"omitted-no-join\">Creatures by family are not linked: NPC records in the served database hold only name, level, zone and subname (no family field). All 27 client families are shown unfiltered, including warlock minion families and Remote Control.</p></div></details><form class=\"bfilters p5-filters filters\" method=\"get\" action=\"/pets\"><label class=\"p5-fg p5-grow\"><span>Family name</span> <input type=\"text\" name=\"q\" placeholder=\"Wolf, Cat…\" value=\"")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			var templ_7745c5c3_Var21 string
 			templ_7745c5c3_Var21, templ_7745c5c3_Err = templruntime.NewAttributeExpression(vm.Query).Resolve(ctx)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/pets/pets.templ`, Line: 140, Col: 76}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/pets/pets.templ`, Line: 143, Col: 76}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var21)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 22, "\"></label><div class=\"p5-fg\"><span>Food preference</span> <details class=\"p5-diet\" data-diet-filter-details=\"true\"><summary>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 22, "\"></label><div class=\"p5-fg p5-foodfg\"><span class=\"p5-fglbl\">Food preference</span> <details class=\"p5-diet\" data-diet-filter-details=\"true\"><summary>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -386,7 +386,7 @@ func BrowsePage(meta render.PageMeta, vm BrowseViewModel) templ.Component {
 					var templ_7745c5c3_Var22 string
 					templ_7745c5c3_Var22, templ_7745c5c3_Err = templ.JoinStringErrs(opt.Label)
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/pets/pets.templ`, Line: 148, Col: 20}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/pets/pets.templ`, Line: 151, Col: 20}
 					}
 					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var22))
 					if templ_7745c5c3_Err != nil {
@@ -406,7 +406,7 @@ func BrowsePage(meta render.PageMeta, vm BrowseViewModel) templ.Component {
 				var templ_7745c5c3_Var23 string
 				templ_7745c5c3_Var23, templ_7745c5c3_Err = templruntime.NewAttributeExpression(opt.Value).Resolve(ctx)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/pets/pets.templ`, Line: 155, Col: 34}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/pets/pets.templ`, Line: 158, Col: 34}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var23)
 				if templ_7745c5c3_Err != nil {
@@ -429,7 +429,7 @@ func BrowsePage(meta render.PageMeta, vm BrowseViewModel) templ.Component {
 				var templ_7745c5c3_Var24 string
 				templ_7745c5c3_Var24, templ_7745c5c3_Err = templ.JoinStringErrs(opt.Label)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/pets/pets.templ`, Line: 155, Col: 89}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/pets/pets.templ`, Line: 158, Col: 89}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var24))
 				if templ_7745c5c3_Err != nil {
@@ -440,12 +440,12 @@ func BrowsePage(meta render.PageMeta, vm BrowseViewModel) templ.Component {
 					return templ_7745c5c3_Err
 				}
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 29, "</select></div></details></div><button type=\"submit\" class=\"p5-btn\">Filter</button> ")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 29, "</select></div></details></div><button type=\"submit\" class=\"p5-btn btn\">Apply</button> ")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			if vm.HasFilters {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 30, "<a class=\"p5-clear\" href=\"/pets\">Clear filters</a>")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 30, "<a class=\"p5-clear btn ghost\" href=\"/pets\">Clear filters</a>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
@@ -457,7 +457,7 @@ func BrowsePage(meta render.PageMeta, vm BrowseViewModel) templ.Component {
 			var templ_7745c5c3_Var25 string
 			templ_7745c5c3_Var25, templ_7745c5c3_Err = templruntime.NewAttributeExpression(fmt.Sprintf("%d", vm.ShownCount)).Resolve(ctx)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/pets/pets.templ`, Line: 166, Col: 71}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/pets/pets.templ`, Line: 169, Col: 71}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var25)
 			if templ_7745c5c3_Err != nil {
@@ -470,7 +470,7 @@ func BrowsePage(meta render.PageMeta, vm BrowseViewModel) templ.Component {
 			var templ_7745c5c3_Var26 string
 			templ_7745c5c3_Var26, templ_7745c5c3_Err = templ.JoinStringErrs(fmt.Sprintf("%d", vm.ShownCount))
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/pets/pets.templ`, Line: 167, Col: 54}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/pets/pets.templ`, Line: 170, Col: 54}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var26))
 			if templ_7745c5c3_Err != nil {
@@ -483,7 +483,7 @@ func BrowsePage(meta render.PageMeta, vm BrowseViewModel) templ.Component {
 			var templ_7745c5c3_Var27 string
 			templ_7745c5c3_Var27, templ_7745c5c3_Err = templ.JoinStringErrs(fmt.Sprintf("%d", vm.TotalAll))
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/pets/pets.templ`, Line: 167, Col: 109}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/pets/pets.templ`, Line: 170, Col: 109}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var27))
 			if templ_7745c5c3_Err != nil {
@@ -494,7 +494,7 @@ func BrowsePage(meta render.PageMeta, vm BrowseViewModel) templ.Component {
 				return templ_7745c5c3_Err
 			}
 			if vm.Empty {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 35, "<div class=\"p5-empty\" data-empty-results=\"true\"><p>No pet families match these filters.</p><p><a href=\"/pets\">Clear the filters</a></p></div>")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 35, "<div class=\"p5-empty card\" data-empty-results=\"true\"><p>No pet families match these filters.</p><p><a href=\"/pets\">Clear filters</a></p></div>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
@@ -504,14 +504,14 @@ func BrowsePage(meta render.PageMeta, vm BrowseViewModel) templ.Component {
 					return templ_7745c5c3_Err
 				}
 				for _, card := range vm.Cards {
-					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 37, "<article class=\"p5-card\" data-family-card=\"")
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 37, "<article class=\"p5-card card\" data-family-card=\"")
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
 					var templ_7745c5c3_Var28 string
 					templ_7745c5c3_Var28, templ_7745c5c3_Err = templruntime.NewAttributeExpression(card.ID).Resolve(ctx)
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/pets/pets.templ`, Line: 177, Col: 57}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/pets/pets.templ`, Line: 180, Col: 62}
 					}
 					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var28)
 					if templ_7745c5c3_Err != nil {
@@ -532,7 +532,7 @@ func BrowsePage(meta render.PageMeta, vm BrowseViewModel) templ.Component {
 					var templ_7745c5c3_Var29 string
 					templ_7745c5c3_Var29, templ_7745c5c3_Err = templruntime.NewAttributeExpression(templ.SafeURL(card.Href)).ResolveURL(ctx)
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/pets/pets.templ`, Line: 181, Col: 59}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/pets/pets.templ`, Line: 184, Col: 59}
 					}
 					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var29)
 					if templ_7745c5c3_Err != nil {
@@ -545,7 +545,7 @@ func BrowsePage(meta render.PageMeta, vm BrowseViewModel) templ.Component {
 					var templ_7745c5c3_Var30 string
 					templ_7745c5c3_Var30, templ_7745c5c3_Err = templ.JoinStringErrs(render.BracketName(card.Name))
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/pets/pets.templ`, Line: 181, Col: 93}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/pets/pets.templ`, Line: 184, Col: 93}
 					}
 					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var30))
 					if templ_7745c5c3_Err != nil {
@@ -558,7 +558,7 @@ func BrowsePage(meta render.PageMeta, vm BrowseViewModel) templ.Component {
 					var templ_7745c5c3_Var31 string
 					templ_7745c5c3_Var31, templ_7745c5c3_Err = templ.JoinStringErrs(card.ID)
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/pets/pets.templ`, Line: 182, Col: 47}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/pets/pets.templ`, Line: 185, Col: 47}
 					}
 					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var31))
 					if templ_7745c5c3_Err != nil {
@@ -576,7 +576,7 @@ func BrowsePage(meta render.PageMeta, vm BrowseViewModel) templ.Component {
 						var templ_7745c5c3_Var32 string
 						templ_7745c5c3_Var32, templ_7745c5c3_Err = templ.JoinStringErrs(card.DietText)
 						if templ_7745c5c3_Err != nil {
-							return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/pets/pets.templ`, Line: 184, Col: 65}
+							return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/pets/pets.templ`, Line: 187, Col: 65}
 						}
 						_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var32))
 						if templ_7745c5c3_Err != nil {
@@ -594,7 +594,7 @@ func BrowsePage(meta render.PageMeta, vm BrowseViewModel) templ.Component {
 					var templ_7745c5c3_Var33 string
 					templ_7745c5c3_Var33, templ_7745c5c3_Err = templ.JoinStringErrs(card.FoodLabel)
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/pets/pets.templ`, Line: 191, Col: 28}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/pets/pets.templ`, Line: 194, Col: 28}
 					}
 					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var33))
 					if templ_7745c5c3_Err != nil {
@@ -612,13 +612,13 @@ func BrowsePage(meta render.PageMeta, vm BrowseViewModel) templ.Component {
 						var templ_7745c5c3_Var34 string
 						templ_7745c5c3_Var34, templ_7745c5c3_Err = templ.JoinStringErrs(fmt.Sprintf("%d", card.TalentType))
 						if templ_7745c5c3_Err != nil {
-							return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/pets/pets.templ`, Line: 193, Col: 70}
+							return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/pets/pets.templ`, Line: 196, Col: 70}
 						}
 						_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var34))
 						if templ_7745c5c3_Err != nil {
 							return templ_7745c5c3_Err
 						}
-						templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 48, " (label not held)</p>")
+						templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 48, " (label not recorded)</p>")
 						if templ_7745c5c3_Err != nil {
 							return templ_7745c5c3_Err
 						}
@@ -630,7 +630,7 @@ func BrowsePage(meta render.PageMeta, vm BrowseViewModel) templ.Component {
 					var templ_7745c5c3_Var35 string
 					templ_7745c5c3_Var35, templ_7745c5c3_Err = templ.JoinStringErrs(fmt.Sprintf("%d", card.SkillLine0))
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/pets/pets.templ`, Line: 196, Col: 57}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/pets/pets.templ`, Line: 199, Col: 57}
 					}
 					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var35))
 					if templ_7745c5c3_Err != nil {
@@ -648,7 +648,7 @@ func BrowsePage(meta render.PageMeta, vm BrowseViewModel) templ.Component {
 						var templ_7745c5c3_Var36 string
 						templ_7745c5c3_Var36, templ_7745c5c3_Err = templ.JoinStringErrs(fmt.Sprintf("%d", card.SkillLine1))
 						if templ_7745c5c3_Err != nil {
-							return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/pets/pets.templ`, Line: 198, Col: 56}
+							return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/pets/pets.templ`, Line: 201, Col: 56}
 						}
 						_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var36))
 						if templ_7745c5c3_Err != nil {
@@ -670,7 +670,7 @@ func BrowsePage(meta render.PageMeta, vm BrowseViewModel) templ.Component {
 						}
 					}
 					if card.HasFoodProv {
-						templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 55, "<div class=\"p5-provrow\"><span>Diet mask source</span></div>")
+						templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 55, "<div class=\"p5-foodnote\"><span>Diet mask source</span></div>")
 						if templ_7745c5c3_Err != nil {
 							return templ_7745c5c3_Err
 						}
@@ -685,7 +685,7 @@ func BrowsePage(meta render.PageMeta, vm BrowseViewModel) templ.Component {
 					return templ_7745c5c3_Err
 				}
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 58, "<script src=\"/embed/tooltips.js\" defer></script></div>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 58, "<div class=\"pfoot\"><a class=\"p5-toplink\" href=\"/races\">Pet classes &amp; races</a></div><script src=\"/embed/tooltips.js\" defer></script></div>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -732,33 +732,20 @@ func DetailPage(meta render.PageMeta, vm DetailViewModel) templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 59, "<div class=\"space-y-5\" data-surface=\"pet-detail\" data-family-id=\"")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 59, "<div class=\"pf-detail\" data-surface=\"pet-detail\" data-family-id=\"")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			var templ_7745c5c3_Var39 string
 			templ_7745c5c3_Var39, templ_7745c5c3_Err = templruntime.NewAttributeExpression(vm.ID).Resolve(ctx)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/pets/pets.templ`, Line: 221, Col: 73}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/pets/pets.templ`, Line: 225, Col: 73}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var39)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 60, "\"><div class=\"breadcrumbs text-xs text-base-content/70\"><ul><li><a href=\"/\">Home</a></li><li><a href=\"/pets\">Hunter pet families</a></li><li>")
-			if templ_7745c5c3_Err != nil {
-				return templ_7745c5c3_Err
-			}
-			var templ_7745c5c3_Var40 string
-			templ_7745c5c3_Var40, templ_7745c5c3_Err = templ.JoinStringErrs(vm.Name)
-			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/pets/pets.templ`, Line: 226, Col: 18}
-			}
-			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var40))
-			if templ_7745c5c3_Err != nil {
-				return templ_7745c5c3_Err
-			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 61, "</li></ul></div><div class=\"flex flex-wrap items-start justify-between gap-4 rounded border border-neutral bg-base-200 p-4\"><div class=\"flex items-start gap-4 min-w-0\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 60, "\"><div class=\"pf-hero\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -766,200 +753,219 @@ func DetailPage(meta render.PageMeta, vm DetailViewModel) templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 62, "<div class=\"space-y-1 min-w-0\"><h1 class=\"text-2xl font-semibold tracking-tight\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 61, "<div class=\"pf-headtext\"><h1>")
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			var templ_7745c5c3_Var40 string
+			templ_7745c5c3_Var40, templ_7745c5c3_Err = templ.JoinStringErrs(vm.Name)
+			if templ_7745c5c3_Err != nil {
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/pets/pets.templ`, Line: 229, Col: 18}
+			}
+			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var40))
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 62, "</h1><div class=\"krow\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			var templ_7745c5c3_Var41 string
-			templ_7745c5c3_Var41, templ_7745c5c3_Err = templ.JoinStringErrs(vm.Name)
+			templ_7745c5c3_Var41, templ_7745c5c3_Err = templ.JoinStringErrs(fmt.Sprintf("Hunter pet family · #%s", vm.ID))
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/pets/pets.templ`, Line: 233, Col: 65}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/pets/pets.templ`, Line: 230, Col: 71}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var41))
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 63, "</h1><p class=\"text-sm text-base-content/80\">Hunter pet family #")
-			if templ_7745c5c3_Err != nil {
-				return templ_7745c5c3_Err
-			}
-			var templ_7745c5c3_Var42 string
-			templ_7745c5c3_Var42, templ_7745c5c3_Err = templ.JoinStringErrs(vm.ID)
-			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/pets/pets.templ`, Line: 234, Col: 72}
-			}
-			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var42))
-			if templ_7745c5c3_Err != nil {
-				return templ_7745c5c3_Err
-			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 64, "</p>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 63, "</div></div></div><hr class=\"rule\"><div class=\"cols\"><div class=\"main\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			if vm.DietText != "" {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 65, "<p class=\"pf-dietline\" data-pet-diet><span class=\"pf-dietlbl\">Diet:</span> ")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 64, "<p class=\"pf-dietline\" data-pet-diet><span class=\"pf-dietlbl\">Diet:</span> ")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				var templ_7745c5c3_Var43 string
-				templ_7745c5c3_Var43, templ_7745c5c3_Err = templ.JoinStringErrs(vm.DietText)
+				var templ_7745c5c3_Var42 string
+				templ_7745c5c3_Var42, templ_7745c5c3_Err = templ.JoinStringErrs(vm.DietText)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/pets/pets.templ`, Line: 236, Col: 95}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/pets/pets.templ`, Line: 237, Col: 94}
 				}
-				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var43))
+				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var42))
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 66, "</p>")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 65, "</p>")
+				if templ_7745c5c3_Err != nil {
+					return templ_7745c5c3_Err
+				}
+			}
+			if vm.DietText != "" {
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 66, "<p class=\"pf-gapnote pf-measure\">Creature membership details aren't available for this pet family yet.</p>")
+				if templ_7745c5c3_Err != nil {
+					return templ_7745c5c3_Err
+				}
+			} else {
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 67, "<p class=\"pf-gapnote pf-measure\">Diet and creature membership details aren't available for this pet family yet.</p>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 			}
 			if !vm.IconOK {
 				if vm.HasIconStmt {
-					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 67, "<p class=\"text-xs text-base-content/70\">This family's icon image (")
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 68, "<p class=\"pf-iconnote\">This family's icon image (")
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
-					var templ_7745c5c3_Var44 string
-					templ_7745c5c3_Var44, templ_7745c5c3_Err = templ.JoinStringErrs(fmt.Sprintf("%d", vm.IconID))
+					var templ_7745c5c3_Var43 string
+					templ_7745c5c3_Var43, templ_7745c5c3_Err = templ.JoinStringErrs(fmt.Sprintf("%d", vm.IconID))
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/pets/pets.templ`, Line: 240, Col: 104}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/pets/pets.templ`, Line: 246, Col: 86}
 					}
-					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var44))
+					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var43))
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
-					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 68, ") isn't available yet.</p>")
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 69, ") isn't available yet.</p>")
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
 				} else {
-					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 69, "<p class=\"text-xs text-base-content/70\">Icon image not recorded in this client build.</p>")
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 70, "<p class=\"pf-iconnote\">Icon image not recorded in this client build.</p>")
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
 				}
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 70, "</div></div><div class=\"flex items-center gap-3 text-sm\"><a class=\"btn btn-xs btn-outline text-xs\" href=\"/pets\">All families</a> <a class=\"btn btn-xs btn-outline text-xs\" href=\"")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 71, "<details class=\"pf-data-details\" data-data-details=\"true\"><summary>Data details</summary><div class=\"pf-details-body\"><p class=\"pf-measure\"><strong>Diet:</strong> ")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			var templ_7745c5c3_Var45 string
-			templ_7745c5c3_Var45, templ_7745c5c3_Err = templruntime.NewAttributeExpression(templ.SafeURL(vm.JSONHref)).ResolveURL(ctx)
+			var templ_7745c5c3_Var44 string
+			templ_7745c5c3_Var44, templ_7745c5c3_Err = templ.JoinStringErrs(vm.FoodLabel)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/pets/pets.templ`, Line: 249, Col: 80}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/pets/pets.templ`, Line: 254, Col: 66}
 			}
-			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var45)
-			if templ_7745c5c3_Err != nil {
-				return templ_7745c5c3_Err
-			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 71, "\" data-json-link=\"pet\">JSON</a></div></div><div class=\"rp-note-grid space-y-2 rounded border border-neutral bg-base-200 p-4 text-sm text-base-content/85\">")
+			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var44))
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			if vm.DietText != "" {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 72, "<p class=\"pf-measure\">Creature membership details aren't available for this pet family yet.</p>")
-				if templ_7745c5c3_Err != nil {
-					return templ_7745c5c3_Err
-				}
-			} else {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 73, "<p class=\"pf-measure\">Diet and creature membership details aren't available for this pet family yet.</p>")
-				if templ_7745c5c3_Err != nil {
-					return templ_7745c5c3_Err
-				}
-			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 74, "</div><details class=\"rounded border border-neutral bg-base-200 px-4 py-2\" data-data-details=\"true\"><summary class=\"cursor-pointer text-sm font-semibold\">Data details</summary><div class=\"space-y-2 mt-3 text-sm text-base-content/85\"><p class=\"pf-measure\"><strong>Diet:</strong> ")
-			if templ_7745c5c3_Err != nil {
-				return templ_7745c5c3_Err
-			}
-			var templ_7745c5c3_Var46 string
-			templ_7745c5c3_Var46, templ_7745c5c3_Err = templ.JoinStringErrs(vm.FoodLabel)
-			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/pets/pets.templ`, Line: 262, Col: 64}
-			}
-			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var46))
-			if templ_7745c5c3_Err != nil {
-				return templ_7745c5c3_Err
-			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 75, ". Diet labels come from the client's pet-food table.</p><p class=\"pf-measure\" data-creatures-by-family=\"omitted\"><strong>Creatures in this family:</strong> not linked — the served NPC records carry name, level, zone and subname only, with no family membership field to join on.</p></div></details> <details class=\"rounded border border-neutral bg-base-200 px-4 py-2\"><summary class=\"cursor-pointer text-lg font-semibold\">Fields</summary><div class=\"space-y-3 mt-3\"><section id=\"fields\" class=\"space-y-3\" aria-label=\"Pet fields\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 72, ". Diet labels come from the client's pet-food table.</p><p class=\"pf-measure\" data-creatures-by-family=\"omitted\"><strong>Creatures in this family:</strong> not linked — the served NPC records carry name, level, zone and subname only, with no family membership field to join on.</p></div></details> <details class=\"pf-fields-details\"><summary>Fields</summary><section id=\"fields\" aria-label=\"Pet fields\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			if len(vm.Fields) == 0 {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 76, "<p class=\"text-sm text-base-content/75 italic\">No statements are recorded for this family.</p>")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 73, "<p class=\"pf-measure\">No statements are recorded for this family.</p>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 			} else {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 77, "<div class=\"overflow-x-auto rounded border border-neutral bg-base-200\"><table class=\"table table-zebra w-full text-sm\"><thead><tr><th scope=\"col\">Field</th><th scope=\"col\">Value</th><th scope=\"col\">State</th></tr></thead> <tbody>")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 74, "<table class=\"grid pf-fields-table\"><thead><tr><th scope=\"col\">Field</th><th scope=\"col\">Value</th></tr></thead> <tbody>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 				for _, f := range vm.Fields {
-					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 78, "<tr data-field=\"")
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 75, "<tr data-field=\"")
+					if templ_7745c5c3_Err != nil {
+						return templ_7745c5c3_Err
+					}
+					var templ_7745c5c3_Var45 string
+					templ_7745c5c3_Var45, templ_7745c5c3_Err = templruntime.NewAttributeExpression(f.Property).Resolve(ctx)
+					if templ_7745c5c3_Err != nil {
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/pets/pets.templ`, Line: 273, Col: 38}
+					}
+					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var45)
+					if templ_7745c5c3_Err != nil {
+						return templ_7745c5c3_Err
+					}
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 76, "\"><td>")
+					if templ_7745c5c3_Err != nil {
+						return templ_7745c5c3_Err
+					}
+					var templ_7745c5c3_Var46 string
+					templ_7745c5c3_Var46, templ_7745c5c3_Err = templ.JoinStringErrs(f.Label)
+					if templ_7745c5c3_Err != nil {
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/pets/pets.templ`, Line: 274, Col: 25}
+					}
+					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var46))
+					if templ_7745c5c3_Err != nil {
+						return templ_7745c5c3_Err
+					}
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 77, "</td><td><span class=\"pf-val\">")
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
 					var templ_7745c5c3_Var47 string
-					templ_7745c5c3_Var47, templ_7745c5c3_Err = templruntime.NewAttributeExpression(f.Property).Resolve(ctx)
+					templ_7745c5c3_Var47, templ_7745c5c3_Err = templ.JoinStringErrs(f.ValueText)
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/pets/pets.templ`, Line: 284, Col: 38}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/pets/pets.templ`, Line: 275, Col: 50}
 					}
-					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var47)
-					if templ_7745c5c3_Err != nil {
-						return templ_7745c5c3_Err
-					}
-					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 79, "\"><td class=\"font-medium text-sm\">")
+					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var47))
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
-					var templ_7745c5c3_Var48 string
-					templ_7745c5c3_Var48, templ_7745c5c3_Err = templ.JoinStringErrs(f.Label)
-					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/pets/pets.templ`, Line: 285, Col: 53}
-					}
-					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var48))
-					if templ_7745c5c3_Err != nil {
-						return templ_7745c5c3_Err
-					}
-					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 80, "</td><td class=\"text-sm align-top\"><span class=\"pf-val\">")
-					if templ_7745c5c3_Err != nil {
-						return templ_7745c5c3_Err
-					}
-					var templ_7745c5c3_Var49 string
-					templ_7745c5c3_Var49, templ_7745c5c3_Err = templ.JoinStringErrs(f.ValueText)
-					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/pets/pets.templ`, Line: 286, Col: 76}
-					}
-					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var49))
-					if templ_7745c5c3_Err != nil {
-						return templ_7745c5c3_Err
-					}
-					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 81, "</span></td><td><span class=\"text-xs text-base-content/75\">")
-					if templ_7745c5c3_Err != nil {
-						return templ_7745c5c3_Err
-					}
-					var templ_7745c5c3_Var50 string
-					templ_7745c5c3_Var50, templ_7745c5c3_Err = templ.JoinStringErrs(f.Status)
-					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/pets/pets.templ`, Line: 287, Col: 69}
-					}
-					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var50))
-					if templ_7745c5c3_Err != nil {
-						return templ_7745c5c3_Err
-					}
-					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 82, "</span></td></tr>")
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 78, "</span></td></tr>")
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 83, "</tbody></table></div>")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 79, "</tbody></table>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 84, "</section></div></details></div>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 80, "</section></details></div><aside class=\"margin\"><p class=\"lbl\">Quick facts</p><div class=\"kv\"><span>Family ID</span><span>")
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			var templ_7745c5c3_Var48 string
+			templ_7745c5c3_Var48, templ_7745c5c3_Err = templ.JoinStringErrs("#" + vm.ID)
+			if templ_7745c5c3_Err != nil {
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/pets/pets.templ`, Line: 286, Col: 62}
+			}
+			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var48))
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 81, "</span></div><div class=\"kv\"><span>Type</span><span>Pet family</span></div>")
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			if vm.DietText != "" {
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 82, "<div class=\"kv\"><span>Diet</span><span>")
+				if templ_7745c5c3_Err != nil {
+					return templ_7745c5c3_Err
+				}
+				var templ_7745c5c3_Var49 string
+				templ_7745c5c3_Var49, templ_7745c5c3_Err = templ.JoinStringErrs(vm.DietText)
+				if templ_7745c5c3_Err != nil {
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/pets/pets.templ`, Line: 289, Col: 58}
+				}
+				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var49))
+				if templ_7745c5c3_Err != nil {
+					return templ_7745c5c3_Err
+				}
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 83, "</span></div>")
+				if templ_7745c5c3_Err != nil {
+					return templ_7745c5c3_Err
+				}
+			}
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 84, "</aside></div><div class=\"pfoot\"><span><a href=\"/pets\">All families</a></span> <span><a href=\"")
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			var templ_7745c5c3_Var50 string
+			templ_7745c5c3_Var50, templ_7745c5c3_Err = templruntime.NewAttributeExpression(templ.SafeURL(vm.JSONHref)).ResolveURL(ctx)
+			if templ_7745c5c3_Err != nil {
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/pets/pets.templ`, Line: 295, Col: 46}
+			}
+			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var50)
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 85, "\" data-json-link=\"pet\">JSON</a></span></div></div>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -1002,33 +1008,33 @@ func NotFoundPage(meta render.PageMeta, id string) templ.Component {
 				}()
 			}
 			ctx = templ.InitializeContext(ctx)
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 85, "<div class=\"space-y-4\"><div class=\"breadcrumbs text-xs text-base-content/70\"><ul><li><a href=\"/\">Home</a></li><li><a href=\"/pets\">Hunter pet families</a></li><li>#")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 86, "<div class=\"pf-detail\" data-surface=\"pet-not-found\"><h1>Pet family not available</h1><div class=\"krow\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			var templ_7745c5c3_Var53 string
-			templ_7745c5c3_Var53, templ_7745c5c3_Err = templ.JoinStringErrs(id)
+			templ_7745c5c3_Var53, templ_7745c5c3_Err = templ.JoinStringErrs(fmt.Sprintf("Hunter pet family · #%s", id))
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/pets/pets.templ`, Line: 308, Col: 14}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/pets/pets.templ`, Line: 305, Col: 66}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var53))
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 86, "</li></ul></div><h1 class=\"text-2xl font-semibold tracking-tight\">Pet family not available</h1><p class=\"text-sm text-base-content/80\">No pet family with ID #")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 87, "</div><p class=\"lead\">No pet family with ID #")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			var templ_7745c5c3_Var54 string
 			templ_7745c5c3_Var54, templ_7745c5c3_Err = templ.JoinStringErrs(id)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/pets/pets.templ`, Line: 312, Col: 70}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/pets/pets.templ`, Line: 306, Col: 46}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var54))
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 87, " is recorded in this build. A lookup miss is reported as not available — this page does not fabricate a record.</p><a class=\"btn btn-xs btn-outline text-xs\" href=\"/pets\">All families</a></div>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 88, " is recorded in this build. A lookup miss is reported as not available — this page does not fabricate a record.</p><div class=\"pfoot\"><span><a href=\"/pets\">All families</a></span></div></div>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
