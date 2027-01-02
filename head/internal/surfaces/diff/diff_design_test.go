@@ -222,18 +222,21 @@ func TestDiffDesignLayoutStructureAndDrawers(t *testing.T) {
 		t.Errorf("drawers-all (%d) must follow records panel (%d)", drawerIdx, recIdx)
 	}
 	drawers := doc.Find(".drawers-all > details")
-	if drawers.Length() != 4 {
-		t.Fatalf("drawers-all details = %d, want 4", drawers.Length())
+	if drawers.Length() != 3 {
+		t.Fatalf("drawers-all details = %d, want 3", drawers.Length())
 	}
 	drawers.Each(func(i int, d *goquery.Selection) {
 		if _, open := d.Attr("open"); open {
 			t.Errorf("drawer %d must be closed by default", i)
 		}
 	})
-	for _, want := range []string{"Builds & branch caveats", "Field-change breakdown", "Table census", "Where this came from"} {
+	for _, want := range []string{"Builds & branch caveats", "Field-change breakdown", "Table census"} {
 		if !strings.Contains(doc.Find(".drawers-all > details > summary").Text(), want) {
 			t.Errorf("drawers-all missing summary %q", want)
 		}
+	}
+	if doc.Find(".diff-prov").Length() != 0 || strings.Contains(doc.Find(".drawers-all").Text(), "Where this came from") {
+		t.Errorf("provenance drawer or summary still rendered in drawers-all")
 	}
 	// Stale banner stays visible outside details.
 	if doc.Find("p.d-stale").Length() != 1 {

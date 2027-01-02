@@ -65,7 +65,7 @@ func TestReputationOverviewTextContentUnchanged(t *testing.T) {
 
 	doc := semtest.ParseHTML(t, rec.Body.String())
 	mainText := normalizeWS(doc.Find("main").Text())
-	wantMain := "HomeReputationReputation120 factions · 700 quests carry a reputation-reward list.Conflicting rows = quest reward rows where data sources disagree (layer details in provenance drawer).Name Filter Showing 1–1 of 120 resultsPlayable factions by default (system/internal groups hidden) · Show all 120 factions FactionQuestsConflicting rows [Stormwind]#727000Next › Page 1"
+	wantMain := "HomeReputationReputation120 factions · 700 quests carry a reputation-reward list.Conflicting rows = quest reward rows where recorded values disagree.Name Filter Showing 1–1 of 120 resultsPlayable factions by default (system/internal groups hidden) · Show all 120 factions FactionQuestsConflicting rows [Stormwind]#727000Next › Page 1"
 	if mainText != wantMain {
 		t.Errorf("main normalized text = %q, want %q", mainText, wantMain)
 	}

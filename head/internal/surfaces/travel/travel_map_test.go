@@ -230,9 +230,15 @@ func TestTravelMapCrossMapSplitAndSentinelNoLink(t *testing.T) {
 			t.Errorf("missing heading %q", title)
 		}
 	}
-	for _, s := range []string{"client TaxiNodes", "client TaxiPathNode", "layer: client", "1.60.1.71619", "Boats, zeppelins"} {
+	for _, s := range []string{"Boats, zeppelins"} {
 		if !strings.Contains(html, s) {
-			t.Errorf("missing provenance/honest copy %q", s)
+			t.Errorf("missing honest copy %q", s)
+		}
+	}
+	text := doc.Find("body").Text()
+	for _, s := range []string{"layer: client", "source: client", "client TaxiNodes", "client TaxiPathNode"} {
+		if strings.Contains(text, s) {
+			t.Errorf("rendered text leaked provenance copy %q", s)
 		}
 	}
 	// Node index links use [Name] brackets.

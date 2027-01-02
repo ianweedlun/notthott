@@ -75,7 +75,7 @@ templ OverviewPage(meta render.PageMeta, vm OverviewViewModel) {
 				<strong>{ render.FormatInt(vm.Total) }</strong> factions · <strong>{ render.FormatInt(vm.TotalRepQuests) }</strong> quests carry a reputation-reward list.
 			</p>
 			<p class="rmeta text-xs text-base-content/75" style="text-wrap: pretty; display:block; margin:0 0 10px; font-family:var(--sans); font-size:13px; color:var(--ink-2);" data-rep-conflicts-note="1">
-				Conflicting rows = quest reward rows where data sources disagree (layer details in provenance drawer).
+				Conflicting rows = quest reward rows where recorded values disagree.
 			</p>
 			<hr class="rule"/>
 			<form
@@ -430,7 +430,7 @@ templ FactionPage(meta render.PageMeta, vm FactionViewModel) {
 						<details class="rep-source">
 							<summary>Standing requirement field rules</summary>
 							<p class="rmeta">
-								From client ItemSparse MinFactionID and MinReputation (build { StandingItemsClientBuild }, layer client); these are item requirement rules, not a claim that every item is sold by this faction's vendor.
+								Items require the listed minimum standing with this faction: these item requirement rules come from held game data, not a claim that every item is sold by this faction's vendor.
 							</p>
 						</details>
 						if vm.StandingUnavail {

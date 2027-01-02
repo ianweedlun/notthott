@@ -397,9 +397,9 @@ func TestItemSetClassicDiffLivePG(t *testing.T) {
 				t.Errorf("set %d summary = %q, want %q", tc.id, summaryText, wantLine)
 			}
 		}
-		for _, pin := range []string{summary.LiveBuild, summary.EraBuild, summary.LiveSQLiteSHA256, summary.EraSQLiteSHA256, "text-only bonus wording"} {
-			if !strings.Contains(cardText, pin) {
-				t.Errorf("set %d card missing pin/note %q", tc.id, pin)
+		for _, pin := range []string{summary.LiveSQLiteSHA256, summary.EraSQLiteSHA256, "Live SQLite sha256", "Comparison build details"} {
+			if strings.Contains(cardText, pin) {
+				t.Errorf("set %d card leaked provenance pin %q", tc.id, pin)
 			}
 		}
 		doc.Find("ul.results a[href^='/items/']").Each(func(_ int, s *goquery.Selection) {

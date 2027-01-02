@@ -374,7 +374,7 @@ func TestFactionStandingItemsLiveParity(t *testing.T) {
 				t.Fatalf("standing section count = %d", sec.Length())
 			}
 			capTxt := sec.Find(".rmeta").Text()
-			for _, needle := range []string{"ItemSparse", "MinFactionID", "MinReputation", reputation.StandingItemsClientBuild, "layer client", "not a claim that every item is sold"} {
+			for _, needle := range []string{"minimum standing", "item requirement rules", "held game data", "Items require the listed", "standing with this faction", "not a claim that every item is sold"} {
 				if !strings.Contains(capTxt, needle) {
 					t.Errorf("caption missing %q: %q", needle, capTxt)
 				}

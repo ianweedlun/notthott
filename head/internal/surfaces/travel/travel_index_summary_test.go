@@ -177,7 +177,7 @@ func TestIndexFlightSummaryLivePG(t *testing.T) {
 	})
 	t.Logf("verified %d sample legs against flight_durations and %d node links over HTTP", rows.Length(), nodeLinksChecked)
 
-	for _, sub := range []string{"world:inflight", "MIT", "38c6a71", "estimated: false", "Boats/zeppelin times and per-leg sample counts are not recorded"} {
+	for _, sub := range []string{"InFlight", "MIT", "MIT license", "Boats/zeppelin times and per-leg sample counts are not recorded"} {
 		if !strings.Contains(sec.Text(), sub) {
 			t.Errorf("summary provenance/honest note missing %q (text=%q)", sub, sec.Text())
 		}

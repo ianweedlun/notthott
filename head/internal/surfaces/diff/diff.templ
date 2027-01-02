@@ -466,29 +466,6 @@ templ DiffPage(vm DiffViewModel) {
 					</div>
 				</details>
 
-				<details class="text-sm">
-					<summary>Where this came from</summary>
-					<div class="d-drawer-body">
-						<div class="d-drawer-tbl">
-							<table class="table table-sm d-prov-tbl">
-								<tbody>
-									for _, row := range vm.ProvRows {
-										<tr>
-											<th>{ row.Label }</th>
-											<td>{ row.Value }</td>
-										</tr>
-									}
-								</tbody>
-							</table>
-						</div>
-						<p class="d-drawer-note">Caveats that ride along with every value:</p>
-						<ul class="d-drawer-list">
-							for _, c := range vm.Caveats {
-								<li>{ c }</li>
-							}
-						</ul>
-					</div>
-				</details>
 			</div>
 		</div>
 	}

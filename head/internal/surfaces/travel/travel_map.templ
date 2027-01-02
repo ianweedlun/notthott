@@ -191,12 +191,6 @@ templ TravelMapPage(meta render.PageMeta, vm travelMapPageVM) {
 			<section class="w4b-mapnotes card" aria-label="Map coordinate notes">
 				<h2 class="sec">Map coordinate notes</h2>
 				<p>Positions come from client taxi node and taxi path waypoint coordinates in linear world map space — a visual network layout, not exact terrain pins and never zone-map percentage coordinates. Cross-map waypoint jumps are split so routes are drawn only on the panel of their segment's map ID. { fmt.Sprintf("%d", vm.SkippedPaths) } path record(s) had no drawable same-map waypoint run and are not drawn.</p>
-				<details>
-					<summary>Client field details</summary>
-					<p class="font-mono">layer: client</p>
-					<p>Client fields: client TaxiNodes (client:TaxiNodes.Name_lang, client:TaxiNodes.ContinentID, client:TaxiNodes.Pos_0, client:TaxiNodes.Pos_1) and client TaxiPathNode with client TaxiPath (client:TaxiPath.FromTaxiNode, client:TaxiPath.ToTaxiNode).</p>
-					<p>Client build <span class="font-mono">{ vm.TargetBuild }</span></p>
-				</details>
 			</section>
 		</div>
 		<script>

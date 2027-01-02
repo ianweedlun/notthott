@@ -1007,7 +1007,7 @@ templ SpellRankClassicSection(r SpellRankFamily) {
 		</div>
 		<details class="rec-compare-note text-xs">
 			<summary>Comparison details</summary>
-			<p>Full Classic Era comparison for All ranks vs Classic — coefficients are computed from held SpellEffect values; raw fields (damage_range, spell_power_coefficient) are listed in the provenance drawer.</p>
+			<p>All ranks vs Classic: cooldown and damage coefficients are computed from held spell effect values; Classic Era values are compared for reference.</p>
 		</details>
 		if sectionProvenanceInline(ctx) {
 			<details class="record-section-prov text-xs">
@@ -1134,6 +1134,9 @@ templ NPCSellsTable(s NPCVendorStockVM, rows []NPCVendorStockRowVM) {
 								if r.RestockLabel != "" {
 									<span class="restock-note" data-restock-note="1">{ r.RestockLabel }</span>
 								}
+								if r.LimitedStockNote != "" {
+									<div class="text-xs text-base-content/75" data-limited-stock-note="1">{ r.LimitedStockNote }</div>
+								}
 							</div>
 						</div>
 					</td>
@@ -1155,35 +1158,6 @@ templ NPCVendorStockSection(s NPCVendorStockVM) {
 		<div class="rec-tbl-wrap">
 			@NPCSellsTable(s, s.Rows)
 		</div>
-		<details class="rec-inline-details rec-stock-src">
-			<summary>Stock source details</summary>
-			<div class="rec-drawer-body">
-				<div class="rec-tbl-wrap">
-					<table class="table table-sm rec-src-table">
-						<thead>
-							<tr class="text-xs text-base-content/70 border-neutral">
-								<th>Item</th>
-								<th>Source</th>
-								<th>Stack</th>
-								<th>Price</th>
-								<th>Stock note</th>
-							</tr>
-						</thead>
-						for _, r := range s.Rows {
-							<tr class="border-neutral align-top">
-								<td>{ recordDisplayName(r.ItemLink.Name) }</td>
-								<td class="font-mono text-xs">{ r.SourceKey }</td>
-								<td class="num-c tabular-nums">{ r.StackText }</td>
-								<td class="num-c tabular-nums">{ r.CostText }</td>
-								<td class="font-mono text-xs" if r.LimitedStockNote != "" {
-									data-limited-stock-note="1"
-								}>{ r.LimitedStockNote }</td>
-							</tr>
-						}
-					</table>
-				</div>
-			</div>
-		</details>
 		if sectionProvenanceInline(ctx) {
 			<details class="record-section-prov text-xs">
 				<summary>Sources &amp; provenance</summary>

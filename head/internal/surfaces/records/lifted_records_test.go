@@ -219,8 +219,8 @@ func TestLiftedNPCInteriorPointsPopulated(t *testing.T) {
 	if strings.Contains(outside, "world:cmangos") {
 		t.Errorf("raw world:cmangos leaked outside <details>")
 	}
-	if !strings.Contains(body, "world:cmangos") {
-		t.Errorf("interior provenance missing raw source inside <details>")
+	if strings.Contains(body, "world:cmangos") {
+		t.Errorf("raw world:cmangos provenance leaked in HTML")
 	}
 }
 

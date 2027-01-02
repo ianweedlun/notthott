@@ -155,7 +155,7 @@ func ComputeSpellTokens(template string, effects []EffectBaseValue, tc SpellToke
 	clean = strings.Join(strings.Fields(clean), " ")
 	if strings.Contains(template, "$?") || strings.Contains(template, "$[") || strings.Contains(template, "$]") ||
 		strings.Contains(clean, "$?") || strings.Contains(clean, "$[") || strings.Contains(clean, "$]") {
-		res.Text = "Client tooltip template with conditional expressions (variable values not computed; full template in provenance)"
+		res.Text = "Client tooltip template with conditional expressions (variable values not computed)"
 		return res
 	}
 
@@ -366,13 +366,13 @@ func ComputeSpellTokens(template string, effects []EffectBaseValue, tc SpellToke
 		if len(spans) > 0 {
 			// Unhandled formula syntax falls back to the house clean label — do
 			// not claim computed numbers that are not visibly rendered.
-			res.Text = "Client tooltip template (raw formula tokens in provenance)"
+			res.Text = "Client tooltip template (formula values not computed)"
 			res.Computed, res.Ranges = nil, nil
 			res.DurationToken, res.DurationText, res.Variables = "", "", nil
 			res.Mixed = false
 			return res
 		}
-		res.Text = "Client tooltip template (raw formula tokens in provenance)"
+		res.Text = "Client tooltip template (formula values not computed)"
 		return res
 	}
 	res.Text = finishSpellDisplayClean(out)
