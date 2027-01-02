@@ -72,6 +72,12 @@ func TestDoTTotalAmountVerifiedExamples(t *testing.T) {
 		// SpellDuration (DurationIndex=29).Duration=12000.
 		{339, "$o2", 5, 3000, 12000, 20, "https://foreverdb.net/spell/339",
 			"... causes 20 Nature damage over 12 sec."},
+		// Non-integer tick count (10000/3000) with exact integer product:
+		// 30*10000/3000 = 100 and 60*10000/3000 = 200 (ORACLE v1.3 guard).
+		{5597, "$o1", 30, 3000, 10000, 100, "https://foreverdb.net/spell/5597",
+			"Causes the target to bleed for 100 damage over 10 sec."},
+		{5598, "$o1", 60, 3000, 10000, 200, "https://foreverdb.net/spell/5598",
+			"Causes the target to bleed for 200 damage over 10 sec."},
 	}
 	for _, tc := range cases {
 		t.Run(fmt.Sprintf("spell_%d_%s", tc.spellID, tc.token), func(t *testing.T) {

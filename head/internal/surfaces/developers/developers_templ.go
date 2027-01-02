@@ -13,6 +13,31 @@ import (
 	"github.com/ianweedlun/notthott/head/internal/render"
 )
 
+func developersHouseStyle() templ.Component {
+	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
+		templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context
+		if templ_7745c5c3_CtxErr := ctx.Err(); templ_7745c5c3_CtxErr != nil {
+			return templ_7745c5c3_CtxErr
+		}
+		templ_7745c5c3_Buffer, templ_7745c5c3_IsBuffer := templruntime.GetBuffer(templ_7745c5c3_W)
+		if !templ_7745c5c3_IsBuffer {
+			defer func() {
+				templ_7745c5c3_BufErr := templruntime.ReleaseBuffer(templ_7745c5c3_Buffer)
+				if templ_7745c5c3_Err == nil {
+					templ_7745c5c3_Err = templ_7745c5c3_BufErr
+				}
+			}()
+		}
+		ctx = templ.InitializeContext(ctx)
+		ctx = templ.ClearChildren(ctx)
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 1, "<style type=\"text/css\">\n\t\t.sp .dev-house { color: var(--ink); min-width: 0; }\n\t\t.sp .dev-house .breadcrumbs { font-family: var(--sans); font-size: 12px; color: var(--ink-2); margin: 0 0 8px; padding: 0; }\n\t\t.sp .dev-house .breadcrumbs a { color: var(--ink-2); text-decoration: none; }\n\t\t.sp .dev-house .breadcrumbs a:hover { color: var(--gold-2); text-decoration: underline; }\n\t\t.sp .dev-house .dev-badges { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0 0 10px; }\n\t\t.sp .dev-house .cols { margin-top: 4px; align-items: stretch; }\n\t\t.sp .dev-house .cols > .main { width: 100%; max-width: 76ch; min-width: 0; }\n\t\t@media (max-width: 1000px) { .sp .dev-house .cols > .main { max-width: 100%; } }\n\t\t.sp .dev-house section { min-width: 0; margin: 0 0 22px; scroll-margin-top: 72px; }\n\t\t.sp .dev-house h2.sec, .sp .dev-house h3 { scroll-margin-top: 72px; }\n\t\t.sp .dev-house h3 { font-family: var(--serif); font-size: 18px; font-weight: 700; line-height: 1.25; color: var(--ink); margin: 0 0 6px; overflow-wrap: break-word; }\n\t\t.sp .dev-house h3 a { font-family: var(--sans); font-size: 13px; font-weight: 400; }\n\t\t.sp .dev-house p { color: var(--ink); max-width: 68ch; overflow-wrap: break-word; }\n\t\t.sp .dev-house .dev-muted { color: var(--ink-2); }\n\t\t.sp .dev-house .dev-actions { display: flex; flex-wrap: wrap; gap: 10px; margin: 12px 0 14px; }\n\t\t.sp .dev-house .dev-examples { font-family: var(--sans); font-size: 13px; line-height: 1.7; color: var(--ink-2); }\n\t\t.sp .dev-house .dev-tablewrap { overflow-x: auto; max-width: 100%; min-width: 0; border-bottom: 1px solid var(--rule); }\n\t\t.sp .dev-house table.grid { font-size: 14.5px; }\n\t\t.sp .dev-house table.grid td { overflow-wrap: break-word; }\n\t\t.sp .dev-house table.grid td.dev-mono, .sp .dev-house table.grid td.dev-mono a { font-family: var(--mono); font-size: 13px; overflow-wrap: anywhere; word-break: break-word; }\n\t\t.sp .dev-house details { border: 1px solid var(--rule); background-color: #1b1610; background-image: none; border-radius: 3px; padding: 10px 14px; margin: 10px 0 14px; color: var(--ink); font-size: 14px; min-width: 0; box-shadow: none; }\n\t\t.sp .dev-house details > summary { cursor: pointer; font-family: var(--sans); font-size: 14px; font-weight: 600; color: var(--gold-2); line-height: 1.4; }\n\t\t.sp .dev-house details[open] > summary { margin-bottom: 8px; }\n\t\t.sp .dev-house details p, .sp .dev-house details li { color: var(--ink); font-size: 14px; line-height: 1.55; }\n\t\t.sp .dev-house details ul { padding-left: 20px; margin: 8px 0; }\n\t\t.sp .dev-house details li + li { margin-top: 6px; }\n\t\t.sp .dev-house .dev-2col { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; min-width: 0; }\n\t\t@media (max-width: 900px) { .sp .dev-house .dev-2col { grid-template-columns: minmax(0, 1fr); } }\n\t\t.sp .dev-house .dev-cols-item { max-width: 64ch; min-width: 0; }\n\t\t.sp .dev-house .dev-cols-item h4 { font-family: var(--serif); font-size: 16px; font-weight: 700; color: var(--ink); margin: 0 0 6px; }\n\t\t.sp .dev-house code { font-family: var(--mono); font-size: 13px; color: var(--gold-2); overflow-wrap: anywhere; }\n\t\t.sp .dev-house pre { background-color: #191410; color: var(--ink); border: 1px solid var(--rule); border-radius: 3px; padding: 10px 12px; max-width: 100%; overflow-x: auto; font-family: var(--mono); font-size: 12px; line-height: 1.5; }\n\t\t.sp .dev-house pre code { font-size: 12px; color: inherit; background: transparent; }\n\t\t.sp .dev-house .dev-src { border-top: 1px solid var(--rule); padding: 14px 0 12px; min-width: 0; }\n\t\t.sp .dev-house .dev-src p { font-size: 15px; line-height: 1.5; margin: 0 0 8px; }\n\t\t.sp .dev-house .dev-src p:last-child { margin-bottom: 0; }\n\t\t.sp .dev-house .margin a { overflow-wrap: anywhere; }\n\t\t.sp .dev-house .margin .kv span:last-child { font-size: 13px; }\n\t</style>")
+		if templ_7745c5c3_Err != nil {
+			return templ_7745c5c3_Err
+		}
+		return nil
+	})
+}
+
 func DevelopersPage(meta render.PageMeta) templ.Component {
 	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
 		templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context
@@ -30,7 +55,7 @@ func DevelopersPage(meta render.PageMeta) templ.Component {
 		}
 		ctx = templ.InitializeContext(ctx)
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Var2 := templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
+		templ_7745c5c3_Var3 := templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
 			templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context
 			templ_7745c5c3_Buffer, templ_7745c5c3_IsBuffer := templruntime.GetBuffer(templ_7745c5c3_W)
 			if !templ_7745c5c3_IsBuffer {
@@ -42,244 +67,261 @@ func DevelopersPage(meta render.PageMeta) templ.Component {
 				}()
 			}
 			ctx = templ.InitializeContext(ctx)
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 1, "<div class=\"wrap-wide space-y-6\"><div class=\"breadcrumbs text-xs text-base-content/70\"><ul><li><a href=\"/\">Home</a></li><li>Developer &amp; API guide</li></ul></div><section aria-label=\"Overview\" class=\"space-y-3\"><div class=\"flex flex-wrap items-center gap-3\"><h1 class=\"text-2xl font-semibold tracking-tight\">Developer &amp; API guide</h1><span class=\"badge badge-success badge-outline text-xs font-semibold\">Free and keyless</span></div><p class=\"text-sm text-base-content/80 max-w-prose\">Free, keyless public JSON API under <code>/api/v1</code> — no API keys, no accounts and no paid tiers. JSON responses send <code>Access-Control-Allow-Origin: *</code> and serve <code>GET</code> requests (<code>HEAD</code> is supported on <code>/api/v1/openapi.json</code>), so browser and command-line clients can read them cross-origin.</p><div class=\"flex flex-wrap items-center gap-2 pt-1\"><a class=\"btn btn-sm btn-primary text-xs\" href=\"/api/v1/openapi.json\">OpenAPI 3 JSON spec (/api/v1/openapi.json)</a> <a class=\"btn btn-sm btn-outline border-neutral text-xs\" href=\"/coverage\">Coverage &amp; provenance dashboard (/coverage)</a> <a class=\"btn btn-sm btn-outline border-neutral text-xs\" href=\"/ask\">Ask Notthott</a></div><p class=\"text-xs text-base-content/80\">Example calls: <a class=\"link link-primary font-mono\" href=\"/api/v1/spells/116\">/api/v1/spells/116</a> · <a class=\"link link-primary font-mono\" href=\"/api/v1/items/2589\">/api/v1/items/2589</a> · <a class=\"link link-primary font-mono\" href=\"/api/v1/quests/5\">/api/v1/quests/5</a> · <a class=\"link link-primary font-mono\" href=\"/api/v1/search?q=Frostbolt\">/api/v1/search?q=Frostbolt</a> · <a class=\"link link-primary font-mono\" href=\"/api/v1/travel/flights?from=2&amp;to=4\">/api/v1/travel/flights?from=2&amp;to=4</a></p></section><section aria-label=\"Endpoint directory\" class=\"space-y-2 min-w-0\"><h2 class=\"text-xs font-mono uppercase tracking-wider text-base-content/70\">Endpoint directory</h2><div class=\"overflow-x-auto max-w-full min-w-0 rounded-box bg-base-200 border border-neutral\"><table class=\"table table-xs\"><thead><tr class=\"text-base-content/70 border-neutral\"><th scope=\"col\">Endpoint</th><th scope=\"col\">What it returns</th><th scope=\"col\">Example URL</th></tr></thead> <tbody>")
+			templ_7745c5c3_Err = developersHouseStyle().Render(ctx, templ_7745c5c3_Buffer)
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 2, "<div class=\"dev-house\"><div class=\"breadcrumbs\"><ul><li><a href=\"/\">Home</a></li><li>Developer &amp; API guide</li></ul></div><h1>Developer &amp; API guide</h1><div class=\"krow\">Developers · API &amp; legal credits</div><div class=\"dev-badges\" style=\"margin-top:10px\"><span class=\"chip\">Free and keyless</span></div><p class=\"lead\">Free, keyless public JSON API under <code>/api/v1</code> — no API keys, no accounts and no paid tiers. JSON responses send <code>Access-Control-Allow-Origin: *</code> and serve <code>GET</code> requests (<code>HEAD</code> is supported on <code>/api/v1/openapi.json</code>), so browser and command-line clients can read them cross-origin.</p><hr class=\"rule\"><div class=\"cols\"><div class=\"main\"><section aria-label=\"Overview\" id=\"overview\"><div class=\"dev-actions\"><a class=\"btn\" href=\"/api/v1/openapi.json\">OpenAPI 3 JSON spec (/api/v1/openapi.json)</a> <a class=\"btn ghost\" href=\"/coverage\">Coverage &amp; provenance dashboard (/coverage)</a> <a class=\"btn ghost\" href=\"/ask\">Ask Notthott</a></div><p class=\"dev-examples\">Example calls: <a class=\"font-mono\" href=\"/api/v1/spells/116\">/api/v1/spells/116</a> · <a class=\"font-mono\" href=\"/api/v1/items/2589\">/api/v1/items/2589</a> · <a class=\"font-mono\" href=\"/api/v1/quests/5\">/api/v1/quests/5</a> · <a class=\"font-mono\" href=\"/api/v1/search?q=Frostbolt\">/api/v1/search?q=Frostbolt</a> · <a class=\"font-mono\" href=\"/api/v1/travel/flights?from=2&amp;to=4\">/api/v1/travel/flights?from=2&amp;to=4</a></p></section><section aria-label=\"Endpoint directory\" id=\"endpoint-directory\"><h2 class=\"sec\">Endpoint directory</h2><div class=\"overflow-x-auto dev-tablewrap\"><table class=\"grid\"><thead><tr><th scope=\"col\">Endpoint</th><th scope=\"col\">What it returns</th><th scope=\"col\">Example URL</th></tr></thead> <tbody>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			for _, ep := range endpointDirectory {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 2, "<tr class=\"border-neutral\"><td class=\"font-mono text-xs align-top\" style=\"overflow-wrap:anywhere\">")
-				if templ_7745c5c3_Err != nil {
-					return templ_7745c5c3_Err
-				}
-				var templ_7745c5c3_Var3 string
-				templ_7745c5c3_Var3, templ_7745c5c3_Err = templ.JoinStringErrs(ep.Path)
-				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/developers/developers.templ`, Line: 55, Col: 89}
-				}
-				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var3))
-				if templ_7745c5c3_Err != nil {
-					return templ_7745c5c3_Err
-				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 3, "</td><td class=\"text-xs align-top\">")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 3, "<tr><td class=\"dev-mono\" style=\"vertical-align:top;overflow-wrap:anywhere\">")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 				var templ_7745c5c3_Var4 string
-				templ_7745c5c3_Var4, templ_7745c5c3_Err = templ.JoinStringErrs(ep.Returns)
+				templ_7745c5c3_Var4, templ_7745c5c3_Err = templ.JoinStringErrs(ep.Path)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/developers/developers.templ`, Line: 56, Col: 51}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/developers/developers.templ`, Line: 104, Col: 91}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var4))
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 4, "</td><td class=\"align-top\"><a class=\"link link-primary font-mono text-xs\" style=\"overflow-wrap:anywhere; word-break:break-word\" href=\"")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 4, "</td><td style=\"vertical-align:top\">")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 				var templ_7745c5c3_Var5 string
-				templ_7745c5c3_Var5, templ_7745c5c3_Err = templruntime.NewAttributeExpression(ep.Example).ResolveURL(ctx)
+				templ_7745c5c3_Var5, templ_7745c5c3_Err = templ.JoinStringErrs(ep.Returns)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/developers/developers.templ`, Line: 58, Col: 128}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/developers/developers.templ`, Line: 105, Col: 54}
 				}
-				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var5)
+				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var5))
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 5, "\">")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 5, "</td><td style=\"vertical-align:top\"><a style=\"overflow-wrap:anywhere; word-break:break-word\" href=\"")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 				var templ_7745c5c3_Var6 string
-				templ_7745c5c3_Var6, templ_7745c5c3_Err = templ.JoinStringErrs(ep.Example)
+				templ_7745c5c3_Var6, templ_7745c5c3_Err = templruntime.NewAttributeExpression(ep.Example).ResolveURL(ctx)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/developers/developers.templ`, Line: 58, Col: 143}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/developers/developers.templ`, Line: 107, Col: 86}
 				}
-				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var6))
-				if templ_7745c5c3_Err != nil {
-					return templ_7745c5c3_Err
-				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 6, "</a></td></tr>")
+				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var6)
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 6, "\">")
+				if templ_7745c5c3_Err != nil {
+					return templ_7745c5c3_Err
+				}
+				var templ_7745c5c3_Var7 string
+				templ_7745c5c3_Var7, templ_7745c5c3_Err = templ.JoinStringErrs(ep.Example)
+				if templ_7745c5c3_Err != nil {
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/developers/developers.templ`, Line: 107, Col: 101}
+				}
+				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var7))
+				if templ_7745c5c3_Err != nil {
+					return templ_7745c5c3_Err
+				}
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 7, "</a></td></tr>")
+				if templ_7745c5c3_Err != nil {
+					return templ_7745c5c3_Err
+				}
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 7, "</tbody></table></div><details class=\"text-xs text-base-content/70 rounded-box bg-base-200 border border-neutral px-4 py-2\"><summary class=\"cursor-pointer\">More live collections in OpenAPI</summary><p class=\"mt-2 max-w-prose\">Additional list endpoints such as <code>/api/v1/spells</code>, <code>/api/v1/item-sets</code> and <code>/api/v1/events</code> are live on this server and documented in the <a class=\"link link-primary\" href=\"/api/v1/openapi.json\">OpenAPI 3 JSON spec</a>. The spec served by this server is the authoritative list of live API routes.</p></details></section><section aria-label=\"Conventions and provenance\" class=\"space-y-3 min-w-0\"><details class=\"rounded-box bg-base-200 border border-neutral\" style=\"padding:0.65rem 1rem\"><summary class=\"cursor-pointer select-none text-sm font-medium text-base-content\">Conventions, errors, and query parameters</summary><div class=\"mt-3 grid gap-4 sm:grid-cols-2\"><div class=\"space-y-2 text-xs text-base-content/80\" style=\"max-width:64ch\"><h3 class=\"text-sm font-semibold text-base-content\">Query parameters &amp; pagination</h3><ul class=\"list-disc pl-4 space-y-1\"><li>Paged endpoints take <code>page</code> (minimum 1, default 1) and <code>page_size</code> (minimum 1, default 50). <code>/api/v1/corrections</code> is the exception with a fixed page_size of 25 per page (only <code>page</code> and <code>log_kind</code> query parameters).</li><li><code>page_size</code> maximum is <strong>100</strong> on items, quests, reputation, vendors, data-releases, spells, item-sets, diff/")
-			if templ_7745c5c3_Err != nil {
-				return templ_7745c5c3_Err
-			}
-			var templ_7745c5c3_Var7 string
-			templ_7745c5c3_Var7, templ_7745c5c3_Err = templ.JoinStringErrs("{kind}")
-			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/developers/developers.templ`, Line: 82, Col: 155}
-			}
-			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var7))
-			if templ_7745c5c3_Err != nil {
-				return templ_7745c5c3_Err
-			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 8, " and factions/")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 8, "</tbody></table></div><details><summary>More live collections in OpenAPI</summary><p class=\"dev-muted\">Additional list endpoints such as <code>/api/v1/spells</code>, <code>/api/v1/item-sets</code> and <code>/api/v1/events</code> are live on this server and documented in the <a href=\"/api/v1/openapi.json\">OpenAPI 3 JSON spec</a>. The spec served by this server is the authoritative list of live API routes.</p></details></section><section aria-label=\"Conventions and provenance\" id=\"conventions\"><h2 class=\"sec\">Conventions &amp; query parameters</h2><details><summary>Conventions, errors, and query parameters</summary><div class=\"dev-2col\" style=\"margin-top:12px\"><div class=\"dev-cols-item\"><h4>Query parameters &amp; pagination</h4><ul><li>Paged endpoints take <code>page</code> (minimum 1, default 1) and <code>page_size</code> (minimum 1, default 50). <code>/api/v1/corrections</code> is the exception with a fixed page_size of 25 per page (only <code>page</code> and <code>log_kind</code> query parameters).</li><li><code>page_size</code> maximum is <strong>100</strong> on items, quests, reputation, vendors, data-releases, spells, item-sets, diff/")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			var templ_7745c5c3_Var8 string
-			templ_7745c5c3_Var8, templ_7745c5c3_Err = templ.JoinStringErrs("{factionId}")
+			templ_7745c5c3_Var8, templ_7745c5c3_Err = templ.JoinStringErrs("{kind}")
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/developers/developers.templ`, Line: 82, Col: 184}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/developers/developers.templ`, Line: 132, Col: 156}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var8))
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 9, "/quests; it is <strong>200</strong> on trainers and trainers/in_place.</li><li><code>limit</code> caps: <code>search</code> default 20, maximum <strong>20</strong>; mounts, titles, pet-families and events maximum <strong>500</strong>; <code>travel/flights</code> default 50, maximum <strong>200</strong> (with <code>offset</code> default 0); <code>offset</code> default 0 also applies to mounts, titles, pet-families and events.</li></ul></div><div class=\"space-y-2 text-xs text-base-content/80\" style=\"max-width:64ch\"><h3 class=\"text-sm font-semibold text-base-content\">Errors &amp; status codes</h3><ul class=\"list-disc pl-4 space-y-1\"><li>Invalid parameter values return <code>400</code> — verified: <code>/api/v1/items?quality=abc</code> (<code>invalid_filters</code>) and <code>/api/v1/search?q=Frostbolt&amp;limit=100</code> (<code>limit_exceeds_max</code>). Blank <code>q</code> on <code>ask</code> also returns <code>400</code>. Other endpoints use the <code>invalid_param</code> code with a <code>detail</code> string (for example <code>vendors</code> or <code>mounts</code>), or <code>invalid_page_size</code> with <code>detail</code> or with <code>max</code> and <code>page_size</code> fields.</li><li>Missing record IDs return <code>404</code> — verified: <code>/api/v1/items/999999999</code> responds with a JSON body carrying <code>\"availability\": \"not_available\"</code>.</li><li><code>429</code> when search or ask request caps are exceeded (with <code>Retry-After</code>); <code>503</code> when the database is unavailable.</li></ul></div><div class=\"space-y-2 text-xs text-base-content/80\" style=\"max-width:64ch\"><h3 class=\"text-sm font-semibold text-base-content\">Provenance &amp; pins</h3><p>Record payloads label statements by <code>layer</code>, including <code>client</code> (extracted client tables), <code>world:questie</code> (community quest/world layer) and <code>world:inflight</code> (MIT flight durations).</p><p><a class=\"link link-primary\" href=\"/api/v1/manifest\">/api/v1/manifest</a> pins <code>build.version</code>, <code>build.build_key</code>, <code>export.statement_count</code> and <code>release.id</code>. Canonical <code>reprohash</code> pins and live comparison status are shown on <a class=\"link link-primary\" href=\"/data-releases\">data releases</a>.</p></div><div class=\"space-y-2 text-xs text-base-content/80\" style=\"max-width:64ch\"><h3 class=\"text-sm font-semibold text-base-content\">Filter parity &amp; contract</h3><p>Each endpoint's supported query parameters and types are documented in <a class=\"link link-primary\" href=\"/api/v1/openapi.json\">openapi.json</a> under its parameter schema. Unlisted query parameters may be ignored rather than rejected — check OpenAPI before relying on a filter, and prefer parameter names defined there.</p><p>Machine-readable coverage for the same deployment is at <a class=\"link link-primary\" href=\"/api/v1/coverage\">/api/v1/coverage</a> and on the <a class=\"link link-primary\" href=\"/coverage\">coverage dashboard</a>.</p></div></div></details> <details class=\"rounded-box bg-base-200 border border-neutral\" style=\"padding:0.65rem 1rem\"><summary class=\"cursor-pointer select-none text-sm font-medium text-base-content\">Reproducibility &amp; license</summary><div class=\"mt-3 space-y-3 text-xs text-base-content/80\" style=\"max-width:68ch\"><p class=\"font-mono\" style=\"text-wrap:pretty; overflow-wrap:anywhere\">Client build ")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 9, " and factions/")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			var templ_7745c5c3_Var9 string
-			templ_7745c5c3_Var9, templ_7745c5c3_Err = templ.JoinStringErrs(buildVersion)
+			templ_7745c5c3_Var9, templ_7745c5c3_Err = templ.JoinStringErrs("{factionId}")
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/developers/developers.templ`, Line: 121, Col: 34}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/developers/developers.templ`, Line: 132, Col: 185}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var9))
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 10, " · statement layers <code>client</code>, <code>world</code> and <code>derived</code> reported available in <code>/api/v1/manifest</code> · live pins come from <a class=\"link link-primary\" href=\"/api/v1/manifest\">/api/v1/manifest</a></p><p>The server is public and self-hostable (Go + PostgreSQL) under the GNU Affero General Public License v3 (AGPL-3.0): <a class=\"link link-primary\" href=\"https://github.com/ianweedlun/notthott\">https://github.com/ianweedlun/notthott</a>. Build, database load, and self-host steps are in <a class=\"link link-primary\" href=\"https://github.com/ianweedlun/notthott/blob/main/CONTRIBUTING.md\">CONTRIBUTING.md</a>; the license text is in <a class=\"link link-primary\" href=\"https://github.com/ianweedlun/notthott/blob/main/LICENSE\">LICENSE</a> and third-party terms are recorded in <a class=\"link link-primary\" href=\"https://github.com/ianweedlun/notthott/blob/main/THIRD_PARTY-NOTICES.md\">THIRD_PARTY-NOTICES.md</a>.</p><ul class=\"list-disc pl-4 space-y-2\"><li><code>client</code> layer: in-house extracted DB2 rows, pinned to client build ")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 10, "/quests; it is <strong>200</strong> on trainers and trainers/in_place.</li><li><code>limit</code> caps: <code>search</code> default 20, maximum <strong>20</strong>; mounts, titles, pet-families and events maximum <strong>500</strong>; <code>travel/flights</code> default 50, maximum <strong>200</strong> (with <code>offset</code> default 0); <code>offset</code> default 0 also applies to mounts, titles, pet-families and events.</li></ul></div><div class=\"dev-cols-item\"><h4>Errors &amp; status codes</h4><ul><li>Invalid parameter values return <code>400</code> — verified: <code>/api/v1/items?quality=abc</code> (<code>invalid_filters</code>) and <code>/api/v1/search?q=Frostbolt&amp;limit=100</code> (<code>limit_exceeds_max</code>). Blank <code>q</code> on <code>ask</code> also returns <code>400</code>. Other endpoints use the <code>invalid_param</code> code with a <code>detail</code> string (for example <code>vendors</code> or <code>mounts</code>), or <code>invalid_page_size</code> with <code>detail</code> or with <code>max</code> and <code>page_size</code> fields.</li><li>Missing record IDs return <code>404</code> — verified: <code>/api/v1/items/999999999</code> responds with a JSON body carrying <code>\"availability\": \"not_available\"</code>.</li><li><code>429</code> when search or ask request caps are exceeded (with <code>Retry-After</code>); <code>503</code> when the database is unavailable.</li></ul></div><div class=\"dev-cols-item\"><h4>Provenance &amp; pins</h4><p>Record payloads label statements by <code>layer</code>, including <code>client</code> (extracted client tables), <code>world:questie</code> (community quest/world layer) and <code>world:inflight</code> (MIT flight durations).</p><p><a href=\"/api/v1/manifest\">/api/v1/manifest</a> pins <code>build.version</code>, <code>build.build_key</code>, <code>export.statement_count</code> and <code>release.id</code>. Canonical <code>reprohash</code> pins and live comparison status are shown on <a href=\"/data-releases\">data releases</a>.</p></div><div class=\"dev-cols-item\"><h4>Filter parity &amp; contract</h4><p>Each endpoint's supported query parameters and types are documented in <a href=\"/api/v1/openapi.json\">openapi.json</a> under its parameter schema. Unlisted query parameters may be ignored rather than rejected — check OpenAPI before relying on a filter, and prefer parameter names defined there.</p><p>Machine-readable coverage for the same deployment is at <a href=\"/api/v1/coverage\">/api/v1/coverage</a> and on the <a href=\"/coverage\">coverage dashboard</a>.</p></div></div></details><p>Each statement layer and its pinned build are also reported in <a href=\"/api/v1/manifest\">/api/v1/manifest</a>; see <code>reprohash</code> pins and layer breakdowns in the license and reproducibility details below.</p></section><section aria-label=\"License and reproducibility\" id=\"license\"><h2 class=\"sec\">Licence &amp; reproducibility</h2><p>The server is public and self-hostable (Go + PostgreSQL) under the GNU Affero General Public License v3 (AGPL-3.0): <a href=\"https://github.com/ianweedlun/notthott\">https://github.com/ianweedlun/notthott</a>. Build, database load, and self-host steps are in <a href=\"https://github.com/ianweedlun/notthott/blob/main/CONTRIBUTING.md\">CONTRIBUTING.md</a>; the license text is in <a href=\"https://github.com/ianweedlun/notthott/blob/main/LICENSE\">LICENSE</a> and third-party terms are recorded in <a href=\"https://github.com/ianweedlun/notthott/blob/main/THIRD_PARTY-NOTICES.md\">THIRD_PARTY-NOTICES.md</a>.</p><details><summary>Reproducibility, client build &amp; upstream data layers</summary><p class=\"font-mono\" style=\"overflow-wrap:anywhere\">Client build ")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			var templ_7745c5c3_Var10 string
 			templ_7745c5c3_Var10, templ_7745c5c3_Err = templ.JoinStringErrs(buildVersion)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/developers/developers.templ`, Line: 129, Col: 104}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/developers/developers.templ`, Line: 181, Col: 35}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var10))
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 11, " and imported by a reproducible pipeline. Game names and text remain Blizzard Entertainment's and are not covered by upstream data licenses.</li><li><code>world:questie</code> layer: community quest and world data from <a class=\"link link-primary\" href=\"https://github.com/Questie/QuestieDB\">Questie/QuestieDB</a> (Forever flavor, pinned commit <code>5a68449a377a079b5266ded5ce8bcc132586de17</code>) by the Questie team. Per <code>THIRD_PARTY-NOTICES.md</code>, listed contributors consented to GPLv3 while historic contributions remain unlicensed (\"all rights reserved\"); the QuestieDB dataset is not redistributed in this git repository.</li><li><code>world:inflight</code> layer: measured flight durations from <a class=\"link link-primary\" href=\"https://github.com/LudiusMaximus/InFlight\">LudiusMaximus/InFlight</a> (<code>Defaults.lua</code>, pinned commit <code>38c6a71a612f9dc0b0fa756f985bc518f21d36e4</code>), licensed MIT — Copyright (c) 2009-2024 TotalPackage, 2022 Deranjata, 2025-2026 LudiusMaximus.</li></ul></div></details></section><section aria-label=\"Additional data sources and licenses\" class=\"space-y-3 min-w-0\"><h2 class=\"text-xs font-mono uppercase tracking-wider text-base-content/70\">Additional data sources &amp; licenses</h2><p class=\"text-sm text-base-content/80 max-w-prose\">Beyond the layers above, the lifted multi-source milestone ingests the sources below. Each keeps its own license and pinned version; full attribution texts sit in the closed details under each entry.</p><div class=\"space-y-2 rounded-box bg-base-200 border border-neutral px-4 py-3\"><h3 class=\"text-sm font-semibold text-base-content\">Client database (DB2)</h3><p class=\"text-sm text-base-content/80\" style=\"max-width:68ch\">In-house extracted DB2 rows, pinned to client build ")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 11, " · statement layers <code>client</code>, <code>world</code> and <code>derived</code> reported available in <code>/api/v1/manifest</code> · live pins come from <a href=\"/api/v1/manifest\">/api/v1/manifest</a></p><ul><li><code>client</code> layer: in-house extracted DB2 rows, pinned to client build ")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			var templ_7745c5c3_Var11 string
 			templ_7745c5c3_Var11, templ_7745c5c3_Err = templ.JoinStringErrs(buildVersion)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/developers/developers.templ`, Line: 146, Col: 72}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/developers/developers.templ`, Line: 184, Col: 105}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var11))
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 12, " and imported by a reproducible pipeline — used here for item effect spell links and pet food labels. Game names and text remain Blizzard Entertainment's and are not covered by upstream data licenses.</p></div><div class=\"space-y-2 rounded-box bg-base-200 border border-neutral px-4 py-3\"><h3 class=\"text-sm font-semibold text-base-content\">Source Serif 4 — SIL Open Font License 1.1</h3><p class=\"text-sm text-base-content/80\" style=\"max-width:68ch\">Self-hosted Source Serif 4 typeface (latin subset) distributed under the <a class=\"link link-primary\" href=\"/static/fonts/OFL-source-serif-4.txt\">SIL Open Font License 1.1</a> (bundled license text).</p></div><div class=\"space-y-2 rounded-box bg-base-200 border border-neutral px-4 py-3\"><h3 class=\"text-sm font-semibold text-base-content\">CMaNGOS classic-db · GPL-3.0 · <a class=\"link link-primary\" href=\"https://github.com/cmangos/classic-db\" rel=\"noopener noreferrer\">github.com/cmangos/classic-db</a></h3><p class=\"text-sm text-base-content/80\" style=\"max-width:68ch\">Interior NPC spawn positions for dungeon floors, from CMaNGOS classic-db under GPL-3.0.</p><details class=\"text-sm text-base-content/80 rounded-box bg-base-200 border border-neutral px-4 py-2\"><summary class=\"cursor-pointer\">Pinned commit and attribution</summary><p class=\"mt-2\" style=\"max-width:68ch; overflow-wrap:anywhere\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 12, " and imported by a reproducible pipeline. Game names and text remain Blizzard Entertainment's and are not covered by upstream data licenses.</li><li><code>world:questie</code> layer: community quest and world data from <a href=\"https://github.com/Questie/QuestieDB\">Questie/QuestieDB</a> (Forever flavor, pinned commit <code>5a68449a377a079b5266ded5ce8bcc132586de17</code>) by the Questie team. Per <code>THIRD_PARTY-NOTICES.md</code>, listed contributors consented to GPLv3 while historic contributions remain unlicensed (\"all rights reserved\"); the QuestieDB dataset is not redistributed in this git repository.</li><li><code>world:inflight</code> layer: measured flight durations from <a href=\"https://github.com/LudiusMaximus/InFlight\">LudiusMaximus/InFlight</a> (<code>Defaults.lua</code>, pinned commit <code>38c6a71a612f9dc0b0fa756f985bc518f21d36e4</code>), licensed MIT — Copyright (c) 2009-2024 TotalPackage, 2022 Deranjata, 2025-2026 LudiusMaximus.</li></ul></details></section><section aria-label=\"Additional data sources and licenses\" id=\"sources-licenses\"><h2 class=\"sec\">Additional data sources &amp; licenses</h2><p class=\"dev-muted\" style=\"margin-bottom:12px\">Beyond the layers above, the lifted multi-source milestone ingests the sources below. Each keeps its own license and pinned version; full attribution texts sit in the closed details under each entry.</p><div class=\"dev-src\"><h3>Client database (DB2)</h3><p class=\"dev-muted\">In-house extracted DB2 rows, pinned to client build ")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			var templ_7745c5c3_Var12 string
-			templ_7745c5c3_Var12, templ_7745c5c3_Err = templ.JoinStringErrs(cmangosAttributionLine)
+			templ_7745c5c3_Var12, templ_7745c5c3_Err = templ.JoinStringErrs(buildVersion)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/developers/developers.templ`, Line: 167, Col: 93}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/developers/developers.templ`, Line: 200, Col: 74}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var12))
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 13, "</p><p class=\"mt-2 text-xs font-mono\" style=\"overflow-wrap:anywhere\">commit ")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 13, " and imported by a reproducible pipeline — used here for item effect spell links and pet food labels. Game names and text remain Blizzard Entertainment's and are not covered by upstream data licenses.</p></div><div class=\"dev-src\"><h3>Source Serif 4 — SIL Open Font License 1.1</h3><p class=\"dev-muted\">Self-hosted Source Serif 4 typeface (latin subset) distributed under the <a href=\"/static/fonts/OFL-source-serif-4.txt\">SIL Open Font License 1.1</a> (bundled license text).</p></div><div class=\"dev-src\"><h3>CMaNGOS classic-db · GPL-3.0 · <a href=\"https://github.com/cmangos/classic-db\" rel=\"noopener noreferrer\">github.com/cmangos/classic-db</a></h3><p class=\"dev-muted\">Interior NPC spawn positions for dungeon floors, from CMaNGOS classic-db under GPL-3.0.</p><details><summary>Pinned commit and attribution</summary><p style=\"overflow-wrap:anywhere\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			var templ_7745c5c3_Var13 string
-			templ_7745c5c3_Var13, templ_7745c5c3_Err = templ.JoinStringErrs(cmangosPinnedCommit)
+			templ_7745c5c3_Var13, templ_7745c5c3_Err = templ.JoinStringErrs(cmangosAttributionLine)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/developers/developers.templ`, Line: 168, Col: 99}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/developers/developers.templ`, Line: 221, Col: 66}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var13))
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 14, "</p></details></div><div class=\"space-y-2 rounded-box bg-base-200 border border-neutral px-4 py-3\"><h3 class=\"text-sm font-semibold text-base-content\">pfQuest · MIT · <a class=\"link link-primary\" href=\"https://github.com/shagu/pfQuest\" rel=\"noopener noreferrer\">github.com/shagu/pfQuest</a></h3><p class=\"text-sm text-base-content/80\" style=\"max-width:68ch\">Classic interior map bounds used to calibrate dungeon floor maps (bounds only, not map art), under the MIT license.</p><details class=\"text-sm text-base-content/80 rounded-box bg-base-200 border border-neutral px-4 py-2\"><summary class=\"cursor-pointer\">MIT license text</summary><pre class=\"mt-2\" style=\"white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 14, "</p><p class=\"font-mono\" style=\"font-size:12px;overflow-wrap:anywhere\">commit ")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			var templ_7745c5c3_Var14 string
-			templ_7745c5c3_Var14, templ_7745c5c3_Err = templ.JoinStringErrs(pfQuestMITLicense)
+			templ_7745c5c3_Var14, templ_7745c5c3_Err = templ.JoinStringErrs(cmangosPinnedCommit)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/developers/developers.templ`, Line: 182, Col: 110}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/developers/developers.templ`, Line: 222, Col: 103}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var14))
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 15, "</pre><p class=\"mt-2 text-xs font-mono\" style=\"overflow-wrap:anywhere\">commit ")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 15, "</p></details></div><div class=\"dev-src\"><h3>pfQuest · MIT · <a href=\"https://github.com/shagu/pfQuest\" rel=\"noopener noreferrer\">github.com/shagu/pfQuest</a></h3><p class=\"dev-muted\">Classic interior map bounds used to calibrate dungeon floor maps (bounds only, not map art), under the MIT license.</p><details><summary>MIT license text</summary><pre style=\"white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			var templ_7745c5c3_Var15 string
-			templ_7745c5c3_Var15, templ_7745c5c3_Err = templ.JoinStringErrs(pfQuestPinnedCommit)
+			templ_7745c5c3_Var15, templ_7745c5c3_Err = templ.JoinStringErrs(pfQuestMITLicense)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/developers/developers.templ`, Line: 183, Col: 99}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/developers/developers.templ`, Line: 236, Col: 99}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var15))
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 16, "</p></details></div><div class=\"space-y-2 rounded-box bg-base-200 border border-neutral px-4 py-3\"><h3 class=\"text-sm font-semibold text-base-content\">WhatItDrops · GPL-3.0 · <a class=\"link link-primary\" href=\"https://github.com/SokratisV/WhatItDrops\" rel=\"noopener noreferrer\">github.com/SokratisV/WhatItDrops</a></h3><p class=\"text-sm text-base-content/80\" style=\"max-width:68ch\">Forever NPC loot compilation: resolved drop chances for the Forever server, distributed under GPL-3.0 with the upstream data credits below.</p><details class=\"text-sm text-base-content/80 rounded-box bg-base-200 border border-neutral px-4 py-2\"><summary class=\"cursor-pointer\">Upstream data credits and licenses</summary><pre class=\"mt-2\" style=\"white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 16, "</pre><p class=\"font-mono\" style=\"font-size:12px;overflow-wrap:anywhere\">commit ")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			var templ_7745c5c3_Var16 string
-			templ_7745c5c3_Var16, templ_7745c5c3_Err = templ.JoinStringErrs(whatItDropsLicenseData)
+			templ_7745c5c3_Var16, templ_7745c5c3_Err = templ.JoinStringErrs(pfQuestPinnedCommit)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/developers/developers.templ`, Line: 197, Col: 115}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/developers/developers.templ`, Line: 237, Col: 103}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var16))
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 17, "</pre><p class=\"mt-2 text-xs font-mono\" style=\"overflow-wrap:anywhere\">commit ")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 17, "</p></details></div><div class=\"dev-src\"><h3>WhatItDrops · GPL-3.0 · <a href=\"https://github.com/SokratisV/WhatItDrops\" rel=\"noopener noreferrer\">github.com/SokratisV/WhatItDrops</a></h3><p class=\"dev-muted\">Forever NPC loot compilation: resolved drop chances for the Forever server, distributed under GPL-3.0 with the upstream data credits below.</p><details><summary>Upstream data credits and licenses</summary><pre style=\"white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			var templ_7745c5c3_Var17 string
-			templ_7745c5c3_Var17, templ_7745c5c3_Err = templ.JoinStringErrs(whatItDropsPinnedCommit)
+			templ_7745c5c3_Var17, templ_7745c5c3_Err = templ.JoinStringErrs(whatItDropsLicenseData)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/developers/developers.templ`, Line: 198, Col: 103}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/developers/developers.templ`, Line: 251, Col: 104}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var17))
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 18, "</p></details></div><div class=\"space-y-2 rounded-box bg-base-200 border border-neutral px-4 py-3\"><h3 class=\"text-sm font-semibold text-base-content\">ForeverDB.net quest rates · GPL-3.0</h3><p class=\"text-sm text-base-content/80\" style=\"max-width:68ch\">Quest item drop rates collected via dondata. Data from ForeverDB.net (https://foreverdb.net)</p><details class=\"text-sm text-base-content/80 rounded-box bg-base-200 border border-neutral px-4 py-2\"><summary class=\"cursor-pointer\">Credit details</summary><pre class=\"mt-2\" style=\"white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 18, "</pre><p class=\"font-mono\" style=\"font-size:12px;overflow-wrap:anywhere\">commit ")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			var templ_7745c5c3_Var18 string
-			templ_7745c5c3_Var18, templ_7745c5c3_Err = templ.JoinStringErrs(foreverDBCreditBlock)
+			templ_7745c5c3_Var18, templ_7745c5c3_Err = templ.JoinStringErrs(whatItDropsPinnedCommit)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/developers/developers.templ`, Line: 209, Col: 113}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/developers/developers.templ`, Line: 252, Col: 107}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var18))
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 19, "</pre></details></div><div class=\"space-y-2 rounded-box bg-base-200 border border-neutral px-4 py-3\"><h3 class=\"text-sm font-semibold text-base-content\">OneForAll - Forever · GPL-3.0-or-later · Copyright (C) 2026 Smoergi · <a class=\"link link-primary\" href=\"https://github.com/smoergi/OneForAll_Forever\" rel=\"noopener noreferrer\">github.com/smoergi/OneForAll_Forever</a></h3><p class=\"text-sm text-base-content/80\" style=\"max-width:68ch\">Used for Camping object and crafting station data only.</p><details class=\"text-sm text-base-content/80 rounded-box bg-base-200 border border-neutral px-4 py-2\"><summary class=\"cursor-pointer\">ProfessionDB MIT notice</summary><pre class=\"mt-2\" style=\"white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 19, "</p></details></div><div class=\"dev-src\"><h3>ForeverDB.net quest rates · GPL-3.0</h3><p>Quest item drop rates collected via dondata. ForeverDB 7(b) attribution: Data from ForeverDB.net (https://foreverdb.net)</p><details><summary>Credit details</summary><pre style=\"white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			var templ_7745c5c3_Var19 string
-			templ_7745c5c3_Var19, templ_7745c5c3_Err = templ.JoinStringErrs(professionDBMIT)
+			templ_7745c5c3_Var19, templ_7745c5c3_Err = templ.JoinStringErrs(foreverDBCreditBlock)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/developers/developers.templ`, Line: 223, Col: 108}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/developers/developers.templ`, Line: 263, Col: 102}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var19))
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 20, "</pre></details></div></section></div>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 20, "</pre></details></div><div class=\"dev-src\"><h3>OneForAll - Forever · GPL-3.0-or-later · Copyright (C) 2026 Smoergi · <a href=\"https://github.com/smoergi/OneForAll_Forever\" rel=\"noopener noreferrer\">github.com/smoergi/OneForAll_Forever</a></h3><p>Used for Camping object and crafting station data only.</p><details><summary>ProfessionDB MIT notice</summary><pre style=\"white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px\">")
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			var templ_7745c5c3_Var20 string
+			templ_7745c5c3_Var20, templ_7745c5c3_Err = templ.JoinStringErrs(professionDBMIT)
+			if templ_7745c5c3_Err != nil {
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/developers/developers.templ`, Line: 277, Col: 97}
+			}
+			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var20))
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 21, "</pre></details></div></section></div><aside class=\"margin\" aria-label=\"On this page\"><p class=\"lbl\">On this page</p><div class=\"stack\"><div><a href=\"#overview\">API overview</a></div><div><a href=\"#endpoint-directory\">Endpoint directory</a></div><div><a href=\"#conventions\">Conventions &amp; limits</a></div><div><a href=\"#license\">Licence &amp; notices</a></div><div><a href=\"#sources-licenses\">Third-party sources</a></div></div><p class=\"lbl\" style=\"margin-top:20px\">House facts</p><div class=\"kv\"><span>Build</span><span>")
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			var templ_7745c5c3_Var21 string
+			templ_7745c5c3_Var21, templ_7745c5c3_Err = templ.JoinStringErrs(buildVersion)
+			if templ_7745c5c3_Err != nil {
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/surfaces/developers/developers.templ`, Line: 293, Col: 59}
+			}
+			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var21))
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 22, "</span></div><div class=\"kv\"><span>API key</span><span>none</span></div><div class=\"kv\"><span>Code licence</span><span>AGPL-3.0</span></div><div class=\"kv\"><span>Font licence</span><span>OFL 1.1</span></div><p class=\"lbl\" style=\"margin-top:20px\">Related</p><div class=\"stack\"><div><a href=\"/sources\">/sources audit page</a></div><div><a href=\"/data-releases\">/data-releases</a></div><div><a href=\"/embed\">/embed tooltips</a></div></div></aside></div></div>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			return nil
 		})
-		templ_7745c5c3_Err = render.Shell(meta).Render(templ.WithChildren(ctx, templ_7745c5c3_Var2), templ_7745c5c3_Buffer)
+		templ_7745c5c3_Err = render.Shell(meta).Render(templ.WithChildren(ctx, templ_7745c5c3_Var3), templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
