@@ -404,14 +404,15 @@ func TestTrainersUnionIndexColumnsAndTiers(t *testing.T) {
 			t.Errorf("/trainers still renders %q outside <details>: %s", banned, visible)
 		}
 	}
-	drawer := detailsDrawerText(t, doc, "How this is counted")
-	for _, want := range []string{
-		"Data from", "CC BY 4.0", "GPL-3.0-or-later", "world:eglink", "annot:cjber", "Pinned build 1.60.1.71619.",
-		"423 trainers across the EG Link and cjber union (build 1.60.1.71619): 15 EG-recorded, 222 class trainers, 216 set NPCs in 51 sets, 423 union (21 class/set overlap, 9 EG and cjber overlap). Class and set counts are class-level, not per-NPC; the cjber tier is server-derived, low confidence.",
-		"EG services", "Tier",
+	if n := doc.Find("details.prov-drawer").Length(); n != 0 {
+		t.Errorf("/trainers details.prov-drawer count = %d, want 0", n)
+	}
+	for _, bannedHTML := range []string{
+		"world:eglink", "annot:cjber", "Data from", "CC BY 4.0", "GPL-3.0-or-later",
+		"Pinned build 1.60.1.71619.", "How this is counted", "EG Link and cjber union", "423 trainers across",
 	} {
-		if !strings.Contains(drawer, want) {
-			t.Errorf("/trainers counting drawer missing %q", want)
+		if strings.Contains(body, bannedHTML) {
+			t.Errorf("/trainers HTML still contains provenance string %q", bannedHTML)
 		}
 	}
 	detailItems := doc.Find("details.li-details .li-detail-list .li-detail-item")
@@ -510,13 +511,16 @@ func TestVendorsIndexNonRegression(t *testing.T) {
 			t.Errorf("/vendors still renders %q outside <details>: %s", banned, visible)
 		}
 	}
-	drawer := detailsDrawerText(t, doc, "How this is counted")
-	for _, want := range []string{
+	if n := doc.Find("details.prov-drawer").Length(); n != 0 {
+		t.Errorf("/vendors details.prov-drawer count = %d, want 0", n)
+	}
+	for _, bannedHTML := range []string{
 		"Data from Efficient Games", "licensed under CC BY 4.0", "world:eglink",
-		"Pinned build 1.60.1.71619.", "Stock entries", "Distinct items", "Seen (sessions / players)", "Last seen",
+		"Pinned build 1.60.1.71619.", "Efficient Games", "CC BY 4.0", "How this is counted",
+		"statement model", "annot:",
 	} {
-		if !strings.Contains(drawer, want) {
-			t.Errorf("/vendors counting drawer missing %q", want)
+		if strings.Contains(body, bannedHTML) {
+			t.Errorf("/vendors HTML still contains provenance string %q", bannedHTML)
 		}
 	}
 	detailItems := doc.Find("details.li-details .li-detail-list .li-detail-item")

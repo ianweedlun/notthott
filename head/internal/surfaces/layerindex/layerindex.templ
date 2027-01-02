@@ -8,23 +8,18 @@ import (
 
 templ OutOfRangePage(meta render.PageMeta, kind string, title string, page int, lastPage int, validHref string, hasRecords bool) {
 	@render.Shell(meta) {
-		<div class="wrap-detail space-y-4">
-			<div class="breadcrumbs text-xs text-base-content/70">
-				<ul>
-					<li><a href="/">Home</a></li>
-					<li><a href={ templ.SafeURL("/" + kind) }>{ title }</a></li>
-				</ul>
-			</div>
-			<h1 class="text-2xl font-semibold">{ title }</h1>
-			<h2 class="text-lg font-semibold">Page not available</h2>
-			<p class="text-sm text-base-content/80">Out of range — requested page { fmt.Sprintf("%d", page) } is beyond the last page { fmt.Sprintf("%d", lastPage) }.</p>
+		@layerIndexStyle()
+		<div class="li-surface li-outofrange">
+			<h1>{ title }</h1>
+			<h2 class="sec">Page not available</h2>
+			<p class="lead">Out of range — requested page { fmt.Sprintf("%d", page) } is beyond the last page { fmt.Sprintf("%d", lastPage) }.</p>
 			if hasRecords {
-				<p class="text-sm text-base-content/75">This index holds records; this page number is just past its end.</p>
+				<p class="li-oor-sub">This index holds records; this page number is just past its end.</p>
 			} else {
-				<p class="text-sm text-base-content/75">This index holds no records in the pinned export; page 1 is the only valid page.</p>
+				<p class="li-oor-sub">This index holds no records in the pinned export; page 1 is the only valid page.</p>
 			}
 			<p>
-				<a class="link link-primary" href={ templ.SafeURL(validHref) }>
+				<a class="link link-primary btn ghost" href={ templ.SafeURL(validHref) }>
 					if hasRecords {
 						Go to the last page ({ fmt.Sprintf("%d", lastPage) })
 					} else {
@@ -37,15 +32,9 @@ templ OutOfRangePage(meta render.PageMeta, kind string, title string, page int, 
 }
 
 // layerIndexStyle carries page-scoped table/cell layout for the layer indexes
-// (vendors, trainers, rares). The shared app.css has no rules for the
-// .sources-table semantic hook, so cells used to glue together in the rendered
-// table; these rules give clean hairlines, cell rhythm, aligned numerics and a
-// responsive hide for tertiary columns without touching global CSS.
-//
-// The S4 A block at the end is the owner-locked shared unframed index pattern
-// (2026-12-30): an unframed .idx-wrap, a single .bfilters-clean filter card
-// with label-above-control fields, the mint Filter button on the control
-// baseline, and the clean hairline .res-t table with id-inline mono spans.
+// (vendors, trainers, rares) and trainer/rare detail surfaces. The legacy S4
+// rules are kept verbatim for hook/CSS-literal pins, with Spellbook Pages
+// (Night) overrides appended after them so computed styles use house tokens.
 templ layerIndexStyle() {
 	<style type="text/css">
 		.li-table { width: 100%; border-collapse: collapse; }
@@ -121,6 +110,172 @@ templ layerIndexStyle() {
 		@media (max-width: 639px) {
 			.res-t .col-spawn { display: none; }
 		}
+
+		/* Spellbook Pages (Night) overrides — appended after legacy rules so
+		   hook and CSS-literal pins stay present while Night tokens win. */
+		.sp .li-surface { min-width: 0; max-width: 100%; color: var(--ink); font-family: var(--serif); overflow-wrap: break-word; }
+		.sp .li-surface .cols > .main,
+		.sp .li-surface .cols > .margin { min-width: 0; max-width: 100%; }
+		.sp .li-surface h3 { overflow-wrap: break-word; }
+		.sp .li-surface h1, .sp .idx-head h1 { font-family: var(--serif); font-size: 38px; font-weight: 700; line-height: 1.08; letter-spacing: -.01em; color: var(--ink); margin: 0 0 8px; max-width: 900px; }
+		.sp .li-surface .idx-head { display: block; margin: 0 0 12px; }
+		.sp .li-surface p.sources-lead { margin: 6px 0 0; max-width: 72ch; font-family: var(--serif); font-size: 17px; line-height: 1.5; color: var(--ink); overflow-wrap: break-word; }
+		.sp .li-surface .krow { font-family: var(--sans); font-size: 12px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; color: var(--ink-2); margin: 4px 0 10px; overflow-wrap: break-word; }
+		.sp .li-surface .lead { font-family: var(--serif); font-size: 18px; line-height: 1.5; max-width: 70ch; color: var(--ink); margin: 8px 0 12px; overflow-wrap: break-word; }
+		.sp .li-surface .meta { font-family: var(--sans); font-size: 13px; color: var(--ink-2); display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; margin: 6px 0; }
+		.sp .li-surface .meta a { color: var(--link); text-decoration: underline; text-decoration-color: rgba(227,199,148,.4); text-underline-offset: 3px; }
+		.sp .li-surface .rule { display: block; height: 1px; background: linear-gradient(90deg, var(--gold), #7d6a45 55%, rgba(201,168,106,0)); margin: 14px 0 18px; border: none; }
+		.sp .li-surface .li-links { margin: 10px 0 0; font-size: 13px; }
+		.sp .li-surface p.text-xs, .sp .li-surface td.text-xs { color: var(--ink-2); font-size: 12px; }
+		.sp .li-surface p.li-kv-meta { color: var(--ink-2); }
+		.sp .li-surface .empty-note { font-family: var(--serif); font-size: 15px; color: var(--ink-2); }
+		.sp form.bfilters.bfilters-clean { margin: 12px 0 14px; padding: 12px 14px; background-color: #1b1610; border: 1px solid var(--rule); border-radius: 3px; display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: flex-end; }
+		.sp form.bfilters-clean .fg-col { display: flex; flex-direction: column; gap: 4px; min-width: 0; flex: 0 1 210px; max-width: 100%; }
+		.sp form.bfilters-clean .fg-col.grow { flex: 1 1 240px; min-width: 160px; }
+		.sp form.bfilters-clean .fg-col > span { font-family: var(--sans); font-size: 12px; font-weight: 700; line-height: 1.3; color: var(--ink-2); text-transform: uppercase; letter-spacing: .08em; }
+		.sp form.bfilters-clean .fg-col input,
+		.sp form.bfilters-clean .fg-col select { width: 100%; min-width: 0; max-width: 100%; height: 38px; min-height: 38px; margin: 0; padding: 6px 10px; background-color: #241c14; border: 1px solid var(--rule-2); border-radius: 2px; color: var(--ink); font-family: var(--sans); font-size: 13px; line-height: 1.2; box-shadow: none; }
+		.sp form.bfilters-clean .fg-col input::placeholder { color: var(--ink-3); opacity: 1; }
+		.sp form.bfilters-clean .fg-col input:focus-visible,
+		.sp form.bfilters-clean .fg-col select:focus-visible { outline: 2px solid var(--gold); outline-offset: 1px; border-color: var(--gold); }
+		.sp form.bfilters-clean .bf-btn,
+		.sp form.bfilters-clean button.bf-btn { height: 38px; min-height: 38px; padding: 0 18px; background-color: var(--ox); background-image: none; border: 1px solid #5c1f12; border-radius: 3px; color: #f6e9d4; font-family: var(--sans); font-size: 13px; font-weight: 700; line-height: 1.2; cursor: pointer; box-shadow: none; }
+		.sp form.bfilters-clean .bf-btn:hover { background-color: #b04328; color: #f6e9d4; border-color: var(--gold); }
+		.sp form.bfilters-clean .bf-btn:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+		.sp form.bfilters-clean .bf-clear { display: inline-flex; align-items: center; min-height: 38px; height: auto; font-family: var(--sans); font-size: 13px; color: var(--link); text-decoration: underline; text-underline-offset: 3px; white-space: nowrap; }
+		.sp details.scope-det { margin: 0 0 12px; font-family: var(--sans); font-size: 13px; color: var(--ink-2); }
+		.sp details.scope-det > summary { display: inline-block; cursor: pointer; font-family: var(--sans); font-size: 12px; line-height: 1.4; color: var(--ink-2); min-height: 24px; }
+		.sp details.scope-det p { margin: 6px 0 0; max-width: 76ch; font-family: var(--sans); font-size: 13px; line-height: 1.5; color: var(--ink-2); }
+		.sp details.li-details { margin-top: 18px; font-family: var(--sans); font-size: 13px; color: var(--ink-2); border-top: 1px solid var(--rule); padding-top: 10px; }
+		.sp details.li-details > summary { cursor: pointer; font-family: var(--sans); font-size: 13px; color: var(--link); min-height: 24px; }
+		.sp details.li-details .li-detail-item { border-bottom: 1px dotted var(--rule); padding-bottom: 8px; min-width: 0; }
+		.sp details.li-details .li-detail-name { font-family: var(--serif); font-size: 14.5px; font-weight: 600; line-height: 1.4; color: var(--ink); overflow-wrap: anywhere; }
+		.sp details.li-details .li-kv dt { font-family: var(--sans); font-size: 12px; font-weight: 600; line-height: 1.4; color: var(--ink-2); overflow-wrap: anywhere; }
+		.sp details.li-details .li-kv dd { font-family: var(--mono); font-size: 12px; line-height: 1.4; color: var(--ink); margin: 0; text-align: left; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; min-width: 0; }
+		.sp details.li-fold { margin: 10px 0 14px; font-family: var(--sans); font-size: 13px; color: var(--ink-2); }
+		.sp details.li-fold > summary { cursor: pointer; font-family: var(--sans); font-size: 13px; color: var(--link); min-height: 26px; }
+		.sp details.li-fold p { font-size: 12.5px; line-height: 1.5; color: var(--ink-2); }
+		.sp table.sources-table.grid,
+		.sp table.rare-index-table.grid,
+		.sp table.rare-points-table.grid,
+		.sp table.li-detail-grid { width: 100%; max-width: 100%; border-collapse: collapse; table-layout: auto; background-color: transparent; background-image: none; border: none; border-radius: 0; box-shadow: none; }
+		.sp table.sources-table.grid th,
+		.sp table.rare-index-table.grid th,
+		.sp table.rare-points-table.grid th,
+		.sp table.li-detail-grid th { padding: 7px 10px 7px 0; border: none; border-bottom: 1px solid var(--rule-2); background-color: transparent; background-image: none; font-family: var(--sans); font-size: 12px; font-weight: 700; line-height: 1.3; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-2); text-align: left; white-space: nowrap; }
+		.sp table.sources-table.grid td,
+		.sp table.rare-index-table.grid td,
+		.sp table.rare-points-table.grid td,
+		.sp table.li-detail-grid td { padding: 8px 10px 8px 0; border: none; border-bottom: 1px dotted var(--rule); background-color: transparent; font-family: var(--serif); font-size: 14.5px; line-height: 1.45; color: var(--ink); text-align: left; vertical-align: top; overflow-wrap: break-word; word-break: normal; }
+		.sp table.sources-table.grid th:last-child,
+		.sp table.sources-table.grid td:last-child,
+		.sp table.rare-index-table.grid th:last-child,
+		.sp table.rare-index-table.grid td:last-child,
+		.sp table.rare-points-table.grid th:last-child,
+		.sp table.rare-points-table.grid td:last-child,
+		.sp table.li-detail-grid th:last-child,
+		.sp table.li-detail-grid td:last-child { padding-right: 0; }
+		.sp table.sources-table.grid tbody tr:last-child td,
+		.sp table.rare-index-table.grid tbody tr:last-child td,
+		.sp table.rare-points-table.grid tbody tr:last-child td,
+		.sp table.li-detail-grid tbody tr:last-child td { border-bottom: 0; }
+		.sp table.sources-table.grid tbody tr:hover td,
+		.sp table.rare-index-table.grid tbody tr:hover td,
+		.sp table.rare-points-table.grid tbody tr:hover td,
+		.sp table.li-detail-grid.grid tbody tr:nth-child(even) td,
+		.sp table.li-detail-grid.grid tbody tr:nth-child(odd) td,
+		.sp table.li-detail-grid.grid tbody tr:hover td { background-color: transparent; }
+		.sp table.li-detail-grid.grid tbody tr:hover td { background-color: rgba(201,168,106,.045); }
+		.sp table.sources-table.grid th.items-h,
+		.sp table.sources-table.grid td.items-h,
+		.sp table.sources-table.grid th.li-num,
+		.sp table.sources-table.grid td.li-num,
+		.sp table.rare-index-table.grid th.num-c,
+		.sp table.rare-index-table.grid td.num-c,
+		.sp table.rare-index-table.grid th.li-num,
+		.sp table.rare-index-table.grid td.li-num,
+		.sp table.rare-index-table.grid td.spawn-c,
+		.sp table.rare-points-table.grid td.num,
+		.sp table.li-detail-grid td.num,
+		.sp table.li-detail-grid th.num { text-align: right; font-variant-numeric: tabular-nums; }
+		.sp table.grid td.font-mono { font-family: var(--mono); font-size: 13px; font-variant-numeric: tabular-nums; }
+		.sp table.sources-table.grid td.seen-c { color: var(--ink-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+		.sp table.sources-table.grid .id-inline,
+		.sp table.rare-index-table.grid .id-inline { font-family: var(--mono); font-size: 12px; color: var(--ink-2); margin-left: 6px; white-space: nowrap; }
+		.sp table.sources-table.grid .miss-txt,
+		.sp table.rare-index-table.grid .miss-txt { font-size: 12px; font-style: normal; color: var(--ink-2); }
+		.sp table.rare-fields-table { width: 100%; border-collapse: collapse; background: transparent; }
+		.sp table.rare-fields-table th { width: 38%; padding: 7px 10px 7px 0; border: none; border-bottom: 1px dotted var(--rule); font-family: var(--sans); font-size: 12px; font-weight: 600; letter-spacing: .04em; color: var(--ink-2); text-align: left; vertical-align: top; background: transparent; }
+		.sp table.rare-fields-table td { padding: 7px 0; border: none; border-bottom: 1px dotted var(--rule); font-family: var(--serif); font-size: 14.5px; color: var(--ink); background: transparent; overflow-wrap: anywhere; }
+		.sp .cols .margin section { margin-bottom: 18px; }
+		.sp .cols .margin .kv { font-size: 14px; }
+		.sp .cols .margin .kv span:first-child { color: var(--ink-2); font-family: var(--sans); font-size: 12px; text-transform: uppercase; letter-spacing: .06em; }
+		.sp .li-pos-list { list-style: none; margin: 8px 0 0; padding: 0; font-family: var(--serif); font-size: 14.5px; line-height: 1.5; color: var(--ink); }
+		.sp .li-pos-list li { font-size: 14.5px; line-height: 1.5; padding: 5px 0; border-bottom: 1px dotted var(--rule); overflow-wrap: anywhere; }
+		.sp .li-pos-list .font-mono { font-family: var(--mono); font-size: 12.5px; color: var(--ink-2); }
+		.sp .li-sec { margin: 0 0 20px; min-width: 0; }
+		.sp .li-sec h3 { font-family: var(--serif); font-size: 18px; font-weight: 600; color: var(--ink); margin: 16px 0 6px; }
+		.sp .li-sec ul { font-size: 14.5px; line-height: 1.5; color: var(--ink); }
+		.sp .li-sec ul li { font-size: 14.5px; line-height: 1.5; }
+		.sp p.rmeta { margin: 14px 0 0; font-family: var(--sans); font-size: 13px; color: var(--ink-2); }
+		.sp p.rmeta strong { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
+		.sp .li-surface p.count.li-count { margin: 10px 0 12px; font-family: var(--mono); font-size: 13px; line-height: 1.5; color: var(--ink-2); overflow-wrap: break-word; }
+		.sp .li-surface p.count.li-count b { color: var(--ink); font-weight: 600; }
+		.sp .pfoot { margin-top: 14px; border-top: 1px solid var(--rule); padding-top: 10px; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; font-family: var(--sans); font-size: 13px; color: var(--ink-2); }
+		.sp .pfoot .pager, .sp .pfoot nav[aria-label="Pages"] { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; font-family: var(--sans); font-size: 13px; color: var(--ink-2); }
+		.sp .pfoot .pager a, .sp .pfoot nav[aria-label="Pages"] a { display: inline-block; border: 1px solid var(--rule-2); background-color: #1b1610; color: var(--ink); border-radius: 3px; padding: 6px 12px; font-family: var(--sans); font-size: 13px; font-weight: 600; text-decoration: none; box-shadow: none; min-height: 32px; box-sizing: border-box; }
+		.sp .pfoot .pager a:hover, .sp .pfoot nav[aria-label="Pages"] a:hover { border-color: var(--gold); color: var(--gold-2); text-decoration: none; }
+		.sp .li-empty { margin: 14px 0; padding: 14px 0; font-family: var(--sans); font-size: 14px; color: var(--ink-2); }
+		.sp .li-empty p { margin: 0 0 12px; font-family: var(--serif); font-size: 16px; color: var(--ink); }
+		.sp .li-empty .chips, .sp .li-empty-chips { margin-top: 14px; }
+		.sp .li-missing { margin: 14px 0; font-family: var(--serif); font-size: 16px; color: var(--note); }
+		.sp .li-missing b { font-family: var(--sans); font-size: 12px; text-transform: uppercase; letter-spacing: .08em; }
+		.sp .li-oor-sub { font-family: var(--serif); font-size: 15px; color: var(--ink-2); margin: 6px 0; }
+		.sp .li-empty-state { margin: 14px 0; padding: 16px 18px; border: 1px solid var(--rule); border-radius: 3px; background-color: #1b1610; }
+		.sp .li-empty-state h2 { font-family: var(--serif); font-size: 19px; font-weight: 600; color: var(--ink); margin: 0 0 6px; text-transform: none; letter-spacing: 0; }
+		.sp .li-empty-state p { font-family: var(--serif); font-size: 14.5px; line-height: 1.5; color: var(--ink-2); margin: 0 0 6px; max-width: 62ch; }
+		.sp .li-empty-state .btn { margin-top: 8px; }
+		.sp .li-div-note { margin-top: 22px; }
+		.sp .li-div-note p { font-family: var(--serif); font-size: 14.5px; line-height: 1.5; color: var(--ink-2); margin: 0 0 8px; overflow-wrap: break-word; }
+		.sp .zonename { color: var(--ink); }
+		@media (max-width: 1000px) {
+			.sp .li-surface .cols { align-items: stretch; }
+			.sp .li-surface .cols > .main,
+			.sp .li-surface .cols > .margin { width: 100%; min-width: 0; max-width: 100%; }
+		}
+		@media (max-width: 767px) {
+			.sp .li-surface h1, .sp .idx-head h1 { font-size: 30px; }
+			.sp table.sources-table.grid th,
+			.sp table.rare-index-table.grid th,
+			.sp table.rare-points-table.grid th { white-space: normal; padding: 7px 8px 7px 0; }
+			.sp table.sources-table.grid td,
+			.sp table.rare-index-table.grid td,
+			.sp table.rare-points-table.grid td { padding: 8px 8px 8px 0; font-size: 14px; }
+			.sp table.li-detail-grid.grid { table-layout: fixed; width: 100%; max-width: 100%; }
+			.sp table.li-detail-grid.grid th { white-space: normal; text-transform: none; letter-spacing: .01em; padding: 7px 4px 7px 0; overflow-wrap: break-word; }
+			.sp table.li-detail-grid.grid td { padding: 7px 4px 7px 0; font-size: 13px; overflow-wrap: break-word; }
+			#eg-recorded table.li-detail-grid th:nth-child(1) { width: 19%; }
+			#eg-recorded table.li-detail-grid th:nth-child(2) { width: 12%; }
+			#eg-recorded table.li-detail-grid th:nth-child(3) { width: 13%; }
+			#eg-recorded table.li-detail-grid th:nth-child(4) { width: 19%; }
+			#eg-recorded table.li-detail-grid th:nth-child(5) { width: 19%; }
+			#eg-recorded table.li-detail-grid th:nth-child(6) { width: 18%; }
+			#cjber-class table.li-detail-grid th:nth-child(1) { width: 40%; }
+			#cjber-class table.li-detail-grid th:nth-child(2) { width: 18%; }
+			#cjber-class table.li-detail-grid th:nth-child(3) { width: 20%; }
+			#cjber-class table.li-detail-grid th:nth-child(4) { width: 22%; }
+			#cjber-sets table.li-detail-grid th:nth-child(1) { width: 28%; }
+			#cjber-sets table.li-detail-grid th:nth-child(2) { width: 14%; }
+			#cjber-sets table.li-detail-grid th:nth-child(3) { width: 17%; }
+			#cjber-sets table.li-detail-grid th:nth-child(4) { width: 17%; }
+			#cjber-sets table.li-detail-grid th:nth-child(5) { width: 24%; }
+			.sp table.grid .col-seen, .sp table.grid .col-zone { display: none; }
+			.sp table.vendors-idx-table.grid .col-vendor-items { display: none; }
+			.sp table.sources-table.grid th.li-num { white-space: nowrap; }
+			.sp form.bfilters-clean .fg-col,
+			.sp form.bfilters-clean .fg-col.grow { flex: 1 1 100%; min-width: 0; width: 100%; }
+			.sp .cols .margin { min-width: 0; }
+		}
 	</style>
 }
 
@@ -155,28 +310,20 @@ templ layerIndexHistorySync() {
 templ LayerPage(vm IndexVM) {
 	@render.Shell(vm.Meta) {
 		@layerIndexStyle()
-		<div class="wrap-detail space-y-4">
-			<nav class="breadcrumbs text-xs text-base-content/70" aria-label="Breadcrumb">
-				<ul>
-					<li><a href="/">Home</a></li>
-					<li>{ vm.Title }</li>
-				</ul>
-			</nav>
+		<div class="li-surface li-browse">
 			if vm.Unavailable {
-				<h1 class="text-2xl font-semibold tracking-tight">{ vm.Title }</h1>
-				<div class="missing-note">
+				<h1>{ vm.Title }</h1>
+				<div class="li-missing missing-note">
 					<p><b>{ vm.UnavailableCode }</b> — { vm.UnavailableMsg }</p>
 				</div>
 			} else {
 				<div class="idx-wrap">
 					<div class="idx-head">
-						<div>
-							<h1>{ vm.Title }</h1>
-							<p class="sources-lead idx-sub">{ vm.Lead }</p>
-						</div>
+						<h1>{ vm.Title }</h1>
+						<p class="sources-lead lead">{ vm.Lead }</p>
 					</div>
 					<form
-						class="bfilters bfilters-clean"
+						class="bfilters bfilters-clean filters"
 						method="get"
 						action={ templ.SafeURL("/" + vm.Kind) }
 						hx-get={ templ.SafeURL("/" + vm.Kind) }
@@ -227,52 +374,32 @@ templ LayerPage(vm IndexVM) {
 					<details class="scope-det">
 						<summary>Counts &amp; scope</summary>
 						if vm.Kind == "trainers" {
-							<p>Filter values are unchanged; zone labels are the held client map names. Class names render in plain case. “Not recorded” marks a class the held lists do not carry, and “Not observed” marks a trainer with no player-observed date. Layer attribution and per-row details are inside “How this is counted” below.</p>
+							<p>Class names render in plain case. “Not recorded” marks a class the lists do not carry, and “Not observed” marks a trainer with no recorded last-seen date. Class and set counts overlap; set membership is class-level, not a per-trainer spell list.</p>
 						} else {
-							<p>One row per vendor with recorded player-observed stock — not every vendor in the client. “Items” counts the distinct items recorded for that vendor. Layer attribution and per-row counting details are inside “How this is counted” below.</p>
+							<p>One row per vendor with recorded player-observed stock — not every vendor in the game. “Items” counts the distinct items recorded for that vendor. Stock-entry and seen counts sit in Row details below.</p>
 						}
 					</details>
 					@BrowseResults(vm)
-					if len(vm.Notes) > 0 || vm.Attribution != "" || vm.ProvenanceLead != "" || len(vm.DetailHeaders) > 0 || vm.Meta.Build != "" {
-						<details class="text-sm li-details">
-							<summary>How this is counted</summary>
-							if vm.ProvenanceLead != "" {
-								<p class="text-xs text-base-content/70">{ vm.ProvenanceLead }</p>
-							}
-							if vm.Attribution != "" {
-								<p class="sources-attr text-xs text-base-content/70">{ vm.Attribution }</p>
-							}
-							if len(vm.Notes) > 0 {
-								<table class="provt text-xs">
-									<tbody>
-										for _, note := range vm.Notes {
-											<tr><th>{ note[0] }</th><td>{ note[1] }</td></tr>
-										}
-									</tbody>
-								</table>
-							}
-							if vm.Meta.Build != "" {
-								<p class="text-xs text-base-content/70">Pinned build { vm.Meta.Build }.</p>
-							}
-							if len(vm.DetailHeaders) > 0 && len(vm.Rows) > 0 {
-								<div class="li-detail-list">
-									for _, row := range vm.Rows {
-										<div class="li-detail-item">
-											<div class="li-detail-name">{ row.Name }</div>
-											<dl class="li-kv">
-												for i, h := range vm.DetailHeaders {
-													<dt>{ h }</dt>
-													if i < len(row.DetailCells) {
-														<dd>{ row.DetailCells[i] }</dd>
-													} else {
-														<dd>—</dd>
-													}
+					if len(vm.DetailHeaders) > 0 && len(vm.Rows) > 0 {
+						<details class="li-details">
+							<summary>Row details</summary>
+							<div class="li-detail-list">
+								for _, row := range vm.Rows {
+									<div class="li-detail-item">
+										<div class="li-detail-name">{ row.Name }</div>
+										<dl class="li-kv">
+											for i, h := range vm.DetailHeaders {
+												<dt>{ h }</dt>
+												if i < len(row.DetailCells) {
+													<dd>{ row.DetailCells[i] }</dd>
+												} else {
+													<dd>—</dd>
 												}
-											</dl>
-										</div>
-									}
-								</div>
-							}
+											}
+										</dl>
+									</div>
+								}
+							</div>
 						</details>
 					}
 				</div>
@@ -300,7 +427,7 @@ templ BrowseResultsFragment(vm IndexVM) {
 // BrowseResults is the #browse-results fragment swapped by house bfilters and
 // pagination htmx requests.
 templ BrowseResults(vm IndexVM) {
-	<div id="browse-results" class="space-y-4">
+	<div id="browse-results" class="li-results">
 		if len(vm.Rows) > 0 {
 			<div class="sources-tablewrap" style="overflow-x: auto; max-width: 100%;">
 				<table class={ indexTableClass(vm) }>
@@ -330,21 +457,34 @@ templ BrowseResults(vm IndexVM) {
 					</tbody>
 				</table>
 			</div>
-			<p class="rmeta rmeta-line">
+			<p class="rmeta">
 				Showing <strong>{ render.FormatInt(vm.Start) }–{ render.FormatInt(vm.End) }</strong> of <strong>{ render.FormatInt(vm.Total) }</strong> results
 			</p>
-			<nav class="pager flex items-center gap-3 text-xs" aria-label="Index pages">
-				if vm.PrevHref != "" {
-					<a class="btn btn-xs btn-outline border-neutral text-xs" rel="prev" href={ templ.SafeURL(vm.PrevHref) }>‹ Previous</a>
+			<div class="pfoot">
+				<span>Page { fmt.Sprintf("%d", vm.Page) } of { fmt.Sprintf("%d", indexLastPage(vm.Total, vm.PageSize)) }</span>
+				if vm.PrevHref != "" || vm.NextHref != "" {
+					<nav class="pager" aria-label="Index pages">
+						if vm.PrevHref != "" {
+							<a rel="prev" href={ templ.SafeURL(vm.PrevHref) }>‹ Previous</a>
+						}
+						if vm.NextHref != "" {
+							<a rel="next" href={ templ.SafeURL(vm.NextHref) }>Next ›</a>
+						}
+					</nav>
 				}
-				if vm.NextHref != "" {
-					<a class="btn btn-xs btn-outline border-neutral text-xs" rel="next" href={ templ.SafeURL(vm.NextHref) }>Next ›</a>
-				}
-			</nav>
+			</div>
 		} else if vm.HasFilters {
-			<p class="empty-note text-sm text-base-content/70">No { vm.Kind } match these filters.</p>
+			<div class="li-empty">
+				<p class="empty-note">No { vm.Kind } match these filters.</p>
+				<a class="btn ghost" href={ templ.SafeURL("/" + vm.Kind) }>Clear filters</a>
+				<div class="chips li-empty-chips">
+					<a class="chip" href="/vendors">Vendors</a>
+					<a class="chip" href="/trainers">Trainers</a>
+					<a class="chip" href="/rares">Rares</a>
+				</div>
+			</div>
 		} else {
-			<p class="empty-note text-sm text-base-content/70">No { vm.Kind } in this index.</p>
+			<p class="empty-note li-empty">No { vm.Kind } in this index.</p>
 		}
 	</div>
 }
