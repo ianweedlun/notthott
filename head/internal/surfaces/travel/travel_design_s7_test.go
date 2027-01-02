@@ -9,10 +9,11 @@ import (
 	"github.com/ianweedlun/notthott/head/internal/semtest"
 )
 
-// Locked S7 B (owner-locked 2026-12-30): /travel is a side-by-side route
-// finder + measured durations pair above a clean unframed Flight points &
-// routes table. These assertions are equal-or-stricter additions: the four
-// legacy travel test files stay byte-identical and keep passing.
+// Spellbook Pages (Night): /travel is a house browse index with the route
+// finder + measured durations pair above the Flight points & routes table.
+// These assertions keep the functional hooks (picker form, summary card,
+// headers, cell text, mobile 390 column classes) intact while pinning the
+// house wrapper, dateline, filter bar and scoped Night CSS.
 func TestS7BTravelSideBySideFinderLayout(t *testing.T) {
 	s := sampleStub()
 	rec := doBrowse(t, "/travel", s)
@@ -22,25 +23,34 @@ func TestS7BTravelSideBySideFinderLayout(t *testing.T) {
 	body := rec.Body.String()
 	doc := semtest.ParseHTML(t, body)
 
-	// Header card (.zhead) holds the live h1 and summary line verbatim.
-	zhead := doc.Find(".zhead.tv-zhead")
-	if zhead.Length() != 1 {
-		t.Fatalf(".zhead.tv-zhead count = %d, want 1", zhead.Length())
+	// House browse wrapper, h1, dateline and live summary line verbatim.
+	wrap := doc.Find(".w4b-travel.w4b-browse")
+	if wrap.Length() != 1 {
+		t.Fatalf(".w4b-travel.w4b-browse count = %d, want 1", wrap.Length())
 	}
-	if got := strings.TrimSpace(zhead.Find("h1").First().Text()); got != "Flight points" {
-		t.Errorf("header h1 = %q, want Flight points", got)
+	if got := strings.TrimSpace(wrap.Find("h1").First().Text()); got != "Travel" {
+		t.Errorf("header h1 = %q, want Travel", got)
+	}
+	if doc.Find("h1 + .krow").Length() != 1 {
+		t.Errorf("missing .krow dateline directly after h1")
+	}
+	if got := strings.TrimSpace(doc.Find(".krow").First().Text()); got != "Browse · Travel" {
+		t.Errorf("dateline = %q, want Browse · Travel", got)
+	}
+	if doc.Find(".w4b-travel hr.rule").Length() != 1 {
+		t.Errorf("missing house gold rule under header")
 	}
 	if !strings.Contains(body, `<strong>56</strong> flight points · <strong>7</strong> flight routes — ticket prices shown in silver and gold.`) {
 		t.Error("header summary line lost its exact live markup")
 	}
 
 	// Side-by-side pair: Finder card on the left, Measured durations on the right.
-	split := doc.Find(".map-split-b.tv-split")
+	split := doc.Find(".w4b-travel-split.tv-split")
 	if split.Length() != 1 {
-		t.Fatalf(".map-split-b.tv-split count = %d, want 1", split.Length())
+		t.Fatalf(".w4b-travel-split.tv-split count = %d, want 1", split.Length())
 	}
 	if got := split.Children().Length(); got != 2 {
-		t.Fatalf(".map-split-b.tv-split children = %d, want 2 columns", got)
+		t.Fatalf(".w4b-travel-split children = %d, want 2 columns", got)
 	}
 	finder := split.Children().First()
 	if !finder.HasClass("tv-finder") || finder.Find("h2.tv-h2").Length() != 1 {
@@ -100,6 +110,9 @@ func TestS7BTravelSideBySideFinderLayout(t *testing.T) {
 	if got := strings.TrimSpace(form.Find(`button[type="submit"]`).Text()); got != "Find flight time" {
 		t.Errorf("picker submit button = %q, want Find flight time", got)
 	}
+	if n := form.Find(`button[type="submit"].btn`).Length(); n != 1 {
+		t.Errorf("picker submit button missing house .btn class: %d", n)
+	}
 
 	// Selection round-trip on /travel?from=2&to=4 (hermetic summary unavailable
 	// still renders the finder and preserves the chosen options).
@@ -137,18 +150,18 @@ func TestS7BTravelSideBySideFinderLayout(t *testing.T) {
 		t.Errorf("page-wide form.flight-picker count = %d, want 1", got)
 	}
 
-	// Flight points & routes section: clean card, one unframed filter form,
-	// 5 headers and 5 cells per row with the mobile-hidden columns in the DOM.
+	// Flight points & routes section: one filter bar, 5 headers and 5 cells per
+	// row with the 390px-hidden columns in the DOM.
 	pts := doc.Find("section#flight-points")
-	if pts.Length() != 1 || !pts.HasClass("tv-card") {
-		t.Fatalf("section#flight-points card count/class wrong: %d", pts.Length())
+	if pts.Length() != 1 || !pts.HasClass("w4b-points") {
+		t.Fatalf("section#flight-points count/class wrong: %d", pts.Length())
 	}
 	if got := strings.TrimSpace(pts.Find("h2").First().Text()); got != "Flight points & routes" {
 		t.Errorf("points h2 = %q, want Flight points & routes", got)
 	}
-	filter := pts.Find("form.bfilters.bfilters-clean")
+	filter := pts.Find("form.bfilters.bfilters-clean.filters")
 	if filter.Length() != 1 {
-		t.Fatalf("form.bfilters.bfilters-clean count = %d, want 1", filter.Length())
+		t.Fatalf("form.bfilters.bfilters-clean.filters count = %d, want 1", filter.Length())
 	}
 	if got, _ := filter.Attr("action"); got != "/travel" {
 		t.Errorf("filter action = %q, want /travel", got)
@@ -166,6 +179,9 @@ func TestS7BTravelSideBySideFinderLayout(t *testing.T) {
 	if got := strings.TrimSpace(filter.Find("button.bf-btn").Text()); got != "Filter" {
 		t.Errorf("filter button = %q, want Filter", got)
 	}
+	if got := filter.Find("button.bf-btn.btn").Length(); got != 1 {
+		t.Errorf("filter button missing house .btn class: %d", got)
+	}
 
 	var heads []string
 	pts.Find("table.travel-table thead th").Each(func(_ int, th *goquery.Selection) {
@@ -174,11 +190,14 @@ func TestS7BTravelSideBySideFinderLayout(t *testing.T) {
 	if got := strings.Join(heads, "|"); got != "Flight point|Continent|Outbound|Inbound|Ticket price" {
 		t.Errorf("travel table headers = %q, want Flight point|Continent|Outbound|Inbound|Ticket price", got)
 	}
-	if n := pts.Find(`table.travel-table thead th.col-cont`).Length(); n != 1 {
-		t.Errorf("Continent th.col-cont count = %d, want 1", n)
+	if n := pts.Find(`table.travel-table thead th.col-from`).Length(); n != 1 {
+		t.Errorf("Outbound th.col-from count = %d, want 1", n)
 	}
-	if n := pts.Find(`table.travel-table thead th.col-out`).Length(); n != 1 {
-		t.Errorf("Outbound th.col-out count = %d, want 1", n)
+	if n := pts.Find(`table.travel-table thead th.col-to`).Length(); n != 1 {
+		t.Errorf("Inbound th.col-to count = %d, want 1", n)
+	}
+	if n := pts.Find(`table.travel-table thead th.col-cost`).Length(); n != 1 {
+		t.Errorf("Ticket price th.col-cost count = %d, want 1", n)
 	}
 	rows := pts.Find("tr.travel-row")
 	if rows.Length() != 50 {
@@ -188,32 +207,39 @@ func TestS7BTravelSideBySideFinderLayout(t *testing.T) {
 		if got := tr.Find("td").Length(); got != 5 {
 			t.Errorf("row %d td count = %d, want 5 (mobile-hidden columns stay in DOM)", i, got)
 		}
-		if got := tr.Find("td.col-cont").Length(); got != 1 {
-			t.Errorf("row %d td.col-cont count = %d, want 1", i, got)
+		if got := tr.Find("td.col-from").Length(); got != 1 {
+			t.Errorf("row %d td.col-from count = %d, want 1", i, got)
 		}
-		if got := tr.Find("td.col-out").Length(); got != 1 {
-			t.Errorf("row %d td.col-out count = %d, want 1", i, got)
+		if got := tr.Find("td.col-to").Length(); got != 1 {
+			t.Errorf("row %d td.col-to count = %d, want 1", i, got)
+		}
+		if got := tr.Find("td.col-cost").Length(); got != 1 {
+			t.Errorf("row %d td.col-cost count = %d, want 1", i, got)
 		}
 	})
 	// PR #590 fare cell markup stays verbatim.
 	if got := strings.TrimSpace(rows.First().Find("span.cost-range").Text()); got != "0c–1s 10c" {
 		t.Errorf("first row fare cell = %q, want 0c–1s 10c", got)
 	}
+	if got := doc.Find("table.travel-table.grid").Length(); got != 1 {
+		t.Errorf("travel table missing house .grid class: %d", got)
+	}
 
-	// Scoped CSS markers for the locked layout.
+	// Scoped CSS markers for the house layout.
 	for _, css := range []string{
-		".map-split-b.tv-split { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); gap: 16px; align-items: start; }",
-		"@media (max-width: 1023px) { .map-split-b.tv-split { grid-template-columns: minmax(0, 1fr); gap: 14px; } }",
-		".tv-finder form.flight-picker { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: end;",
-		"table.travel-table .col-cont, table.travel-table .col-out { display: none; }",
-		"details.tv-prov-details",
-		"#5eb98a",
+		".w4b-travel .w4b-travel-split { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); gap: 20px; align-items: start; margin: 0 0 22px; }",
+		"@media (max-width: 1023px) { .w4b-travel .w4b-travel-split { grid-template-columns: minmax(0, 1fr); gap: 14px; } }",
+		".w4b-travel .tv-finder form.flight-picker { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: end;",
+		"@media (max-width: 767px) {",
+		".col-cost { display: none; }",
+		".w4b-travel .rmeta strong { color: var(--ink); font-weight: 600; }",
+		"var(--link)",
 	} {
 		if !strings.Contains(body, css) {
-			t.Errorf("/travel missing scoped S7 CSS %q", css)
+			t.Errorf("/travel missing scoped house CSS %q", css)
 		}
 	}
-	for _, banned := range []string{"preview-bar", "data-view-panel", "data-v=", "break-all"} {
+	for _, banned := range []string{"preview-bar", "data-view-panel", "data-v=", "break-all", "#5eb98a", "Travel data sources and provenance"} {
 		if strings.Contains(body, banned) {
 			t.Errorf("/travel contains banned marker %q", banned)
 		}

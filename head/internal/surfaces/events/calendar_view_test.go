@@ -385,14 +385,14 @@ func TestCalendarTodayHighlightAndRunningNow(t *testing.T) {
 		t.Errorf("today cell date = %q, want 2026-12-30", iso)
 	}
 	style, _ := today.Attr("style")
-	if !strings.Contains(style, "border:1px solid #5eb98a") || !strings.Contains(style, "background:rgba(94,185,138,0.08)") {
+	if !strings.Contains(style, "border:1px solid var(--ox-2)") || !strings.Contains(style, "background:rgba(211,114,88,0.10)") {
 		t.Errorf("today cell inline style = %q, want distinct border + background", style)
 	}
 	other := doc.Find("td.cal-day[data-date='2026-12-29']")
 	if other.AttrOr("data-today", "") != "" {
 		t.Error("non-today cell must not carry data-today")
 	}
-	if strings.Contains(other.AttrOr("style", ""), "rgba(94,185,138,0.08)") {
+	if strings.Contains(other.AttrOr("style", ""), "rgba(211,114,88,0.10)") {
 		t.Error("non-today cell must not share the today background")
 	}
 	nowDots := doc.Find(".cal-now")

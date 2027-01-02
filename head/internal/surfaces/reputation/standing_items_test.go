@@ -379,11 +379,8 @@ func TestFactionStandingItemsLiveParity(t *testing.T) {
 					t.Errorf("caption missing %q: %q", needle, capTxt)
 				}
 			}
-			provTxt := doc.Find("footer .prov-drawer, .prov-drawer").Text()
-			for _, needle := range []string{"client:ItemSparse.MinFactionID", "client:ItemSparse.MinReputation", reputation.StandingItemsClientBuild, "client"} {
-				if !strings.Contains(provTxt, needle) {
-					t.Errorf("provenance drawer missing %q", needle)
-				}
+			if got := doc.Find(".prov-drawer").Length(); got != 0 {
+				t.Errorf("clean UI: .prov-drawer elements present = %d, want 0", got)
 			}
 
 			type htmlPair struct {
