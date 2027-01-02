@@ -284,7 +284,7 @@ func TestItemDiffHTMLBrowseBadgesAndNoVerdict(t *testing.T) {
 func TestItemDiffHTMLDetailBadges(t *testing.T) {
 	f := newItemDiffFixture(t, testLivePin, "k", "wowf-"+testLivePin+".sqlite")
 	// changed detail 102: human "Differs from Classic" badge + field labels visible,
-	// raw field list preserved inside a closed <details>.
+	// raw compared-fields drawer removed under clean single-winner UI.
 	code, raw, doc := itemDiffHTMLGet(t, f, "/items/102", testLivePin)
 	if code != http.StatusOK {
 		t.Fatalf("/items/102 status = %d", code)
@@ -299,8 +299,8 @@ func TestItemDiffHTMLDetailBadges(t *testing.T) {
 	if got := strings.TrimSpace(doc.Find(".item-diff-badge-row").Text()); got != "Differs from Classic: quality, item type" {
 		t.Errorf("detail 102 badge row = %q, want 'Differs from Classic: quality, item type' (no space before colon, no raw snake_case)", got)
 	}
-	if rawDrawer := doc.Find("details.diff-raw-fields"); rawDrawer.Length() != 1 || !strings.Contains(rawDrawer.Text(), "quality, subclass") {
-		t.Errorf("detail 102 raw compared fields missing from <details>: count=%d text=%q", rawDrawer.Length(), rawDrawer.Text())
+	if rawDrawer := doc.Find("details.diff-raw-fields"); rawDrawer.Length() != 0 || strings.Contains(raw, "Compared fields") {
+		t.Errorf("detail 102 still renders Compared fields drawer: count=%d", rawDrawer.Length())
 	}
 	// Clean single-winner UI: diff-status provenance rows no longer render.
 	if strings.Contains(raw, "Diff status:") {

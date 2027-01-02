@@ -303,11 +303,11 @@ func TestSpellTrainerMapAndLabelHygiene(t *testing.T) {
 	if math.Abs(cx/1200*100-22.76) > 0.05 || math.Abs(cy/900*100-14.53) > 0.05 {
 		t.Errorf("trainer pin pct = (%.4f, %.4f), want (22.76, 14.53)", cx/1200*100, cy/900*100)
 	}
-	if !strings.Contains(sec.Text(), "2 mapped of 3 trainers in world:questie") {
+	if !strings.Contains(sec.Text(), "2 of 3 trainers mapped on these maps") {
 		t.Errorf("M of N trainer caption wrong: %q", sec.Text())
 	}
-	if strings.Contains(sec.Text(), "1 pins") {
-		t.Errorf("singular grammar regression '1 pins' present: %q", sec.Text())
+	if strings.Contains(sec.Text(), "world:questie") || strings.Contains(sec.Text(), "1 pins") {
+		t.Errorf("trainer map caption leaked layer provenance or singular grammar regression: %q", sec.Text())
 	}
 	// Label hygiene + <td> values unchanged.
 	if got := strings.TrimSpace(doc.Find("tr[data-field='power_cost'] th").Text()); got != "Power cost" {
@@ -326,11 +326,11 @@ func TestSpellTrainerMapAndLabelHygiene(t *testing.T) {
 	zeroBody := getDetailHTML(t, h, "/spells/11")
 	zeroDoc := semtest.ParseHTML(t, zeroBody)
 	zsec := zeroDoc.Find("section[data-section='spell-trainer-map']")
-	if zsec.Find("img").Length() != 0 || zsec.Find("circle").Length() != 0 || zsec.Find("img[src^='/map-art/']").Length() != 0 {
-		t.Errorf("0-positioned trainer map rendered fake map art")
+	if zsec.Length() != 0 || zeroDoc.Find("img[src^='/map-art/']").Length() != 0 || zeroDoc.Find("circle[data-pin='1']").Length() != 0 {
+		t.Errorf("0-positioned trainer map rendered empty map drawer or fake map art: sections=%d", zsec.Length())
 	}
-	if !strings.Contains(zsec.Text(), "No verified world:questie positions for this spell's recorded trainers") {
-		t.Errorf("missing honest 0-positioned trainer note: %q", zsec.Text())
+	if strings.Contains(zeroBody, "world:questie") {
+		t.Errorf("0-positioned spell page leaked world:questie provenance")
 	}
 }
 
