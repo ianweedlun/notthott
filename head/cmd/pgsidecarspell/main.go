@@ -83,9 +83,30 @@ func runRun(args []string) error {
 	return dumpJSON(map[string]any{"applied": *apply, "tables": results})
 }
 
+func runPeriod(args []string) error {
+	fs := flag.NewFlagSet("period", flag.ContinueOnError)
+	dsn := fs.String("dsn", "", "PostgreSQL DSN (or NOTTHOTT_DSN)")
+	clientPath := fs.String("client-sqlite", pgsidecarspell.DefaultClientSQLite, "Pinned client export (read-only)")
+	apply := fs.Bool("apply", false, "Add effect_aura_period_ms column if missing and write periods (without --apply, read-only match report only)")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	ctx := context.Background()
+	pool, err := openPool(ctx, *dsn)
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+	result, err := pgsidecarspell.PopulateEffectAuraPeriod(ctx, pool, pgsidecarspell.PeriodOptions{ClientPath: *clientPath, Apply: *apply})
+	if err != nil {
+		return err
+	}
+	return dumpJSON(result)
+}
+
 func main() {
 	if len(os.Args) < 2 {
-		fmt.Fprintln(os.Stderr, "usage: pgsidecarspell <ingest|run> [flags]")
+		fmt.Fprintln(os.Stderr, "usage: pgsidecarspell <ingest|run|period> [flags]")
 		os.Exit(2)
 	}
 	var err error
@@ -94,13 +115,16 @@ func main() {
 		err = runIngest(os.Args[2:])
 	case "run":
 		err = runRun(os.Args[2:])
+	case "period":
+		err = runPeriod(os.Args[2:])
 	case "-h", "--help", "-help", "help":
-		fmt.Println("usage: pgsidecarspell <ingest|run> [flags]")
+		fmt.Println("usage: pgsidecarspell <ingest|run|period> [flags]")
 		fmt.Println("  ingest --dsn <dsn> [--client-sqlite <path>] [--apply]")
 		fmt.Println("  run --dsn <dsn> [--apply]")
+		fmt.Println("  period --dsn <dsn> [--client-sqlite <path>] [--apply]")
 		return
 	default:
-		fmt.Fprintf(os.Stderr, "unknown subcommand %q (want ingest or run)\n", os.Args[1])
+		fmt.Fprintf(os.Stderr, "unknown subcommand %q (want ingest, run, or period)\n", os.Args[1])
 		os.Exit(2)
 	}
 	if err != nil {

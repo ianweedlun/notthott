@@ -57,6 +57,7 @@ CREATE TABLE IF NOT EXISTS public.pg_spell_effect_base (
   base_points DOUBLE PRECISION NOT NULL,
   variance DOUBLE PRECISION NOT NULL,
   scaling_class BIGINT NOT NULL,
+  effect_aura_period_ms BIGINT NOT NULL DEFAULT 0,
   origin_key TEXT NOT NULL,
   snapshot_id BIGINT NOT NULL REFERENCES public.source_snapshots(snapshot_id) ON DELETE CASCADE,
   PRIMARY KEY (origin_key, id)

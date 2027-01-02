@@ -43,6 +43,9 @@ func latestSnapshotID(ctx context.Context, q interface {
 // origin_key/snapshot_id are the trailing columns in the table DDL for
 // these tables but the SELECTs emit them last to match insert column
 // lists below. $1 = origin_key, $2 = snapshot_id.
+// Projection columns intentionally omit effect_aura_period_ms so Run never
+// overwrites that column on insert/conflict update; PopulateEffectAuraPeriod
+// (period subcommand) owns adding and backfilling effect_aura_period_ms.
 const (
 	effectSelectSQL = `
 SELECT (payload->>'ID')::bigint,
