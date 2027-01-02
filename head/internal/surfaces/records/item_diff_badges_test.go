@@ -314,10 +314,10 @@ func TestItemDiffHTMLDetailBadges(t *testing.T) {
 	if doc104.Find(".diff-verdict-badge, .diff-no-verdict").Length() != 0 || strings.Contains(raw104, "New in Forever") {
 		t.Errorf("unchanged detail 104 rendered badge: %v", doc104.Find(".diff-verdict-badge").Length())
 	}
-	// absent detail 106: explicit no-verdict state, no badge.
-	_, _, doc106 := itemDiffHTMLGet(t, f, "/items/106", testLivePin)
-	if doc106.Find(".diff-verdict-badge").Length() != 0 || strings.TrimSpace(doc106.Find(".diff-no-verdict").Text()) != "no verdict in pinned diff" {
-		t.Errorf("detail 106 expected no badge + explicit no-verdict note")
+	// absent detail 106: no-verdict state suppressed on clean detail hero.
+	_, raw106, doc106 := itemDiffHTMLGet(t, f, "/items/106", testLivePin)
+	if doc106.Find(".diff-verdict-badge").Length() != 0 || doc106.Find(".diff-no-verdict").Length() != 0 || strings.Contains(raw106, "no verdict in pinned diff") {
+		t.Errorf("detail 106 expected zero badges and zero no-verdict chrome on clean hero")
 	}
 	// only_era detail 105: no badge, never labelled Only in Era on live page.
 	_, raw105, doc105 := itemDiffHTMLGet(t, f, "/items/105", testLivePin)

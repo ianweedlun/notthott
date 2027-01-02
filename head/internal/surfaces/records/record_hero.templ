@@ -165,8 +165,6 @@ templ recItemDiffNotes(vm DetailViewModel) {
 			<div class="item-diff-badge-row flex flex-wrap items-center gap-2">
 				@diffBadgeInline(vm.ItemDiffBadge)
 			</div>
-		} else if vm.ItemDiffBadge.ShowNoVerdict {
-			<p class="diff-no-verdict text-xs text-base-content/70" title={ vm.ItemDiffBadge.Title }>{ vm.ItemDiffBadge.NoVerdictText }</p>
 		}
 	}
 }
@@ -177,8 +175,6 @@ templ recDiffNotes(vm DetailViewModel) {
 			if vm.ItemDiffBadge != nil {
 				if vm.ItemDiffBadge.ShowBadge {
 					@diffBadgeInline(vm.ItemDiffBadge)
-				} else if vm.ItemDiffBadge.ShowNoVerdict {
-					<span class="diff-no-verdict text-xs text-base-content/70" title={ vm.ItemDiffBadge.Title }>{ vm.ItemDiffBadge.NoVerdictText }</span>
 				}
 			}
 		</div>
@@ -193,7 +189,9 @@ templ recItemDetail(vm DetailViewModel) {
 				if facts := itemHeroFacts(vm); len(facts) > 0 {
 					@recFactGrid(facts)
 				}
-				<div class="rec-diff-notes">@recItemDiffNotes(vm)</div>
+				if vm.ItemDiffBadge != nil && vm.ItemDiffBadge.ShowBadge {
+					<div class="rec-diff-notes">@recItemDiffNotes(vm)</div>
+				}
 				@RecMetaStrip(vm)
 			</div>
 		</div>
@@ -254,7 +252,11 @@ templ recSpellDetail(vm DetailViewModel) {
 				if facts := spellHeroFacts(vm); len(facts) > 0 {
 					@recFactGrid(facts)
 				}
-				<div class="rec-diff-notes">@recDiffNotes(vm)</div>
+				if vm.ItemDiffBadge != nil && vm.ItemDiffBadge.ShowBadge {
+					<div class="rec-diff-notes">@recDiffNotes(vm)</div>
+				} else {
+					@recDiffNotes(vm)
+				}
 				@RecMetaStrip(vm)
 			</div>
 		</div>
@@ -298,7 +300,11 @@ templ recQuestDetail(vm DetailViewModel) {
 				if facts := questHeroFacts(vm); len(facts) > 0 {
 					@recFactGrid(facts)
 				}
-				<div class="rec-diff-notes">@recDiffNotes(vm)</div>
+				if vm.ItemDiffBadge != nil && vm.ItemDiffBadge.ShowBadge {
+					<div class="rec-diff-notes">@recDiffNotes(vm)</div>
+				} else {
+					@recDiffNotes(vm)
+				}
 				@RecMetaStrip(vm)
 			</div>
 		</div>
