@@ -38,41 +38,42 @@ func TestDetailMeasuredFlightsLayerColumnCSSOnlyHide(t *testing.T) {
 	if table.Length() != 1 {
 		t.Fatalf("table.measured-flights-table count = %d, want 1", table.Length())
 	}
-	if got := table.Find("thead th").Length(); got != 4 {
-		t.Errorf("measured table headers = %d, want 4", got)
+	if got := table.Find("thead th").Length(); got != 3 {
+		t.Errorf("measured table headers = %d, want 3", got)
 	}
-	if got := table.Find("thead th.mft-layer").Length(); got != 1 {
-		t.Errorf("Layer header th.mft-layer count = %d, want 1", got)
+	if got := table.Find("thead th.mft-layer").Length(); got != 0 {
+		t.Errorf("Layer header th.mft-layer count = %d, want 0", got)
 	}
 	row := table.Find("tr.measured-flight-row")
 	if row.Length() != 1 {
 		t.Fatalf("measured rows = %d, want 1", row.Length())
 	}
-	if got := row.Find("td").Length(); got != 4 {
-		t.Errorf("measured row td count = %d, want 4 (Layer stays in DOM)", got)
+	if got := row.Find("td").Length(); got != 3 {
+		t.Errorf("measured row td count = %d, want 3 (Layer column removed)", got)
 	}
-	layerTD := row.Find("td.mft-layer")
-	if layerTD.Length() != 1 || strings.TrimSpace(layerTD.Text()) != "world:inflight" {
-		t.Errorf("Layer cell missing/wrong: n=%d text=%q", layerTD.Length(), layerTD.Text())
+	if got := row.Find("td.mft-layer").Length(); got != 0 {
+		t.Errorf("Layer cell td.mft-layer count = %d, want 0", got)
 	}
 	if got := strings.TrimSpace(row.Find("a.measured-flight-link").Text()); got != "[Sentinel Hill, Westfall]" {
 		t.Errorf("destination link = %q, want [Sentinel Hill, Westfall]", got)
 	}
-	if sec := doc.Find("section#measured-flights"); !strings.Contains(sec.Text(), "world:inflight") {
-		t.Error("section#measured-flights server HTML lost world:inflight")
+	sec := doc.Find("section#measured-flights")
+	if strings.Contains(sec.Text(), "world:inflight") {
+		t.Error("section#measured-flights server HTML leaked world:inflight")
 	}
-
-	// No inline hiding: Layer cells rely on the scoped mobile media query only.
-	layerCells := table.Find(".mft-layer")
-	if layerCells.Length() != 2 {
-		t.Errorf("mft-layer cells = %d, want 2 (th + td)", layerCells.Length())
+	if !strings.Contains(sec.Text(), "InFlight") || !strings.Contains(sec.Text(), "MIT") {
+		t.Errorf("section#measured-flights missing InFlight/MIT attribution: %q", sec.Text())
 	}
-	layerCells.Each(func(_ int, sel *goquery.Selection) {
-		if st, ok := sel.Attr("style"); ok && strings.Contains(strings.ReplaceAll(st, " ", ""), "display:none") {
-			t.Errorf("Layer cell uses inline display:none: %q", st)
-		}
-		if _, ok := sel.Attr("hidden"); ok {
-			t.Error("Layer cell carries hidden attribute")
+	if doc.Find(".mft-layer").Length() != 0 {
+		t.Errorf("mft-layer elements = %d, want 0", doc.Find(".mft-layer").Length())
+	}
+	if row.Find("a.measured-flight-link").Length() != 1 || row.Find("a.measured-flight-link").AttrOr("href", "") != "/travel/nodes/4" {
+		t.Errorf("measured flight link count/href changed: %d", row.Find("a.measured-flight-link").Length())
+	}
+	theadCols := table.Find("thead th").Length()
+	table.Find("tbody tr").Each(func(_ int, tr *goquery.Selection) {
+		if tr.Find("td").Length() != theadCols {
+			t.Errorf("row td count = %d != thead th count %d", tr.Find("td").Length(), theadCols)
 		}
 	})
 
@@ -81,20 +82,12 @@ func TestDetailMeasuredFlightsLayerColumnCSSOnlyHide(t *testing.T) {
 	doc.Find("style").Each(func(_ int, s *goquery.Selection) { styleText.WriteString(s.Text()) })
 	css := styleText.String()
 	mediaStart := strings.Index(css, "@media (max-width: 767px)")
-	hideRule := strings.Index(css, ".mft-layer { display: none; }")
+	hideRule := strings.Index(css, ".mft-layer")
 	if mediaStart < 0 {
 		t.Error("scoped style missing @media (max-width: 767px) query")
 	}
-	if hideRule < 0 {
-		t.Error("scoped style missing .mft-layer { display: none; } rule")
-	}
-	if mediaStart >= 0 && hideRule >= 0 {
-		if hideRule < mediaStart {
-			t.Error(".mft-layer display:none rule sits outside the mobile media query")
-		}
-		if rel := strings.Index(css[mediaStart:], ".mft-layer"); strings.Contains(css[:mediaStart], ".mft-layer") || rel < 0 {
-			t.Error(".mft-layer must only appear inside the mobile media query")
-		}
+	if hideRule >= 0 {
+		t.Error("scoped style still contains obsolete .mft-layer rule")
 	}
 	for _, want := range []string{"table.fields-table", "padding-inline: 12px"} {
 		if !strings.Contains(css, want) {

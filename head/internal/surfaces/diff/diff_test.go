@@ -252,7 +252,6 @@ func TestDiffPageSemanticAndDensity(t *testing.T) {
 		"Kind summary",
 		"Field-change breakdown",
 		"Table census",
-		"Where this came from",
 		"BroadcastText", // skipped table is named
 		"New in Forever",
 		"Only in Era",
@@ -333,14 +332,20 @@ func TestDiffPageSemanticAndDensity(t *testing.T) {
 	}
 
 	// Provenance pins from the artifact.
-	semtest.AssertRawContainsAll(t, body,
+	for _, pin := range []string{
 		"8974db196b2e67b4609f41ce1a88f552",
 		"e9ece7b81caa1e36953fda756d341de7",
 		"3a7954cfb8ee4f1132c83cd1859753294ee8964b",
 		"diff-v0-1",
-		"live_vs_era",
 		"diff-forever-1601-vs-era-1159",
-	)
+	} {
+		if strings.Contains(body, pin) {
+			t.Errorf("diff page leaked provenance pin %q", pin)
+		}
+	}
+	if strings.Contains(doc.Find("main").Text(), "live_vs_era") {
+		t.Errorf("diff page visible main text leaked mode token live_vs_era")
+	}
 	// The artifact stores hashes only: no raw client values may leak.
 	for _, v := range rawClientValues {
 		if strings.Contains(body, v) {
@@ -613,7 +618,6 @@ func TestDiffHeldArtifactSemanticParity(t *testing.T) {
 		"Live 1.60.1.71619 (wowf, hotfixes applied)",
 		"Classic Era 1.15.9.71313 (wow_classic_era, build-only)",
 		"Different product/branch",
-		"Where this came from",
 	)
 	// Artifact-kind summary parity against direct SQL on the held artifact.
 	db, err := sql.Open("sqlite", "file:"+testDiffArtifactSQLitePath+"?mode=ro")

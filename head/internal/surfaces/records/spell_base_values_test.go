@@ -134,13 +134,13 @@ func TestComputeSpellBaseTokens(t *testing.T) {
 				{EffectIndex: 0, BasePoints: -25, HasValue: true},
 				{EffectIndex: 1, BasePoints: 300, HasValue: true},
 			},
-			want: "Client tooltip template (raw formula tokens in provenance)",
+			want: "Client tooltip template (formula values not computed)",
 		},
 		{
 			name:    "conditional expression keeps house label",
 			in:      "$?$a446847[Teaches you how to craft a Goblin Mortar][]",
 			effects: []EffectBaseValue{{EffectIndex: 0, BasePoints: 5, HasValue: true}},
-			want:    "Client tooltip template with conditional expressions (variable values not computed; full template in provenance)",
+			want:    "Client tooltip template with conditional expressions (variable values not computed)",
 		},
 		{
 			name:    "bare dollar s without index uncomputed",

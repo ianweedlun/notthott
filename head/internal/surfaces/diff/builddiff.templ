@@ -176,7 +176,6 @@ templ BuildDiffPage(vm buildDiffVM) {
 							</ul>
 						</details>
 					}
-					<details class="bd-pins"><summary>Comparison pins</summary><p class="bd-note">{ vm.ProvLine }</p></details>
 					<p class="bd-note"><a  href="/diff">Compare Forever vs Classic Era on the main Diff page</a></p>
 				} else {
 					<section class="bd-sec">
@@ -263,7 +262,6 @@ templ BuildDiffPage(vm buildDiffVM) {
 							<p class="empty-note bd-note">No shared rows changed values in this table.</p>
 						}
 					</section>
-					<details class="bd-pins"><summary>Comparison pins</summary><p class="bd-note">{ vm.ProvLine }</p></details>
 				}
 			}
 		</div>
@@ -358,7 +356,6 @@ templ BuildDiffDirectionalPage(vm buildDirectionalVM) {
 						}
 					</section>
 				}
-				<details class="bd-pins"><summary>Rule pins</summary><p class="bd-note">Rule version: { vm.Payload.RuleVersion }. { vm.ProvLine }</p></details>
 			}
 		</div>
 	}

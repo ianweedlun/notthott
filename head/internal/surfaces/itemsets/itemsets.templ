@@ -327,11 +327,10 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 								<span class={ "chip set-diff-badge w4b-diffchip " + vm.SetDiff.BadgeClass } data-set-diff={ vm.SetDiff.Status }>{ vm.SetDiff.BadgeLabel }</span>
 							</div>
 							<p class="set-diff-summary">{ vm.SetDiff.SummaryText }</p>
-							<details class="set-diff-sha-pins w4b-notes">
-								<summary>Comparison build details</summary>
+							<details class="set-diff-notes w4b-notes">
+								<summary>Comparison notes</summary>
 								<p>{ vm.SetDiff.CompareNote }</p>
-								<p>Live SQLite sha256 ({ vm.SetDiff.LiveBuild }): { vm.SetDiff.LiveSHA256 }</p>
-								<p>Classic Era SQLite sha256 ({ vm.SetDiff.EraBuild }): { vm.SetDiff.EraSHA256 }</p>
+								<p>Game builds: { vm.SetDiff.LiveBuild } and Classic Era { vm.SetDiff.EraBuild }</p>
 							</details>
 						</section>
 					}

@@ -205,10 +205,8 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 	@render.Shell(meta) {
 		<style type="text/css">
 /* Mobile fit for the /travel/nodes/<id> tables. Scoped to .tv-node so shared
-   app.css and other surfaces stay untouched; the Layer column stays in the
-   server HTML and is hidden in CSS only below 768px. */
+   app.css and other surfaces stay untouched; table columns fit small screens. */
 @media (max-width: 767px) {
-  .tv-node table.measured-flights-table .mft-layer { display: none; }
   .tv-node table.measured-flights-table th,
   .tv-node table.measured-flights-table td,
   .tv-node table.fields-table th,
@@ -323,7 +321,6 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 											<th scope="col">Destination</th>
 											<th scope="col" class="text-right">Duration</th>
 											<th scope="col" class="text-right">Seconds</th>
-											<th scope="col" class="mft-layer">Layer</th>
 										</tr>
 									</thead>
 									<tbody>
@@ -334,7 +331,6 @@ templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 												</td>
 												<td class="measured-duration text-right tabular-nums">{ f.Duration }</td>
 												<td class="text-right tabular-nums">{ f.Seconds }</td>
-												<td class="mft-layer text-xs font-mono">{ f.Layer }</td>
 											</tr>
 										}
 									</tbody>
@@ -536,7 +532,7 @@ templ measuredFlightSummarySection(vm IndexFlightSummaryVM) {
 			<p class="tv-note">Boats/zeppelin times and per-leg sample counts are not recorded in this dataset.</p>
 			<details class="w4b-mf-notes">
 				<summary>Measurement notes</summary>
-				<p class="w4b-note">Source <span class="font-mono">{ vm.Layer }</span> · Measured by community InFlight users (<code class="font-mono">Defaults.lua</code> pinned commit <span class="font-mono">{ vm.CommitShort }</span>, <a class="link link-primary" href={ templ.SafeURL(vm.SourceURL) } rel="noopener noreferrer">{ vm.License } license</a>, <code class="font-mono">estimated: false</code>). Times are measured flight durations, not client DB2 timers.</p>
+				<p class="w4b-note">Measured by community <a class="link link-primary" href={ templ.SafeURL(vm.SourceURL) } rel="noopener noreferrer">InFlight</a> players ({ vm.License } license). Times are measured flight durations, not fixed game timers; unrecorded legs show no time rather than an estimate.</p>
 			</details>
 		} else {
 			<p class="tv-note">Measured flight duration summary is not available right now.</p>
@@ -550,7 +546,7 @@ templ measuredFlightSummarySection(vm IndexFlightSummaryVM) {
 
 templ measuredFlightsProvenance(vm MeasuredFlightsVM) {
 	<p class="measured-flights-prov w4b-note">
-		Measured by community <a class="link link-hover text-base-content" href={ templ.SafeURL(vm.SourceURL) } rel="noopener noreferrer">InFlight</a> users ({ vm.License }, pinned { vm.SourceCommitShort }) · layer <span class="font-mono">{ vm.Layer }</span> · sorted by destination name. Times are community-measured flight durations, not client DB2 timers; unrecorded legs show no time rather than an estimate.
+		Measured by community <a class="link link-hover text-base-content" href={ templ.SafeURL(vm.SourceURL) } rel="noopener noreferrer">InFlight</a> players ({ vm.License } license), sorted by destination name. Times are community-measured flight durations, not fixed game timers; unrecorded legs show no time rather than an estimate.
 	</p>
 }
 

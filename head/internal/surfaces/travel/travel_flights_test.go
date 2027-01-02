@@ -150,7 +150,7 @@ func TestMeasuredFlightsSectionStatesSSR(t *testing.T) {
 	if ext.Length() != 1 || !strings.Contains(ext.AttrOr("rel", ""), "noopener") {
 		t.Errorf("InFlight source link/rel missing: %d", ext.Length())
 	}
-	for _, sub := range []string{"world:inflight", "InFlight", "MIT", "38c6a71", "not client DB2 timers", "unrecorded legs show no time rather than an estimate"} {
+	for _, sub := range []string{"InFlight", "MIT", "not fixed game timers", "unrecorded legs show no time rather than an estimate"} {
 		if !strings.Contains(sec.Text(), sub) {
 			t.Errorf("section text missing %q: %s", sub, sec.Text())
 		}
@@ -297,7 +297,7 @@ func TestMeasuredFlightsLivePG(t *testing.T) {
 	if shRow.Length() != 1 || shRow.AttrOr("data-seconds", "") != "78" || !strings.Contains(shRow.Text(), "1m 18s") || shRow.Find(`a[href="/travel/nodes/4"]`).Length() != 1 {
 		t.Errorf("Stormwind -> Sentinel Hill 1m 18s row/link mismatch: %s", shRow.Text())
 	}
-	for _, sub := range []string{"world:inflight", "InFlight", "MIT", "38c6a71", "not client DB2 timers", "unrecorded legs show no time rather than an estimate"} {
+	for _, sub := range []string{"InFlight", "MIT", "not fixed game timers", "unrecorded legs show no time rather than an estimate"} {
 		if !strings.Contains(sec.Text(), sub) {
 			t.Errorf("live section attribution missing %q", sub)
 		}
