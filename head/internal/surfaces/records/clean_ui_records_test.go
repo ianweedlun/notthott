@@ -163,8 +163,8 @@ func TestCleanUINPCTrainerAndItemSourcesPagesClean(t *testing.T) {
 		t.Errorf("taught spells /spells/ links = %d, want 5", spellLinks.Length())
 	}
 	trainerLinks := npcDoc.Find("a[href='/trainers/328']")
-	if trainerLinks.Length() == 0 {
-		t.Errorf("NPC trainer page missing /trainers/328 link")
+	if trainerLinks.Length() != 0 {
+		t.Errorf("NPC trainer page /trainers/328 bounce links = %d, want 0", trainerLinks.Length())
 	}
 	assertCleanUIAnchorsResolve(t, npcDoc)
 
