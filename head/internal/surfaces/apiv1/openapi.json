@@ -25,6 +25,19 @@
               "type": "integer",
               "minimum": 1
             }
+          },
+          {
+            "name": "provenance",
+            "in": "query",
+            "required": false,
+            "description": "Set to 1 to include the top-level `provenance` map and `*_provenance` entries in `fields` (omitted by default).",
+            "schema": {
+              "type": "integer",
+              "enum": [
+                0,
+                1
+              ]
+            }
           }
         ],
         "responses": {
@@ -84,6 +97,19 @@
             "schema": {
               "type": "integer",
               "minimum": 1
+            }
+          },
+          {
+            "name": "provenance",
+            "in": "query",
+            "required": false,
+            "description": "Set to 1 to include the top-level `provenance` map and `*_provenance` entries in `fields` (omitted by default).",
+            "schema": {
+              "type": "integer",
+              "enum": [
+                0,
+                1
+              ]
             }
           }
         ],
@@ -145,6 +171,19 @@
               "type": "integer",
               "minimum": 1
             }
+          },
+          {
+            "name": "provenance",
+            "in": "query",
+            "required": false,
+            "description": "Set to 1 to include the top-level `provenance` map and `*_provenance` entries in `fields` (omitted by default).",
+            "schema": {
+              "type": "integer",
+              "enum": [
+                0,
+                1
+              ]
+            }
           }
         ],
         "responses": {
@@ -205,6 +244,19 @@
               "type": "integer",
               "minimum": 1
             }
+          },
+          {
+            "name": "provenance",
+            "in": "query",
+            "required": false,
+            "description": "Set to 1 to include the top-level `provenance` map and `*_provenance` entries in `fields` (omitted by default).",
+            "schema": {
+              "type": "integer",
+              "enum": [
+                0,
+                1
+              ]
+            }
           }
         ],
         "responses": {
@@ -264,6 +316,19 @@
             "schema": {
               "type": "integer",
               "minimum": 1
+            }
+          },
+          {
+            "name": "provenance",
+            "in": "query",
+            "required": false,
+            "description": "Set to 1 to include the top-level `provenance` map and `*_provenance` entries in `fields` (omitted by default).",
+            "schema": {
+              "type": "integer",
+              "enum": [
+                0,
+                1
+              ]
             }
           }
         ],
@@ -393,6 +458,19 @@
               "type": "integer",
               "minimum": 0
             }
+          },
+          {
+            "name": "provenance",
+            "in": "query",
+            "required": false,
+            "description": "Set to 1 to include the top-level `provenance` map and `*_provenance` entries in `fields` (omitted by default).",
+            "schema": {
+              "type": "integer",
+              "enum": [
+                0,
+                1
+              ]
+            }
           }
         ],
         "responses": {
@@ -452,6 +530,19 @@
             "schema": {
               "type": "integer",
               "minimum": 1
+            }
+          },
+          {
+            "name": "provenance",
+            "in": "query",
+            "required": false,
+            "description": "Set to 1 to include the top-level `provenance` map and `*_provenance` entries in `fields` (omitted by default).",
+            "schema": {
+              "type": "integer",
+              "enum": [
+                0,
+                1
+              ]
             }
           }
         ],
@@ -1071,6 +1162,19 @@
               "type": "integer",
               "minimum": 1
             }
+          },
+          {
+            "name": "provenance",
+            "in": "query",
+            "required": false,
+            "description": "Set to 1 to include the top-level `provenance` map and `*_provenance` entries in `fields` (omitted by default).",
+            "schema": {
+              "type": "integer",
+              "enum": [
+                0,
+                1
+              ]
+            }
           }
         ],
         "responses": {
@@ -1211,6 +1315,19 @@
             "schema": {
               "type": "integer",
               "minimum": 1
+            }
+          },
+          {
+            "name": "provenance",
+            "in": "query",
+            "required": false,
+            "description": "Set to 1 to include the top-level `provenance` map and `*_provenance` entries in `fields` (omitted by default).",
+            "schema": {
+              "type": "integer",
+              "enum": [
+                0,
+                1
+              ]
             }
           }
         ],
@@ -1422,6 +1539,19 @@
               "type": "integer",
               "minimum": 1
             }
+          },
+          {
+            "name": "provenance",
+            "in": "query",
+            "required": false,
+            "description": "Set to 1 to include the top-level `provenance` map and `*_provenance` entries in `fields` (omitted by default).",
+            "schema": {
+              "type": "integer",
+              "enum": [
+                0,
+                1
+              ]
+            }
           }
         ],
         "responses": {
@@ -1481,6 +1611,19 @@
             "schema": {
               "type": "integer",
               "minimum": 1
+            }
+          },
+          {
+            "name": "provenance",
+            "in": "query",
+            "required": false,
+            "description": "Set to 1 to include the top-level `provenance` map and `*_provenance` entries in `fields` (omitted by default).",
+            "schema": {
+              "type": "integer",
+              "enum": [
+                0,
+                1
+              ]
             }
           }
         ],
@@ -2688,6 +2831,19 @@
               "type": "integer",
               "minimum": 1
             }
+          },
+          {
+            "name": "provenance",
+            "in": "query",
+            "required": false,
+            "description": "Set to 1 to include the top-level `provenance` map and `*_provenance` entries in `fields` (omitted by default).",
+            "schema": {
+              "type": "integer",
+              "enum": [
+                0,
+                1
+              ]
+            }
           }
         ],
         "responses": {
@@ -2819,6 +2975,19 @@
             "schema": {
               "type": "integer",
               "minimum": 1
+            }
+          },
+          {
+            "name": "provenance",
+            "in": "query",
+            "required": false,
+            "description": "Set to 1 to include the top-level `provenance` map and `*_provenance` entries in `fields` (omitted by default).",
+            "schema": {
+              "type": "integer",
+              "enum": [
+                0,
+                1
+              ]
             }
           }
         ],
@@ -7922,7 +8091,6 @@
           "availability",
           "fields",
           "missing",
-          "provenance",
           "gaps"
         ],
         "properties": {
@@ -8029,7 +8197,7 @@
           "fields": {
             "type": "object",
             "additionalProperties": true,
-            "description": "Statement-derived record fields plus additive HTML-parity section fields when available: locations (NPC/object: HTML Locations rows followed by deterministic verified world:questie zone-% points up to 50 entries, with locations_total equal to the full qualifying point count), sources (item: first 30 item_source entries with sources_total equal to all matching rows before the page cap), taught_by (spell: first 25 trainer_service entries with taught_by_total), loot_sources (dungeon: first 30 merged matched-boss loot rows from canonical item_source plus Ledger drop_rate sorted by quality/chance/item_id with loot_sources_total equal to the uncapped merged HTML count), map_pins (quest: world:questie giver/finisher map pins), sold_by (item: held vendor union of annot:foreverfraddons item_source.sold_by + world:eglink vendor stock [{npc_id, name, in_sold_by, eg_observed, ...}] with sold_by_total, additive alongside sources), dropped_by (item: annot:foreverfraddons loot-drop NPC list [{npc_id, name, chance_per_10000}] with dropped_by_total, chance_per_10000 in per-10000 units where 0 = rate unknown, additive alongside sources and sold_by), starter_items (quest: annot:foreverfraddons starter items [{item_id, name}] with starter_items_total, rendered separately from NPC givers), and teaches_spells (item: kept `learned_from_items` teach edges with teaches_spells_total and teaches_spells_meta). recipe_book_items (spell: held recipe-book item learn sources from the reverse client-corroborated annot:foreverfraddons item.recipe_teaches index, with recipe_book_items_total; []/0 when none).",
+            "description": "Statement-derived record fields plus additive HTML-parity section fields when available: locations (NPC/object: HTML Locations rows followed by deterministic verified world:questie zone-% points up to 50 entries, with locations_total equal to the full qualifying point count), sources (item: first 30 item_source entries with sources_total equal to all matching rows before the page cap), taught_by (spell: first 25 trainer_service entries with taught_by_total), loot_sources (dungeon: first 30 merged matched-boss loot rows from canonical item_source plus Ledger drop_rate sorted by quality/chance/item_id with loot_sources_total equal to the uncapped merged HTML count), map_pins (quest: world:questie giver/finisher map pins), sold_by (item: held vendor union of annot:foreverfraddons item_source.sold_by + world:eglink vendor stock [{npc_id, name, in_sold_by, eg_observed, ...}] with sold_by_total, additive alongside sources), dropped_by (item: annot:foreverfraddons loot-drop NPC list [{npc_id, name, chance_per_10000}] with dropped_by_total, chance_per_10000 in per-10000 units where 0 = rate unknown, additive alongside sources and sold_by), starter_items (quest: annot:foreverfraddons starter items [{item_id, name}] with starter_items_total, rendered separately from NPC givers), and teaches_spells (item: kept `learned_from_items` teach edges with teaches_spells_total and teaches_spells_meta). recipe_book_items (spell: held recipe-book item learn sources from the reverse client-corroborated annot:foreverfraddons item.recipe_teaches index, with recipe_book_items_total; []/0 when none). Section `*_provenance` keys and the top-level `provenance` map are omitted by default and returned when `provenance=1` is passed.",
             "properties": {
               "locations": {
                 "type": "array",
@@ -8532,7 +8700,8 @@
             "type": "object",
             "additionalProperties": {
               "$ref": "#/components/schemas/Provenance"
-            }
+            },
+            "description": "Per-field provenance map. Omitted by default; returned when the `provenance=1` query parameter is passed."
           },
           "gaps": {
             "type": "array",

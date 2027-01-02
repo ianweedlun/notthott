@@ -82,8 +82,8 @@ func TestNPCAPIWithAndWithoutTaughtSpellsOptionalInterface(t *testing.T) {
 	if _, ok := interface{}(base).(taughtSpellsQuerier); ok {
 		t.Fatal("sectionParityStore must not implement taughtSpellsQuerier")
 	}
-	codeBare, bodyBare, rawBare := doSectionParityReq(t, base, "GET", "/api/v1/npcs/880101")
-	requireStatus(t, codeBare, 200, "/api/v1/npcs/880101")
+	codeBare, bodyBare, rawBare := doSectionParityReq(t, base, "GET", "/api/v1/npcs/880101?provenance=1")
+	requireStatus(t, codeBare, 200, "/api/v1/npcs/880101?provenance=1")
 	validateSchema(t, bodyBare, "NpcRecord")
 	assertTaughtSpellsKeysAbsent(t, bodyBare["fields"].(map[string]any))
 
@@ -98,7 +98,7 @@ func TestNPCAPIWithAndWithoutTaughtSpellsOptionalInterface(t *testing.T) {
 		sectionParityStore: base,
 		resByNPC:           map[int64]*oracle2.TaughtSpellsForNPC{880101: res35},
 	}
-	code, body, raw := doSectionParityReq(t, s, "GET", "/api/v1/npcs/880101")
+	code, body, raw := doSectionParityReq(t, s, "GET", "/api/v1/npcs/880101?provenance=1")
 	requireStatus(t, code, 200, "/api/v1/npcs/880101 (with taught spells)")
 	validateSchema(t, body, "NpcRecord")
 	fields := body["fields"].(map[string]any)

@@ -110,7 +110,7 @@ func TestRecordExposesConflictLayersAndConflicts(t *testing.T) {
 
 	// --- quest 2: losing world:polestar + world:eglink statements surface in
 	// layers, and each conflict becomes a Conflict{field, client, secondary}.
-	code, body, _ := doRouter(t, store, Config{}, "/api/v1/quests/2")
+	code, body, _ := doRouter(t, store, Config{}, "/api/v1/quests/2?provenance=1")
 	requireStatus(t, code, 200, "/quests/2")
 	validateSchema(t, body, "QuestRecord")
 
@@ -153,7 +153,7 @@ func TestRecordExposesConflictLayersAndConflicts(t *testing.T) {
 	}
 
 	// --- npc 2: conflict layer exposed, name_conflict true with both names.
-	code, body, _ = doRouter(t, store, Config{}, "/api/v1/npcs/2")
+	code, body, _ = doRouter(t, store, Config{}, "/api/v1/npcs/2?provenance=1")
 	requireStatus(t, code, 200, "/npcs/2")
 	validateSchema(t, body, "NpcRecord")
 
@@ -188,7 +188,7 @@ func TestRecordExposesConflictLayersAndConflicts(t *testing.T) {
 	}
 
 	// --- npc 3 control: no conflict, name_conflict false, no conflicts key.
-	code, body, _ = doRouter(t, store, Config{}, "/api/v1/npcs/3")
+	code, body, _ = doRouter(t, store, Config{}, "/api/v1/npcs/3?provenance=1")
 	requireStatus(t, code, 200, "/npcs/3")
 	validateSchema(t, body, "NpcRecord")
 	fields = body["fields"].(map[string]any)

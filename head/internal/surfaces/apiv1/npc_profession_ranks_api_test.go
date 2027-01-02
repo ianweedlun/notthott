@@ -45,8 +45,8 @@ func TestSectionNpcProfessionRanksAPIParityWithHTML(t *testing.T) {
 		profRanks:          syntheticProfRanksStatements(),
 	}
 
-	code, body, raw := doSectionParityReq(t, s, "GET", "/api/v1/npcs/500")
-	requireStatus(t, code, 200, "/api/v1/npcs/500")
+	code, body, raw := doSectionParityReq(t, s, "GET", "/api/v1/npcs/500?provenance=1")
+	requireStatus(t, code, 200, "/api/v1/npcs/500?provenance=1")
 	validateSchema(t, body, "NpcRecord")
 	fields := body["fields"].(map[string]any)
 
@@ -92,8 +92,8 @@ func TestSectionNpcProfessionRanksAPIParityWithHTML(t *testing.T) {
 
 	// NPC with no held entries: fields omitted entirely (consistent empty/total
 	// on API = omission, matching sibling optional sections) and HTML nil.
-	code2, body2, raw2 := doSectionParityReq(t, s, "GET", "/api/v1/npcs/501")
-	requireStatus(t, code2, 200, "/api/v1/npcs/501")
+	code2, body2, raw2 := doSectionParityReq(t, s, "GET", "/api/v1/npcs/501?provenance=1")
+	requireStatus(t, code2, 200, "/api/v1/npcs/501?provenance=1")
 	validateSchema(t, body2, "NpcRecord")
 	fields2 := body2["fields"].(map[string]any)
 	for _, k := range []string{"profession_ranks_taught", "profession_ranks_taught_total", "profession_ranks_provenance"} {
@@ -110,8 +110,8 @@ func TestSectionNpcProfessionRanksAPIParityWithHTML(t *testing.T) {
 
 	// NPC listed in exactly one held rank: one entry, and the HTML count
 	// equals the API total.
-	code3, body3, _ := doSectionParityReq(t, s, "GET", "/api/v1/npcs/502")
-	requireStatus(t, code3, 200, "/api/v1/npcs/502")
+	code3, body3, _ := doSectionParityReq(t, s, "GET", "/api/v1/npcs/502?provenance=1")
+	requireStatus(t, code3, 200, "/api/v1/npcs/502?provenance=1")
 	validateSchema(t, body3, "NpcRecord")
 	fields3 := body3["fields"].(map[string]any)
 	entries3, _ := fields3["profession_ranks_taught"].([]any)

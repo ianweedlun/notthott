@@ -156,8 +156,8 @@ func TestNPCVendorStockAPIPageAskParity(t *testing.T) {
 		stock:              map[int64]*oracle2.VendorStockForNPC{66: &res},
 	}
 
-	code, body, raw := doSectionParityReq(t, s, "GET", "/api/v1/npcs/66")
-	requireStatus(t, code, 200, "/api/v1/npcs/66")
+	code, body, raw := doSectionParityReq(t, s, "GET", "/api/v1/npcs/66?provenance=1")
+	requireStatus(t, code, 200, "/api/v1/npcs/66?provenance=1")
 	validateSchema(t, body, "NpcRecord")
 	fields := body["fields"].(map[string]any)
 
@@ -246,8 +246,8 @@ func TestNPCVendorStockAPIPageAskParity(t *testing.T) {
 	mixRes := oracle2.VendorStockForNPCFromStatements(70, mixSold, mixStock, npcVendorSyntheticNames(10, 11, 12, 13, 14))
 	s.stock[70] = &mixRes
 	s.rows["npc/70"] = []oracle2.FieldRow{secField("npc", "70", "name", `"Synthetic Vendor 70"`, "client")}
-	code2, body2, _ := doSectionParityReq(t, s, "GET", "/api/v1/npcs/70")
-	requireStatus(t, code2, 200, "/api/v1/npcs/70")
+	code2, body2, _ := doSectionParityReq(t, s, "GET", "/api/v1/npcs/70?provenance=1")
+	requireStatus(t, code2, 200, "/api/v1/npcs/70?provenance=1")
 	validateSchema(t, body2, "NpcRecord")
 	fields2 := body2["fields"].(map[string]any)
 	apiMixIDs := npcVendorAPIItemIDs(t, fields2)
@@ -302,8 +302,8 @@ func TestNPCVendorStockAPIPageAskParity(t *testing.T) {
 
 	// NPC with no union items omits every vendor_stock key and yields nil VM.
 	s.rows["npc/503"] = []oracle2.FieldRow{secField("npc", "503", "name", `"Synthetic Non-Vendor"`, "client")}
-	code3, body3, raw3 := doSectionParityReq(t, s, "GET", "/api/v1/npcs/503")
-	requireStatus(t, code3, 200, "/api/v1/npcs/503")
+	code3, body3, raw3 := doSectionParityReq(t, s, "GET", "/api/v1/npcs/503?provenance=1")
+	requireStatus(t, code3, 200, "/api/v1/npcs/503?provenance=1")
 	validateSchema(t, body3, "NpcRecord")
 	fields3 := body3["fields"].(map[string]any)
 	for _, k := range []string{"vendor_stock", "vendor_stock_total", "vendor_stock_vend_total", "vendor_stock_eg_observed_total", "vendor_stock_provenance"} {

@@ -162,5 +162,5 @@ func handleVendorRecord(w http.ResponseWriter, r *http.Request) {
 	out["positions"] = positions
 	out["annotation"] = annotation
 	out["attribution"] = "world:eglink vendor sample (build-pinned)"
-	writeJSON(w, http.StatusOK, out)
+	writeRecordJSON(w, r, http.StatusOK, out)
 }

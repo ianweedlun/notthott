@@ -126,8 +126,8 @@ func TestSpellCompareCleanLive(t *testing.T) {
 	t.Run("compare description matches record API and provenance raw_template", func(t *testing.T) {
 		for _, pair := range [][2]string{{"116", "143"}, {"56", "67"}} {
 			cmp := getMap(fmt.Sprintf("/api/v1/compare?kind=spell&a=%s&b=%s", pair[0], pair[1]))
-			la := getMap("/api/v1/spells/" + pair[0])
-			lb := getMap("/api/v1/spells/" + pair[1])
+			la := getMap("/api/v1/spells/" + pair[0] + "?provenance=1")
+			lb := getMap("/api/v1/spells/" + pair[1] + "?provenance=1")
 			af := la["fields"].(map[string]any)
 			bf := lb["fields"].(map[string]any)
 			for _, rv := range cmp["rows"].([]any) {
@@ -191,7 +191,7 @@ func TestSpellCompareCleanLive(t *testing.T) {
 		ids := []string{"116", "143", "56", "67", "133", "172", "589", "447", "2948", "853"}
 		checkedAuraRaw := 0
 		for _, id := range ids {
-			rec := getMap("/api/v1/spells/" + id)
+			rec := getMap("/api/v1/spells/" + id + "?provenance=1")
 			f := rec["fields"].(map[string]any)
 			if rawAura, ok := f["aura_description"].(string); ok && strings.Contains(rawAura, "$") {
 				checkedAuraRaw++

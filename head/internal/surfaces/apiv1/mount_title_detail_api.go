@@ -55,7 +55,7 @@ func handleMountRecord(w http.ResponseWriter, r *http.Request) {
 	}
 	info := BuildInfo{Version: build, Locale: "enUS"}
 	if found == nil {
-		writeJSON(w, http.StatusNotFound, notFoundRecord("mount", id, info))
+		writeRecordJSON(w, r, http.StatusNotFound, notFoundRecord("mount", id, info))
 		return
 	}
 	row := *found
@@ -103,7 +103,7 @@ func handleMountRecord(w http.ResponseWriter, r *http.Request) {
 		"build":             rowBuild,
 	}
 	rec["provenance"] = collectionRecordProvenance(row.Layer, row.Source, row.Build, build, info)
-	writeJSON(w, http.StatusOK, rec)
+	writeRecordJSON(w, r, http.StatusOK, rec)
 }
 
 func handleTitleRecord(w http.ResponseWriter, r *http.Request) {
@@ -129,7 +129,7 @@ func handleTitleRecord(w http.ResponseWriter, r *http.Request) {
 	}
 	info := BuildInfo{Version: build, Locale: "enUS"}
 	if found == nil {
-		writeJSON(w, http.StatusNotFound, notFoundRecord("title", id, info))
+		writeRecordJSON(w, r, http.StatusNotFound, notFoundRecord("title", id, info))
 		return
 	}
 	row := *found
@@ -156,5 +156,5 @@ func handleTitleRecord(w http.ResponseWriter, r *http.Request) {
 		"build":                rowBuild,
 	}
 	rec["provenance"] = collectionRecordProvenance(row.Layer, row.Source, row.Build, build, info)
-	writeJSON(w, http.StatusOK, rec)
+	writeRecordJSON(w, r, http.StatusOK, rec)
 }

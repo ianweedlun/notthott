@@ -36,7 +36,7 @@ func handleFaction(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !exists {
-		writeJSON(w, http.StatusNotFound, recordNotFoundFor("faction", id, info))
+		writeRecordJSON(w, r, http.StatusNotFound, recordNotFoundFor("faction", id, info))
 		return
 	}
 	rows, err := store.FieldProvenance(ctx, "faction", rawID)
@@ -81,7 +81,7 @@ func handleFaction(w http.ResponseWriter, r *http.Request) {
 			rec["standing_requirement_items"] = items
 		}
 	}
-	writeJSON(w, http.StatusOK, rec)
+	writeRecordJSON(w, r, http.StatusOK, rec)
 }
 
 func handleFactionQuests(w http.ResponseWriter, r *http.Request) {

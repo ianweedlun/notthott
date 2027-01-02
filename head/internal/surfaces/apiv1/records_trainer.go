@@ -136,5 +136,5 @@ func handleTrainerRecord(w http.ResponseWriter, r *http.Request) {
 		"layers":        core.Layers,
 		"attribution":   core.Attribution,
 	}
-	writeJSON(w, http.StatusOK, payload)
+	writeRecordJSON(w, r, http.StatusOK, payload)
 }

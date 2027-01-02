@@ -129,8 +129,8 @@ func TestNPCLootAPIPageAskParity(t *testing.T) {
 		loot:               map[int64]*oracle2.NPCLootForNPC{4306: &res},
 	}
 
-	code, body, raw := doSectionParityReq(t, s, "GET", "/api/v1/npcs/4306")
-	requireStatus(t, code, 200, "/api/v1/npcs/4306")
+	code, body, raw := doSectionParityReq(t, s, "GET", "/api/v1/npcs/4306?provenance=1")
+	requireStatus(t, code, 200, "/api/v1/npcs/4306?provenance=1")
 	validateSchema(t, body, "NpcRecord")
 	fields := body["fields"].(map[string]any)
 
@@ -247,8 +247,8 @@ func TestNPCLootAPIPageAskParity(t *testing.T) {
 
 	// NPC with no union items omits every loot key and yields nil VM / not_found.
 	s.rows["npc/288"] = []oracle2.FieldRow{secField("npc", "288", "name", `"Synthetic Zero"`, "client")}
-	code2, body2, raw2 := doSectionParityReq(t, s, "GET", "/api/v1/npcs/288")
-	requireStatus(t, code2, 200, "/api/v1/npcs/288")
+	code2, body2, raw2 := doSectionParityReq(t, s, "GET", "/api/v1/npcs/288?provenance=1")
+	requireStatus(t, code2, 200, "/api/v1/npcs/288?provenance=1")
 	validateSchema(t, body2, "NpcRecord")
 	fields2 := body2["fields"].(map[string]any)
 	for _, k := range []string{"loot", "loot_total", "loot_dropped_by_total", "loot_designed_total", "loot_provenance"} {

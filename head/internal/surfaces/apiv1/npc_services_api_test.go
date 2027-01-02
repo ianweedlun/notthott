@@ -38,8 +38,8 @@ func buildNPCServicesSectionStore() *sectionParityStore {
 
 func TestSectionNPCServicesAPIParityWithHTML(t *testing.T) {
 	s := buildNPCServicesSectionStore()
-	code, body, raw := doSectionParityReq(t, s, "GET", "/api/v1/npcs/500")
-	requireStatus(t, code, 200, "/api/v1/npcs/500")
+	code, body, raw := doSectionParityReq(t, s, "GET", "/api/v1/npcs/500?provenance=1")
+	requireStatus(t, code, 200, "/api/v1/npcs/500?provenance=1")
 	validateSchema(t, body, "NpcRecord")
 	fields := body["fields"].(map[string]any)
 
@@ -88,8 +88,8 @@ func TestSectionNPCServicesAPIParityWithHTML(t *testing.T) {
 	}
 
 	// NPC without a service_flags row: fields omitted entirely and HTML nil.
-	code2, body2, raw2 := doSectionParityReq(t, s, "GET", "/api/v1/npcs/501")
-	requireStatus(t, code2, 200, "/api/v1/npcs/501")
+	code2, body2, raw2 := doSectionParityReq(t, s, "GET", "/api/v1/npcs/501?provenance=1")
+	requireStatus(t, code2, 200, "/api/v1/npcs/501?provenance=1")
 	validateSchema(t, body2, "NpcRecord")
 	fields2 := body2["fields"].(map[string]any)
 	for _, k := range []string{"services", "services_total", "service_provenance"} {

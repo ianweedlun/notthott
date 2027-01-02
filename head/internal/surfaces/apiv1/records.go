@@ -39,7 +39,7 @@ func handleRecord(kind, paramName string, minID int) http.HandlerFunc {
 			return
 		}
 		if !exists {
-			writeJSON(w, http.StatusNotFound, recordNotFoundFor(kind, id, info))
+			writeRecordJSON(w, r, http.StatusNotFound, recordNotFoundFor(kind, id, info))
 			return
 		}
 		rows, err := store.FieldProvenance(ctx, kind, rawID)
@@ -48,7 +48,7 @@ func handleRecord(kind, paramName string, minID int) http.HandlerFunc {
 			return
 		}
 		if len(rows) == 0 {
-			writeJSON(w, http.StatusNotFound, recordNotFoundFor(kind, id, info))
+			writeRecordJSON(w, r, http.StatusNotFound, recordNotFoundFor(kind, id, info))
 			return
 		}
 		stmts, err := store.EntityStatements(ctx, kind, rawID)
@@ -96,7 +96,7 @@ func handleRecord(kind, paramName string, minID int) http.HandlerFunc {
 				w7APIAttachQuestOrNPCFields(ctx, store, kind, strconv.FormatInt(id, 10), rows, fields)
 			}
 		}
-		writeJSON(w, http.StatusOK, rec)
+		writeRecordJSON(w, r, http.StatusOK, rec)
 	}
 }
 

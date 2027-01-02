@@ -161,7 +161,7 @@ func TestSpellFactTokenFreeLivePG(t *testing.T) {
 		}
 		// Read the verbatim raw template from spell provenance (fields.description now
 		// carries the formatted display value on live records).
-		spCode, spBody, _ := doRouter(t, store, Config{}, fmt.Sprintf("/api/v1/spells/%d", s.id))
+		spCode, spBody, _ := doRouter(t, store, Config{}, fmt.Sprintf("/api/v1/spells/%d?provenance=1", s.id))
 		if spCode != http.StatusOK {
 			t.Fatalf("spell %d record: HTTP %d", s.id, spCode)
 		}

@@ -35,7 +35,7 @@ func handleZone(w http.ResponseWriter, r *http.Request) {
 		rec := notFoundRecord("zone", id, info)
 		rec["gaps"] = []string{"zone_not_found"}
 		rec["level_range"] = nil
-		writeJSON(w, http.StatusNotFound, rec)
+		writeRecordJSON(w, r, http.StatusNotFound, rec)
 		return
 	}
 	rows, err := store.FieldProvenance(ctx, "zone", rawID)
@@ -124,5 +124,5 @@ func handleZone(w http.ResponseWriter, r *http.Request) {
 	if len(missing) > 0 || len(gaps) > 0 {
 		rec["availability"] = "partial"
 	}
-	writeJSON(w, http.StatusOK, rec)
+	writeRecordJSON(w, r, http.StatusOK, rec)
 }

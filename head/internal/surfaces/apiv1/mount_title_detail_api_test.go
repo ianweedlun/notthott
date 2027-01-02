@@ -41,7 +41,7 @@ func TestMountRecordDetailHermetic(t *testing.T) {
 	}}
 	mod := func(c context.Context) context.Context { return mounts.WithQuerier(c, q) }
 
-	rec, body := mtDetailRouterReq(http.MethodGet, "/api/v1/mounts/10", mod)
+	rec, body := mtDetailRouterReq(http.MethodGet, "/api/v1/mounts/10?provenance=1", mod)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("GET /api/v1/mounts/10 = %d %v", rec.Code, body)
 	}

@@ -114,8 +114,8 @@ func newObjectGiversParityStore() *objectGiversParityStore {
 
 func TestQuestAPIObjectGiversFieldsAndGiversUntouched(t *testing.T) {
 	s := newObjectGiversParityStore()
-	code, body, _ := doSectionParityReq(t, s, "GET", "/api/v1/quests/500")
-	requireStatus(t, code, 200, "/api/v1/quests/500")
+	code, body, _ := doSectionParityReq(t, s, "GET", "/api/v1/quests/500?provenance=1")
+	requireStatus(t, code, 200, "/api/v1/quests/500?provenance=1")
 	fields := body["fields"].(map[string]any)
 
 	rows, ok := fields["object_givers"].([]any)
@@ -152,8 +152,8 @@ func TestQuestAPIObjectGiversFieldsAndGiversUntouched(t *testing.T) {
 		t.Errorf("fields.givers[0] = %v, want npc 100", g0)
 	}
 
-	code, body2, _ := doSectionParityReq(t, s, "GET", "/api/v1/quests/501")
-	requireStatus(t, code, 200, "/api/v1/quests/501")
+	code, body2, _ := doSectionParityReq(t, s, "GET", "/api/v1/quests/501?provenance=1")
+	requireStatus(t, code, 200, "/api/v1/quests/501?provenance=1")
 	fields2 := body2["fields"].(map[string]any)
 	for _, k := range []string{"object_givers", "object_givers_total", "object_givers_provenance"} {
 		if _, present := fields2[k]; present {

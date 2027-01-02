@@ -185,7 +185,7 @@ SELECT e.id FROM public.entities e
 		{id: noClassID, omitted: true},
 	}
 	for _, dc := range detailCases {
-		st, body := gatekit.GetJSONStatus(t, base, "/api/v1/quests/"+dc.id)
+		st, body := gatekit.GetJSONStatus(t, base, "/api/v1/quests/"+dc.id+"?provenance=1")
 		if st != 200 {
 			t.Fatalf("GET /api/v1/quests/%s status = %d", dc.id, st)
 		}

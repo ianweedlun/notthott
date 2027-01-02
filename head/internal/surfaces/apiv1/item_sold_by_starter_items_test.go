@@ -137,8 +137,8 @@ func TestItemAPIFieldsSoldByAlongsideSourcesAndBuyPrice(t *testing.T) {
 
 func TestQuestAPIFieldsStarterItemsDistinctFromGivers(t *testing.T) {
 	s := newFillParityStore()
-	code, body, _ := doSectionParityReq(t, s, "GET", "/api/v1/quests/1")
-	requireStatus(t, code, 200, "/api/v1/quests/1")
+	code, body, _ := doSectionParityReq(t, s, "GET", "/api/v1/quests/1?provenance=1")
+	requireStatus(t, code, 200, "/api/v1/quests/1?provenance=1")
 	validateSchema(t, body, "QuestRecord")
 	fields := body["fields"].(map[string]any)
 
