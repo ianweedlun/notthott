@@ -2279,6 +2279,9 @@ func handleDetail(kind string) http.HandlerFunc {
 			}
 			attachItemWaveA(r.Context(), &vm, platform.PoolFromContext(r.Context()), waveQ, resolveNamesFn)
 			attachItemSpellEffects(r.Context(), &vm, stmtSrc)
+			if vm.ItemSources != nil {
+				vm.ItemSources.GapNote = itemDataGapNote(vm)
+			}
 		}
 		if kind == "npc" {
 			attachNpcRareDisplay(r.Context(), &vm, rawID, stmts, stmtSrc, meta.TargetBuild)

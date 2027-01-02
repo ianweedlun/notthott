@@ -293,6 +293,7 @@ type ItemSourcesVM struct {
 	LayersText      string
 	LayerBuildsText string
 	Build           string
+	GapNote         string
 }
 
 // ForeverFraddonsAttribution is the slice-level display attribution for the

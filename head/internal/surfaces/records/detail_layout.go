@@ -35,7 +35,6 @@ func detailSectionAnchors(vm DetailViewModel) []DetailAnchor {
 		}
 	case "item":
 		add("#rec-key-facts", "Key facts")
-		add("#rec-sources", "Sources")
 		if vm.ItemStats != nil && len(vm.ItemStats.Rows) > 0 {
 			add("#item-stats", "Stats")
 		}
@@ -55,7 +54,7 @@ func detailSectionAnchors(vm DetailViewModel) []DetailAnchor {
 			add("#item-dropped-by", "Dropped by")
 		}
 		if vm.ItemSources != nil && (len(vm.ItemSources.Rows) > 0 || len(vm.ItemSources.QuestRewards) > 0) {
-			add("#item-sources", "Source rows")
+			add("#item-sources", "Sources")
 		}
 		if vm.ItemSourceMap != nil && len(vm.ItemSourceMap.Maps) > 0 {
 			add("#item-source-map", "Source map")
