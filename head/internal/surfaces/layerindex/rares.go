@@ -330,7 +330,7 @@ func handleRareIndex(w http.ResponseWriter, r *http.Request) {
 		}
 		zoneText := strings.TrimSpace(row.ZoneName)
 		if zoneText == "" {
-			zoneText = "—"
+			zoneText = "Not recorded"
 		}
 		spawnText := "No spawn points recorded"
 		if row.SpawnCount > 0 {
