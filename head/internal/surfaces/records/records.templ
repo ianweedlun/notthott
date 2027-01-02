@@ -129,7 +129,7 @@ templ BrowsePage(meta render.PageMeta, vm BrowseViewModel) {
 						<button type="submit" class="bf-btn btn">Apply</button>
 						<span id="bf-clear-slot" style="display:contents">
 							if vm.HasFilters {
-								<a class="bf-clear link link-hover" href={ templ.SafeURL("/" + vm.Meta.Plural) }>Clear filters</a>
+								<a class="bf-clear link link-hover" href={ templ.SafeURL("/" + vm.Meta.Plural) } hx-get={ templ.SafeURL("/" + vm.Meta.Plural) } hx-target="#browse-results" hx-swap="outerHTML" hx-push-url="true">Clear filters</a>
 							}
 						</span>
 					</div>
@@ -465,7 +465,7 @@ templ BrowseResultsPartial(vm BrowseViewModel) {
 	@BrowseResults(vm)
 	<span id="bf-clear-slot" hx-swap-oob="innerHTML" style="display:none">
 		if vm.HasFilters {
-			<a class="bf-clear link link-hover" href={ templ.SafeURL("/" + vm.Meta.Plural) }>Clear filters</a>
+			<a class="bf-clear link link-hover" href={ templ.SafeURL("/" + vm.Meta.Plural) } hx-get={ templ.SafeURL("/" + vm.Meta.Plural) } hx-target="#browse-results" hx-swap="outerHTML" hx-push-url="true">Clear filters</a>
 		}
 	</span>
 }
@@ -801,8 +801,104 @@ body:has(.rec-gen-head-row) footer details td .break-words { overflow-wrap: anyw
   .spell-ranks-table th:nth-child(5), .spell-ranks-table th:nth-child(6),
   .spell-ranks-table td:nth-child(5), .spell-ranks-table td:nth-child(6) { display: none; }
 }
+/* Spellbook Pages (Night) detail overrides — appended after all legacy rules.
+   Palette: --ink #ead9b8, --ink-2 #a3927a, --page #201a14 / --page-2 #191410,
+   --rule #3a2e1e, --rule-2 #4e3b22, --gold-2 #e3c794 links, oxblood bg only. */
+.sp .wrap-detail.sp-detail { color: var(--ink); background-color: transparent; font-family: var(--serif); font-size: 16px; line-height: 1.5; min-width: 0; }
+.sp .wrap-detail.sp-detail a { color: var(--link); }
+.sp .wrap-detail.sp-detail a:hover { color: var(--gold-2); text-decoration-color: var(--gold); }
+.sp .wrap-detail.sp-detail .krow { font-family: var(--sans); font-size: 12px; font-weight: 700; letter-spacing: .14em; line-height: 1.4; text-transform: uppercase; color: var(--ink-2); margin: 4px 0 6px; }
+.sp .wrap-detail.sp-detail hr.rule { height: 1px; background: linear-gradient(90deg, var(--gold), #7d6a45 55%, rgba(201,168,106,0)); border: 0; margin: 14px 0 20px; }
+.sp .wrap-detail.sp-detail .rec-hero { display: block; margin: 0 0 4px; }
+.sp .wrap-detail.sp-detail .rec-hero > * { min-width: 0; }
+.sp .wrap-detail.sp-detail h1,
+.sp .wrap-detail.sp-detail h1.rec-tt-h1,
+.sp .wrap-detail.sp-detail h1.rec-quest-h1,
+.sp .wrap-detail.sp-detail h1.rec-npc-h1 { font-family: var(--serif); font-size: 36px; font-weight: 700; line-height: 1.1; letter-spacing: -.01em; margin: 0 0 6px; max-width: 980px; text-transform: none; }
+.sp .wrap-detail.sp-detail h1.rec-tt-spell { color: var(--ink); }
+.sp .wrap-detail.sp-detail .rec-tooltip { width: 100%; max-width: 780px; background-color: var(--page-2); background-image: none; border: 1px solid var(--rule-2); border-radius: 4px; box-shadow: none; padding: 16px 20px; color: var(--ink); }
+.sp .wrap-detail.sp-detail .rec-tooltip.card { background-color: var(--page-2); }
+.sp .wrap-detail.sp-detail .rec-tooltip .tt-icon { width: 56px; height: 56px; border-radius: 4px; border: 1px solid var(--rule-2); background-color: #221b11; }
+.sp .wrap-detail.sp-detail .rec-tt-sub { font-family: var(--sans); font-size: 13px; color: var(--ink-2); margin: 2px 0 4px; }
+.sp .wrap-detail.sp-detail .rec-tt-line { font-size: 15px; color: var(--ink); font-variant-numeric: tabular-nums; }
+.sp .wrap-detail.sp-detail .rec-tt-amber { color: var(--gold); }
+.sp .wrap-detail.sp-detail .rec-tt-desc,
+.sp .wrap-detail.sp-detail [data-hero-field="description"] { font-family: var(--serif); font-size: 16px; line-height: 1.5; color: var(--ink); border-left: 3px solid var(--gold); padding: 2px 0 2px 16px; margin: 12px 0 10px; white-space: pre-line; }
+.sp .wrap-detail.sp-detail .rec-tt-aura { font-size: 14px; color: var(--ink-2); white-space: pre-line; }
+.sp .wrap-detail.sp-detail .quest-hero-card.rec-quest-card { background: transparent; border: 0; border-radius: 0; padding: 0; max-width: 860px; }
+.sp .wrap-detail.sp-detail .rec-quest-line { font-size: 18px; line-height: 1.5; color: var(--ink); margin: 8px 0 0; max-width: 70ch; }
+.sp .wrap-detail.sp-detail .zhead.rec-npc-head { background: transparent; border: 0; border-radius: 0; padding: 0; }
+.sp .wrap-detail.sp-detail .rec-npc-meta, .sp .wrap-detail.sp-detail .vendor-summary { font-family: var(--sans); font-size: 13px; color: var(--ink-2); gap: 4px 12px; margin-top: 4px; }
+.sp .wrap-detail.sp-detail .rec-npc-meta a, .sp .wrap-detail.sp-detail .vendor-summary a { color: var(--link); font-weight: 500; }
+.sp .wrap-detail.sp-detail .rec-sep { color: var(--ink-3); }
+.sp .wrap-detail.sp-detail .rec-tag-quiet { font-family: var(--sans); font-size: 12px; color: var(--ink-2); border: 1px solid var(--rule-2); border-radius: 3px; padding: 1px 8px; background-color: #221b11; }
+.sp .wrap-detail.sp-detail .rec-coord-bare { color: var(--ink); font-family: var(--mono); font-size: 13px; font-variant-numeric: tabular-nums; }
+.sp .wrap-detail.sp-detail .cols.rec-detail-cols { display: flex; flex-direction: row; align-items: flex-start; gap: 40px; margin-top: 6px; min-width: 0; }
+.sp .wrap-detail.sp-detail .cols.rec-detail-cols > .main { flex: 1 1 auto; min-width: 0; }
+.sp .wrap-detail.sp-detail .cols.rec-detail-cols > .margin { flex: 0 1 320px; min-width: 0; border-left: 1px solid var(--rule); padding-left: 26px; }
+.sp .wrap-detail.sp-detail .sec-flow { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; min-width: 0; }
+.sp .wrap-detail.sp-detail .pair-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; min-width: 0; }
+.sp .wrap-detail.sp-detail .sec-card { background: transparent; background-color: transparent; border: 0; border-radius: 0; padding: 0; box-shadow: none; min-width: 0; }
+.sp .wrap-detail.sp-detail h2.rec-h2, .sp .wrap-detail.sp-detail .sec-card h2.rec-h2 { font-family: var(--sans); font-size: 13px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; line-height: 1.35; margin: 20px 0 8px; color: var(--gold); }
+.sp .wrap-detail.sp-detail .rec-h3, .sp .wrap-detail.sp-detail .rec-drawer h2, .sp .wrap-detail.sp-detail .record-fields-drawer h2 { font-family: var(--sans); font-size: 12px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--ink-2); }
+.sp .wrap-detail.sp-detail .rec-subh, .sp .wrap-detail.sp-detail .rec-subhead, .sp .wrap-detail.sp-detail .rec-chain-check h2 { font-family: var(--sans); font-size: 13px; font-weight: 600; color: var(--ink); }
+.sp .wrap-detail.sp-detail [data-reward-group] h3 { font-family: var(--sans); font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-2); }
+.sp .wrap-detail.sp-detail table { width: 100%; max-width: 100%; border-collapse: collapse; background-color: transparent; background-image: none; border: 0; font-family: var(--serif); }
+.sp .wrap-detail.sp-detail table th,
+.sp .wrap-detail.sp-detail .sec-card table th,
+.sp .wrap-detail.sp-detail .record-fields-drawer table th { font-family: var(--sans); font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-2); text-align: left; padding: 6px 10px 6px 0; border: 0; border-bottom: 1px solid var(--rule-2); background-color: transparent; background-image: none; vertical-align: bottom; }
+.sp .wrap-detail.sp-detail table td,
+.sp .wrap-detail.sp-detail .sec-card table td,
+.sp .wrap-detail.sp-detail .record-fields-drawer table td { font-size: 14.5px; line-height: 1.45; color: var(--ink); padding: 7px 10px 7px 0; border: 0; border-bottom: 1px dotted var(--rule); background-color: transparent; background-image: none; vertical-align: top; }
+.sp .wrap-detail.sp-detail table tbody tr:hover td,
+.sp .wrap-detail.sp-detail .sec-card table tbody tr:hover td { background-color: rgba(201,168,106,.045); }
+.sp .wrap-detail.sp-detail table td.num-c, .sp .wrap-detail.sp-detail table td.tabular-nums { font-variant-numeric: tabular-nums; }
+.sp .wrap-detail.sp-detail .num-c { color: var(--ink); }
+.sp .wrap-detail.sp-detail th:first-child { min-width: 0; }
+.sp .wrap-detail.sp-detail .rec-kv { grid-template-columns: minmax(0, 1fr); gap: 0; }
+.sp .wrap-detail.sp-detail .rec-kv-row { border-bottom: 1px dotted var(--rule); padding: 6px 0; }
+.sp .wrap-detail.sp-detail .rec-kv dt { font-family: var(--sans); font-size: 12.5px; color: var(--ink-2); }
+.sp .wrap-detail.sp-detail .rec-kv dd { font-size: 14.5px; color: var(--ink); font-weight: 500; font-variant-numeric: tabular-nums; }
+.sp .wrap-detail.sp-detail .rec-margin-facts .lbl { font-family: var(--sans); font-size: 12px; font-weight: 700; letter-spacing: .13em; text-transform: uppercase; color: var(--gold); margin: 16px 0 8px; }
+.sp .wrap-detail.sp-detail .rec-margin-facts .kv { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; border-bottom: 1px dotted var(--rule); font-size: 14px; }
+.sp .wrap-detail.sp-detail .rec-margin-facts .kv > span:first-child { font-family: var(--sans); font-size: 12px; color: var(--ink-2); flex: none; }
+.sp .wrap-detail.sp-detail .rec-margin-facts .kv > span:last-child { color: var(--ink); text-align: right; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.sp .wrap-detail.sp-detail .meta-strip { font-family: var(--sans); font-size: 12px; color: var(--ink-2); margin-top: 14px; gap: 8px 12px; }
+.sp .wrap-detail.sp-detail .meta-strip .id-mono { font-family: var(--mono); font-size: 12px; border: 1px solid var(--rule-2); border-radius: 3px; background-color: transparent; color: var(--ink-2); }
+.sp .wrap-detail.sp-detail .meta-strip a { font-size: 12px; color: var(--link); text-decoration: underline; }
+.sp .wrap-detail.sp-detail .meta-strip a:hover { color: var(--gold-2); }
+.sp .wrap-detail.sp-detail .quiet-line, .sp .wrap-detail.sp-detail .rec-muted, .sp .wrap-detail.sp-detail .rec-missing, .sp .wrap-detail.sp-detail .rec-rate, .sp .wrap-detail.sp-detail .coord-txt, .sp .wrap-detail.sp-detail .restock-note, .sp .wrap-detail.sp-detail .rec-endpoint-prefix { color: var(--ink-2); font-style: normal; font-size: 12.5px; }
+.sp .wrap-detail.sp-detail .obj-text { font-family: var(--serif); font-size: 18px; line-height: 1.5; color: var(--ink); margin: 0 0 10px; max-width: 70ch; }
+.sp .wrap-detail.sp-detail .note-amber { background-color: var(--note-bg); border: 1px solid var(--note-bd); border-radius: 2px; color: var(--note); font-family: var(--sans); font-size: 13px; padding: 7px 11px; }
+.sp .wrap-detail.sp-detail .dot-amber { background: var(--note); }
+.sp .wrap-detail.sp-detail .rec-sum-list a { color: var(--link); border-bottom: 1px dotted var(--rule-2); }
+.sp .wrap-detail.sp-detail .rec-sum-list a:hover { color: var(--gold-2); border-bottom-color: var(--gold); }
+.sp .wrap-detail.sp-detail .rec-drawer, .sp .wrap-detail.sp-detail .record-fields-drawer { background-color: var(--page-2); border: 1px solid var(--rule); border-radius: 3px; margin-bottom: 8px; }
+.sp .wrap-detail.sp-detail .rec-drawer > summary, .sp .wrap-detail.sp-detail .record-fields-drawer > summary { font-family: var(--sans); font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-2); }
+.sp .wrap-detail.sp-detail .rec-drawer > summary:hover, .sp .wrap-detail.sp-detail .record-fields-drawer > summary:hover { background-color: #221b11; color: var(--ink); }
+.sp .wrap-detail.sp-detail .rec-drawer[open] > summary, .sp .wrap-detail.sp-detail .record-fields-drawer[open] > summary { border-bottom: 1px solid var(--rule); }
+.sp .wrap-detail.sp-detail .rec-sec details:not(.rec-drawer), .sp .wrap-detail.sp-detail .rec-inline-details { border-color: var(--rule); color: var(--ink-2); }
+.sp .wrap-detail.sp-detail .rec-steps > li { border-bottom: 1px dotted var(--rule); color: var(--ink); }
+.sp .wrap-detail.sp-detail .rec-steps > li::before { font-family: var(--mono); color: var(--gold-2); border: 1px solid var(--rule-2); border-radius: 3px; background-color: #221b11; }
+.sp .wrap-detail.sp-detail .rec-steps > li > .font-medium { color: var(--ink-2); }
+.sp .wrap-detail.sp-detail .chk-row input { accent-color: var(--gold); }
+.sp .wrap-detail.sp-detail .rec-chain-check .rec-chk-count { color: var(--gold); }
+.sp .wrap-detail.sp-detail .rec-chain-check button#guide-clear { background-color: transparent; border: 1px solid var(--rule-2); border-radius: 3px; color: var(--ink-2); }
+.sp .wrap-detail.sp-detail .rec-chain-check button#guide-clear:hover { border-color: var(--gold); color: var(--gold-2); }
+.sp .wrap-detail.sp-detail .rec-chain-check > h2, .sp .wrap-detail.sp-detail .rec-chain-check > .rec-subhead { border-top: 1px solid var(--rule); }
+.sp .wrap-detail.sp-detail .rec-map-stage { border: 1px solid var(--rule) !important; border-radius: 3px !important; background-color: #221b11 !important; }
+.sp .wrap-detail.sp-detail .record-map figcaption { font-family: var(--sans); font-size: 12px; color: var(--ink-2); }
+.sp .wrap-detail.sp-detail nav.rec-subnav.tabrail { position: static; display: flex; flex-direction: row; flex-wrap: wrap; gap: 6px; padding: 12px 0 0; margin: 24px 0 0; margin-right: 0; background-color: transparent; border: 0; border-top: 1px solid var(--rule); border-radius: 0; box-shadow: none; }
+.sp .wrap-detail.sp-detail nav.rec-subnav.tabrail a.tab { display: inline-block; width: auto; min-width: 0; max-width: none; padding: 6px 11px; background-color: #221a12; background-image: none; border: 1px solid var(--rule-2); border-radius: 3px; font-family: var(--sans); font-size: 12px; font-weight: 600; line-height: 1.3; color: var(--ink-2); text-decoration: none; box-shadow: none; white-space: normal; }
+.sp .wrap-detail.sp-detail nav.rec-subnav.tabrail a.tab:hover, .sp .wrap-detail.sp-detail nav.rec-subnav.tabrail a.rec-subnav-a:hover { color: var(--gold-2); background-color: #2a2112; border-color: var(--gold); text-decoration: none; }
+.sp .wrap-detail.sp-detail nav.rec-subnav.tabrail a.tab.on { background-color: var(--ox); color: #f6e9d4; border-color: #5c1f12; }
+@media (max-width: 1000px) {
+  .sp .wrap-detail.sp-detail .cols.rec-detail-cols { flex-direction: column; gap: 22px; }
+  .sp .wrap-detail.sp-detail .cols.rec-detail-cols > .margin { flex: 1 1 auto; width: 100%; border-left: 0; border-top: 1px solid var(--rule); padding-left: 0; padding-top: 12px; }
+  .sp .wrap-detail.sp-detail h1, .sp .wrap-detail.sp-detail h1.rec-tt-h1, .sp .wrap-detail.sp-detail h1.rec-quest-h1, .sp .wrap-detail.sp-detail h1.rec-npc-h1 { font-size: 30px; }
+}
 		</style>
-		<div class="wrap-detail rec-detail">
+		<div class="wrap-detail sp-detail rec-detail">
 			if vm.Meta.Kind == "item" || vm.Meta.Kind == "spell" || vm.Meta.Kind == "quest" {
 				if vm.DiffPinNote != "" {
 					{{ render.CollectPageProvExtra(ctx, fmt.Sprintf("%s-diff-pin-gate", vm.Meta.Kind), kindDiffProvNote(vm.DiffPinNote)) }}
@@ -814,14 +910,6 @@ body:has(.rec-gen-head-row) footer details td .break-words { overflow-wrap: anyw
 			if vm.Meta.Kind == "spell" && vm.SpellExtra != nil {
 				{{ collectSpellClientProv(ctx, vm.SpellExtra) }}
 			}
-			<div class="breadcrumbs text-xs text-base-content/70">
-				<ul>
-					<li><a href="/">Home</a></li>
-					<li><a href={ templ.SafeURL("/" + vm.Meta.Plural) }>{ vm.Meta.Label }</a></li>
-					<li>#{ vm.ID }</li>
-				</ul>
-			</div>
-
 			if vm.Meta.Kind == "item" {
 				@recItemDetail(vm)
 			} else if vm.Meta.Kind == "spell" {
@@ -842,77 +930,88 @@ body:has(.rec-gen-head-row) footer details td .break-words { overflow-wrap: anyw
 						}
 					}
 					<div class="space-y-2 rec-gen-head-text">
-						<div class="flex flex-wrap items-center gap-2 text-xs">
-							<span class="badge badge-sm badge-outline font-mono">{ vm.Meta.Upper } #{ vm.ID }</span>
-						</div>
 						<h1 class="text-2xl font-semibold tracking-tight rec-gen-title">{ heroName(vm) }</h1>
+						<div class="krow">{ vm.Meta.Upper } · #{ vm.ID }</div>
 						if vm.SummaryLine != "" {
-							<p class="text-sm text-base-content/80">{ vm.SummaryLine }</p>
+							<p class="lead rec-gen-summary">{ vm.SummaryLine }</p>
 						}
 					</div>
 				</div>
-				@DetailFieldsSection(vm)
-				if vm.RankFamily != nil {
-					@SpellRankClassicSection(*vm.RankFamily)
-				}
-				if vm.Locations != nil && locationsSectionHasContent(*vm.Locations) {
-					@LocationsSection(*vm.Locations)
-				}
-				if vm.QuestLocations != nil && len(vm.QuestLocations.Maps) > 0 {
-					@QuestLocationsSection(*vm.QuestLocations)
-				}
-				if vm.QuestSteps != nil {
-					@QuestStepsSection(*vm.QuestSteps)
-				}
-				if vm.QuestChain != nil {
-					@QuestChainSection(*vm.QuestChain)
-					@ChainQuestChecklistSection(chainQCheckBuildVM(vm.ID, vm.Name, *vm.QuestChain))
-				}
-				if vm.QuestStarterItems != nil {
-					@QuestStarterItemsSection(*vm.QuestStarterItems)
-				}
-				if vm.QuestObjectStarters != nil {
-					@QuestObjectStartersSection(*vm.QuestObjectStarters)
-				}
-				if vm.Vendor != nil {
-					@VendorExtrasSections(*vm.Vendor)
-				}
-				if vm.ItemSources != nil {
-					@ItemSourcesSection(*vm.ItemSources)
-				}
-				if vm.Trainers != nil {
-					@SpellTrainersSection(*vm.Trainers)
-					@SpellRecipeBooksSection(*vm.Trainers)
-				}
-				if vm.TrainerMap != nil {
-					@SpellTrainerMapSection(*vm.TrainerMap)
-				}
-				if vm.Model != nil {
-					@ModelViewerSection(vm.Model)
-				}
-				if vm.QuestRewards != nil {
-					@W7QuestRewardsSection(*vm.QuestRewards)
-				}
-				if vm.NPCServices != nil {
-					@NPCServicesSection(*vm.NPCServices)
-				}
-				if vm.NPCProfessionRanks != nil {
-					@NPCProfessionRanksSection(*vm.NPCProfessionRanks)
-				}
-				if vm.NPCVendorStock != nil {
-					@NPCVendorStockSection(*vm.NPCVendorStock)
-				}
-				if vm.NPCLoot != nil {
-					@NPCLootSection(*vm.NPCLoot)
-				}
-				if vm.ObjectStarterExtraQuests != nil {
-					@ObjectStarterExtraQuestsSection(*vm.ObjectStarterExtraQuests)
-				}
-				if vm.NPCQuests != nil {
-					@W7NPCQuestsSection(*vm.NPCQuests)
-				}
-				<div class="flex justify-end">
-					<a class="link link-primary font-mono" href={ templ.SafeURL("/api/v1/" + vm.Meta.Plural + "/" + fmt.Sprintf("%s", vm.ID)) }>Raw data (JSON)</a>
+				<hr class="rule"/>
+				<div class="cols rec-detail-cols">
+					<div class="main">
+						<div class="sec-flow">
+							if vm.RankFamily != nil {
+								@SpellRankClassicSection(*vm.RankFamily)
+							}
+							if vm.Locations != nil && locationsSectionHasContent(*vm.Locations) {
+								@LocationsSection(*vm.Locations)
+							}
+							if vm.QuestLocations != nil && len(vm.QuestLocations.Maps) > 0 {
+								@QuestLocationsSection(*vm.QuestLocations)
+							}
+							if vm.QuestSteps != nil {
+								@QuestStepsSection(*vm.QuestSteps)
+							}
+							if vm.QuestChain != nil {
+								@QuestChainSection(*vm.QuestChain)
+								@ChainQuestChecklistSection(chainQCheckBuildVM(vm.ID, vm.Name, *vm.QuestChain))
+							}
+							if vm.QuestStarterItems != nil {
+								@QuestStarterItemsSection(*vm.QuestStarterItems)
+							}
+							if vm.QuestObjectStarters != nil {
+								@QuestObjectStartersSection(*vm.QuestObjectStarters)
+							}
+							if vm.Vendor != nil {
+								@VendorExtrasSections(*vm.Vendor)
+							}
+							if vm.ItemSources != nil {
+								@ItemSourcesSection(*vm.ItemSources)
+							}
+							if vm.Trainers != nil {
+								@SpellTrainersSection(*vm.Trainers)
+								@SpellRecipeBooksSection(*vm.Trainers)
+							}
+							if vm.TrainerMap != nil {
+								@SpellTrainerMapSection(*vm.TrainerMap)
+							}
+							if vm.Model != nil {
+								@ModelViewerSection(vm.Model)
+							}
+							if vm.QuestRewards != nil {
+								@W7QuestRewardsSection(*vm.QuestRewards)
+							}
+							if vm.NPCServices != nil {
+								@NPCServicesSection(*vm.NPCServices)
+							}
+							if vm.NPCProfessionRanks != nil {
+								@NPCProfessionRanksSection(*vm.NPCProfessionRanks)
+							}
+							if vm.NPCVendorStock != nil {
+								@NPCVendorStockSection(*vm.NPCVendorStock)
+							}
+							if vm.NPCLoot != nil {
+								@NPCLootSection(*vm.NPCLoot)
+							}
+							if vm.ObjectStarterExtraQuests != nil {
+								@ObjectStarterExtraQuestsSection(*vm.ObjectStarterExtraQuests)
+							}
+							if vm.NPCQuests != nil {
+								@W7NPCQuestsSection(*vm.NPCQuests)
+							}
+							<div class="rec-drawers">
+								@detailFieldsDrawer(vm)
+							</div>
+						</div>
+					</div>
+					<div class="margin">
+						@recMarginFacts(genericMarginFacts(vm))
+						<div class="meta-strip">
+							<span class="id-mono">#{ vm.ID }</span>
+							<a href={ templ.SafeURL("/api/v1/" + vm.Meta.Plural + "/" + fmt.Sprintf("%s", vm.ID)) }>Raw data (JSON)</a>
+						</div>
+					</div>
 				</div>
 			}
 		</div>

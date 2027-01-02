@@ -22,12 +22,13 @@ const (
 	predNPCLevel    = "kind = 'npc' AND property = 'level' AND jsonb_typeof(value_json) = 'array' AND jsonb_array_length(value_json) = 2 AND (value_json -> 0)::int > (value_json -> 1)::int"
 	predBlankPref   = "v.property IN ('name','title') AND jsonb_typeof(v.value_json) = 'string' AND btrim(v.value_json #>> '{}') = '' AND EXISTS (SELECT 1 FROM public.statements s WHERE s.kind = v.kind AND s.entity_id = v.entity_id AND s.property = v.property AND s.rank <> 'deprecated' AND jsonb_typeof(s.value_json) = 'string' AND btrim(s.value_json #>> '{}') <> '')"
 	predUnnamedWarn = "property = 'name' AND jsonb_typeof(value_json) = 'string' AND btrim(value_json #>> '{}') = ''"
+	predNameOuterWS = "property = 'name' AND jsonb_typeof(value_json) = 'string' AND (value_json #>> '{}') <> btrim(value_json #>> '{}')"
 	predLinks       = "kind-aware join against public.entities on BOTH e.kind = target_kind AND e.id = ref_id for quest givers/finishers (embedded kind, default 'npc'), item_rewards ('item' and 'choice' -> entities kind 'item'), prereq (COALESCE(elem->>'quest', elem->>'id') -> 'quest'), item_source dropped_by npcs (elem->>'npc_id' -> 'npc') and item_source entity_id -> 'item'"
 	predVaultR2     = "ss.row_count <> (SELECT count(*) FROM public.source_records sr WHERE sr.snapshot_id = ss.snapshot_id)"
 	predVaultSHA    = "file_sha256 IS NULL OR file_sha256 !~ '^[0-9a-f]{64}$'"
 	predVaultR1     = "NOT EXISTS (SELECT 1 FROM public.source_license_evidence sle WHERE sle.origin_key = r.origin_key)"
 	predVaultR3     = "notes IS NULL OR btrim(notes) = ''"
-	predMatParity   = "pg_class.relkind = 'r' for public.field_provenance_mat AND count(field_provenance_mat) = count(v_field_provenance) AND sampled winners match migration 001 winner rule (non-blank string pref, valid npc.level pref, rank DESC, guid ASC; negative quest.money excluded) on value_json::text and layer"
+	predMatParity   = "pg_class.relkind = 'r' for public.field_provenance_mat AND count(field_provenance_mat) = count(v_field_provenance) AND sampled winners match migration 001 winner rule (non-blank string pref, valid npc.level pref, rank DESC, guid ASC; negative quest.money excluded) plus post-selection name outer ASCII-space btrim on value_json::text and layer"
 	predConflict1   = "independent_families < 2"
 	predConflictS   = "informational GROUP BY kind, property over public.v_fact_conflicts"
 	predIdleTx      = "datname = current_database() AND state = 'idle in transaction' (on pg_stat_activity)"
@@ -336,6 +337,49 @@ ORDER BY kind, entity_id LIMIT 10`
 				c.addSample(map[string]any{"kind": k, "layer": layer, "entity_id": eid})
 			}
 			return srows.Err()
+		})
+		add(c, err, time.Since(t0))
+	}
+
+	// 5c. Materialized name winners have no leading/trailing ASCII spaces. Runs on
+	// the physical mat table (what v_field_provenance serves) inside READ ONLY tx.
+	{
+		c := newCheck("domain_name_outer_whitespace", SeverityError, predNameOuterWS)
+		c.MaxAllowed = 0
+		t0 := time.Now()
+		const countQ = `
+SELECT count(*) FILTER (WHERE (value_json #>> '{}') <> btrim(value_json #>> '{}')), count(*)
+FROM public.field_provenance_mat
+WHERE property = 'name' AND jsonb_typeof(value_json) = 'string'`
+		const sampQ = `
+SELECT kind, entity_id, value_json #>> '{}'
+FROM public.field_provenance_mat
+WHERE property = 'name' AND jsonb_typeof(value_json) = 'string' AND (value_json #>> '{}') <> btrim(value_json #>> '{}')
+ORDER BY kind, entity_id LIMIT 5`
+		err := withReadOnlyTx(ctx, pool, opts.StatementTimeout, func(tx pgx.Tx) error {
+			if err := tx.QueryRow(ctx, countQ).Scan(&c.OffendingCount, &c.TotalChecked); err != nil {
+				return err
+			}
+			c.Metrics["predicate"] = predNameOuterWS
+			c.Metrics["count_sql"] = countQ
+			c.Metrics["sample_sql"] = sampQ
+			c.Metrics["trim_rule"] = "PG btrim(text) trims ASCII space ' ' only; 001 outer projection emits to_jsonb(btrim(value_json #>> '{}')) for property='name' JSON strings"
+			if c.OffendingCount == 0 {
+				return nil
+			}
+			rows, err := tx.Query(ctx, sampQ)
+			if err != nil {
+				return err
+			}
+			defer rows.Close()
+			for rows.Next() {
+				var k, eid, val string
+				if err := rows.Scan(&k, &eid, &val); err != nil {
+					return err
+				}
+				c.addSample(map[string]any{"kind": k, "entity_id": eid, "value": val})
+			}
+			return rows.Err()
 		})
 		add(c, err, time.Since(t0))
 	}
@@ -992,11 +1036,12 @@ WHERE NOT (s.kind='quest' AND s.property='money' AND jsonb_typeof(s.value_json)=
 				continue
 			}
 			w := cands[0]
-			if w.valText != m.ValueText || w.layer != m.Layer {
+			expectedVal := materializeWinnerValueText(m.Property, w.valText)
+			if !winnerMatValueMatches(m.Property, expectedVal, m.ValueText) || w.layer != m.Layer {
 				mismatches++
 				c.addSample(map[string]any{
 					"kind": m.Kind, "entity_id": m.EntityID, "property": m.Property,
-					"mat_value": m.ValueText, "winner_value": w.valText,
+					"mat_value": m.ValueText, "winner_value": expectedVal,
 					"mat_layer": m.Layer, "winner_layer": w.layer, "winner_guid": w.guid,
 				})
 			}

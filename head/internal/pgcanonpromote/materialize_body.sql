@@ -18,7 +18,12 @@ CREATE TABLE public.field_provenance_mat (
 -- Exact legacy window-function definition of v_field_provenance (schema.sql).
 INSERT INTO public.field_provenance_mat
   (kind, entity_id, property, value_json, rank, layer, source, target_build, statement_count, all_statements)
-SELECT kind, entity_id, property, value_json, rank, layer, source, target_build, statement_count, all_statements
+-- Post-selection projection: trim outer ASCII spaces on name strings only (btrim ↔ Go strings.Trim(s, " ")).
+SELECT kind, entity_id, property,
+       CASE WHEN property = 'name' AND jsonb_typeof(value_json) = 'string'
+            THEN to_jsonb(btrim(value_json #>> '{}'))
+            ELSE value_json END AS value_json,
+       rank, layer, source, target_build, statement_count, all_statements
 FROM (
   SELECT s.kind, s.entity_id, s.property, s.value_json, s.rank, s.layer, s.source, s.target_build,
          count(*) OVER (PARTITION BY s.kind, s.entity_id, s.property) AS statement_count,
